@@ -121,7 +121,7 @@
             :to="planPath"
             color="primary"
             size="md"
-            trailing-icon="i-heroicons-arrow-right"
+            trailing-icon="i-lucide-arrow-right"
             class="rounded-full px-6"
           >
             {{ t('public_view_plan') }}
@@ -164,11 +164,11 @@
 
   function getSportIcon(sport: string) {
     const icons: Record<string, string> = {
-      CYCLING: 'i-heroicons-bolt',
-      RUNNING: 'i-heroicons-fire',
-      TRIATHLON: 'i-heroicons-trophy',
-      STRENGTH: 'i-heroicons-hand-thumb-up'
+      CYCLING: 'i-lucide-zap',
+      RUNNING: 'i-lucide-flame',
+      TRIATHLON: 'i-lucide-trophy',
+      STRENGTH: 'i-lucide-thumbs-up'
     }
-    return icons[sport] || 'i-heroicons-academic-cap'
+    return icons[sport] || 'i-lucide-graduation-cap'
   }
 </script>

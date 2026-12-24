@@ -148,7 +148,7 @@
           <UButton
             to="/admin/issues"
             label="Manage Tickets"
-            icon="i-heroicons-ticket"
+            icon="i-lucide-ticket"
             variant="ghost"
             color="neutral"
           />

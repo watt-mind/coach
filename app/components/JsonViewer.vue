@@ -10,7 +10,7 @@
             <UButton
               color="neutral"
               variant="ghost"
-              :icon="isExpandedAll ? 'i-heroicons-minus-circle' : 'i-heroicons-plus-circle'"
+              :icon="isExpandedAll ? 'i-lucide-circle-minus' : 'i-lucide-circle-plus'"
               title="Expand All"
               @click="
                 () => {
@@ -23,9 +23,7 @@
               :aria-label="$t({ key: 'a11y_toggle', ns: 'common' })"
               color="neutral"
               variant="ghost"
-              :icon="
-                isOpen ? 'i-heroicons-chevron-up-20-solid' : 'i-heroicons-chevron-down-20-solid'
-              "
+              :icon="isOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
               @click="
                 () => {
                   isOpen = !isOpen
@@ -36,7 +34,7 @@
               :aria-label="$t({ key: 'a11y_download', ns: 'common' })"
               color="neutral"
               variant="ghost"
-              icon="i-heroicons-arrow-down-tray-20-solid"
+              icon="i-lucide-download"
               @click="
                 () => {
                   void downloadJson()

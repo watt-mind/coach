@@ -27,7 +27,7 @@
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-x-mark"
+          icon="i-lucide-x"
           @click="
             () => {
               isOpen = false
@@ -531,7 +531,7 @@
       title: t.value('rec_failed'),
       description: run.error?.message || t.value('rec_failed_desc'),
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-lucide-circle-alert'
     })
   })
 
@@ -675,7 +675,7 @@
       title,
       description,
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-lucide-circle-alert'
     })
   }
 
@@ -816,7 +816,7 @@
         title: t.value('apply_failed'),
         description: e?.data?.message || e?.message || t.value('apply_failed_desc'),
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-lucide-circle-alert'
       })
     } finally {
       confirming.value = false

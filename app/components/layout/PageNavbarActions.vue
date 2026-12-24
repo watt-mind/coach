@@ -16,10 +16,7 @@
     <div class="navbar-actions-mobile flex items-center gap-1.5 lg:hidden">
       <slot name="mobile" />
       <UDropdownMenu v-if="overflowItems?.length" :items="overflowItems">
-        <LayoutNavbarIconButton
-          icon="i-heroicons-ellipsis-horizontal"
-          :label="t('navbar_more_actions')"
-        />
+        <LayoutNavbarIconButton icon="i-lucide-ellipsis" :label="t('navbar_more_actions')" />
       </UDropdownMenu>
     </div>
 

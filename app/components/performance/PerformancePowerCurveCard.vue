@@ -55,7 +55,7 @@
           />
           <UButton
             :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
-            icon="i-heroicons-cog-6-tooth"
+            icon="i-lucide-settings"
             color="neutral"
             variant="ghost"
             size="xs"
@@ -80,7 +80,7 @@
         <div class="p-6 space-y-4">
           <div class="flex items-center gap-3">
             <div class="p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20">
-              <UIcon name="i-heroicons-bolt" class="size-5 text-blue-500" />
+              <UIcon name="i-lucide-zap" class="size-5 text-blue-500" />
             </div>
             <div>
               <h3 class="text-base font-semibold text-highlighted">

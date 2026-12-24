@@ -279,7 +279,7 @@
       <UDashboardNavbar :title="report?.title || tr('issues_detail_title', 'Issue Details')">
         <template #leading>
           <UButton
-            icon="i-heroicons-arrow-left"
+            icon="i-lucide-arrow-left"
             color="neutral"
             variant="ghost"
             to="/issues"
@@ -290,7 +290,7 @@
           <div class="flex items-center gap-2">
             <UButton
               v-if="report"
-              icon="i-heroicons-pencil-square"
+              icon="i-lucide-square-pen"
               color="neutral"
               variant="outline"
               size="sm"
@@ -306,7 +306,7 @@
             </UButton>
             <UButton
               v-if="report"
-              icon="i-heroicons-trash"
+              icon="i-lucide-trash-2"
               color="error"
               variant="ghost"
               size="sm"
@@ -334,7 +334,7 @@
         <div v-if="loading" class="flex items-center justify-center py-24">
           <div class="text-center">
             <UIcon
-              name="i-heroicons-arrow-path"
+              name="i-lucide-refresh-cw"
               class="size-8 animate-spin text-primary-500 mx-auto"
             />
             <p class="mt-4 text-xs font-medium text-muted">
@@ -367,7 +367,7 @@
                   {{ report.id }}
                 </span>
                 <UButton
-                  icon="i-heroicons-clipboard-document"
+                  icon="i-lucide-clipboard"
                   color="neutral"
                   variant="ghost"
                   size="xs"
@@ -392,7 +392,7 @@
                       {{ tr('issues_detail_initial_description', 'Initial Description') }}
                     </h3>
                     <UButton
-                      icon="i-heroicons-clipboard-document"
+                      icon="i-lucide-clipboard"
                       color="neutral"
                       variant="ghost"
                       size="xs"
@@ -435,7 +435,7 @@
                   <UPopover v-model:open="isIssueReactionPopoverOpen">
                     <template #default>
                       <UButton
-                        icon="i-heroicons-face-smile-20-solid"
+                        icon="i-lucide-smile"
                         variant="ghost"
                         color="neutral"
                         size="xs"
@@ -469,7 +469,7 @@
               <!-- Communication Thread -->
               <div class="space-y-4">
                 <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                  <UIcon name="i-heroicons-chat-bubble-left-right" />{{
+                  <UIcon name="i-lucide-messages-square" />{{
                     tr('issues_detail_activity_history', 'Activity History')
                   }}
                 </h3>
@@ -483,7 +483,7 @@
                       class="size-8 rounded-full bg-primary-100 dark:bg-primary-900 flex items-center justify-center shrink-0 ring-4 ring-white dark:ring-gray-950 z-10"
                     >
                       <UIcon
-                        name="i-heroicons-flag"
+                        name="i-lucide-flag"
                         class="size-4 text-primary-600 dark:text-primary-400"
                       />
                     </div>
@@ -529,7 +529,7 @@
                           {{ formatShort(comment.createdAt) }}
                         </span>
                         <UButton
-                          icon="i-heroicons-clipboard-document"
+                          icon="i-lucide-clipboard"
                           color="neutral"
                           variant="ghost"
                           size="xs"
@@ -542,7 +542,7 @@
                         />
                         <UButton
                           v-if="!comment.isAdmin"
-                          icon="i-heroicons-pencil-square"
+                          icon="i-lucide-square-pen"
                           color="neutral"
                           variant="ghost"
                           size="xs"
@@ -555,7 +555,7 @@
                         />
                         <UButton
                           v-if="!comment.isAdmin"
-                          icon="i-heroicons-trash"
+                          icon="i-lucide-trash-2"
                           color="error"
                           variant="ghost"
                           size="xs"
@@ -581,7 +581,7 @@
                       <div class="mt-1 flex items-center justify-between">
                         <div v-if="comment.isAdmin">
                           <div v-if="comment.acknowledgedAt" class="flex items-center gap-1">
-                            <UIcon name="i-heroicons-check-circle" class="size-3 text-success" />
+                            <UIcon name="i-lucide-circle-check" class="size-3 text-success" />
                             <span class="text-2xs text-muted">
                               {{
                                 tr('issues_detail_viewed_at', 'Viewed {date}', {
@@ -638,7 +638,7 @@
                             <template #default>
                               <UButton
                                 :aria-label="$t({ key: 'a11y_react', ns: 'common' })"
-                                icon="i-heroicons-face-smile-20-solid"
+                                icon="i-lucide-smile"
                                 variant="ghost"
                                 color="neutral"
                                 size="xs"
@@ -694,7 +694,7 @@
                   />
                   <div class="flex flex-col justify-end">
                     <UButton
-                      icon="i-heroicons-paper-airplane"
+                      icon="i-lucide-send"
                       color="primary"
                       :loading="sendingComment"
                       :disabled="!newComment.trim()"
@@ -763,7 +763,7 @@
                       color="neutral"
                       size="xs"
                       block
-                      icon="i-heroicons-chat-bubble-bottom-center-text"
+                      icon="i-lucide-message-square-text"
                       >{{ tr('issues_detail_view_chat', 'View Original Chat') }}</UButton
                     >
                   </div>

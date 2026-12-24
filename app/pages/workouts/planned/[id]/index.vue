@@ -9,7 +9,7 @@
           <UButton
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-arrow-left"
+            icon="i-lucide-arrow-left"
             class="hidden sm:flex"
             @click="
               () => {
@@ -31,7 +31,7 @@
             variant="outline"
             size="sm"
             class="font-semibold"
-            :icon="isLocalWorkout ? 'i-heroicons-cloud-arrow-up' : 'i-heroicons-arrow-path'"
+            :icon="isLocalWorkout ? 'i-lucide-cloud-upload' : 'i-lucide-refresh-cw'"
             :disabled="!canPublishWorkout"
             :title="publishBlockedReason || undefined"
             @click="
@@ -53,7 +53,7 @@
           >
             <UButton
               :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-lucide-ellipsis-vertical"
               color="neutral"
               variant="outline"
               size="sm"
@@ -63,7 +63,7 @@
           <UButton
             v-if="workout"
             :aria-label="t('detail_save_library')"
-            icon="i-heroicons-bookmark"
+            icon="i-lucide-bookmark"
             color="neutral"
             variant="outline"
             size="sm"
@@ -81,7 +81,7 @@
           <UButton
             v-if="workout"
             :aria-label="t('detail_chat')"
-            icon="i-heroicons-chat-bubble-left-right"
+            icon="i-lucide-messages-square"
             color="primary"
             variant="solid"
             size="sm"
@@ -124,14 +124,14 @@
           <UAlert
             v-if="settingsStalenessMessage"
             color="info"
-            icon="i-heroicons-information-circle"
+            icon="i-lucide-info"
             :title="t('detail_stale_title')"
             :description="settingsStalenessMessage"
           />
           <UAlert
             v-if="workout.syncConflict"
             color="warning"
-            icon="i-heroicons-exclamation-triangle"
+            icon="i-lucide-triangle-alert"
             :title="t('detail_conflict_title')"
           >
             <template #actions>
@@ -245,7 +245,7 @@
                   color="neutral"
                   variant="subtle"
                   size="sm"
-                  icon="i-heroicons-chevron-left"
+                  icon="i-lucide-chevron-left"
                   class="rounded-lg"
                   :disabled="!previousWorkout"
                   @click="
@@ -274,7 +274,7 @@
                   color="neutral"
                   variant="subtle"
                   size="sm"
-                  icon="i-heroicons-chevron-right"
+                  icon="i-lucide-chevron-right"
                   class="rounded-lg"
                   :disabled="!nextWorkout"
                   @click="
@@ -332,9 +332,9 @@
                     "
                   >
                     <span class="inline-flex items-center gap-1">
-                      <UIcon name="i-heroicons-clock" class="w-3.5 h-3.5" />
+                      <UIcon name="i-lucide-clock" class="w-3.5 h-3.5" />
                       {{ workout.startTime || t('detail_set_schedule') }}
-                      <UIcon name="i-heroicons-pencil-square" class="w-3 h-3 opacity-50" />
+                      <UIcon name="i-lucide-square-pen" class="w-3 h-3 opacity-50" />
                     </span>
                   </UButton>
                 </div>
@@ -453,7 +453,7 @@
                     color="neutral"
                     variant="ghost"
                     size="xs"
-                    icon="i-heroicons-pencil-square"
+                    icon="i-lucide-square-pen"
                     class="rounded-full"
                     @click="
                       () => {
@@ -496,7 +496,7 @@
                 <div class="flex items-center gap-3">
                   <div class="p-2 bg-blue-100 dark:bg-blue-800 rounded-xl flex-shrink-0">
                     <UIcon
-                      name="i-heroicons-chat-bubble-bottom-center-text"
+                      name="i-lucide-message-square-text"
                       class="w-6 h-6 text-blue-600 dark:text-blue-300"
                     />
                   </div>
@@ -546,7 +546,7 @@
                 <div
                   class="w-16 h-16 bg-muted rounded-full flex items-center justify-center mx-auto mb-4"
                 >
-                  <UIcon name="i-heroicons-chart-bar" class="w-8 h-8 text-dimmed" />
+                  <UIcon name="i-lucide-chart-column" class="w-8 h-8 text-dimmed" />
                 </div>
                 <h3 class="text-base font-semibold text-highlighted mb-2">
                   {{ t('detail_structure_pending') }}
@@ -670,7 +670,7 @@
                       <div
                         class="inline-flex items-center gap-2 text-xs font-semibold text-primary-600 dark:text-primary-400"
                       >
-                        <UIcon name="i-heroicons-adjustments-horizontal" class="h-4 w-4" />
+                        <UIcon name="i-lucide-sliders-horizontal" class="h-4 w-4" />
                         {{ t('detail_target_policy') }}
                       </div>
                       <p class="text-sm font-medium leading-relaxed text-default">
@@ -682,7 +682,7 @@
                       <UButton
                         color="neutral"
                         variant="soft"
-                        icon="i-heroicons-eye"
+                        icon="i-lucide-eye"
                         class="font-semibold whitespace-nowrap"
                         @click="
                           () => {
@@ -697,7 +697,7 @@
                         to="/profile/settings?tab=sports"
                         color="primary"
                         variant="solid"
-                        icon="i-heroicons-arrow-top-right-on-square"
+                        icon="i-lucide-external-link"
                         class="font-semibold whitespace-nowrap"
                       >
                         {{ t('detail_open_sport_settings') }}
@@ -720,10 +720,7 @@
 
         <!-- Error State -->
         <div v-else class="text-center py-20">
-          <UIcon
-            name="i-heroicons-exclamation-circle"
-            class="w-16 h-16 text-red-500 mx-auto mb-4"
-          />
+          <UIcon name="i-lucide-circle-alert" class="w-16 h-16 text-red-500 mx-auto mb-4" />
           <h3 class="text-base font-semibold text-highlighted mb-2">
             {{
               loadError?.statusCode === 403
@@ -790,7 +787,7 @@
             color="error"
             variant="soft"
             :title="viewPreviewError"
-            icon="i-heroicons-exclamation-triangle"
+            icon="i-lucide-triangle-alert"
           />
           <pre
             v-else
@@ -801,7 +798,7 @@
               size="xs"
               color="neutral"
               variant="soft"
-              icon="i-heroicons-clipboard-document"
+              icon="i-lucide-clipboard"
               :disabled="!intervalsPreviewText"
               @click="
                 () => {
@@ -823,7 +820,7 @@
               size="xs"
               color="neutral"
               variant="soft"
-              icon="i-heroicons-clipboard-document"
+              icon="i-lucide-clipboard"
               @click="
                 () => {
                   void copyViewContent('raw')
@@ -970,7 +967,7 @@
           block
           color="primary"
           variant="soft"
-          icon="i-heroicons-document-text"
+          icon="i-lucide-file-text"
           label="Zwift (.zwo)"
           @click="
             () => {
@@ -982,7 +979,7 @@
           block
           color="primary"
           variant="soft"
-          icon="i-heroicons-cpu-chip"
+          icon="i-lucide-cpu"
           label="Garmin (.fit)"
           @click="
             () => {
@@ -1023,14 +1020,14 @@
         <UAlert
           v-if="publishBlockedReason"
           color="warning"
-          icon="i-heroicons-exclamation-triangle"
+          icon="i-lucide-triangle-alert"
           :title="t('detail_publish_blocked')"
           :description="publishBlockedReason"
         />
         <UAlert
           v-else-if="settingsStalenessMessage"
           color="info"
-          icon="i-heroicons-information-circle"
+          icon="i-lucide-info"
           :title="t('detail_settings_changed')"
           :description="settingsStalenessMessage"
         />
@@ -1136,10 +1133,7 @@
     <template #body>
       <div class="p-6 space-y-4">
         <div class="bg-yellow-50 dark:bg-yellow-900/20 p-4 rounded-lg flex items-start gap-3">
-          <UIcon
-            name="i-heroicons-exclamation-triangle"
-            class="w-5 h-5 text-yellow-600 flex-shrink-0"
-          />
+          <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-yellow-600 flex-shrink-0" />
           <div class="text-sm text-yellow-800 dark:text-yellow-200">
             <p class="font-medium">{{ t('detail_eject_warning') }}</p>
             <p class="mt-1">
@@ -1171,10 +1165,7 @@
     <template #body>
       <div class="p-6 space-y-4">
         <div class="bg-red-50 dark:bg-red-900/20 p-4 rounded-lg flex items-start gap-3">
-          <UIcon
-            name="i-heroicons-exclamation-triangle"
-            class="w-5 h-5 text-red-600 flex-shrink-0"
-          />
+          <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-red-600 flex-shrink-0" />
           <div class="text-red-800 dark:text-red-200">
             <p class="font-medium">{{ t('detail_delete_confirm') }}</p>
             <p class="mt-1">
@@ -1399,7 +1390,7 @@
         <UAlert
           color="warning"
           variant="soft"
-          icon="i-heroicons-exclamation-triangle"
+          icon="i-lucide-triangle-alert"
           :title="t('detail_can_continue')"
           :description="t('detail_warning_only')"
         />
@@ -1438,7 +1429,7 @@
           to="/profile/settings?tab=sports"
           color="neutral"
           variant="soft"
-          icon="i-heroicons-arrow-top-right-on-square"
+          icon="i-lucide-external-link"
         >
           {{ t('detail_open_sport_settings') }}
         </UButton>
@@ -1921,7 +1912,7 @@
     if (workout.value) {
       items.push({
         label: t.value('detail_menu_edit_structure'),
-        icon: 'i-heroicons-pencil',
+        icon: 'i-lucide-pencil',
         onSelect: () => {
           editStructure()
         }
@@ -1932,7 +1923,7 @@
     if (workout.value?.structuredWorkout) {
       items.push({
         label: t.value('detail_menu_download'),
-        icon: 'i-heroicons-arrow-down-tray',
+        icon: 'i-lucide-download',
         onSelect: () => {
           showDownloadModal.value = true
         }
@@ -1943,7 +1934,7 @@
     if (workout.value?.trainingWeekId) {
       items.push({
         label: t.value('detail_eject_title'),
-        icon: 'i-heroicons-link-slash',
+        icon: 'i-lucide-unlink',
         onSelect: () => {
           showEjectModal.value = true
         }
@@ -1954,7 +1945,7 @@
     if (workout.value) {
       items.push({
         label: t.value('detail_share_title'),
-        icon: 'i-heroicons-share',
+        icon: 'i-lucide-share-2',
         onSelect: () => {
           isShareModalOpen.value = true
         }
@@ -1965,7 +1956,7 @@
     if (workout.value) {
       items.push({
         label: t.value('detail_menu_delete'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-lucide-trash-2',
         color: 'error' as const,
         onSelect: () => {
           showDeleteModal.value = true
@@ -1984,7 +1975,7 @@
       title: t.value('detail_messages_ready'),
       description: t.value('detail_messages_ready_desc'),
       color: 'success',
-      icon: 'i-heroicons-chat-bubble-left-ellipsis'
+      icon: 'i-lucide-message-square-more'
     })
   })
 
@@ -1998,7 +1989,7 @@
       title: t.value('detail_adjust_complete'),
       description: t.value('detail_adjust_complete_desc'),
       color: 'success',
-      icon: 'i-heroicons-check-circle'
+      icon: 'i-lucide-circle-check'
     })
   })
 
@@ -2015,7 +2006,7 @@
         title: t.value('detail_generation_skipped'),
         description: output?.message || t.value('detail_free_limit'),
         color: 'warning',
-        icon: 'i-heroicons-exclamation-triangle'
+        icon: 'i-lucide-triangle-alert'
       })
       return
     }
@@ -2040,7 +2031,7 @@
       title: t.value('detail_structure_generated'),
       description: t.value('detail_structure_ready'),
       color: 'success',
-      icon: 'i-heroicons-check-circle'
+      icon: 'i-lucide-circle-check'
     })
   })
 
@@ -2210,7 +2201,7 @@
         label: t.value('detail_col_duration'),
         actual: formatDuration(displayDuration.value),
         unit: '',
-        icon: 'i-heroicons-clock',
+        icon: 'i-lucide-clock',
         iconColor: 'text-primary-500',
         status: getDurationBand(durationMin),
         statusColor: 'text-primary-500',
@@ -2220,7 +2211,7 @@
         label: t.value('detail_kpi_stress'),
         actual: tss,
         unit: '',
-        icon: 'i-heroicons-bolt',
+        icon: 'i-lucide-zap',
         iconColor: 'text-amber-500',
         status: getTssBand(tss),
         statusColor: getTssBandColor(tss),
@@ -2232,7 +2223,7 @@
         label: t.value('detail_intensity'),
         actual: intensityPct,
         unit: '%',
-        icon: 'i-heroicons-fire',
+        icon: 'i-lucide-flame',
         iconColor: 'text-green-500',
         status: getIntensityBand(intensity),
         statusColor: getIntensityBandColor(intensity),

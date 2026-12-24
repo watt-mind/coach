@@ -74,7 +74,7 @@
         <template #right>
           <UButton
             aria-label="Refresh"
-            icon="i-heroicons-arrow-path"
+            icon="i-lucide-refresh-cw"
             color="neutral"
             variant="ghost"
             :loading="pending"
@@ -90,13 +90,13 @@
           <template #left>
             <UInput
               v-model="searchAction"
-              icon="i-heroicons-magnifying-glass"
+              icon="i-lucide-search"
               placeholder="Search by action..."
               class="w-full sm:w-64"
             />
             <UInput
               v-model="searchUser"
-              icon="i-heroicons-user"
+              icon="i-lucide-user"
               placeholder="Filter by User ID..."
               class="w-full sm:w-64"
             />
@@ -161,7 +161,7 @@
                         v-if="row.metadata"
                         color="neutral"
                         variant="ghost"
-                        icon="i-heroicons-code-bracket"
+                        icon="i-lucide-code"
                         size="xs"
                         label="View"
                       />

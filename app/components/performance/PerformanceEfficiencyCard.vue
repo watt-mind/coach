@@ -29,7 +29,7 @@
           />
           <UButton
             :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
-            icon="i-heroicons-cog-6-tooth"
+            icon="i-lucide-settings"
             color="neutral"
             variant="ghost"
             size="xs"

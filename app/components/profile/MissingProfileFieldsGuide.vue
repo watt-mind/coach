@@ -2,7 +2,7 @@
   <UAlert
     color="warning"
     variant="soft"
-    icon="i-heroicons-exclamation-triangle"
+    icon="i-lucide-triangle-alert"
     :title="t('missing_fields_guide_title')"
     :close="
       dismissible
@@ -37,7 +37,7 @@
               variant="soft"
               size="sm"
               class="shrink-0 self-start"
-              icon="i-heroicons-arrow-right"
+              icon="i-lucide-arrow-right"
               trailing
               :label="t('missing_fields_guide_show_me')"
               @click="emit('focus', item.guide.sectionId, item.guide.tab)"

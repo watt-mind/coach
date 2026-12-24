@@ -8,7 +8,7 @@
               <UButton
                 color="neutral"
                 variant="ghost"
-                icon="i-heroicons-arrow-left"
+                icon="i-lucide-arrow-left"
                 @click="
                   () => {
                     void navigateTo(`/workouts/planned/${route.params.id}`)
@@ -28,7 +28,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-eye"
+              icon="i-lucide-eye"
               @click="
                 () => {
                   void openViewModal()
@@ -52,7 +52,7 @@
           </div>
 
           <div v-else-if="loadError || !workout" class="text-center py-20 space-y-4">
-            <UIcon name="i-heroicons-exclamation-circle" class="w-12 h-12 text-red-500 mx-auto" />
+            <UIcon name="i-lucide-circle-alert" class="w-12 h-12 text-red-500 mx-auto" />
             <h3 class="text-base font-semibold text-highlighted">
               {{
                 loadError?.statusCode === 404 || (!loadError && !workout)
@@ -102,7 +102,7 @@
                     color="neutral"
                     variant="subtle"
                     size="sm"
-                    icon="i-heroicons-chevron-left"
+                    icon="i-lucide-chevron-left"
                     class="rounded-lg"
                     :disabled="!previousWorkout"
                     @click="
@@ -133,7 +133,7 @@
                     color="neutral"
                     variant="subtle"
                     size="sm"
-                    icon="i-heroicons-chevron-right"
+                    icon="i-lucide-chevron-right"
                     class="rounded-lg"
                     :disabled="!nextWorkout"
                     @click="
@@ -184,7 +184,7 @@
                 <div class="rounded-lg border border-default bg-default overflow-hidden">
                   <div class="p-4 border-b border-default">
                     <div class="flex items-center gap-2">
-                      <UIcon name="i-heroicons-light-bulb" class="w-5 h-5 text-primary-500" />
+                      <UIcon name="i-lucide-lightbulb" class="w-5 h-5 text-primary-500" />
                       <div class="text-sm font-semibold">
                         {{ t('charts_recommendation') }}
                       </div>
@@ -201,7 +201,7 @@
                           size="xs"
                           color="neutral"
                           variant="ghost"
-                          icon="i-heroicons-sparkles"
+                          icon="i-lucide-sparkles"
                           :label="t('charts_new')"
                           class="-my-1 h-6 text-2xs"
                           disabled
@@ -216,8 +216,8 @@
                             <UIcon
                               :name="
                                 workout?.type?.toLowerCase().includes('run')
-                                  ? 'i-heroicons-fire'
-                                  : 'i-heroicons-bolt'
+                                  ? 'i-lucide-flame'
+                                  : 'i-lucide-zap'
                               "
                               class="w-5 h-5"
                             />
@@ -244,7 +244,7 @@
                         </div>
 
                         <UIcon
-                          name="i-heroicons-chevron-right"
+                          name="i-lucide-chevron-right"
                           class="w-5 h-5 text-dimmed transition-colors shrink-0 z-10"
                         />
 
@@ -361,7 +361,7 @@
               color="error"
               variant="soft"
               :title="viewPreviewError"
-              icon="i-heroicons-exclamation-triangle"
+              icon="i-lucide-triangle-alert"
             />
             <pre
               v-else
@@ -372,7 +372,7 @@
                 size="xs"
                 color="neutral"
                 variant="soft"
-                icon="i-heroicons-clipboard-document"
+                icon="i-lucide-clipboard"
                 :disabled="!intervalsPreviewText"
                 @click="
                   () => {
@@ -394,7 +394,7 @@
                 size="xs"
                 color="neutral"
                 variant="soft"
-                icon="i-heroicons-clipboard-document"
+                icon="i-lucide-clipboard"
                 @click="
                   () => {
                     void copyViewContent('raw')

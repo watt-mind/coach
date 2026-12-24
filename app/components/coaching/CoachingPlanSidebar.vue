@@ -6,7 +6,7 @@
         <div class="flex items-center gap-2">
           <UInput
             v-model="searchQuery"
-            icon="i-heroicons-magnifying-glass"
+            icon="i-lucide-search"
             :placeholder="t('sidebar_search')"
             size="sm"
             class="min-w-0 flex-1"
@@ -16,7 +16,7 @@
             size="sm"
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-ellipsis-horizontal"
+            icon="i-lucide-ellipsis"
             class="h-8 w-8 shrink-0 p-0"
             @click="
               () => {
@@ -31,7 +31,7 @@
             size="sm"
             color="neutral"
             variant="soft"
-            icon="i-heroicons-folder-open"
+            icon="i-lucide-folder-open"
             class="h-8 min-w-0 flex-1 justify-start rounded-xl px-3"
             @click="
               () => {
@@ -46,7 +46,7 @@
             size="sm"
             :color="selectedTab === 'all' ? 'neutral' : 'primary'"
             variant="soft"
-            icon="i-heroicons-funnel"
+            icon="i-lucide-funnel"
             class="h-8 shrink-0 rounded-xl px-3"
             @click="
               () => {
@@ -88,7 +88,7 @@
             </div>
             <UIcon
               v-if="plan.isFavorite"
-              name="i-heroicons-star-solid"
+              name="i-lucide-star"
               class="w-3.5 h-3.5 text-warning shrink-0"
             />
           </div>
@@ -98,11 +98,11 @@
           <div class="mt-2 flex items-center justify-between text-2xs text-muted">
             <div class="flex items-center gap-3">
               <span class="flex items-center gap-1">
-                <UIcon name="i-heroicons-cube-transparent" class="w-3.5 h-3.5" />
+                <UIcon name="i-lucide-box" class="w-3.5 h-3.5" />
                 {{ t('sidebar_block_count', { count: plan._count?.blocks || 0 }) }}
               </span>
               <span v-if="plan.primarySport" class="flex items-center gap-1">
-                <UIcon name="i-heroicons-tag" class="w-3.5 h-3.5" />
+                <UIcon name="i-lucide-tag" class="w-3.5 h-3.5" />
                 {{ plan.primarySport }}
               </span>
             </div>
@@ -121,7 +121,7 @@
           size="xs"
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-chevron-left"
+          icon="i-lucide-chevron-left"
           class="rounded-xl"
           @click="
             () => {
@@ -135,7 +135,7 @@
           size="xs"
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-arrow-top-right-on-square"
+          icon="i-lucide-external-link"
           class="rounded-xl"
           :title="t('sidebar_open_library')"
           @click="
@@ -180,8 +180,8 @@
                 <UIcon
                   :name="
                     expandedBlockIds.includes(block.id)
-                      ? 'i-heroicons-chevron-down'
-                      : 'i-heroicons-chevron-right'
+                      ? 'i-lucide-chevron-down'
+                      : 'i-lucide-chevron-right'
                   "
                   class="h-3.5 w-3.5 shrink-0 text-muted"
                 />
@@ -210,8 +210,8 @@
                     <UIcon
                       :name="
                         expandedWeekIds.includes(week.id)
-                          ? 'i-heroicons-chevron-down'
-                          : 'i-heroicons-chevron-right'
+                          ? 'i-lucide-chevron-down'
+                          : 'i-lucide-chevron-right'
                       "
                       class="h-3 w-3 shrink-0 text-muted"
                     />
@@ -267,7 +267,7 @@
                           size="xs"
                           color="primary"
                           variant="ghost"
-                          icon="i-heroicons-plus"
+                          icon="i-lucide-plus"
                           class="h-6 w-6 p-0 rounded-lg opacity-60 group-hover:opacity-100"
                           @click.stop
                         />
@@ -459,7 +459,7 @@
   function getScheduleActions(workout: any) {
     return (props.scheduleTargets || []).map((target) => ({
       label: target.label,
-      icon: 'i-heroicons-calendar-days',
+      icon: 'i-lucide-calendar-days',
       onSelect: () =>
         emit('schedule-template', {
           template: workout,

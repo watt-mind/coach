@@ -165,7 +165,7 @@
             class="flex items-start gap-3 text-sm leading-5 font-medium text-dimmed"
           >
             <UIcon
-              name="i-heroicons-check-circle-solid"
+              name="i-lucide-circle-check"
               class="w-[1.125rem] h-[1.125rem] flex-shrink-0 mt-0.5 text-primary-500"
             />
             <span class="leading-tight">{{ t(`plan.${plan.key}.feature_${fIndex + 1}`) }}</span>
@@ -192,7 +192,7 @@
       <template #content>
         <div class="floating-card-base grain-overlay rounded-xl p-10 overflow-hidden relative">
           <div class="absolute top-0 right-0 p-8 opacity-5">
-            <UIcon name="i-heroicons-exclamation-triangle-solid" class="w-24 h-24" />
+            <UIcon name="i-lucide-triangle-alert" class="w-24 h-24" />
           </div>
 
           <div class="relative z-10">

@@ -10,7 +10,7 @@
       <div class="space-y-4">
         <!-- Idle / Initial State -->
         <div v-if="state === 'idle'" class="text-center py-4">
-          <UIcon name="i-heroicons-document-duplicate" class="w-12 h-12 mx-auto text-dimmed mb-2" />
+          <UIcon name="i-lucide-copy" class="w-12 h-12 mx-auto text-dimmed mb-2" />
           <p class="text-toned">
             {{ t('dedup_intro') }}
           </p>
@@ -19,7 +19,7 @@
         <!-- Scanning / Processing State -->
         <div v-else-if="state === 'scanning' || state === 'processing'" class="text-center py-8">
           <UIcon
-            name="i-heroicons-arrow-path"
+            name="i-lucide-refresh-cw"
             class="w-10 h-10 mx-auto animate-spin text-primary-500 mb-3"
           />
           <h3 class="text-base font-semibold text-highlighted mb-1">
@@ -33,7 +33,7 @@
         <!-- Review State -->
         <div v-else-if="state === 'review'" class="space-y-4">
           <div v-if="duplicateGroups.length === 0" class="text-center py-6">
-            <UIcon name="i-heroicons-check-circle" class="w-12 h-12 mx-auto text-green-500 mb-2" />
+            <UIcon name="i-lucide-circle-check" class="w-12 h-12 mx-auto text-green-500 mb-2" />
             <p class="font-semibold text-highlighted">{{ t('dedup_none_title') }}</p>
             <p class="text-sm text-muted">{{ t('dedup_none_desc') }}</p>
           </div>
@@ -93,7 +93,7 @@
                 <div
                   class="text-xs text-green-600 dark:text-green-400 font-semibold mb-1 flex items-center gap-1"
                 >
-                  <UIcon name="i-heroicons-star" class="w-3 h-3" />
+                  <UIcon name="i-lucide-star" class="w-3 h-3" />
                   {{ t('dedup_keeping') }}
                 </div>
                 <div
@@ -134,8 +134,8 @@
                               :key="i"
                               :name="
                                 i <= getQualityStars(group.bestWorkout.completenessScore)
-                                  ? 'i-heroicons-star-solid'
-                                  : 'i-heroicons-star'
+                                  ? 'i-lucide-star'
+                                  : 'i-lucide-star'
                               "
                               class="w-3 h-3"
                             />
@@ -152,7 +152,7 @@
                             v-if="group.originalGroup.proposedLink"
                             class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-2xs text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-800 truncate max-w-[150px]"
                           >
-                            <UIcon name="i-heroicons-link" class="w-3 h-3 shrink-0" />
+                            <UIcon name="i-lucide-link" class="w-3 h-3 shrink-0" />
                             <span class="truncate">{{
                               group.originalGroup.proposedLink.title
                             }}</span>
@@ -188,7 +188,7 @@
                 <div
                   class="text-xs text-amber-600 dark:text-amber-400 font-semibold mb-1 flex items-center gap-1"
                 >
-                  <UIcon name="i-heroicons-link" class="w-3 h-3" />
+                  <UIcon name="i-lucide-link" class="w-3 h-3" />
                   {{ t('dedup_merging_linking') }}
                 </div>
                 <div class="space-y-2">
@@ -232,8 +232,8 @@
                                 :key="i"
                                 :name="
                                   i <= getQualityStars(dup.completenessScore)
-                                    ? 'i-heroicons-star-solid'
-                                    : 'i-heroicons-star'
+                                    ? 'i-lucide-star'
+                                    : 'i-lucide-star'
                                 "
                                 class="w-3 h-3"
                               />
@@ -277,11 +277,7 @@
         <!-- Success State -->
         <div v-else-if="state === 'success'" class="text-center py-6">
           <UIcon
-            :name="
-              resultStats.skipped > 0
-                ? 'i-heroicons-exclamation-triangle'
-                : 'i-heroicons-check-circle'
-            "
+            :name="resultStats.skipped > 0 ? 'i-lucide-triangle-alert' : 'i-lucide-circle-check'"
             class="w-12 h-12 mx-auto mb-2"
             :class="resultStats.skipped > 0 ? 'text-amber-500' : 'text-green-500'"
           />
@@ -581,27 +577,27 @@
   function getDataBadges(workout: any) {
     const badges = []
     if (workout.averageHr > 0)
-      badges.push({ icon: 'i-heroicons-heart', label: t.value('dedup_badge_hr') })
+      badges.push({ icon: 'i-lucide-heart', label: t.value('dedup_badge_hr') })
     if (workout.averageWatts > 0)
-      badges.push({ icon: 'i-heroicons-bolt', label: t.value('dedup_badge_power') })
-    if (workout.distanceMeters > 0) badges.push({ icon: 'i-heroicons-map-pin', label: 'GPS' })
+      badges.push({ icon: 'i-lucide-zap', label: t.value('dedup_badge_power') })
+    if (workout.distanceMeters > 0) badges.push({ icon: 'i-lucide-map-pin', label: 'GPS' })
     if (workout.averageCadence > 0)
       badges.push({ icon: 'i-ph-sneaker-move', label: t.value('dedup_badge_cadence') })
     if (workout.streams)
       badges.push({
-        icon: 'i-heroicons-chart-bar',
+        icon: 'i-lucide-chart-column',
         label: t.value('dedup_badge_streams'),
         color: 'text-green-500'
       })
     if (workout.exercises && workout.exercises.length > 0)
       badges.push({
-        icon: 'i-heroicons-clipboard-document-list',
+        icon: 'i-lucide-clipboard-list',
         label: t.value('dedup_badge_exercises'),
         color: 'text-indigo-500'
       })
     if (workout.elevationGain > 0)
       badges.push({
-        icon: 'i-heroicons-arrow-trending-up',
+        icon: 'i-lucide-trending-up',
         label: t.value('dedup_badge_elevation'),
         color: 'text-muted'
       })

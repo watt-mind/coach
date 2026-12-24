@@ -39,7 +39,7 @@
           size="xl"
           color="primary"
           variant="solid"
-          icon="i-heroicons-rocket-launch"
+          icon="i-lucide-rocket"
           class="font-bold shadow-lg shadow-primary-500/20"
         >
           {{ t('cta_start') }}
@@ -50,7 +50,7 @@
           size="xl"
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-arrow-right-circle"
+          icon="i-lucide-circle-arrow-right"
           class="font-semibold"
         >
           {{ t('cta_how') }}

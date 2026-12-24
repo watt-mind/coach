@@ -54,7 +54,7 @@
           size="sm"
           color="primary"
           variant="soft"
-          icon="i-heroicons-sparkles"
+          icon="i-lucide-sparkles"
           :loading="loading"
           :disabled="isRestricted"
           @click="

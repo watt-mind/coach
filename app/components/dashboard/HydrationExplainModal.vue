@@ -41,7 +41,7 @@
 
         <div class="space-y-4">
           <h4 class="text-sm font-semibold text-highlighted flex items-center gap-1">
-            <UIcon name="i-heroicons-cpu-chip" class="w-3.5 h-3.5" />
+            <UIcon name="i-lucide-cpu" class="w-3.5 h-3.5" />
             {{ t('hydration_modal_logic') }}
           </h4>
 
@@ -68,7 +68,7 @@
           <p
             class="text-sm font-semibold text-primary-700 dark:text-primary-300 flex items-center gap-2"
           >
-            <UIcon name="i-heroicons-light-bulb" class="w-4 h-4" />
+            <UIcon name="i-lucide-lightbulb" class="w-4 h-4" />
             {{ t('hydration_modal_insight') }}
           </p>
           <p class="text-xs text-primary-600 dark:text-primary-400 mt-1 leading-relaxed">

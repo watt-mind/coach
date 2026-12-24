@@ -186,9 +186,9 @@
   }
 
   function iconForMethod(type?: string | null) {
-    if (type === 'phone') return 'i-heroicons-phone'
-    if (type === 'email') return 'i-heroicons-envelope'
-    return 'i-heroicons-link'
+    if (type === 'phone') return 'i-lucide-phone'
+    if (type === 'email') return 'i-lucide-mail'
+    return 'i-lucide-link'
   }
 
   function resolveMethodHref(method: any) {

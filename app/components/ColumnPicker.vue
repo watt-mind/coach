@@ -1,19 +1,13 @@
 <template>
   <UPopover :ui="{ content: 'w-72' }">
-    <UButton
-      icon="i-heroicons-view-columns"
-      color="neutral"
-      variant="ghost"
-      size="sm"
-      label="Columns"
-    />
+    <UButton icon="i-lucide-columns-3" color="neutral" variant="ghost" size="sm" label="Columns" />
 
     <template #content>
       <div class="p-4 space-y-4">
         <div class="space-y-2">
           <UInput
             v-model="searchQuery"
-            icon="i-heroicons-magnifying-glass"
+            icon="i-lucide-search"
             placeholder="Find column..."
             size="sm"
             autofocus
@@ -43,7 +37,7 @@
             >
               <UButton
                 :aria-label="$t({ key: 'a11y_move_up', ns: 'common' })"
-                icon="i-heroicons-chevron-up"
+                icon="i-lucide-chevron-up"
                 variant="ghost"
                 color="neutral"
                 size="xs"
@@ -52,7 +46,7 @@
               />
               <UButton
                 :aria-label="$t({ key: 'a11y_move_down', ns: 'common' })"
-                icon="i-heroicons-chevron-down"
+                icon="i-lucide-chevron-down"
                 variant="ghost"
                 color="neutral"
                 size="xs"

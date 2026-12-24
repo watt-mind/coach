@@ -131,7 +131,7 @@
         <template #right>
           <UButton
             aria-label="Refresh"
-            icon="i-heroicons-arrow-path"
+            icon="i-lucide-refresh-cw"
             color="neutral"
             variant="ghost"
             :loading="status === 'pending'"
@@ -230,7 +230,7 @@
                         aria-label="Send"
                         color="primary"
                         variant="ghost"
-                        icon="i-heroicons-paper-airplane"
+                        icon="i-lucide-send"
                         size="sm"
                         :loading="isRowSending(row.id)"
                         @click="
@@ -243,7 +243,7 @@
                         aria-label="View"
                         color="neutral"
                         variant="ghost"
-                        icon="i-heroicons-eye"
+                        icon="i-lucide-eye"
                         size="sm"
                         @click="
                           () => {
@@ -330,7 +330,7 @@
                   (selectedEmail.status === 'QUEUED' || selectedEmail.status === 'FAILED')
                 "
                 color="primary"
-                icon="i-heroicons-paper-airplane"
+                icon="i-lucide-send"
                 :loading="isSending"
                 @click="
                   () => {

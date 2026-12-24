@@ -129,7 +129,7 @@
     <UAlert
       color="info"
       variant="soft"
-      icon="i-heroicons-information-circle"
+      icon="i-lucide-info"
       :title="configSummary"
       class="text-sm"
     />
@@ -156,7 +156,7 @@
           }
         "
       >
-        <UIcon name="i-heroicons-sparkles" class="w-4 h-4 mr-2" />
+        <UIcon name="i-lucide-sparkles" class="w-4 h-4 mr-2" />
         {{ t('config_generate') }}
       </UButton>
     </div>
@@ -205,19 +205,19 @@
     {
       value: 'workouts',
       label: t.value('config_data_workouts'),
-      icon: 'i-heroicons-chart-bar',
+      icon: 'i-lucide-chart-column',
       description: t.value('config_data_workouts_desc')
     },
     {
       value: 'nutrition',
       label: t.value('config_data_nutrition'),
-      icon: 'i-heroicons-cake',
+      icon: 'i-lucide-cake',
       description: t.value('config_data_nutrition_desc')
     },
     {
       value: 'both',
       label: t.value('config_data_both'),
-      icon: 'i-heroicons-squares-2x2',
+      icon: 'i-lucide-layout-grid',
       description: t.value('config_data_both_desc')
     }
   ])
@@ -258,31 +258,31 @@
     {
       value: 'general',
       label: t.value('config_focus_general'),
-      icon: 'i-heroicons-document-text',
+      icon: 'i-lucide-file-text',
       description: t.value('config_focus_general_desc')
     },
     {
       value: 'performance',
       label: t.value('config_focus_performance'),
-      icon: 'i-heroicons-arrow-trending-up',
+      icon: 'i-lucide-trending-up',
       description: t.value('config_focus_performance_desc')
     },
     {
       value: 'recovery',
       label: t.value('config_focus_recovery'),
-      icon: 'i-heroicons-heart',
+      icon: 'i-lucide-heart',
       description: t.value('config_focus_recovery_desc')
     },
     {
       value: 'consistency',
       label: t.value('config_focus_consistency'),
-      icon: 'i-heroicons-calendar',
+      icon: 'i-lucide-calendar',
       description: t.value('config_focus_consistency_desc')
     },
     {
       value: 'nutrition',
       label: t.value('config_focus_nutrition'),
-      icon: 'i-heroicons-beaker',
+      icon: 'i-lucide-flask-conical',
       description: t.value('config_focus_nutrition_desc')
     }
   ])

@@ -21,7 +21,7 @@
           <h3
             class="text-base font-semibold text-highlighted mb-4 flex items-center gap-2 px-4 sm:px-0"
           >
-            <UIcon name="i-heroicons-bookmark" class="w-5 h-5 text-primary" />
+            <UIcon name="i-lucide-bookmark" class="w-5 h-5 text-primary" />
             {{ t('index_templates') }}
           </h3>
           <div v-if="templates.length === 0" class="text-muted text-sm px-4 sm:px-0">
@@ -63,15 +63,15 @@
                 <!-- Plan Stats -->
                 <div class="flex flex-wrap gap-3 text-xs text-toned pt-2 border-t border-default">
                   <div v-if="plan._count?.blocks" class="flex items-center gap-1">
-                    <UIcon name="i-heroicons-cube-transparent" class="w-3.5 h-3.5" />
+                    <UIcon name="i-lucide-box" class="w-3.5 h-3.5" />
                     <span>{{ t('overview_blocks', { count: plan._count.blocks }) }}</span>
                   </div>
                   <div v-if="getTotalWeeks(plan)" class="flex items-center gap-1">
-                    <UIcon name="i-heroicons-calendar-days" class="w-3.5 h-3.5" />
+                    <UIcon name="i-lucide-calendar-days" class="w-3.5 h-3.5" />
                     <span>{{ t('wizard_block_weeks', { count: getTotalWeeks(plan) }) }}</span>
                   </div>
                   <div class="flex items-center gap-1">
-                    <UIcon name="i-heroicons-clock" class="w-3.5 h-3.5" />
+                    <UIcon name="i-lucide-clock" class="w-3.5 h-3.5" />
                     <span>{{ formatDate(plan.createdAt) }}</span>
                   </div>
                 </div>
@@ -84,7 +84,7 @@
                     size="xs"
                     color="error"
                     variant="ghost"
-                    icon="i-heroicons-trash"
+                    icon="i-lucide-trash-2"
                     :loading="deletingId === plan.id"
                     @click.stop="deleteTemplate(plan.id)"
                   />
@@ -92,7 +92,7 @@
                     size="xs"
                     color="primary"
                     variant="ghost"
-                    icon="i-heroicons-play"
+                    icon="i-lucide-play"
                     :loading="loadingId === plan.id"
                     @click.stop="useTemplate(plan)"
                   >
@@ -110,7 +110,7 @@
         <div>
           <div class="flex items-center justify-between mb-4 px-4 sm:px-0">
             <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-              <UIcon name="i-heroicons-clock" class="w-5 h-5 text-muted" />
+              <UIcon name="i-lucide-clock" class="w-5 h-5 text-muted" />
               {{ t('index_history') }}
             </h3>
             <div v-if="history.length > 3 && !showAllHistory" class="text-sm text-muted">
@@ -143,7 +143,7 @@
                     <span :class="getStatusColor(plan.status)">{{ statusLabel(plan.status) }}</span>
                   </div>
                 </div>
-                <UIcon name="i-heroicons-chevron-right" class="w-5 h-5 text-dimmed" />
+                <UIcon name="i-lucide-chevron-right" class="w-5 h-5 text-dimmed" />
               </div>
             </UCard>
 
@@ -169,7 +169,7 @@
                   color="neutral"
                   variant="ghost"
                   size="sm"
-                  icon="i-heroicons-chevron-left"
+                  icon="i-lucide-chevron-left"
                   @click="
                     () => {
                       void previousPage()
@@ -185,7 +185,7 @@
                   color="neutral"
                   variant="ghost"
                   size="sm"
-                  icon="i-heroicons-chevron-right"
+                  icon="i-lucide-chevron-right"
                   @click="
                     () => {
                       void nextPage()
@@ -248,7 +248,7 @@
           v-if="selectedPlanDetail?.isTemplate"
           :label="t('index_use_template')"
           color="primary"
-          icon="i-heroicons-play"
+          icon="i-lucide-play"
           @click="
             () => {
               void useTemplateFromDetail()

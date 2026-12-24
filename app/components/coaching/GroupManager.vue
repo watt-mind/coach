@@ -25,7 +25,7 @@
       <UButton
         color="neutral"
         variant="outline"
-        icon="i-heroicons-cog-6-tooth"
+        icon="i-lucide-settings"
         size="sm"
         class="self-start sm:self-auto"
         :label="t('group_manage_button', 'Manage Groups')"
@@ -74,7 +74,7 @@
                   <UButton
                     color="neutral"
                     variant="ghost"
-                    icon="i-heroicons-user-group"
+                    icon="i-lucide-users"
                     size="xs"
                     :aria-label="t('group_manage_members', 'Manage Members')"
                     @click="
@@ -88,7 +88,7 @@
                   <UButton
                     color="error"
                     variant="ghost"
-                    icon="i-heroicons-trash"
+                    icon="i-lucide-trash-2"
                     size="xs"
                     :aria-label="t('group_delete', 'Delete Group')"
                     @click="
@@ -107,7 +107,7 @@
             color="primary"
             variant="soft"
             :label="t('group_create_cta', 'Create New Group')"
-            icon="i-heroicons-plus"
+            icon="i-lucide-plus"
             @click="
               () => {
                 isCreateModalOpen = true
@@ -214,7 +214,7 @@
               <UButton
                 :aria-label="$t({ key: 'a11y_add', ns: 'common' })"
                 color="primary"
-                icon="i-heroicons-plus"
+                icon="i-lucide-plus"
                 :disabled="!selectedAthleteId"
                 :loading="addingMember"
                 @click="
@@ -252,7 +252,7 @@
                 <UButton
                   color="error"
                   variant="ghost"
-                  icon="i-heroicons-x-mark"
+                  icon="i-lucide-x"
                   size="xs"
                   :aria-label="t('group_remove_member', 'Remove from group')"
                   @click="

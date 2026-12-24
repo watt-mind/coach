@@ -119,7 +119,7 @@ export default defineEventHandler(async (event) => {
     await createUserNotification(coachUser.id, {
       title: 'New coaching request',
       message: `${athlete.name || 'An athlete'} wants to connect with you.`,
-      icon: 'i-heroicons-user-plus',
+      icon: 'i-lucide-user-plus',
       link: '/coaching/athletes'
     })
   } catch (error) {

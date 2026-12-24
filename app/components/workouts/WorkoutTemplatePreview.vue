@@ -135,7 +135,7 @@
         class="rounded-xl border border-dashed border-default/80 bg-muted/10 p-12 text-center"
       >
         <div class="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-muted/20 mb-4">
-          <UIcon name="i-heroicons-chart-bar" class="w-6 h-6 text-muted" />
+          <UIcon name="i-lucide-chart-column" class="w-6 h-6 text-muted" />
         </div>
         <h3 class="text-base font-semibold text-highlighted mb-1">
           {{ t('preview_structure_pending') }}

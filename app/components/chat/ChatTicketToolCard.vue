@@ -80,10 +80,10 @@
           <UIcon
             :name="
               hasError
-                ? 'i-heroicons-exclamation-circle'
+                ? 'i-lucide-circle-alert'
                 : isCancelled
-                  ? 'i-heroicons-minus-circle'
-                  : 'i-heroicons-ticket'
+                  ? 'i-lucide-circle-minus'
+                  : 'i-lucide-ticket'
             "
             class="size-5 shrink-0"
             :class="hasError ? 'text-red-500' : isCancelled ? 'text-amber-500' : 'text-primary-500'"

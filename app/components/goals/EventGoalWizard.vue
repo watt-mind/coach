@@ -6,7 +6,7 @@
         <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_training_for') }}</h3>
         <UButton
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-          icon="i-heroicons-x-mark"
+          icon="i-lucide-x"
           variant="ghost"
           color="neutral"
           size="sm"
@@ -49,7 +49,7 @@
         <div class="flex items-center gap-3">
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-heroicons-arrow-left"
+            icon="i-lucide-arrow-left"
             variant="ghost"
             size="sm"
             @click="
@@ -62,7 +62,7 @@
         </div>
         <UButton
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-          icon="i-heroicons-x-mark"
+          icon="i-lucide-x"
           variant="ghost"
           color="neutral"
           size="sm"
@@ -78,7 +78,7 @@
         <div v-if="loadingEvents" class="flex justify-center py-12">
           <div class="text-center">
             <UIcon
-              name="i-heroicons-arrow-path"
+              name="i-lucide-refresh-cw"
               class="w-8 h-8 animate-spin text-primary mx-auto mb-2"
             />
             <p class="text-sm text-muted">{{ t('wizard_loading_events') }}</p>
@@ -89,10 +89,10 @@
           v-else-if="userEvents.length === 0"
           class="text-center py-12 border-2 border-dashed border-default rounded-lg"
         >
-          <UIcon name="i-heroicons-calendar" class="w-12 h-12 text-dimmed mx-auto mb-3" />
+          <UIcon name="i-lucide-calendar" class="w-12 h-12 text-dimmed mx-auto mb-3" />
           <h4 class="text-sm font-semibold text-highlighted mb-1">{{ t('wizard_no_events') }}</h4>
           <p class="text-muted text-sm mb-4">{{ t('wizard_no_events_hint') }}</p>
-          <UButton to="/events" color="primary" variant="soft" icon="i-heroicons-plus">
+          <UButton to="/events" color="primary" variant="soft" icon="i-lucide-plus">
             {{ t('wizard_go_to_events') }}
           </UButton>
         </div>
@@ -129,7 +129,7 @@
                 {{ event.title }}
               </div>
               <div class="text-sm text-muted mt-1 flex items-center gap-2">
-                <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
+                <UIcon name="i-lucide-calendar" class="w-4 h-4" />
                 {{ formatDay(event.date) }}
                 <span class="w-1 h-1 rounded-full bg-gray-300 dark:bg-gray-600" />
                 {{ eventTypeLabel(tEvents, event.type) }}
@@ -145,7 +145,7 @@
             >
               <UIcon
                 v-if="form.eventIds.includes(event.id)"
-                name="i-heroicons-check"
+                name="i-lucide-check"
                 class="w-4 h-4"
               />
             </div>
@@ -155,7 +155,7 @@
             <UButton
               size="lg"
               color="primary"
-              icon="i-heroicons-arrow-right"
+              icon="i-lucide-arrow-right"
               :disabled="form.eventIds.length === 0"
               @click="
                 () => {
@@ -180,7 +180,7 @@
         <div class="flex items-center gap-3">
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-heroicons-arrow-left"
+            icon="i-lucide-arrow-left"
             variant="ghost"
             size="sm"
             @click="
@@ -199,7 +199,7 @@
         </div>
         <UButton
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-          icon="i-heroicons-x-mark"
+          icon="i-lucide-x"
           variant="ghost"
           color="neutral"
           size="sm"
@@ -217,7 +217,7 @@
           <UFormField>
             <template #label>
               <div class="flex items-center gap-2 text-base font-semibold">
-                <UIcon name="i-heroicons-tag" class="w-5 h-5 text-primary" />
+                <UIcon name="i-lucide-tag" class="w-5 h-5 text-primary" />
                 {{ t('wizard_goal_title') }}
               </div>
             </template>
@@ -236,7 +236,7 @@
             <UFormField>
               <template #label>
                 <div class="flex items-center gap-2 text-base font-semibold">
-                  <UIcon name="i-heroicons-calendar" class="w-5 h-5 text-primary" />
+                  <UIcon name="i-lucide-calendar" class="w-5 h-5 text-primary" />
                   {{ t('wizard_deadline') }}
                 </div>
               </template>
@@ -246,7 +246,7 @@
             <UFormField>
               <template #label>
                 <div class="flex items-center gap-2 text-base font-semibold">
-                  <UIcon name="i-heroicons-flag" class="w-5 h-5 text-primary" />
+                  <UIcon name="i-lucide-flag" class="w-5 h-5 text-primary" />
                   {{ t('wizard_priority') }}
                 </div>
               </template>
@@ -263,7 +263,7 @@
             <UFormField>
               <template #label>
                 <div class="flex items-center gap-2 font-medium">
-                  <UIcon name="i-heroicons-trophy" class="w-4 h-4 text-muted" />
+                  <UIcon name="i-lucide-trophy" class="w-4 h-4 text-muted" />
                   {{ t('wizard_event_type') }}
                 </div>
               </template>
@@ -286,7 +286,7 @@
               <UFormField>
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
-                    <UIcon name="i-heroicons-scale" class="w-4 h-4 text-muted" />
+                    <UIcon name="i-lucide-scale" class="w-4 h-4 text-muted" />
                     {{ t('wizard_start_weight_kg') }}
                   </div>
                 </template>
@@ -301,7 +301,7 @@
               <UFormField>
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
-                    <UIcon name="i-heroicons-arrow-trending-down" class="w-4 h-4 text-muted" />
+                    <UIcon name="i-lucide-trending-down" class="w-4 h-4 text-muted" />
                     {{ t('wizard_target_weight_kg') }}
                   </div>
                 </template>
@@ -320,7 +320,7 @@
             <UFormField>
               <template #label>
                 <div class="flex items-center gap-2 font-medium">
-                  <UIcon name="i-heroicons-chart-bar" class="w-4 h-4 text-muted" />
+                  <UIcon name="i-lucide-chart-column" class="w-4 h-4 text-muted" />
                   {{ t('wizard_metric_improve') }}
                 </div>
               </template>
@@ -330,7 +330,7 @@
               <UFormField>
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
-                    <UIcon name="i-heroicons-arrow-right-circle" class="w-4 h-4 text-muted" />
+                    <UIcon name="i-lucide-circle-arrow-right" class="w-4 h-4 text-muted" />
                     {{ t('wizard_current_value') }}
                   </div>
                 </template>
@@ -344,7 +344,7 @@
               <UFormField>
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
-                    <UIcon name="i-heroicons-bolt" class="w-4 h-4 text-muted" />
+                    <UIcon name="i-lucide-zap" class="w-4 h-4 text-muted" />
                     {{ t('wizard_target_value') }}
                   </div>
                 </template>
@@ -363,7 +363,7 @@
               <UFormField class="sm:col-span-2">
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
-                    <UIcon name="i-heroicons-arrow-path" class="w-4 h-4 text-muted" />
+                    <UIcon name="i-lucide-refresh-cw" class="w-4 h-4 text-muted" />
                     {{ t('wizard_weekly_commitment') }}
                   </div>
                 </template>
@@ -379,7 +379,7 @@
               </UFormField>
             </div>
             <p class="text-xs text-muted flex items-center gap-1">
-              <UIcon name="i-heroicons-information-circle" class="w-4 h-4" />
+              <UIcon name="i-lucide-info" class="w-4 h-4" />
               {{ t('wizard_consistency_note') }}
             </p>
           </div>
@@ -397,7 +397,7 @@
                 variant="ghost"
                 color="primary"
                 size="xs"
-                icon="i-heroicons-pencil-square"
+                icon="i-lucide-square-pen"
                 @click="
                   () => {
                     step = 2
@@ -418,7 +418,7 @@
               "
             >
               <div class="absolute top-0 right-0 p-2 opacity-10">
-                <UIcon name="i-heroicons-calendar" class="w-12 h-12" />
+                <UIcon name="i-lucide-calendar" class="w-12 h-12" />
               </div>
 
               <div class="flex items-center justify-between mb-3 relative z-10">
@@ -428,7 +428,7 @@
                   {{ event.title }}
                 </div>
                 <UIcon
-                  name="i-heroicons-arrow-top-right-on-square"
+                  name="i-lucide-external-link"
                   class="w-4 h-4 text-muted group-hover/event:text-primary transition-colors"
                 />
               </div>
@@ -470,7 +470,7 @@
           <UFormField>
             <template #label>
               <div class="flex items-center gap-2 text-base font-semibold">
-                <UIcon name="i-heroicons-pencil-square" class="w-5 h-5 text-primary" />
+                <UIcon name="i-lucide-square-pen" class="w-5 h-5 text-primary" />
                 {{ t('wizard_notes') }}
               </div>
             </template>
@@ -489,7 +489,7 @@
             size="xl"
             color="primary"
             :loading="saving"
-            icon="i-heroicons-check"
+            icon="i-lucide-check"
             class="px-10 font-semibold"
             @click="
               () => {
@@ -582,28 +582,28 @@
       id: 'EVENT',
       label: t.value('type_event'),
       description: t.value('type_event_desc'),
-      icon: 'i-heroicons-calendar',
+      icon: 'i-lucide-calendar',
       color: 'bg-purple-100 text-purple-600 dark:bg-purple-900/30'
     },
     {
       id: 'BODY_COMPOSITION',
       label: t.value('type_body_composition'),
       description: t.value('type_body_composition_desc'),
-      icon: 'i-heroicons-scale',
+      icon: 'i-lucide-scale',
       color: 'bg-blue-100 text-blue-600 dark:bg-blue-900/30'
     },
     {
       id: 'PERFORMANCE',
       label: t.value('type_performance'),
       description: t.value('type_performance_desc'),
-      icon: 'i-heroicons-bolt',
+      icon: 'i-lucide-zap',
       color: 'bg-amber-100 text-amber-600 dark:bg-amber-900/30'
     },
     {
       id: 'CONSISTENCY',
       label: t.value('type_consistency'),
       description: t.value('type_consistency_desc'),
-      icon: 'i-heroicons-arrow-path',
+      icon: 'i-lucide-refresh-cw',
       color: 'bg-green-100 text-green-600 dark:bg-green-900/30'
     }
   ])
@@ -646,21 +646,21 @@
       value: 'HIGH',
       label: 'High Priority',
       description: 'This goal takes precedence over others in your training plan.',
-      icon: 'i-heroicons-arrow-up',
+      icon: 'i-lucide-arrow-up',
       color: 'text-red-500'
     },
     {
       value: 'MEDIUM',
       label: 'Medium Priority',
       description: 'Important, but balanced with other objectives.',
-      icon: 'i-heroicons-minus',
+      icon: 'i-lucide-minus',
       color: 'text-amber-500'
     },
     {
       value: 'LOW',
       label: 'Low Priority',
       description: 'Nice to have, but flexible if conflicts arise.',
-      icon: 'i-heroicons-arrow-down',
+      icon: 'i-lucide-arrow-down',
       color: 'text-green-500'
     }
   ]
@@ -670,25 +670,25 @@
       id: 'BASE',
       label: 'Base',
       description: 'Build aerobic foundation and muscular endurance.',
-      icon: 'i-heroicons-square-3-stack-3d'
+      icon: 'i-lucide-layers'
     },
     {
       id: 'BUILD',
       label: 'Build',
       description: 'Raise FTP and improve specific race intensities.',
-      icon: 'i-heroicons-chart-bar'
+      icon: 'i-lucide-chart-column'
     },
     {
       id: 'SPECIALTY',
       label: 'Specialty / Peak',
       description: 'Maximum specificity and race simulation.',
-      icon: 'i-heroicons-sparkles'
+      icon: 'i-lucide-sparkles'
     },
     {
       id: 'TRANSITION',
       label: 'Transition',
       description: 'Unstructured maintenance and recovery.',
-      icon: 'i-heroicons-sun'
+      icon: 'i-lucide-sun'
     }
   ]
 

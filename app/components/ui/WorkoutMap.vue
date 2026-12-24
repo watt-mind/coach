@@ -36,7 +36,7 @@
               size="xs"
               :color="showSplits ? 'primary' : 'neutral'"
               :variant="showSplits ? 'soft' : 'ghost'"
-              :icon="showSplits ? 'i-heroicons-eye' : 'i-heroicons-eye-slash'"
+              :icon="showSplits ? 'i-lucide-eye' : 'i-lucide-eye-off'"
               class="mt-2 w-full justify-center"
               @click="
                 () => {
@@ -185,11 +185,11 @@
         </div>
       </div>
       <div v-else-if="loading" class="flex flex-col items-center gap-2 text-muted">
-        <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin" />
+        <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin" />
         <span class="text-sm">{{ t('map_loading') }}</span>
       </div>
       <div v-else class="flex flex-col items-center gap-2 px-4 text-center text-muted">
-        <UIcon name="i-heroicons-map" class="h-8 w-8" />
+        <UIcon name="i-lucide-map" class="h-8 w-8" />
         <span class="text-sm">{{ t('map_no_route') }}</span>
       </div>
     </client-only>
@@ -251,24 +251,22 @@
   const lapSplits = ref<any[]>([])
 
   const availableModes = computed(() => {
-    const modes = [
-      { id: 'route', label: t.value('map_mode_route'), icon: 'i-heroicons-map' }
-    ] as any[]
+    const modes = [{ id: 'route', label: t.value('map_mode_route'), icon: 'i-lucide-map' }] as any[]
 
     if (props.streams?.altitude)
       modes.push({
         id: 'altitude',
         label: t.value('map_mode_elevation'),
-        icon: 'i-heroicons-arrow-trending-up'
+        icon: 'i-lucide-trending-up'
       })
     if (props.streams?.heartrate)
       modes.push({
         id: 'heartrate',
         label: t.value('map_mode_heart_rate'),
-        icon: 'i-heroicons-heart'
+        icon: 'i-lucide-heart'
       })
     if (props.streams?.velocity || props.streams?.velocity_smooth)
-      modes.push({ id: 'velocity', label: t.value('map_pace'), icon: 'i-heroicons-bolt' })
+      modes.push({ id: 'velocity', label: t.value('map_pace'), icon: 'i-lucide-zap' })
 
     return modes
   })

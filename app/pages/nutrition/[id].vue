@@ -4,7 +4,7 @@
       <UDashboardNavbar>
         <template #leading>
           <UButton
-            icon="i-heroicons-arrow-left"
+            icon="i-lucide-arrow-left"
             color="neutral"
             variant="ghost"
             :aria-label="t('detail_back')"
@@ -17,7 +17,7 @@
           <div class="flex items-center gap-2">
             <UButton
               v-if="nutrition"
-              icon="i-heroicons-sparkles"
+              icon="i-lucide-sparkles"
               color="primary"
               variant="soft"
               size="sm"
@@ -33,7 +33,7 @@
             </UButton>
             <UButton
               v-if="nutrition"
-              icon="i-heroicons-chat-bubble-left-right"
+              icon="i-lucide-messages-square"
               color="primary"
               variant="solid"
               size="sm"
@@ -58,12 +58,12 @@
     <template #body>
       <div class="max-w-4xl mx-auto w-full p-0 sm:p-6 pb-24">
         <div v-if="loading" class="flex items-center justify-center py-24">
-          <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" />
+          <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary-500" />
         </div>
 
         <div v-else-if="error" class="p-6 text-center">
           <UAlert
-            icon="i-heroicons-exclamation-triangle"
+            icon="i-lucide-triangle-alert"
             color="error"
             variant="soft"
             :title="t('detail_data_error')"
@@ -76,7 +76,7 @@
             v-if="partialLoadWarning"
             color="warning"
             variant="soft"
-            icon="i-heroicons-exclamation-triangle"
+            icon="i-lucide-triangle-alert"
             :description="t('detail_partial_warning')"
           />
 
@@ -97,7 +97,7 @@
             <div class="flex items-center gap-2 sm:justify-between relative z-10">
               <UButton
                 :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
-                icon="i-heroicons-chevron-left"
+                icon="i-lucide-chevron-left"
                 color="neutral"
                 variant="ghost"
                 class="shrink-0"
@@ -147,7 +147,7 @@
                         {{ stateLabel }}
                       </h2>
                       <UTooltip v-if="nutrition.isManualLock" :text="t('detail_manual_lock')">
-                        <UIcon name="i-heroicons-lock-closed" class="w-4 h-4 text-dimmed" />
+                        <UIcon name="i-lucide-lock" class="w-4 h-4 text-dimmed" />
                       </UTooltip>
                     </div>
                     <p class="text-xs text-muted font-medium">
@@ -171,7 +171,7 @@
 
               <UButton
                 :aria-label="$t({ key: 'a11y_next', ns: 'common' })"
-                icon="i-heroicons-chevron-right"
+                icon="i-lucide-chevron-right"
                 color="neutral"
                 variant="ghost"
                 class="shrink-0"
@@ -258,7 +258,7 @@
             <div class="flex items-center justify-between mb-4">
               <div class="flex items-center gap-1.5">
                 <h4 class="text-sm font-semibold text-highlighted flex items-center gap-1.5">
-                  <UIcon name="i-heroicons-bolt" class="w-3.5 h-3.5 text-primary-500" />
+                  <UIcon name="i-lucide-zap" class="w-3.5 h-3.5 text-primary-500" />
                   {{ t('live_energy') }}
                 </h4>
               </div>
@@ -275,7 +275,7 @@
                 />
                 <UButton
                   :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
-                  icon="i-heroicons-cog-6-tooth"
+                  icon="i-lucide-settings"
                   color="neutral"
                   variant="ghost"
                   size="xs"
@@ -304,7 +304,7 @@
                 class="mt-4"
                 color="warning"
                 variant="soft"
-                icon="i-heroicons-exclamation-triangle"
+                icon="i-lucide-triangle-alert"
                 :title="t('detail_missing_start_title')"
               >
                 <template #description>
@@ -384,7 +384,7 @@
                 }}</span>
                 <div class="flex items-center gap-2">
                   <UButton
-                    icon="i-heroicons-sparkles"
+                    icon="i-lucide-sparkles"
                     color="primary"
                     variant="ghost"
                     size="xs"
@@ -399,7 +399,7 @@
                   </UButton>
                   <UButton
                     :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
-                    icon="i-heroicons-cog-6-tooth"
+                    icon="i-lucide-settings"
                     color="neutral"
                     variant="ghost"
                     size="xs"
@@ -416,7 +416,7 @@
               v-if="carbsTargetReached"
               color="warning"
               variant="soft"
-              icon="i-heroicons-information-circle"
+              icon="i-lucide-info"
               :description="
                 t('detail_carb_target_reached', {
                   actual: Math.round(nutrition.carbs || 0),
@@ -450,13 +450,13 @@
               <template #header>
                 <div class="flex items-center justify-between">
                   <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-                    <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
+                    <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary-500" />
                     {{ t('detail_coach_analysis') }}
                   </h2>
                   <UButton
                     variant="ghost"
                     color="neutral"
-                    icon="i-heroicons-arrow-path"
+                    icon="i-lucide-refresh-cw"
                     size="xs"
                     :loading="isAnalyzingNutrition"
                     @click="
@@ -492,7 +492,7 @@
                         class="text-xs flex items-start gap-2"
                       >
                         <UIcon
-                          name="i-heroicons-chevron-right"
+                          name="i-lucide-chevron-right"
                           class="w-3 h-3 mt-0.5 text-primary-500"
                         />
                         {{ point }}
@@ -514,7 +514,7 @@
               <template #header>
                 <div class="flex items-center justify-between">
                   <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-                    <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
+                    <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary-500" />
                     {{ t('detail_coach_analysis') }}
                   </h2>
                 </div>
@@ -531,7 +531,7 @@
                 </p>
                 <UButton
                   color="primary"
-                  icon="i-heroicons-sparkles"
+                  icon="i-lucide-sparkles"
                   :loading="isAnalyzingNutrition"
                   @click="
                     () => {
@@ -1069,7 +1069,7 @@
       title: t.value('detail_analyze_complete_title'),
       description: t.value('detail_analyze_complete_desc'),
       color: 'success',
-      icon: 'i-heroicons-check-circle'
+      icon: 'i-lucide-circle-check'
     })
   })
 
@@ -1080,7 +1080,7 @@
       title: t.value('detail_analyze_failed_title'),
       description: run.error?.message || t.value('detail_analyze_error_desc'),
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-lucide-circle-alert'
     })
   })
 

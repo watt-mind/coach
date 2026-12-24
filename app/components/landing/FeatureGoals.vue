@@ -16,7 +16,7 @@
       >
         <div class="rounded-2xl border border-white/10 bg-[oklch(16%_0.02_155)] p-7 lg:col-span-5">
           <div class="flex items-center gap-x-3">
-            <UIcon name="i-heroicons-calendar" class="h-5 w-5 text-violet-400" />
+            <UIcon name="i-lucide-calendar" class="h-5 w-5 text-violet-400" />
             <h3 class="font-semibold text-white">{{ t('event_title') }}</h3>
           </div>
           <p class="mt-4 text-sm text-gray-400">
@@ -35,7 +35,7 @@
 
         <div class="rounded-2xl border border-white/10 bg-[oklch(16%_0.02_155)] p-7 lg:col-span-7">
           <div class="flex items-center gap-x-3">
-            <UIcon name="i-heroicons-bolt" class="h-5 w-5 text-amber-400" />
+            <UIcon name="i-lucide-zap" class="h-5 w-5 text-amber-400" />
             <h3 class="font-semibold text-white">{{ t('perf_title') }}</h3>
           </div>
           <p class="mt-4 text-sm text-gray-400">
@@ -54,7 +54,7 @@
 
         <div class="rounded-2xl border border-white/10 bg-[oklch(16%_0.02_155)] p-7 lg:col-span-4">
           <div class="flex items-center gap-x-3">
-            <UIcon name="i-heroicons-scale" class="h-5 w-5 text-sky-400" />
+            <UIcon name="i-lucide-scale" class="h-5 w-5 text-sky-400" />
             <h3 class="font-semibold text-white">{{ t('weight_title') }}</h3>
           </div>
           <p class="mt-4 text-sm text-gray-400">
@@ -70,7 +70,7 @@
 
         <div class="rounded-2xl border border-white/10 bg-[oklch(16%_0.02_155)] p-7 lg:col-span-8">
           <div class="flex items-center gap-x-3">
-            <UIcon name="i-heroicons-arrow-path" class="h-5 w-5 text-emerald-400" />
+            <UIcon name="i-lucide-refresh-cw" class="h-5 w-5 text-emerald-400" />
             <h3 class="font-semibold text-white">
               {{ t('consistency_title') }}
             </h3>
@@ -93,7 +93,7 @@
         <UButton
           to="/join"
           size="lg"
-          icon="i-heroicons-arrow-right"
+          icon="i-lucide-arrow-right"
           trailing
           class="whitespace-nowrap"
           >{{ t('cta') }}</UButton

@@ -57,7 +57,7 @@ export const useReportStore = defineStore('report', () => {
         title: 'Report Ready',
         description: 'Your report has been generated successfully.',
         color: 'success',
-        icon: 'i-heroicons-check-circle'
+        icon: 'i-lucide-circle-check'
       })
     })
 
@@ -67,7 +67,7 @@ export const useReportStore = defineStore('report', () => {
         title: 'Report Generation Failed',
         description: run.error?.message || 'Report generation failed',
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-lucide-circle-alert'
       })
     })
   })
@@ -99,7 +99,7 @@ export const useReportStore = defineStore('report', () => {
         title: 'Report Generation Started',
         description: 'Your report is being generated. This may take a minute.',
         color: 'success',
-        icon: 'i-heroicons-check-circle'
+        icon: 'i-lucide-circle-check'
       })
 
       // Refresh list to show new pending report
@@ -122,7 +122,7 @@ export const useReportStore = defineStore('report', () => {
         title: 'Generation Failed',
         description: error.data?.message || error.message || 'Failed to start report generation',
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-lucide-circle-alert'
       })
       throw error
     }

@@ -7,7 +7,7 @@
         </template>
         <template #right>
           <UButton
-            icon="i-heroicons-clipboard"
+            icon="i-lucide-clipboard"
             color="primary"
             variant="solid"
             size="sm"
@@ -28,7 +28,7 @@
         <!-- Timezone & Date Logic -->
         <div class="space-y-4">
           <h2 class="text-xl font-semibold flex items-center gap-2">
-            <UIcon name="i-heroicons-clock" />
+            <UIcon name="i-lucide-clock" />
             Time & Date
           </h2>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -81,7 +81,7 @@
                 </div>
               </div>
               <div v-else class="flex items-center justify-center h-40">
-                <UIcon name="i-heroicons-arrow-path" class="animate-spin w-6 h-6" />
+                <UIcon name="i-lucide-refresh-cw" class="animate-spin w-6 h-6" />
               </div>
             </UCard>
           </div>
@@ -92,7 +92,7 @@
           <UCard>
             <template #header>
               <h3 class="font-bold flex items-center gap-2">
-                <UIcon name="i-heroicons-user" />
+                <UIcon name="i-lucide-user" />
                 User Context
               </h3>
             </template>
@@ -112,7 +112,7 @@
           <UCard>
             <template #header>
               <h3 class="font-bold flex items-center gap-2">
-                <UIcon name="i-heroicons-beaker" />
+                <UIcon name="i-lucide-flask-conical" />
                 Calendar Logic Verification (Live)
               </h3>
             </template>
@@ -177,7 +177,7 @@
         <UCard v-if="workouts">
           <template #header>
             <h3 class="font-bold flex items-center gap-2">
-              <UIcon name="i-heroicons-bolt" />
+              <UIcon name="i-lucide-zap" />
               Workout Date Verification
             </h3>
           </template>
@@ -208,7 +208,7 @@
         <!-- System Info (New) -->
         <div v-if="data" class="space-y-4">
           <h2 class="text-xl font-semibold flex items-center gap-2">
-            <UIcon name="i-heroicons-cpu-chip" />
+            <UIcon name="i-lucide-cpu" />
             System Information
           </h2>
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">

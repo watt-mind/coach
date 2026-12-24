@@ -8,7 +8,7 @@
     </div>
 
     <div v-if="loading" class="flex justify-center py-12">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" />
+      <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary-500" />
     </div>
 
     <div v-else-if="trendsData" class="space-y-6">
@@ -17,7 +17,7 @@
         <ScoreCard
           :title="t('performance_overall')"
           :score="trendsData.summary?.avgOverall"
-          icon="i-heroicons-star"
+          icon="i-lucide-star"
           color="yellow"
           compact
           explanation="Click for AI-generated insights"
@@ -35,7 +35,7 @@
         <ScoreCard
           :title="t('performance_technical')"
           :score="trendsData.summary?.avgTechnical"
-          icon="i-heroicons-cog"
+          icon="i-lucide-settings"
           color="blue"
           compact
           explanation="Click for AI-generated insights"
@@ -53,7 +53,7 @@
         <ScoreCard
           :title="t('performance_effort')"
           :score="trendsData.summary?.avgEffort"
-          icon="i-heroicons-fire"
+          icon="i-lucide-flame"
           color="red"
           compact
           explanation="Click for AI-generated insights"
@@ -66,7 +66,7 @@
         <ScoreCard
           :title="t('performance_pacing')"
           :score="trendsData.summary?.avgPacing"
-          icon="i-heroicons-chart-bar"
+          icon="i-lucide-chart-column"
           color="green"
           compact
           explanation="Click for AI-generated insights"
@@ -79,7 +79,7 @@
         <ScoreCard
           :title="t('detail_fact_execution')"
           :score="trendsData.summary?.avgExecution"
-          icon="i-heroicons-check-circle"
+          icon="i-lucide-circle-check"
           color="purple"
           compact
           explanation="Click for AI-generated insights"

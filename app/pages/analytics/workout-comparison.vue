@@ -836,7 +836,7 @@
                   v-else-if="selectedWorkoutsError && workoutIds.length > 0"
                   color="error"
                   variant="soft"
-                  icon="i-heroicons-exclamation-circle"
+                  icon="i-lucide-circle-alert"
                   :title="t('comparison_selected_failed')"
                   :description="t('comparison_selected_failed_description')"
                 >
@@ -845,7 +845,7 @@
                       color="error"
                       variant="soft"
                       size="xs"
-                      icon="i-heroicons-arrow-path"
+                      icon="i-lucide-refresh-cw"
                       @click="
                         () => {
                           void refreshSelectedWorkouts()
@@ -929,7 +929,7 @@
                 <div class="flex items-center gap-2">
                   <UInput
                     v-model="workoutSearch"
-                    icon="i-heroicons-magnifying-glass"
+                    icon="i-lucide-search"
                     :placeholder="t('comparison_search_workouts')"
                     size="sm"
                     class="flex-1"
@@ -1073,7 +1073,7 @@
                 </div>
                 <UInput
                   v-model="librarySearch"
-                  icon="i-heroicons-magnifying-glass"
+                  icon="i-lucide-search"
                   :placeholder="t('comparison_search_charts')"
                   size="sm"
                 />

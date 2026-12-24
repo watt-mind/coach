@@ -8,15 +8,15 @@
         <div class="flex items-start gap-2">
           <UIcon
             v-if="status.importState === 'importing'"
-            name="i-heroicons-arrow-path"
+            name="i-lucide-refresh-cw"
             class="size-5 text-primary animate-spin shrink-0"
           />
           <UIcon
             v-else-if="status.importState === 'failed'"
-            name="i-heroicons-exclamation-triangle"
+            name="i-lucide-triangle-alert"
             class="w-5 h-5 text-red-500 shrink-0 mt-0.5"
           />
-          <UIcon v-else name="i-heroicons-sparkles" class="size-5 text-primary shrink-0" />
+          <UIcon v-else name="i-lucide-sparkles" class="size-5 text-primary shrink-0" />
           <h2 class="text-sm font-semibold text-highlighted flex-1 min-w-0">
             {{ headline }}
           </h2>
@@ -25,7 +25,7 @@
             color="neutral"
             variant="ghost"
             size="sm"
-            icon="i-heroicons-x-mark"
+            icon="i-lucide-x"
             class="shrink-0 -mt-1 -mr-1 sm:hidden"
             :aria-label="t('setup_progress_dismiss')"
             @click="emit('dismiss')"
@@ -52,7 +52,7 @@
           variant="solid"
           size="sm"
           block
-          icon="i-heroicons-arrow-path"
+          icon="i-lucide-refresh-cw"
           class="sm:w-auto"
           @click="emit('sync')"
         >
@@ -85,7 +85,7 @@
           color="neutral"
           variant="ghost"
           size="sm"
-          icon="i-heroicons-x-mark"
+          icon="i-lucide-x"
           class="hidden sm:inline-flex"
           :aria-label="t('setup_progress_dismiss')"
           @click="emit('dismiss')"

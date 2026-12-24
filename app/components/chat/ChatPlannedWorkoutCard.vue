@@ -625,7 +625,7 @@
       "
     >
       <UIcon
-        :name="hasVisualization ? 'i-heroicons-calendar-days' : 'i-heroicons-wrench-screwdriver'"
+        :name="hasVisualization ? 'i-lucide-calendar-days' : 'i-lucide-wrench'"
         class="w-5 h-5 flex-shrink-0 mt-0.5 text-blue-500"
       />
 
@@ -652,7 +652,7 @@
           "
         >
           <span v-if="isJobRunning" class="inline-flex items-center gap-1.5">
-            <UIcon name="i-heroicons-arrow-path" class="w-3 h-3 animate-spin" />
+            <UIcon name="i-lucide-refresh-cw" class="w-3 h-3 animate-spin" />
             {{ operationStatusText || t('planned_job_running') }}
           </span>
           <span v-else>
@@ -670,7 +670,7 @@
       />
 
       <UIcon
-        :name="isExpanded ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
+        :name="isExpanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
         class="w-4 h-4 text-dimmed flex-shrink-0 mt-1"
       />
     </button>
@@ -682,7 +682,7 @@
           size="xs"
           color="neutral"
           variant="soft"
-          icon="i-heroicons-list-bullet"
+          icon="i-lucide-list"
           @click="
             () => {
               showSteps = !showSteps
@@ -696,7 +696,7 @@
           size="xs"
           color="neutral"
           variant="soft"
-          icon="i-heroicons-chat-bubble-left-right"
+          icon="i-lucide-messages-square"
           @click="
             () => {
               showMessages = !showMessages
@@ -709,7 +709,7 @@
           size="xs"
           color="neutral"
           variant="soft"
-          icon="i-heroicons-code-bracket-square"
+          icon="i-lucide-square-code"
           @click="
             () => {
               showRaw = !showRaw
@@ -724,7 +724,7 @@
           size="xs"
           color="neutral"
           variant="soft"
-          icon="i-heroicons-arrow-top-right-on-square"
+          icon="i-lucide-external-link"
         >
           {{ t('planned_open') }}
         </UButton>

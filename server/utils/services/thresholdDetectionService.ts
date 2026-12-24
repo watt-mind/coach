@@ -476,7 +476,7 @@ export const thresholdDetectionService = {
               : sportName
                 ? `We detected your ${sportName} profile max heart rate: ${nominatedMaxHr} bpm, based on "${workoutLabel}".`
                 : `We detected your max heart rate: ${nominatedMaxHr} bpm, based on "${workoutLabel}".`,
-            icon: 'i-heroicons-heart',
+            icon: 'i-lucide-heart',
             link: `/activities/${workout.id}`
           })
         }
@@ -591,7 +591,7 @@ export const thresholdDetectionService = {
                   : sportName
                     ? `We detected your ${sportName} profile threshold heart rate: ${estimatedLthr} bpm, based on "${workout.title}".`
                     : `We detected your threshold heart rate: ${estimatedLthr} bpm, based on "${workout.title}".`,
-                icon: 'i-heroicons-bolt',
+                icon: 'i-lucide-zap',
                 link: `/activities/${workout.id}`
               })
             }
@@ -685,7 +685,7 @@ export const thresholdDetectionService = {
                   : sportName
                     ? `We detected your ${sportName} profile FTP: ${estimatedFtp}W, based on "${workout.title || 'your workout'}".`
                     : `We detected your FTP: ${estimatedFtp}W, based on "${workout.title || 'your workout'}".`,
-                icon: 'i-heroicons-fire',
+                icon: 'i-lucide-flame',
                 link: `/activities/${workout.id}`
               })
             }

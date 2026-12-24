@@ -1,7 +1,7 @@
 <template>
   <div class="pmc-chart h-full w-full min-h-[300px]">
     <div v-if="loading" class="flex justify-center items-center h-full min-h-[300px]">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+      <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
     </div>
 
     <div v-else-if="error" class="flex items-center justify-center h-full min-h-[300px]">
@@ -29,9 +29,7 @@
           </div>
           <div v-if="ctlChange !== 0" class="mt-1 flex items-center gap-1">
             <UIcon
-              :name="
-                ctlChange > 0 ? 'i-heroicons-arrow-trending-up' : 'i-heroicons-arrow-trending-down'
-              "
+              :name="ctlChange > 0 ? 'i-lucide-trending-up' : 'i-lucide-trending-down'"
               class="size-3"
               :class="ctlChange > 0 ? 'text-green-500' : 'text-red-500'"
             />
@@ -60,9 +58,7 @@
           </div>
           <div v-if="atlChange !== 0" class="mt-1 flex items-center gap-1">
             <UIcon
-              :name="
-                atlChange > 0 ? 'i-heroicons-arrow-trending-up' : 'i-heroicons-arrow-trending-down'
-              "
+              :name="atlChange > 0 ? 'i-lucide-trending-up' : 'i-lucide-trending-down'"
               class="size-3"
               :class="atlChange > 0 ? 'text-red-500' : 'text-green-500'"
             />
@@ -318,7 +314,7 @@
   const explanations = computed(() => ({
     fitness: {
       title: t.value('pmc_card_fitness'),
-      icon: 'i-heroicons-bolt',
+      icon: 'i-lucide-zap',
       color: 'text-blue-500',
       description: t.value('pmc_fitness_description'),
       formula: t.value('pmc_fitness_formula'),
@@ -326,7 +322,7 @@
     },
     fatigue: {
       title: t.value('pmc_card_fatigue'),
-      icon: 'i-heroicons-fire',
+      icon: 'i-lucide-flame',
       color: 'text-orange-500',
       description: t.value('pmc_fatigue_description'),
       formula: t.value('pmc_fatigue_formula'),
@@ -334,7 +330,7 @@
     },
     form: {
       title: t.value('pmc_card_form'),
-      icon: 'i-heroicons-scale',
+      icon: 'i-lucide-scale',
       color: 'text-amber-500',
       description: t.value('pmc_form_description'),
       formula: t.value('pmc_form_formula'),
@@ -342,7 +338,7 @@
     },
     tss: {
       title: t.value('pmc_tss_title'),
-      icon: 'i-heroicons-calculator',
+      icon: 'i-lucide-calculator',
       color: 'text-muted',
       description: t.value('pmc_tss_description'),
       formula: 'TSS = (sec * NP * IF) / (FTP * 3600) * 100',

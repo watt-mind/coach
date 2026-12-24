@@ -43,17 +43,17 @@
     {
       id: '/settings/ai',
       label: t.value('navigation_settings_ai_coach'),
-      icon: 'i-heroicons-sparkles'
+      icon: 'i-lucide-sparkles'
     },
     {
       id: '/settings/billing',
       label: t.value('navigation_settings_billing'),
-      icon: 'i-heroicons-credit-card'
+      icon: 'i-lucide-credit-card'
     },
     {
       id: '/settings/developer',
       label: t.value('navigation_settings_developer'),
-      icon: 'i-heroicons-code-bracket'
+      icon: 'i-lucide-code'
     },
     {
       id: '/settings/danger',

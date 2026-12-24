@@ -131,7 +131,7 @@
               <UButton
                 v-if="workout.source !== 'coach_watts'"
                 :aria-label="$t({ key: 'a11y_save_library', ns: 'common' })"
-                icon="i-heroicons-bookmark"
+                icon="i-lucide-bookmark"
                 color="neutral"
                 variant="ghost"
                 size="xs"

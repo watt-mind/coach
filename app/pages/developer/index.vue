@@ -8,7 +8,7 @@
         <template #right>
           <UButton
             :label="t('create_new_app')"
-            icon="i-heroicons-plus"
+            icon="i-lucide-plus"
             color="primary"
             @click="
               () => {
@@ -40,7 +40,7 @@
           class="text-center py-20 border-2 border-dashed border-default rounded-xl"
         >
           <UIcon
-            name="i-heroicons-cube"
+            name="i-lucide-box"
             class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-4"
           />
           <h3 class="text-base font-semibold text-highlighted">
@@ -51,7 +51,7 @@
           </p>
           <UButton
             :label="t('create_new_app')"
-            icon="i-heroicons-plus"
+            icon="i-lucide-plus"
             color="primary"
             variant="ghost"
             class="mt-4"
@@ -79,7 +79,7 @@
                 :src="app.logoUrl || undefined"
                 :alt="app.name"
                 size="lg"
-                icon="i-heroicons-cube"
+                icon="i-lucide-box"
               />
               <div class="min-w-0">
                 <h3 class="text-base font-semibold text-highlighted truncate">{{ app.name }}</h3>
@@ -170,7 +170,7 @@
       <UAlert
         color="warning"
         variant="subtle"
-        icon="i-heroicons-exclamation-triangle"
+        icon="i-lucide-triangle-alert"
         :title="t('save_secret_title')"
         :description="t('save_secret_desc')"
         class="mb-6"
@@ -181,7 +181,7 @@
           <UInput
             :model-value="newApp?.clientId"
             readonly
-            icon="i-heroicons-clipboard"
+            icon="i-lucide-clipboard"
             @click="
               () => {
                 void copyToClipboard(newApp?.clientId, t('client_id_label'))
@@ -195,7 +195,7 @@
             :model-value="newApp?.clientSecret"
             readonly
             :type="isKeyVisible ? 'text' : 'password'"
-            icon="i-heroicons-clipboard"
+            icon="i-lucide-clipboard"
           >
             <template #trailing>
               <UButton
@@ -206,7 +206,7 @@
                 "
                 color="neutral"
                 variant="ghost"
-                :icon="isKeyVisible ? 'i-heroicons-eye-slash' : 'i-heroicons-eye'"
+                :icon="isKeyVisible ? 'i-lucide-eye-off' : 'i-lucide-eye'"
                 size="xs"
                 @click="
                   () => {
@@ -221,7 +221,7 @@
           <UButton
             color="neutral"
             variant="outline"
-            icon="i-heroicons-clipboard"
+            icon="i-lucide-clipboard"
             size="sm"
             @click="
               () => {

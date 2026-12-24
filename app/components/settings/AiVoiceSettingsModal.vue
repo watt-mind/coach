@@ -17,25 +17,25 @@
     {
       key: 'coach',
       label: t.value('voice_preset_coach'),
-      icon: 'i-heroicons-speaker-wave',
+      icon: 'i-lucide-volume-2',
       description: t.value('voice_preset_coach_desc')
     },
     {
       key: 'calm',
       label: t.value('voice_preset_calm'),
-      icon: 'i-heroicons-heart',
+      icon: 'i-lucide-heart',
       description: t.value('voice_preset_calm_desc')
     },
     {
       key: 'direct',
       label: t.value('voice_preset_direct'),
-      icon: 'i-heroicons-bolt',
+      icon: 'i-lucide-zap',
       description: t.value('voice_preset_direct_desc')
     },
     {
       key: 'energetic',
       label: t.value('voice_preset_energetic'),
-      icon: 'i-heroicons-fire',
+      icon: 'i-lucide-flame',
       description: t.value('voice_preset_energetic_desc')
     }
   ])
@@ -353,7 +353,7 @@
           <UButton
             color="neutral"
             :variant="isPreviewPlaying ? 'solid' : 'soft'"
-            :icon="isPreviewPlaying ? 'i-heroicons-stop' : 'i-heroicons-speaker-wave'"
+            :icon="isPreviewPlaying ? 'i-lucide-square' : 'i-lucide-volume-2'"
             :loading="isPreviewLoading"
             :label="isPreviewPlaying ? t('voice_preview_stop') : t('voice_preview_play')"
             @click="

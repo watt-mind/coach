@@ -34,9 +34,7 @@
           <UTooltip :text="t(recommendation.isPinned ? 'card_unpin' : 'card_pin_to_focus')">
             <UButton
               :aria-label="t(recommendation.isPinned ? 'card_unpin' : 'card_pin_to_focus')"
-              :icon="
-                recommendation.isPinned ? 'i-heroicons-paper-clip-solid' : 'i-heroicons-paper-clip'
-              "
+              :icon="recommendation.isPinned ? 'i-tabler-pin-filled' : 'i-lucide-pin'"
               color="neutral"
               variant="ghost"
               size="sm"
@@ -51,7 +49,7 @@
           <UDropdownMenu :items="menuItems">
             <UButton
               :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-lucide-ellipsis-vertical"
               color="neutral"
               variant="ghost"
               size="sm"
@@ -103,9 +101,9 @@
               "
             >
               <template #leading>
-                <UIcon name="i-heroicons-check" class="w-5 h-5 group-hover/btn:hidden" />
+                <UIcon name="i-lucide-check" class="w-5 h-5 group-hover/btn:hidden" />
                 <UIcon
-                  name="i-heroicons-check-solid"
+                  name="i-lucide-check"
                   class="w-5 h-5 hidden group-hover/btn:block text-green-600"
                 />
               </template>
@@ -126,9 +124,9 @@
               "
             >
               <template #leading>
-                <UIcon name="i-heroicons-eye-slash" class="w-5 h-5 group-hover/btn:hidden" />
+                <UIcon name="i-lucide-eye-off" class="w-5 h-5 group-hover/btn:hidden" />
                 <UIcon
-                  name="i-heroicons-eye-slash-solid"
+                  name="i-lucide-eye-off"
                   class="w-5 h-5 hidden group-hover/btn:block text-toned"
                 />
               </template>
@@ -205,8 +203,7 @@
       [
         {
           label: t.value(isDismissed || isCompleted ? 'card_restore' : 'detail_dismiss'),
-          icon:
-            isDismissed || isCompleted ? 'i-heroicons-arrow-uturn-left' : 'i-heroicons-eye-slash',
+          icon: isDismissed || isCompleted ? 'i-lucide-undo-2' : 'i-lucide-eye-off',
           onSelect: () =>
             emit(
               'update-status',
@@ -216,7 +213,7 @@
         },
         {
           label: t.value('card_view_details'),
-          icon: 'i-heroicons-clock',
+          icon: 'i-lucide-clock',
           to: `/recommendations/${props.recommendation.id}`
         }
       ]

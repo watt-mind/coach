@@ -20,7 +20,7 @@
             <div v-if="!isLocked" class="flex items-center gap-1 ml-1">
               <UButton
                 :aria-label="$t({ key: 'a11y_add', ns: 'common' })"
-                icon="i-heroicons-plus-circle"
+                icon="i-lucide-circle-plus"
                 variant="ghost"
                 color="neutral"
                 size="xs"
@@ -33,7 +33,7 @@
               />
               <UButton
                 :aria-label="$t({ key: 'a11y_suggest', ns: 'common' })"
-                icon="i-heroicons-sparkles"
+                icon="i-lucide-sparkles"
                 variant="ghost"
                 color="primary"
                 size="xs"
@@ -70,12 +70,12 @@
             </span>
             <UIcon
               v-if="compliance === 'HIT'"
-              name="i-heroicons-check-circle"
+              name="i-lucide-circle-check"
               class="w-3.5 h-3.5 text-green-500"
             />
             <UIcon
               v-else-if="compliance === 'PARTIAL'"
-              name="i-heroicons-clock"
+              name="i-lucide-clock"
               class="w-3.5 h-3.5 text-amber-500"
             />
           </button>
@@ -125,10 +125,7 @@
         >
           <div class="flex items-center justify-between mb-2">
             <div class="flex items-center gap-2">
-              <UIcon
-                name="i-heroicons-document-text"
-                class="w-4 h-4 text-amber-600 dark:text-amber-400"
-              />
+              <UIcon name="i-lucide-file-text" class="w-4 h-4 text-amber-600 dark:text-amber-400" />
 
               <span class="text-xs font-semibold text-amber-600 dark:text-amber-400">{{
                 t('intra_script')
@@ -229,7 +226,7 @@
         class="bg-muted/50 rounded-xl p-4 border border-dashed border-default"
       >
         <div class="flex items-center gap-2 mb-2">
-          <UIcon name="i-heroicons-sparkles" class="w-4 h-4 text-primary-500" />
+          <UIcon name="i-lucide-sparkles" class="w-4 h-4 text-primary-500" />
           <span class="text-xs font-medium text-muted">{{ t('coach_suggests') }}</span>
         </div>
         <p class="text-xs text-toned leading-relaxed">
@@ -285,7 +282,7 @@
                   <UButton
                     v-if="!isLocked"
                     :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
-                    icon="i-heroicons-pencil-square"
+                    icon="i-lucide-square-pen"
                     variant="ghost"
                     color="neutral"
                     size="xs"
@@ -587,15 +584,15 @@
   const windowIcon = computed(() => {
     switch (props.type) {
       case 'PRE_WORKOUT':
-        return 'i-heroicons-sun'
+        return 'i-lucide-sun'
       case 'INTRA_WORKOUT':
-        return 'i-heroicons-bolt'
+        return 'i-lucide-zap'
       case 'POST_WORKOUT':
-        return 'i-heroicons-sparkles'
+        return 'i-lucide-sparkles'
       case 'TRANSITION':
-        return 'i-heroicons-arrows-right-left'
+        return 'i-lucide-arrow-left-right'
       default:
-        return 'i-heroicons-cake'
+        return 'i-lucide-cake'
     }
   })
 
@@ -683,7 +680,7 @@
     if (s.includes('caffeine')) return 'i-tabler-pill'
     if (s.includes('nitrate')) return 'i-tabler-bottle'
     if (s.includes('bicarbonate')) return 'i-tabler-flask'
-    return 'i-heroicons-plus-circle'
+    return 'i-lucide-circle-plus'
   }
 
   function handleItemEdit(item: any) {

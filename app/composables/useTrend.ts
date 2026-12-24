@@ -38,12 +38,12 @@ export function useTrend() {
     }
 
     // Determine styling based on type
-    let icon = 'i-heroicons-minus'
+    let icon = 'i-lucide-minus'
     let color = 'text-gray-500 dark:text-gray-400'
     let label = 'Stable'
 
     if (direction === 'up') {
-      icon = 'i-heroicons-arrow-trending-up'
+      icon = 'i-lucide-trending-up'
       if (type === 'higher-is-better') {
         color = 'text-green-600 dark:text-green-400'
         label = 'Improving'
@@ -55,7 +55,7 @@ export function useTrend() {
         label = 'Increasing'
       }
     } else if (direction === 'down') {
-      icon = 'i-heroicons-arrow-trending-down'
+      icon = 'i-lucide-trending-down'
       if (type === 'higher-is-better') {
         color = 'text-red-600 dark:text-red-400'
         label = 'Declining'

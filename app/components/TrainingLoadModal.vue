@@ -11,7 +11,7 @@
 
         <div class="flex shrink-0 flex-col items-end gap-2">
           <UButton
-            icon="i-heroicons-x-mark"
+            icon="i-lucide-x"
             color="neutral"
             variant="ghost"
             size="sm"
@@ -57,7 +57,7 @@
             to="/performance"
             color="primary"
             variant="solid"
-            icon="i-heroicons-chart-bar"
+            icon="i-lucide-chart-column"
             trailing
             >{{ t('training_load_view_full') }}</UButton
           >

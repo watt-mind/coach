@@ -18,13 +18,13 @@
         <template #leading>
           <UIcon
             v-if="feedback === 'THUMBS_UP'"
-            name="i-heroicons-hand-thumb-up-solid"
+            name="i-lucide-thumbs-up"
             class="w-4 h-4 text-green-600"
           />
           <template v-else>
-            <UIcon name="i-heroicons-hand-thumb-up" class="w-4 h-4 group-hover/up:hidden" />
+            <UIcon name="i-lucide-thumbs-up" class="w-4 h-4 group-hover/up:hidden" />
             <UIcon
-              name="i-heroicons-hand-thumb-up-solid"
+              name="i-lucide-thumbs-up"
               class="w-4 h-4 hidden group-hover/up:block text-green-600"
             />
           </template>
@@ -50,13 +50,13 @@
         <template #leading>
           <UIcon
             v-if="feedback === 'THUMBS_DOWN'"
-            name="i-heroicons-hand-thumb-down-solid"
+            name="i-lucide-thumbs-down"
             class="w-4 h-4 text-red-600"
           />
           <template v-else>
-            <UIcon name="i-heroicons-hand-thumb-down" class="w-4 h-4 group-hover/down:hidden" />
+            <UIcon name="i-lucide-thumbs-down" class="w-4 h-4 group-hover/down:hidden" />
             <UIcon
-              name="i-heroicons-hand-thumb-down-solid"
+              name="i-lucide-thumbs-down"
               class="w-4 h-4 hidden group-hover/down:block text-red-600"
             />
           </template>
@@ -81,9 +81,9 @@
         "
       >
         <template #leading>
-          <UIcon name="i-heroicons-document-text" class="w-4 h-4 group-hover/log:hidden" />
+          <UIcon name="i-lucide-file-text" class="w-4 h-4 group-hover/log:hidden" />
           <UIcon
-            name="i-heroicons-document-text-solid"
+            name="i-lucide-file-text"
             class="w-4 h-4 hidden group-hover/log:block text-primary-500"
           />
         </template>

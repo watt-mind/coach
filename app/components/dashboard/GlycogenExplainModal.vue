@@ -31,7 +31,7 @@
           <p
             class="text-sm font-semibold text-primary-700 dark:text-primary-300 flex items-center gap-2"
           >
-            <UIcon name="i-heroicons-light-bulb" class="w-4 h-4" />
+            <UIcon name="i-lucide-lightbulb" class="w-4 h-4" />
             {{ t('glycogen_modal_coach_tip') }}
           </p>
           <p class="text-xs text-primary-600 dark:text-primary-400 mt-1 leading-relaxed">
@@ -44,7 +44,7 @@
           <!-- Baseline -->
           <div class="flex items-center justify-between py-2 border-b border-default">
             <div class="flex items-center gap-2 text-sm font-medium">
-              <UIcon name="i-heroicons-moon" class="w-4 h-4 text-indigo-500" />
+              <UIcon name="i-lucide-moon" class="w-4 h-4 text-indigo-500" />
               <div class="flex flex-col">
                 <span>{{ t('glycogen_modal_midnight') }}</span>
                 <span class="text-xs text-muted font-medium">{{
@@ -63,7 +63,7 @@
             class="flex items-center justify-between py-2 border-b border-default"
           >
             <div class="flex items-center gap-2 text-sm font-medium">
-              <UIcon name="i-heroicons-clock" class="w-4 h-4 text-dimmed" />
+              <UIcon name="i-lucide-clock" class="w-4 h-4 text-dimmed" />
               <div class="flex flex-col">
                 <span>{{ t('glycogen_modal_resting') }}</span>
                 <span class="text-xs text-muted font-medium">{{
@@ -147,7 +147,7 @@
         <!-- Logic Footer -->
         <div class="bg-muted/50 p-3 rounded-xl border border-default">
           <h4 class="text-sm font-semibold text-highlighted mb-1 flex items-center gap-1">
-            <UIcon name="i-heroicons-information-circle" class="w-3 h-3" />
+            <UIcon name="i-lucide-info" class="w-3 h-3" />
             {{ t('glycogen_modal_logic') }}
           </h4>
           <p class="text-2xs leading-relaxed text-muted">

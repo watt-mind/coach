@@ -57,19 +57,19 @@
           "
         >
           <span v-if="dayWellness.hrv != null" class="flex items-center gap-0.5">
-            <UIcon name="i-heroicons-heart" class="w-2.5 h-2.5" />
+            <UIcon name="i-lucide-heart" class="w-2.5 h-2.5" />
             <span class="font-medium">{{ Math.round(dayWellness.hrv) }}</span>
           </span>
           <span v-if="dayWellness.hoursSlept != null" class="flex items-center gap-0.5">
-            <UIcon name="i-heroicons-moon" class="w-2.5 h-2.5" />
+            <UIcon name="i-lucide-moon" class="w-2.5 h-2.5" />
             <span class="font-medium">{{ dayWellness.hoursSlept.toFixed(1) }}</span>
           </span>
           <span v-if="dayWellness.restingHr != null" class="flex items-center gap-0.5">
-            <UIcon name="i-heroicons-heart-20-solid" class="w-2.5 h-2.5" />
+            <UIcon name="i-lucide-heart" class="w-2.5 h-2.5" />
             <span class="font-medium">{{ dayWellness.restingHr }}</span>
           </span>
           <span v-if="dayWellness.weight != null" class="flex items-center gap-0.5">
-            <UIcon name="i-heroicons-scale" class="w-2.5 h-2.5" />
+            <UIcon name="i-lucide-scale" class="w-2.5 h-2.5" />
             <span class="font-medium">{{ formatWeight(dayWellness.weight, false) }}</span>
           </span>
         </button>
@@ -115,7 +115,7 @@
                 size="xs"
                 color="neutral"
                 variant="ghost"
-                icon="i-heroicons-document-plus"
+                icon="i-lucide-file-plus"
                 :loading="savingActivityId === activity.id"
                 :disabled="savingActivityId === activity.id"
                 :title="
@@ -136,7 +136,7 @@
                 @dragstart.stop="(e) => onDragStart(e, activity)"
                 @click.stop
               >
-                <UIcon name="i-heroicons-bars-2" class="w-3 h-3 text-dimmed" />
+                <UIcon name="i-lucide-grip-horizontal" class="w-3 h-3 text-dimmed" />
               </div>
             </div>
 
@@ -161,7 +161,7 @@
                   <span class="truncate">{{ activity.title }}</span>
                   <UIcon
                     v-if="activity.isWeeklyNote"
-                    name="i-heroicons-calendar-days"
+                    name="i-lucide-calendar-days"
                     class="w-3 h-3 shrink-0 text-primary-500"
                     :title="t('calendar_cell_weekly_note')"
                   />
@@ -194,7 +194,7 @@
                     v-if="getActivityStartTime(activity)"
                     class="inline-flex items-center gap-0.5 text-primary-600 dark:text-primary-400 font-medium mr-1"
                   >
-                    <UIcon name="i-heroicons-clock" class="w-2.5 h-2.5" />
+                    <UIcon name="i-lucide-clock" class="w-2.5 h-2.5" />
                     <span>{{ getActivityStartTime(activity) }}</span>
                   </span>
 
@@ -217,7 +217,7 @@
                       activity.averageHr
                         ? {
                             label: Math.round(activity.averageHr).toString(),
-                            icon: 'i-heroicons-heart',
+                            icon: 'i-lucide-heart',
                             class: 'text-red-500 dark:text-red-400'
                           }
                         : null,
@@ -294,7 +294,7 @@
                   class="mt-1"
                 >
                   <UBadge color="primary" variant="subtle" size="xs">
-                    <UIcon name="i-heroicons-calendar" class="w-3 h-3" />
+                    <UIcon name="i-lucide-calendar" class="w-3 h-3" />
                     <span class="ml-0.5">{{ t('calendar_cell_planned') }}</span>
                   </UBadge>
                 </div>
@@ -305,7 +305,7 @@
                   class="mt-1.5 ml-2 pl-2 border-l-2 border-primary-200 dark:border-primary-800 space-y-0.5 opacity-80"
                 >
                   <div class="flex items-center gap-1">
-                    <UIcon name="i-heroicons-link" class="w-2.5 h-2.5 text-primary-500 shrink-0" />
+                    <UIcon name="i-lucide-link" class="w-2.5 h-2.5 text-primary-500 shrink-0" />
                     <div
                       class="text-2xs text-primary-700 dark:text-primary-300 truncate font-medium"
                     >
@@ -368,17 +368,17 @@
         >
           <UIcon
             v-if="m.source === 'goal'"
-            :name="m.priority === 'HIGH' ? 'i-heroicons-star-solid' : 'i-heroicons-flag-solid'"
+            :name="m.priority === 'HIGH' ? 'i-lucide-star' : 'i-lucide-flag'"
             class="w-3 h-3 text-yellow-600 dark:text-yellow-400 shrink-0"
           />
           <UIcon
             v-if="m.source === 'threshold'"
-            name="i-heroicons-arrow-trending-up"
+            name="i-lucide-trending-up"
             class="w-3 h-3 text-purple-600 dark:text-purple-400 shrink-0"
           />
           <UIcon
             v-if="m.source === 'pb'"
-            name="i-heroicons-trophy-solid"
+            name="i-lucide-trophy"
             class="w-3 h-3 text-teal-600 dark:text-teal-400 shrink-0"
           />
           <span

@@ -49,7 +49,7 @@
             class="text-center py-12 bg-muted/30 rounded-none sm:rounded-lg border-y sm:border border-default px-4"
           >
             <div class="bg-elevated p-3 rounded-full mb-3 inline-block">
-              <UIcon name="i-heroicons-academic-cap" class="w-6 h-6 text-dimmed" />
+              <UIcon name="i-lucide-graduation-cap" class="w-6 h-6 text-dimmed" />
             </div>
             <p class="text-muted text-sm">{{ t('team_no_coaches') }}</p>
           </div>
@@ -78,7 +78,7 @@
                   color="error"
                   variant="ghost"
                   size="xs"
-                  icon="i-heroicons-trash"
+                  icon="i-lucide-trash-2"
                   :label="t('team_remove')"
                   @click="
                     () => {
@@ -124,7 +124,7 @@
                 v-if="!invite.code"
                 color="primary"
                 :label="t('team_generate_code')"
-                icon="i-heroicons-plus"
+                icon="i-lucide-plus"
                 :loading="generatingInvite"
                 @click="
                   () => {
@@ -137,7 +137,7 @@
                   color="neutral"
                   variant="outline"
                   :label="t('team_regenerate')"
-                  icon="i-heroicons-arrow-path"
+                  icon="i-lucide-refresh-cw"
                   size="xs"
                   class="font-semibold"
                   :loading="generatingInvite"
@@ -166,7 +166,7 @@
                 color="neutral"
                 variant="outline"
                 :label="t('join_title_team')"
-                icon="i-heroicons-ticket"
+                icon="i-lucide-ticket"
                 size="xs"
                 class="font-semibold"
                 @click="
@@ -179,7 +179,7 @@
                 color="neutral"
                 variant="outline"
                 :label="t('team_create')"
-                icon="i-heroicons-plus"
+                icon="i-lucide-plus"
                 size="xs"
                 class="font-semibold"
                 @click="
@@ -200,7 +200,7 @@
             class="text-center py-12 bg-muted/30 rounded-none sm:rounded-xl border-y sm:border-2 border-dashed border-default px-4"
           >
             <div class="bg-elevated p-3 rounded-full mb-3 inline-block">
-              <UIcon name="i-heroicons-shield-check" class="w-6 h-6 text-dimmed" />
+              <UIcon name="i-lucide-shield-check" class="w-6 h-6 text-dimmed" />
             </div>
             <p class="text-muted text-sm">{{ t('team_no_teams') }}</p>
             <div class="flex items-center justify-center gap-2 mt-4">
@@ -258,11 +258,11 @@
 
               <div class="mt-4 flex items-center gap-4 text-xs font-medium text-muted">
                 <div class="flex items-center gap-1">
-                  <UIcon name="i-heroicons-users" />
+                  <UIcon name="i-lucide-users" />
                   {{ t('team_member_count', { count: membership.team._count?.members || 0 }) }}
                 </div>
                 <div class="flex items-center gap-1">
-                  <UIcon name="i-heroicons-rectangle-group" />
+                  <UIcon name="i-lucide-layout-dashboard" />
                   {{ t('team_group_count', { count: membership.team._count?.groups || 0 }) }}
                 </div>
               </div>

@@ -17,7 +17,7 @@ describe('headers with the sidebar open (CW-1125)', () => {
 
   it('wraps the calendar legend and lets the Library button fit its label', () => {
     const page = read('app/pages/activities.vue')
-    const library = page.slice(page.indexOf('icon="i-heroicons-rectangle-stack"'))
+    const library = page.slice(page.indexOf('icon="i-lucide-layers"'))
 
     expect(page).toContain('class="hidden md:flex flex-wrap items-center')
     expect(library.slice(0, library.indexOf('</UButton>'))).not.toContain('size-11')

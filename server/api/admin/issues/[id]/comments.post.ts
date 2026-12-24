@@ -45,7 +45,7 @@ export default defineEventHandler(async (event) => {
       await createUserNotification(report.userId, {
         title: 'New Developer Comment',
         message: `A developer commented on your issue: "${report.title}"`,
-        icon: 'i-heroicons-chat-bubble-left-right',
+        icon: 'i-lucide-messages-square',
         link: `/issues/${id}`
       })
     }

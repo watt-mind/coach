@@ -7,7 +7,7 @@
           {{ plan.goal?.title || plan.name || t('dashboard_untitled') }}
         </h2>
         <div class="flex items-center gap-2 text-muted mt-1">
-          <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
+          <UIcon name="i-lucide-calendar" class="w-4 h-4" />
           <span>{{ t('dashboard_target', { date: formatTargetDate(plan.targetDate) }) }}</span>
           <span class="text-xs px-2 py-0.5 bg-primary/10 text-primary rounded-full">{{
             enumLabel(plan.strategy)
@@ -29,7 +29,7 @@
             size="xs"
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-list-bullet"
+            icon="i-lucide-list"
             @click="
               () => {
                 showOverview = true
@@ -43,7 +43,7 @@
             size="xs"
             color="primary"
             variant="ghost"
-            icon="i-heroicons-squares-plus"
+            icon="i-lucide-grid-2x2-plus"
             @click="
               () => {
                 showTimelineEditor = true
@@ -57,7 +57,7 @@
             size="xs"
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-adjustments-horizontal"
+            icon="i-lucide-sliders-horizontal"
             @click="
               () => {
                 showAdaptModal = true
@@ -72,7 +72,7 @@
             size="xs"
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-bookmark"
+            icon="i-lucide-bookmark"
             @click="
               () => {
                 showSaveTemplateModal = true
@@ -86,7 +86,7 @@
             size="xs"
             color="error"
             variant="ghost"
-            icon="i-heroicons-trash"
+            icon="i-lucide-trash-2"
             @click="
               () => {
                 showAbandonModal = true
@@ -108,7 +108,7 @@
           <div
             class="bg-red-50 dark:bg-red-900/20 p-4 rounded-lg text-sm text-red-800 dark:text-red-200 flex gap-3"
           >
-            <UIcon name="i-heroicons-exclamation-triangle" class="w-5 h-5 flex-shrink-0" />
+            <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 flex-shrink-0" />
             <div>
               <p class="font-semibold">{{ t('dashboard_cannot_undo') }}</p>
               <p class="mt-1">
@@ -229,7 +229,7 @@
               block
               variant="outline"
               color="primary"
-              icon="i-heroicons-forward"
+              icon="i-lucide-fast-forward"
               :loading="adapting === 'RECALCULATE_WEEK'"
               @click="
                 () => {
@@ -247,7 +247,7 @@
               block
               variant="outline"
               color="primary"
-              icon="i-heroicons-arrow-right-circle"
+              icon="i-lucide-circle-arrow-right"
               :loading="adapting === 'PUSH_FORWARD'"
               @click="
                 () => {
@@ -470,7 +470,7 @@
             >
               <template #leading>
                 <UIcon
-                  :name="showIndependentWorkouts ? 'i-heroicons-eye' : 'i-heroicons-eye-slash'"
+                  :name="showIndependentWorkouts ? 'i-lucide-eye' : 'i-lucide-eye-off'"
                   class="w-4 h-4"
                 />
               </template>
@@ -489,7 +489,7 @@
             "
           >
             <template #leading>
-              <UIcon name="i-heroicons-sparkles" class="w-4 h-4" />
+              <UIcon name="i-lucide-sparkles" class="w-4 h-4" />
             </template>
             <span class="hidden sm:inline ml-1">{{ t('dashboard_plan_with_ai') }}</span>
           </UButton>
@@ -521,7 +521,7 @@
           <div
             class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-amber-50 dark:bg-amber-900/20 text-amber-500 mb-2"
           >
-            <UIcon name="i-heroicons-exclamation-circle" class="w-10 h-10" />
+            <UIcon name="i-lucide-circle-alert" class="w-10 h-10" />
           </div>
           <div>
             <h4 class="text-sm font-semibold text-highlighted">
@@ -534,7 +534,7 @@
           <UButton
             size="lg"
             color="primary"
-            icon="i-heroicons-sparkles"
+            icon="i-lucide-sparkles"
             :loading="generatingWorkouts"
             @click="
               () => {
@@ -560,7 +560,7 @@
                     {{ t('dashboard_focus') }}
                   </div>
                   <UIcon
-                    name="i-heroicons-pencil"
+                    name="i-lucide-pencil"
                     class="w-3 h-3 text-primary-500 opacity-0 group-hover:opacity-100"
                   />
                 </div>
@@ -599,7 +599,7 @@
                     {{ t('dashboard_volume') }}
                   </div>
                   <UIcon
-                    name="i-heroicons-pencil"
+                    name="i-lucide-pencil"
                     class="w-3 h-3 text-primary-500 opacity-0 group-hover:opacity-100"
                   />
                 </div>
@@ -640,7 +640,7 @@
                 <div class="flex justify-between items-center mb-0.5">
                   <div class="text-xs font-medium text-muted">TSS</div>
                   <UIcon
-                    name="i-heroicons-pencil"
+                    name="i-lucide-pencil"
                     class="w-3 h-3 text-primary-500 opacity-0 group-hover:opacity-100"
                   />
                 </div>
@@ -681,7 +681,7 @@
                   {{ t('dashboard_type') }}
                 </div>
                 <UIcon
-                  name="i-heroicons-arrows-right-left"
+                  name="i-lucide-arrow-left-right"
                   class="w-3 h-3 text-primary-500 opacity-0 group-hover:opacity-100"
                 />
               </div>
@@ -699,7 +699,7 @@
           </div>
 
           <div class="flex items-center gap-2 text-xs text-muted mb-2 px-1">
-            <UIcon name="i-heroicons-information-circle" class="w-4 h-4" />
+            <UIcon name="i-lucide-info" class="w-4 h-4" />
             <span>{{ t('dashboard_drag_tip') }}</span>
           </div>
 
@@ -716,7 +716,7 @@
                   <th class="px-4 py-2 text-center">
                     <div class="flex items-center justify-center gap-1">
                       <UIcon
-                        name="i-heroicons-chart-bar"
+                        name="i-lucide-chart-column"
                         class="w-4 h-4 inline"
                         :title="t('dashboard_structured_workout')"
                       />
@@ -725,7 +725,7 @@
                         size="xs"
                         color="primary"
                         variant="ghost"
-                        icon="i-heroicons-sparkles"
+                        icon="i-lucide-sparkles"
                         :title="t('dashboard_generate_all_structure')"
                         :loading="generatingAllStructures"
                         @click="
@@ -764,11 +764,7 @@
                     <UTooltip v-if="workout.isIndependent" :text="t('dashboard_link_to_plan')">
                       <UButton
                         :aria-label="t('dashboard_link_to_plan')"
-                        :icon="
-                          hoveredLinkId === workout.id
-                            ? 'i-heroicons-link'
-                            : 'i-heroicons-link-slash'
-                        "
+                        :icon="hoveredLinkId === workout.id ? 'i-lucide-link' : 'i-lucide-unlink'"
                         color="neutral"
                         variant="ghost"
                         size="xs"
@@ -780,11 +776,7 @@
                     <UTooltip v-else :text="t('dashboard_unlink_from_plan')">
                       <UButton
                         :aria-label="t('dashboard_unlink_from_plan')"
-                        :icon="
-                          hoveredLinkId === workout.id
-                            ? 'i-heroicons-link-slash'
-                            : 'i-heroicons-link'
-                        "
+                        :icon="hoveredLinkId === workout.id ? 'i-lucide-unlink' : 'i-lucide-link'"
                         color="neutral"
                         variant="ghost"
                         size="xs"
@@ -846,7 +838,7 @@
                         size="xs"
                         color="neutral"
                         variant="ghost"
-                        icon="i-heroicons-sparkles"
+                        icon="i-lucide-sparkles"
                         :loading="generatingStructureForWorkoutId === workout.id"
                         :title="t('dashboard_generate_structured')"
                         @click.stop="generateStructureForWorkout(workout.id)"
@@ -881,9 +873,7 @@
                         color="neutral"
                         variant="ghost"
                         :icon="
-                          isLocalWorkout(workout)
-                            ? 'i-heroicons-cloud-arrow-up'
-                            : 'i-heroicons-arrow-path'
+                          isLocalWorkout(workout) ? 'i-lucide-cloud-upload' : 'i-lucide-refresh-cw'
                         "
                         :loading="publishingId === workout.id"
                         @click.stop="publishWorkout(workout)"
@@ -935,7 +925,7 @@
                     </span>
                     <div class="flex items-center gap-1.5 ml-2">
                       <UButton
-                        icon="i-heroicons-bars-3"
+                        icon="i-lucide-menu"
                         color="neutral"
                         variant="ghost"
                         size="xs"
@@ -950,7 +940,7 @@
                       <UButton
                         v-if="workout.isIndependent"
                         :aria-label="$t({ key: 'a11y_link', ns: 'common' })"
-                        icon="i-heroicons-link-slash"
+                        icon="i-lucide-unlink"
                         color="neutral"
                         variant="ghost"
                         size="xs"
@@ -959,7 +949,7 @@
                       <UButton
                         v-else
                         :aria-label="$t({ key: 'a11y_unlink', ns: 'common' })"
-                        icon="i-heroicons-link"
+                        icon="i-lucide-link"
                         color="neutral"
                         variant="ghost"
                         size="xs"
@@ -984,9 +974,7 @@
                         color="neutral"
                         variant="ghost"
                         :icon="
-                          isLocalWorkout(workout)
-                            ? 'i-heroicons-cloud-arrow-up'
-                            : 'i-heroicons-arrow-path'
+                          isLocalWorkout(workout) ? 'i-lucide-cloud-upload' : 'i-lucide-refresh-cw'
                         "
                         :loading="publishingId === workout.id"
                         @click.stop="publishWorkout(workout)"
@@ -1039,7 +1027,7 @@
                       color="neutral"
                       variant="ghost"
                       :label="t('dashboard_ai_structure')"
-                      icon="i-heroicons-sparkles"
+                      icon="i-lucide-sparkles"
                       :loading="generatingStructureForWorkoutId === workout.id"
                       @click.stop="generateStructureForWorkout(workout.id)"
                     />
@@ -1058,7 +1046,7 @@
               v-if="isGenerating"
               class="flex flex-col items-center justify-center space-y-2 text-yellow-600 py-8"
             >
-              <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin" />
+              <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin" />
               <span class="font-medium animate-pulse">{{
                 t('dashboard_generating_workouts')
               }}</span>
@@ -1100,7 +1088,7 @@
         class="mt-4 p-4 bg-primary/5 dark:bg-primary/10 rounded-lg border border-primary/20"
       >
         <div class="flex items-center gap-2 mb-2 text-primary font-semibold">
-          <UIcon name="i-heroicons-chat-bubble-left-right" class="w-5 h-5" />
+          <UIcon name="i-lucide-messages-square" class="w-5 h-5" />
           <h3 class="text-base font-semibold text-highlighted">{{ t('dashboard_coach_note') }}</h3>
         </div>
         <p class="text-sm text-default leading-relaxed">
@@ -1437,7 +1425,7 @@
       title: t.value('dashboard_structure_failed'),
       description: run.error?.message || t.value('dashboard_structure_failed_description'),
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-lucide-circle-alert'
     })
   })
 
@@ -1449,7 +1437,7 @@
       title: t.value('dashboard_block_failed'),
       description: t.value('dashboard_block_failed_description'),
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-lucide-circle-alert'
     })
   })
 
@@ -1460,7 +1448,7 @@
       title: t.value('dashboard_adapt_failed'),
       description: run.error?.message || t.value('dashboard_adapt_failed_description'),
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-lucide-circle-alert'
     })
   })
 
@@ -1471,7 +1459,7 @@
       title: t.value('dashboard_plan_failed'),
       description: run.error?.message || t.value('dashboard_plan_failed_description'),
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-lucide-circle-alert'
     })
   })
 

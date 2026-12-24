@@ -778,11 +778,11 @@
       class="absolute inset-0 z-[10] flex items-center justify-center rounded-xl bg-default/10 backdrop-blur-[1px] transition-opacity duration-300"
       :class="chartData ? 'opacity-100' : 'opacity-100 bg-default/40'"
     >
-      <UIcon name="i-heroicons-arrow-path" class="h-8 w-8 animate-spin text-primary" />
+      <UIcon name="i-lucide-refresh-cw" class="h-8 w-8 animate-spin text-primary" />
     </div>
 
     <div v-if="error" class="flex h-full flex-col items-center justify-center p-4 text-center">
-      <UIcon name="i-heroicons-exclamation-triangle" class="mb-2 h-8 w-8 text-error-500" />
+      <UIcon name="i-lucide-triangle-alert" class="mb-2 h-8 w-8 text-error-500" />
       <p class="text-sm font-semibold text-error-600 dark:text-error-400">{{ error }}</p>
       <UButton
         color="neutral"

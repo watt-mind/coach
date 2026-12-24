@@ -55,7 +55,7 @@
           color="neutral"
           variant="ghost"
           size="xs"
-          icon="i-heroicons-document-plus"
+          icon="i-lucide-file-plus"
           :disabled="inLibrary"
           :title="inLibrary ? t('architect_in_library') : t('architect_copy_to_library')"
           @click.stop="$emit('copy-to-library', workout)"
@@ -65,7 +65,7 @@
           color="neutral"
           variant="ghost"
           size="xs"
-          icon="i-heroicons-pencil-square"
+          icon="i-lucide-square-pen"
           @click.stop="$emit('edit', workout)"
         />
         <UButton
@@ -73,7 +73,7 @@
           color="neutral"
           variant="ghost"
           size="xs"
-          icon="i-heroicons-trash"
+          icon="i-lucide-trash-2"
           @click.stop="$emit('remove', workout.id)"
         />
       </div>

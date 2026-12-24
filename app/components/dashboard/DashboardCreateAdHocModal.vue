@@ -16,7 +16,7 @@
             v-model="form.type"
             :items="activityOptions"
             class="w-full"
-            icon="i-heroicons-bolt"
+            icon="i-lucide-zap"
           />
         </UFormField>
 
@@ -31,8 +31,8 @@
               type="number"
               step="15"
               class="w-full"
-              icon="i-heroicons-clock"
-              trailing-icon="i-heroicons-chevron-up-down"
+              icon="i-lucide-clock"
+              trailing-icon="i-lucide-chevrons-up-down"
             >
               <template #trailing>
                 <span class="text-xs text-muted pr-2">min</span>
@@ -49,7 +49,7 @@
               v-model="form.intensity"
               :items="intensityOptions"
               class="w-full"
-              icon="i-heroicons-fire"
+              icon="i-lucide-flame"
             />
           </UFormField>
         </div>
@@ -86,7 +86,7 @@
           variant="solid"
           class="font-semibold px-6"
           :loading="loading"
-          icon="i-heroicons-sparkles"
+          icon="i-lucide-sparkles"
           @click="
             () => {
               void submit()

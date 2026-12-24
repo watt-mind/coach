@@ -4,7 +4,7 @@
       <UDashboardNavbar :title="p('title', 'Connect Yazio')">
         <template #leading>
           <UButton
-            icon="i-heroicons-arrow-left"
+            icon="i-lucide-arrow-left"
             variant="ghost"
             color="neutral"
             @click="

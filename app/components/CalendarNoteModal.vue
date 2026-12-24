@@ -16,7 +16,7 @@
               v-if="note.isWeeklyNote"
               class="text-xs text-primary-500 font-medium flex items-center gap-1"
             >
-              <UIcon name="i-heroicons-calendar-days" class="w-4 h-4" />{{ t('note_weekly') }}</span
+              <UIcon name="i-lucide-calendar-days" class="w-4 h-4" />{{ t('note_weekly') }}</span
             >
           </div>
           <div class="text-sm text-muted">

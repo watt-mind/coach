@@ -297,10 +297,10 @@
           <UIcon
             :name="
               isImageFile(part)
-                ? 'i-heroicons-photo'
+                ? 'i-lucide-image'
                 : isVideoFile(part)
-                  ? 'i-heroicons-film'
-                  : 'i-heroicons-paper-clip'
+                  ? 'i-lucide-film'
+                  : 'i-lucide-paperclip'
             "
             class="h-4 w-4"
           />

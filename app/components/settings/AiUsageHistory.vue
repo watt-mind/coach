@@ -3,7 +3,7 @@
     <template #header>
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-2">
-          <UIcon name="i-heroicons-clock" class="w-5 h-5 text-primary" />
+          <UIcon name="i-lucide-clock" class="w-5 h-5 text-primary" />
           <h2 class="text-lg font-semibold text-highlighted">{{ t('usage_history_header') }}</h2>
         </div>
         <UButton
@@ -16,7 +16,7 @@
             }
           "
         >
-          <UIcon name="i-heroicons-arrow-path" />
+          <UIcon name="i-lucide-refresh-cw" />
           {{ t('usage_refresh') }}
         </UButton>
       </div>
@@ -29,7 +29,7 @@
           v-model="globalFilter"
           class="max-w-sm min-w-[12ch]"
           :placeholder="t('usage_filter_placeholder')"
-          icon="i-heroicons-magnifying-glass"
+          icon="i-lucide-search"
         />
       </div>
 
@@ -67,7 +67,7 @@
             variant="outline"
             color="neutral"
             :disabled="currentPage === 1"
-            icon="i-heroicons-chevron-left"
+            icon="i-lucide-chevron-left"
             @click="
               () => {
                 void goToPage(currentPage - 1)
@@ -81,7 +81,7 @@
             variant="outline"
             color="neutral"
             :disabled="currentPage === data.pagination.totalPages"
-            trailing-icon="i-heroicons-chevron-right"
+            trailing-icon="i-lucide-chevron-right"
             @click="
               () => {
                 void goToPage(currentPage + 1)
@@ -166,9 +166,9 @@
           label: t.value('usage_col_timestamp'),
           icon: isSorted
             ? isSorted === 'asc'
-              ? 'i-heroicons-arrow-up'
-              : 'i-heroicons-arrow-down'
-            : 'i-heroicons-arrows-up-down',
+              ? 'i-lucide-arrow-up'
+              : 'i-lucide-arrow-down'
+            : 'i-lucide-arrow-up-down',
           class: '-mx-2.5',
           onClick: () => column.toggleSorting(column.getIsSorted() === 'asc')
         })
@@ -223,9 +223,9 @@
             label: t.value('usage_col_tokens'),
             icon: isSorted
               ? isSorted === 'asc'
-                ? 'i-heroicons-arrow-up'
-                : 'i-heroicons-arrow-down'
-              : 'i-heroicons-arrows-up-down',
+                ? 'i-lucide-arrow-up'
+                : 'i-lucide-arrow-down'
+              : 'i-lucide-arrow-up-down',
             class: '-mx-2.5',
             onClick: () => column.toggleSorting(column.getIsSorted() === 'asc')
           })
@@ -248,9 +248,9 @@
             label: t.value('usage_col_duration'),
             icon: isSorted
               ? isSorted === 'asc'
-                ? 'i-heroicons-arrow-up'
-                : 'i-heroicons-arrow-down'
-              : 'i-heroicons-arrows-up-down',
+                ? 'i-lucide-arrow-up'
+                : 'i-lucide-arrow-down'
+              : 'i-lucide-arrow-up-down',
             class: '-mx-2.5',
             onClick: () => column.toggleSorting(column.getIsSorted() === 'asc')
           })
@@ -293,7 +293,7 @@
           'div',
           { class: 'flex justify-center' },
           h(UButton, {
-            icon: 'i-heroicons-eye',
+            icon: 'i-lucide-eye',
             color: 'neutral',
             variant: 'ghost',
             size: 'xs',

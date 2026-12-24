@@ -3,10 +3,10 @@
     <div class="text-center space-y-3">
       <UIcon
         v-if="!errorMessage"
-        name="i-heroicons-arrow-path"
+        name="i-lucide-refresh-cw"
         class="w-8 h-8 animate-spin text-primary-500 mx-auto"
       />
-      <UIcon v-else name="i-heroicons-exclamation-triangle" class="w-8 h-8 text-red-500 mx-auto" />
+      <UIcon v-else name="i-lucide-triangle-alert" class="w-8 h-8 text-red-500 mx-auto" />
       <p class="text-sm text-muted">
         {{ errorMessage || t('restart_working') }}
       </p>

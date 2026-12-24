@@ -32,7 +32,7 @@
 <template>
   <UPopover v-model:open="isOpen" :content="{ align: 'end', side: 'bottom', sideOffset: 8 }">
     <UButton
-      icon="i-heroicons-bell"
+      icon="i-lucide-bell"
       color="neutral"
       variant="ghost"
       size="sm"
@@ -74,7 +74,7 @@
             <UAlert
               color="error"
               variant="soft"
-              icon="i-heroicons-exclamation-circle"
+              icon="i-lucide-circle-alert"
               :title="error"
               :description="
                 tr('notifications_dropdown_load_error_desc', 'Could not load notifications.')
@@ -85,7 +85,7 @@
                   color="error"
                   variant="soft"
                   size="xs"
-                  icon="i-heroicons-arrow-path"
+                  icon="i-lucide-refresh-cw"
                   @click="
                     () => {
                       void notificationStore.fetchNotifications()
@@ -99,12 +99,12 @@
           </div>
 
           <div v-else-if="loading && notifications.length === 0" class="p-8 flex justify-center">
-            <UIcon name="i-heroicons-arrow-path" class="w-6 h-6 animate-spin text-dimmed" />
+            <UIcon name="i-lucide-refresh-cw" class="w-6 h-6 animate-spin text-dimmed" />
           </div>
 
           <div v-else-if="notifications.length === 0 && !error" class="p-12 text-center">
             <UIcon
-              name="i-heroicons-bell-slash"
+              name="i-lucide-bell-off"
               class="w-12 h-12 text-gray-200 dark:text-gray-800 mx-auto mb-3"
             />
             <p class="text-sm text-muted font-medium">
@@ -132,7 +132,7 @@
                     : 'bg-primary-100 dark:bg-primary-900/50 text-primary-600 dark:text-primary-400'
                 "
               >
-                <UIcon :name="notification.icon || 'i-heroicons-bell'" class="w-4 h-4" />
+                <UIcon :name="notification.icon || 'i-lucide-bell'" class="w-4 h-4" />
               </div>
 
               <div class="flex-1 min-w-0">

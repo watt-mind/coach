@@ -13,7 +13,7 @@
 
             <UButton
               :aria-label="t('detail_share')"
-              icon="i-heroicons-share"
+              icon="i-lucide-share-2"
               color="neutral"
               variant="outline"
               size="sm"
@@ -30,7 +30,7 @@
             <UButton
               v-if="wellness"
               :aria-label="t('detail_edit')"
-              icon="i-heroicons-pencil-square"
+              icon="i-lucide-square-pen"
               color="neutral"
               variant="outline"
               size="sm"
@@ -45,7 +45,7 @@
             </UButton>
 
             <UButton
-              icon="i-heroicons-chat-bubble-left-right"
+              icon="i-lucide-messages-square"
               color="primary"
               variant="solid"
               size="sm"
@@ -66,7 +66,7 @@
 
     <template #body>
       <div v-if="loading" class="flex items-center justify-center py-24">
-        <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" />
+        <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary-500" />
       </div>
 
       <div v-else-if="error" class="p-6 text-center">
@@ -84,7 +84,7 @@
         <!-- Dashboard Branding -->
         <div class="px-4 sm:px-0">
           <div class="flex items-center gap-2 text-xs font-medium text-muted mb-1">
-            <UIcon name="i-heroicons-calendar" class="size-3" />
+            <UIcon name="i-lucide-calendar" class="size-3" />
             {{ formatLongDate(wellness.date) }}
           </div>
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
@@ -105,7 +105,7 @@
           >
             <div class="flex items-center justify-between mb-2">
               <span class="text-xs font-medium text-muted">{{ t('detail_recovery') }}</span>
-              <UIcon name="i-heroicons-heart" class="size-3.5 text-green-500" />
+              <UIcon name="i-lucide-heart" class="size-3.5 text-green-500" />
             </div>
             <div class="text-3xl font-bold text-highlighted tracking-tight">
               {{ wellness.recoveryScore }}%
@@ -140,7 +140,7 @@
           >
             <div class="flex items-center justify-between mb-2">
               <span class="text-xs font-medium text-muted">{{ t('detail_readiness') }}</span>
-              <UIcon name="i-heroicons-bolt" class="size-3.5 text-blue-500" />
+              <UIcon name="i-lucide-zap" class="size-3.5 text-blue-500" />
             </div>
             <div class="text-3xl font-bold text-highlighted tracking-tight">
               {{ wellness.readiness }}{{ wellness.readiness > 10 ? '%' : '' }}
@@ -171,7 +171,7 @@
           >
             <div class="flex items-center justify-between mb-2">
               <span class="text-xs font-medium text-muted">{{ t('detail_sleep') }}</span>
-              <UIcon name="i-heroicons-moon" class="size-3.5 text-indigo-500" />
+              <UIcon name="i-lucide-moon" class="size-3.5 text-indigo-500" />
             </div>
             <div class="text-3xl font-bold text-highlighted tracking-tight">
               {{ wellness.sleepHours.toFixed(1)
@@ -240,14 +240,14 @@
           <template #header>
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
-                <UIcon name="i-heroicons-cpu-chip" class="size-4 text-primary-500" />
+                <UIcon name="i-lucide-cpu" class="size-4 text-primary-500" />
                 <h2 class="text-lg font-semibold text-highlighted">
                   {{ t('detail_ai_title') }}
                 </h2>
               </div>
               <UButton
                 v-if="!isProcessing"
-                :icon="wellness.aiAnalysisJson ? 'i-heroicons-arrow-path' : 'i-heroicons-sparkles'"
+                :icon="wellness.aiAnalysisJson ? 'i-lucide-refresh-cw' : 'i-lucide-sparkles'"
                 color="neutral"
                 variant="ghost"
                 size="xs"
@@ -271,7 +271,7 @@
             >
               <div class="flex items-center justify-between mb-2">
                 <div class="flex items-center gap-2 text-primary-600 dark:text-primary-400">
-                  <UIcon name="i-heroicons-light-bulb" class="size-5" />
+                  <UIcon name="i-lucide-lightbulb" class="size-5" />
                   <span class="text-xs font-semibold">{{ t('detail_executive_summary') }}</span>
                 </div>
                 <UBadge
@@ -349,7 +349,7 @@
                       class="flex items-start gap-2 text-xs text-default leading-normal"
                     >
                       <UIcon
-                        name="i-heroicons-chevron-double-right"
+                        name="i-lucide-chevrons-right"
                         class="size-3 mt-0.5 text-primary-500 shrink-0"
                       />
                       <span>{{ point }}</span>
@@ -374,20 +374,14 @@
           </div>
 
           <div v-else-if="isProcessing" class="py-12 text-center">
-            <UIcon
-              name="i-heroicons-arrow-path"
-              class="size-8 animate-spin text-primary-500 mb-4"
-            />
+            <UIcon name="i-lucide-refresh-cw" class="size-8 animate-spin text-primary-500 mb-4" />
             <p class="text-xs font-medium text-muted">
               {{ t('detail_analyzing') }}
             </p>
           </div>
 
           <div v-else class="py-12 text-center flex flex-col items-center">
-            <UIcon
-              name="i-heroicons-sparkles"
-              class="size-12 text-gray-200 dark:text-gray-800 mb-4"
-            />
+            <UIcon name="i-lucide-sparkles" class="size-12 text-gray-200 dark:text-gray-800 mb-4" />
             <h3 class="text-base font-semibold text-highlighted">
               {{
                 wellness.aiAnalysisStatus === 'FAILED'
@@ -702,7 +696,7 @@
       title: t.value('detail_toast_complete_title'),
       description: t.value('detail_toast_complete_description'),
       color: 'success',
-      icon: 'i-heroicons-check-circle'
+      icon: 'i-lucide-circle-check'
     })
   })
 
@@ -715,7 +709,7 @@
       title: t.value('detail_toast_failed_title'),
       description: run.error?.message || t.value('detail_toast_failed_description'),
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-lucide-circle-alert'
     })
   })
 
@@ -834,7 +828,7 @@
           title: t.value('detail_toast_ready_title'),
           description: t.value('detail_toast_ready_description'),
           color: 'success',
-          icon: 'i-heroicons-check-circle'
+          icon: 'i-lucide-circle-check'
         })
         return
       }
@@ -848,7 +842,7 @@
         title: t.value('detail_toast_started_title'),
         description: t.value('detail_toast_started_description'),
         color: 'info',
-        icon: 'i-heroicons-sparkles'
+        icon: 'i-lucide-sparkles'
       })
     } catch (e: any) {
       console.error('Error triggering wellness analysis:', e)
@@ -857,7 +851,7 @@
         title: t.value('detail_toast_failed_title'),
         description: e.data?.message || t.value('detail_toast_start_failed'),
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-lucide-circle-alert'
       })
     }
   }
@@ -956,7 +950,7 @@
 
     return {
       text: `${Math.round(absPct)}%`,
-      icon: isUp ? 'i-heroicons-arrow-trending-up' : 'i-heroicons-arrow-trending-down',
+      icon: isUp ? 'i-lucide-trending-up' : 'i-lucide-trending-down',
       class: isGood
         ? 'text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-900/30'
         : 'text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-900/30'

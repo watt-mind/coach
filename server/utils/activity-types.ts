@@ -27,7 +27,7 @@ export const WORKOUT_COLORS: Record<string, string> = {
 }
 
 export function getWorkoutIcon(type: string): string {
-  return WORKOUT_ICONS[type] || 'i-heroicons-question-mark-circle'
+  return WORKOUT_ICONS[type] || 'i-lucide-circle-question-mark'
 }
 
 export function getWorkoutColorClass(type: string): string {

@@ -4,7 +4,7 @@
       <UDashboardNavbar :title="t('upload_nav_title', 'Upload Workouts')">
         <template #leading>
           <UDashboardSidebarCollapse />
-          <UButton to="/data" color="neutral" variant="ghost" icon="i-heroicons-arrow-left">
+          <UButton to="/data" color="neutral" variant="ghost" icon="i-lucide-arrow-left">
             {{ t('upload_back_to_data', 'Back to Data') }}
           </UButton>
         </template>
@@ -22,7 +22,7 @@
           <div
             class="w-16 h-16 bg-primary-50 dark:bg-primary-900/20 rounded-xl flex items-center justify-center mx-auto border border-primary-100 dark:border-primary-800"
           >
-            <UIcon name="i-heroicons-cloud-arrow-up" class="w-8 h-8 text-primary-500" />
+            <UIcon name="i-lucide-cloud-upload" class="w-8 h-8 text-primary-500" />
           </div>
           <div class="space-y-1">
             <h1 class="text-2xl font-bold tracking-tight text-highlighted">
@@ -69,7 +69,7 @@
 
             <div v-if="selectedFiles.length === 0" class="text-center p-8">
               <div class="mb-6 opacity-40">
-                <UIcon name="i-heroicons-document-plus" class="size-12 text-dimmed" />
+                <UIcon name="i-lucide-file-plus" class="size-12 text-dimmed" />
               </div>
               <UButton
                 color="primary"
@@ -104,7 +104,7 @@
                       <div
                         class="size-8 rounded-lg bg-default flex items-center justify-center shadow-sm border border-default"
                       >
-                        <UIcon name="i-heroicons-document-text" class="size-4 text-primary-500" />
+                        <UIcon name="i-lucide-file-text" class="size-4 text-primary-500" />
                       </div>
                       <div class="min-w-0">
                         <div class="text-xs font-semibold text-highlighted truncate">
@@ -119,7 +119,7 @@
                       :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                       color="neutral"
                       variant="ghost"
-                      icon="i-heroicons-trash"
+                      icon="i-lucide-trash-2"
                       size="xs"
                       class="opacity-0 group-hover:opacity-100 transition-opacity"
                       @click="
@@ -196,7 +196,7 @@
                 "
               >
                 <UIcon
-                  :name="uploadResult.success ? 'i-heroicons-check-circle' : 'i-heroicons-x-circle'"
+                  :name="uploadResult.success ? 'i-lucide-circle-check' : 'i-lucide-circle-x'"
                   class="size-6"
                 />
               </div>
@@ -342,7 +342,7 @@
         'A workout file has been analyzed and added to your history.'
       ),
       color: 'success',
-      icon: 'i-heroicons-check-circle'
+      icon: 'i-lucide-circle-check'
     })
   })
 

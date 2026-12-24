@@ -284,17 +284,17 @@
     () =>
       [
         {
-          icon: 'i-heroicons-shield-check',
+          icon: 'i-lucide-shield-check',
           title: t.value('billing_trust_secure_title'),
           description: t.value('billing_trust_secure_desc')
         },
         {
-          icon: 'i-heroicons-arrows-right-left',
+          icon: 'i-lucide-arrow-left-right',
           title: t.value('billing_trust_prorated_title'),
           description: t.value('billing_trust_prorated_desc')
         },
         {
-          icon: 'i-heroicons-x-circle',
+          icon: 'i-lucide-circle-x',
           title: t.value('billing_trust_cancel_title'),
           description: t.value('billing_trust_cancel_desc')
         }
@@ -392,11 +392,11 @@
   function getTierIcon(tier: SubscriptionTier | undefined): string {
     switch (tier) {
       case 'PRO':
-        return 'i-heroicons-star'
+        return 'i-lucide-star'
       case 'SUPPORTER':
-        return 'i-heroicons-heart'
+        return 'i-lucide-heart'
       default:
-        return 'i-heroicons-user'
+        return 'i-lucide-user'
     }
   }
 
@@ -533,7 +533,7 @@
       <UAlert
         v-if="userStore.user?.subscriptionStatus === 'PAST_DUE'"
         :title="t('billing_past_due_title')"
-        icon="i-heroicons-exclamation-triangle"
+        icon="i-lucide-triangle-alert"
         color="error"
         variant="subtle"
         class="border-error-500/50 shadow-sm animate-pulse-subtle"
@@ -601,7 +601,7 @@
             <UButton
               color="neutral"
               variant="ghost"
-              icon="i-heroicons-x-mark"
+              icon="i-lucide-x"
               :aria-label="t('billing_dismiss')"
               @click="
                 () => {
@@ -642,8 +642,8 @@
             <UButton
               to="/settings/ai?success=true"
               color="primary"
-              icon="i-heroicons-sparkles"
-              trailing-icon="i-heroicons-arrow-right"
+              icon="i-lucide-sparkles"
+              trailing-icon="i-lucide-arrow-right"
             >
               {{ t('billing_success_open_ai_settings') }}
             </UButton>
@@ -666,15 +666,15 @@
             </div>
             <div class="space-y-1 text-sm">
               <div class="flex items-center gap-2">
-                <UIcon name="i-heroicons-check-circle" class="h-4 w-4 text-success" />
+                <UIcon name="i-lucide-circle-check" class="h-4 w-4 text-success" />
                 <span>{{ t('billing_quick_start_item_1') }}</span>
               </div>
               <div class="flex items-center gap-2 text-toned">
-                <UIcon name="i-heroicons-circle-stack" class="h-4 w-4" />
+                <UIcon name="i-lucide-database" class="h-4 w-4" />
                 <span>{{ t('billing_quick_start_item_2') }}</span>
               </div>
               <div class="flex items-center gap-2 text-toned">
-                <UIcon name="i-heroicons-cpu-chip" class="h-4 w-4" />
+                <UIcon name="i-lucide-cpu" class="h-4 w-4" />
                 <span>{{ t('billing_quick_start_item_3') }}</span>
               </div>
             </div>
@@ -692,14 +692,14 @@
         @update:open="dismissSuccessMessage"
       >
         <template #icon>
-          <UIcon name="i-heroicons-arrow-path" class="w-5 h-5 animate-spin" />
+          <UIcon name="i-lucide-refresh-cw" class="w-5 h-5 animate-spin" />
         </template>
       </UAlert>
 
       <UAlert
         v-if="showPendingActivationMessage && !isPremium && !polling"
         :title="tr('billing_activation_pending_title', 'Subscription Activation Pending')"
-        icon="i-heroicons-clock"
+        icon="i-lucide-clock"
         color="warning"
         variant="soft"
         :close="{ color: 'warning', variant: 'link' }"
@@ -727,7 +727,7 @@
       <UAlert
         v-if="showCanceledMessage"
         :title="t('billing_checkout_canceled_title')"
-        icon="i-heroicons-information-circle"
+        icon="i-lucide-info"
         color="info"
         variant="soft"
         :close="{ color: 'info', variant: 'link' }"
@@ -763,7 +763,7 @@
             <UAlert
               v-if="isOldStripePlan"
               data-testid="old-stripe-plan-note"
-              icon="i-heroicons-information-circle"
+              icon="i-lucide-info"
               color="info"
               variant="soft"
               :title="t('billing_old_account_title')"
@@ -790,7 +790,7 @@
                   v-if="userStore.user?.pendingSubscriptionTier"
                   class="mt-2 inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-primary/5 border border-primary/20 text-xs font-semibold text-primary"
                 >
-                  <UIcon name="i-heroicons-arrow-path" class="w-3 h-3 animate-spin-slow" />
+                  <UIcon name="i-lucide-refresh-cw" class="w-3 h-3 animate-spin-slow" />
                   {{
                     t('billing_scheduled_switch_to', {
                       tier: formatTier(userStore.user?.pendingSubscriptionTier)
@@ -816,7 +816,7 @@
                     v-if="userStore.user?.pendingSubscriptionTier"
                     :text="t('billing_pending_change_tooltip')"
                   >
-                    <UIcon name="i-heroicons-information-circle" class="w-4 h-4 text-dimmed" />
+                    <UIcon name="i-lucide-info" class="w-4 h-4 text-dimmed" />
                   </UTooltip>
                 </dd>
               </div>
@@ -870,7 +870,7 @@
                     }
                   "
                 >
-                  <UIcon name="i-heroicons-cog-6-tooth" class="w-4 h-4" />
+                  <UIcon name="i-lucide-settings" class="w-4 h-4" />
                   {{ t('billing_button_portal_manage') }}
                 </UButton>
 
@@ -885,7 +885,7 @@
                     }
                   "
                 >
-                  <UIcon name="i-heroicons-arrow-path-rounded-square" class="w-4 h-4" />
+                  <UIcon name="i-lucide-repeat" class="w-4 h-4" />
                   {{ t('billing_button_change_plan') }}
                 </UButton>
 
@@ -900,7 +900,7 @@
                     }
                   "
                 >
-                  <UIcon name="i-heroicons-document-text" class="w-4 h-4" />
+                  <UIcon name="i-lucide-file-text" class="w-4 h-4" />
                   {{ t('billing_button_invoices') }}
                 </UButton>
 
@@ -914,7 +914,7 @@
                     }
                   "
                 >
-                  <UIcon name="i-heroicons-arrow-path" class="w-4 h-4" />
+                  <UIcon name="i-lucide-refresh-cw" class="w-4 h-4" />
                   {{ t('billing_button_sync') }}
                 </UButton>
 
@@ -1051,7 +1051,7 @@
             class="billing-summary cursor-pointer list-none px-4 py-3 text-sm font-semibold flex items-center justify-between"
           >
             {{ t('billing_compare_header') }}
-            <UIcon name="i-heroicons-chevron-down" class="billing-chevron w-4 h-4 text-muted" />
+            <UIcon name="i-lucide-chevron-down" class="billing-chevron w-4 h-4 text-muted" />
           </summary>
           <div class="billing-details-content">
             <div class="billing-details-inner px-4 pb-4 overflow-x-auto">
@@ -1092,7 +1092,7 @@
               >
                 <span>{{ item.question }}</span>
                 <UIcon
-                  name="i-heroicons-chevron-down"
+                  name="i-lucide-chevron-down"
                   class="billing-chevron w-4 h-4 text-muted shrink-0"
                 />
               </summary>
@@ -1106,7 +1106,7 @@
         <!-- Maintenance Message when Subscriptions are Disabled -->
         <div v-if="!subscriptionsEnabled" class="mt-4">
           <UAlert
-            icon="i-heroicons-information-circle"
+            icon="i-lucide-info"
             color="info"
             variant="soft"
             :title="t('billing_unavailable_title')"
@@ -1135,7 +1135,7 @@
                   :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                   color="neutral"
                   variant="ghost"
-                  icon="i-heroicons-x-mark"
+                  icon="i-lucide-x"
                   @click="
                     () => {
                       showPlansModal = false
@@ -1149,7 +1149,7 @@
 
             <div v-if="!subscriptionsEnabled" class="mt-8">
               <UAlert
-                icon="i-heroicons-information-circle"
+                icon="i-lucide-info"
                 color="info"
                 variant="soft"
                 :title="t('billing_unavailable_title')"

@@ -506,7 +506,7 @@
         <template #leading>
           <UButton
             aria-label="Back"
-            icon="i-heroicons-arrow-left"
+            icon="i-lucide-arrow-left"
             color="neutral"
             variant="ghost"
             to="/admin/issues"
@@ -517,7 +517,7 @@
             <UButton
               v-if="report"
               aria-label="Edit"
-              icon="i-heroicons-pencil-square"
+              icon="i-lucide-square-pen"
               color="neutral"
               variant="outline"
               size="sm"
@@ -532,7 +532,7 @@
             <UButton
               v-if="report"
               aria-label="Delete"
-              icon="i-heroicons-trash"
+              icon="i-lucide-trash-2"
               color="error"
               variant="ghost"
               size="sm"
@@ -562,7 +562,7 @@
             <UDropdownMenu :items="dropdownItems">
               <UButton
                 aria-label="More actions"
-                icon="i-heroicons-chevron-down"
+                icon="i-lucide-chevron-down"
                 color="neutral"
                 variant="ghost"
                 size="sm"
@@ -596,7 +596,7 @@
                   </span>
                   <UButton
                     aria-label="Copy"
-                    icon="i-heroicons-clipboard-document"
+                    icon="i-lucide-clipboard"
                     variant="ghost"
                     color="neutral"
                     size="xs"
@@ -617,7 +617,7 @@
                     Description
                   </h3>
                   <UButton
-                    icon="i-heroicons-clipboard-document"
+                    icon="i-lucide-clipboard"
                     variant="ghost"
                     color="neutral"
                     size="xs"
@@ -674,7 +674,7 @@
                   <template #default>
                     <UButton
                       aria-label="Add reaction"
-                      icon="i-heroicons-face-smile-20-solid"
+                      icon="i-lucide-smile"
                       variant="ghost"
                       color="neutral"
                       size="xs"
@@ -708,7 +708,7 @@
             <UCard>
               <template #header>
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-heroicons-chat-bubble-left-right" class="text-primary" />
+                  <UIcon name="i-lucide-messages-square" class="text-primary" />
                   <h3 class="text-xs font-black uppercase tracking-widest text-gray-400">
                     Developer & User Communications
                   </h3>
@@ -757,7 +757,7 @@
                       </span>
                       <UButton
                         aria-label="Edit"
-                        icon="i-heroicons-pencil-square"
+                        icon="i-lucide-square-pen"
                         color="neutral"
                         variant="ghost"
                         size="xs"
@@ -769,7 +769,7 @@
                       />
                       <UButton
                         aria-label="Delete"
-                        icon="i-heroicons-trash"
+                        icon="i-lucide-trash-2"
                         color="error"
                         variant="ghost"
                         size="xs"
@@ -800,7 +800,7 @@
                     <div class="mt-1 flex items-center justify-between">
                       <div v-if="!comment.isAdmin">
                         <div v-if="comment.acknowledgedAt" class="flex items-center gap-1">
-                          <UIcon name="i-heroicons-check-circle" class="size-3 text-success" />
+                          <UIcon name="i-lucide-circle-check" class="size-3 text-success" />
                           <span class="text-[9px] text-gray-500 italic">
                             Viewed {{ new Date(comment.acknowledgedAt).toLocaleString() }}
                           </span>
@@ -853,7 +853,7 @@
                           <template #default>
                             <UButton
                               aria-label="Add reaction"
-                              icon="i-heroicons-face-smile-20-solid"
+                              icon="i-lucide-smile"
                               variant="ghost"
                               color="neutral"
                               size="xs"
@@ -928,7 +928,7 @@
                       </p>
                     </div>
                     <UButton
-                      icon="i-heroicons-paper-airplane"
+                      icon="i-lucide-send"
                       :color="newCommentType === 'NOTE' ? 'warning' : 'primary'"
                       :loading="sendingComment"
                       :disabled="!newComment.trim()"
@@ -963,7 +963,7 @@
                 <div class="flex items-center justify-between">
                   <h3 class="text-xs font-black uppercase tracking-widest text-gray-400">Logs</h3>
                   <UButton
-                    icon="i-heroicons-clipboard-document"
+                    icon="i-lucide-clipboard"
                     variant="ghost"
                     color="neutral"
                     size="xs"
@@ -1077,7 +1077,7 @@
                       >
                       <UButton
                         aria-label="Copy"
-                        icon="i-heroicons-clipboard-document"
+                        icon="i-lucide-clipboard"
                         variant="ghost"
                         color="neutral"
                         size="xs"
@@ -1244,7 +1244,7 @@
                   <h3 class="text-sm font-semibold">Internal Metadata</h3>
                   <UButton
                     aria-label="Edit"
-                    icon="i-heroicons-pencil-square"
+                    icon="i-lucide-square-pen"
                     variant="ghost"
                     color="neutral"
                     size="xs"
@@ -1263,7 +1263,7 @@
                     <span class="font-mono text-[11px] break-all">{{ report?.id }}</span>
                     <UButton
                       aria-label="Copy"
-                      icon="i-heroicons-clipboard-document"
+                      icon="i-lucide-clipboard"
                       variant="ghost"
                       color="neutral"
                       size="xs"
@@ -1316,7 +1316,7 @@
                   aria-label="Close"
                   color="neutral"
                   variant="ghost"
-                  icon="i-heroicons-x-mark"
+                  icon="i-lucide-x"
                   class="-my-1"
                   @click="
                     () => {
@@ -1388,8 +1388,7 @@
         <template #body>
           <div class="space-y-3">
             <p class="text-sm text-gray-600 dark:text-gray-300">
-              Are you sure you want to delete <strong>{{ report?.title }}</strong
-              >?
+              Are you sure you want to delete <strong>{{ report?.title }}</strong>?
             </p>
             <div class="flex justify-end gap-2">
               <UButton

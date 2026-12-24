@@ -13,7 +13,7 @@
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-heroicons-x-mark"
+              icon="i-lucide-x"
               color="neutral"
               variant="ghost"
               @click="

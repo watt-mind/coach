@@ -148,7 +148,7 @@
               class="h-full hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors cursor-pointer"
             >
               <div class="flex flex-col items-center justify-center py-2 gap-2">
-                <UIcon name="i-heroicons-ticket" class="w-8 h-8 text-rose-500" />
+                <UIcon name="i-lucide-ticket" class="w-8 h-8 text-rose-500" />
                 <span class="font-semibold text-sm">{{ tr('nav_tickets', 'Tickets') }}</span>
               </div>
             </UCard>

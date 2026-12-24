@@ -15,7 +15,7 @@
               <DashboardTriggerMonitorButton />
             </ClientOnly>
             <UButton
-              icon="i-heroicons-trash"
+              icon="i-lucide-trash-2"
               color="neutral"
               variant="outline"
               size="sm"
@@ -31,7 +31,7 @@
               <span class="sm:hidden">{{ t('page_clear') }}</span>
             </UButton>
             <UButton
-              icon="i-heroicons-sparkles"
+              icon="i-lucide-sparkles"
               color="primary"
               variant="solid"
               size="sm"
@@ -67,7 +67,7 @@
         <!-- Pinned / Focus Section -->
         <section>
           <div class="flex items-center gap-2 mb-4 px-4 sm:px-0">
-            <UIcon name="i-heroicons-paper-clip" class="w-5 h-5 text-primary-500" />
+            <UIcon name="i-lucide-paperclip" class="w-5 h-5 text-primary-500" />
             <h2 class="text-lg font-semibold text-highlighted">
               {{ t('page_focus_area') }}
             </h2>
@@ -105,12 +105,12 @@
         <!-- Current Advices Section -->
         <section>
           <div class="flex items-center gap-2 mb-4 px-4 sm:px-0">
-            <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
+            <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary-500" />
             <h2 class="text-lg font-semibold text-highlighted">{{ t('page_current') }}</h2>
           </div>
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-0 lg:gap-4">
             <div v-if="activePending" class="col-span-full py-8 flex justify-center">
-              <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-dimmed" />
+              <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-dimmed" />
             </div>
             <template v-else>
               <div
@@ -141,7 +141,7 @@
             "
           >
             <div class="flex items-center gap-2">
-              <UIcon name="i-heroicons-clock" class="w-5 h-5 text-dimmed" />
+              <UIcon name="i-lucide-clock" class="w-5 h-5 text-dimmed" />
               <h2 class="text-lg font-semibold text-highlighted">
                 {{ t('page_history') }}
               </h2>
@@ -158,14 +158,14 @@
               :aria-label="$t({ key: 'a11y_toggle', ns: 'common' })"
               color="neutral"
               variant="ghost"
-              :icon="isHistoryOpen ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
+              :icon="isHistoryOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
               size="sm"
             />
           </div>
 
           <div v-if="isHistoryOpen" class="grid grid-cols-1 lg:grid-cols-2 gap-0 lg:gap-4">
             <div v-if="historyPending" class="col-span-full py-8 flex justify-center">
-              <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-dimmed" />
+              <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-dimmed" />
             </div>
             <template v-else>
               <RecommendationCard
@@ -196,7 +196,7 @@
                     :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                     color="neutral"
                     variant="ghost"
-                    icon="i-heroicons-x-mark-20-solid"
+                    icon="i-lucide-x"
                     class="-my-1"
                     @click="
                       () => {
@@ -289,7 +289,7 @@
         title: t.value('page_toast_new_title'),
         description: t.value('page_toast_new_description'),
         color: 'success',
-        icon: 'i-heroicons-check-circle'
+        icon: 'i-lucide-circle-check'
       })
       refreshingAdvice.value = false
     }, 1000)
@@ -301,7 +301,7 @@
       title: t.value('page_toast_update_failed'),
       description: run.error?.message || t.value('page_toast_generate_failed'),
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-lucide-circle-alert'
     })
   })
 
@@ -349,7 +349,7 @@
         title: t.value('page_toast_started_title'),
         description: t.value('page_toast_started_description'),
         color: 'info',
-        icon: 'i-heroicons-arrow-path-rounded-square'
+        icon: 'i-lucide-repeat'
       })
 
       // Refresh global monitor list to show the new run immediately

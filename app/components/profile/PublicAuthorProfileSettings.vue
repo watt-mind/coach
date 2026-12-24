@@ -17,7 +17,7 @@
             color="primary"
             variant="outline"
             class="w-full sm:w-auto justify-center"
-            icon="i-heroicons-arrow-top-right-on-square"
+            icon="i-lucide-external-link"
             :disabled="!publicProfileUrl"
             target="_blank"
           >
@@ -88,7 +88,7 @@
         <UAlert
           color="neutral"
           variant="soft"
-          icon="i-heroicons-shield-check"
+          icon="i-lucide-shield-check"
           :title="t('public_author_visibility_alert_title')"
           :description="t('public_author_visibility_alert_desc')"
         />
@@ -176,7 +176,7 @@
               :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
               color="error"
               variant="ghost"
-              icon="i-heroicons-trash"
+              icon="i-lucide-trash-2"
               class="w-full md:w-auto justify-center"
               @click="
                 () => {

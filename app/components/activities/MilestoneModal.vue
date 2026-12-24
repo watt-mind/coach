@@ -83,7 +83,7 @@
         </div>
 
         <div class="flex items-center gap-2 text-xs text-muted font-medium">
-          <UIcon name="i-heroicons-calendar" class="w-3.5 h-3.5" />
+          <UIcon name="i-lucide-calendar" class="w-3.5 h-3.5" />
           <span>{{ t('milestone_recorded', { date: recordedDate }) }}</span>
         </div>
       </div>
@@ -129,18 +129,16 @@
   const { formatDateUTC } = useFormat()
 
   const typeIcon = computed(() => {
-    if (!props.milestone) return 'i-heroicons-flag'
+    if (!props.milestone) return 'i-lucide-flag'
     switch (props.milestone.source) {
       case 'goal':
-        return props.milestone.priority === 'HIGH'
-          ? 'i-heroicons-star-solid'
-          : 'i-heroicons-flag-solid'
+        return props.milestone.priority === 'HIGH' ? 'i-lucide-star' : 'i-lucide-flag'
       case 'threshold':
-        return 'i-heroicons-arrow-trending-up'
+        return 'i-lucide-trending-up'
       case 'pb':
-        return 'i-heroicons-trophy-solid'
+        return 'i-lucide-trophy'
       default:
-        return 'i-heroicons-flag'
+        return 'i-lucide-flag'
     }
   })
 

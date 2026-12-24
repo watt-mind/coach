@@ -35,7 +35,7 @@
               <div class="relative pl-9">
                 <dt class="inline font-semibold text-white">
                   <UIcon
-                    name="i-heroicons-arrow-down-tray"
+                    name="i-lucide-download"
                     class="absolute left-1 top-1 h-5 w-5 text-primary-500"
                   />
                   1. Multi-Source Ingestion
@@ -49,7 +49,7 @@
               <div class="relative pl-9">
                 <dt class="inline font-semibold text-white">
                   <UIcon
-                    name="i-heroicons-cpu-chip"
+                    name="i-lucide-cpu"
                     class="absolute left-1 top-1 h-5 w-5 text-primary-500"
                   />
                   2. Event-Level Analysis
@@ -64,7 +64,7 @@
               <div class="relative pl-9">
                 <dt class="inline font-semibold text-white">
                   <UIcon
-                    name="i-heroicons-user-circle"
+                    name="i-lucide-circle-user"
                     class="absolute left-1 top-1 h-5 w-5 text-primary-500"
                   />
                   3. The Digital Twin (Profile)
@@ -79,7 +79,7 @@
               <div class="relative pl-9">
                 <dt class="inline font-semibold text-white">
                   <UIcon
-                    name="i-heroicons-chat-bubble-bottom-center-text"
+                    name="i-lucide-message-square-text"
                     class="absolute left-1 top-1 h-5 w-5 text-primary-500"
                   />
                   4. Holistic Coaching
@@ -147,7 +147,7 @@
               >
                 <div class="absolute inset-0 bg-primary-500/5" />
                 <div class="relative z-10">
-                  <UIcon name="i-heroicons-user" class="w-12 h-12 text-primary-500 mx-auto mb-2" />
+                  <UIcon name="i-lucide-user" class="w-12 h-12 text-primary-500 mx-auto mb-2" />
                   <div class="text-white font-bold text-lg">DIGITAL ATHLETE TWIN</div>
                   <div class="text-xs text-gray-400 mt-2 space-y-1">
                     <p>Fitness: 8.5/10</p>
@@ -165,7 +165,7 @@
                   <div
                     class="w-8 h-8 rounded-full bg-primary-500 flex items-center justify-center flex-shrink-0"
                   >
-                    <UIcon name="i-heroicons-chat-bubble-left" class="text-white w-5 h-5" />
+                    <UIcon name="i-lucide-message-square" class="text-white w-5 h-5" />
                   </div>
                   <div class="text-sm text-gray-300">
                     "Based on your profile, you respond best to rest when HRV drops below 40ms.

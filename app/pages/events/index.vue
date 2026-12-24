@@ -10,7 +10,7 @@
             <UButton
               color="primary"
               variant="solid"
-              icon="i-heroicons-plus"
+              icon="i-lucide-plus"
               size="sm"
               class="font-semibold text-xs"
               @click="

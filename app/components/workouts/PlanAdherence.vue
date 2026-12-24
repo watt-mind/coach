@@ -9,7 +9,7 @@
       <div v-if="!readOnly" class="flex flex-wrap gap-2">
         <UButton
           v-if="plannedWorkout?.id"
-          icon="i-heroicons-calendar"
+          icon="i-lucide-calendar"
           color="neutral"
           variant="ghost"
           size="sm"
@@ -19,7 +19,7 @@
           {{ t('adherence_view_plan') }}
         </UButton>
         <UButton
-          icon="i-heroicons-arrow-path"
+          icon="i-lucide-refresh-cw"
           color="neutral"
           variant="ghost"
           size="sm"
@@ -34,7 +34,7 @@
         </UButton>
         <UButton
           v-if="plannedWorkout?.id"
-          icon="i-heroicons-link-slash"
+          icon="i-lucide-unlink"
           color="neutral"
           variant="ghost"
           size="sm"
@@ -187,7 +187,7 @@
         <div class="absolute inset-0 rounded-full border-t-2 border-primary-500 animate-spin" />
         <div class="absolute inset-4 rounded-full border border-primary-500/40 animate-pulse" />
         <div class="absolute inset-0 flex items-center justify-center">
-          <UIcon name="i-heroicons-cpu-chip" class="w-8 h-8 text-primary-500" />
+          <UIcon name="i-lucide-cpu" class="w-8 h-8 text-primary-500" />
         </div>
       </div>
       <p class="text-sm font-semibold text-highlighted animate-pulse">
@@ -204,7 +204,7 @@
         class="w-20 h-20 bg-default rounded-xl flex items-center justify-center mb-8 border border-default group-hover:border-primary-500/30 transition-colors shadow-sm"
       >
         <UIcon
-          name="i-heroicons-adjustments-horizontal"
+          name="i-lucide-sliders-horizontal"
           class="w-10 h-10 text-dimmed group-hover:text-primary-500 transition-colors"
         />
       </div>

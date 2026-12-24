@@ -13,7 +13,7 @@
 
             <UButton
               to="/workouts/upload"
-              icon="i-heroicons-cloud-arrow-up"
+              icon="i-lucide-cloud-upload"
               color="neutral"
               variant="outline"
               size="sm"
@@ -25,7 +25,7 @@
 
             <UDropdownMenu :items="activityMenuItems">
               <UButton
-                icon="i-heroicons-ellipsis-vertical"
+                icon="i-lucide-ellipsis-vertical"
                 color="neutral"
                 variant="outline"
                 size="sm"
@@ -34,7 +34,7 @@
             </UDropdownMenu>
 
             <UButton
-              icon="i-heroicons-arrow-path"
+              icon="i-lucide-refresh-cw"
               color="neutral"
               variant="outline"
               size="sm"
@@ -52,7 +52,7 @@
 
             <UButton
               to="/chat"
-              icon="i-heroicons-chat-bubble-left-right"
+              icon="i-lucide-messages-square"
               color="primary"
               variant="solid"
               size="sm"
@@ -65,7 +65,7 @@
 
             <template #mobile>
               <LayoutNavbarIconButton
-                icon="i-heroicons-arrow-path"
+                icon="i-lucide-refresh-cw"
                 :label="t('header_refresh')"
                 :loading="status === 'pending' || integrationStore.syncingData"
                 @click="
@@ -76,7 +76,7 @@
               />
               <LayoutNavbarIconButton
                 to="/chat"
-                icon="i-heroicons-chat-bubble-left-right"
+                icon="i-lucide-messages-square"
                 :label="t('header_new_chat')"
                 color="primary"
                 variant="solid"
@@ -163,7 +163,7 @@
             <UInput
               v-if="viewMode === 'list'"
               v-model="tableSearch"
-              icon="i-heroicons-magnifying-glass"
+              icon="i-lucide-search"
               :placeholder="t('controls_filter_placeholder')"
               size="sm"
               class="w-48"
@@ -180,7 +180,7 @@
                 :label="t('controls_columns')"
                 color="neutral"
                 variant="outline"
-                trailing-icon="i-heroicons-chevron-down"
+                trailing-icon="i-lucide-chevron-down"
                 size="sm"
                 class="font-semibold text-xs"
                 :aria-label="t('page_toggle_columns')"
@@ -190,7 +190,7 @@
 
             <UButton
               v-if="viewMode === 'calendar'"
-              icon="i-heroicons-rectangle-stack"
+              icon="i-lucide-layers"
               :color="isWorkoutDrawerVisible ? 'primary' : 'neutral'"
               variant="ghost"
               size="sm"
@@ -207,7 +207,7 @@
 
             <UButton
               v-if="viewMode === 'calendar'"
-              icon="i-heroicons-cog-6-tooth"
+              icon="i-lucide-settings"
               color="neutral"
               variant="ghost"
               size="sm"
@@ -225,7 +225,7 @@
               class="flex items-center bg-elevated rounded-xl p-1 shadow-inner border border-default/50"
             >
               <UButton
-                icon="i-heroicons-calendar"
+                icon="i-lucide-calendar"
                 :color="viewMode === 'calendar' ? 'primary' : 'neutral'"
                 variant="ghost"
                 size="sm"
@@ -238,7 +238,7 @@
                 "
               />
               <UButton
-                icon="i-heroicons-list-bullet"
+                icon="i-lucide-list"
                 :color="viewMode === 'list' ? 'primary' : 'neutral'"
                 variant="ghost"
                 size="sm"
@@ -270,7 +270,7 @@
                 "
               />
               <UButton
-                icon="i-heroicons-chevron-left"
+                icon="i-lucide-chevron-left"
                 variant="ghost"
                 size="sm"
                 class="size-11 min-h-11 min-w-11 rounded-lg"
@@ -287,7 +287,7 @@
                 {{ currentMonthLabel }}
               </span>
               <UButton
-                icon="i-heroicons-chevron-right"
+                icon="i-lucide-chevron-right"
                 variant="ghost"
                 size="sm"
                 class="size-11 min-h-11 min-w-11 rounded-lg"
@@ -323,7 +323,7 @@
                 class="absolute inset-0 z-50 flex items-center justify-center bg-default/50 backdrop-blur-[1px]"
               >
                 <div class="flex flex-col items-center gap-2">
-                  <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+                  <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
                   <span class="text-xs font-medium text-muted">{{ t('header_refresh') }}...</span>
                 </div>
               </div>
@@ -681,7 +681,7 @@
                             />
                             <UButton
                               v-if="isMobileDraggableActivity(activity)"
-                              icon="i-heroicons-bars-3"
+                              icon="i-lucide-menu"
                               color="neutral"
                               variant="ghost"
                               size="sm"
@@ -808,7 +808,7 @@
                     v-if="row.original.averageHr"
                     class="flex items-center gap-1 text-red-500 dark:text-red-400"
                   >
-                    <UIcon name="i-heroicons-heart" class="w-3.5 h-3.5" />
+                    <UIcon name="i-lucide-heart" class="w-3.5 h-3.5" />
                     <span class="font-medium">{{ Math.round(row.original.averageHr) }}</span>
                   </span>
                   <span v-else class="text-muted">-</span>
@@ -915,11 +915,7 @@
                 </template>
 
                 <template #isPrivate-cell="{ row }">
-                  <UIcon
-                    v-if="row.original.isPrivate"
-                    name="i-heroicons-lock-closed"
-                    class="text-muted"
-                  />
+                  <UIcon v-if="row.original.isPrivate" name="i-lucide-lock" class="text-muted" />
                   <span v-else class="text-muted">-</span>
                 </template>
 
@@ -1348,7 +1344,7 @@
 
     items.push({
       label: isTReady ? t.value('header_menu_deduplicate') : 'Deduplicate',
-      icon: 'i-heroicons-document-duplicate',
+      icon: 'i-lucide-copy',
       onSelect: () => {
         showDeduplicateModal.value = true
       }
@@ -1356,7 +1352,7 @@
 
     items.push({
       label: isTReady ? t.value('header_menu_link_workouts') : 'Link Workouts',
-      icon: 'i-heroicons-link',
+      icon: 'i-lucide-link',
       onSelect: () => {
         showMatcherModal.value = true
       }
@@ -1364,7 +1360,7 @@
 
     items.push({
       label: isTReady ? t.value('header_menu_manage') : 'Manage',
-      icon: 'i-heroicons-trash',
+      icon: 'i-lucide-trash-2',
       onSelect: () => {
         showBulkDeleteModal.value = true
       }
@@ -1380,12 +1376,12 @@
     const items = [
       {
         label: isTReady ? t.value('navbar_tasks') : 'Tasks',
-        icon: 'i-heroicons-cpu-chip',
+        icon: 'i-lucide-cpu',
         onSelect: () => toggleTriggerMonitor()
       },
       {
         label: isTReady ? t.value('header_upload') : 'Upload',
-        icon: 'i-heroicons-cloud-arrow-up',
+        icon: 'i-lucide-cloud-upload',
         to: '/workouts/upload'
       },
       ...(activityMenuItems.value[0] || [])
@@ -2707,16 +2703,16 @@
 
   function getActivityIcon(type: string) {
     const t = (type || '').toLowerCase()
-    if (t.includes('ride') || t.includes('cycle')) return 'i-heroicons-bolt'
-    if (t.includes('run')) return 'i-heroicons-fire'
-    if (t.includes('swim')) return 'i-heroicons-beaker'
-    if (t.includes('weight') || t.includes('strength')) return 'i-heroicons-trophy'
+    if (t.includes('ride') || t.includes('cycle')) return 'i-lucide-zap'
+    if (t.includes('run')) return 'i-lucide-flame'
+    if (t.includes('swim')) return 'i-lucide-flask-conical'
+    if (t.includes('weight') || t.includes('strength')) return 'i-lucide-trophy'
     if (t.includes('note') || t.includes('target') || t.includes('holiday'))
-      return 'i-heroicons-document-text'
-    if (t.includes('goal')) return 'i-heroicons-flag'
-    if (t.includes('threshold')) return 'i-heroicons-arrow-trending-up'
-    if (t.includes('pb')) return 'i-heroicons-trophy'
-    return 'i-heroicons-check-circle'
+      return 'i-lucide-file-text'
+    if (t.includes('goal')) return 'i-lucide-flag'
+    if (t.includes('threshold')) return 'i-lucide-trending-up'
+    if (t.includes('pb')) return 'i-lucide-trophy'
+    return 'i-lucide-circle-check'
   }
 
   function formatDurationDetailed(seconds: number): string {

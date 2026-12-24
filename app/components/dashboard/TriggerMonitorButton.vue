@@ -4,7 +4,7 @@
       color="neutral"
       variant="ghost"
       size="sm"
-      icon="i-heroicons-cpu-chip"
+      icon="i-lucide-cpu"
       :aria-label="t('navbar_tasks')"
       @click="
         () => {

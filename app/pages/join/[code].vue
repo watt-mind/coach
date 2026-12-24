@@ -125,10 +125,7 @@
   <div v-else class="min-h-screen bg-gray-50 dark:bg-gray-950 flex items-center justify-center p-4">
     <UCard class="w-full max-w-md overflow-hidden">
       <div v-if="loading" class="p-8 text-center space-y-4">
-        <UIcon
-          name="i-heroicons-arrow-path"
-          class="w-12 h-12 text-primary-500 animate-spin mx-auto"
-        />
+        <UIcon name="i-lucide-refresh-cw" class="w-12 h-12 text-primary-500 animate-spin mx-auto" />
         <p class="text-neutral-500 font-medium">
           {{ t('join_checking', 'Checking invitation...') }}
         </p>
@@ -136,7 +133,7 @@
 
       <div v-else-if="error" class="p-8 text-center space-y-6">
         <div class="bg-error-50 dark:bg-error-950/20 p-4 rounded-full inline-block">
-          <UIcon name="i-heroicons-exclamation-triangle" class="w-12 h-12 text-error-500" />
+          <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-error-500" />
         </div>
         <div class="space-y-2">
           <h1 class="text-2xl font-black text-gray-900 dark:text-white uppercase">
@@ -202,7 +199,7 @@
             />
             <div v-else class="bg-primary-50 dark:bg-primary-950/30 p-6 rounded-full">
               <UIcon
-                :name="invite.type === 'TEAM' ? 'i-heroicons-user-group' : 'i-heroicons-user'"
+                :name="invite.type === 'TEAM' ? 'i-lucide-users' : 'i-lucide-user'"
                 class="w-12 h-12 text-primary-600 dark:text-primary-400"
               />
             </div>

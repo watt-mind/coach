@@ -5,7 +5,7 @@
         <template #leading>
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-heroicons-arrow-left"
+            icon="i-lucide-arrow-left"
             color="neutral"
             variant="ghost"
             to="/recommendations"
@@ -14,7 +14,7 @@
         <template #right>
           <div v-if="rec" class="flex items-center gap-2">
             <UButton
-              icon="i-heroicons-chat-bubble-left-right"
+              icon="i-lucide-messages-square"
               color="primary"
               variant="solid"
               size="sm"
@@ -34,7 +34,7 @@
                   ? $t({ key: 'a11y_unpin', ns: 'common' })
                   : $t({ key: 'a11y_pin', ns: 'common' })
               "
-              :icon="rec.isPinned ? 'i-heroicons-paper-clip-solid' : 'i-heroicons-paper-clip'"
+              :icon="rec.isPinned ? 'i-tabler-pin-filled' : 'i-lucide-pin'"
               :color="rec.isPinned ? 'primary' : 'neutral'"
               variant="ghost"
               @click="
@@ -51,7 +51,7 @@
     <template #body>
       <div class="p-0 sm:p-6 space-y-6 sm:space-y-10 pb-24">
         <div v-if="pending" class="flex justify-center py-12">
-          <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+          <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
         </div>
 
         <div v-else-if="rec" class="space-y-6 sm:space-y-8">
@@ -94,7 +94,7 @@
                     >
                       <UButton
                         v-if="!rec.implementationGuide"
-                        icon="i-heroicons-sparkles"
+                        icon="i-lucide-sparkles"
                         color="primary"
                         variant="soft"
                         :loading="generatingGuide"
@@ -126,7 +126,7 @@
                         v-if="rec.status === 'ACTIVE'"
                         color="success"
                         variant="soft"
-                        icon="i-heroicons-check"
+                        icon="i-lucide-check"
                         class="font-semibold"
                         @click="
                           () => {
@@ -149,10 +149,7 @@
                 <h3
                   class="text-base font-semibold text-highlighted px-4 sm:px-0 flex items-center gap-2"
                 >
-                  <UIcon
-                    name="i-heroicons-clipboard-document-list"
-                    class="w-6 h-6 text-primary-500"
-                  />
+                  <UIcon name="i-lucide-clipboard-list" class="w-6 h-6 text-primary-500" />
                   {{ t('detail_action_plan') }}
                 </h3>
 
@@ -160,7 +157,7 @@
                   <!-- Strategy Summary -->
                   <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
                     <h4 class="text-sm font-semibold text-highlighted mb-2 flex items-center gap-2">
-                      <UIcon name="i-heroicons-light-bulb" class="w-5 h-5 text-yellow-500" />
+                      <UIcon name="i-lucide-lightbulb" class="w-5 h-5 text-yellow-500" />
                       {{ t('detail_strategy') }}
                     </h4>
                     <p class="text-default leading-relaxed">
@@ -174,7 +171,7 @@
                       <h4
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
-                        <UIcon name="i-heroicons-play-circle" class="w-5 h-5 text-green-500" />
+                        <UIcon name="i-lucide-circle-play" class="w-5 h-5 text-green-500" />
                         {{ t('detail_key_actions') }}
                       </h4>
                       <ul class="space-y-2">
@@ -193,7 +190,7 @@
                       <h4
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
-                        <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-purple-500" />
+                        <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-purple-500" />
                         {{ t('detail_pro_tips') }}
                       </h4>
                       <ul class="space-y-2">
@@ -203,7 +200,7 @@
                           class="flex items-start gap-2 text-sm text-default"
                         >
                           <UIcon
-                            name="i-heroicons-check-circle"
+                            name="i-lucide-circle-check"
                             class="w-4 h-4 text-purple-400 mt-0.5 shrink-0"
                           />
                           <GlossaryText :text="tip" />
@@ -221,10 +218,7 @@
                       <h4
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
-                        <UIcon
-                          name="i-heroicons-exclamation-triangle"
-                          class="w-5 h-5 text-red-500"
-                        />
+                        <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-red-500" />
                         {{ t('detail_watch_out') }}
                       </h4>
                       <ul class="space-y-2">
@@ -233,10 +227,7 @@
                           :key="i"
                           class="flex items-start gap-2 text-sm text-default"
                         >
-                          <UIcon
-                            name="i-heroicons-x-mark"
-                            class="w-4 h-4 text-red-400 mt-0.5 shrink-0"
-                          />
+                          <UIcon name="i-lucide-x" class="w-4 h-4 text-red-400 mt-0.5 shrink-0" />
                           <GlossaryText :text="pitfall" />
                         </li>
                       </ul>
@@ -249,7 +240,7 @@
                       <h4
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
-                        <UIcon name="i-heroicons-chart-bar" class="w-5 h-5 text-green-600" />
+                        <UIcon name="i-lucide-chart-column" class="w-5 h-5 text-green-600" />
                         {{ t('detail_success_indicators') }}
                       </h4>
                       <ul class="space-y-2">
@@ -259,7 +250,7 @@
                           class="flex items-start gap-2 text-sm text-default"
                         >
                           <UIcon
-                            name="i-heroicons-arrow-trending-up"
+                            name="i-lucide-trending-up"
                             class="w-4 h-4 text-green-500 mt-0.5 shrink-0"
                           />
                           <GlossaryText :text="metric" />
@@ -303,7 +294,7 @@
                         v-if="item.reason"
                         class="text-sm font-semibold text-primary-600 dark:text-primary-400 flex items-center gap-1.5"
                       >
-                        <UIcon name="i-heroicons-sparkles" class="w-4 h-4" />
+                        <UIcon name="i-lucide-sparkles" class="w-4 h-4" />
                         {{ t('detail_update_reason') }} <GlossaryText :text="item.reason" />
                       </div>
 
@@ -373,7 +364,7 @@
         </div>
 
         <div v-else class="text-center py-20">
-          <UIcon name="i-heroicons-exclamation-circle" class="w-12 h-12 mx-auto text-muted mb-4" />
+          <UIcon name="i-lucide-circle-alert" class="w-12 h-12 mx-auto text-muted mb-4" />
           <h2 class="text-lg font-semibold text-highlighted mb-2">
             {{ t('detail_not_found_title') }}
           </h2>
@@ -460,7 +451,7 @@
         title: t.value('detail_toast_generating_title'),
         description: t.value('detail_toast_generating_description'),
         color: 'info',
-        icon: 'i-heroicons-sparkles'
+        icon: 'i-lucide-sparkles'
       })
 
       // Poll for result

@@ -1665,17 +1665,17 @@
     [
       {
         label: t.value('menu_tasks'),
-        icon: 'i-heroicons-cpu-chip',
+        icon: 'i-lucide-cpu',
         onSelect: () => toggleTriggerMonitor()
       },
       {
         label: t.value('menu_notifications'),
-        icon: 'i-heroicons-bell',
+        icon: 'i-lucide-bell',
         to: '/notifications'
       },
       {
         label: t.value('memory_label'),
-        icon: 'i-heroicons-bookmark',
+        icon: 'i-lucide-bookmark',
         disabled: !currentRoomId.value,
         onSelect: () => {
           void openMemoryPanel()
@@ -1683,7 +1683,7 @@
       },
       {
         label: t.value('nav_share'),
-        icon: 'i-heroicons-share',
+        icon: 'i-lucide-share-2',
         disabled: !currentRoomId.value,
         onSelect: () => {
           isShareModalOpen.value = true
@@ -1691,7 +1691,7 @@
       },
       {
         label: t.value('nav_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-lucide-settings',
         to: '/settings/ai'
       }
     ]
@@ -2271,7 +2271,7 @@
             <UButton
               color="neutral"
               variant="ghost"
-              icon="i-heroicons-clock"
+              icon="i-lucide-clock"
               :aria-label="t('memory_open_history')"
               @click="
                 () => {
@@ -2289,7 +2289,7 @@
               <UButton
                 color="neutral"
                 variant="outline"
-                icon="i-heroicons-bookmark"
+                icon="i-lucide-bookmark"
                 :aria-label="t('memory_manage')"
                 size="sm"
                 class="font-semibold"
@@ -2305,7 +2305,7 @@
               <UButton
                 color="neutral"
                 variant="outline"
-                icon="i-heroicons-share"
+                icon="i-lucide-share-2"
                 :aria-label="t('page_share_chat')"
                 size="sm"
                 class="font-semibold"
@@ -2320,7 +2320,7 @@
               </UButton>
               <UButton
                 to="/settings/ai"
-                icon="i-heroicons-cog-6-tooth"
+                icon="i-lucide-settings"
                 color="neutral"
                 variant="outline"
                 size="sm"
@@ -2332,7 +2332,7 @@
               <UButton
                 color="primary"
                 variant="solid"
-                icon="i-heroicons-chat-bubble-left-right"
+                icon="i-lucide-messages-square"
                 :aria-label="t('nav_new_chat')"
                 size="sm"
                 class="font-semibold"
@@ -2348,7 +2348,7 @@
 
               <template #mobile>
                 <LayoutNavbarIconButton
-                  icon="i-heroicons-chat-bubble-left-right"
+                  icon="i-lucide-messages-square"
                   :label="t('nav_new_chat')"
                   color="primary"
                   variant="solid"
@@ -2388,7 +2388,7 @@
             <UAlert
               color="warning"
               variant="subtle"
-              icon="i-heroicons-information-circle"
+              icon="i-lucide-info"
               :title="t('legacy_banner_title')"
               :description="t('legacy_banner_desc')"
             >
@@ -2504,14 +2504,14 @@
           <div class="mt-4 flex flex-wrap items-center gap-3">
             <UInput
               v-model="memorySearch"
-              icon="i-heroicons-magnifying-glass"
+              icon="i-lucide-search"
               :placeholder="t('memory_search')"
               class="min-w-0 flex-1 [&_input]:text-base"
             />
             <UButton
               color="primary"
               variant="soft"
-              icon="i-heroicons-plus"
+              icon="i-lucide-plus"
               @click="
                 () => {
                   void beginCreateMemory()
@@ -2725,9 +2725,7 @@
                           size="sm"
                           color="neutral"
                           variant="ghost"
-                          :icon="
-                            selectedMemory.pinned ? 'i-heroicons-star-solid' : 'i-heroicons-star'
-                          "
+                          :icon="selectedMemory.pinned ? 'i-tabler-star-filled' : 'i-lucide-star'"
                           class="rounded-full"
                           @click="
                             () => {
@@ -2740,7 +2738,7 @@
                           size="sm"
                           color="neutral"
                           variant="ghost"
-                          icon="i-heroicons-arrow-right-circle"
+                          icon="i-lucide-circle-arrow-right"
                           class="rounded-full"
                           @click="
                             () => {
@@ -2756,7 +2754,7 @@
                           size="sm"
                           color="neutral"
                           variant="ghost"
-                          icon="i-heroicons-pencil-square"
+                          icon="i-lucide-square-pen"
                           class="rounded-full"
                           @click="
                             () => {
@@ -2769,7 +2767,7 @@
                           size="sm"
                           color="error"
                           variant="ghost"
-                          icon="i-heroicons-trash"
+                          icon="i-lucide-trash-2"
                           class="rounded-full"
                           @click="
                             () => {

@@ -9,10 +9,7 @@
 
     <div v-else-if="error" class="text-center py-12">
       <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-8 max-w-md mx-auto">
-        <UIcon
-          name="i-heroicons-exclamation-triangle"
-          class="w-12 h-12 text-red-500 mx-auto mb-4"
-        />
+        <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-red-500 mx-auto mb-4" />
         <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">
           {{ t('common_unavailable') }}
         </h3>
@@ -54,7 +51,7 @@
                 </h1>
                 <div class="flex flex-wrap gap-3 text-sm text-gray-600 dark:text-gray-400">
                   <div class="flex items-center gap-1">
-                    <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
+                    <UIcon name="i-lucide-calendar" class="w-4 h-4" />
                     {{ t('profile_generated', { date: formatDate(profile.createdAt) }) }}
                   </div>
                 </div>
@@ -74,7 +71,7 @@
               <h3
                 class="text-base font-semibold text-blue-900 dark:text-blue-100 mb-4 flex items-center gap-2"
               >
-                <UIcon name="i-heroicons-light-bulb" class="w-5 h-5" />
+                <UIcon name="i-lucide-lightbulb" class="w-5 h-5" />
                 {{ t('profile_executive_summary') }}
               </h3>
               <p class="text-base text-gray-800 dark:text-gray-200 leading-relaxed">
@@ -91,7 +88,7 @@
             <h2
               class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
             >
-              <UIcon name="i-heroicons-academic-cap" class="w-5 h-5 text-primary-500" />
+              <UIcon name="i-lucide-graduation-cap" class="w-5 h-5 text-primary-500" />
               {{ t('profile_training_characteristics') }}
             </h2>
             <p class="text-gray-700 dark:text-gray-300 leading-relaxed mb-6">
@@ -106,7 +103,7 @@
                 <h3
                   class="text-base font-semibold text-green-900 dark:text-green-100 mb-3 flex items-center gap-2"
                 >
-                  <UIcon name="i-heroicons-check-circle" class="w-5 h-5" />
+                  <UIcon name="i-lucide-circle-check" class="w-5 h-5" />
                   {{ t('profile_strengths') }}
                 </h3>
                 <ul class="space-y-2">
@@ -115,7 +112,7 @@
                     :key="strength"
                     class="flex items-start gap-2 text-sm text-green-800 dark:text-green-200"
                   >
-                    <UIcon name="i-heroicons-plus-circle" class="w-4 h-4 mt-0.5 flex-shrink-0" />
+                    <UIcon name="i-lucide-circle-plus" class="w-4 h-4 mt-0.5 flex-shrink-0" />
                     <span>{{ strength }}</span>
                   </li>
                 </ul>
@@ -128,7 +125,7 @@
                 <h3
                   class="text-base font-semibold text-orange-900 dark:text-orange-100 mb-3 flex items-center gap-2"
                 >
-                  <UIcon name="i-heroicons-arrow-trending-up" class="w-5 h-5" />
+                  <UIcon name="i-lucide-trending-up" class="w-5 h-5" />
                   {{ t('profile_development_areas') }}
                 </h3>
                 <ul class="space-y-2">
@@ -138,10 +135,7 @@
                     :key="area"
                     class="flex items-start gap-2 text-sm text-orange-800 dark:text-orange-200"
                   >
-                    <UIcon
-                      name="i-heroicons-exclamation-circle"
-                      class="w-4 h-4 mt-0.5 flex-shrink-0"
-                    />
+                    <UIcon name="i-lucide-circle-alert" class="w-4 h-4 mt-0.5 flex-shrink-0" />
                     <span>{{ area }}</span>
                   </li>
                 </ul>
@@ -159,7 +153,7 @@
               <h2
                 class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
               >
-                <UIcon name="i-heroicons-heart" class="w-5 h-5 text-pink-500" />
+                <UIcon name="i-lucide-heart" class="w-5 h-5 text-pink-500" />
                 {{ t('profile_recovery_profile') }}
               </h2>
               <div class="space-y-4">
@@ -190,7 +184,7 @@
                       class="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-300"
                     >
                       <UIcon
-                        name="i-heroicons-chevron-right"
+                        name="i-lucide-chevron-right"
                         class="w-4 h-4 mt-0.5 text-pink-500 flex-shrink-0"
                       />
                       <span>{{ obs }}</span>
@@ -208,7 +202,7 @@
               <h2
                 class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
               >
-                <UIcon name="i-heroicons-cake" class="w-5 h-5 text-green-500" />
+                <UIcon name="i-lucide-cake" class="w-5 h-5 text-green-500" />
                 {{ t('profile_nutrition_profile') }}
               </h2>
               <div class="space-y-4">
@@ -248,7 +242,7 @@
             <h2
               class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
             >
-              <UIcon name="i-heroicons-calendar" class="w-5 h-5 text-indigo-500" />
+              <UIcon name="i-lucide-calendar" class="w-5 h-5 text-indigo-500" />
               {{ t('profile_planning_context') }}
             </h2>
             <div
@@ -307,7 +301,7 @@
             <h2
               class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
             >
-              <UIcon name="i-heroicons-bolt" class="w-5 h-5 text-yellow-500" />
+              <UIcon name="i-lucide-zap" class="w-5 h-5 text-yellow-500" />
               {{ t('profile_current_fitness') }}
             </h2>
 
@@ -328,7 +322,7 @@
                 class="flex items-start gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg"
               >
                 <UIcon
-                  name="i-heroicons-check"
+                  name="i-lucide-check"
                   class="w-4 h-4 text-primary-500 mt-0.5 flex-shrink-0"
                 />
                 <p class="text-sm text-gray-700 dark:text-gray-300">{{ point }}</p>
@@ -344,7 +338,7 @@
             <h2
               class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
             >
-              <UIcon name="i-heroicons-chart-bar" class="w-5 h-5 text-blue-500" />
+              <UIcon name="i-lucide-chart-column" class="w-5 h-5 text-blue-500" />
               {{ t('profile_recent_performance') }}
             </h2>
 
@@ -391,7 +385,7 @@
             <h2
               class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
             >
-              <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-purple-500" />
+              <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-purple-500" />
               {{ t('profile_coaching_insights') }}
             </h2>
 

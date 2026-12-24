@@ -2,7 +2,7 @@
   <div class="min-h-dvh bg-neutral-50 dark:bg-neutral-950 flex items-center justify-center p-4">
     <UCard class="w-full max-w-md">
       <div v-if="loadingApp" class="py-12 flex flex-col items-center gap-4">
-        <UIcon name="i-heroicons-arrow-path" class="w-10 h-10 animate-spin text-primary" />
+        <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-primary" />
         <p class="text-sm text-gray-500 font-medium">{{ t('oauth_loading') }}</p>
       </div>
 
@@ -11,12 +11,12 @@
         <div class="flex flex-col items-center gap-4 text-center">
           <div class="flex items-center gap-3">
             <img src="/media/logo.webp" alt="Coach Watts" class="size-10 object-contain" />
-            <UIcon name="i-heroicons-plus" class="text-gray-400 w-4 h-4" />
+            <UIcon name="i-lucide-plus" class="text-gray-400 w-4 h-4" />
             <UAvatar
               :src="app?.logoUrl || undefined"
               :alt="app?.name || t('oauth_app_fallback')"
               size="lg"
-              icon="i-heroicons-cube"
+              icon="i-lucide-box"
             />
           </div>
           <div>
@@ -40,7 +40,7 @@
         >
           <div class="flex items-start gap-3">
             <UIcon
-              name="i-heroicons-exclamation-circle"
+              name="i-lucide-circle-alert"
               class="mt-0.5 size-5 shrink-0 text-red-600 dark:text-red-400"
             />
             <div>

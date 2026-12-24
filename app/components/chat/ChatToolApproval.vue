@@ -146,7 +146,7 @@
   >
     <div class="px-4 py-3 flex items-start gap-3">
       <UIcon
-        name="i-heroicons-shield-check"
+        name="i-lucide-shield-check"
         class="w-5 h-5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5"
       />
       <div class="flex-1 min-w-0">
@@ -179,7 +179,7 @@
         <!-- Result State -->
         <div v-if="resultText" class="flex items-center gap-2">
           <UIcon
-            :name="isApprovedResult ? 'i-heroicons-check-circle' : 'i-heroicons-minus-circle'"
+            :name="isApprovedResult ? 'i-lucide-circle-check' : 'i-lucide-circle-minus'"
             :class="isApprovedResult ? 'text-green-500' : 'text-amber-500'"
             class="w-5 h-5"
           />
@@ -206,7 +206,7 @@
               size="xs"
               color="neutral"
               variant="solid"
-              icon="i-heroicons-paper-airplane"
+              icon="i-lucide-send"
               :loading="submitting"
               @click="
                 () => {
@@ -237,7 +237,7 @@
             size="xs"
             color="primary"
             variant="solid"
-            icon="i-heroicons-check"
+            icon="i-lucide-check"
             :loading="submitting"
             :disabled="submitting || Boolean(resultText)"
             @click="
@@ -252,7 +252,7 @@
             size="xs"
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-x-mark"
+            icon="i-lucide-x"
             :loading="submitting"
             @click="
               () => {

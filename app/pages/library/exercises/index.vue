@@ -8,7 +8,7 @@
         <template #right>
           <UButton
             color="primary"
-            icon="i-heroicons-plus"
+            icon="i-lucide-plus"
             :label="t('exercises_new')"
             @click="
               () => {
@@ -54,7 +54,7 @@
             <div class="flex items-center gap-2">
               <UInput
                 v-model="searchQuery"
-                icon="i-heroicons-magnifying-glass"
+                icon="i-lucide-search"
                 :placeholder="t('exercises_search')"
                 class="min-w-0 flex-1 md:w-72 md:flex-none"
               />
@@ -65,7 +65,7 @@
         <div class="flex flex-col gap-2 px-4 md:hidden sm:px-0">
           <div class="flex items-center gap-2">
             <UButton
-              icon="i-heroicons-adjustments-horizontal"
+              icon="i-lucide-sliders-horizontal"
               color="neutral"
               variant="outline"
               class="min-h-11"
@@ -95,7 +95,7 @@
               size="xs"
               :color="selectedPattern === 'all' ? 'primary' : 'neutral'"
               :variant="selectedPattern === 'all' ? 'solid' : 'ghost'"
-              icon="i-heroicons-squares-2x2"
+              icon="i-lucide-layout-grid"
               @click="
                 () => {
                   selectedPattern = 'all'
@@ -273,7 +273,7 @@
                     color="neutral"
                     variant="ghost"
                     size="xs"
-                    icon="i-heroicons-pencil-square"
+                    icon="i-lucide-square-pen"
                     @click.stop="openEditModal(exercise)"
                   />
                   <UButton
@@ -281,7 +281,7 @@
                     color="error"
                     variant="ghost"
                     size="xs"
-                    icon="i-heroicons-trash"
+                    icon="i-lucide-trash-2"
                     :loading="deletingExerciseId === exercise.id"
                     @click.stop="deleteExercise(exercise)"
                   />
@@ -402,7 +402,7 @@
                   color="neutral"
                   variant="ghost"
                   size="xs"
-                  trailing-icon="i-heroicons-arrow-right"
+                  trailing-icon="i-lucide-arrow-right"
                   @click.stop="openPreview(exercise)"
                 >
                   {{ t('exercises_view_details') }}
@@ -423,7 +423,7 @@
           <UButton
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-x-mark"
+            icon="i-lucide-x"
             :aria-label="t('exercises_close_filters')"
             @click="
               () => {
@@ -442,7 +442,7 @@
               size="xs"
               :color="selectedPattern === 'all' ? 'primary' : 'neutral'"
               :variant="selectedPattern === 'all' ? 'solid' : 'ghost'"
-              icon="i-heroicons-squares-2x2"
+              icon="i-lucide-layout-grid"
               @click="
                 () => {
                   selectedPattern = 'all'
@@ -595,7 +595,7 @@
                 color="neutral"
                 variant="ghost"
                 size="sm"
-                icon="i-heroicons-pencil-square"
+                icon="i-lucide-square-pen"
                 @click="
                   () => {
                     previewItem && openEditModal(previewItem)
@@ -837,7 +837,7 @@
                       size="xs"
                       color="neutral"
                       variant="ghost"
-                      icon="i-heroicons-minus"
+                      icon="i-lucide-minus"
                       :disabled="form.setRows.length <= 1"
                       @click="
                         () => {
@@ -853,7 +853,7 @@
                       size="xs"
                       color="neutral"
                       variant="ghost"
-                      icon="i-heroicons-plus"
+                      icon="i-lucide-plus"
                       @click="
                         () => {
                           void addSetRow()
@@ -967,7 +967,7 @@
                       color="neutral"
                       variant="ghost"
                       size="xs"
-                      icon="i-heroicons-x-mark"
+                      icon="i-lucide-x"
                       @click="
                         () => {
                           void removeParameter(index + 1)
@@ -987,7 +987,7 @@
                   size="sm"
                   color="neutral"
                   variant="soft"
-                  icon="i-heroicons-plus"
+                  icon="i-lucide-plus"
                   :disabled="!canAddParameter(form)"
                   @click="
                     () => {

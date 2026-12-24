@@ -9,7 +9,7 @@
               :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
               color="neutral"
               variant="ghost"
-              icon="i-heroicons-arrow-left"
+              icon="i-lucide-arrow-left"
               to="/coaching/team"
             />
           </div>
@@ -63,7 +63,7 @@
             v-if="rosterError"
             color="error"
             variant="soft"
-            icon="i-heroicons-exclamation-triangle"
+            icon="i-lucide-triangle-alert"
             :title="t('team_detail_roster_error_title', 'Could not load the team roster')"
             :description="
               t(
@@ -77,7 +77,7 @@
                 color="error"
                 variant="outline"
                 size="xs"
-                icon="i-heroicons-arrow-path"
+                icon="i-lucide-refresh-cw"
                 class="font-semibold"
                 :label="t('team_detail_retry', 'Retry')"
                 :loading="retryingRoster"
@@ -94,7 +94,7 @@
             v-if="invitesError"
             color="error"
             variant="soft"
-            icon="i-heroicons-exclamation-triangle"
+            icon="i-lucide-triangle-alert"
             :title="t('team_detail_invites_error_title', 'Could not load pending invitations')"
             :description="
               t(
@@ -108,7 +108,7 @@
                 color="error"
                 variant="outline"
                 size="xs"
-                icon="i-heroicons-arrow-path"
+                icon="i-lucide-refresh-cw"
                 class="font-semibold"
                 :label="t('team_detail_retry', 'Retry')"
                 :loading="retryingInvites"
@@ -136,7 +136,7 @@
                   color="neutral"
                   variant="outline"
                   :label="t('team_detail_add_athlete', 'Add Athlete')"
-                  icon="i-heroicons-user-plus"
+                  icon="i-lucide-user-plus"
                   size="xs"
                   class="font-semibold"
                   @click="
@@ -163,7 +163,7 @@
                 v-else-if="roster.length === 0"
                 class="text-center py-12 bg-muted/20 rounded-xl border-2 border-dashed border-default"
               >
-                <UIcon name="i-heroicons-users" class="w-12 h-12 text-dimmed mb-2" />
+                <UIcon name="i-lucide-users" class="w-12 h-12 text-dimmed mb-2" />
                 <p class="text-muted">
                   {{ t('team_detail_roster_empty', 'No athletes in this team roster yet.') }}
                 </p>
@@ -206,7 +206,7 @@
                     v-if="canManageMembers && rel.athlete?.id"
                     color="error"
                     variant="ghost"
-                    icon="i-heroicons-trash"
+                    icon="i-lucide-trash-2"
                     size="xs"
                     class="absolute top-2 right-2 opacity-0 group-hover/roster:opacity-100 transition-opacity"
                     :aria-label="t('team_detail_remove_member', 'Remove from team')"
@@ -307,7 +307,7 @@
                           : t('team_detail_generate_link', 'Generate Invite Link')
                       "
                       color="primary"
-                      icon="i-heroicons-link"
+                      icon="i-lucide-link"
                       :loading="creatingAthleteInvite"
                       @click="
                         () => {
@@ -376,7 +376,7 @@
                   color="error"
                   variant="soft"
                   :label="t('team_detail_leave_team', 'Leave Team')"
-                  icon="i-heroicons-arrow-right-start-on-rectangle"
+                  icon="i-lucide-log-out"
                   size="xs"
                   class="font-semibold"
                   :loading="leavingTeam"
@@ -417,7 +417,7 @@
                         v-if="canRemoveMember(member)"
                         color="error"
                         variant="ghost"
-                        icon="i-heroicons-trash"
+                        icon="i-lucide-trash-2"
                         size="xs"
                         :aria-label="t('team_detail_remove_member', 'Remove from team')"
                         :loading="removingMemberId === member.userId"
@@ -447,7 +447,7 @@
                     color="neutral"
                     variant="outline"
                     :label="t('team_detail_create_invite', 'Create Invite')"
-                    icon="i-heroicons-plus"
+                    icon="i-lucide-plus"
                     size="xs"
                     class="font-semibold"
                     @click="
@@ -521,7 +521,7 @@
                     <UButton
                       color="error"
                       variant="ghost"
-                      icon="i-heroicons-trash"
+                      icon="i-lucide-trash-2"
                       size="xs"
                       :aria-label="t('team_detail_revoke_invite', 'Revoke invite')"
                       @click="
@@ -764,7 +764,7 @@
                 color="primary"
                 block
                 :loading="creatingAthleteInvite"
-                icon="i-heroicons-link"
+                icon="i-lucide-link"
                 @click="
                   () => {
                     void createAthleteShareInvite()
@@ -933,17 +933,17 @@
     {
       label: t.value('team_quickadd_tab_share', 'Share Invite'),
       slot: 'share',
-      icon: 'i-heroicons-link'
+      icon: 'i-lucide-link'
     },
     {
       label: t.value('team_quickadd_tab_connected', 'From My Athletes'),
       slot: 'connected',
-      icon: 'i-heroicons-user-group'
+      icon: 'i-lucide-users'
     },
     {
       label: t.value('team_quickadd_tab_by_code', 'By Invite Code'),
       slot: 'by-code',
-      icon: 'i-heroicons-ticket'
+      icon: 'i-lucide-ticket'
     }
   ])
 
@@ -996,34 +996,34 @@
     items.push({
       label: t.value('team_detail_tab_roster', 'Roster'),
       slot: 'roster',
-      icon: 'i-heroicons-users'
+      icon: 'i-lucide-users'
     })
 
     if (isStaff) {
       items.push({
         label: t.value('team_detail_tab_groups', 'Groups'),
         slot: 'groups',
-        icon: 'i-heroicons-rectangle-group'
+        icon: 'i-lucide-layout-dashboard'
       })
     }
 
     items.push({
       label: t.value('team_detail_tab_staff', 'Staff'),
       slot: 'staff',
-      icon: 'i-heroicons-academic-cap'
+      icon: 'i-lucide-graduation-cap'
     })
 
     if (['OWNER', 'ADMIN'].includes(myRole.value)) {
       items.push({
         label: t.value('team_detail_tab_management', 'Management'),
         slot: 'settings',
-        icon: 'i-heroicons-cog-6-tooth'
+        icon: 'i-lucide-settings'
       })
     } else if (myRole.value) {
       items.push({
         label: t.value('team_detail_tab_settings', 'Settings'),
         slot: 'settings',
-        icon: 'i-heroicons-cog-6-tooth'
+        icon: 'i-lucide-settings'
       })
     }
 

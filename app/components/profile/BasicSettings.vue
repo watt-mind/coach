@@ -14,7 +14,7 @@
           </div>
           <div class="flex shrink-0">
             <UButton
-              icon="i-heroicons-arrow-path"
+              icon="i-lucide-refresh-cw"
               size="sm"
               variant="soft"
               color="primary"
@@ -393,7 +393,7 @@
               }}</code>
               <UButton
                 :aria-label="$t({ key: 'a11y_copy', ns: 'common' })"
-                icon="i-heroicons-clipboard"
+                icon="i-lucide-clipboard"
                 size="xs"
                 color="neutral"
                 variant="ghost"
@@ -671,7 +671,7 @@
       {
         id: 'intervals',
         name: 'Intervals.icu',
-        icon: 'i-heroicons-calendar-days',
+        icon: 'i-lucide-calendar-days',
         iconClass: 'text-primary',
         ...signInState('intervals'),
         isIntegrated: integrations.some((i: any) => i.provider === 'intervals')

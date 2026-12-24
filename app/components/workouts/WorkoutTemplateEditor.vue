@@ -47,7 +47,7 @@
         <UButton
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-plus"
+          icon="i-lucide-plus"
           size="xs"
           @click="
             () => {
@@ -102,7 +102,7 @@
             :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
             color="error"
             variant="ghost"
-            icon="i-heroicons-trash"
+            icon="i-lucide-trash-2"
             size="xs"
             class="opacity-0 group-hover:opacity-100 transition-opacity"
             @click="

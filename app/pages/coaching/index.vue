@@ -86,7 +86,7 @@
           class="py-24 text-center border-y sm:border-2 border-dashed border-default rounded-none sm:rounded-xl px-4"
         >
           <div class="bg-elevated p-6 rounded-full inline-block mb-4">
-            <UIcon name="i-heroicons-users" class="w-12 h-12 text-dimmed" />
+            <UIcon name="i-lucide-users" class="w-12 h-12 text-dimmed" />
           </div>
           <template v-if="pendingRequestCount > 0">
             <h3 class="text-base font-semibold text-highlighted">
@@ -156,7 +156,7 @@
                 color="primary"
                 to="/coaching/athletes"
                 :label="tr('index_manage_roster', 'Manage Roster')"
-                icon="i-heroicons-arrow-right"
+                icon="i-lucide-arrow-right"
                 trailing
               />
             </div>
@@ -190,7 +190,7 @@
                       />
                     </div>
                   </div>
-                  <UIcon name="i-heroicons-chevron-right" class="w-4 h-4 text-dimmed" />
+                  <UIcon name="i-lucide-chevron-right" class="w-4 h-4 text-dimmed" />
                 </div>
               </UCard>
             </div>

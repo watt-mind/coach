@@ -246,11 +246,11 @@
 
   function getActivityIcon(type: string) {
     const t = (type || '').toLowerCase()
-    if (t.includes('ride') || t.includes('cycle')) return 'i-heroicons-bolt'
-    if (t.includes('run')) return 'i-heroicons-fire'
-    if (t.includes('swim')) return 'i-heroicons-beaker'
-    if (t.includes('weight') || t.includes('strength')) return 'i-heroicons-trophy'
-    return 'i-heroicons-check-circle'
+    if (t.includes('ride') || t.includes('cycle')) return 'i-lucide-zap'
+    if (t.includes('run')) return 'i-lucide-flame'
+    if (t.includes('swim')) return 'i-lucide-flask-conical'
+    if (t.includes('weight') || t.includes('strength')) return 'i-lucide-trophy'
+    return 'i-lucide-circle-check'
   }
 
   function closeModal() {

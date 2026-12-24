@@ -186,7 +186,7 @@
 
         <UInput
           v-model="search"
-          icon="i-heroicons-magnifying-glass"
+          icon="i-lucide-search"
           :placeholder="t('search_athletes_ellipsis')"
           size="sm"
         />

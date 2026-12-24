@@ -6,7 +6,7 @@
         <template #right>
           <UButton
             color="primary"
-            icon="i-heroicons-plus"
+            icon="i-lucide-plus"
             :label="tl('plans_new')"
             :loading="isCreating"
             @click="
@@ -54,7 +54,7 @@
               <UButton
                 color="neutral"
                 variant="soft"
-                icon="i-heroicons-folder-open"
+                icon="i-lucide-folder-open"
                 class="min-w-0 flex-1 justify-start rounded-xl px-3 lg:hidden"
                 @click="
                   () => {
@@ -67,7 +67,7 @@
 
               <UInput
                 v-model="searchQuery"
-                icon="i-heroicons-magnifying-glass"
+                icon="i-lucide-search"
                 :placeholder="tl('plans_search')"
                 class="min-w-0 flex-1 md:w-64 md:flex-none"
               />
@@ -81,7 +81,7 @@
               <UButton
                 color="neutral"
                 variant="soft"
-                icon="i-heroicons-folder-open"
+                icon="i-lucide-folder-open"
                 class="w-full justify-start rounded-xl px-3"
                 @click="
                   () => {
@@ -130,7 +130,7 @@
                   size="sm"
                   color="primary"
                   variant="soft"
-                  icon="i-heroicons-folder-open"
+                  icon="i-lucide-folder-open"
                   @click="
                     () => {
                       void openMovePlansModal(selectedPlanIds)
@@ -172,7 +172,7 @@
               v-else-if="filteredPlans.length === 0"
               class="border-y border-dashed border-default bg-muted/50 px-4 py-20 text-center sm:rounded-xl sm:border"
             >
-              <UIcon name="i-heroicons-document-duplicate" class="mb-4 h-12 w-12 text-dimmed" />
+              <UIcon name="i-lucide-copy" class="mb-4 h-12 w-12 text-dimmed" />
               <h3 class="text-base font-semibold text-highlighted">
                 {{ tl('plans_empty_title') }}
               </h3>
@@ -220,7 +220,7 @@
                               ? $t({ key: 'a11y_unfavorite', ns: 'common' })
                               : $t({ key: 'a11y_favorite', ns: 'common' })
                           "
-                          :icon="plan.isFavorite ? 'i-heroicons-star-solid' : 'i-heroicons-star'"
+                          :icon="plan.isFavorite ? 'i-tabler-star-filled' : 'i-lucide-star'"
                           :color="plan.isFavorite ? 'warning' : 'neutral'"
                           variant="ghost"
                           size="xs"
@@ -258,7 +258,7 @@
                           size="xs"
                           color="neutral"
                           variant="ghost"
-                          icon="i-heroicons-ellipsis-horizontal"
+                          icon="i-lucide-ellipsis"
                           class="opacity-0 transition-opacity group-hover:opacity-100"
                           @click.stop
                         />
@@ -283,15 +283,15 @@
                     class="flex items-center justify-between border-t border-default/40 pt-3 text-xs font-medium text-muted"
                   >
                     <div class="flex items-center gap-1.5">
-                      <UIcon name="i-heroicons-calendar-days" class="h-3.5 w-3.5 text-primary" />
+                      <UIcon name="i-lucide-calendar-days" class="h-3.5 w-3.5 text-primary" />
                       {{ tl('plans_weeks', { count: getTotalWeeks(plan) }) }}
                     </div>
                     <div class="flex items-center gap-1.5">
-                      <UIcon name="i-heroicons-bolt" class="h-3.5 w-3.5 text-amber-500" />
+                      <UIcon name="i-lucide-zap" class="h-3.5 w-3.5 text-amber-500" />
                       {{ plan.difficulty || 5 }}/10
                     </div>
                     <div v-if="plan.primarySport" class="flex items-center gap-1.5">
-                      <UIcon name="i-heroicons-tag" class="h-3.5 w-3.5" />
+                      <UIcon name="i-lucide-tag" class="h-3.5 w-3.5" />
                       {{ enumLabel(plan.primarySport) }}
                     </div>
                   </div>
@@ -325,7 +325,7 @@
                       :label="
                         canEditPlan(plan) ? tl('plans_architect') : tl('plans_add_to_library')
                       "
-                      icon="i-heroicons-pencil-square"
+                      icon="i-lucide-square-pen"
                       :loading="importingPlanIds.includes(plan.id)"
                       @click.stop="editStructure(plan)"
                     />
@@ -618,14 +618,14 @@
   })
 
   const planTabs = computed(() => [
-    { label: tl.value('plans_tab_my'), value: 'my' as const, icon: 'i-heroicons-document-text' },
+    { label: tl.value('plans_tab_my'), value: 'my' as const, icon: 'i-lucide-file-text' },
     {
       label: tl.value('plans_tab_favorites'),
       value: 'favorites' as const,
-      icon: 'i-heroicons-star'
+      icon: 'i-lucide-star'
     },
-    { label: tl.value('plans_tab_team'), value: 'team' as const, icon: 'i-heroicons-users' },
-    { label: tl.value('plans_tab_public'), value: 'public' as const, icon: 'i-heroicons-globe-alt' }
+    { label: tl.value('plans_tab_team'), value: 'team' as const, icon: 'i-lucide-users' },
+    { label: tl.value('plans_tab_public'), value: 'public' as const, icon: 'i-lucide-globe' }
   ])
 
   const queryParams = computed(() => ({
@@ -867,7 +867,7 @@
         [
           {
             label: tl.value('plans_menu_add'),
-            icon: 'i-heroicons-plus',
+            icon: 'i-lucide-plus',
             onSelect: () => importPlanToLibrary(plan, 'architect')
           }
         ]
@@ -878,12 +878,12 @@
       [
         {
           label: tl.value('plans_menu_copy_link'),
-          icon: 'i-heroicons-link',
+          icon: 'i-lucide-link',
           onSelect: () => sharePlan(plan)
         },
         {
           label: tl.value('plans_menu_share'),
-          icon: 'i-heroicons-share',
+          icon: 'i-lucide-share-2',
           onSelect: () => {
             activePlan.value = plan
             isShareModalOpen.value = true
@@ -891,7 +891,7 @@
         },
         {
           label: tl.value('plans_move_to_folder_button'),
-          icon: 'i-heroicons-folder-open',
+          icon: 'i-lucide-folder-open',
           onSelect: () => openMovePlansModal([plan.id]),
           disabled: selectedTab.value !== 'my'
         }
@@ -899,7 +899,7 @@
       [
         {
           label: t.value('library_plan_delete_title'),
-          icon: 'i-heroicons-trash',
+          icon: 'i-lucide-trash-2',
           color: 'error',
           onSelect: () => confirmDeletePlan(plan)
         }

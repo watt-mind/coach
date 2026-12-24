@@ -184,7 +184,7 @@
   <div v-if="!isLoading" class="space-y-6">
     <UAlert
       v-if="loadError"
-      icon="i-heroicons-exclamation-triangle"
+      icon="i-lucide-triangle-alert"
       color="error"
       variant="soft"
       :title="t('comm_load_failed_title')"
@@ -194,7 +194,7 @@
           label: t('comm_retry'),
           color: 'error',
           variant: 'solid',
-          icon: 'i-heroicons-arrow-path',
+          icon: 'i-lucide-refresh-cw',
           loading: isRetrying,
           onClick: () => {
             void retryLoadPreferences()
@@ -208,7 +208,7 @@
         <UCard :ui="profileSettingsCardUi">
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-heroicons-no-symbol" class="w-5 h-5 text-error-500" />
+              <UIcon name="i-lucide-ban" class="w-5 h-5 text-error-500" />
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_override') }}
               </h3>
@@ -229,7 +229,7 @@
         <UCard :ui="profileSettingsCardUi">
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-heroicons-academic-cap" class="w-5 h-5 text-primary-500" />
+              <UIcon name="i-lucide-graduation-cap" class="w-5 h-5 text-primary-500" />
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_insights') }}
               </h3>
@@ -329,7 +329,7 @@
         <UCard :ui="profileSettingsCardUi">
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-warning-500" />
+              <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-warning-500" />
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_product_marketing') }}
               </h3>
@@ -367,7 +367,7 @@
         <UCard :ui="{ ...profileSettingsCardUi, body: 'px-0 py-4 opacity-75 sm:px-6 sm:py-6' }">
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-heroicons-credit-card" class="w-5 h-5 text-dimmed" />
+              <UIcon name="i-lucide-credit-card" class="w-5 h-5 text-dimmed" />
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_account') }}
               </h3>
@@ -392,7 +392,7 @@
             size="lg"
             :loading="isSaving"
             :disabled="loadError"
-            icon="i-heroicons-check"
+            icon="i-lucide-check"
           >
             {{ t('comm_button_save') }}
           </UButton>
@@ -401,6 +401,6 @@
     </UForm>
   </div>
   <div v-else class="flex justify-center p-12">
-    <UIcon name="i-heroicons-arrow-path" class="w-10 h-10 animate-spin text-primary-500" />
+    <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-primary-500" />
   </div>
 </template>

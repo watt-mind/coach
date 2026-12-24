@@ -4,7 +4,7 @@
       <UDashboardNavbar :title="pageTitle">
         <template #leading>
           <UButton
-            icon="i-heroicons-arrow-left"
+            icon="i-lucide-arrow-left"
             :aria-label="t('share_back')"
             color="neutral"
             variant="ghost"
@@ -21,7 +21,7 @@
         <template #right>
           <div class="flex items-center gap-2">
             <UButton
-              icon="i-heroicons-arrow-down-tray"
+              icon="i-lucide-download"
               :aria-label="t('share_download_all')"
               color="neutral"
               variant="outline"
@@ -35,7 +35,7 @@
               <span class="hidden lg:inline">{{ t('share_download_all') }}</span>
             </UButton>
             <UButton
-              icon="i-heroicons-eye"
+              icon="i-lucide-eye"
               :aria-label="t('share_open_share')"
               color="neutral"
               variant="outline"
@@ -46,7 +46,7 @@
               <span class="hidden lg:inline">{{ t('share_open_share') }}</span>
             </UButton>
             <UButton
-              icon="i-heroicons-arrow-path"
+              icon="i-lucide-refresh-cw"
               :aria-label="t('share_refresh')"
               color="primary"
               variant="solid"
@@ -80,7 +80,7 @@
           v-else-if="error"
           color="error"
           variant="soft"
-          icon="i-heroicons-exclamation-triangle"
+          icon="i-lucide-triangle-alert"
           :title="t('share_load_failed_title')"
           :description="error"
         />
@@ -116,7 +116,7 @@
                   >
                     <template #trailing>
                       <UButton
-                        icon="i-heroicons-clipboard"
+                        icon="i-lucide-clipboard"
                         color="neutral"
                         variant="ghost"
                         size="sm"
@@ -203,7 +203,7 @@
 
                   <div class="flex items-center gap-2">
                     <UButton
-                      icon="i-heroicons-arrow-down-tray"
+                      icon="i-lucide-download"
                       color="neutral"
                       variant="soft"
                       size="sm"
@@ -216,7 +216,7 @@
                       {{ t('detail_save') }}
                     </UButton>
                     <UButton
-                      icon="i-heroicons-arrow-top-right-on-square"
+                      icon="i-lucide-external-link"
                       color="neutral"
                       variant="soft"
                       size="sm"

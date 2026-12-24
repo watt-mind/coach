@@ -14,7 +14,7 @@
             <DashboardReleaseNotification />
             <UButton
               to="/workouts/upload"
-              icon="i-heroicons-cloud-arrow-up"
+              icon="i-lucide-cloud-upload"
               color="neutral"
               variant="ghost"
               size="sm"
@@ -28,7 +28,7 @@
               :disabled="integrationStore.syncingData"
               color="neutral"
               variant="ghost"
-              icon="i-heroicons-arrow-path"
+              icon="i-lucide-refresh-cw"
               size="sm"
               :aria-label="t('header_sync_data')"
               @click="
@@ -41,7 +41,7 @@
             </UButton>
             <UButton
               to="/chat"
-              icon="i-heroicons-chat-bubble-left-right"
+              icon="i-lucide-messages-square"
               color="primary"
               variant="solid"
               size="sm"
@@ -54,7 +54,7 @@
             <template #mobile>
               <LayoutNavbarIconButton
                 v-if="canUseDashboardActions"
-                icon="i-heroicons-arrow-path"
+                icon="i-lucide-refresh-cw"
                 :label="t('header_sync_data')"
                 :loading="integrationStore.syncingData"
                 :disabled="integrationStore.syncingData"
@@ -66,7 +66,7 @@
               />
               <LayoutNavbarIconButton
                 to="/chat"
-                icon="i-heroicons-chat-bubble-left-right"
+                icon="i-lucide-messages-square"
                 :label="t('header_new_chat')"
                 color="primary"
                 variant="solid"
@@ -85,7 +85,7 @@
             v-if="isLoading || onboardingStatusLoading"
             class="flex justify-center items-center py-24 min-h-[60vh]"
           >
-            <UIcon name="i-heroicons-arrow-path" class="w-10 h-10 animate-spin text-primary-500" />
+            <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-primary-500" />
           </div>
 
           <!-- Onboarding View (New User) -->
@@ -145,7 +145,7 @@
                   <div
                     class="absolute -right-4 -bottom-4 opacity-10 transform -rotate-12 group-hover:scale-110 transition-transform duration-700"
                   >
-                    <UIcon name="i-heroicons-sparkles" class="w-32 h-32 text-white" />
+                    <UIcon name="i-lucide-sparkles" class="w-32 h-32 text-white" />
                   </div>
 
                   <div
@@ -153,7 +153,7 @@
                   >
                     <div class="flex items-start gap-4">
                       <div class="p-3 bg-white/20 rounded-xl backdrop-blur-sm shrink-0">
-                        <UIcon name="i-heroicons-bolt-solid" class="w-6 h-6 text-white" />
+                        <UIcon name="i-lucide-zap" class="w-6 h-6 text-white" />
                       </div>
                       <div>
                         <div class="flex flex-wrap items-center gap-2">
@@ -277,7 +277,7 @@
                           variant="ghost"
                           color="neutral"
                           size="xs"
-                          icon="i-heroicons-arrow-right"
+                          icon="i-lucide-arrow-right"
                           trailing
                         />
                       </div>
@@ -296,7 +296,7 @@
 
                       <div v-else-if="upcomingWorkoutsError" class="text-center py-8">
                         <UIcon
-                          name="i-heroicons-exclamation-triangle"
+                          name="i-lucide-triangle-alert"
                           class="w-8 h-8 text-amber-500 mx-auto mb-2"
                         />
                         <p class="text-sm text-muted mb-3">
@@ -306,7 +306,7 @@
                           variant="soft"
                           color="neutral"
                           size="xs"
-                          icon="i-heroicons-arrow-path"
+                          icon="i-lucide-refresh-cw"
                           @click="
                             () => {
                               void fetchUpcomingWorkouts()
@@ -318,10 +318,7 @@
                       </div>
 
                       <div v-else-if="upcomingWorkouts.length === 0" class="text-center py-8">
-                        <UIcon
-                          name="i-heroicons-calendar"
-                          class="w-8 h-8 text-dimmed mx-auto mb-2"
-                        />
+                        <UIcon name="i-lucide-calendar" class="w-8 h-8 text-dimmed mx-auto mb-2" />
                         <p class="text-sm text-muted">{{ t('upcoming_workouts_empty') }}</p>
                         <UButton
                           to="/plans"
@@ -376,7 +373,7 @@
                                 "
                               >
                                 <UIcon
-                                  name="i-heroicons-trophy"
+                                  name="i-lucide-trophy"
                                   class="w-3.5 h-3.5 text-primary shrink-0"
                                 />
                               </UTooltip>
@@ -393,7 +390,7 @@
                             </div>
                           </div>
                           <UIcon
-                            name="i-heroicons-chevron-right"
+                            name="i-lucide-chevron-right"
                             class="w-4 h-4 text-dimmed group-hover:text-primary transition-colors"
                           />
                         </div>
@@ -602,7 +599,7 @@
               count: failedCount > 0 ? failedCount : 1
             }),
         color: fullySuccessful ? 'success' : 'warning',
-        icon: fullySuccessful ? 'i-heroicons-check-circle' : 'i-heroicons-exclamation-triangle',
+        icon: fullySuccessful ? 'i-lucide-circle-check' : 'i-lucide-triangle-alert',
         duration: 2500
       },
       'dashboard.sync.complete'
@@ -618,7 +615,7 @@
       description:
         run.error?.message || t.value('sync_toast_failed_description') || 'Data sync failed',
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-lucide-circle-alert'
     })
   }
 
@@ -886,26 +883,26 @@
       },
       {
         label: t.value('navbar_tasks'),
-        icon: 'i-heroicons-cpu-chip',
+        icon: 'i-lucide-cpu',
         onSelect: () => {
           toggleTriggerMonitor()
         }
       },
       {
         label: t.value('navbar_notifications'),
-        icon: 'i-heroicons-bell',
+        icon: 'i-lucide-bell',
         to: '/notifications'
       },
       {
         label: t.value('navbar_whats_new'),
-        icon: 'i-heroicons-gift',
+        icon: 'i-lucide-gift',
         onSelect: () => {
           void openReleaseModal()
         }
       },
       {
         label: t.value('header_upload'),
-        icon: 'i-heroicons-cloud-arrow-up',
+        icon: 'i-lucide-cloud-upload',
         to: '/workouts/upload'
       }
     ]

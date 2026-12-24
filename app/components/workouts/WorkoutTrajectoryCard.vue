@@ -17,7 +17,7 @@
         </div>
         <UButton
           :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
-          icon="i-heroicons-cog-6-tooth"
+          icon="i-lucide-settings"
           color="neutral"
           variant="ghost"
           size="xs"
@@ -31,7 +31,7 @@
     </template>
 
     <div v-if="loading" class="h-[300px] flex items-center justify-center">
-      <UIcon name="i-heroicons-arrow-path" class="size-8 animate-spin text-primary-500" />
+      <UIcon name="i-lucide-refresh-cw" class="size-8 animate-spin text-primary-500" />
     </div>
     <div v-else class="h-[300px]">
       <ClientOnly>

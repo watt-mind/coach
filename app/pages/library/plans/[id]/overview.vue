@@ -9,7 +9,7 @@
               :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
               color="neutral"
               variant="ghost"
-              icon="i-heroicons-chevron-left"
+              icon="i-lucide-chevron-left"
               @click="
                 () => {
                   void navigateTo('/library/plans')
@@ -30,7 +30,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-arrow-top-right-on-square"
+              icon="i-lucide-external-link"
               @click="
                 () => {
                   void openPublicPage()
@@ -42,7 +42,7 @@
             <UButton
               color="primary"
               size="sm"
-              icon="i-heroicons-play"
+              icon="i-lucide-play"
               @click="
                 () => {
                   void openUseModal()
@@ -55,7 +55,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-pencil-square"
+              icon="i-lucide-square-pen"
               @click="
                 () => {
                   void navigateTo(`/library/plans/${route.params.id}/architect`)
@@ -204,7 +204,7 @@
                   color="neutral"
                   variant="soft"
                   block
-                  icon="i-heroicons-pencil-square"
+                  icon="i-lucide-square-pen"
                   @click="
                     () => {
                       void navigateTo(`/library/plans/${route.params.id}/architect`)

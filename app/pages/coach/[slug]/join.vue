@@ -3,7 +3,7 @@
     v-if="pending"
     class="min-h-screen bg-gray-950 flex items-center justify-center text-neutral-400"
   >
-    <UIcon name="i-heroicons-arrow-path" class="w-10 h-10 animate-spin text-primary-500" />
+    <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-primary-500" />
   </div>
 
   <div
@@ -12,7 +12,7 @@
   >
     <UCard class="w-full max-w-md">
       <div class="p-8 text-center space-y-4">
-        <UIcon name="i-heroicons-exclamation-triangle" class="w-12 h-12 text-error-500 mx-auto" />
+        <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-error-500 mx-auto" />
         <h1 class="text-lg font-bold">{{ t('join_unavailable_title') }}</h1>
         <p class="text-sm text-neutral-500">
           {{ error?.message || t('join_unavailable_desc') }}

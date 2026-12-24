@@ -89,7 +89,7 @@
               v-if="activity.source === 'completed' && activity.plannedWorkoutId"
               class="mt-1 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary"
             >
-              <UIcon name="i-heroicons-calendar" class="h-3 w-3" />
+              <UIcon name="i-lucide-calendar" class="h-3 w-3" />
               {{ t('calendar_day_matched') }}
             </div>
 
@@ -97,7 +97,7 @@
               v-else-if="activity.source === 'planned' && activity.status === 'completed_plan'"
               class="mt-1 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary"
             >
-              <UIcon name="i-heroicons-check-circle" class="h-3 w-3" />
+              <UIcon name="i-lucide-circle-check" class="h-3 w-3" />
               {{ t('compliance_completed') }}
             </div>
 

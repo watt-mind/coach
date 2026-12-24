@@ -31,9 +31,7 @@
           size="xs"
           color="neutral"
           variant="ghost"
-          :icon="
-            expandedSet.has(node.id) ? 'i-heroicons-chevron-down' : 'i-heroicons-chevron-right'
-          "
+          :icon="expandedSet.has(node.id) ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
           class="h-6 w-6 p-0"
           @click.stop="$emit('toggle-folder', node.id)"
         />
@@ -47,7 +45,7 @@
             }
           "
         >
-          <UIcon name="i-heroicons-folder" class="h-4 w-4 shrink-0 text-primary" />
+          <UIcon name="i-lucide-folder" class="h-4 w-4 shrink-0 text-primary" />
           <span class="truncate text-sm font-medium">{{ node.name }}</span>
           <UBadge color="neutral" variant="soft" size="xs" class="ml-auto shrink-0">
             {{ node.subtreeCount }}
@@ -60,21 +58,21 @@
             [
               {
                 label: t('folder_add_subfolder'),
-                icon: 'i-heroicons-folder-plus',
+                icon: 'i-lucide-folder-plus',
                 onSelect: () => $emit('create-folder', node.id)
               }
             ],
             [
               {
                 label: t('folder_rename'),
-                icon: 'i-heroicons-pencil-square',
+                icon: 'i-lucide-square-pen',
                 onSelect: () => $emit('rename-folder', node)
               }
             ],
             [
               {
                 label: t('folder_delete'),
-                icon: 'i-heroicons-trash',
+                icon: 'i-lucide-trash-2',
                 color: 'error',
                 onSelect: () => $emit('delete-folder', node)
               }
@@ -87,7 +85,7 @@
             size="xs"
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-ellipsis-horizontal"
+            icon="i-lucide-ellipsis"
             class="h-7 w-7 p-0 opacity-0 transition-opacity group-hover:opacity-100"
           />
         </UDropdownMenu>

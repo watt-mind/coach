@@ -14,7 +14,7 @@
           size="sm"
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-chat-bubble-left-right"
+          icon="i-lucide-messages-square"
           class="whitespace-nowrap"
           @click="
             () => {
@@ -29,7 +29,7 @@
           size="sm"
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-eye"
+          icon="i-lucide-eye"
           @click="
             () => {
               void $emit('view')
@@ -42,7 +42,7 @@
           size="sm"
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-adjustments-horizontal"
+          icon="i-lucide-sliders-horizontal"
           @click="
             () => {
               void $emit('adjust')
@@ -55,7 +55,7 @@
           size="sm"
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-pencil-square"
+          icon="i-lucide-square-pen"
           :class="{ 'bg-primary-50 dark:bg-primary-900/20 text-primary': activeTab === 'edit' }"
           @click="
             () => {
@@ -69,7 +69,7 @@
           size="sm"
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-arrow-path"
+          icon="i-lucide-refresh-cw"
           :loading="generating"
           @click="
             () => {

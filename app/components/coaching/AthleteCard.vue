@@ -47,7 +47,7 @@
           </p>
         </div>
         <div v-else>
-          <UIcon name="i-heroicons-lock-closed" class="w-4 h-4 text-dimmed" />
+          <UIcon name="i-lucide-lock" class="w-4 h-4 text-dimmed" />
         </div>
       </div>
     </template>
@@ -125,7 +125,7 @@
         v-else
         class="h-16 w-full bg-muted/50 rounded-lg border border-dashed border-default flex items-center justify-center"
       >
-        <UIcon name="i-heroicons-eye-slash" class="w-5 h-5 text-neutral-200" />
+        <UIcon name="i-lucide-eye-off" class="w-5 h-5 text-neutral-200" />
       </div>
 
       <!-- 3. Training Preview -->
@@ -159,7 +159,7 @@
           </UBadge>
         </div>
         <div v-else-if="athlete.isMasked" class="text-2xs text-muted py-1 flex items-center gap-1">
-          <UIcon name="i-heroicons-lock-closed" class="w-3 h-3" />
+          <UIcon name="i-lucide-lock" class="w-3 h-3" />
           {{ t('athlete_card_private') }}
         </div>
         <div v-else class="text-2xs text-muted py-1">
@@ -171,7 +171,7 @@
           v-if="nextEvent && !athlete.isMasked"
           class="flex items-center gap-2 mt-2 px-1 text-orange-600 dark:text-orange-400"
         >
-          <UIcon name="i-heroicons-flag" class="w-3.5 h-3.5" />
+          <UIcon name="i-lucide-flag" class="w-3.5 h-3.5" />
           <span class="text-xs font-semibold">
             {{ t('athlete_card_days_to', { count: daysToEvent, title: nextEvent.title }) }}
           </span>
@@ -192,8 +192,8 @@
           "
           :icon="
             athlete.isMasked || athlete.canViewDetails === false
-              ? 'i-heroicons-lock-closed'
-              : 'i-heroicons-chart-bar'
+              ? 'i-lucide-lock'
+              : 'i-lucide-chart-column'
           "
           :variant="canInteract ? 'soft' : 'ghost'"
           :color="canInteract ? 'primary' : 'neutral'"
@@ -210,7 +210,7 @@
             :aria-label="t('athlete_card_ask_ai')"
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-chat-bubble-left-right"
+            icon="i-lucide-messages-square"
             size="sm"
             class="min-h-11 min-w-11 justify-center sm:min-h-0 sm:min-w-0"
             @click.stop="$emit('message', athlete)"
@@ -220,7 +220,7 @@
           <UButton
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-eye"
+            icon="i-lucide-eye"
             size="sm"
             class="min-h-11 sm:min-h-0"
             :label="t('athlete_card_act_as')"
@@ -341,12 +341,12 @@
   }
 
   const getWorkoutIcon = (type: string) => {
-    if (type?.toLowerCase().includes('run')) return 'i-heroicons-bolt'
+    if (type?.toLowerCase().includes('run')) return 'i-lucide-zap'
     if (type?.toLowerCase().includes('ride') || type?.toLowerCase().includes('bike'))
-      return 'i-heroicons-command-line'
+      return 'i-lucide-square-terminal'
     if (type?.toLowerCase().includes('weight') || type?.toLowerCase().includes('gym'))
-      return 'i-heroicons-square-3-stack-3d'
-    return 'i-heroicons-activity-diet'
+      return 'i-lucide-layers'
+    return 'i-lucide-apple'
   }
 
   const { formatLocalizedDate } = useLocalizedDate()

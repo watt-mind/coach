@@ -16,7 +16,7 @@
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
           <div class="p-2 bg-muted/20 rounded-lg shrink-0">
-            <UIcon name="i-heroicons-list-bullet" class="w-6 h-6 text-toned" />
+            <UIcon name="i-lucide-list" class="w-6 h-6 text-toned" />
           </div>
           <div class="min-w-0">
             <h3 class="text-base font-semibold text-highlighted">
@@ -32,7 +32,7 @@
             to="/settings/changelog"
             color="neutral"
             variant="outline"
-            icon="i-heroicons-list-bullet"
+            icon="i-lucide-list"
             size="sm"
             class="self-start font-semibold shrink-0 sm:self-auto"
           >
@@ -42,7 +42,7 @@
             to="/settings/release-notes"
             color="neutral"
             variant="outline"
-            icon="i-heroicons-sparkles"
+            icon="i-lucide-sparkles"
             size="sm"
             class="self-start font-semibold shrink-0 sm:self-auto"
           >
@@ -58,7 +58,7 @@
         <div class="flex items-start gap-3">
           <div class="p-2 bg-primary-50 dark:bg-primary-900/20 rounded-lg shrink-0">
             <UIcon
-              name="i-heroicons-book-open"
+              name="i-lucide-book-open"
               class="w-6 h-6 text-primary-600 dark:text-primary-400"
             />
           </div>
@@ -77,7 +77,7 @@
             target="_blank"
             color="neutral"
             variant="outline"
-            icon="i-heroicons-arrow-top-right-on-square"
+            icon="i-lucide-external-link"
             size="sm"
             class="self-start font-semibold shrink-0 sm:self-auto"
           >
@@ -87,7 +87,7 @@
             to="/documentation/developers/mcp-server"
             color="neutral"
             variant="outline"
-            icon="i-heroicons-cpu-chip"
+            icon="i-lucide-cpu"
             size="sm"
             class="self-start font-semibold shrink-0 sm:self-auto"
           >
@@ -102,7 +102,7 @@
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
           <div class="p-2 bg-red-50 dark:bg-red-900/20 rounded-lg shrink-0">
-            <UIcon name="i-heroicons-bug-ant" class="w-6 h-6 text-red-600 dark:text-red-400" />
+            <UIcon name="i-lucide-bug" class="w-6 h-6 text-red-600 dark:text-red-400" />
           </div>
           <div class="min-w-0">
             <h3 class="text-base font-semibold text-highlighted">
@@ -117,7 +117,7 @@
           to="/help-center"
           color="neutral"
           variant="outline"
-          icon="i-heroicons-arrow-right"
+          icon="i-lucide-arrow-right"
           size="sm"
           class="self-start font-semibold shrink-0 sm:self-auto"
         >
@@ -131,10 +131,7 @@
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
           <div class="p-2 bg-amber-50 dark:bg-amber-900/20 rounded-lg shrink-0">
-            <UIcon
-              name="i-heroicons-circle-stack"
-              class="w-6 h-6 text-amber-600 dark:text-amber-400"
-            />
+            <UIcon name="i-lucide-database" class="w-6 h-6 text-amber-600 dark:text-amber-400" />
           </div>
           <div class="min-w-0">
             <h3 class="text-base font-semibold text-highlighted">
@@ -149,7 +146,7 @@
           to="/data"
           color="neutral"
           variant="outline"
-          icon="i-heroicons-arrow-right"
+          icon="i-lucide-arrow-right"
           size="sm"
           class="self-start font-semibold shrink-0 sm:self-auto"
         >
@@ -163,10 +160,7 @@
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
           <div class="p-2 bg-blue-50 dark:bg-blue-900/20 rounded-lg shrink-0">
-            <UIcon
-              name="i-heroicons-code-bracket"
-              class="w-6 h-6 text-blue-600 dark:text-blue-400"
-            />
+            <UIcon name="i-lucide-code" class="w-6 h-6 text-blue-600 dark:text-blue-400" />
           </div>
           <div class="min-w-0">
             <h3 class="text-base font-semibold text-highlighted">
@@ -181,7 +175,7 @@
           to="/developer"
           color="neutral"
           variant="outline"
-          icon="i-heroicons-arrow-right"
+          icon="i-lucide-arrow-right"
           size="sm"
           class="self-start font-semibold shrink-0 sm:self-auto"
         >
@@ -200,7 +194,7 @@
           <UButton
             color="primary"
             variant="solid"
-            icon="i-heroicons-plus"
+            icon="i-lucide-plus"
             size="sm"
             class="font-semibold"
             @click="
@@ -220,7 +214,7 @@
 
       <div v-else-if="apiKeys.length === 0" class="py-8 text-center">
         <UIcon
-          name="i-heroicons-key"
+          name="i-lucide-key-round"
           class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-3"
         />
         <p class="text-sm text-muted">
@@ -268,7 +262,7 @@
                   :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                   color="error"
                   variant="ghost"
-                  icon="i-heroicons-trash"
+                  icon="i-lucide-trash-2"
                   size="xs"
                   @click="
                     () => {
@@ -304,7 +298,7 @@
         >
           <div class="flex items-start gap-3">
             <UIcon
-              name="i-heroicons-exclamation-triangle"
+              name="i-lucide-triangle-alert"
               class="w-5 h-5 text-yellow-600 dark:text-yellow-400 mt-0.5"
             />
             <div>
@@ -332,7 +326,7 @@
                   "
                   color="neutral"
                   variant="ghost"
-                  :icon="isKeyVisible ? 'i-heroicons-eye-slash' : 'i-heroicons-eye'"
+                  :icon="isKeyVisible ? 'i-lucide-eye-off' : 'i-lucide-eye'"
                   size="xs"
                   @click="
                     () => {
@@ -345,7 +339,7 @@
             <UButton
               color="neutral"
               variant="outline"
-              icon="i-heroicons-clipboard"
+              icon="i-lucide-clipboard"
               size="sm"
               @click="
                 () => {

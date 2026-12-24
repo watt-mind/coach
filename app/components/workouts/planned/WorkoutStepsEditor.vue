@@ -28,7 +28,7 @@
             color="neutral"
             variant="ghost"
             size="xs"
-            icon="i-heroicons-arrow-path"
+            icon="i-lucide-refresh-cw"
             class="font-semibold text-xs"
             @click="
               () => {
@@ -66,7 +66,7 @@
           color="primary"
           variant="soft"
           size="xs"
-          icon="i-heroicons-plus"
+          icon="i-lucide-plus"
           class="font-semibold text-xs"
           @click="
             () => {
@@ -81,7 +81,7 @@
       <UAlert
         v-if="targetPolicyChangeNotice"
         color="warning"
-        icon="i-heroicons-exclamation-triangle"
+        icon="i-lucide-triangle-alert"
         :description="targetPolicyChangeNotice"
         class="mb-3"
       />

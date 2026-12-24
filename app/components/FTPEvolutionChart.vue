@@ -1,7 +1,7 @@
 <template>
   <div class="ftp-evolution-chart h-full w-full">
     <div v-if="loading" class="flex justify-center items-center h-full min-h-[400px]">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+      <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
     </div>
 
     <div v-else-if="error" class="flex items-center justify-center h-full min-h-[400px]">
@@ -16,10 +16,7 @@
         class="flex items-center justify-center h-full min-h-[400px] bg-muted/50 rounded-xl border border-dashed border-default"
       >
         <div class="text-center">
-          <UIcon
-            name="i-heroicons-bolt-slash"
-            class="w-8 h-8 mx-auto mb-3 text-dimmed opacity-50"
-          />
+          <UIcon name="i-lucide-zap-off" class="w-8 h-8 mx-auto mb-3 text-dimmed opacity-50" />
           <p class="text-muted font-medium text-xs">
             {{ t('ftp_no_data') }}
           </p>
@@ -89,7 +86,7 @@
 
         <div v-if="ftpData.freshness" class="rounded-xl border px-4 py-3" :class="freshnessClasses">
           <div class="flex items-center gap-2">
-            <UIcon name="i-heroicons-shield-exclamation" class="size-4" />
+            <UIcon name="i-lucide-shield-alert" class="size-4" />
             <p class="text-xs font-semibold">
               {{ t('ftp_freshness', { state: freshnessLabel }) }}
             </p>
@@ -107,7 +104,7 @@
           class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200"
         >
           <div class="flex items-center gap-2">
-            <UIcon name="i-heroicons-exclamation-triangle" class="size-4" />
+            <UIcon name="i-lucide-triangle-alert" class="size-4" />
             <p class="text-xs font-semibold">
               {{ t('ftp_plateau_title') }}
             </p>
@@ -128,7 +125,7 @@
           <h4
             class="text-sm font-semibold text-primary-600 dark:text-primary-400 mb-1 flex items-center gap-2"
           >
-            <UIcon name="i-heroicons-information-circle" class="size-3.5" />
+            <UIcon name="i-lucide-info" class="size-3.5" />
             {{ t('ftp_info_title') }}
           </h4>
           <p

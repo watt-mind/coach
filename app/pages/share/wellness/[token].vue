@@ -9,10 +9,7 @@
 
     <div v-else-if="error" class="text-center py-12">
       <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-8 max-w-md mx-auto">
-        <UIcon
-          name="i-heroicons-exclamation-triangle"
-          class="w-12 h-12 text-red-500 mx-auto mb-4"
-        />
+        <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-red-500 mx-auto mb-4" />
         <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">
           {{ t('common_unavailable') }}
         </h3>
@@ -43,7 +40,7 @@
             </h1>
             <div class="flex flex-wrap gap-3 text-sm text-gray-600 dark:text-gray-400">
               <div class="flex items-center gap-1">
-                <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
+                <UIcon name="i-lucide-calendar" class="w-4 h-4" />
                 {{ formatDate(wellness.date) }}
               </div>
               <span v-if="wellness.garminCredit">Garmin</span>
@@ -59,7 +56,7 @@
           class="bg-gradient-to-br from-green-50 to-green-100 dark:from-green-900/20 dark:to-green-800/30 rounded-lg p-6 shadow-sm border border-green-200 dark:border-green-800/30"
         >
           <div class="flex items-center justify-between mb-2">
-            <UIcon name="i-heroicons-heart" class="w-6 h-6 text-green-600 dark:text-green-400" />
+            <UIcon name="i-lucide-heart" class="w-6 h-6 text-green-600 dark:text-green-400" />
           </div>
           <div class="text-3xl font-bold text-green-900 dark:text-green-100">
             {{ wellness.recoveryScore }}%
@@ -74,7 +71,7 @@
           class="bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-900/20 dark:to-blue-800/30 rounded-lg p-6 shadow-sm border border-blue-200 dark:border-blue-800/30"
         >
           <div class="flex items-center justify-between mb-2">
-            <UIcon name="i-heroicons-bolt" class="w-6 h-6 text-blue-600 dark:text-blue-400" />
+            <UIcon name="i-lucide-zap" class="w-6 h-6 text-blue-600 dark:text-blue-400" />
           </div>
           <div class="text-3xl font-bold text-blue-900 dark:text-blue-100">
             {{ wellness.readiness }}{{ wellness.readiness > 10 ? '%' : '/10' }}
@@ -89,7 +86,7 @@
           class="bg-gradient-to-br from-indigo-50 to-indigo-100 dark:from-indigo-900/20 dark:to-indigo-800/30 rounded-lg p-6 shadow-sm border border-indigo-200 dark:border-indigo-800/30"
         >
           <div class="flex items-center justify-between mb-2">
-            <UIcon name="i-heroicons-moon" class="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
+            <UIcon name="i-lucide-moon" class="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
           </div>
           <div class="text-3xl font-bold text-indigo-900 dark:text-indigo-100">
             {{ wellness.sleepHours.toFixed(1) }}h
@@ -123,7 +120,7 @@
       >
         <template #header>
           <div class="flex items-center gap-2">
-            <UIcon name="i-heroicons-cpu-chip" class="size-4 text-primary-500" />
+            <UIcon name="i-lucide-cpu" class="size-4 text-primary-500" />
             <h2
               class="text-base font-black uppercase tracking-widest text-gray-900 dark:text-white"
             >
@@ -139,7 +136,7 @@
           >
             <div class="flex items-center justify-between mb-2">
               <div class="flex items-center gap-2 text-primary-600 dark:text-primary-400">
-                <UIcon name="i-heroicons-light-bulb" class="size-5" />
+                <UIcon name="i-lucide-lightbulb" class="size-5" />
                 <span class="text-xs font-black uppercase tracking-widest">{{
                   t('wellness_executive_take')
                 }}</span>
@@ -190,7 +187,7 @@
                     class="flex items-start gap-2 text-xs text-gray-700 dark:text-gray-300 leading-normal"
                   >
                     <UIcon
-                      name="i-heroicons-chevron-double-right"
+                      name="i-lucide-chevrons-right"
                       class="size-3 mt-0.5 text-primary-500 shrink-0"
                     />
                     <span>{{ point }}</span>

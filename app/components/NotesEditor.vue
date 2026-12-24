@@ -4,12 +4,12 @@
   >
     <div class="flex items-center justify-between mb-8">
       <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-        <UIcon name="i-heroicons-document-text" class="w-5 h-5 text-primary-500" />
+        <UIcon name="i-lucide-file-text" class="w-5 h-5 text-primary-500" />
         {{ t('notes_title') }}
       </h2>
       <UButton
         v-if="!isEditing"
-        icon="i-heroicons-pencil"
+        icon="i-lucide-pencil"
         color="neutral"
         variant="ghost"
         size="sm"
@@ -24,7 +24,7 @@
       </UButton>
       <div v-else class="flex gap-2">
         <UButton
-          icon="i-heroicons-check"
+          icon="i-lucide-check"
           color="primary"
           size="sm"
           class="font-semibold text-xs"
@@ -39,7 +39,7 @@
           {{ t('notes_save') }}
         </UButton>
         <UButton
-          icon="i-heroicons-x-mark"
+          icon="i-lucide-x"
           color="neutral"
           variant="ghost"
           size="sm"
@@ -65,7 +65,7 @@
         <div
           class="w-16 h-16 bg-default rounded-full flex items-center justify-center mx-auto mb-4 shadow-sm border border-default"
         >
-          <UIcon name="i-heroicons-document-text" class="w-8 h-8 opacity-30" />
+          <UIcon name="i-lucide-file-text" class="w-8 h-8 opacity-30" />
         </div>
         <p class="text-sm font-semibold text-muted">
           {{ t('notes_empty_title') }}
@@ -103,7 +103,7 @@
         v-if="notesUpdatedAt"
         class="flex items-center justify-center gap-2 text-xs font-medium text-muted pt-2"
       >
-        <UIcon name="i-heroicons-clock" class="w-3 h-3" />
+        <UIcon name="i-lucide-clock" class="w-3 h-3" />
         <span>{{ t('notes_synchronized', { date: formatDate(notesUpdatedAt) }) }}</span>
       </div>
     </div>
@@ -238,10 +238,7 @@
       <div
         class="flex items-start gap-3 p-4 bg-blue-50/50 dark:bg-blue-900/10 rounded-xl border border-blue-100 dark:border-blue-900/30"
       >
-        <UIcon
-          name="i-heroicons-information-circle"
-          class="w-4 h-4 mt-0.5 text-blue-500 flex-shrink-0"
-        />
+        <UIcon name="i-lucide-info" class="w-4 h-4 mt-0.5 text-blue-500 flex-shrink-0" />
         <div class="space-y-1">
           <p class="text-xs font-semibold text-blue-900 dark:text-blue-300">
             {{ t('notes_format_title') }}
@@ -378,7 +375,7 @@
           title: t.value('notes_saved_title'),
           description: t.value('notes_saved_description'),
           color: 'success',
-          icon: 'i-heroicons-check-circle'
+          icon: 'i-lucide-circle-check'
         })
       }
     } catch (e: any) {
@@ -387,7 +384,7 @@
         title: t.value('notes_save_failed_title'),
         description: e.data?.message || e.message || t.value('notes_save_failed'),
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-lucide-circle-alert'
       })
     } finally {
       saving.value = false

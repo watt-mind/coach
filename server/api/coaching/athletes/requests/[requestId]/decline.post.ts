@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
       await createUserNotification(request.athleteId, {
         title: 'Coaching request declined',
         message: `${user.name || 'A coach'} declined your coaching request.`,
-        icon: 'i-heroicons-x-circle',
+        icon: 'i-lucide-circle-x',
         link: '/coaching'
       })
     } catch (notifyError) {

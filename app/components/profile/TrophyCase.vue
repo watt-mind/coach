@@ -12,10 +12,15 @@
   }>()
 
   const categories = computed(() => [
-    { id: 'RUN', title: t.value('trophy_title_run'), icon: 'i-heroicons-sparkles', color: 'blue' },
-    { id: 'CYCLE', title: t.value('trophy_title_cycle'), icon: 'i-heroicons-bolt', color: 'green' },
-    { id: 'SWIM', title: t.value('trophy_title_swim'), icon: 'i-heroicons-beaker', color: 'cyan' },
-    { id: 'OTHER', title: t.value('trophy_title_other'), icon: 'i-heroicons-trophy', color: 'gray' }
+    { id: 'RUN', title: t.value('trophy_title_run'), icon: 'i-lucide-sparkles', color: 'blue' },
+    { id: 'CYCLE', title: t.value('trophy_title_cycle'), icon: 'i-lucide-zap', color: 'green' },
+    {
+      id: 'SWIM',
+      title: t.value('trophy_title_swim'),
+      icon: 'i-lucide-flask-conical',
+      color: 'cyan'
+    },
+    { id: 'OTHER', title: t.value('trophy_title_other'), icon: 'i-lucide-trophy', color: 'gray' }
   ])
 
   // Major milestones that should be "featured" heroes
@@ -87,11 +92,11 @@
   }
 
   function getSportIcon(pb: any) {
-    if (pb.type.includes('POWER')) return 'i-heroicons-bolt'
+    if (pb.type.includes('POWER')) return 'i-lucide-zap'
     if (pb.type.includes('ELEVATION')) return 'i-lucide-mountain'
     if (pb.category === 'RUN') return 'i-lucide-footprints'
     if (pb.category === 'CYCLE') return 'i-lucide-bike'
-    return 'i-heroicons-trophy'
+    return 'i-lucide-trophy'
   }
 
   const activeCategories = computed(() => {
@@ -136,7 +141,7 @@
                 v-if="isRecent(pb.date)"
                 color="warning"
                 variant="subtle"
-                icon="i-heroicons-sparkles"
+                icon="i-lucide-sparkles"
                 class="rounded-full"
               >
                 {{ t('trophy_new_record') }}
@@ -146,7 +151,7 @@
                 v-else-if="heroTypes.includes(pb.type)"
                 class="w-12 h-12 rounded-full border border-amber-400/40 text-amber-500 flex items-center justify-center bg-amber-400/5"
               >
-                <UIcon name="i-heroicons-trophy" class="w-6 h-6" />
+                <UIcon name="i-lucide-trophy" class="w-6 h-6" />
               </div>
             </div>
 
@@ -176,7 +181,7 @@
                 <div
                   class="w-9 h-9 rounded-lg bg-elevated/50 flex items-center justify-center border border-default group-hover/stat:border-red-500/30 transition-colors"
                 >
-                  <UIcon name="i-heroicons-heart" class="w-6 h-6 text-red-500/60" />
+                  <UIcon name="i-lucide-heart" class="w-6 h-6 text-red-500/60" />
                 </div>
                 <div>
                   <div class="text-xs font-medium text-muted mb-0.5">
@@ -225,7 +230,7 @@
               v-if="pb.workoutId"
               :aria-label="$t({ key: 'a11y_open', ns: 'common' })"
               :to="`/workouts/${pb.workoutId}`"
-              icon="i-heroicons-arrow-right"
+              icon="i-lucide-arrow-right"
               color="neutral"
               variant="ghost"
               size="xl"
@@ -244,7 +249,7 @@
       <div
         class="w-24 h-24 bg-default rounded-xl shadow-sm flex items-center justify-center mx-auto mb-8 transform -rotate-12 border border-default"
       >
-        <UIcon name="i-heroicons-trophy" class="w-12 h-12 text-gray-200" />
+        <UIcon name="i-lucide-trophy" class="w-12 h-12 text-gray-200" />
       </div>
       <h3 class="text-base font-semibold text-highlighted">
         {{ t('trophy_empty_title') }}

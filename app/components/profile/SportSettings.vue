@@ -13,7 +13,7 @@
           </div>
           <div class="flex gap-2 shrink-0">
             <UButton
-              icon="i-heroicons-arrow-path"
+              icon="i-lucide-refresh-cw"
               size="sm"
               variant="soft"
               color="primary"

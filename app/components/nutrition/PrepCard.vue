@@ -6,7 +6,10 @@
     <div class="flex items-center justify-between">
       <div class="flex items-center gap-3">
         <div class="p-2 bg-orange-100 dark:bg-orange-800 rounded-full flex-shrink-0">
-          <UIcon name="i-heroicons-beaker" class="w-6 h-6 text-orange-600 dark:text-orange-300" />
+          <UIcon
+            name="i-lucide-flask-conical"
+            class="w-6 h-6 text-orange-600 dark:text-orange-300"
+          />
         </div>
         <div>
           <h3 class="text-base font-semibold text-orange-900 dark:text-orange-100">
@@ -89,7 +92,7 @@
         <div
           class="text-xs font-semibold text-orange-700 dark:text-orange-300 flex items-center gap-1"
         >
-          <UIcon name="i-heroicons-list-bullet" class="w-4 h-4" />
+          <UIcon name="i-lucide-list" class="w-4 h-4" />
           {{ t('intra_script_total', { grams: intraWindow.targetCarbs }) }}
         </div>
         <UBadge
@@ -116,7 +119,7 @@
           :key="supp"
           class="flex items-center gap-1.5 px-2 py-1 bg-orange-100 dark:bg-orange-800/50 rounded text-xs font-semibold text-orange-700 dark:text-orange-200"
         >
-          <UIcon name="i-heroicons-plus-circle" class="w-3.5 h-3.5" />
+          <UIcon name="i-lucide-circle-plus" class="w-3.5 h-3.5" />
           {{ supp }}
         </div>
       </div>
@@ -131,7 +134,7 @@
         <div
           class="text-xs font-semibold text-orange-600 dark:text-orange-400 flex items-center gap-1"
         >
-          <UIcon name="i-heroicons-sun" class="w-3.5 h-3.5" />
+          <UIcon name="i-lucide-sun" class="w-3.5 h-3.5" />
           {{ t('pre_target') }}
         </div>
         <div class="flex items-center gap-4">
@@ -155,7 +158,7 @@
         <div
           class="text-xs font-semibold text-orange-600 dark:text-orange-400 flex items-center gap-1"
         >
-          <UIcon name="i-heroicons-sparkles" class="w-3.5 h-3.5" />
+          <UIcon name="i-lucide-sparkles" class="w-3.5 h-3.5" />
           {{ t('window_post') }}
         </div>
         <div class="flex items-center gap-4">

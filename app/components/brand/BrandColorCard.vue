@@ -19,7 +19,7 @@
       toast.add({
         title: 'Copied to Clipboard',
         description: `${props.hex} specialized for ${props.usage || props.name}`,
-        icon: 'i-heroicons-check-circle',
+        icon: 'i-lucide-circle-check',
         color: 'primary'
       })
     }
@@ -57,7 +57,7 @@
             </span>
             <UButton
               :aria-label="$t({ key: 'a11y_copy', ns: 'common' })"
-              icon="i-heroicons-clipboard-document"
+              icon="i-lucide-clipboard"
               variant="ghost"
               color="primary"
               size="xs"

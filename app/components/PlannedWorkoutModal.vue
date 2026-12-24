@@ -33,7 +33,7 @@
                   <UButton
                     v-if="showViewDetails"
                     :aria-label="$t({ key: 'a11y_open', ns: 'common' })"
-                    icon="i-heroicons-arrow-top-right-on-square"
+                    icon="i-lucide-external-link"
                     size="xs"
                     color="neutral"
                     variant="ghost"
@@ -71,7 +71,7 @@
                 <span class="text-xs font-medium text-muted">{{ t('detail_scheduled_date') }}</span>
                 <div class="flex items-center gap-2">
                   <UIcon
-                    name="i-heroicons-pencil"
+                    name="i-lucide-pencil"
                     class="w-3.5 h-3.5 text-primary-500 opacity-0 group-hover:opacity-100 transition-opacity"
                   />
                   <span class="text-sm font-semibold text-highlighted">{{
@@ -91,7 +91,7 @@
                 <span class="text-xs font-medium text-muted">{{ t('detail_start_time') }}</span>
                 <div class="flex items-center gap-2">
                   <UIcon
-                    name="i-heroicons-pencil"
+                    name="i-lucide-pencil"
                     class="w-3.5 h-3.5 text-primary-500 opacity-0 group-hover:opacity-100 transition-opacity"
                   />
                   <span class="text-sm font-semibold text-highlighted tabular-nums">{{
@@ -176,7 +176,7 @@
           <div class="flex items-start gap-4">
             <div class="p-3 bg-default/50 rounded-xl">
               <UIcon
-                name="i-heroicons-chat-bubble-bottom-center-text"
+                name="i-lucide-message-square-text"
                 class="w-6 h-6 text-blue-600 dark:text-blue-400"
               />
             </div>
@@ -202,7 +202,7 @@
               size="xs"
               color="neutral"
               variant="ghost"
-              icon="i-heroicons-arrow-path"
+              icon="i-lucide-refresh-cw"
               class="font-semibold text-xs"
               :loading="generating"
               @click="
@@ -331,7 +331,7 @@
         <!-- Status Badge -->
         <div v-if="plannedWorkout.completed" class="flex items-center gap-2 pt-4">
           <UBadge color="success" variant="soft" size="md" class="font-semibold text-xs px-3">
-            <UIcon name="i-heroicons-check-circle" class="w-4 h-4 mr-1.5" />
+            <UIcon name="i-lucide-circle-check" class="w-4 h-4 mr-1.5" />
             {{ t('modal_completed') }}
           </UBadge>
         </div>
@@ -352,7 +352,7 @@
               }
             "
           >
-            <UIcon name="i-heroicons-check" class="w-4 h-4 mr-2" />
+            <UIcon name="i-lucide-check" class="w-4 h-4 mr-2" />
             {{ t('modal_mark_done_no_activity') }}
           </UButton>
 
@@ -368,7 +368,7 @@
               }
             "
           >
-            <UIcon name="i-heroicons-link" class="w-4 h-4 mr-2" />
+            <UIcon name="i-lucide-link" class="w-4 h-4 mr-2" />
             {{ t('modal_link_activity') }}
           </UButton>
         </div>
@@ -389,7 +389,7 @@
 
           <!-- Loading State -->
           <div v-if="loadingWorkouts" class="flex items-center justify-center py-4">
-            <UIcon name="i-heroicons-arrow-path" class="w-5 h-5 animate-spin" />
+            <UIcon name="i-lucide-refresh-cw" class="w-5 h-5 animate-spin" />
             <span class="ml-2 text-sm text-muted">{{ t('modal_loading_workouts') }}</span>
           </div>
 
@@ -469,7 +469,7 @@
                   </div>
                 </div>
                 <div v-if="selectedWorkoutId === workout.id" class="ml-2">
-                  <UIcon name="i-heroicons-check-circle" class="w-5 h-5 text-green-500" />
+                  <UIcon name="i-lucide-circle-check" class="w-5 h-5 text-green-500" />
                 </div>
               </div>
             </button>
@@ -646,7 +646,7 @@
             }
           "
         >
-          <UIcon name="i-heroicons-trash" class="w-4 h-4" />
+          <UIcon name="i-lucide-trash-2" class="w-4 h-4" />
           {{ t('detail_menu_delete') }}
         </UButton>
         <div class="flex-1" />
@@ -1327,10 +1327,10 @@
 
   function getActivityIcon(type: string) {
     const t = (type || '').toLowerCase()
-    if (t.includes('ride') || t.includes('cycle')) return 'i-heroicons-bolt'
-    if (t.includes('run')) return 'i-heroicons-fire'
-    if (t.includes('swim')) return 'i-heroicons-beaker'
-    if (t.includes('weight') || t.includes('strength')) return 'i-heroicons-trophy'
-    return 'i-heroicons-check-circle'
+    if (t.includes('ride') || t.includes('cycle')) return 'i-lucide-zap'
+    if (t.includes('run')) return 'i-lucide-flame'
+    if (t.includes('swim')) return 'i-lucide-flask-conical'
+    if (t.includes('weight') || t.includes('strength')) return 'i-lucide-trophy'
+    return 'i-lucide-circle-check'
   }
 </script>

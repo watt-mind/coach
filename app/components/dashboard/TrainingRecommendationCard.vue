@@ -17,7 +17,7 @@
             size="xs"
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-plus"
+            icon="i-lucide-plus"
             :label="t('training_recommendation_new_adhoc')"
             class="-my-1"
             @click.stop="openCreateAdHoc"
@@ -43,7 +43,7 @@
       "
       class="text-sm text-muted py-4 text-center flex-grow"
     >
-      <UIcon name="i-heroicons-arrow-path" class="w-5 h-5 animate-spin inline" />
+      <UIcon name="i-lucide-refresh-cw" class="w-5 h-5 animate-spin inline" />
       <p class="mt-2">{{ getLoadingText() }}</p>
       <p
         v-if="recommendationStore.generating || recommendationStore.generatingAdHoc"
@@ -104,14 +104,14 @@
 
         <div v-else class="flex items-center justify-between">
           <div class="flex items-center gap-2 text-muted">
-            <UIcon name="i-heroicons-calendar" class="w-5 h-5" />
+            <UIcon name="i-lucide-calendar" class="w-5 h-5" />
             <span class="text-sm">{{ t('training_recommendation_no_workout') }}</span>
           </div>
           <UButton
             size="xs"
             color="primary"
             variant="soft"
-            icon="i-heroicons-sparkles"
+            icon="i-lucide-sparkles"
             @click="
               () => {
                 void openCreateAdHoc()
@@ -221,7 +221,7 @@
               v-if="recommendationStore.todayRecommendation.userAccepted"
               class="shrink-0 flex items-center gap-1 text-green-600 dark:text-green-400 text-xs font-semibold bg-green-100 dark:bg-green-900/30 px-2 py-0.5 rounded"
             >
-              <UIcon name="i-heroicons-check" class="w-3 h-3" />
+              <UIcon name="i-lucide-check" class="w-3 h-3" />
               <span>{{ t('training_recommendation_accepted') }}</span>
             </div>
           </div>
@@ -251,7 +251,7 @@
       <div class="flex flex-wrap items-center gap-2 border-t border-default pt-4">
         <UButton
           v-if="!checkinStore.isCompleted"
-          icon="i-heroicons-clipboard-document-check"
+          icon="i-lucide-clipboard-check"
           size="sm"
           @click.stop="$emit('open-checkin')"
         >
@@ -259,7 +259,7 @@
         </UButton>
         <UButton
           v-else
-          icon="i-heroicons-clipboard-document-check"
+          icon="i-lucide-clipboard-check"
           size="sm"
           color="neutral"
           variant="outline"
@@ -315,10 +315,10 @@
               "
               :icon="
                 isRecommendationLocked
-                  ? 'i-heroicons-lock-closed'
+                  ? 'i-lucide-lock'
                   : !recommendationStore.todayRecommendation
-                    ? 'i-heroicons-sparkles'
-                    : 'i-heroicons-adjustments-horizontal'
+                    ? 'i-lucide-sparkles'
+                    : 'i-lucide-sliders-horizontal'
               "
               @click="
                 () => {
@@ -615,7 +615,7 @@
           title: t.value('training_recommendation_updating_profile_first'),
           description: t.value('training_recommendation_updating_profile_outdated'),
           color: 'info',
-          icon: 'i-heroicons-user-circle'
+          icon: 'i-lucide-circle-user'
         },
         'dashboard.profile.precheck.stale'
       )

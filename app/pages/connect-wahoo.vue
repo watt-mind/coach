@@ -4,7 +4,7 @@
       <UDashboardNavbar :title="p('title', 'Connect Wahoo')">
         <template #leading>
           <UButton
-            icon="i-heroicons-arrow-left"
+            icon="i-lucide-arrow-left"
             variant="ghost"
             color="neutral"
             @click="
@@ -62,10 +62,7 @@
 
             <div class="bg-blue-50 dark:bg-blue-950/30 p-4 rounded-lg">
               <div class="flex items-start gap-3">
-                <UIcon
-                  name="i-heroicons-information-circle"
-                  class="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5"
-                />
+                <UIcon name="i-lucide-info" class="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
                 <div class="text-sm text-blue-900 dark:text-blue-200">
                   <p class="font-medium mb-1">{{ oauthTitle() }}</p>
                   <p>
@@ -86,7 +83,7 @@
               <UButton to="/dashboard" color="neutral" variant="outline">{{ cancel() }}</UButton>
               <UButton
                 :loading="connecting"
-                icon="i-heroicons-bolt"
+                icon="i-lucide-zap"
                 @click="
                   () => {
                     void connect()

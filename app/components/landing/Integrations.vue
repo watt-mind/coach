@@ -92,7 +92,7 @@
         >
           {{ t('landing_cta') }}
           <UIcon
-            name="i-heroicons-arrow-right-20-solid"
+            name="i-lucide-arrow-right"
             class="h-5 w-5 transition-transform duration-200 group-hover:translate-x-1"
           />
         </UButton>

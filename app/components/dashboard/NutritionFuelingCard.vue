@@ -37,7 +37,7 @@
             variant="ghost"
             color="neutral"
             size="xs"
-            icon="i-heroicons-arrow-right"
+            icon="i-lucide-arrow-right"
             trailing
             :title="t('nutrition_fueling_open_journal')"
             :aria-label="t('nutrition_fueling_open_journal')"
@@ -48,7 +48,7 @@
             variant="ghost"
             color="neutral"
             size="xs"
-            icon="i-heroicons-sparkles"
+            icon="i-lucide-sparkles"
             :title="t('nutrition_fueling_regenerate')"
             :aria-label="t('nutrition_fueling_regenerate')"
             @click="
@@ -63,7 +63,7 @@
             variant="ghost"
             color="neutral"
             size="xs"
-            icon="i-heroicons-cog-6-tooth"
+            icon="i-lucide-settings"
             :title="t('nutrition_fueling_settings')"
           />
           <UBadge v-if="strategy" color="neutral" variant="subtle" size="xs">
@@ -102,7 +102,7 @@
       v-else-if="!nutrition"
       class="p-6 text-center flex flex-col items-center justify-center h-full min-h-[200px] space-y-3"
     >
-      <UIcon name="i-heroicons-calendar-slash" class="w-10 h-10 text-dimmed" />
+      <UIcon name="i-lucide-calendar-off" class="w-10 h-10 text-dimmed" />
       <p class="text-xs text-muted">
         {{ t('nutrition_fueling_empty_unlock') }}
       </p>
@@ -112,7 +112,7 @@
           variant="soft"
           color="primary"
           size="xs"
-          icon="i-heroicons-sparkles"
+          icon="i-lucide-sparkles"
           @click="
             () => {
               void handleGenerate()
@@ -155,7 +155,7 @@
                   }}</UBadge>
                 </UTooltip>
                 <UIcon
-                  name="i-heroicons-information-circle"
+                  name="i-lucide-info"
                   class="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity"
                 />
               </span>
@@ -250,7 +250,7 @@
           <!-- Meal Recommendation Section -->
           <div v-if="mealRecommendation" class="border-t border-default pt-6">
             <div class="flex items-center gap-2 mb-2">
-              <UIcon name="i-heroicons-sparkles" class="size-4 text-primary" />
+              <UIcon name="i-lucide-sparkles" class="size-4 text-primary" />
               <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('nutrition_fueling_advice_header') }}
               </h4>

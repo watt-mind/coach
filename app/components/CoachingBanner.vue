@@ -12,7 +12,7 @@
       :class="impersonationMeta ? 'bottom-20' : 'bottom-4'"
     >
       <div class="flex items-center gap-2 text-sm font-medium min-w-0">
-        <UIcon name="i-heroicons-eye" class="w-5 h-5 shrink-0" />
+        <UIcon name="i-lucide-eye" class="w-5 h-5 shrink-0" />
         <span class="truncate">
           {{ tCommon('coaching_banner_active', { name: coachingStore.actingAsUserName }) }}
         </span>
@@ -48,15 +48,15 @@
       <template #body>
         <ul class="space-y-2 p-4 text-sm text-muted">
           <li class="flex items-start gap-2">
-            <UIcon name="i-heroicons-eye" class="w-4 h-4 mt-0.5 shrink-0" />
+            <UIcon name="i-lucide-eye" class="w-4 h-4 mt-0.5 shrink-0" />
             <span>{{ t('act_as_confirm_point_view', { name: pendingName }) }}</span>
           </li>
           <li class="flex items-start gap-2">
-            <UIcon name="i-heroicons-arrow-path" class="w-4 h-4 mt-0.5 shrink-0" />
+            <UIcon name="i-lucide-refresh-cw" class="w-4 h-4 mt-0.5 shrink-0" />
             <span>{{ t('act_as_confirm_point_persists') }}</span>
           </li>
           <li class="flex items-start gap-2">
-            <UIcon name="i-heroicons-arrow-left-on-rectangle" class="w-4 h-4 mt-0.5 shrink-0" />
+            <UIcon name="i-lucide-log-in" class="w-4 h-4 mt-0.5 shrink-0" />
             <span>{{ t('act_as_confirm_point_exit') }}</span>
           </li>
         </ul>

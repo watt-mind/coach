@@ -53,7 +53,7 @@
           v-else-if="error"
           color="error"
           variant="soft"
-          icon="i-heroicons-exclamation-circle"
+          icon="i-lucide-circle-alert"
           :title="tr('recovery_load_error_title', 'Failed to load recovery history')"
           :description="
             error.message || tr('recovery_load_error_desc', 'Recovery context could not be loaded.')
@@ -65,7 +65,7 @@
               color="error"
               variant="soft"
               size="xs"
-              icon="i-heroicons-arrow-path"
+              icon="i-lucide-refresh-cw"
               @click="
                 () => {
                   void refresh()

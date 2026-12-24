@@ -9,7 +9,7 @@ export const WORKOUT_ICONS: Record<string, string> = {
   Swim: 'i-tabler-swimming',
   Gym: 'i-tabler-barbell',
   WeightTraining: 'i-tabler-barbell',
-  Note: 'i-heroicons-document-text',
+  Note: 'i-lucide-file-text',
   Rest: 'i-tabler-zzz',
   'Active Recovery': 'i-tabler-recharging',
   Walk: 'i-tabler-walk',
@@ -108,7 +108,7 @@ export const WORKOUT_BORDER_COLORS: Record<string, string> = {
 }
 
 export function getWorkoutIcon(type: string): string {
-  return WORKOUT_ICONS[type] || 'i-heroicons-question-mark-circle'
+  return WORKOUT_ICONS[type] || 'i-lucide-circle-question-mark'
 }
 
 export function getWorkoutColorClass(type: string): string {

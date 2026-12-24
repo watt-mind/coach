@@ -4,16 +4,14 @@
       label="eFTP"
       :value="ftpData?.summary?.currentFTP || '-'"
       unit="W"
-      icon="i-heroicons-bolt"
+      icon="i-lucide-zap"
       icon-class="text-blue-500"
       :loading="loadingFTP"
     >
       <template v-if="ftpData?.summary?.improvement != null">
         <UIcon
           :name="
-            ftpData.summary.improvement >= 0
-              ? 'i-heroicons-arrow-trending-up'
-              : 'i-heroicons-arrow-trending-down'
+            ftpData.summary.improvement >= 0 ? 'i-lucide-trending-up' : 'i-lucide-trending-down'
           "
           class="size-3"
           :class="ftpData.summary.improvement >= 0 ? 'text-success' : 'text-error'"
@@ -30,15 +28,13 @@
       :label="t('summary_fitness_ctl')"
       :value="pmcData?.summary?.currentCTL?.toFixed(0) || '-'"
       unit="CTL"
-      icon="i-heroicons-sparkles"
+      icon="i-lucide-sparkles"
       icon-class="text-purple-500"
       :loading="loadingPMC"
     >
       <template v-if="ctlChange !== 0">
         <UIcon
-          :name="
-            ctlChange > 0 ? 'i-heroicons-arrow-trending-up' : 'i-heroicons-arrow-trending-down'
-          "
+          :name="ctlChange > 0 ? 'i-lucide-trending-up' : 'i-lucide-trending-down'"
           class="size-3"
           :class="ctlChange > 0 ? 'text-success' : 'text-error'"
         />
@@ -52,7 +48,7 @@
       :label="t('summary_weekly_tss')"
       :value="Math.round(currentWeekTss)"
       :unit="`/ ${Math.round(avgWeeklyTss)}`"
-      icon="i-heroicons-chart-bar"
+      icon="i-lucide-chart-column"
       icon-class="text-emerald-500"
       :loading="loadingZones"
     >
@@ -65,13 +61,13 @@
       :label="t('summary_hrv_avg')"
       :value="avgHRV !== null ? avgHRV.toFixed(0) : '-'"
       unit="ms"
-      icon="i-heroicons-heart"
+      icon="i-lucide-heart"
       icon-class="text-amber-500"
       :loading="loading"
     >
       <template v-if="hrvTrend !== 0">
         <UIcon
-          :name="hrvTrend > 0 ? 'i-heroicons-arrow-trending-up' : 'i-heroicons-arrow-trending-down'"
+          :name="hrvTrend > 0 ? 'i-lucide-trending-up' : 'i-lucide-trending-down'"
           class="size-3"
           :class="hrvTrend > 0 ? 'text-success' : 'text-error'"
         />

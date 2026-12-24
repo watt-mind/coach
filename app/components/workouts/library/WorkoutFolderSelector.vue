@@ -9,7 +9,7 @@
         size="xs"
         color="primary"
         variant="soft"
-        icon="i-heroicons-folder-plus"
+        icon="i-lucide-folder-plus"
         @click="
           () => {
             void $emit('create-folder', null)
@@ -34,7 +34,7 @@
           }
         "
       >
-        <UIcon name="i-heroicons-squares-2x2" class="h-4 w-4 shrink-0 text-primary" />
+        <UIcon name="i-lucide-layout-grid" class="h-4 w-4 shrink-0 text-primary" />
         <span class="flex-1 text-sm font-medium">{{ t('folder_show_all') }}</span>
         <UBadge color="neutral" variant="soft" size="xs">{{ counts.total }}</UBadge>
       </button>
@@ -55,7 +55,7 @@
         @dragleave="$emit('hover-drop-scope', null)"
         @drop.prevent="emitTemplateDrop(null)"
       >
-        <UIcon name="i-heroicons-inbox-stack" class="h-4 w-4 shrink-0 text-primary" />
+        <UIcon name="i-lucide-inbox" class="h-4 w-4 shrink-0 text-primary" />
         <span class="flex-1 text-sm font-medium">{{ t('folder_unfiled') }}</span>
         <UBadge color="neutral" variant="soft" size="xs">{{ counts.unfiled }}</UBadge>
       </button>

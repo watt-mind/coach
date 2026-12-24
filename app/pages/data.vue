@@ -519,7 +519,7 @@
             <div class="flex gap-2">
               <UButton
                 to="/workouts/upload"
-                icon="i-heroicons-cloud-arrow-up"
+                icon="i-lucide-cloud-upload"
                 size="sm"
                 color="primary"
                 variant="solid"
@@ -640,11 +640,11 @@
                       v-if="workout.streams?.id || workout.streams?.length"
                       class="text-green-600 dark:text-green-400 flex items-center gap-1"
                     >
-                      <UIcon name="i-heroicons-check-circle" class="w-4 h-4" />
+                      <UIcon name="i-lucide-circle-check" class="w-4 h-4" />
                       <span>{{ tr('data_yes', 'Yes') }}</span>
                     </span>
                     <span v-else class="text-muted flex items-center gap-1">
-                      <UIcon name="i-heroicons-x-circle" class="w-4 h-4" />
+                      <UIcon name="i-lucide-circle-x" class="w-4 h-4" />
                       <span>{{ tr('data_no', 'No') }}</span>
                     </span>
                   </td>
@@ -1178,7 +1178,7 @@
         title: tr('data_analysis_started', 'Analysis Started'),
         description: response.message,
         color: 'success',
-        icon: 'i-heroicons-check-circle'
+        icon: 'i-lucide-circle-check'
       })
 
       // Refresh the workouts list after a short delay
@@ -1193,7 +1193,7 @@
           error.message ||
           tr('data_analysis_start_failed', 'Failed to start analysis'),
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-lucide-circle-alert'
       })
     } finally {
       analyzingWorkouts.value = false
@@ -1212,7 +1212,7 @@
         title: tr('data_analysis_started', 'Analysis Started'),
         description: response.message,
         color: 'success',
-        icon: 'i-heroicons-check-circle'
+        icon: 'i-lucide-circle-check'
       })
 
       // Refresh the nutrition list after a short delay
@@ -1227,7 +1227,7 @@
           error.message ||
           tr('data_analysis_start_failed', 'Failed to start analysis'),
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-lucide-circle-alert'
       })
     } finally {
       analyzingNutrition.value = false

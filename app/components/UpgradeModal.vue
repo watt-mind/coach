@@ -12,7 +12,7 @@
         <!-- Maintenance Message -->
         <div v-if="!subscriptionsEnabled">
           <UAlert
-            icon="i-heroicons-information-circle"
+            icon="i-lucide-info"
             color="info"
             variant="soft"
             :title="tp('upgrade_modal.maintenance_title')"
@@ -47,7 +47,7 @@
               :key="bullet"
               class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-primary-100/50 dark:bg-primary-900/30 text-xs font-semibold text-primary-700 dark:text-primary-300"
             >
-              <UIcon name="i-heroicons-check" class="w-3 h-3 shrink-0" />
+              <UIcon name="i-lucide-check" class="w-3 h-3 shrink-0" />
               {{ bullet }}
             </div>
           </div>
@@ -147,7 +147,7 @@
             "
           >
             {{ tp('upgrade_modal.compare_plans') }}
-            <UIcon name="i-heroicons-arrow-right" class="w-4 h-4 ml-1" />
+            <UIcon name="i-lucide-arrow-right" class="w-4 h-4 ml-1" />
           </UButton>
           <UButton
             variant="link"

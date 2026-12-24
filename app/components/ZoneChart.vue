@@ -14,7 +14,7 @@
 
     <!-- Error State -->
     <div v-else-if="error" class="text-center py-12">
-      <UIcon name="i-heroicons-exclamation-triangle" class="w-12 h-12 text-red-500 mx-auto mb-4" />
+      <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-red-500 mx-auto mb-4" />
       <p class="text-sm font-semibold text-red-600 dark:text-red-400">
         {{ error }}
       </p>
@@ -26,7 +26,7 @@
       class="text-center py-12 bg-muted rounded-xl border border-default"
     >
       <UIcon
-        name="i-heroicons-chart-bar"
+        name="i-lucide-chart-column"
         class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-4"
       />
       <p class="text-sm font-semibold text-muted">
@@ -125,7 +125,7 @@
                   {{ trainingProfile.description }}
                 </p>
                 <div class="mt-4 flex items-center gap-2 text-xs font-semibold opacity-80">
-                  <UIcon name="i-heroicons-chart-pie" class="size-3.5" />
+                  <UIcon name="i-lucide-chart-pie" class="size-3.5" />
                   {{ t('zone_distribution', { distribution: trainingProfile.distribution }) }}
                 </div>
               </div>

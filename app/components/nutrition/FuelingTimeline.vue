@@ -14,7 +14,7 @@
           <div
             class="absolute left-[-11px] top-0 w-5 h-5 rounded-full border-2 border-primary-500 bg-primary-500 z-10 flex items-center justify-center shadow-sm"
           >
-            <UIcon name="i-heroicons-bolt" class="w-3 h-3 text-white" />
+            <UIcon name="i-lucide-zap" class="w-3 h-3 text-white" />
           </div>
 
           <div class="space-y-6">

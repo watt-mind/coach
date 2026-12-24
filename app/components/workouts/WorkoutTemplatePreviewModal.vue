@@ -34,7 +34,7 @@
           v-if="template"
           color="primary"
           variant="solid"
-          icon="i-heroicons-arrow-top-right-on-square"
+          icon="i-lucide-external-link"
           @click="
             () => {
               void goToFullPage()

@@ -31,7 +31,7 @@
                 v-else
                 class="flex h-[72vw] w-[72vw] max-h-72 max-w-72 items-center justify-center rounded-lg bg-gray-50 text-muted sm:h-48 sm:w-48 dark:bg-gray-100"
               >
-                <UIcon name="i-heroicons-qr-code" class="h-12 w-12" />
+                <UIcon name="i-lucide-qr-code" class="h-12 w-12" />
               </div>
 
               <!-- Decorative Corner Accents -->

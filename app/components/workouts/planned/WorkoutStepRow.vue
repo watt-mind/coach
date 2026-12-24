@@ -9,7 +9,7 @@
         <div
           class="flex items-center justify-center cursor-grab active:cursor-grabbing text-dimmed hover:text-muted drag-handle pt-1"
         >
-          <UIcon name="i-heroicons-bars-2" class="w-4 h-4" />
+          <UIcon name="i-lucide-grip-horizontal" class="w-4 h-4" />
         </div>
 
         <!-- Col 1: Combined Content (Dot, Name, Type) -->
@@ -157,17 +157,17 @@
               [
                 {
                   label: t('steps_menu_add_after'),
-                  icon: 'i-heroicons-plus',
+                  icon: 'i-lucide-plus',
                   onSelect: () => $emit('add-after')
                 },
                 {
                   label: t('steps_menu_add_nested'),
-                  icon: 'i-heroicons-chevron-double-right',
+                  icon: 'i-lucide-chevrons-right',
                   onSelect: () => $emit('add-nested')
                 },
                 {
                   label: t('steps_menu_remove'),
-                  icon: 'i-heroicons-trash',
+                  icon: 'i-lucide-trash-2',
                   color: 'error' as const,
                   onSelect: () => $emit('remove')
                 }
@@ -179,7 +179,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-lucide-ellipsis-vertical"
             />
           </UDropdownMenu>
         </div>
@@ -190,7 +190,7 @@
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0 flex-1">
             <div class="cursor-grab active:cursor-grabbing text-dimmed drag-handle">
-              <UIcon name="i-heroicons-bars-2" class="w-4 h-4" />
+              <UIcon name="i-lucide-grip-horizontal" class="w-4 h-4" />
             </div>
             <div
               class="w-2.5 h-2.5 rounded-full flex-shrink-0"
@@ -223,7 +223,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              icon="i-heroicons-trash"
+              icon="i-lucide-trash-2"
               @click="
                 () => {
                   void $emit('remove')

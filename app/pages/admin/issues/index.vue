@@ -165,7 +165,7 @@
             </ClientOnly>
             <UButton
               aria-label="Refresh"
-              icon="i-heroicons-arrow-path"
+              icon="i-lucide-refresh-cw"
               color="neutral"
               variant="ghost"
               :loading="pending"
@@ -174,7 +174,7 @@
             <div class="flex items-center gap-1 bg-gray-100 dark:bg-gray-800 p-1 rounded-md">
               <UButton
                 v-if="viewMode === 'card'"
-                icon="i-heroicons-users"
+                icon="i-lucide-users"
                 :color="groupByUser ? 'primary' : 'neutral'"
                 :variant="groupByUser ? 'solid' : 'ghost'"
                 size="xs"
@@ -191,7 +191,7 @@
               ></div>
               <UButton
                 aria-label="List view"
-                icon="i-heroicons-list-bullet"
+                icon="i-lucide-list"
                 :color="viewMode === 'table' ? 'primary' : 'neutral'"
                 :variant="viewMode === 'table' ? 'solid' : 'ghost'"
                 size="xs"
@@ -203,7 +203,7 @@
               />
               <UButton
                 aria-label="Board view"
-                icon="i-heroicons-squares-2x2"
+                icon="i-lucide-layout-grid"
                 :color="viewMode === 'card' ? 'primary' : 'neutral'"
                 :variant="viewMode === 'card' ? 'solid' : 'ghost'"
                 size="xs"
@@ -231,7 +231,7 @@
           />
           <UInput
             v-model="searchQuery"
-            icon="i-heroicons-magnifying-glass"
+            icon="i-lucide-search"
             placeholder="Search tickets..."
             class="w-full sm:w-72"
           >
@@ -240,7 +240,7 @@
                 aria-label="Close"
                 color="neutral"
                 variant="ghost"
-                icon="i-heroicons-x-mark"
+                icon="i-lucide-x"
                 size="xs"
                 @click="
                   () => {
@@ -256,7 +256,7 @@
           <UCard :ui="{ body: 'p-4' }">
             <div class="flex items-center gap-3">
               <div class="p-2 bg-error-50 dark:bg-error-900/20 rounded-lg">
-                <UIcon name="i-heroicons-exclamation-circle" class="size-5 text-error-500" />
+                <UIcon name="i-lucide-circle-alert" class="size-5 text-error-500" />
               </div>
               <div>
                 <p class="text-[10px] font-black uppercase tracking-widest text-gray-400">Open</p>
@@ -267,7 +267,7 @@
           <UCard :ui="{ body: 'p-4' }">
             <div class="flex items-center gap-3">
               <div class="p-2 bg-warning-50 dark:bg-warning-900/20 rounded-lg">
-                <UIcon name="i-heroicons-clock" class="size-5 text-warning-500" />
+                <UIcon name="i-lucide-clock" class="size-5 text-warning-500" />
               </div>
               <div>
                 <p class="text-[10px] font-black uppercase tracking-widest text-gray-400">
@@ -280,7 +280,7 @@
           <UCard :ui="{ body: 'p-4' }">
             <div class="flex items-center gap-3">
               <div class="p-2 bg-success-50 dark:bg-success-900/20 rounded-lg">
-                <UIcon name="i-heroicons-check-circle" class="size-5 text-success-500" />
+                <UIcon name="i-lucide-circle-check" class="size-5 text-success-500" />
               </div>
               <div>
                 <p class="text-[10px] font-black uppercase tracking-widest text-gray-400">
@@ -293,7 +293,7 @@
           <UCard :ui="{ body: 'p-4' }">
             <div class="flex items-center gap-3">
               <div class="p-2 bg-gray-100 dark:bg-gray-800 rounded-lg">
-                <UIcon name="i-heroicons-funnel" class="size-5 text-gray-500" />
+                <UIcon name="i-lucide-funnel" class="size-5 text-gray-500" />
               </div>
               <div>
                 <p class="text-[10px] font-black uppercase tracking-widest text-gray-400">
@@ -393,8 +393,8 @@
                           <UIcon
                             :name="
                               (report as any).comments[0].isAdmin
-                                ? 'i-heroicons-user-circle'
-                                : 'i-heroicons-chat-bubble-left'
+                                ? 'i-lucide-circle-user'
+                                : 'i-lucide-message-square'
                             "
                           />
                           {{ (report as any).comments[0].isAdmin ? 'Support' : 'User' }}
@@ -453,7 +453,7 @@
                         aria-label="View"
                         color="neutral"
                         variant="ghost"
-                        icon="i-heroicons-eye-20-solid"
+                        icon="i-lucide-eye"
                         :to="`/admin/issues/${report.id}`"
                       />
                     </td>
@@ -608,8 +608,8 @@
                                 <UIcon
                                   :name="
                                     (report as any).comments[0].isAdmin
-                                      ? 'i-heroicons-user-circle'
-                                      : 'i-heroicons-chat-bubble-left'
+                                      ? 'i-lucide-circle-user'
+                                      : 'i-lucide-message-square'
                                   "
                                 />
                                 {{ (report as any).comments[0].isAdmin ? 'Support' : 'User' }}
@@ -717,8 +717,8 @@
                             <UIcon
                               :name="
                                 (report as any).comments[0].isAdmin
-                                  ? 'i-heroicons-user-circle'
-                                  : 'i-heroicons-chat-bubble-left'
+                                  ? 'i-lucide-circle-user'
+                                  : 'i-lucide-message-square'
                               "
                             />
                             {{ (report as any).comments[0].isAdmin ? 'Support' : 'User' }}

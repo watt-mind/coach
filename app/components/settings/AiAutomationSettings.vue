@@ -2,7 +2,7 @@
   <UCard>
     <template #header>
       <div class="flex items-center gap-2">
-        <UIcon name="i-heroicons-bolt" class="w-5 h-5 text-primary" />
+        <UIcon name="i-lucide-zap" class="w-5 h-5 text-primary" />
         <h2 class="text-lg font-semibold text-highlighted">{{ t('automation_header') }}</h2>
       </div>
     </template>
@@ -25,7 +25,7 @@
           }}</UBadge>
           <UButton
             :aria-label="$t({ key: 'a11y_locked', ns: 'common' })"
-            icon="i-heroicons-lock-closed"
+            icon="i-lucide-lock"
             color="neutral"
             variant="ghost"
             size="xs"
@@ -59,7 +59,7 @@
           }}</UBadge>
           <UButton
             :aria-label="$t({ key: 'a11y_locked', ns: 'common' })"
-            icon="i-heroicons-lock-closed"
+            icon="i-lucide-lock"
             color="neutral"
             variant="ghost"
             size="xs"
@@ -93,7 +93,7 @@
           }}</UBadge>
           <UButton
             :aria-label="$t({ key: 'a11y_locked', ns: 'common' })"
-            icon="i-heroicons-lock-closed"
+            icon="i-lucide-lock"
             color="neutral"
             variant="ghost"
             size="xs"
@@ -125,7 +125,7 @@
           <UBadge color="primary" variant="subtle" size="xs">{{ t('billing_tier_pro') }}</UBadge>
           <UButton
             :aria-label="$t({ key: 'a11y_locked', ns: 'common' })"
-            icon="i-heroicons-lock-closed"
+            icon="i-lucide-lock"
             color="neutral"
             variant="ghost"
             size="xs"
@@ -157,7 +157,7 @@
           <UBadge color="primary" variant="subtle" size="xs">{{ t('billing_tier_pro') }}</UBadge>
           <UButton
             :aria-label="$t({ key: 'a11y_locked', ns: 'common' })"
-            icon="i-heroicons-lock-closed"
+            icon="i-lucide-lock"
             color="neutral"
             variant="ghost"
             size="xs"

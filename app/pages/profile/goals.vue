@@ -399,7 +399,7 @@
             v-if="!showWizard"
             color="primary"
             variant="solid"
-            icon="i-heroicons-plus"
+            icon="i-lucide-plus"
             size="sm"
             class="font-semibold"
             @click="
@@ -433,7 +433,7 @@
             <UButton
               color="primary"
               variant="outline"
-              icon="i-heroicons-sparkles"
+              icon="i-lucide-sparkles"
               size="sm"
               class="font-semibold"
               :loading="suggestionsLoading"
@@ -449,7 +449,7 @@
               v-if="activeGoals.length > 0"
               color="primary"
               variant="outline"
-              icon="i-heroicons-check-badge"
+              icon="i-lucide-badge-check"
               size="sm"
               class="font-semibold"
               :loading="reviewLoading"
@@ -472,14 +472,14 @@
             <template #header>
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary" />
+                  <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary" />
                   <h3 class="text-base font-semibold text-highlighted">
                     {{ t('page_suggestions_title') }}
                   </h3>
                 </div>
                 <UButton
                   :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-                  icon="i-heroicons-x-mark"
+                  icon="i-lucide-x"
                   variant="ghost"
                   size="sm"
                   @click="
@@ -493,7 +493,7 @@
 
             <div v-if="suggestionsLoading" class="space-y-4">
               <div class="flex items-center gap-3">
-                <UIcon name="i-heroicons-arrow-path" class="w-5 h-5 animate-spin text-primary" />
+                <UIcon name="i-lucide-refresh-cw" class="w-5 h-5 animate-spin text-primary" />
                 <p class="text-sm text-muted">
                   {{ t('page_suggestions_loading') }}
                 </p>
@@ -510,7 +510,7 @@
                   <div
                     class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/12 text-primary"
                   >
-                    <UIcon name="i-heroicons-bolt" class="h-4 w-4" />
+                    <UIcon name="i-lucide-zap" class="h-4 w-4" />
                   </div>
                   <div class="space-y-1">
                     <p class="text-xs font-semibold text-primary/80">
@@ -572,7 +572,7 @@
                           color="primary"
                           size="sm"
                           variant="solid"
-                          icon="i-heroicons-plus"
+                          icon="i-lucide-plus"
                           :loading="isAcceptingSuggestion(suggestion, index)"
                           @click="
                             () => {
@@ -690,14 +690,14 @@
             <template #header>
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-heroicons-check-badge" class="w-5 h-5 text-primary" />
+                  <UIcon name="i-lucide-badge-check" class="w-5 h-5 text-primary" />
                   <h3 class="text-base font-semibold text-highlighted">
                     {{ t('page_review_title') }}
                   </h3>
                 </div>
                 <UButton
                   :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-                  icon="i-heroicons-x-mark"
+                  icon="i-lucide-x"
                   variant="ghost"
                   size="sm"
                   @click="
@@ -711,7 +711,7 @@
 
             <div v-if="reviewLoading" class="space-y-4">
               <div class="flex items-center gap-3">
-                <UIcon name="i-heroicons-arrow-path" class="w-5 h-5 animate-spin text-primary" />
+                <UIcon name="i-lucide-refresh-cw" class="w-5 h-5 animate-spin text-primary" />
                 <p class="text-sm text-muted">
                   {{ t('page_review_loading') }}
                 </p>
@@ -746,7 +746,7 @@
                     <div
                       class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
                     >
-                      <UIcon name="i-heroicons-shield-check" class="h-4 w-4" />
+                      <UIcon name="i-lucide-shield-check" class="h-4 w-4" />
                     </div>
                     <div class="space-y-1">
                       <p class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
@@ -970,7 +970,7 @@
                   <div
                     class="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
                   >
-                    <UIcon name="i-heroicons-map" class="h-4 w-4" />
+                    <UIcon name="i-lucide-map" class="h-4 w-4" />
                   </div>
                   <div>
                     <p class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
@@ -1081,7 +1081,7 @@
             <div
               class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 mb-4"
             >
-              <UIcon name="i-heroicons-trophy" class="w-8 h-8 text-primary" />
+              <UIcon name="i-lucide-trophy" class="w-8 h-8 text-primary" />
             </div>
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('page_empty_title') }}
@@ -1092,7 +1092,7 @@
             <UButton
               color="primary"
               size="lg"
-              icon="i-heroicons-plus"
+              icon="i-lucide-plus"
               @click="
                 () => {
                   void openNewGoal()

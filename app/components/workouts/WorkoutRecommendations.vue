@@ -28,10 +28,10 @@
               <UIcon
                 :name="
                   rec.priority === 'high'
-                    ? 'i-heroicons-exclamation-triangle'
+                    ? 'i-lucide-triangle-alert'
                     : rec.priority === 'medium'
-                      ? 'i-heroicons-information-circle'
-                      : 'i-heroicons-light-bulb'
+                      ? 'i-lucide-info'
+                      : 'i-lucide-lightbulb'
                 "
                 class="w-5 h-5"
               />

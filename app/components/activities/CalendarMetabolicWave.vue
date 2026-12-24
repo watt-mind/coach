@@ -78,7 +78,7 @@
         v-if="props.loading"
         class="absolute inset-0 flex items-center justify-center bg-default/80 z-10"
       >
-        <UIcon name="i-heroicons-arrow-path" class="w-3 h-3 animate-spin text-dimmed" />
+        <UIcon name="i-lucide-refresh-cw" class="w-3 h-3 animate-spin text-dimmed" />
       </div>
     </div>
   </div>

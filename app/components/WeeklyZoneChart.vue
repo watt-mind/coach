@@ -1,16 +1,16 @@
 <template>
   <div class="weekly-zone-chart">
     <div v-if="pending" class="flex justify-center items-center py-12">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+      <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
     </div>
 
     <div v-else-if="!data?.weeks?.length" class="text-center py-12">
-      <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 mx-auto mb-4 text-dimmed" />
+      <UIcon name="i-lucide-chart-column" class="w-12 h-12 mx-auto mb-4 text-dimmed" />
       <p class="text-muted">No training data found for this period.</p>
     </div>
 
     <div v-else-if="!hasData.power && !hasData.hr" class="text-center py-12">
-      <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 mx-auto mb-4 text-dimmed" />
+      <UIcon name="i-lucide-chart-column" class="w-12 h-12 mx-auto mb-4 text-dimmed" />
       <p class="max-w-md mx-auto text-muted">{{ t('zone_chart_empty') }}</p>
       <p v-if="!hasPowerZones" class="max-w-md mx-auto mt-2 text-muted">
         {{ t('zone_chart_power_zones_missing') }}

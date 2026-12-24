@@ -88,31 +88,31 @@
   // Get icon for tool
   const getToolIcon = (name: string) => {
     const iconMap: Record<string, string> = {
-      get_recent_workouts: 'i-heroicons-chart-bar',
-      get_workout_details: 'i-heroicons-document-magnifying-glass',
-      get_nutrition_log: 'i-heroicons-cake',
-      get_wellness_metrics: 'i-heroicons-heart',
-      search_workouts: 'i-heroicons-magnifying-glass',
-      get_performance_metrics: 'i-heroicons-chart-pie',
-      get_planned_workouts: 'i-heroicons-calendar-days',
-      create_planned_workout: 'i-heroicons-plus-circle',
-      update_planned_workout: 'i-heroicons-pencil-square',
-      reschedule_planned_workout: 'i-heroicons-calendar-days',
-      delete_planned_workout: 'i-heroicons-trash',
-      get_training_availability: 'i-heroicons-clock',
-      update_training_availability: 'i-heroicons-calendar',
-      generate_training_plan: 'i-heroicons-sparkles',
-      get_current_plan: 'i-heroicons-document-text',
-      get_workout_stream: 'i-heroicons-chart-bar-square',
-      create_chart: 'i-heroicons-presentation-chart-line',
-      forecast_training_load: 'i-heroicons-chart-bar',
-      ticket_create: 'i-heroicons-ticket',
-      report_bug: 'i-heroicons-bug-ant',
-      ticket_update: 'i-heroicons-pencil-square',
-      ticket_comment: 'i-heroicons-chat-bubble-left-right',
-      ticket_get: 'i-heroicons-clipboard-document-list'
+      get_recent_workouts: 'i-lucide-chart-column',
+      get_workout_details: 'i-lucide-file-search',
+      get_nutrition_log: 'i-lucide-cake',
+      get_wellness_metrics: 'i-lucide-heart',
+      search_workouts: 'i-lucide-search',
+      get_performance_metrics: 'i-lucide-chart-pie',
+      get_planned_workouts: 'i-lucide-calendar-days',
+      create_planned_workout: 'i-lucide-circle-plus',
+      update_planned_workout: 'i-lucide-square-pen',
+      reschedule_planned_workout: 'i-lucide-calendar-days',
+      delete_planned_workout: 'i-lucide-trash-2',
+      get_training_availability: 'i-lucide-clock',
+      update_training_availability: 'i-lucide-calendar',
+      generate_training_plan: 'i-lucide-sparkles',
+      get_current_plan: 'i-lucide-file-text',
+      get_workout_stream: 'i-lucide-chart-column',
+      create_chart: 'i-lucide-chart-line',
+      forecast_training_load: 'i-lucide-chart-column',
+      ticket_create: 'i-lucide-ticket',
+      report_bug: 'i-lucide-bug',
+      ticket_update: 'i-lucide-square-pen',
+      ticket_comment: 'i-lucide-messages-square',
+      ticket_get: 'i-lucide-clipboard-list'
     }
-    return iconMap[name] || 'i-heroicons-wrench-screwdriver'
+    return iconMap[name] || 'i-lucide-wrench'
   }
 
   // Format JSON for display
@@ -195,7 +195,7 @@
     >
       <!-- Icon -->
       <UIcon
-        :name="isLoading ? 'i-heroicons-arrow-path' : getToolIcon(toolCall.name)"
+        :name="isLoading ? 'i-lucide-refresh-cw' : getToolIcon(toolCall.name)"
         class="w-5 h-5 flex-shrink-0 mt-0.5"
         :class="[
           hasError
@@ -236,7 +236,7 @@
       <!-- Chevron -->
       <UIcon
         v-if="!isLoading"
-        :name="isExpanded ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
+        :name="isExpanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
         class="w-4 h-4 text-dimmed flex-shrink-0 mt-1"
       />
     </button>
@@ -246,7 +246,7 @@
       <!-- Arguments -->
       <div v-if="toolCall.args && Object.keys(toolCall.args).length > 0">
         <h4 class="text-sm font-semibold text-highlighted mb-2 flex items-center gap-2">
-          <UIcon name="i-heroicons-arrow-right-circle" class="w-4 h-4" />{{ t('tool_call_input') }}
+          <UIcon name="i-lucide-circle-arrow-right" class="w-4 h-4" />{{ t('tool_call_input') }}
         </h4>
         <div class="bg-default rounded border border-default p-3">
           <ChatTicketPreview
@@ -269,10 +269,10 @@
           <UIcon
             :name="
               hasError
-                ? 'i-heroicons-exclamation-circle'
+                ? 'i-lucide-circle-alert'
                 : isCancelled
-                  ? 'i-heroicons-minus-circle'
-                  : 'i-heroicons-arrow-left-circle'
+                  ? 'i-lucide-circle-minus'
+                  : 'i-lucide-circle-arrow-left'
             "
             class="w-4 h-4"
             :class="hasError ? 'text-red-500' : isCancelled ? 'text-amber-500' : ''"

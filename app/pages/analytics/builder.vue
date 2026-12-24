@@ -402,7 +402,7 @@
               :ui="{ body: 'p-0 h-full' }"
             >
               <div v-if="loadingWidget" class="h-full flex items-center justify-center">
-                <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+                <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
               </div>
               <div
                 v-else-if="state.metrics.length === 0"

@@ -6,7 +6,7 @@
           <div class="flex items-center gap-2">
             <span>{{ t('wellness_modal_title') }}</span>
             <UTooltip v-if="isStale" :text="staleLabel">
-              <UIcon name="i-heroicons-exclamation-triangle" class="w-5 h-5 text-amber-500" />
+              <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-amber-500" />
             </UTooltip>
           </div>
           <p class="mt-2 text-sm text-muted">
@@ -16,7 +16,7 @@
 
         <div class="flex shrink-0 flex-col items-end gap-2">
           <UButton
-            icon="i-heroicons-x-mark"
+            icon="i-lucide-x"
             color="neutral"
             variant="ghost"
             size="sm"
@@ -50,7 +50,7 @@
 
     <template #body>
       <div v-if="loading" class="flex items-center justify-center py-12">
-        <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" />
+        <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary-500" />
       </div>
 
       <div v-else-if="wellnessData" class="space-y-8">
@@ -62,7 +62,7 @@
             class="p-4 bg-blue-50 dark:bg-blue-900/20 rounded-xl ring-1 ring-inset ring-blue-500/10"
           >
             <div class="flex items-center gap-2 mb-2">
-              <UIcon name="i-heroicons-heart" class="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              <UIcon name="i-lucide-heart" class="w-4 h-4 text-blue-600 dark:text-blue-400" />
               <span class="text-xs font-semibold text-blue-900 dark:text-blue-100"
                 >HRV (rMSSD)</span
               >
@@ -88,7 +88,7 @@
             class="p-4 bg-purple-50 dark:bg-purple-900/20 rounded-xl ring-1 ring-inset ring-purple-500/10"
           >
             <div class="flex items-center gap-2 mb-2">
-              <UIcon name="i-heroicons-moon" class="w-4 h-4 text-purple-600 dark:text-purple-400" />
+              <UIcon name="i-lucide-moon" class="w-4 h-4 text-purple-600 dark:text-purple-400" />
               <span class="text-xs font-semibold text-purple-900 dark:text-purple-100">{{
                 t('athlete_profile_short_sleep')
               }}</span>
@@ -116,10 +116,7 @@
             class="p-4 bg-rose-50 dark:bg-rose-900/20 rounded-xl ring-1 ring-inset ring-rose-500/10"
           >
             <div class="flex items-center gap-2 mb-2">
-              <UIcon
-                name="i-heroicons-heart-20-solid"
-                class="w-4 h-4 text-rose-600 dark:text-rose-400"
-              />
+              <UIcon name="i-lucide-heart" class="w-4 h-4 text-rose-600 dark:text-rose-400" />
               <span class="text-xs font-semibold text-rose-900 dark:text-rose-100">RHR</span>
             </div>
             <div class="text-2xl font-bold text-rose-900 dark:text-rose-50">
@@ -142,10 +139,7 @@
             class="p-4 bg-emerald-50 dark:bg-emerald-900/20 rounded-xl ring-1 ring-inset ring-emerald-500/10"
           >
             <div class="flex items-center gap-2 mb-2">
-              <UIcon
-                name="i-heroicons-bolt"
-                class="w-4 h-4 text-emerald-600 dark:text-emerald-400"
-              />
+              <UIcon name="i-lucide-zap" class="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               <span class="text-xs font-semibold text-emerald-900 dark:text-emerald-100">{{
                 t('activity_card_recovery')
               }}</span>
@@ -170,7 +164,7 @@
             class="p-4 bg-blue-50 dark:bg-blue-900/20 rounded-xl ring-1 ring-inset ring-blue-500/10"
           >
             <div class="flex items-center gap-2 mb-2">
-              <UIcon name="i-heroicons-bolt" class="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              <UIcon name="i-lucide-zap" class="w-4 h-4 text-blue-600 dark:text-blue-400" />
               <span class="text-xs font-semibold text-blue-900 dark:text-blue-100">{{
                 t('athlete_profile_readiness')
               }}</span>
@@ -195,7 +189,7 @@
             class="p-4 bg-muted/50 rounded-xl ring-1 ring-inset ring-default"
           >
             <div class="flex items-center gap-2 mb-2">
-              <UIcon name="i-heroicons-scale" class="w-4 h-4 text-toned" />
+              <UIcon name="i-lucide-scale" class="w-4 h-4 text-toned" />
               <span class="text-xs font-semibold text-highlighted">{{
                 t('athlete_profile_weight')
               }}</span>
@@ -220,7 +214,7 @@
             class="p-4 bg-cyan-50 dark:bg-cyan-900/20 rounded-xl ring-1 ring-inset ring-cyan-500/10"
           >
             <div class="flex items-center gap-2 mb-2">
-              <UIcon name="i-heroicons-cloud" class="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+              <UIcon name="i-lucide-cloud" class="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
               <span class="text-xs font-semibold text-cyan-900 dark:text-cyan-100">SpO2</span>
             </div>
             <div class="text-2xl font-bold text-cyan-900 dark:text-cyan-50">
@@ -244,7 +238,7 @@
             class="p-4 bg-red-50 dark:bg-red-900/20 rounded-xl ring-1 ring-inset ring-red-500/10"
           >
             <div class="flex items-center gap-2 mb-2">
-              <UIcon name="i-heroicons-activity" class="w-4 h-4 text-red-600 dark:text-red-400" />
+              <UIcon name="i-lucide-activity" class="w-4 h-4 text-red-600 dark:text-red-400" />
               <span class="text-xs font-semibold text-red-900 dark:text-red-100">{{
                 t('athlete_profile_short_blood_pressure')
               }}</span>
@@ -270,7 +264,7 @@
             class="p-4 bg-orange-50 dark:bg-orange-900/20 rounded-xl ring-1 ring-inset ring-orange-500/10"
           >
             <div class="flex items-center gap-2 mb-2">
-              <UIcon name="i-heroicons-fire" class="w-4 h-4 text-orange-600 dark:text-orange-400" />
+              <UIcon name="i-lucide-flame" class="w-4 h-4 text-orange-600 dark:text-orange-400" />
               <span class="text-xs font-semibold text-orange-900 dark:text-orange-100">{{
                 t('athlete_profile_metric_stress')
               }}</span>
@@ -298,10 +292,7 @@
             class="p-4 bg-yellow-50 dark:bg-yellow-900/20 rounded-xl ring-1 ring-inset ring-yellow-500/10"
           >
             <div class="flex items-center gap-2 mb-2">
-              <UIcon
-                name="i-heroicons-face-smile"
-                class="w-4 h-4 text-yellow-600 dark:text-yellow-400"
-              />
+              <UIcon name="i-lucide-smile" class="w-4 h-4 text-yellow-600 dark:text-yellow-400" />
               <span class="text-xs font-semibold text-yellow-900 dark:text-yellow-100">{{
                 t('athlete_profile_metric_mood')
               }}</span>
@@ -349,7 +340,7 @@
             </UButton>
             <UButton
               v-else-if="isProcessing"
-              icon="i-heroicons-arrow-path"
+              icon="i-lucide-refresh-cw"
               color="primary"
               variant="ghost"
               size="xs"
@@ -371,7 +362,7 @@
             "
           >
             <div class="flex items-start gap-3">
-              <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-indigo-500 flex-shrink-0" />
+              <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-indigo-500 flex-shrink-0" />
               <div class="space-y-3 w-full">
                 <div>
                   <div class="flex items-center justify-between">
@@ -402,7 +393,7 @@
                       class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1 group-hover/ai-card:underline"
                     >
                       {{ t('wellness_modal_view_details') }}
-                      <UIcon name="i-heroicons-arrow-right" class="w-3 h-3" />
+                      <UIcon name="i-lucide-arrow-right" class="w-3 h-3" />
                     </span>
                   </div>
                 </div>
@@ -422,7 +413,7 @@
             "
           >
             <UIcon
-              :name="analyzingWellness ? 'i-heroicons-arrow-path' : 'i-heroicons-sparkles'"
+              :name="analyzingWellness ? 'i-lucide-refresh-cw' : 'i-lucide-sparkles'"
               class="w-5 h-5 text-primary-500 flex-shrink-0"
               :class="{ 'animate-spin': analyzingWellness }"
             />
@@ -439,7 +430,7 @@
               </p>
             </div>
             <UIcon
-              name="i-heroicons-arrow-right"
+              name="i-lucide-arrow-right"
               class="w-4 h-4 text-dimmed group-hover:text-primary-500 ml-auto mt-1"
             />
           </button>
@@ -629,7 +620,7 @@
           "
         >
           <div class="flex items-start gap-3">
-            <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500 flex-shrink-0" />
+            <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary-500 flex-shrink-0" />
             <div class="space-y-3 w-full">
               <div>
                 <h4 class="text-sm font-semibold text-primary-900 dark:text-primary-100">
@@ -668,7 +659,7 @@
                     class="text-xs font-semibold text-primary-600 dark:text-primary-400 flex items-center gap-1 group-hover/rec-card:underline"
                   >
                     {{ t('wellness_modal_view_details') }}
-                    <UIcon name="i-heroicons-arrow-right" class="w-3 h-3" />
+                    <UIcon name="i-lucide-arrow-right" class="w-3 h-3" />
                   </span>
                 </div>
               </div>
@@ -790,7 +781,7 @@
             <UButton
               color="primary"
               :label="t('wellness_modal_save_logs')"
-              icon="i-heroicons-check"
+              icon="i-lucide-check"
               :loading="savingWellness"
               :disabled="!hasChanges"
               @click="
@@ -804,13 +795,13 @@
       </div>
 
       <div v-else-if="fetchError" class="py-12 text-center space-y-4">
-        <UIcon name="i-heroicons-exclamation-circle" class="w-12 h-12 text-red-500 mx-auto" />
+        <UIcon name="i-lucide-circle-alert" class="w-12 h-12 text-red-500 mx-auto" />
         <p class="text-default font-medium font-sans">{{ fetchError }}</p>
         <UButton
           v-if="props.date"
           color="primary"
           variant="soft"
-          icon="i-heroicons-arrow-path"
+          icon="i-lucide-refresh-cw"
           @click="
             () => {
               void fetchWellnessData(props.date!)
@@ -822,7 +813,7 @@
       </div>
 
       <div v-else class="py-12 text-center">
-        <UIcon name="i-heroicons-calendar-days" class="w-12 h-12 text-dimmed mx-auto mb-4" />
+        <UIcon name="i-lucide-calendar-days" class="w-12 h-12 text-dimmed mx-auto mb-4" />
         <p class="text-muted font-medium font-sans">
           {{ t('wellness_modal_no_data') }}
         </p>
@@ -938,7 +929,7 @@
     toast.add({
       title: t.value('wellness_modal_analysis_complete'),
       color: 'success',
-      icon: 'i-heroicons-check-circle'
+      icon: 'i-lucide-circle-check'
     })
   })
 
@@ -1063,7 +1054,7 @@
           title: t.value('wellness_modal_analysis_ready'),
           description: t.value('wellness_modal_analysis_ready_desc'),
           color: 'success',
-          icon: 'i-heroicons-check-circle'
+          icon: 'i-lucide-circle-check'
         })
         return
       }
@@ -1079,7 +1070,7 @@
         title: t.value('wellness_modal_analysis_started'),
         description: t.value('wellness_modal_analysis_started_desc'),
         color: 'info',
-        icon: 'i-heroicons-sparkles'
+        icon: 'i-lucide-sparkles'
       })
     } catch (e: any) {
       console.error('Error triggering wellness analysis:', e)
@@ -1098,7 +1089,7 @@
         title: t.value('wellness_modal_analysis_failed'),
         description: e.data?.message || t.value('wellness_modal_analysis_start_failed'),
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-lucide-circle-alert'
       })
     }
   }

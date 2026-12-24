@@ -28,7 +28,7 @@
               {{ t('fuel_state_banner', { state: fuelState, label: stateLabel }) }}
             </h2>
             <UTooltip v-if="isLocked" :text="t('manual_lock_tooltip')">
-              <UIcon name="i-heroicons-lock-closed" class="w-5 h-5 text-dimmed" />
+              <UIcon name="i-lucide-lock" class="w-5 h-5 text-dimmed" />
             </UTooltip>
           </div>
           <p class="text-sm text-toned font-medium">

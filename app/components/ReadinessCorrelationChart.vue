@@ -1,14 +1,14 @@
 <template>
   <div class="readiness-correlation-chart">
     <div v-if="loading" class="flex justify-center items-center py-12">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+      <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
     </div>
 
     <div
       v-else-if="!chartData || !chartData.datasets[0] || chartData.datasets[0].data.length === 0"
       class="text-center py-12"
     >
-      <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 mx-auto mb-4 text-dimmed" />
+      <UIcon name="i-lucide-chart-column" class="w-12 h-12 mx-auto mb-4 text-dimmed" />
       <p class="text-toned">{{ t('correlation_empty') }}</p>
     </div>
 
@@ -19,7 +19,7 @@
             {{ t('correlation_title') }}
           </h3>
           <UTooltip :text="t('correlation_tooltip')">
-            <UIcon name="i-heroicons-information-circle" class="w-4 h-4 text-dimmed" />
+            <UIcon name="i-lucide-info" class="w-4 h-4 text-dimmed" />
           </UTooltip>
         </div>
         <div style="height: 300px">

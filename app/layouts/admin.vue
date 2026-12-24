@@ -38,7 +38,7 @@
     },
     {
       label: 'Subscriptions',
-      icon: 'i-heroicons-banknotes',
+      icon: 'i-lucide-banknote',
       to: '/admin/subscriptions',
       onSelect: () => {
         isOpen.value = false
@@ -103,7 +103,7 @@
         },
         {
           label: 'Tickets',
-          icon: 'i-heroicons-ticket',
+          icon: 'i-lucide-ticket',
           to: '/admin/stats/tickets',
           onSelect: () => {
             isOpen.value = false
@@ -229,7 +229,7 @@
         },
         {
           label: 'Network Ping',
-          icon: 'i-heroicons-globe-alt',
+          icon: 'i-lucide-globe',
           to: '/admin/debug/ping',
           onSelect: () => {
             isOpen.value = false
@@ -245,7 +245,7 @@
         },
         {
           label: 'Queues',
-          icon: 'i-heroicons-queue-list',
+          icon: 'i-lucide-list-video',
           to: '/admin/queues',
           onSelect: () => {
             isOpen.value = false
@@ -255,7 +255,7 @@
     },
     {
       label: 'Emails',
-      icon: 'i-heroicons-envelope',
+      icon: 'i-lucide-mail',
       to: '/admin/emails',
       onSelect: () => {
         isOpen.value = false
@@ -263,7 +263,7 @@
     },
     {
       label: 'System Messages',
-      icon: 'i-heroicons-megaphone',
+      icon: 'i-lucide-megaphone',
       to: '/admin/system-messages',
       onSelect: () => {
         isOpen.value = false
@@ -271,7 +271,7 @@
     },
     {
       label: 'Tickets',
-      icon: 'i-heroicons-ticket',
+      icon: 'i-lucide-ticket',
       to: '/admin/issues',
       onSelect: () => {
         isOpen.value = false

@@ -84,7 +84,7 @@
               :key="idx"
               class="text-sm flex gap-2"
             >
-              <UIcon name="i-heroicons-chevron-right" class="w-4 h-4 mt-0.5" />
+              <UIcon name="i-lucide-chevron-right" class="w-4 h-4 mt-0.5" />
               <span>{{ factor }}</span>
             </li>
           </ul>

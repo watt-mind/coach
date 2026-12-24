@@ -16,7 +16,7 @@
             <UButton
               color="primary"
               variant="solid"
-              icon="i-heroicons-user-plus"
+              icon="i-lucide-user-plus"
               size="sm"
               class="font-semibold"
               @click="
@@ -52,7 +52,7 @@
             v-if="listError"
             color="error"
             variant="soft"
-            icon="i-heroicons-exclamation-triangle"
+            icon="i-lucide-triangle-alert"
             :title="tr('athletes_list_error_title', 'Could not load your athletes')"
             :description="
               tr(
@@ -66,7 +66,7 @@
                 color="error"
                 variant="outline"
                 size="xs"
-                icon="i-heroicons-arrow-path"
+                icon="i-lucide-refresh-cw"
                 class="font-semibold"
                 :loading="retryingList"
                 :label="tr('athletes_list_error_retry', 'Retry')"
@@ -83,7 +83,7 @@
             v-if="requestsError"
             color="error"
             variant="soft"
-            icon="i-heroicons-exclamation-triangle"
+            icon="i-lucide-triangle-alert"
             :title="tr('athletes_requests_error_title', 'Could not load coaching requests')"
             :description="
               tr(
@@ -97,7 +97,7 @@
                 color="error"
                 variant="outline"
                 size="xs"
-                icon="i-heroicons-arrow-path"
+                icon="i-lucide-refresh-cw"
                 class="font-semibold"
                 :loading="retryingRequests"
                 :label="tr('athletes_requests_error_retry', 'Retry')"
@@ -114,7 +114,7 @@
             v-if="invitesError"
             color="error"
             variant="soft"
-            icon="i-heroicons-exclamation-triangle"
+            icon="i-lucide-triangle-alert"
             :title="tr('athletes_invites_error_title', 'Could not load pending invitations')"
             :description="
               tr(
@@ -128,7 +128,7 @@
                 color="error"
                 variant="outline"
                 size="xs"
-                icon="i-heroicons-arrow-path"
+                icon="i-lucide-refresh-cw"
                 class="font-semibold"
                 :loading="retryingInvites"
                 :label="tr('athletes_invites_error_retry', 'Retry')"
@@ -288,7 +288,7 @@
           class="py-12 text-center flex flex-col items-center justify-center border-2 border-dashed border-default rounded-lg"
         >
           <div class="bg-elevated p-4 rounded-full mb-4">
-            <UIcon name="i-heroicons-users" class="w-8 h-8 text-dimmed" />
+            <UIcon name="i-lucide-users" class="w-8 h-8 text-dimmed" />
           </div>
           <h3 class="text-base font-semibold text-highlighted">
             {{ tr('athletes_empty_title', 'No Athletes Yet') }}
@@ -305,7 +305,7 @@
             <UButton
               color="primary"
               :label="tr('athletes_create_share_link', 'Create Share Link')"
-              icon="i-heroicons-link"
+              icon="i-lucide-link"
               @click="
                 () => {
                   void openInviteModal('share')
@@ -316,7 +316,7 @@
               color="neutral"
               variant="outline"
               :label="tr('athletes_invite_email', 'Invite by Email')"
-              icon="i-heroicons-envelope"
+              icon="i-lucide-mail"
               @click="
                 () => {
                   void openInviteModal('email')
@@ -327,7 +327,7 @@
               color="neutral"
               variant="outline"
               :label="tr('athletes_connect_code', 'Connect by Code')"
-              icon="i-heroicons-ticket"
+              icon="i-lucide-ticket"
               @click="
                 () => {
                   void openInviteModal('code')
@@ -389,7 +389,7 @@
               <UButton
                 color="primary"
                 variant="solid"
-                icon="i-heroicons-link"
+                icon="i-lucide-link"
                 :label="tr('athletes_create_share_link', 'Create Share Link')"
                 @click="
                   () => {
@@ -400,7 +400,7 @@
               <UButton
                 color="neutral"
                 variant="outline"
-                icon="i-heroicons-envelope"
+                icon="i-lucide-mail"
                 :label="tr('athletes_invite_email', 'Invite by Email')"
                 @click="
                   () => {
@@ -411,7 +411,7 @@
               <UButton
                 color="neutral"
                 variant="outline"
-                icon="i-heroicons-ticket"
+                icon="i-lucide-ticket"
                 :label="tr('athletes_connect_code', 'Connect by Code')"
                 @click="
                   () => {
@@ -441,7 +441,7 @@
             <UButton
               color="neutral"
               variant="outline"
-              icon="i-heroicons-plus"
+              icon="i-lucide-plus"
               :label="t('athletes_new_invite')"
               size="xs"
               class="font-semibold"
@@ -487,7 +487,7 @@
                   color="neutral"
                   variant="outline"
                   size="xs"
-                  :icon="invite.email ? 'i-heroicons-envelope' : 'i-heroicons-link'"
+                  :icon="invite.email ? 'i-lucide-mail' : 'i-lucide-link'"
                   :label="
                     invite.email ? t('athletes_invite_another') : t('athletes_new_share_link')
                   "
@@ -502,7 +502,7 @@
                   color="error"
                   variant="ghost"
                   size="xs"
-                  icon="i-heroicons-trash"
+                  icon="i-lucide-trash-2"
                   :loading="revokingInviteId === invite.id"
                   @click="
                     () => {
@@ -529,7 +529,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <UButton
             :label="t('athletes_share_link')"
-            icon="i-heroicons-link"
+            icon="i-lucide-link"
             :color="inviteTab === 'share' ? 'primary' : 'neutral'"
             :variant="inviteTab === 'share' ? 'solid' : 'outline'"
             @click="
@@ -540,7 +540,7 @@
           />
           <UButton
             :label="t('athletes_invite_email')"
-            icon="i-heroicons-envelope"
+            icon="i-lucide-mail"
             :color="inviteTab === 'email' ? 'primary' : 'neutral'"
             :variant="inviteTab === 'email' ? 'solid' : 'outline'"
             @click="
@@ -551,7 +551,7 @@
           />
           <UButton
             :label="t('athletes_connect_code')"
-            icon="i-heroicons-ticket"
+            icon="i-lucide-ticket"
             :color="inviteTab === 'code' ? 'primary' : 'neutral'"
             :variant="inviteTab === 'code' ? 'solid' : 'outline'"
             @click="
@@ -624,7 +624,7 @@
         v-if="inviteTab === 'share'"
         :label="t('athletes_create_share_link')"
         color="primary"
-        icon="i-heroicons-link"
+        icon="i-lucide-link"
         :loading="creatingInvite"
         @click="
           () => {
@@ -636,7 +636,7 @@
         v-else-if="inviteTab === 'email'"
         :label="t('athletes_modal_send')"
         color="primary"
-        icon="i-heroicons-envelope"
+        icon="i-lucide-mail"
         :loading="creatingInvite"
         :disabled="!inviteEmail"
         @click="
@@ -649,7 +649,7 @@
         v-else
         :label="t('athletes_modal_connect')"
         color="primary"
-        icon="i-heroicons-ticket"
+        icon="i-lucide-ticket"
         :loading="connecting"
         :disabled="!normalizedConnectCode || normalizedConnectCode.length < 8"
         @click="

@@ -14,7 +14,7 @@
       v-else-if="!powerData || !chartData.datasets.length"
       class="flex flex-col items-center justify-center h-[300px] bg-white/[0.02] dark:bg-black rounded-xl border border-dashed border-white/10"
     >
-      <UIcon name="i-heroicons-bolt-slash" class="w-10 h-10 mb-4 text-toned opacity-40" />
+      <UIcon name="i-lucide-zap-off" class="w-10 h-10 mb-4 text-toned opacity-40" />
       <p class="text-xs text-muted font-medium leading-relaxed text-center">
         {{ t('chart_power_unavailable') }}
       </p>

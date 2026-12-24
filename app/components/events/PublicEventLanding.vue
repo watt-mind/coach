@@ -195,15 +195,12 @@
   <div class="min-h-screen bg-gray-50 dark:bg-gray-950 flex items-center justify-center p-4">
     <UCard class="w-full max-w-2xl overflow-hidden">
       <div v-if="loading" class="p-10 text-center space-y-4">
-        <UIcon
-          name="i-heroicons-arrow-path"
-          class="w-12 h-12 text-primary-500 animate-spin mx-auto"
-        />
+        <UIcon name="i-lucide-refresh-cw" class="w-12 h-12 text-primary-500 animate-spin mx-auto" />
         <p class="text-neutral-500 font-medium">{{ t('loading_event') }}</p>
       </div>
 
       <div v-else-if="error" class="p-10 text-center space-y-6">
-        <UIcon name="i-heroicons-exclamation-triangle" class="w-12 h-12 text-error-500 mx-auto" />
+        <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-error-500 mx-auto" />
         <div class="space-y-2">
           <h1 class="text-2xl font-black uppercase tracking-tight">
             {{ t('event_unavailable_title') }}

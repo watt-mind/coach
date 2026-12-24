@@ -17,7 +17,7 @@
               variant="outline"
               size="sm"
               class="font-semibold"
-              icon="i-heroicons-share"
+              icon="i-lucide-share-2"
               @click="
                 () => {
                   isShareModalOpen = true
@@ -33,7 +33,7 @@
               variant="outline"
               size="sm"
               class="font-semibold"
-              icon="i-heroicons-bookmark"
+              icon="i-lucide-bookmark"
               @click="
                 () => {
                   void navigateTo('/plans')
@@ -48,7 +48,7 @@
               variant="outline"
               size="sm"
               class="font-semibold"
-              icon="i-heroicons-plus"
+              icon="i-lucide-plus"
               @click="
                 () => {
                   void startNewPlan()
@@ -117,7 +117,7 @@
             <div
               class="w-16 h-16 sm:w-20 sm:h-20 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-6"
             >
-              <UIcon name="i-heroicons-trophy" class="w-8 h-8 sm:w-10 sm:h-10 text-primary" />
+              <UIcon name="i-lucide-trophy" class="w-8 h-8 sm:w-10 sm:h-10 text-primary" />
             </div>
             <h2 class="text-lg font-semibold text-highlighted mb-3">{{ t('page_empty_title') }}</h2>
             <p class="text-base sm:text-lg text-muted mb-8 max-w-lg mx-auto">

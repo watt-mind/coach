@@ -43,7 +43,7 @@
       title: t.value('help_toast_id_copied_title'),
       description: t.value('help_toast_id_copied_desc'),
       color: 'success',
-      icon: 'i-heroicons-check-circle'
+      icon: 'i-lucide-circle-check'
     })
   }
 
@@ -68,7 +68,7 @@
     {
       title: t.value('help_resource_docs_title'),
       description: t.value('help_resource_docs_desc'),
-      icon: 'i-heroicons-book-open',
+      icon: 'i-lucide-book-open',
       to: '/documentation',
       disabled: false
     },
@@ -136,7 +136,7 @@
                 <div
                   class="p-3 bg-primary-50 dark:bg-primary-950/20 rounded-xl group-hover:bg-primary-100 dark:group-hover:bg-primary-900/40 transition-colors"
                 >
-                  <UIcon name="i-heroicons-bug-ant" class="size-8 text-primary-500" />
+                  <UIcon name="i-lucide-bug" class="size-8 text-primary-500" />
                 </div>
                 <div>
                   <h3 class="text-base font-semibold text-highlighted">
@@ -165,7 +165,7 @@
                 <div
                   class="p-3 bg-primary-50 dark:bg-primary-950/20 rounded-xl group-hover:bg-primary-100 dark:group-hover:bg-primary-900/40 transition-colors"
                 >
-                  <UIcon name="i-heroicons-ticket" class="size-8 text-primary-500" />
+                  <UIcon name="i-lucide-ticket" class="size-8 text-primary-500" />
                 </div>
                 <div>
                   <h3 class="text-base font-semibold text-highlighted">
@@ -194,7 +194,7 @@
                 <div
                   class="p-3 bg-primary-50 dark:bg-primary-950/20 rounded-xl group-hover:bg-primary-100 dark:group-hover:bg-primary-900/40 transition-colors"
                 >
-                  <UIcon name="i-heroicons-sparkles" class="size-8 text-primary-500" />
+                  <UIcon name="i-lucide-sparkles" class="size-8 text-primary-500" />
                 </div>
                 <div>
                   <h3 class="text-base font-semibold text-highlighted">
@@ -216,7 +216,7 @@
           >
             <div class="space-y-3">
               <div class="flex items-center gap-2">
-                <UIcon name="i-heroicons-light-bulb" class="size-5 text-primary-500" />
+                <UIcon name="i-lucide-lightbulb" class="size-5 text-primary-500" />
                 <h2 class="text-lg font-semibold text-primary-700 dark:text-primary-300">
                   {{ t('help_ai_assistant_title') }}
                 </h2>
@@ -241,7 +241,7 @@
               <div class="flex flex-wrap gap-2 pt-1">
                 <UButton
                   color="primary"
-                  icon="i-heroicons-chat-bubble-left-right"
+                  icon="i-lucide-messages-square"
                   @click="
                     () => {
                       void navigateTo('/chat')
@@ -254,7 +254,7 @@
                   to="/issues"
                   color="neutral"
                   variant="outline"
-                  icon="i-heroicons-ticket"
+                  icon="i-lucide-ticket"
                   :aria-label="t('help_ai_assistant_button_tickets')"
                 >
                   {{ t('help_ai_assistant_button_tickets') }}
@@ -279,7 +279,7 @@
               <div class="space-y-3 h-full flex flex-col justify-between">
                 <div class="space-y-2">
                   <UIcon
-                    name="i-heroicons-command-line"
+                    name="i-lucide-square-terminal"
                     class="size-6 text-primary-500 group-hover:scale-105 transition-transform"
                   />
                   <h3 class="text-base font-semibold text-highlighted">
@@ -293,7 +293,7 @@
                   class="inline-flex items-center gap-2 text-sm font-medium text-primary-600 dark:text-primary-400 self-start"
                 >
                   {{ t('help_ticket_commands_button') }}
-                  <UIcon name="i-heroicons-arrow-right" class="size-4" />
+                  <UIcon name="i-lucide-arrow-right" class="size-4" />
                 </span>
               </div>
             </button>
@@ -364,7 +364,7 @@
               >
                 <div class="space-y-2">
                   <UIcon
-                    name="i-heroicons-identification"
+                    name="i-lucide-id-card"
                     class="size-5 text-primary-500 group-hover:scale-110 transition-transform"
                   />
                   <h4

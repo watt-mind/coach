@@ -264,13 +264,13 @@
     const settingsItems = [
       {
         label: navLabel('navigation_settings_profile_basic', 'Profile: Basic Settings'),
-        icon: 'i-heroicons-user-circle',
+        icon: 'i-lucide-circle-user',
         to: '/profile/settings?tab=basic',
         onSelect: () => (open.value = false)
       },
       {
         label: navLabel('navigation_settings_profile_sport', 'Profile: Sport Settings'),
-        icon: 'i-heroicons-trophy',
+        icon: 'i-lucide-trophy',
         to: '/profile/settings?tab=sports',
         onSelect: () => (open.value = false)
       },
@@ -288,7 +288,7 @@
               label: ready
                 ? t.value('navigation_settings_profile_nutrition')
                 : 'Profile: Nutrition',
-              icon: 'i-heroicons-fire',
+              icon: 'i-lucide-flame',
               to: '/profile/settings?tab=nutrition',
               onSelect: () => (open.value = false)
             }

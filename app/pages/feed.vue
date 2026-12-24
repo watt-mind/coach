@@ -13,7 +13,7 @@
             </ClientOnly>
             <DashboardReleaseNotification />
             <UButton
-              icon="i-heroicons-funnel"
+              icon="i-lucide-funnel"
               color="neutral"
               variant="outline"
               size="sm"
@@ -29,7 +29,7 @@
             </UButton>
             <UButton
               to="/chat"
-              icon="i-heroicons-chat-bubble-left-right"
+              icon="i-lucide-messages-square"
               color="primary"
               variant="solid"
               size="sm"
@@ -83,7 +83,7 @@
                 color="neutral"
                 variant="ghost"
                 size="sm"
-                icon="i-heroicons-x-mark"
+                icon="i-lucide-x"
                 @click="
                   () => {
                     void resetFilters()
@@ -105,7 +105,7 @@
 
         <div v-else-if="status === 'error'" class="text-center py-24 px-4">
           <UIcon
-            name="i-heroicons-exclamation-triangle"
+            name="i-lucide-triangle-alert"
             class="w-16 h-16 text-red-400 dark:text-red-500 mx-auto mb-4"
           />
           <h3 class="text-base font-semibold text-highlighted">
@@ -130,7 +130,7 @@
 
         <div v-else-if="filteredWorkouts.length === 0" class="text-center py-24">
           <UIcon
-            name="i-heroicons-archive-box"
+            name="i-lucide-archive"
             class="w-16 h-16 text-gray-300 dark:text-gray-700 mx-auto mb-4"
           />
           <h3 class="text-base font-semibold text-highlighted">
@@ -162,7 +162,7 @@
               :loading="status === 'pending'"
               color="neutral"
               variant="outline"
-              icon="i-heroicons-arrow-path"
+              icon="i-lucide-refresh-cw"
               class="font-semibold text-xs px-8 py-3"
               @click="
                 () => {

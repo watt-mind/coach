@@ -42,7 +42,7 @@
 
             <UButton
               to="/chat"
-              icon="i-heroicons-chat-bubble-left-right"
+              icon="i-lucide-messages-square"
               color="primary"
               variant="solid"
               size="sm"
@@ -65,7 +65,7 @@
               />
               <LayoutNavbarIconButton
                 to="/chat"
-                icon="i-heroicons-chat-bubble-left-right"
+                icon="i-lucide-messages-square"
                 :label="t('nav_new_chat')"
                 color="primary"
                 variant="solid"
@@ -95,7 +95,7 @@
               class="mt-4"
               color="warning"
               variant="soft"
-              icon="i-heroicons-exclamation-triangle"
+              icon="i-lucide-triangle-alert"
               :title="t('load_partial_title')"
             >
               <template #description>
@@ -108,7 +108,7 @@
                   color="warning"
                   variant="soft"
                   size="xs"
-                  icon="i-heroicons-arrow-path"
+                  icon="i-lucide-refresh-cw"
                   @click="
                     () => {
                       void refreshData()
@@ -187,7 +187,7 @@
                         </UBadge>
                         <UButton
                           :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
-                          icon="i-heroicons-cog-6-tooth"
+                          icon="i-lucide-settings"
                           color="neutral"
                           variant="ghost"
                           size="xs"
@@ -227,7 +227,7 @@
                     class="mt-4"
                     color="warning"
                     variant="soft"
-                    icon="i-heroicons-exclamation-triangle"
+                    icon="i-lucide-triangle-alert"
                     :title="t('horizon_alert_missing_start_title')"
                   >
                     <template #description>
@@ -794,7 +794,7 @@
       },
       {
         label: t.value('tasks'),
-        icon: 'i-heroicons-cpu-chip',
+        icon: 'i-lucide-cpu',
         onSelect: () => toggleTriggerMonitor()
       }
     ]

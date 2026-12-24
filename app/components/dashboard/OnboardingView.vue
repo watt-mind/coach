@@ -4,10 +4,7 @@
       <div
         class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary-100 dark:bg-primary-900/30 mb-4"
       >
-        <UIcon
-          name="i-heroicons-rocket-launch"
-          class="w-8 h-8 text-primary-600 dark:text-primary-400"
-        />
+        <UIcon name="i-lucide-rocket" class="w-8 h-8 text-primary-600 dark:text-primary-400" />
       </div>
       <h1 class="text-2xl font-bold tracking-tight text-highlighted">
         {{ heroTitle }}
@@ -24,17 +21,17 @@
             <div class="flex items-start gap-3">
               <UIcon
                 v-if="status.importState === 'importing'"
-                name="i-heroicons-arrow-path"
+                name="i-lucide-refresh-cw"
                 class="w-6 h-6 text-primary-500 animate-spin shrink-0 mt-1"
               />
               <UIcon
                 v-else-if="status.importState === 'failed'"
-                name="i-heroicons-exclamation-triangle"
+                name="i-lucide-triangle-alert"
                 class="w-6 h-6 text-red-500 shrink-0 mt-1"
               />
               <UIcon
                 v-else
-                name="i-heroicons-check-circle"
+                name="i-lucide-circle-check"
                 class="w-6 h-6 text-green-500 shrink-0 mt-1"
               />
               <div>
@@ -51,7 +48,7 @@
               <UButton
                 v-if="status.importState === 'failed'"
                 color="primary"
-                icon="i-heroicons-arrow-path"
+                icon="i-lucide-refresh-cw"
                 @click="emit('sync')"
               >
                 {{ t('setup_progress_retry_sync') }}
@@ -94,7 +91,7 @@
                   size="lg"
                   color="primary"
                   class="font-semibold px-8"
-                  icon="i-heroicons-link"
+                  icon="i-lucide-link"
                   @click="connectPrimaryProvider"
                 >
                   {{ t('connect_now') }}
@@ -147,7 +144,7 @@
                   :color="provider.color"
                   size="xs"
                   block
-                  icon="i-heroicons-plus"
+                  icon="i-lucide-plus"
                   :disabled="provider.disabled"
                   @click="connectSecondaryProvider(provider)"
                 >
@@ -169,7 +166,7 @@
                 to="/workouts/upload"
                 color="neutral"
                 variant="outline"
-                icon="i-heroicons-cloud-arrow-up"
+                icon="i-lucide-cloud-upload"
               >
                 {{ t('fallback_upload_fit') }}
               </UButton>

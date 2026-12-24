@@ -1,7 +1,7 @@
 <template>
   <div class="efficiency-trend-chart h-full w-full">
     <div v-if="loading" class="flex justify-center items-center h-full min-h-[300px]">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+      <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
     </div>
 
     <div
@@ -9,7 +9,7 @@
       class="flex items-center justify-center h-full min-h-[300px] bg-muted/50 rounded-xl border border-dashed border-default"
     >
       <div class="text-center">
-        <UIcon name="i-heroicons-bolt-slash" class="w-8 h-8 mx-auto mb-3 text-dimmed opacity-50" />
+        <UIcon name="i-lucide-zap-off" class="w-8 h-8 mx-auto mb-3 text-dimmed opacity-50" />
         <p class="text-muted font-medium text-xs">
           {{ t('chart_no_efficiency') }}
         </p>

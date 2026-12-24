@@ -2,12 +2,12 @@
   <div class="min-h-dvh bg-neutral-50 dark:bg-neutral-950 flex items-center justify-center p-4">
     <UCard class="w-full max-w-md">
       <div v-if="loading" class="py-12 flex flex-col items-center gap-4">
-        <UIcon name="i-heroicons-arrow-path" class="w-10 h-10 animate-spin text-primary" />
+        <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-primary" />
         <p class="text-sm text-gray-500 font-medium">{{ t('oauth_validating') }}</p>
       </div>
 
       <div v-else-if="error" class="py-6 text-center">
-        <UIcon name="i-heroicons-exclamation-circle" class="w-12 h-12 text-red-500 mx-auto mb-4" />
+        <UIcon name="i-lucide-circle-alert" class="w-12 h-12 text-red-500 mx-auto mb-4" />
         <h2 class="text-xl font-bold text-gray-900 dark:text-white">
           {{ t('oauth_error_title') }}
         </h2>
@@ -28,12 +28,12 @@
         <div class="flex flex-col items-center gap-4 text-center">
           <div class="flex items-center gap-3">
             <img src="/media/logo.webp" alt="Coach Watts" class="size-10 object-contain" />
-            <UIcon name="i-heroicons-plus" class="text-gray-400 w-4 h-4" />
+            <UIcon name="i-lucide-plus" class="text-gray-400 w-4 h-4" />
             <UAvatar
               :src="app.logoUrl || undefined"
               :alt="app.name"
               size="lg"
-              icon="i-heroicons-cube"
+              icon="i-lucide-box"
             />
           </div>
           <div>
@@ -124,11 +124,7 @@
             :disabled="processing"
             class="inline-flex w-full items-center justify-center rounded-md bg-primary px-4 py-3 text-sm font-bold text-inverted shadow-xs transition-opacity disabled:cursor-not-allowed disabled:opacity-70"
           >
-            <UIcon
-              v-if="processing"
-              name="i-heroicons-arrow-path"
-              class="mr-2 h-4 w-4 animate-spin"
-            />
+            <UIcon v-if="processing" name="i-lucide-refresh-cw" class="mr-2 h-4 w-4 animate-spin" />
             <span>{{ t('oauth_authorize') }}</span>
           </button>
           <button
@@ -209,7 +205,7 @@
           id: s,
           title: s,
           description: t.value('oauth_scope_unknown', { scope: s }),
-          icon: 'i-heroicons-key'
+          icon: 'i-lucide-key-round'
         }
       }
       const key = `oauth_scope_${s.replace(':', '_')}`

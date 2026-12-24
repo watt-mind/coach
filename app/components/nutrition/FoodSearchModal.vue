@@ -11,14 +11,14 @@
     <template #header>
       <div class="flex items-center justify-between w-full">
         <div class="flex items-center gap-2">
-          <UIcon name="i-heroicons-magnifying-glass-circle" class="w-6 h-6 text-primary-500" />
+          <UIcon name="i-lucide-search" class="w-6 h-6 text-primary-500" />
           <h3 class="text-base font-semibold text-highlighted">{{ t('search_title') }}</h3>
         </div>
         <UButton
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-x-mark"
+          icon="i-lucide-x"
           @click="
             () => {
               isOpen = false
@@ -36,7 +36,7 @@
             :color="searchMode === 'keyword' ? 'primary' : 'neutral'"
             :variant="searchMode === 'keyword' ? 'solid' : 'ghost'"
             size="sm"
-            icon="i-heroicons-magnifying-glass"
+            icon="i-lucide-search"
             @click="
               () => {
                 searchMode = 'keyword'
@@ -49,7 +49,7 @@
             :color="searchMode === 'barcode' ? 'primary' : 'neutral'"
             :variant="searchMode === 'barcode' ? 'solid' : 'ghost'"
             size="sm"
-            icon="i-heroicons-qr-code"
+            icon="i-lucide-qr-code"
             @click="
               () => {
                 searchMode = 'barcode'
@@ -65,7 +65,7 @@
           <UInput
             v-model="searchQuery"
             :placeholder="t('search_placeholder')"
-            icon="i-heroicons-magnifying-glass"
+            icon="i-lucide-search"
             class="w-full"
             :loading="loading"
           />
@@ -76,7 +76,7 @@
           <UInput
             v-model="barcodeQuery"
             :placeholder="t('barcode_placeholder')"
-            icon="i-heroicons-qr-code"
+            icon="i-lucide-qr-code"
             class="flex-1"
             :loading="loading"
             @keyup.enter="performBarcodeLookup"
@@ -91,7 +91,7 @@
           v-if="errorMessage"
           class="p-3 text-sm rounded-lg bg-error-50 dark:bg-error-950/40 border border-error-200 dark:border-error-800 text-error-700 dark:text-error-300 flex items-center gap-2"
         >
-          <UIcon name="i-heroicons-exclamation-triangle" class="w-4 h-4 shrink-0" />
+          <UIcon name="i-lucide-triangle-alert" class="w-4 h-4 shrink-0" />
           <span>{{ errorMessage }}</span>
         </div>
 
@@ -153,7 +153,7 @@
             <h4
               class="text-sm font-semibold text-primary-700 dark:text-primary-300 flex items-center gap-1.5"
             >
-              <UIcon name="i-heroicons-calculator" class="w-4 h-4" />
+              <UIcon name="i-lucide-calculator" class="w-4 h-4" />
               {{ t('portion_calculator') }}
             </h4>
             <span class="text-xs font-medium text-muted">
@@ -251,7 +251,7 @@
         </UButton>
         <UButton
           color="primary"
-          icon="i-heroicons-plus"
+          icon="i-lucide-plus"
           :disabled="!selectedItem"
           @click="confirmSelection"
         >

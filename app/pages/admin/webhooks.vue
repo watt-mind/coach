@@ -88,7 +88,7 @@
         <template #right>
           <UButton
             to="/admin/stats/webhooks"
-            icon="i-heroicons-chart-bar"
+            icon="i-lucide-chart-column"
             color="neutral"
             variant="ghost"
             label="View Stats"
@@ -96,7 +96,7 @@
           />
           <UButton
             aria-label="Refresh"
-            icon="i-heroicons-arrow-path"
+            icon="i-lucide-refresh-cw"
             color="neutral"
             variant="ghost"
             :loading="pending || statsPending"
@@ -161,7 +161,7 @@
                 aria-label="View"
                 color="neutral"
                 variant="ghost"
-                icon="i-heroicons-eye"
+                icon="i-lucide-eye"
                 size="xs"
                 @click="
                   () => {

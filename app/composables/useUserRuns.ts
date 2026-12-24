@@ -189,7 +189,7 @@ export function useUserRuns() {
             toast.add({
               title: data.notification.title,
               description: data.notification.message,
-              icon: data.notification.icon || 'i-heroicons-bell',
+              icon: data.notification.icon || 'i-lucide-bell',
               color: 'primary',
               onClick: () => {
                 if (data.notification.link) {

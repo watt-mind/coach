@@ -171,8 +171,8 @@
             v-if="allowEdit"
             v-model="activeStepsTab"
             :items="[
-              { label: t('chart_view'), value: 'view', icon: 'i-heroicons-list-bullet' },
-              { label: t('chart_edit'), value: 'edit', icon: 'i-heroicons-pencil-square' }
+              { label: t('chart_view'), value: 'view', icon: 'i-lucide-list' },
+              { label: t('chart_edit'), value: 'edit', icon: 'i-lucide-square-pen' }
             ]"
             size="xs"
             :ui="{ list: 'w-auto' }"

@@ -33,8 +33,8 @@
                   <UIcon
                     :name="
                       expandedIds.includes(block.blockId)
-                        ? 'i-heroicons-chevron-down'
-                        : 'i-heroicons-chevron-right'
+                        ? 'i-lucide-chevron-down'
+                        : 'i-lucide-chevron-right'
                     "
                     class="h-3.5 w-3.5 shrink-0 text-muted"
                   />
@@ -56,7 +56,7 @@
                       size="xs"
                       color="neutral"
                       variant="ghost"
-                      icon="i-heroicons-pencil-square"
+                      icon="i-lucide-square-pen"
                       class="opacity-0 group-hover/row:opacity-100 transition-opacity p-0 h-4 w-4"
                       @click.stop="$emit('edit-block', block.blockId)"
                     />
@@ -133,8 +133,8 @@
                               <UIcon
                                 :name="
                                   expandedWeekIds.includes(week.weekId)
-                                    ? 'i-heroicons-chevron-down'
-                                    : 'i-heroicons-chevron-right'
+                                    ? 'i-lucide-chevron-down'
+                                    : 'i-lucide-chevron-right'
                                 "
                                 class="h-3 w-3 shrink-0 text-muted"
                               />
@@ -261,7 +261,7 @@
                                           size="xs"
                                           color="neutral"
                                           variant="ghost"
-                                          icon="i-heroicons-plus-circle"
+                                          icon="i-lucide-circle-plus"
                                           class="h-5 w-5 p-0 opacity-0 transition-opacity group-hover/day:opacity-100"
                                         />
                                       </UDropdownMenu>
@@ -310,7 +310,7 @@
                             size="xs"
                             color="primary"
                             variant="ghost"
-                            icon="i-heroicons-plus-circle"
+                            icon="i-lucide-circle-plus"
                             :label="t('architect_add_week')"
                             @click.stop="$emit('add-week', block.blockId)"
                           />
@@ -329,7 +329,7 @@
               <UButton
                 color="primary"
                 variant="soft"
-                icon="i-heroicons-plus"
+                icon="i-lucide-plus"
                 :label="t('architect_add_block')"
                 block
                 @click="
@@ -422,7 +422,7 @@
         },
         {
           label: t.value('architect_new_note'),
-          icon: 'i-heroicons-document-text',
+          icon: 'i-lucide-file-text',
           onSelect: () => emit('add-day-item', weekId, dayIndex, 'note')
         }
       ]
@@ -441,7 +441,7 @@
 
   function getWorkoutIcon(workout: any): string {
     const f = `${workout.type || ''} ${workout.category || ''}`.toUpperCase()
-    if (f.includes('NOTE')) return 'i-heroicons-document-text'
+    if (f.includes('NOTE')) return 'i-lucide-file-text'
     if (f.includes('SWIM')) return 'i-tabler-swimming'
     if (f.includes('RUN') || f.includes('MARATHON') || f.includes('TRAIL')) return 'i-tabler-run'
     if (f.includes('RIDE') || f.includes('BIKE') || f.includes('CYCLE') || f.includes('CYCLING'))

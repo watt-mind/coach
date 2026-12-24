@@ -1045,7 +1045,7 @@
                 <UInput
                   v-model="workoutSearch"
                   class="w-full"
-                  icon="i-heroicons-magnifying-glass"
+                  icon="i-lucide-search"
                   :placeholder="t('explorer_search_workouts')"
                   size="sm"
                 />
@@ -1159,7 +1159,7 @@
                 <UInput
                   v-model="librarySearch"
                   class="w-full"
-                  icon="i-heroicons-magnifying-glass"
+                  icon="i-lucide-search"
                   :placeholder="t('explorer_search_charts')"
                   size="sm"
                 />

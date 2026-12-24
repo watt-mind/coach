@@ -348,7 +348,7 @@
           v-else-if="error"
           color="error"
           variant="soft"
-          icon="i-heroicons-exclamation-circle"
+          icon="i-lucide-circle-alert"
           title="Failed to load user"
           :description="error.message || 'This user could not be loaded.'"
           class="max-w-lg mx-auto"
@@ -358,7 +358,7 @@
               color="error"
               variant="soft"
               size="xs"
-              icon="i-heroicons-arrow-path"
+              icon="i-lucide-refresh-cw"
               @click="
                 () => {
                   void refresh()
@@ -784,7 +784,7 @@
                           aria-label="Send"
                           color="primary"
                           variant="ghost"
-                          icon="i-heroicons-paper-airplane"
+                          icon="i-lucide-send"
                           size="xs"
                           :loading="isSendingEmail(delivery.id)"
                           @click="
@@ -942,8 +942,8 @@
         You cannot use the admin deletion action on your own account.
       </p>
       <p v-else>
-        This will schedule deletion for <strong>{{ data?.profile.email }}</strong
-        >, invalidate all active sessions, and prepare a transactional notification email.
+        This will schedule deletion for <strong>{{ data?.profile.email }}</strong>, invalidate all
+        active sessions, and prepare a transactional notification email.
       </p>
     </template>
 

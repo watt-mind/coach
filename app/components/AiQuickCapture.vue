@@ -33,7 +33,7 @@
           class="px-4 py-2 border-b border-default flex items-center justify-between bg-muted/50 shrink-0"
         >
           <div class="flex items-center gap-2">
-            <UIcon name="i-heroicons-sparkles" class="w-4 h-4 text-primary-500" />
+            <UIcon name="i-lucide-sparkles" class="w-4 h-4 text-primary-500" />
             <span class="text-xs font-medium text-muted">{{
               t('quick_capture_preview_header')
             }}</span>
@@ -42,7 +42,7 @@
             <UButton
               to="/chat"
               :label="t('quick_capture_full_chat')"
-              icon="i-heroicons-arrows-pointing-out"
+              icon="i-lucide-maximize-2"
               color="neutral"
               variant="ghost"
               size="xs"
@@ -50,7 +50,7 @@
             />
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-heroicons-x-mark"
+              icon="i-lucide-x"
               color="neutral"
               variant="ghost"
               size="xs"
@@ -66,7 +66,7 @@
         <!-- Message List -->
         <div ref="scrollContainer" class="flex-1 overflow-y-auto p-4 space-y-4 scroll-smooth">
           <div v-if="loadingMessages" class="flex justify-center py-12">
-            <UIcon name="i-heroicons-arrow-path" class="w-6 h-6 animate-spin text-primary-500" />
+            <UIcon name="i-lucide-refresh-cw" class="w-6 h-6 animate-spin text-primary-500" />
           </div>
 
           <template v-else>
@@ -100,7 +100,7 @@
               v-if="chatStatus === 'streaming'"
               class="flex items-center gap-2 text-xs text-muted font-medium px-2"
             >
-              <UIcon name="i-heroicons-ellipsis-horizontal" class="w-4 h-4 animate-pulse" />
+              <UIcon name="i-lucide-ellipsis" class="w-4 h-4 animate-pulse" />
               {{ t('quick_capture_thinking') }}
             </div>
           </template>
@@ -149,7 +149,7 @@
         >
           <template #leading>
             <UIcon
-              name="i-heroicons-sparkles"
+              name="i-lucide-sparkles"
               class="w-5 h-5 transition-colors"
               :class="[shouldBeWide ? 'animate-pulse text-primary-500' : 'text-dimmed']"
               @click="
@@ -174,7 +174,7 @@
                     ? $t({ key: 'a11y_send', ns: 'common' })
                     : $t({ key: 'a11y_open', ns: 'common' })
                 "
-                :icon="isExpanded ? 'i-heroicons-paper-airplane' : 'i-heroicons-arrow-up-right'"
+                :icon="isExpanded ? 'i-lucide-send' : 'i-lucide-arrow-up-right'"
                 color="primary"
                 variant="solid"
                 size="sm"
@@ -200,7 +200,7 @@
             : 'opacity-100 duration-500 delay-300'
         "
       >
-        <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
+        <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary-500" />
         <span class="text-xs font-medium text-muted truncate">{{
           t('quick_capture_ask_coach')
         }}</span>

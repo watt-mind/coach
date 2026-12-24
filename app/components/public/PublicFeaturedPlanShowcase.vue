@@ -51,7 +51,7 @@
             <UButton
               :to="buildPublicPlanPath(plan)"
               color="primary"
-              trailing-icon="i-heroicons-arrow-right"
+              trailing-icon="i-lucide-arrow-right"
             >
               {{ t('pp_view_full_plan') }}
             </UButton>
@@ -419,13 +419,13 @@
 
   function getWorkoutIcon(type?: string | null) {
     const normalized = (type || '').toUpperCase()
-    if (normalized.includes('RUN')) return 'i-heroicons-fire'
+    if (normalized.includes('RUN')) return 'i-lucide-flame'
     if (normalized.includes('RIDE') || normalized.includes('BIKE') || normalized.includes('CYCLE'))
-      return 'i-heroicons-bolt'
-    if (normalized.includes('SWIM')) return 'i-heroicons-trophy'
-    if (normalized.includes('STRENGTH')) return 'i-heroicons-hand-thumb-up'
-    if (normalized.includes('REST') || normalized.includes('OFF')) return 'i-heroicons-moon'
-    return 'i-heroicons-calendar-days'
+      return 'i-lucide-zap'
+    if (normalized.includes('SWIM')) return 'i-lucide-trophy'
+    if (normalized.includes('STRENGTH')) return 'i-lucide-thumbs-up'
+    if (normalized.includes('REST') || normalized.includes('OFF')) return 'i-lucide-moon'
+    return 'i-lucide-calendar-days'
   }
 
   function renderCountDots(value: number) {

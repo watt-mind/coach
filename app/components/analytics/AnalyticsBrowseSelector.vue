@@ -103,7 +103,7 @@
       <div class="flex items-center gap-2">
         <UInput
           :model-value="athleteSearch"
-          icon="i-heroicons-magnifying-glass"
+          icon="i-lucide-search"
           :placeholder="t('search_athletes')"
           size="sm"
           class="flex-1"
@@ -220,7 +220,7 @@
         </div>
         <UInput
           :model-value="widgetSearch"
-          icon="i-heroicons-magnifying-glass"
+          icon="i-lucide-search"
           :placeholder="t('search_charts')"
           size="sm"
           @update:model-value="emit('update:widgetSearch', $event)"

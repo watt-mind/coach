@@ -134,7 +134,7 @@
           <UButton
             color="primary"
             variant="solid"
-            icon="i-heroicons-plus"
+            icon="i-lucide-plus"
             size="sm"
             class="font-semibold"
             @click="
@@ -167,7 +167,7 @@
           <UCard :ui="mobileStatCardUi">
             <div class="flex items-center gap-3">
               <div class="p-2 bg-elevated rounded-lg">
-                <UIcon name="i-heroicons-ticket" class="size-5 text-muted" />
+                <UIcon name="i-lucide-ticket" class="size-5 text-muted" />
               </div>
               <div>
                 <p class="text-xs font-medium text-muted">
@@ -180,7 +180,7 @@
           <UCard :ui="mobileStatCardUi">
             <div class="flex items-center gap-3">
               <div class="p-2 bg-warning-50 dark:bg-warning-900/20 rounded-lg">
-                <UIcon name="i-heroicons-clock" class="size-5 text-warning-500" />
+                <UIcon name="i-lucide-clock" class="size-5 text-warning-500" />
               </div>
               <div>
                 <p class="text-xs font-medium text-muted">
@@ -193,7 +193,7 @@
           <UCard :ui="mobileStatCardUi">
             <div class="flex items-center gap-3">
               <div class="p-2 bg-success-50 dark:bg-success-900/20 rounded-lg">
-                <UIcon name="i-heroicons-check-circle" class="size-5 text-success-500" />
+                <UIcon name="i-lucide-circle-check" class="size-5 text-success-500" />
               </div>
               <div>
                 <p class="text-xs font-medium text-muted">
@@ -223,7 +223,7 @@
           <template #right>
             <UInput
               v-model="searchQuery"
-              icon="i-heroicons-magnifying-glass"
+              icon="i-lucide-search"
               :placeholder="tr('issues_search_placeholder', 'Search issues...')"
               size="sm"
               class="w-64"
@@ -232,7 +232,7 @@
                 <UButton
                   color="neutral"
                   variant="ghost"
-                  icon="i-heroicons-x-mark"
+                  icon="i-lucide-x"
                   size="xs"
                   :aria-label="tr('issues_clear_search', 'Clear search')"
                   @click="
@@ -258,7 +258,7 @@
           class="py-24 text-center bg-default rounded-none sm:rounded-xl border-y sm:border border-dashed border-default"
         >
           <UIcon
-            name="i-heroicons-ticket"
+            name="i-lucide-ticket"
             class="w-12 h-12 text-gray-200 dark:text-gray-800 mx-auto mb-4"
           />
           <h2 class="text-lg font-semibold text-highlighted">
@@ -322,7 +322,7 @@
                 <div class="flex items-center justify-between">
                   <div class="flex items-center gap-4 text-xs font-medium text-muted">
                     <span class="flex items-center gap-1.5">
-                      <UIcon name="i-heroicons-calendar" class="size-3.5" />
+                      <UIcon name="i-lucide-calendar" class="size-3.5" />
                       {{ formatDate(report.createdAt, 'MMM d, yyyy') }}
                     </span>
                   </div>
@@ -337,8 +337,8 @@
                         <UIcon
                           :name="
                             report.comments[0].isAdmin
-                              ? 'i-heroicons-user-circle'
-                              : 'i-heroicons-chat-bubble-left'
+                              ? 'i-lucide-circle-user'
+                              : 'i-lucide-message-square'
                           "
                         />
                         {{

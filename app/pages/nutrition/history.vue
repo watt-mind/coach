@@ -25,7 +25,7 @@
               :loading="generatingExplanations"
               color="primary"
               variant="solid"
-              icon="i-heroicons-sparkles"
+              icon="i-lucide-sparkles"
               size="sm"
               class="font-semibold"
               @click="
@@ -42,7 +42,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-cpu-chip"
+              icon="i-lucide-cpu"
               class="font-semibold"
               @click="
                 () => {
@@ -75,28 +75,28 @@
           <UiStatCard
             :label="t('history_stat_total_days')"
             :value="totalNutrition"
-            icon="i-heroicons-calendar"
+            icon="i-lucide-calendar"
             icon-class="text-blue-500"
             :loading="loading"
           />
           <UiStatCard
             :label="t('history_stat_analyzed')"
             :value="analyzedNutrition"
-            icon="i-heroicons-sparkles"
+            icon="i-lucide-sparkles"
             icon-class="text-emerald-500"
             :loading="loading"
           />
           <UiStatCard
             :label="t('history_stat_avg_score')"
             :value="avgScore !== null ? avgScore.toFixed(1) : '-'"
-            icon="i-heroicons-star"
+            icon="i-lucide-star"
             icon-class="text-amber-500"
             :loading="loading"
           />
           <UiStatCard
             :label="t('history_stat_avg_calories')"
             :value="avgCalories ? Math.round(avgCalories) : '-'"
-            icon="i-heroicons-fire"
+            icon="i-lucide-flame"
             icon-class="text-purple-500"
             :loading="loading"
           />
@@ -141,7 +141,7 @@
             v-else-if="nutritionTrendsError"
             color="error"
             variant="soft"
-            icon="i-heroicons-exclamation-circle"
+            icon="i-lucide-circle-alert"
             :title="t('history_trends_error_title')"
             :description="t('history_trends_error_desc')"
           >
@@ -150,7 +150,7 @@
                 color="error"
                 variant="soft"
                 size="xs"
-                icon="i-heroicons-arrow-path"
+                icon="i-lucide-refresh-cw"
                 @click="
                   () => {
                     void refreshNutritionTrends()
@@ -168,7 +168,7 @@
               <ScoreCard
                 :title="t('score_overall')"
                 :score="nutritionTrendsData.summary?.avgOverall"
-                icon="i-heroicons-star"
+                icon="i-lucide-star"
                 color="yellow"
                 compact
                 :explanation="t('score_explanation_hint')"
@@ -181,7 +181,7 @@
               <ScoreCard
                 :title="t('score_macro_balance')"
                 :score="nutritionTrendsData.summary?.avgMacroBalance"
-                icon="i-heroicons-scale"
+                icon="i-lucide-scale"
                 color="blue"
                 compact
                 :explanation="t('score_explanation_hint')"
@@ -198,7 +198,7 @@
               <ScoreCard
                 :title="t('score_quality')"
                 :score="nutritionTrendsData.summary?.avgQuality"
-                icon="i-heroicons-sparkles"
+                icon="i-lucide-sparkles"
                 color="green"
                 compact
                 :explanation="t('score_explanation_hint')"
@@ -211,7 +211,7 @@
               <ScoreCard
                 :title="t('score_adherence')"
                 :score="nutritionTrendsData.summary?.avgAdherence"
-                icon="i-heroicons-check-badge"
+                icon="i-lucide-badge-check"
                 color="purple"
                 compact
                 :explanation="t('score_explanation_hint')"
@@ -228,7 +228,7 @@
               <ScoreCard
                 :title="t('score_hydration')"
                 :score="nutritionTrendsData.summary?.avgHydration"
-                icon="i-heroicons-beaker"
+                icon="i-lucide-flask-conical"
                 color="cyan"
                 compact
                 :explanation="t('score_explanation_hint')"
@@ -256,10 +256,7 @@
                 >
                   <template #header>
                     <div class="flex items-center gap-2">
-                      <UIcon
-                        name="i-heroicons-presentation-chart-line"
-                        class="size-4 text-primary-500"
-                      />
+                      <UIcon name="i-lucide-chart-line" class="size-4 text-primary-500" />
                       <h3 class="text-base font-semibold text-highlighted">
                         {{ t('fueling_trajectory') }}
                       </h3>
@@ -281,7 +278,7 @@
                 >
                   <template #header>
                     <div class="flex items-center gap-2">
-                      <UIcon name="i-heroicons-swatch" class="size-4 text-blue-500" />
+                      <UIcon name="i-lucide-swatch-book" class="size-4 text-blue-500" />
                       <h3 class="text-base font-semibold text-highlighted">
                         {{ t('metabolic_balance') }}
                       </h3>
@@ -326,7 +323,7 @@
           >
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-heroicons-fire" class="size-4 text-orange-500" />
+                <UIcon name="i-lucide-flame" class="size-4 text-orange-500" />
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('calorie_tracking') }}
                 </h3>
@@ -346,7 +343,7 @@
           >
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-heroicons-scale" class="size-4 text-blue-500" />
+                <UIcon name="i-lucide-scale" class="size-4 text-blue-500" />
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('macro_distribution') }}
                 </h3>
@@ -366,7 +363,7 @@
           >
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-heroicons-sparkles" class="size-4 text-purple-500" />
+                <UIcon name="i-lucide-sparkles" class="size-4 text-purple-500" />
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('nutrition_scores') }}
                 </h3>
@@ -386,7 +383,7 @@
           >
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-heroicons-beaker" class="size-4 text-cyan-500" />
+                <UIcon name="i-lucide-flask-conical" class="size-4 text-cyan-500" />
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('hydration_tracking') }}
                 </h3>
@@ -574,7 +571,7 @@
         >
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-heroicons-sparkles" class="size-4 text-primary-500" />
+              <UIcon name="i-lucide-sparkles" class="size-4 text-primary-500" />
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('ai_recs_title') }}
               </h3>
@@ -728,7 +725,7 @@
       title: t.value('history_analysis_complete_title'),
       description: t.value('history_analysis_complete_desc'),
       color: 'success',
-      icon: 'i-heroicons-check-circle'
+      icon: 'i-lucide-circle-check'
     })
   })
 
@@ -741,7 +738,7 @@
       title: t.value('history_insights_ready_title'),
       description: t.value('history_insights_ready_desc'),
       color: 'success',
-      icon: 'i-heroicons-sparkles'
+      icon: 'i-lucide-sparkles'
     })
   })
 
@@ -751,7 +748,7 @@
       title: t.value('history_analysis_failed_title'),
       description: run.error?.message || t.value('detail_analyze_error_desc'),
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-lucide-circle-alert'
     })
   })
 
@@ -761,7 +758,7 @@
       title: t.value('history_insights_failed_title'),
       description: run.error?.message || t.value('detail_analyze_error_desc'),
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-lucide-circle-alert'
     })
   })
 
@@ -972,7 +969,7 @@
         title: t.value('history_insights_ready_title'),
         description: t.value('history_insights_generating_desc'),
         color: 'success',
-        icon: 'i-heroicons-sparkles'
+        icon: 'i-lucide-sparkles'
       })
 
       // Clear the cache so fresh explanations will be fetched
@@ -983,7 +980,7 @@
         title: t.value('history_generation_failed_title'),
         description: error.data?.message || error.message || t.value('detail_analyze_error_desc'),
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-lucide-circle-alert'
       })
     }
   }
@@ -1001,7 +998,7 @@
         title: t.value('history_analysis_started_title'),
         description: response.message,
         color: 'success',
-        icon: 'i-heroicons-check-circle'
+        icon: 'i-lucide-circle-check'
       })
     } catch (error: any) {
       analyzingNutrition.value = false
@@ -1018,7 +1015,7 @@
         title: t.value('history_analysis_failed_title'),
         description: error.data?.message || error.message || t.value('detail_analyze_error_desc'),
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-lucide-circle-alert'
       })
     }
   }

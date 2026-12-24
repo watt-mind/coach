@@ -36,7 +36,7 @@
                 <div
                   class="flex h-12 w-12 items-center justify-center rounded-xl border border-primary-500/20 bg-primary-500/10 text-primary-400"
                 >
-                  <UIcon name="i-heroicons-arrow-down-tray-solid" class="h-6 w-6" />
+                  <UIcon name="i-lucide-download" class="h-6 w-6" />
                 </div>
                 <span
                   class="font-athletic text-3xl font-bold uppercase tracking-tighter text-white/15"
@@ -64,7 +64,7 @@
                 <div
                   class="flex h-12 w-12 items-center justify-center rounded-xl border border-primary-500/20 bg-primary-500/10 text-primary-400"
                 >
-                  <UIcon name="i-heroicons-cpu-chip-solid" class="h-6 w-6" />
+                  <UIcon name="i-lucide-cpu" class="h-6 w-6" />
                 </div>
                 <span
                   class="font-athletic text-3xl font-bold uppercase tracking-tighter text-white/15"
@@ -97,7 +97,7 @@
                 <div
                   class="flex h-12 w-12 items-center justify-center rounded-xl border border-primary-500/20 bg-primary-500/10 text-primary-400"
                 >
-                  <UIcon name="i-heroicons-user-circle-solid" class="h-6 w-6" />
+                  <UIcon name="i-lucide-circle-user" class="h-6 w-6" />
                 </div>
                 <span
                   class="font-athletic text-3xl font-bold uppercase tracking-tighter text-white/15"
@@ -134,7 +134,7 @@
                 <div
                   class="flex h-12 w-12 items-center justify-center rounded-xl border border-primary-500/20 bg-primary-500/10 text-primary-400"
                 >
-                  <UIcon name="i-heroicons-chat-bubble-bottom-center-text-solid" class="h-6 w-6" />
+                  <UIcon name="i-lucide-message-square-text" class="h-6 w-6" />
                 </div>
                 <span
                   class="font-athletic text-3xl font-bold uppercase tracking-tighter text-white/15"

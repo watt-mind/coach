@@ -11,14 +11,14 @@
     <template #header>
       <div class="flex items-center justify-between w-full">
         <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-          <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
+          <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary-500" />
           {{ t('ai_logger_title') }}
         </h3>
         <UButton
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-x-mark"
+          icon="i-lucide-x"
           @click="
             () => {
               isOpen = false
@@ -71,7 +71,7 @@
         </UButton>
         <UButton
           color="primary"
-          icon="i-heroicons-sparkles"
+          icon="i-lucide-sparkles"
           :loading="loading"
           :disabled="!query.trim()"
           @click="

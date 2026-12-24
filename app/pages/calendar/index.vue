@@ -78,7 +78,7 @@
       </div>
 
       <div v-if="pending" class="mt-12 flex justify-center py-16">
-        <UIcon name="i-heroicons-arrow-path" class="h-10 w-10 animate-spin text-primary-500" />
+        <UIcon name="i-lucide-refresh-cw" class="h-10 w-10 animate-spin text-primary-500" />
       </div>
 
       <div v-else-if="error" class="mt-12 rounded-2xl border border-white/10 p-8 text-center">

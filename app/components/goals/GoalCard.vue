@@ -40,7 +40,7 @@
           :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-ellipsis-vertical"
+          icon="i-lucide-ellipsis-vertical"
           size="xs"
           @click.stop
         />
@@ -68,14 +68,14 @@
             class="flex justify-between items-center py-1 border-b border-default last:border-0"
           >
             <div class="flex items-center gap-2">
-              <UIcon name="i-heroicons-calendar" class="w-3.5 h-3.5 text-dimmed" />
+              <UIcon name="i-lucide-calendar" class="w-3.5 h-3.5 text-dimmed" />
               <span class="text-default">{{ event.title }}</span>
             </div>
             <div v-if="daysUntil(event.date) > 0" class="text-muted">
               {{ t('card_days_left', { count: daysUntil(event.date) }) }}
             </div>
             <div v-else class="text-green-600 dark:text-green-400 flex items-center gap-1">
-              <UIcon name="i-heroicons-check" class="w-3 h-3" />
+              <UIcon name="i-lucide-check" class="w-3 h-3" />
               {{ t('card_done') }}
             </div>
           </div>
@@ -85,7 +85,7 @@
             {{ t('card_days_until_event', { count: daysUntil(effectiveEventDate) }) }}
           </p>
           <p v-else class="text-green-600 dark:text-green-400 flex items-center gap-1">
-            <UIcon name="i-heroicons-check-circle" class="w-4 h-4" />
+            <UIcon name="i-lucide-circle-check" class="w-4 h-4" />
             {{ t('card_event_completed') }}
           </p>
         </div>
@@ -121,15 +121,15 @@
   const typeIcon = computed(() => {
     switch (props.goal.type) {
       case 'BODY_COMPOSITION':
-        return 'i-heroicons-scale'
+        return 'i-lucide-scale'
       case 'EVENT':
-        return 'i-heroicons-calendar'
+        return 'i-lucide-calendar'
       case 'PERFORMANCE':
-        return 'i-heroicons-bolt'
+        return 'i-lucide-zap'
       case 'CONSISTENCY':
-        return 'i-heroicons-arrow-path'
+        return 'i-lucide-refresh-cw'
       default:
-        return 'i-heroicons-trophy'
+        return 'i-lucide-trophy'
     }
   })
 
@@ -210,12 +210,12 @@
     [
       {
         label: t.value('card_edit'),
-        icon: 'i-heroicons-pencil',
+        icon: 'i-lucide-pencil',
         onSelect: () => emit('edit', props.goal)
       },
       {
         label: t.value('card_delete'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-lucide-trash-2',
         onSelect: () => emit('delete', props.goal.id)
       }
     ]

@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-6">
     <div v-if="status === 'loading'" class="flex justify-center py-12">
-      <UIcon name="i-heroicons-arrow-path" class="size-8 animate-spin text-primary" />
+      <UIcon name="i-lucide-refresh-cw" class="size-8 animate-spin text-primary" />
     </div>
 
     <template v-else-if="pending">
@@ -26,7 +26,7 @@
         v-if="pending.replaces"
         color="warning"
         variant="subtle"
-        icon="i-heroicons-exclamation-triangle"
+        icon="i-lucide-triangle-alert"
         :description="t('handoff.replaces', { email: pending.replaces.email || '' })"
       />
 

@@ -16,7 +16,7 @@
           v-if="isPending && localQuestions.length > 0"
           class="flex items-center justify-center gap-2 text-primary-500 bg-primary-50 dark:bg-primary-900/10 p-2 rounded-md mb-2"
         >
-          <UIcon name="i-heroicons-arrow-path" class="w-4 h-4 animate-spin" />
+          <UIcon name="i-lucide-refresh-cw" class="w-4 h-4 animate-spin" />
           <span class="text-xs font-medium">{{
             tr('daily_checkin_refreshing', 'Refreshing check-in...')
           }}</span>
@@ -26,7 +26,7 @@
           v-if="loading || (isPending && localQuestions.length === 0)"
           class="flex flex-col items-center justify-center py-8 space-y-4"
         >
-          <UIcon name="i-heroicons-arrow-path" class="w-10 h-10 animate-spin text-primary-500" />
+          <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-primary-500" />
 
           <div class="h-6 relative w-full text-center">
             <Transition
@@ -59,10 +59,7 @@
         </div>
 
         <div v-else-if="error || checkin?.status === 'FAILED'" class="text-center py-8">
-          <UIcon
-            name="i-heroicons-exclamation-circle"
-            class="w-10 h-10 text-red-500 mx-auto mb-2"
-          />
+          <UIcon name="i-lucide-circle-alert" class="w-10 h-10 text-red-500 mx-auto mb-2" />
           <p class="text-red-500">
             {{
               error || checkin?.error || tr('daily_checkin_generation_failed', 'Generation failed')
@@ -132,7 +129,7 @@
             class="text-sm text-default bg-primary-50/50 dark:bg-primary-900/10 p-4 rounded-lg border border-primary-100 dark:border-primary-800 flex gap-3 items-start shadow-sm"
           >
             <UIcon
-              name="i-heroicons-chat-bubble-bottom-center-text"
+              name="i-lucide-message-square-text"
               class="w-6 h-6 text-primary-500 shrink-0 mt-0.5"
             />
             <div class="leading-relaxed">
@@ -157,7 +154,7 @@
                 {{ q.text }}
               </label>
               <UButton
-                icon="i-heroicons-trash"
+                icon="i-lucide-trash-2"
                 color="neutral"
                 variant="ghost"
                 size="xs"
@@ -172,7 +169,7 @@
               v-if="isExpanded(q.id)"
               class="mt-3 text-sm text-toned bg-elevated/50 p-3 rounded-md flex gap-2.5 items-start border border-default"
             >
-              <UIcon name="i-heroicons-light-bulb" class="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+              <UIcon name="i-lucide-lightbulb" class="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
               <div class="flex-1 leading-relaxed">
                 <span class="font-medium text-highlighted block mb-0.5">
                   {{ tr('daily_checkin_coach_reasoning', "Coach's Reasoning") }}
@@ -321,7 +318,7 @@
               :label="tr('daily_checkin_regenerate', 'Regenerate')"
               color="neutral"
               variant="ghost"
-              :icon="isCheckinLocked ? 'i-heroicons-lock-closed' : 'i-heroicons-arrow-path'"
+              :icon="isCheckinLocked ? 'i-lucide-lock' : 'i-lucide-refresh-cw'"
               @click="
                 () => {
                   void handleLockedAction({
@@ -540,7 +537,7 @@
       title: tr('daily_checkin_failed_toast', 'Check-in Failed'),
       description: error.value ?? undefined,
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-lucide-circle-alert'
     })
   })
 

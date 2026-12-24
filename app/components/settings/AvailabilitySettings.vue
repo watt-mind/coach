@@ -265,12 +265,12 @@
                 [
                   {
                     label: t('availability_copy_weekdays'),
-                    icon: 'i-heroicons-document-duplicate',
+                    icon: 'i-lucide-copy',
                     onSelect: () => copyToWeekdays(day)
                   },
                   {
                     label: t('availability_clear_day'),
-                    icon: 'i-heroicons-trash',
+                    icon: 'i-lucide-trash-2',
                     color: 'error',
                     onSelect: () => clearDay(day)
                   }
@@ -282,7 +282,7 @@
                 :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                 color="neutral"
                 variant="ghost"
-                icon="i-heroicons-ellipsis-horizontal"
+                icon="i-lucide-ellipsis"
                 size="sm"
               />
             </UDropdownMenu>
@@ -299,14 +299,14 @@
                   label: t(labelKey),
                   icon: template.activityTypes[0]
                     ? WORKOUT_ICONS[template.activityTypes[0]]
-                    : 'i-heroicons-plus',
+                    : 'i-lucide-plus',
                   onSelect: () => addSlot(day, template)
                 }))
               ]),
               [
                 {
                   label: t('availability_custom_session'),
-                  icon: 'i-heroicons-sparkles',
+                  icon: 'i-lucide-sparkles',
                   onSelect: () => addSlot(day)
                 }
               ]
@@ -317,7 +317,7 @@
             <UButton
               variant="soft"
               color="primary"
-              icon="i-heroicons-plus"
+              icon="i-lucide-plus"
               size="sm"
               class="w-full sm:w-auto justify-center sm:justify-start"
               :label="t('availability_add_session')"
@@ -331,12 +331,12 @@
                 [
                   {
                     label: t('availability_copy_weekdays'),
-                    icon: 'i-heroicons-document-duplicate',
+                    icon: 'i-lucide-copy',
                     onSelect: () => copyToWeekdays(day)
                   },
                   {
                     label: t('availability_clear_day'),
-                    icon: 'i-heroicons-trash',
+                    icon: 'i-lucide-trash-2',
                     color: 'error',
                     onSelect: () => clearDay(day)
                   }
@@ -348,7 +348,7 @@
                 :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                 color="neutral"
                 variant="ghost"
-                icon="i-heroicons-ellipsis-horizontal"
+                icon="i-lucide-ellipsis"
                 size="sm"
               />
             </UDropdownMenu>
@@ -390,7 +390,7 @@
                   :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                   color="error"
                   variant="ghost"
-                  icon="i-heroicons-x-mark"
+                  icon="i-lucide-x"
                   size="xs"
                   class="opacity-0 group-hover/slot:opacity-100 transition-opacity -mr-1"
                   @click="
@@ -473,7 +473,7 @@
           <div
             class="size-8 rounded-lg bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-primary-600 dark:text-primary-400"
           >
-            <UIcon name="i-heroicons-bolt" class="size-5" />
+            <UIcon name="i-lucide-zap" class="size-5" />
           </div>
           <div class="hidden md:block">
             <p class="text-xs font-semibold text-highlighted">
@@ -489,7 +489,7 @@
           color="primary"
           size="lg"
           :label="t('availability_save_week')"
-          icon="i-heroicons-check-badge"
+          icon="i-lucide-badge-check"
           :loading="loading"
           class="min-w-[200px] shadow-lg font-semibold"
           @click="

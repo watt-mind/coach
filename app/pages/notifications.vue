@@ -62,7 +62,7 @@
               color="neutral"
               variant="ghost"
               size="sm"
-              icon="i-heroicons-check-circle"
+              icon="i-lucide-circle-check"
               @click="
                 () => {
                   void handleMarkAllRead()
@@ -71,7 +71,7 @@
             />
             <UButton
               :aria-label="$t({ key: 'a11y_refresh', ns: 'common' })"
-              icon="i-heroicons-arrow-path"
+              icon="i-lucide-refresh-cw"
               color="neutral"
               variant="ghost"
               :loading="loading"
@@ -92,7 +92,7 @@
           v-if="error"
           color="error"
           variant="soft"
-          icon="i-heroicons-exclamation-circle"
+          icon="i-lucide-circle-alert"
           :title="error"
           :description="tr('notifications_load_error_desc', 'Notifications could not be loaded.')"
           class="mb-4 mx-4 sm:mx-0"
@@ -102,7 +102,7 @@
               color="error"
               variant="soft"
               size="xs"
-              icon="i-heroicons-arrow-path"
+              icon="i-lucide-refresh-cw"
               @click="
                 () => {
                   void notificationStore.fetchNotifications(page, limit)
@@ -123,7 +123,7 @@
           class="py-24 text-center px-4 sm:px-0"
         >
           <UIcon
-            name="i-heroicons-bell-slash"
+            name="i-lucide-bell-off"
             class="w-16 h-16 text-gray-200 dark:text-gray-800 mx-auto mb-4"
           />
           <h2 class="text-lg font-semibold text-highlighted">
@@ -159,7 +159,7 @@
                     : 'bg-primary-100 dark:bg-primary-900/50 text-primary-600 dark:text-primary-400'
                 "
               >
-                <UIcon :name="notification.icon || 'i-heroicons-bell'" class="w-5 h-5" />
+                <UIcon :name="notification.icon || 'i-lucide-bell'" class="w-5 h-5" />
               </div>
 
               <div class="flex-1 min-w-0">

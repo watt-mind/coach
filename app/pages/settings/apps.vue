@@ -12,7 +12,7 @@
           <UButton
             color="neutral"
             variant="outline"
-            icon="i-heroicons-adjustments-horizontal"
+            icon="i-lucide-sliders-horizontal"
             @click="
               () => {
                 void openIngestionSettingsModal()
@@ -27,7 +27,7 @@
     <UAlert
       v-if="intervalsConnected && !intervalsStravaWarningDismissed"
       :title="t('apps_strava_sync_title')"
-      icon="i-heroicons-exclamation-triangle"
+      icon="i-lucide-triangle-alert"
       color="warning"
       variant="soft"
       :close="{ color: 'warning', variant: 'link' }"
@@ -42,7 +42,7 @@
           provider: getProviderName(integration.provider)
         })
       "
-      icon="i-heroicons-exclamation-triangle"
+      icon="i-lucide-triangle-alert"
       color="warning"
       variant="soft"
       :description="
@@ -115,7 +115,7 @@
         class="py-12 text-center border-2 border-dashed border-default rounded-xl mt-6"
       >
         <UIcon
-          name="i-heroicons-cube"
+          name="i-lucide-box"
           class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-3"
         />
         <p class="text-sm text-muted font-medium">
@@ -137,7 +137,7 @@
               :src="app.logoUrl || undefined"
               :alt="app.name"
               size="lg"
-              icon="i-heroicons-cube"
+              icon="i-lucide-box"
             />
             <div class="min-w-0 flex-1">
               <h3 class="text-base font-semibold text-highlighted break-words whitespace-normal">
@@ -183,7 +183,7 @@
                 variant="solid"
                 size="sm"
                 class="font-semibold"
-                icon="i-heroicons-arrow-top-right-on-square"
+                icon="i-lucide-external-link"
                 :to="app.homepageUrl"
                 target="_blank"
               />
@@ -191,7 +191,7 @@
                 :label="tr('apps_disconnect', 'Disconnect')"
                 color="error"
                 variant="outline"
-                icon="i-heroicons-trash"
+                icon="i-lucide-trash-2"
                 size="sm"
                 class="font-semibold flex-shrink-0"
                 @click="
@@ -206,7 +206,7 @@
               :label="tr('apps_visit_website', 'Visit Website')"
               color="neutral"
               variant="outline"
-              icon="i-heroicons-arrow-top-right-on-square"
+              icon="i-lucide-external-link"
               :to="app.homepageUrl"
               target="_blank"
             />

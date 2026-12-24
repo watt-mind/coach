@@ -6,7 +6,7 @@
       :variant="variant"
       :icon="icon"
       :close="{
-        icon: 'i-heroicons-x-mark-20-solid',
+        icon: 'i-lucide-x',
         color: 'neutral',
         variant: 'link',
         onClick: (e: Event) => e.stopPropagation()
@@ -143,18 +143,16 @@
   })
 
   const typeConfig: Record<string, { color: string; icon: string }> = {
-    INFO: { color: 'info', icon: 'i-heroicons-information-circle' },
-    WARNING: { color: 'warning', icon: 'i-heroicons-exclamation-triangle' },
-    ERROR: { color: 'error', icon: 'i-heroicons-exclamation-circle' },
-    SUCCESS: { color: 'success', icon: 'i-heroicons-check-circle' },
-    ADVERT: { color: 'warning', icon: 'i-heroicons-sparkles' },
-    SHARE: { color: 'primary', icon: 'i-heroicons-share' }
+    INFO: { color: 'info', icon: 'i-lucide-info' },
+    WARNING: { color: 'warning', icon: 'i-lucide-triangle-alert' },
+    ERROR: { color: 'error', icon: 'i-lucide-circle-alert' },
+    SUCCESS: { color: 'success', icon: 'i-lucide-circle-check' },
+    ADVERT: { color: 'warning', icon: 'i-lucide-sparkles' },
+    SHARE: { color: 'primary', icon: 'i-lucide-share-2' }
   }
 
   const color = computed(() => (typeConfig[message.value?.type || '']?.color || 'primary') as any)
-  const icon = computed(
-    () => typeConfig[message.value?.type || '']?.icon || 'i-heroicons-information-circle'
-  )
+  const icon = computed(() => typeConfig[message.value?.type || '']?.icon || 'i-lucide-info')
   const isAdvert = computed(() => message.value?.type === 'ADVERT')
   const isShare = computed(() => message.value?.type === 'SHARE')
   const variant = 'subtle'

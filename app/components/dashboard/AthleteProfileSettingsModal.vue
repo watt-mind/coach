@@ -13,7 +13,7 @@
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-heroicons-x-mark"
+              icon="i-lucide-x"
               color="neutral"
               variant="ghost"
               @click="
@@ -55,7 +55,7 @@
                 class="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors"
               >
                 <div class="flex items-center gap-3">
-                  <UIcon name="i-heroicons-calendar-days" class="w-4 h-4 text-cyan-500" />
+                  <UIcon name="i-lucide-calendar-days" class="w-4 h-4 text-cyan-500" />
                   <div class="flex flex-col">
                     <span class="text-sm font-medium text-highlighted">
                       {{ t('athlete_profile_upcoming_events') }}
@@ -282,41 +282,41 @@
   const metricConfigs: Record<string, any> = {
     // Profile Info
     maxHr: {
-      icon: 'i-heroicons-heart-solid',
+      icon: 'i-lucide-heart',
       iconColor: 'text-rose-500'
     },
     restingHr: {
-      icon: 'i-heroicons-heart',
+      icon: 'i-lucide-heart',
       iconColor: 'text-rose-500'
     },
     lthr: {
-      icon: 'i-heroicons-fire',
+      icon: 'i-lucide-flame',
       iconColor: 'text-rose-500'
     },
     age: {
-      icon: 'i-heroicons-calendar',
+      icon: 'i-lucide-calendar',
       iconColor: 'text-rose-500'
     },
     height: {
-      icon: 'i-heroicons-arrows-up-down',
+      icon: 'i-lucide-arrow-up-down',
       iconColor: 'text-rose-500'
     },
     // Training Load
     ctl: {
-      icon: 'i-heroicons-presentation-chart-line',
+      icon: 'i-lucide-chart-line',
       iconColor: 'text-purple-500'
     },
     atl: {
-      icon: 'i-heroicons-bolt',
+      icon: 'i-lucide-zap',
       iconColor: 'text-purple-500'
     },
     tsb: {
-      icon: 'i-heroicons-chart-bar',
+      icon: 'i-lucide-chart-column',
       iconColor: 'text-purple-500'
     },
     // Core Performance
     ftp: {
-      icon: 'i-heroicons-bolt-solid',
+      icon: 'i-lucide-zap',
       iconColor: 'text-amber-500'
     },
     rideFtp: {
@@ -336,15 +336,15 @@
       iconColor: 'text-amber-500'
     },
     weight: {
-      icon: 'i-heroicons-scale',
+      icon: 'i-lucide-scale',
       iconColor: 'text-amber-500'
     },
     wKg: {
-      icon: 'i-heroicons-chart-bar-square',
+      icon: 'i-lucide-chart-column',
       iconColor: 'text-amber-500'
     },
     wPrime: {
-      icon: 'i-heroicons-battery-100',
+      icon: 'i-lucide-battery-full',
       iconColor: 'text-amber-500'
     },
     thresholdPace: {
@@ -353,23 +353,23 @@
     },
     // Wellness
     sleep: {
-      icon: 'i-heroicons-moon',
+      icon: 'i-lucide-moon',
       iconColor: 'text-indigo-500'
     },
     hrv: {
-      icon: 'i-heroicons-heart',
+      icon: 'i-lucide-heart',
       iconColor: 'text-indigo-500'
     },
     rhr: {
-      icon: 'i-heroicons-heart',
+      icon: 'i-lucide-heart',
       iconColor: 'text-indigo-500'
     },
     bodyFat: {
-      icon: 'i-heroicons-scale',
+      icon: 'i-lucide-scale',
       iconColor: 'text-indigo-500'
     },
     recovery: {
-      icon: 'i-heroicons-bolt',
+      icon: 'i-lucide-zap',
       iconColor: 'text-indigo-500'
     },
     readiness: {
@@ -381,7 +381,7 @@
       iconColor: 'text-indigo-500'
     },
     stress: {
-      icon: 'i-heroicons-cloud',
+      icon: 'i-lucide-cloud',
       iconColor: 'text-indigo-500'
     },
     mood: {
@@ -393,7 +393,7 @@
       iconColor: 'text-indigo-500'
     },
     bloodPressure: {
-      icon: 'i-heroicons-heart-solid',
+      icon: 'i-lucide-heart',
       iconColor: 'text-indigo-500'
     },
     respiration: {
@@ -405,7 +405,7 @@
       iconColor: 'text-indigo-500'
     },
     vo2max: {
-      icon: 'i-heroicons-chart-pie',
+      icon: 'i-lucide-chart-pie',
       iconColor: 'text-indigo-500'
     }
   }

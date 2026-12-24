@@ -23,7 +23,7 @@
             </UButton>
 
             <UButton
-              icon="i-heroicons-adjustments-horizontal"
+              icon="i-lucide-sliders-horizontal"
               color="neutral"
               variant="outline"
               size="sm"

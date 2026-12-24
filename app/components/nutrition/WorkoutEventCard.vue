@@ -125,11 +125,11 @@
 
   const icon = computed(() => {
     const type = (props.workout.type || '').toLowerCase()
-    if (type.includes('run')) return 'i-heroicons-fire'
-    if (type.includes('cycle') || type.includes('ride')) return 'i-heroicons-bolt'
-    if (type.includes('swim')) return 'i-heroicons-beaker'
-    if (type.includes('strength') || type.includes('weight')) return 'i-heroicons-trophy'
-    return 'i-heroicons-check-circle'
+    if (type.includes('run')) return 'i-lucide-flame'
+    if (type.includes('cycle') || type.includes('ride')) return 'i-lucide-zap'
+    if (type.includes('swim')) return 'i-lucide-flask-conical'
+    if (type.includes('strength') || type.includes('weight')) return 'i-lucide-trophy'
+    return 'i-lucide-circle-check'
   })
 
   function getActivityZones(workout: any) {

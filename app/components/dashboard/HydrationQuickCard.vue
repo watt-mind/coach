@@ -31,7 +31,7 @@
           variant="ghost"
           color="neutral"
           size="xs"
-          icon="i-heroicons-arrow-right"
+          icon="i-lucide-arrow-right"
           trailing
           :title="t('nutrition_fueling_open_journal')"
         />
@@ -123,7 +123,7 @@
         variant="ghost"
         color="neutral"
         size="xs"
-        icon="i-heroicons-arrow-right"
+        icon="i-lucide-arrow-right"
         trailing
         :title="t('nutrition_fueling_open_journal')"
       />

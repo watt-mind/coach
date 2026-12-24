@@ -885,7 +885,7 @@
               v-if="saving"
               class="flex items-center gap-1.5 rounded-full border border-default bg-default px-3 py-2"
             >
-              <UIcon name="i-heroicons-arrow-path" class="h-3.5 w-3.5 animate-spin text-dimmed" />
+              <UIcon name="i-lucide-refresh-cw" class="h-3.5 w-3.5 animate-spin text-dimmed" />
               <span class="text-xs font-medium text-muted">{{ t('saving') }}</span>
             </div>
           </div>
@@ -1371,7 +1371,7 @@
           <div class="flex items-center gap-2">
             <UInput
               v-model="widgetSearch"
-              icon="i-heroicons-magnifying-glass"
+              icon="i-lucide-search"
               :placeholder="t('search_charts_ellipsis')"
               size="sm"
               class="flex-1"

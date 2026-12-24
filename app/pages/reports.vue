@@ -26,7 +26,7 @@
     <template #body>
       <div class="p-4 sm:p-6">
         <div v-if="loadingTemplates" class="flex justify-center p-8">
-          <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+          <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
         </div>
         <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <!-- Templates -->
@@ -44,7 +44,7 @@
           >
             <div class="flex items-center gap-3 mb-2 w-full">
               <UIcon
-                :name="template.icon || 'i-heroicons-document-text'"
+                :name="template.icon || 'i-lucide-file-text'"
                 class="w-6 h-6 text-primary shrink-0"
               />
               <span class="font-semibold text-base flex-1">{{ template.name }}</span>
@@ -67,7 +67,7 @@
             "
           >
             <div class="flex items-center gap-3 mb-2">
-              <UIcon name="i-heroicons-adjustments-horizontal" class="w-6 h-6 shrink-0" />
+              <UIcon name="i-lucide-sliders-horizontal" class="w-6 h-6 shrink-0" />
               <span class="font-semibold text-base">{{ t('type_custom', 'Custom Report') }}</span>
             </div>
             <p class="text-sm text-muted">
@@ -110,7 +110,7 @@
           <div class="flex gap-2 sm:gap-3 items-center">
             <UButton
               :loading="reportStore.generating"
-              icon="i-heroicons-plus"
+              icon="i-lucide-plus"
               color="primary"
               variant="solid"
               size="sm"
@@ -196,7 +196,7 @@
             v-else-if="reportStore.status === 'error'"
             class="p-8 text-center text-red-600 dark:text-red-400"
           >
-            <UIcon name="i-heroicons-exclamation-circle" class="w-8 h-8 mx-auto mb-2" />
+            <UIcon name="i-lucide-circle-alert" class="w-8 h-8 mx-auto mb-2" />
             <p>{{ t('list_error_title', 'Error loading reports') }}</p>
             <UButton
               size="sm"
@@ -209,12 +209,12 @@
           </div>
 
           <div v-else-if="!reportStore.reports.length" class="p-8 text-center text-toned">
-            <UIcon name="i-heroicons-document-text" class="w-16 h-16 text-muted mx-auto mb-4" />
+            <UIcon name="i-lucide-file-text" class="w-16 h-16 text-muted mx-auto mb-4" />
             <p class="mb-4">{{ t('list_empty_title', 'No reports yet') }}</p>
             <div class="flex flex-col sm:flex-row gap-3 justify-center flex-wrap">
               <UButton
                 :loading="reportStore.generating"
-                icon="i-heroicons-plus"
+                icon="i-lucide-plus"
                 size="lg"
                 class="justify-center"
                 @click="
@@ -426,37 +426,37 @@
     LAST_3_WORKOUTS: {
       labelKey: 'type_last_3_workouts',
       label: 'Last 3 Workouts Analysis',
-      icon: 'i-heroicons-chart-bar'
+      icon: 'i-lucide-chart-column'
     },
     WEEKLY_ANALYSIS: {
       labelKey: 'type_weekly_analysis',
       label: 'Weekly Training Analysis',
-      icon: 'i-heroicons-calendar'
+      icon: 'i-lucide-calendar'
     },
     LAST_3_NUTRITION: {
       labelKey: 'type_last_3_nutrition',
       label: 'Last 3 Days Nutrition Analysis',
-      icon: 'i-heroicons-cake'
+      icon: 'i-lucide-cake'
     },
     LAST_7_NUTRITION: {
       labelKey: 'type_last_7_nutrition',
       label: 'Weekly Nutrition Analysis',
-      icon: 'i-heroicons-cake'
+      icon: 'i-lucide-cake'
     },
     RACE_PREP: {
       labelKey: 'type_race_prep',
       label: 'Race Preparation Report',
-      icon: 'i-heroicons-trophy'
+      icon: 'i-lucide-trophy'
     },
     DAILY_SUGGESTION: {
       labelKey: 'type_daily_suggestion',
       label: 'Daily Coaching Brief',
-      icon: 'i-heroicons-light-bulb'
+      icon: 'i-lucide-lightbulb'
     },
     CUSTOM: {
       labelKey: 'type_custom',
       label: 'Custom Report',
-      icon: 'i-heroicons-adjustments-horizontal'
+      icon: 'i-lucide-sliders-horizontal'
     }
   }
 
@@ -509,7 +509,7 @@
       if (template?.icon) return template.icon
     }
 
-    return REPORT_TYPE_CONFIG[report.type]?.icon ?? 'i-heroicons-document-text'
+    return REPORT_TYPE_CONFIG[report.type]?.icon ?? 'i-lucide-file-text'
   }
 
   const getStatusBadgeClass = (status: string) => {

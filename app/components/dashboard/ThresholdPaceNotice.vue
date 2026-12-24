@@ -3,7 +3,7 @@
     v-if="hasImplausiblePace"
     color="warning"
     variant="subtle"
-    icon="i-heroicons-exclamation-triangle"
+    icon="i-lucide-triangle-alert"
     :title="t('threshold_pace_notice_title')"
     :description="t('threshold_pace_notice_desc')"
     :actions="[

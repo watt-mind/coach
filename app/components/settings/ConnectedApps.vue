@@ -56,7 +56,7 @@
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-lucide-refresh-cw"
             :loading="syncingProviders.has('intervals')"
             @click="
               () => {
@@ -73,7 +73,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-lucide-ellipsis-vertical"
             />
           </UDropdownMenu>
         </div>
@@ -129,7 +129,7 @@
               variant="solid"
               size="sm"
               class="font-semibold"
-              icon="i-heroicons-arrow-path"
+              icon="i-lucide-refresh-cw"
               :loading="syncingProviders.has('whoop')"
               @click="
                 () => {
@@ -145,7 +145,7 @@
                 color="neutral"
                 variant="outline"
                 size="sm"
-                icon="i-heroicons-ellipsis-vertical"
+                icon="i-lucide-ellipsis-vertical"
               />
             </UDropdownMenu>
           </div>
@@ -193,7 +193,7 @@
               variant="solid"
               size="sm"
               class="font-semibold"
-              icon="i-heroicons-arrow-path"
+              icon="i-lucide-refresh-cw"
               :loading="syncingProviders.has('oura')"
               @click="
                 () => {
@@ -209,7 +209,7 @@
                 color="neutral"
                 variant="outline"
                 size="sm"
-                icon="i-heroicons-ellipsis-vertical"
+                icon="i-lucide-ellipsis-vertical"
               />
             </UDropdownMenu>
           </div>
@@ -256,7 +256,7 @@
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-lucide-refresh-cw"
             :loading="syncingProviders.has('withings')"
             @click="
               () => {
@@ -272,7 +272,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-lucide-ellipsis-vertical"
             />
           </UDropdownMenu>
         </div>
@@ -318,7 +318,7 @@
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-lucide-refresh-cw"
             :loading="syncingProviders.has('yazio')"
             @click="
               () => {
@@ -334,7 +334,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-lucide-ellipsis-vertical"
             />
           </UDropdownMenu>
         </div>
@@ -380,7 +380,7 @@
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-lucide-refresh-cw"
             :loading="syncingProviders.has('fitbit')"
             @click="
               () => {
@@ -396,7 +396,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-lucide-ellipsis-vertical"
             />
           </UDropdownMenu>
         </div>
@@ -442,7 +442,7 @@
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-lucide-refresh-cw"
             :loading="syncingProviders.has('hevy')"
             @click="
               () => {
@@ -458,7 +458,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-lucide-ellipsis-vertical"
             />
           </UDropdownMenu>
         </div>
@@ -502,7 +502,7 @@
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-lucide-refresh-cw"
             :loading="syncingProviders.has('liftosaur')"
             @click="
               () => {
@@ -518,7 +518,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-lucide-ellipsis-vertical"
             />
           </UDropdownMenu>
         </div>
@@ -547,7 +547,7 @@
         v-if="garminConnected && garminErrorMessage === GARMIN_HISTORY_NOT_SHARED_MESSAGE"
         color="warning"
         variant="subtle"
-        icon="i-heroicons-exclamation-triangle"
+        icon="i-lucide-triangle-alert"
         :description="garminErrorMessage"
       />
 
@@ -572,7 +572,7 @@
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-lucide-refresh-cw"
             :loading="syncingProviders.has('garmin')"
             @click="
               () => {
@@ -588,7 +588,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-lucide-ellipsis-vertical"
             />
           </UDropdownMenu>
         </div>
@@ -634,7 +634,7 @@
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-lucide-refresh-cw"
             :loading="syncingProviders.has('wahoo')"
             @click="
               () => {
@@ -650,7 +650,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-lucide-ellipsis-vertical"
             />
           </UDropdownMenu>
         </div>
@@ -696,7 +696,7 @@
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-lucide-refresh-cw"
             :loading="syncingProviders.has('polar')"
             @click="
               () => {
@@ -712,7 +712,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-lucide-ellipsis-vertical"
             />
           </UDropdownMenu>
         </div>
@@ -767,7 +767,7 @@
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-lucide-refresh-cw"
             :loading="syncingProviders.has('strava')"
             @click="
               () => {
@@ -783,7 +783,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-lucide-ellipsis-vertical"
             />
           </UDropdownMenu>
         </div>
@@ -827,7 +827,7 @@
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-lucide-refresh-cw"
             :loading="syncingProviders.has('rouvy')"
             @click="
               () => {
@@ -843,7 +843,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-lucide-ellipsis-vertical"
             />
           </UDropdownMenu>
         </div>
@@ -888,7 +888,7 @@
               variant="solid"
               size="sm"
               class="font-semibold"
-              icon="i-heroicons-arrow-path"
+              icon="i-lucide-refresh-cw"
               :loading="syncingProviders.has('ultrahuman')"
               @click="
                 () => {
@@ -904,7 +904,7 @@
                 color="neutral"
                 variant="outline"
                 size="sm"
-                icon="i-heroicons-ellipsis-vertical"
+                icon="i-lucide-ellipsis-vertical"
               />
             </UDropdownMenu>
           </div>
@@ -931,7 +931,7 @@
           <UButton
             color="neutral"
             variant="outline"
-            icon="i-heroicons-paper-airplane"
+            icon="i-lucide-send"
             @click="
               () => {
                 trackIntegrationConnectStart('telegram')
@@ -948,7 +948,7 @@
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-check-circle"
+            icon="i-lucide-circle-check"
           >
             {{ t('apps_status_connected') }}
           </UButton>
@@ -959,7 +959,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-lucide-ellipsis-vertical"
             />
           </UDropdownMenu>
         </div>
@@ -1697,7 +1697,7 @@
     [
       {
         label: t.value('apps_action_sync_profile'),
-        icon: 'i-heroicons-user',
+        icon: 'i-lucide-user',
         onSelect: () => emit('sync-profile', 'intervals')
       },
       // Only offered after a sport profile was deleted, which syncs otherwise leave deleted.
@@ -1705,14 +1705,14 @@
         ? [
             {
               label: t.value('apps_action_restore_profiles'),
-              icon: 'i-heroicons-arrow-uturn-left',
+              icon: 'i-lucide-undo-2',
               onSelect: () => emit('sync-profile', 'intervals', true)
             }
           ]
         : []),
       {
         label: t.value('apps_action_advanced_sync'),
-        icon: 'i-heroicons-arrow-path-rounded-square',
+        icon: 'i-lucide-repeat',
         onSelect: () => {
           advancedSyncProvider.value = 'intervals'
           advancedSyncModalOpen.value = true
@@ -1720,7 +1720,7 @@
       },
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-lucide-settings',
         onSelect: () => {
           intervalsSettingsModalOpen.value = true
         }
@@ -1729,7 +1729,7 @@
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-lucide-trash-2',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'intervals')
       }
@@ -1749,7 +1749,7 @@
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-lucide-trash-2',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'wahoo')
       }
@@ -1760,14 +1760,14 @@
     [
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-lucide-settings',
         onSelect: () => openProviderSettings('whoop')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-lucide-trash-2',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'whoop')
       }
@@ -1778,14 +1778,14 @@
     [
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-lucide-settings',
         onSelect: () => openProviderSettings('oura')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-lucide-trash-2',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'oura')
       }
@@ -1796,14 +1796,14 @@
     [
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-lucide-settings',
         onSelect: () => openProviderSettings('withings')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-lucide-trash-2',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'withings')
       }
@@ -1814,14 +1814,14 @@
     [
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-lucide-settings',
         onSelect: () => openProviderSettings('yazio')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-lucide-trash-2',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'yazio')
       }
@@ -1832,14 +1832,14 @@
     [
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-lucide-settings',
         onSelect: () => openProviderSettings('fitbit')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-lucide-trash-2',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'fitbit')
       }
@@ -1850,14 +1850,14 @@
     [
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-lucide-settings',
         onSelect: () => openProviderSettings('hevy')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-lucide-trash-2',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'hevy')
       }
@@ -1868,7 +1868,7 @@
     [
       {
         label: t.value('apps_action_advanced_sync'),
-        icon: 'i-heroicons-arrow-path-rounded-square',
+        icon: 'i-lucide-repeat',
         onSelect: () => {
           advancedSyncProvider.value = 'liftosaur'
           advancedSyncModalOpen.value = true
@@ -1876,14 +1876,14 @@
       },
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-lucide-settings',
         onSelect: () => openProviderSettings('liftosaur')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-lucide-trash-2',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'liftosaur')
       }
@@ -1894,14 +1894,14 @@
     [
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-lucide-settings',
         onSelect: () => openProviderSettings('strava')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-lucide-trash-2',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'strava')
       }
@@ -1912,7 +1912,7 @@
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-lucide-trash-2',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'rouvy')
       }
@@ -1923,14 +1923,14 @@
     [
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-lucide-settings',
         onSelect: () => openProviderSettings('polar')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-lucide-trash-2',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'polar')
       }
@@ -1941,14 +1941,14 @@
     [
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-lucide-settings',
         onSelect: () => openProviderSettings('garmin')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-lucide-trash-2',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'garmin')
       }
@@ -1959,21 +1959,21 @@
     [
       {
         label: t.value('apps_action_advanced_sync'),
-        icon: 'i-heroicons-arrow-path-rounded-square',
+        icon: 'i-lucide-repeat',
         onSelect: () => {
           ultrahumanAdvancedSyncModalOpen.value = true
         }
       },
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-lucide-settings',
         onSelect: () => openProviderSettings('ultrahuman')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-lucide-trash-2',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'ultrahuman')
       }
@@ -1984,7 +1984,7 @@
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-lucide-trash-2',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'telegram')
       }

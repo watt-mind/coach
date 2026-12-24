@@ -3,7 +3,7 @@
     <template #header>
       <UDashboardNavbar :title="p('title', 'Connect Liftosaur')">
         <template #leading>
-          <UButton icon="i-heroicons-arrow-left" variant="ghost" color="neutral" @click="goBack">
+          <UButton icon="i-lucide-arrow-left" variant="ghost" color="neutral" @click="goBack">
             {{ back() }}
           </UButton>
         </template>
@@ -44,7 +44,7 @@
             <UAlert
               color="info"
               variant="soft"
-              icon="i-heroicons-information-circle"
+              icon="i-lucide-info"
               :title="p('premium_title', 'Liftosaur Premium required')"
               :description="
                 p(
@@ -72,7 +72,7 @@
                 size="sm"
                 to="https://www.liftosaur.com/doc/api"
                 target="_blank"
-                trailing-icon="i-heroicons-arrow-top-right-on-square"
+                trailing-icon="i-lucide-external-link"
               >
                 {{ p('docs', 'Liftosaur API documentation') }}
               </UButton>

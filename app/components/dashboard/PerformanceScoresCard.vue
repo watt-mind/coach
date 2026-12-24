@@ -18,7 +18,7 @@
             color="neutral"
             variant="ghost"
             size="xs"
-            icon="i-heroicons-cog-6-tooth"
+            icon="i-lucide-settings"
             @click="
               () => {
                 showSettingsModal = true

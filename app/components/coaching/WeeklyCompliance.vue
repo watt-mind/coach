@@ -77,8 +77,8 @@
                   <UIcon
                     :name="
                       expandedAthleteId === athlete.id
-                        ? 'i-heroicons-chevron-down'
-                        : 'i-heroicons-chevron-right'
+                        ? 'i-lucide-chevron-down'
+                        : 'i-lucide-chevron-right'
                     "
                     class="w-3.5 h-3.5 text-dimmed transition-transform"
                   />
@@ -102,7 +102,7 @@
                 <UButton
                   color="neutral"
                   variant="outline"
-                  icon="i-heroicons-user-circle"
+                  icon="i-lucide-circle-user"
                   size="xs"
                   :label="t('compliance_profile')"
                   class="font-semibold"
@@ -172,17 +172,17 @@
   function getStatusIcon(status: string) {
     switch (status) {
       case 'completed':
-        return 'i-heroicons-check-circle-solid'
+        return 'i-lucide-circle-check'
       case 'partially_completed':
-        return 'i-heroicons-minus-circle-solid'
+        return 'i-lucide-circle-minus'
       case 'unscheduled_completed':
-        return 'i-heroicons-bolt-solid'
+        return 'i-lucide-zap'
       case 'missed':
-        return 'i-heroicons-x-circle-solid'
+        return 'i-lucide-circle-x'
       case 'planned':
-        return 'i-heroicons-calendar-days'
+        return 'i-lucide-calendar-days'
       default:
-        return 'i-heroicons-minus'
+        return 'i-lucide-minus'
     }
   }
 

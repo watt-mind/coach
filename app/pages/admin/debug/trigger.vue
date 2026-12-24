@@ -162,7 +162,7 @@
                 target="_blank"
                 color="neutral"
                 variant="link"
-                icon="i-heroicons-arrow-top-right-on-square"
+                icon="i-lucide-external-link"
                 label="View in Trigger.dev Dashboard"
                 :padded="false"
               />

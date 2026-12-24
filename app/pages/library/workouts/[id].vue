@@ -9,7 +9,7 @@
           <UButton
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-arrow-left"
+            icon="i-lucide-arrow-left"
             class="hidden sm:flex"
             @click="
               () => {
@@ -29,7 +29,7 @@
             variant="outline"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-pencil-square"
+            icon="i-lucide-square-pen"
             @click="
               () => {
                 isEditorOpen = true
@@ -42,7 +42,7 @@
           <UButton
             v-if="template"
             :aria-label="t('workout_chat')"
-            icon="i-heroicons-chat-bubble-left-right"
+            icon="i-lucide-messages-square"
             color="primary"
             variant="solid"
             size="sm"
@@ -113,10 +113,7 @@
 
         <!-- Error State -->
         <div v-else class="text-center py-20">
-          <UIcon
-            name="i-heroicons-exclamation-circle"
-            class="w-16 h-16 text-red-500 mx-auto mb-4"
-          />
+          <UIcon name="i-lucide-circle-alert" class="w-16 h-16 text-red-500 mx-auto mb-4" />
           <h3 class="text-base font-semibold text-highlighted mb-2">
             {{
               loadError?.statusCode === 403

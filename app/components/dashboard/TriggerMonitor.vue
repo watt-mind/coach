@@ -4,7 +4,7 @@
       <template #header>
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-heroicons-cpu-chip" class="w-5 h-5 text-highlighted" />
+            <UIcon name="i-lucide-cpu" class="w-5 h-5 text-highlighted" />
             <div class="flex items-center gap-1.5">
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('trigger_monitor_header') }}
@@ -32,7 +32,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              icon="i-heroicons-arrow-path"
+              icon="i-lucide-refresh-cw"
               :loading="isLoading"
               @click="
                 () => {
@@ -45,7 +45,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              icon="i-heroicons-x-mark"
+              icon="i-lucide-x"
               @click="
                 () => {
                   void close()
@@ -71,20 +71,20 @@
               <div class="flex items-center gap-2 min-w-0">
                 <UIcon
                   v-if="isRunning(run.status)"
-                  name="i-heroicons-arrow-path"
+                  name="i-lucide-refresh-cw"
                   class="w-4 h-4 animate-spin text-blue-500 shrink-0"
                 />
                 <UIcon
                   v-else-if="run.status === 'COMPLETED'"
-                  name="i-heroicons-check-circle"
+                  name="i-lucide-circle-check"
                   class="w-4 h-4 text-green-500 shrink-0"
                 />
                 <UIcon
                   v-else-if="run.status === 'FAILED'"
-                  name="i-heroicons-x-circle"
+                  name="i-lucide-circle-x"
                   class="w-4 h-4 text-red-500 shrink-0"
                 />
-                <UIcon v-else name="i-heroicons-clock" class="w-4 h-4 text-dimmed shrink-0" />
+                <UIcon v-else name="i-lucide-clock" class="w-4 h-4 text-dimmed shrink-0" />
                 <span class="font-medium text-sm truncate" :title="run.taskIdentifier">
                   {{ formatTaskName(run.taskIdentifier) }}
                 </span>
@@ -115,7 +115,7 @@
                     color="error"
                     variant="soft"
                     size="xs"
-                    icon="i-heroicons-stop"
+                    icon="i-lucide-square"
                     :loading="cancellingId === run.id"
                     @click="
                       () => {

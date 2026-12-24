@@ -15,7 +15,7 @@
         color="primary"
         variant="outline"
         size="sm"
-        icon="i-heroicons-plus"
+        icon="i-lucide-plus"
         @click="
           () => {
             void $emit('create')
@@ -105,7 +105,7 @@
                   v-else
                   class="text-green-600 dark:text-green-400 flex items-center gap-1 text-xs"
                 >
-                  <UIcon name="i-heroicons-check-circle" class="w-4 h-4" />
+                  <UIcon name="i-lucide-circle-check" class="w-4 h-4" />
                   {{ t('table_done') }}
                 </span>
               </td>
@@ -165,7 +165,7 @@
               <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                 <div class="flex items-center justify-end gap-2" @click.stop>
                   <UButton
-                    icon="i-heroicons-pencil-square"
+                    icon="i-lucide-square-pen"
                     color="neutral"
                     variant="ghost"
                     size="sm"
@@ -178,7 +178,7 @@
                     "
                   />
                   <UButton
-                    icon="i-heroicons-trash"
+                    icon="i-lucide-trash-2"
                     color="error"
                     variant="ghost"
                     size="sm"
@@ -241,7 +241,7 @@
           </div>
           <div class="flex items-center justify-end gap-2" @click.stop>
             <UButton
-              icon="i-heroicons-pencil-square"
+              icon="i-lucide-square-pen"
               color="neutral"
               variant="outline"
               size="sm"
@@ -256,7 +256,7 @@
               {{ $t({ key: 'a11y_edit', ns: 'common' }) }}
             </UButton>
             <UButton
-              icon="i-heroicons-trash"
+              icon="i-lucide-trash-2"
               color="error"
               variant="outline"
               size="sm"

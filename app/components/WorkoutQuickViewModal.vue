@@ -157,7 +157,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              icon="i-heroicons-link-slash"
+              icon="i-lucide-unlink"
               :loading="isUnlinking"
               :title="t('quick_unlink_from_plan')"
               class="font-semibold text-2xs"
@@ -172,7 +172,7 @@
           <div class="flex items-center justify-between mb-6 pr-8">
             <div class="flex items-center gap-3">
               <div class="p-2 bg-default/50 rounded-lg">
-                <UIcon name="i-heroicons-calendar" class="w-5 h-5 text-primary-500" />
+                <UIcon name="i-lucide-calendar" class="w-5 h-5 text-primary-500" />
               </div>
               <div class="flex flex-col">
                 <NuxtLink
@@ -181,7 +181,7 @@
                 >
                   {{ workout.plannedWorkout.title }}
                   <UIcon
-                    name="i-heroicons-arrow-top-right-on-square"
+                    name="i-lucide-external-link"
                     class="w-3.5 h-3.5 opacity-0 group-hover/link:opacity-100 transition-opacity"
                   />
                 </NuxtLink>
@@ -299,7 +299,7 @@
               {
                 label: t('quick_workout_description'),
                 slot: 'body',
-                icon: 'i-heroicons-document-text'
+                icon: 'i-lucide-file-text'
               }
             ]"
             :ui="{
@@ -325,7 +325,7 @@
           <UButton
             color="error"
             variant="ghost"
-            icon="i-heroicons-trash"
+            icon="i-lucide-trash-2"
             size="lg"
             :aria-label="t('quick_delete_label')"
             @click="
@@ -337,7 +337,7 @@
           <UButton
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-clipboard"
+            icon="i-lucide-clipboard"
             size="lg"
             :aria-label="t('quick_copy_id_label')"
             @click="
@@ -490,7 +490,7 @@
       title: t.value('quick_copied'),
       description: t.value('quick_id_copied'),
       color: 'success',
-      icon: 'i-heroicons-check-circle'
+      icon: 'i-lucide-circle-check'
     })
   }
 
@@ -576,30 +576,30 @@
 
   function getActivityIcon(type: string) {
     const t = (type || '').toLowerCase()
-    if (t.includes('ride') || t.includes('cycle')) return 'i-heroicons-bolt'
-    if (t.includes('run')) return 'i-heroicons-fire'
-    if (t.includes('swim')) return 'i-heroicons-beaker'
-    if (t.includes('weight') || t.includes('strength')) return 'i-heroicons-trophy'
-    return 'i-heroicons-check-circle'
+    if (t.includes('ride') || t.includes('cycle')) return 'i-lucide-zap'
+    if (t.includes('run')) return 'i-lucide-flame'
+    if (t.includes('swim')) return 'i-lucide-flask-conical'
+    if (t.includes('weight') || t.includes('strength')) return 'i-lucide-trophy'
+    return 'i-lucide-circle-check'
   }
 
   function getDataBadges(workout: any) {
     const badges = []
     if (workout.averageHr > 0)
-      badges.push({ icon: 'i-heroicons-heart', label: t.value('quick_badge_hr') })
+      badges.push({ icon: 'i-lucide-heart', label: t.value('quick_badge_hr') })
     if (workout.averageWatts > 0)
-      badges.push({ icon: 'i-heroicons-bolt', label: t.value('quick_badge_power') })
-    if (workout.distanceMeters > 0) badges.push({ icon: 'i-heroicons-map-pin', label: 'GPS' })
+      badges.push({ icon: 'i-lucide-zap', label: t.value('quick_badge_power') })
+    if (workout.distanceMeters > 0) badges.push({ icon: 'i-lucide-map-pin', label: 'GPS' })
     if (workout.averageCadence > 0)
       badges.push({ icon: 'i-ph-sneaker-move', label: t.value('quick_badge_cadence') })
     if (workout.streams)
       badges.push({
-        icon: 'i-heroicons-chart-bar',
+        icon: 'i-lucide-chart-column',
         label: t.value('quick_badge_streams')
       })
     if (workout.elevationGain > 0)
       badges.push({
-        icon: 'i-heroicons-arrow-trending-up',
+        icon: 'i-lucide-trending-up',
         label: t.value('quick_badge_elevation')
       })
     return badges

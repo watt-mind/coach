@@ -4,7 +4,7 @@
       <UDashboardNavbar :title="t('bests_page_title')">
         <template #leading>
           <UButton
-            icon="i-heroicons-arrow-left"
+            icon="i-lucide-arrow-left"
             color="neutral"
             variant="ghost"
             to="/performance"
@@ -35,7 +35,7 @@
         </div>
 
         <div v-if="pending" class="flex justify-center py-24">
-          <UIcon name="i-heroicons-arrow-path" class="w-10 h-10 animate-spin text-primary-500" />
+          <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-primary-500" />
         </div>
 
         <div v-else-if="data" class="space-y-12">

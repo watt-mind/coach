@@ -5,7 +5,7 @@
   >
     <template #header>
       <div class="px-4 py-4 sm:px-6 flex items-center gap-2">
-        <UIcon name="i-heroicons-clock" class="w-5 h-5 text-primary-500" />
+        <UIcon name="i-lucide-clock" class="w-5 h-5 text-primary-500" />
         <h3 class="text-base font-semibold text-highlighted">{{ t('feed_title') }}</h3>
       </div>
     </template>
@@ -21,7 +21,7 @@
     </div>
 
     <div v-else-if="feed.length === 0" class="text-center py-12 px-4">
-      <UIcon name="i-heroicons-calendar" class="w-12 h-12 mx-auto text-dimmed mb-3" />
+      <UIcon name="i-lucide-calendar" class="w-12 h-12 mx-auto text-dimmed mb-3" />
       <p class="text-sm text-muted">{{ t('feed_empty') }}</p>
     </div>
 
