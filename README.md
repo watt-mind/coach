@@ -129,6 +129,8 @@ vim .env # or on MacOS: open -a TextEdit .env
 
 > **Note:** You will need API keys for Google (Auth & Gemini), and optionally Intervals.icu, Strava, etc. See [Getting Credentials](./docs/04-guides/implementation-guide.md#prerequisites).
 
+> **Self-hosting without an Intervals.icu OAuth app:** set `NUXT_PUBLIC_INTERVALS_OAUTH_ENABLED=false`. The Intervals.icu sign-in buttons disappear, and users connect the account in the settings with their athlete ID and API key.
+
 ### 4. Run Migrations
 
 ```bash

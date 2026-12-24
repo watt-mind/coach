@@ -56,6 +56,18 @@ export function formatPromptDistance(
 }
 
 /**
+ * Tells the model which distance unit to use in the text an athlete reads.
+ * Structured fields keep the units their schema asks for.
+ */
+export function formatPromptDistanceUnitRule(distanceUnits?: string | null): string {
+  const units =
+    distanceUnits === 'Miles'
+      ? 'distances in miles, paces in min/mile and elevation in feet, never in kilometers or min/km'
+      : 'distances in kilometers, paces in min/km and elevation in meters, never in miles or min/mile'
+  return `In every text the athlete reads (titles, descriptions, instructions, reasoning) write ${units}. Short track or pool repeats may stay in meters or yards. Structured number and unit fields keep the units given by the schema and the rules.`
+}
+
+/**
  * Format elevation for AI prompts based on user preference
  * Elevation units follow distance units (Kilometers -> Meters, Miles -> Feet)
  */

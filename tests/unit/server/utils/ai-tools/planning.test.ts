@@ -233,6 +233,29 @@ describe('planningTools', () => {
   })
 
   describe('update_training_week', () => {
+    it('moves the TSS target along with a new volume (CW-1196)', async () => {
+      const week = {
+        id: 'tw-1',
+        startDate: new Date('2026-03-09T00:00:00Z'),
+        endDate: new Date('2026-03-15T00:00:00Z'),
+        tssTarget: 250,
+        volumeTargetMinutes: 300,
+        block: { plan: { id: 'plan-1', userId } }
+      }
+      vi.mocked(trainingWeekRepository.getById).mockResolvedValue(week as any)
+      vi.mocked(trainingWeekRepository.update).mockResolvedValue(week as any)
+
+      await tools.update_training_week.execute(
+        { week_id: 'tw-1', volume_target_minutes: 600 },
+        { toolCallId: '1', messages: [] }
+      )
+
+      expect(trainingWeekRepository.update).toHaveBeenCalledWith('tw-1', {
+        volumeTargetMinutes: 600,
+        tssTarget: 500
+      })
+    })
+
     it('requires approval', async () => {
       await expect(tools.update_training_week.needsApproval?.()).resolves.toBe(true)
     })

@@ -7,6 +7,7 @@ import {
   WORKOUT_STRUCTURE_AI_TIMEOUT_MS
 } from '../server/utils/workout-ai-timeouts'
 import { prisma } from '../server/utils/db'
+import { formatPromptDistanceUnitRule } from '../server/utils/ai-prompt-format'
 import { resolveNewWorkoutStartTime } from '../server/utils/default-start-time'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
@@ -240,6 +241,7 @@ export async function runGenerateAdHocWorkout(
     - Prefer minimum effective dose over excessive load when uncertainty exists.
     - Use the athlete's defined zones/thresholds when setting intensity language.
     - Provide concise athlete-facing execution cues.
+    - ${formatPromptDistanceUnitRule(user?.distanceUnits)}
     
     OUTPUT:
     JSON with title, description, type (Ride/Run), durationMinutes, targetTss, intensity, objective, executionCues, and reasoning.`

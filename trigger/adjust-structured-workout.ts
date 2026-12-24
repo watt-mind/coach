@@ -3,6 +3,7 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildConciseWorkoutSummary } from '../server/utils/gemini'
 import { prisma } from '../server/utils/db'
+import { formatPromptDistanceUnitRule } from '../server/utils/ai-prompt-format'
 import { userReportsQueue } from './queues'
 import { calculateAge, getUserLocalDate, getUserTimezone } from '../server/utils/date'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
@@ -684,6 +685,7 @@ export async function runAdjustStructuredWorkout(
               sex: true,
               maxHr: true,
               isAdmin: true,
+              distanceUnits: true,
               featureFlags: true
             }
           },
@@ -717,6 +719,7 @@ export async function runAdjustStructuredWorkout(
               sex: true,
               maxHr: true,
               isAdmin: true,
+              distanceUnits: true,
               featureFlags: true
             }
           }
@@ -908,6 +911,7 @@ USER PROFILE:
 - Sex: ${workout.user.sex || 'Unknown'}
 - FTP: ${ftp ? `${ftp}W` : UNKNOWN_FTP_RULE}
 - LTHR: ${lthr ? `${lthr} bpm` : UNKNOWN_LTHR_RULE}
+- Distance units: ${formatPromptDistanceUnitRule(workout.user.distanceUnits)}
 
 USER ZONES:
 ${zoneDefinitions}

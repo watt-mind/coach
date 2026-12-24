@@ -15,6 +15,18 @@ export const RECOVERY_WEEK_FACTOR = 0.6
 /** Heuristic TSS per hour used for week targets across the app. */
 export const TSS_PER_HOUR = 50
 
+/** The TSS target that belongs to a week's new volume: the week keeps its TSS per hour. */
+export function scaleTssTargetToVolume(
+  week: { volumeTargetMinutes: number; tssTarget: number },
+  volumeTargetMinutes: number
+): number {
+  const tssPerHour =
+    week.volumeTargetMinutes > 0 && week.tssTarget > 0
+      ? (week.tssTarget / week.volumeTargetMinutes) * 60
+      : TSS_PER_HOUR
+  return Math.round((volumeTargetMinutes / 60) * tssPerHour)
+}
+
 /**
  * Ramp-rate cap (CW-320): a brand-new plan must not prescribe a multiple of
  * what the athlete has actually been training. Week 1's loading volume is

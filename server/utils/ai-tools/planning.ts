@@ -17,6 +17,7 @@ import { trainingWeekRepository } from '../repositories/trainingWeekRepository'
 import { recalculateStressAfterDate } from '../calculate-workout-stress'
 import { metabolicService } from '../services/metabolicService'
 import { planService } from '../services/planService'
+import { scaleTssTargetToVolume } from '../plans/week-targets'
 import type { AiSettings } from '../ai-user-settings'
 import {
   getUserLocalDate,
@@ -685,6 +686,10 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
 
       if (!week || week.block?.plan?.userId !== userId) {
         return { success: false, error: 'Training week not found.' }
+      }
+
+      if (volume_target_minutes !== undefined && tss_target === undefined) {
+        updateData.tssTarget = scaleTssTargetToVolume(week, volume_target_minutes)
       }
 
       const updatedWeek = await trainingWeekRepository.update(targetWeekId!, updateData as any)

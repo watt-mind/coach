@@ -626,7 +626,8 @@
                       min="0"
                       size="sm"
                       class="flex-1"
-                      @update:model-value="(v) => updateWeekVolume(Number(v))"
+                      :model-modifiers="{ lazy: true }"
+                      @update:model-value="updateWeekVolume"
                     />
                     <span class="text-xs font-bold text-muted">{{
                       t('dashboard_hours_unit')
@@ -664,7 +665,8 @@
                     min="0"
                     size="sm"
                     class="w-full"
-                    @update:model-value="(v) => updateWeekTss(Number(v))"
+                    :model-modifiers="{ lazy: true }"
+                    @update:model-value="updateWeekTss"
                   />
                 </div>
               </template>
@@ -1251,8 +1253,15 @@
     }
   }
 
-  async function updateWeekVolume(hours: number) {
-    if (!selectedWeek.value) return
+  /** The number in a target field, or null when the field was emptied. */
+  const parseTarget = (value: unknown) => {
+    const target = value === '' || value == null ? NaN : Number(value)
+    return Number.isFinite(target) ? target : null
+  }
+
+  async function updateWeekVolume(value: unknown) {
+    const hours = parseTarget(value)
+    if (!selectedWeek.value || hours === null) return
 
     try {
       await $fetch<any, string & {}>(`/api/plans/weeks/${selectedWeek.value.id}`, {
@@ -1269,8 +1278,9 @@
     }
   }
 
-  async function updateWeekTss(tss: number) {
-    if (!selectedWeek.value) return
+  async function updateWeekTss(value: unknown) {
+    const tss = parseTarget(value)
+    if (!selectedWeek.value || tss === null) return
 
     try {
       await $fetch<any, string & {}>(`/api/plans/weeks/${selectedWeek.value.id}`, {

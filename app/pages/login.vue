@@ -109,6 +109,7 @@
               </UButton>
 
               <UButton
+                v-if="intervalsOauthEnabled"
                 block
                 size="xl"
                 color="neutral"
@@ -183,6 +184,7 @@
   const { trackLogin } = useAnalytics()
   const runtimeConfig = useRuntimeConfig()
   const appleSignInEnabled = computed(() => Boolean(runtimeConfig.public.appleSignInEnabled))
+  const intervalsOauthEnabled = computed(() => runtimeConfig.public.intervalsOauthEnabled !== false)
 
   definePageMeta({
     layout: 'home',
