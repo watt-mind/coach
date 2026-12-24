@@ -1,6 +1,9 @@
 <template>
   <div class="efficiency-metrics-card bg-default rounded-xl p-6 border border-default">
-    <h3 class="text-base font-semibold text-highlighted mb-8 flex items-center gap-2">
+    <h3
+      v-if="!hideTitle"
+      class="text-base font-semibold text-highlighted mb-8 flex items-center gap-2"
+    >
       <UIcon name="i-ph-gauge-bold" class="w-4 h-4 text-primary" />
       {{ t('efficiency_title') }}
     </h3>
@@ -360,6 +363,8 @@
   const { t } = useTranslate('workout')
   const { t: tt } = useTranslate('workout-tooltips')
   const props = defineProps<{
+    /** The section around the card already names it. */
+    hideTitle?: boolean
     metrics: {
       variabilityIndex?: number | null
       efficiencyFactor?: number | null

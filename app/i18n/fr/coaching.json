@@ -1,7 +1,7 @@
 {
   "index_meta_title": "Tableau de bord coach – Coaching",
-  "index_meta_description": "Vue stratégique de la performance et de l'assiduité de vos athlètes.",
-  "index_title": "Vue stratégique",
+  "index_meta_description": "Voyez comment vos athlètes performent et suivent leurs plans.",
+  "index_title": "Vue d'ensemble",
   "index_add_athlete": "Ajouter un athlète",
   "index_workouts": "Séances",
   "index_exercises": "Exercices",
@@ -281,7 +281,7 @@
   "athlete_detail_recent_work_desc": "Les dernières séances réalisées par l'athlète.",
   "athlete_detail_no_completed_workouts": "Aucune séance réalisée pour l'instant.",
   "athlete_detail_open_calendar": "Ouvrir le calendrier coach",
-  "athlete_detail_schedule_pulse": "Rythme du planning",
+  "athlete_detail_schedule_pulse": "Le planning en un coup d'œil",
   "athlete_detail_planned_7d": "Planifiées sur les 7 derniers jours",
   "athlete_detail_completed_7d": "Réalisées sur les 7 derniers jours",
   "athlete_detail_overdue_planned": "Séances planifiées en retard",

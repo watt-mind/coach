@@ -158,7 +158,7 @@
     showNowLine: true,
     showProjected: true,
     showWorkoutBars: true,
-    yScale: 'fixed'
+    yScale: 'dynamic'
   }
 
   // Local state

@@ -199,7 +199,7 @@
         display: true,
         position: 'bottom' as const,
         labels: {
-          font: { size: 10, weight: 500 },
+          font: { size: 12, weight: 500 },
           usePointStyle: true,
           boxWidth: 6,
           padding: 15
@@ -222,7 +222,7 @@
         anchor: 'end' as const,
         offset: 4,
         font: {
-          size: 9,
+          size: 12,
           weight: 500
         },
         formatter: (value: any) => value.toFixed(1)
@@ -230,7 +230,7 @@
       tooltip: {
         ...theme.colors.value.chartTooltip,
         titleFont: { size: 12, weight: 500 },
-        bodyFont: { size: 11 },
+        bodyFont: { size: 12 },
         displayColors: true,
         boxPadding: 4,
         callbacks: {
@@ -249,7 +249,7 @@
         },
         ticks: {
           font: {
-            size: 10,
+            size: 12,
             weight: 500
           },
           maxTicksLimit: 7,
@@ -268,7 +268,7 @@
         ticks: {
           stepSize: 2,
           font: {
-            size: 10,
+            size: 12,
             weight: 500
           },
           callback: (val: any) => (val % 2 === 0 ? val : '')

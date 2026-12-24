@@ -112,7 +112,7 @@
       tooltip: {
         ...theme.colors.value.chartTooltip,
         titleFont: { size: 12, weight: 500 },
-        bodyFont: { size: 11 },
+        bodyFont: { size: 12 },
         callbacks: {
           label: (context: any) => {
             return `${context.label}: ${context.parsed.r.toFixed(1)}/10`
@@ -137,7 +137,7 @@
         },
         pointLabels: {
           font: {
-            size: 10,
+            size: 12,
             weight: 500
           },
           padding: 5

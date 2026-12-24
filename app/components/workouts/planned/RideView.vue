@@ -7,80 +7,18 @@
         : 'bg-default rounded-xl shadow-sm border border-default'
     ]"
   >
-    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-2">
+    <div class="flex justify-between items-center mb-4 gap-2">
       <h3 class="text-base font-semibold text-highlighted">{{ t('view_power_profile') }}</h3>
-      <div class="flex gap-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-ph-chat-circle-dots-bold"
-          class="whitespace-nowrap"
-          @click="
-            () => {
-              void $emit('add-messages')
-            }
-          "
-        >
-          <span class="hidden sm:inline">{{ t('view_add_messages') }}</span>
-          <span class="inline sm:hidden">{{ t('view_messages') }}</span>
-        </UButton>
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-ph-eye-bold"
-          @click="
-            () => {
-              void $emit('view')
-            }
-          "
-        >
-          {{ t('view_view') }}
-        </UButton>
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-ph-sliders-horizontal-bold"
-          @click="
-            () => {
-              void $emit('adjust')
-            }
-          "
-        >
-          {{ t('view_adjust') }}
-        </UButton>
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-ph-note-pencil-bold"
-          :class="{ 'bg-primary/10 text-primary': activeTab === 'edit' }"
-          @click="
-            () => {
-              activeTab = activeTab === 'edit' ? 'view' : 'edit'
-            }
-          "
-        >
-          {{ t('view_edit') }}
-        </UButton>
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-ph-arrows-clockwise-bold"
-          :loading="generating"
-          @click="
-            () => {
-              void $emit('regenerate')
-            }
-          "
-        >
-          <span class="hidden sm:inline">{{ t('detail_regenerate') }}</span>
-          <span class="inline sm:hidden">{{ t('view_redo') }}</span>
-        </UButton>
-      </div>
+      <WorkoutStructureActions
+        :editing="activeTab === 'edit'"
+        :generating="generating"
+        messages
+        @add-messages="$emit('add-messages')"
+        @view="$emit('view')"
+        @adjust="$emit('adjust')"
+        @edit="activeTab = activeTab === 'edit' ? 'view' : 'edit'"
+        @regenerate="$emit('regenerate')"
+      />
     </div>
     <WorkoutChart
       v-model:steps-tab="activeTab"
@@ -95,6 +33,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import WorkoutStructureActions from '~/components/workouts/planned/StructureActions.vue'
 
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
 

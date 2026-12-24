@@ -1,23 +1,14 @@
 <template>
   <div class="space-y-4">
-    <div class="flex items-center justify-between px-4 sm:px-1 pt-4 sm:pt-0">
-      <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-        <UIcon name="i-ph-clock-countdown-bold" class="size-4 text-primary" />
-        {{ t('upcoming_plan') }}
-      </h3>
+    <div class="flex justify-end">
       <UButton
-        size="xs"
-        variant="ghost"
+        size="sm"
+        variant="outline"
         color="neutral"
         icon="i-ph-shopping-cart-bold"
-        @click="
-          () => {
-            void $emit('export-grocery')
-          }
-        "
+        @click="$emit('export-grocery')"
       >
-        <span class="hidden sm:inline">{{ t('export_grocery') }}</span>
-        <span class="sm:hidden">{{ t('export_short') }}</span>
+        {{ t('export_grocery') }}
       </UButton>
     </div>
 
@@ -27,20 +18,14 @@
     </div>
 
     <div v-for="day in groupedDays" :key="day.dateKey" class="space-y-2">
-      <div class="px-4 sm:px-1">
-        <span
-          class="inline-flex w-fit rounded-full bg-primary/10 text-primary px-2 py-0.5 text-xs font-semibold"
-        >
-          {{ formatDay(day.dateKey) }}
-        </span>
-      </div>
+      <h3 class="text-sm font-semibold text-highlighted">{{ formatDay(day.dateKey) }}</h3>
 
-      <div class="sm:hidden space-y-2 px-4">
+      <div class="divide-y divide-default sm:hidden">
         <div
           v-for="window in day.windows"
           :id="`window-mobile-${window.dateKey}-${window.type}-${startTimeKey(window.startTime)}`"
           :key="`mobile-${window.dateKey}-${window.type}-${window.startTime}`"
-          class="rounded-xl border border-default bg-default p-3 space-y-2"
+          class="space-y-1 py-3"
         >
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0 space-y-1">
@@ -49,8 +34,8 @@
                   {{ formatTime(window.startTime) }}
                 </span>
                 <span class="text-2xs text-muted">•</span>
-                <span class="text-xs font-semibold" :class="getTypeColor(window.type)">
-                  {{ window.label }}
+                <span class="text-xs font-semibold text-highlighted">
+                  {{ windowName(window, { withWorkout: false }) }}
                 </span>
               </div>
               <div class="flex items-center gap-3 text-xs font-semibold">
@@ -72,10 +57,10 @@
                 </span>
               </div>
               <p v-if="window.workoutTitle" class="text-2xs font-medium text-muted truncate">
-                ⚓ {{ window.workoutTitle }}
+                {{ window.workoutTitle }}
               </p>
               <p v-else-if="window.lockedMeal" class="text-2xs font-semibold text-success truncate">
-                🍴 {{ window.lockedMeal.title }}
+                {{ window.lockedMeal.title }}
               </p>
               <NutritionExcludedFoodWarning v-if="window.lockedMeal?.namesExcludedFood" />
             </div>
@@ -108,7 +93,7 @@
           </p>
         </div>
 
-        <div class="rounded-xl border border-default bg-muted p-3">
+        <div class="py-3">
           <div class="text-xs font-medium text-muted">
             {{ t('daily_total') }}
           </div>
@@ -129,7 +114,7 @@
         </div>
       </div>
 
-      <div class="hidden sm:block overflow-x-auto border border-default rounded-xl bg-default">
+      <div class="hidden overflow-x-auto sm:block">
         <table class="min-w-full divide-y divide-default">
           <thead class="bg-muted">
             <tr>
@@ -166,8 +151,8 @@
               <td class="px-4 py-4">
                 <div class="flex flex-col gap-1">
                   <div class="flex items-center gap-1.5">
-                    <span class="text-xs font-semibold" :class="getTypeColor(window.type)">
-                      {{ window.label }}
+                    <span class="text-xs font-semibold text-highlighted">
+                      {{ windowName(window, { withWorkout: false }) }}
                     </span>
                     <UBadge
                       v-if="window.isLocked"
@@ -191,13 +176,13 @@
                     v-if="window.workoutTitle"
                     class="text-2xs font-medium text-muted truncate max-w-[120px]"
                   >
-                    ⚓ {{ window.workoutTitle }}
+                    {{ window.workoutTitle }}
                   </span>
                   <span
                     v-else-if="window.lockedMeal"
                     class="text-2xs font-semibold text-success truncate max-w-[120px]"
                   >
-                    🍴 {{ window.lockedMeal.title }}
+                    {{ window.lockedMeal.title }}
                   </span>
                   <NutritionExcludedFoodWarning v-if="window.lockedMeal?.namesExcludedFood" />
                 </div>
@@ -302,18 +287,13 @@
 
   const { t } = useTranslate('nutrition')
   const { formatLocalizedDate } = useLocalizedDate()
+  const { windowName } = useFuelingWindowName()
 
   const props = defineProps<{
     windows: any[]
   }>()
 
   const emit = defineEmits(['export-grocery', 'suggest'])
-
-  const filteredWindows = computed(() => {
-    // We show the next 8 items, or more if a specific day is selected and we want to scroll
-    // Actually, filtering by day might be better if user clicks a day
-    return props.windows
-  })
 
   const groupedDays = computed(() => {
     const groups = new Map<
@@ -328,7 +308,7 @@
       }
     >()
 
-    for (const window of filteredWindows.value) {
+    for (const window of props.windows) {
       const dateKey = window.dateKey || format(parseISO(window.startTime), 'yyyy-MM-dd')
       const existing = groups.get(dateKey)
 
@@ -366,21 +346,6 @@
       month: 'short',
       day: 'numeric'
     })
-  }
-
-  function getTypeColor(type: string) {
-    switch (type) {
-      case 'PRE_WORKOUT':
-        return 'text-warning'
-      case 'INTRA_WORKOUT':
-        return 'text-primary'
-      case 'POST_WORKOUT':
-        return 'text-success'
-      case 'TRANSITION':
-        return 'text-muted'
-      default:
-        return 'text-muted'
-    }
   }
 
   function startTimeKey(value: string) {

@@ -1,7 +1,7 @@
 {
   "index_meta_title": "Coach-Dashboard – Coaching",
-  "index_meta_description": "Strategischer Überblick über Leistung und Planerfüllung deiner Athleten.",
-  "index_title": "Strategische Übersicht",
+  "index_meta_description": "Sieh, wie deine Athleten abschneiden und ihre Pläne einhalten.",
+  "index_title": "Übersicht",
   "index_add_athlete": "Athlet hinzufügen",
   "index_workouts": "Workouts",
   "index_exercises": "Übungen",
@@ -281,7 +281,7 @@
   "athlete_detail_recent_work_desc": "Die zuletzt absolvierten Einheiten des Athleten.",
   "athlete_detail_no_completed_workouts": "Noch keine absolvierten Workouts.",
   "athlete_detail_open_calendar": "Coach-Kalender öffnen",
-  "athlete_detail_schedule_pulse": "Plan-Puls",
+  "athlete_detail_schedule_pulse": "Terminplan auf einen Blick",
   "athlete_detail_planned_7d": "Geplant in den letzten 7 Tagen",
   "athlete_detail_completed_7d": "Absolviert in den letzten 7 Tagen",
   "athlete_detail_overdue_planned": "Überfällig (geplant)",

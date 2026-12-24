@@ -40,6 +40,12 @@
                 <div class="flex items-center justify-between p-3 hover:bg-muted transition-colors">
                   <div class="flex items-center gap-3 min-w-0">
                     <UIcon
+                      v-if="section.pinned"
+                      name="i-ph-push-pin-bold"
+                      class="size-4 text-dimmed"
+                    />
+                    <UIcon
+                      v-else
                       name="i-ph-dots-six-vertical-bold"
                       class="drag-handle w-4 h-4 text-dimmed cursor-move"
                     />
@@ -109,6 +115,8 @@
     available?: boolean
     defaultVisible?: boolean
     locked?: boolean
+    /** Has a fixed place at the top of the page: it can be hidden, but not moved. */
+    pinned?: boolean
   }
 
   type WorkoutSectionState = {
@@ -162,7 +170,7 @@
           order: typeof merged.order === 'number' ? merged.order : index
         }
       })
-      .sort((a, b) => a.order - b.order)
+      .sort((a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false) || a.order - b.order)
   }
 
   const saveSettings = useDebounceFn(async () => {

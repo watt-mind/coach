@@ -124,9 +124,7 @@
         <PlanAdherence
           v-if="workout.plannedWorkout"
           :adherence="workout.planAdherence"
-          :regenerating="false"
           :planned-workout="workout.plannedWorkout"
-          :read-only="true"
         />
 
         <div

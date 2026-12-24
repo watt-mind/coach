@@ -23,255 +23,70 @@
       </UButton>
     </UiEmptyState>
 
-    <div v-else>
-      <div class="hidden md:block overflow-x-auto">
-        <table class="min-w-full divide-y divide-default">
-          <thead class="bg-muted">
-            <tr>
-              <th class="px-6 py-3 text-left text-xs font-medium text-muted">
-                {{ t('table_date') }}
-              </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-muted">
-                {{ t('table_event') }}
-              </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-muted">
-                {{ t('table_days') }}
-              </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-muted">
-                {{ t('table_type') }}
-              </th>
-              <th class="px-6 py-3 text-center text-xs font-medium text-muted">
-                {{ t('table_priority') }}
-              </th>
-              <th class="hidden md:table-cell px-6 py-3 text-left text-xs font-medium text-muted">
-                {{ t('table_profile') }}
-              </th>
-              <th class="hidden lg:table-cell px-6 py-3 text-left text-xs font-medium text-muted">
-                {{ t('table_location') }}
-              </th>
-              <th class="hidden xl:table-cell px-6 py-3 text-left text-xs font-medium text-muted">
-                {{ t('table_goals') }}
-              </th>
-              <th class="px-6 py-3 text-right text-xs font-medium text-muted">
-                {{ t('table_actions') }}
-              </th>
-            </tr>
-          </thead>
-          <tbody class="bg-default divide-y divide-default">
-            <tr
-              v-for="event in events"
-              :key="event.id"
-              class="cursor-pointer hover:bg-muted transition-colors"
-              @click="
-                () => {
-                  void $emit('navigate', event.id)
-                }
-              "
-            >
-              <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
-                <div class="flex flex-col leading-tight">
-                  <span class="text-xs font-medium text-muted">{{
-                    formatDayName(event.date)
-                  }}</span>
-                  <span class="text-sm font-semibold text-highlighted">{{
-                    formatMonthDay(event)
-                  }}</span>
-                  <span class="text-2xs text-muted">{{ formatYear(event.date) }}</span>
-                </div>
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap">
-                <div class="flex flex-col">
-                  <span class="text-sm font-semibold text-highlighted">{{ event.title }}</span>
-                  <span
-                    v-if="event.websiteUrl"
-                    class="text-xs text-info hover:underline"
-                    @click.stop
-                  >
-                    <a :href="event.websiteUrl" target="_blank" class="block max-w-52 truncate">{{
-                      event.websiteUrl
-                    }}</a>
-                  </span>
-                </div>
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap text-sm">
-                <span
-                  v-if="daysUntil(event.date) > 0 && !isRunning(event)"
-                  class="tabular-nums font-semibold text-highlighted"
-                >
-                  {{ t('table_days_left', { count: daysUntil(event.date) }) }}
-                </span>
-                <span v-else-if="isRunning(event)" class="font-semibold text-warning">
-                  {{ t('table_running') }}
-                </span>
-                <span v-else class="text-success flex items-center gap-1 text-xs">
-                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4" />
-                  {{ t('table_done') }}
-                </span>
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
-                <div class="flex flex-col">
-                  <span>{{ eventTypeLabel(t, event.type) }}</span>
-                  <span v-if="event.subType" class="text-xs text-muted">{{
-                    eventTypeLabel(t, event.subType)
-                  }}</span>
-                </div>
-                <span
-                  v-if="event.isVirtual"
-                  class="mt-1 inline-block text-xs bg-elevated text-default px-1 rounded font-semibold w-fit"
-                  >{{ t('table_virtual') }}</span
-                >
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap text-center">
-                <span :class="getPriorityBadgeClass(event.priority)">
-                  {{ event.priority }}
-                </span>
-              </td>
-              <td class="hidden md:table-cell px-6 py-4 whitespace-nowrap text-sm text-toned">
-                <div class="flex flex-col gap-0.5">
-                  <span v-if="event.distance" class="font-medium text-highlighted"
-                    >{{ eventDistanceValue(event.distance) }} {{ distanceUnit }}</span
-                  >
-                  <span v-if="event.elevation" class="text-xs">{{
-                    t('table_elevation', {
-                      value: elevationValue(event.elevation),
-                      unit: elevationUnit
-                    })
-                  }}</span>
-                  <span v-if="event.expectedDuration" class="text-xs"
-                    >{{ event.expectedDuration }} h</span
-                  >
-                </div>
-              </td>
-              <td class="hidden lg:table-cell px-6 py-4 whitespace-nowrap text-sm text-toned">
-                {{ formatLocation(event) }}
-              </td>
-              <td class="hidden xl:table-cell min-w-52 px-6 py-4">
-                <div class="flex flex-col gap-1">
-                  <span v-for="goal in event.goals" :key="goal.id" class="text-xs text-default">
-                    {{ goal.title }}
-                  </span>
-                  <span
-                    v-if="!event.goals || event.goals.length === 0"
-                    class="text-xs text-muted"
-                    >{{ t('table_no_goals') }}</span
-                  >
-                </div>
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                <div class="flex items-center justify-end gap-2" @click.stop>
-                  <UButton
-                    icon="i-ph-note-pencil-bold"
-                    color="neutral"
-                    variant="ghost"
-                    size="sm"
-                    class="size-11 min-h-11 min-w-11"
-                    :aria-label="t('table_edit_aria')"
-                    @click="
-                      () => {
-                        void $emit('edit', event)
-                      }
-                    "
-                  />
-                  <UButton
-                    icon="i-ph-trash-bold"
-                    color="error"
-                    variant="ghost"
-                    size="sm"
-                    class="size-11 min-h-11 min-w-11"
-                    :aria-label="t('table_delete_aria')"
-                    @click="
-                      () => {
-                        void $emit('delete', event)
-                      }
-                    "
-                  />
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+    <ul v-else class="divide-y divide-default">
+      <li
+        v-for="event in events"
+        :key="event.id"
+        class="relative flex items-start gap-3 px-4 py-3 hover:bg-muted sm:gap-5 sm:px-5"
+      >
+        <div class="w-16 shrink-0 leading-tight sm:w-24">
+          <div class="text-base font-semibold text-highlighted">{{ formatMonthDay(event) }}</div>
+          <div class="text-xs text-muted">
+            {{ formatDayName(event.date) }} {{ formatYear(event.date) }}
+          </div>
+        </div>
 
-      <div class="divide-y divide-default md:hidden">
-        <UCard
-          v-for="event in events"
-          :key="`event-mobile-${event.id}`"
-          class="cursor-pointer"
-          :ui="{
-            root: 'rounded-none shadow-none ring-0 border-0',
-            body: 'p-4 space-y-3'
-          }"
-          @click="
-            () => {
-              void $emit('navigate', event.id)
-            }
-          "
+        <div class="min-w-0 flex-1">
+          <button
+            type="button"
+            class="line-clamp-2 text-left font-semibold text-highlighted after:absolute after:inset-0"
+            @click="emit('navigate', event.id)"
+          >
+            {{ event.title }}
+          </button>
+          <div class="text-sm text-muted">{{ details(event) }}</div>
+          <div v-if="event.goals?.length" class="text-sm">
+            {{ event.goals.map((goal: any) => goal.title).join(' · ') }}
+          </div>
+          <a
+            v-if="event.websiteUrl"
+            :href="event.websiteUrl"
+            target="_blank"
+            class="relative block max-w-full truncate text-sm text-info hover:underline sm:max-w-80"
+          >
+            {{ event.websiteUrl }}
+          </a>
+        </div>
+
+        <span
+          v-if="event.priority"
+          :class="getPriorityBadgeClass(event.priority)"
+          :title="t('table_priority')"
         >
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <p class="text-xs font-medium text-muted">
-                {{ formatDayName(event.date) }} · {{ formatMonthDay(event) }}
-                {{ formatYear(event.date) }}
-              </p>
-              <h3 class="text-base font-semibold text-highlighted mt-1">{{ event.title }}</h3>
-              <p class="mt-1 text-sm text-toned">
-                {{ eventTypeLabel(t, event.type)
-                }}<span v-if="event.subType"> · {{ eventTypeLabel(t, event.subType) }}</span>
-              </p>
-            </div>
-            <span :class="getPriorityBadgeClass(event.priority)">{{ event.priority }}</span>
-          </div>
-          <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
-            <span
-              v-if="daysUntil(event.date) > 0 && !isRunning(event)"
-              class="tabular-nums font-semibold text-highlighted"
-            >
-              {{ t('table_days_left', { count: daysUntil(event.date) }) }}
-            </span>
-            <span v-else-if="isRunning(event)" class="font-semibold text-warning">{{
-              t('table_running')
-            }}</span>
-            <span v-else class="text-success">{{ t('table_done') }}</span>
-            <span v-if="event.distance"
-              >{{ eventDistanceValue(event.distance) }} {{ distanceUnit }}</span
-            >
-            <span v-if="formatLocation(event)">{{ formatLocation(event) }}</span>
-          </div>
-          <div class="flex items-center justify-end gap-2" @click.stop>
-            <UButton
-              icon="i-ph-note-pencil-bold"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              class="min-h-11"
-              :aria-label="t('table_edit_aria')"
-              @click="
-                () => {
-                  void $emit('edit', event)
-                }
-              "
-            >
-              {{ $t({ key: 'a11y_edit', ns: 'common' }) }}
-            </UButton>
-            <UButton
-              icon="i-ph-trash-bold"
-              color="error"
-              variant="ghost"
-              size="sm"
-              class="min-h-11"
-              :aria-label="t('table_delete_aria')"
-              @click="
-                () => {
-                  void $emit('delete', event)
-                }
-              "
-            >
-              {{ $t({ key: 'a11y_delete', ns: 'common' }) }}
-            </UButton>
-          </div>
-        </UCard>
-      </div>
-    </div>
+          {{ event.priority }}
+        </span>
+        <div class="w-12 shrink-0 text-right text-sm sm:w-20">
+          <span
+            v-if="daysUntil(event.date) > 0 && !isRunning(event)"
+            class="font-semibold tabular-nums text-highlighted"
+          >
+            {{ t('table_days_left', { count: daysUntil(event.date) }) }}
+          </span>
+          <span v-else-if="isRunning(event)" class="font-semibold">{{ t('table_running') }}</span>
+          <span v-else class="text-muted">{{ t('table_done') }}</span>
+        </div>
+
+        <UDropdownMenu :items="actions(event)" :content="{ align: 'end' }">
+          <UButton
+            icon="i-ph-dots-three-bold"
+            color="neutral"
+            variant="ghost"
+            class="relative shrink-0"
+            :aria-label="`${t('table_actions')}: ${event.title}`"
+          />
+        </UDropdownMenu>
+      </li>
+    </ul>
 
     <!-- Pagination -->
     <div
@@ -312,7 +127,7 @@
     totalEvents: number
   }>()
 
-  defineEmits(['update:currentPage', 'navigate', 'create', 'edit', 'delete'])
+  const emit = defineEmits(['update:currentPage', 'navigate', 'create', 'edit', 'delete'])
 
   const { getUserLocalDate } = useFormat()
   const { t } = useTranslate('events')
@@ -372,4 +187,39 @@
     if (parts.length === 0 && event.location) return event.location
     return parts.join(', ')
   }
+
+  function details(event: any) {
+    return [
+      eventTypeLabel(t, event.type),
+      event.subType ? eventTypeLabel(t, event.subType) : null,
+      event.isVirtual ? t.value('table_virtual') : null,
+      event.distance ? `${eventDistanceValue(event.distance)} ${distanceUnit.value}` : null,
+      event.elevation
+        ? t.value('table_elevation', {
+            value: elevationValue(event.elevation),
+            unit: elevationUnit.value
+          })
+        : null,
+      event.expectedDuration ? `${event.expectedDuration} h` : null,
+      formatLocation(event)
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
+
+  const actions = (event: any) => [
+    [
+      {
+        label: t.value('table_edit_aria'),
+        icon: 'i-ph-note-pencil-bold',
+        onSelect: () => emit('edit', event)
+      },
+      {
+        label: t.value('table_delete_aria'),
+        icon: 'i-ph-trash-bold',
+        color: 'error' as const,
+        onSelect: () => emit('delete', event)
+      }
+    ]
+  ]
 </script>

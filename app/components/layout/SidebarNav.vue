@@ -62,7 +62,7 @@
             class="flex size-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-primary"
             :class="
               isActiveSection(section)
-                ? 'bg-primary text-inverted'
+                ? 'bg-accented text-highlighted'
                 : 'text-muted hover:bg-elevated hover:text-highlighted'
             "
             @click="onNavigate(section.pages[0]!)"
@@ -86,7 +86,7 @@
                     class="flex h-8 items-center rounded-md px-2.5 text-sm transition-colors"
                     :class="
                       isActivePage(page)
-                        ? 'bg-primary font-medium text-inverted'
+                        ? 'bg-accented font-medium text-highlighted'
                         : 'text-toned hover:bg-elevated hover:text-highlighted'
                     "
                     @click="onNavigate(page)"
@@ -107,7 +107,7 @@
           class="flex items-center rounded-lg transition-colors"
           :class="
             section.pages.length === 1 && isActiveSection(section)
-              ? 'bg-primary'
+              ? 'bg-accented'
               : 'hover:bg-elevated'
           "
         >
@@ -117,25 +117,13 @@
               section.pages.length === 1 && isActiveSection(section) ? 'page' : undefined
             "
             class="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2.5 text-base font-medium focus-visible:outline-2 focus-visible:outline-primary max-lg:min-h-11 lg:h-9 lg:text-sm"
-            :class="
-              isActiveSection(section)
-                ? section.pages.length === 1
-                  ? 'text-inverted'
-                  : 'text-highlighted'
-                : 'text-toned'
-            "
+            :class="isActiveSection(section) ? 'text-highlighted' : 'text-toned'"
             @click="onNavigate(section.pages[0]!)"
           >
             <UIcon
               :name="isActiveSection(section) ? activeNavIcon(section.icon) : section.icon"
               class="size-5 shrink-0"
-              :class="
-                isActiveSection(section)
-                  ? section.pages.length === 1
-                    ? 'text-inverted'
-                    : 'text-primary'
-                  : 'text-muted'
-              "
+              :class="isActiveSection(section) ? 'text-primary' : 'text-muted'"
             />
             <span class="truncate">{{ label(section.labelKey, section.label) }}</span>
           </NuxtLink>
@@ -169,7 +157,7 @@
               class="flex items-center rounded-lg px-2.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-primary max-lg:min-h-11 lg:h-8"
               :class="
                 isActivePage(page)
-                  ? 'bg-primary font-medium text-inverted'
+                  ? 'bg-accented font-medium text-highlighted'
                   : 'text-muted hover:bg-elevated hover:text-highlighted'
               "
               @click="onNavigate(page)"

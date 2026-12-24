@@ -225,7 +225,16 @@ export default defineAppConfig({
       },
       defaultVariants: {
         size: 'md'
-      }
+      },
+      // On dark cards a filled button is the deep green with white text; mint is for links and data.
+      compoundVariants: [
+        {
+          color: 'primary' as const,
+          variant: 'solid' as const,
+          class:
+            'dark:bg-green-700 dark:text-white dark:hover:bg-green-800 dark:active:bg-green-800'
+        }
+      ]
     },
     // Small badges use the same readable text size everywhere, and no outline on a tint.
     badge: {
@@ -240,9 +249,9 @@ export default defineAppConfig({
     },
     dashboardPanel: {
       slots: {
-        root: 'bg-canvas lg:not-last:border-e-0',
+        root: 'bg-canvas lg:not-last:border-e-0 max-sm:min-h-0',
         // The page title follows the toolbar closely; pages add no padding of their own.
-        body: 'p-4 pt-1 pb-20 sm:p-6 sm:pt-1 sm:pb-20 lg:px-10'
+        body: 'p-4 pt-1 pb-8 sm:p-6 sm:pt-1 sm:pb-20 lg:px-10'
       }
     },
     dashboardSidebar: {

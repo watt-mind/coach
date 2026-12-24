@@ -27,18 +27,18 @@
     </template>
 
     <div class="overflow-x-auto">
-      <table class="w-full text-left border-collapse">
+      <table class="w-full min-w-[34rem] table-fixed border-collapse text-left">
         <thead>
           <tr class="border-b border-default bg-muted">
             <th
-              class="py-3 px-4 text-xs font-medium text-muted min-w-[132px] sm:min-w-[160px] sticky left-0 bg-default z-10 border-r border-default"
+              class="w-32 py-3 px-3 text-xs font-medium text-muted sm:w-44 sticky left-0 bg-default z-10 border-r border-default"
             >
               {{ t('team_role_athlete') }}
             </th>
             <th
               v-for="day in weekDays"
               :key="day.date"
-              class="py-3 px-2 text-center text-xs font-medium text-muted min-w-[80px]"
+              class="py-3 text-center text-xs font-medium text-muted"
             >
               <div>{{ weekdayLabel(day.label) }}</div>
               <div class="text-2xs opacity-50">
@@ -51,8 +51,8 @@
                 }}
               </div>
             </th>
-            <th class="py-3 px-4 text-right text-xs font-medium text-muted">
-              {{ t('compliance_actions') }}
+            <th class="w-10">
+              <span class="sr-only">{{ t('compliance_actions') }}</span>
             </th>
           </tr>
         </thead>
@@ -71,24 +71,31 @@
               "
             >
               <td
-                class="max-w-[132px] py-3 pl-3 pr-2 sm:max-w-none sm:px-4 sticky left-0 bg-default z-10 border-r border-default"
+                class="py-3 pl-2 pr-2 sm:px-3 sticky left-0 bg-default z-10 border-r border-default"
               >
-                <div class="flex items-center gap-2">
+                <div class="flex min-w-0 items-center gap-1.5">
                   <UIcon
                     :name="
                       expandedAthleteId === athlete.id
                         ? 'i-ph-caret-down-bold'
                         : 'i-ph-caret-right-bold'
                     "
-                    class="w-3.5 h-3.5 text-dimmed transition-transform"
+                    class="w-3.5 h-3.5 shrink-0 text-dimmed transition-transform"
                   />
-                  <UAvatar :src="athlete.image" :alt="athlete.name" size="xs" />
-                  <span class="line-clamp-2 text-sm font-semibold leading-tight break-words">{{
-                    athlete.name
-                  }}</span>
+                  <UAvatar
+                    :src="athlete.image"
+                    :alt="athlete.name"
+                    size="xs"
+                    class="max-sm:hidden"
+                  />
+                  <span
+                    class="line-clamp-2 min-w-0 break-words text-sm font-semibold leading-tight"
+                    :title="athlete.name"
+                    >{{ athlete.name }}</span
+                  >
                 </div>
               </td>
-              <td v-for="(day, idx) in athlete.compliance" :key="idx" class="py-3 px-2">
+              <td v-for="(day, idx) in athlete.compliance" :key="idx" class="py-3">
                 <div class="flex items-center justify-center">
                   <UTooltip :text="getStatusTooltip(day)">
                     <div
@@ -100,14 +107,14 @@
                   </UTooltip>
                 </div>
               </td>
-              <td class="py-3 px-4 text-right">
+              <td class="py-3 pr-2 text-right">
                 <UButton
                   color="neutral"
-                  variant="outline"
+                  variant="ghost"
                   icon="i-ph-user-circle-bold"
-                  size="xs"
-                  :label="t('compliance_profile')"
-                  class="font-semibold"
+                  size="sm"
+                  :aria-label="`${t('compliance_profile')}: ${athlete.name}`"
+                  :title="t('compliance_profile')"
                   @click.stop="goToProfile(athlete.id)"
                 />
               </td>

@@ -133,7 +133,7 @@
 
   // Default structure for timeline settings
   const defaultSettings = {
-    sortLatestFirst: true,
+    sortLatestFirst: false,
     hideEmptyWindows: false,
     hideHydration: false,
     hidePastSuggestions: true,

@@ -56,12 +56,12 @@
 
               <NuxtLink :to="item.link" class="block mt-1 hover:underline">
                 <div class="flex items-center gap-2">
-                  <UIcon :name="item.icon" class="w-4 h-4 text-primary" />
+                  <UiSportIcon :type="item.activityType" size="xs" />
                   <p class="text-xs font-semibold text-default truncate">
                     {{ item.title }}
                   </p>
                 </div>
-                <p class="text-2xs text-muted mt-0.5 pl-6">
+                <p class="text-xs text-muted mt-0.5 pl-6">
                   {{ item.description }}
                 </p>
               </NuxtLink>

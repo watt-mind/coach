@@ -512,7 +512,7 @@
   }
 
   function fieldText(field: any, key: 'label' | 'placeholder') {
-    return defaultText(field.id, key, field[key])
+    return defaultText(field.id, key, field[key]) || undefined
   }
 
   async function saveStartPage() {

@@ -350,7 +350,7 @@
               }
             "
           >
-            {{ t('banner_exit') }}
+            {{ t('action_cancel') }}
           </UButton>
           <UButton
             :disabled="!newRoomName.trim()"
@@ -400,7 +400,7 @@
       <template #footer>
         <div class="flex justify-end">
           <UButton
-            :label="t('banner_exit')"
+            :label="t('action_cancel')"
             color="neutral"
             variant="outline"
             @click="
@@ -450,7 +450,7 @@
               }
             "
           >
-            {{ t('banner_exit') }}
+            {{ t('action_cancel') }}
           </UButton>
           <UButton
             color="error"

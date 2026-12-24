@@ -1661,18 +1661,8 @@
   const isShareModalOpen = ref(false)
   const { toggle: toggleTriggerMonitor } = useTriggerMonitor()
 
-  const chatOverflowItems = computed(() => [
+  const chatMenuItems = computed(() => [
     [
-      {
-        label: t.value('menu_tasks'),
-        icon: 'i-ph-queue-bold',
-        onSelect: () => toggleTriggerMonitor()
-      },
-      {
-        label: t.value('menu_notifications'),
-        icon: 'i-ph-bell-bold',
-        to: '/notifications'
-      },
       {
         label: t.value('memory_label'),
         icon: 'i-ph-bookmark-simple-bold',
@@ -1694,6 +1684,23 @@
         icon: 'i-ph-gear-six-bold',
         to: '/settings/ai'
       }
+    ]
+  ])
+
+  /** Phones also keep what the desktop bar shows as buttons. */
+  const chatOverflowItems = computed(() => [
+    [
+      {
+        label: t.value('menu_tasks'),
+        icon: 'i-ph-queue-bold',
+        onSelect: () => toggleTriggerMonitor()
+      },
+      {
+        label: t.value('menu_notifications'),
+        icon: 'i-ph-bell-bold',
+        to: '/notifications'
+      },
+      ...chatMenuItems.value[0]!
     ]
   ])
 
@@ -2265,7 +2272,7 @@
   >
     <template #header>
       <div class="sticky top-0 z-20">
-        <UDashboardNavbar :title="currentRoomName">
+        <UDashboardNavbar :title="t('chat_title')">
           <template #leading>
             <UDashboardSidebarCollapse />
             <UButton
@@ -2286,49 +2293,15 @@
                 <DashboardTriggerMonitorButton />
                 <NotificationDropdown />
               </ClientOnly>
-              <UButton
-                color="neutral"
-                variant="outline"
-                icon="i-ph-bookmark-simple-bold"
-                :aria-label="t('memory_manage')"
-                size="sm"
-                class="font-semibold"
-                :disabled="!currentRoomId"
-                @click="
-                  () => {
-                    void openMemoryPanel()
-                  }
-                "
-              >
-                <span class="hidden md:inline">{{ t('memory_label') }}</span>
-              </UButton>
-              <UButton
-                color="neutral"
-                variant="outline"
-                icon="i-ph-share-network-bold"
-                :aria-label="t('page_share_chat')"
-                size="sm"
-                class="font-semibold"
-                :disabled="!currentRoomId"
-                @click="
-                  () => {
-                    isShareModalOpen = true
-                  }
-                "
-              >
-                <span class="hidden md:inline">{{ t('nav_share') }}</span>
-              </UButton>
-              <UButton
-                to="/settings/ai"
-                icon="i-ph-gear-six-bold"
-                color="neutral"
-                variant="outline"
-                size="sm"
-                class="font-semibold"
-                :aria-label="t('page_ai_settings')"
-              >
-                <span class="hidden md:inline">{{ t('nav_settings') }}</span>
-              </UButton>
+              <UDropdownMenu :items="chatMenuItems" :content="{ align: 'end' }">
+                <UButton
+                  color="neutral"
+                  variant="outline"
+                  icon="i-ph-dots-three-bold"
+                  size="sm"
+                  :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
+                />
+              </UDropdownMenu>
               <UButton
                 color="primary"
                 variant="solid"
@@ -2901,7 +2874,7 @@
     </template>
     <template #footer>
       <UButton
-        :label="t('banner_exit')"
+        :label="t('action_cancel')"
         color="neutral"
         variant="outline"
         @click="

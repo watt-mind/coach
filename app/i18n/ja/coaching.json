@@ -1,7 +1,7 @@
 {
   "index_meta_title": "コーチダッシュボード – コーチング",
-  "index_meta_description": "アスリートのパフォーマンスと実施率の全体像。",
-  "index_title": "戦略オーバービュー",
+  "index_meta_description": "選手のパフォーマンスとプランの実行状況を確認できます。",
+  "index_title": "概要",
   "index_add_athlete": "アスリートを追加",
   "index_workouts": "ワークアウト",
   "index_exercises": "エクササイズ",
@@ -281,7 +281,7 @@
   "athlete_detail_recent_work_desc": "アスリートが直近に完了したセッション。",
   "athlete_detail_no_completed_workouts": "完了したワークアウトはまだありません。",
   "athlete_detail_open_calendar": "コーチカレンダーを開く",
-  "athlete_detail_schedule_pulse": "予定の状況",
+  "athlete_detail_schedule_pulse": "スケジュールの概要",
   "athlete_detail_planned_7d": "直近7日間の予定",
   "athlete_detail_completed_7d": "直近7日間の完了",
   "athlete_detail_overdue_planned": "期限超過の予定",

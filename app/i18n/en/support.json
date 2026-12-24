@@ -2,12 +2,12 @@
   "community": {
     "btn": "Join our Discord",
     "desc": "Join our Discord server to ask questions, share feedback, and connect with other users. This is the fastest way to get help.",
-    "title": "Community Support"
+    "title": "Community support"
   },
   "email": {
-    "btn": "Contact Support",
+    "btn": "Contact support",
     "desc": "Have a specific issue or need private assistance? Send us an email and we'll get back to you as soon as possible.",
-    "title": "Email Support"
+    "title": "Email support"
   },
   "form": {
     "email": "Email",
@@ -15,17 +15,17 @@
     "message": "Message",
     "message_placeholder": "Describe your issue or feedback...",
     "name": "Name",
-    "name_placeholder": "Your Name",
+    "name_placeholder": "Your name",
     "sending_as": "Sending as",
     "subject": "Subject",
     "subject_placeholder": "What is this about?",
-    "submit": "Send Message",
-    "title": "Send us a Message"
+    "submit": "Send message",
+    "title": "Send us a message"
   },
   "github": {
-    "btn": "Open an Issue",
+    "btn": "Open an issue",
     "desc": "Found a bug or have a feature request? Open an issue on our GitHub repository to track its progress and contribute.",
-    "title": "GitHub Issues"
+    "title": "GitHub issues"
   },
   "subtitle": "We're here to help. Choose the channel that works best for you.",
   "title": "Support",
@@ -33,8 +33,8 @@
   "meta_description": "Get help with Coach Watts. Join our Discord community or contact our support team.",
   "toast": {
     "error": "Failed to send message",
-    "missing_content": "Subject and Message are required",
-    "missing_fields": "Name and Email are required",
+    "missing_content": "Subject and message are required",
+    "missing_fields": "Name and email are required",
     "success": "Message sent successfully!",
     "unknown_error": "Unknown error"
   }

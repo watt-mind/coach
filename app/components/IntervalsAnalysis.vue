@@ -117,23 +117,23 @@
           </div>
         </div>
 
-        <div v-if="showTable" class="overflow-hidden">
+        <div v-if="showTable" class="overflow-x-auto">
           <table class="min-w-full divide-y divide-default">
             <thead class="bg-default">
               <tr>
-                <th scope="col" class="px-6 py-4 text-left text-xs font-medium text-muted">
+                <th scope="col" class="px-3 py-3 sm:px-6 text-left text-xs font-medium text-muted">
                   {{ t('intervals_card_metric') }}
                 </th>
-                <th scope="col" class="px-6 py-4 text-left text-xs font-medium text-muted">
+                <th scope="col" class="px-3 py-3 sm:px-6 text-left text-xs font-medium text-muted">
                   {{ t('intervals_card_start') }}
                 </th>
-                <th scope="col" class="px-6 py-4 text-left text-xs font-medium text-muted">
+                <th scope="col" class="px-3 py-3 sm:px-6 text-left text-xs font-medium text-muted">
                   {{ t('intervals_card_col_duration') }}
                 </th>
-                <th scope="col" class="px-6 py-4 text-left text-xs font-medium text-muted">
+                <th scope="col" class="px-3 py-3 sm:px-6 text-left text-xs font-medium text-muted">
                   {{ t('intervals_card_avg_power') }}
                 </th>
-                <th scope="col" class="px-6 py-4 text-left text-xs font-medium text-muted">
+                <th scope="col" class="px-3 py-3 sm:px-6 text-left text-xs font-medium text-muted">
                   {{ t('intervals_card_avg_hr') }}
                 </th>
               </tr>
@@ -151,7 +151,7 @@
                 "
                 class="hover:bg-muted transition-colors"
               >
-                <td class="px-6 py-4 whitespace-nowrap">
+                <td class="px-3 py-3 sm:px-6 whitespace-nowrap">
                   <div
                     class="inline-block px-2 py-0.5 rounded border font-semibold text-2xs"
                     :class="[
@@ -168,17 +168,17 @@
                   </div>
                 </td>
                 <td
-                  class="px-6 py-4 whitespace-nowrap tabular-nums text-xs font-medium text-muted tabular-nums"
+                  class="px-3 py-3 sm:px-6 whitespace-nowrap tabular-nums text-xs font-medium text-muted tabular-nums"
                 >
                   {{ formatTime(interval.start_time) }}
                 </td>
                 <td
-                  class="px-6 py-4 whitespace-nowrap text-sm font-semibold text-highlighted tabular-nums"
+                  class="px-3 py-3 sm:px-6 whitespace-nowrap text-sm font-semibold text-highlighted tabular-nums"
                 >
                   {{ formatDuration(interval.duration) }}
                 </td>
                 <td
-                  class="px-6 py-4 whitespace-nowrap text-sm font-semibold text-highlighted tabular-nums"
+                  class="px-3 py-3 sm:px-6 whitespace-nowrap text-sm font-semibold text-highlighted tabular-nums"
                 >
                   <span v-if="interval.avg_power"
                     >{{ Math.round(interval.avg_power)
@@ -187,7 +187,7 @@
                   <span v-else class="text-toned">-</span>
                 </td>
                 <td
-                  class="px-6 py-4 whitespace-nowrap text-sm font-semibold text-highlighted tabular-nums"
+                  class="px-3 py-3 sm:px-6 whitespace-nowrap text-sm font-semibold text-highlighted tabular-nums"
                 >
                   <span v-if="interval.avg_heartrate"
                     >{{ Math.round(interval.avg_heartrate) }}
@@ -268,12 +268,14 @@
     isChartActive.value = false
   })
 
-  const theme = useTheme()
   const props = defineProps<{
     workoutId: string
     publicToken?: string
+    /** The answer of the intervals endpoint, when the page already has it. */
+    analysis?: Record<string, any> | null
   }>()
 
+  const theme = useTheme()
   const userStore = useUserStore()
   const distanceUnits = computed(() => userStore.profile?.distanceUnits || 'Kilometers')
 
@@ -284,6 +286,11 @@
 
   // Fetch interval data
   async function fetchIntervals() {
+    if (props.analysis) {
+      data.value = props.analysis
+      loading.value = false
+      return
+    }
     loading.value = true
     error.value = null
     try {
@@ -310,7 +317,7 @@
     // Choose dataset based on detection metric
     let datasetLabel = t.value('intervals_card_power')
     let datasetData = data.value.chartData.power
-    let color = chartColors.purple // Purple
+    let color: string = chartColors.purple // Purple
     let unit = 'W'
 
     if (metric === 'heartrate' || (!datasetData.length && data.value.chartData.heartrate.length)) {
@@ -383,7 +390,7 @@
             label: datasetLabel,
             data: datasetData,
             borderColor: color,
-            backgroundColor: color.replace('rgb', 'rgba').replace(')', ', 0.1)'),
+            backgroundColor: `${color}1a`,
             borderWidth: 1.5,
             pointRadius: 0,
             pointHoverRadius: 4,

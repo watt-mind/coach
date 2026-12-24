@@ -79,9 +79,6 @@
   const isMobileUi = computed(() =>
     hasHydratedClientCapabilities.value ? isLikelyMobileClient.value : false
   )
-  const placeholderText = computed(() =>
-    isMobileUi.value ? t.value('input_placeholder_mobile') : t.value('input_placeholder_desktop')
-  )
   const canUseDesktopWebcam = computed(() => {
     if (!hasHydratedClientCapabilities.value) return false
     return !isLikelyMobileClient.value && !!navigator.mediaDevices?.getUserMedia
@@ -743,7 +740,7 @@
 <template>
   <div class="flex-shrink-0 border-t border-default">
     <UContainer
-      class="space-y-3 px-2 py-2 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] sm:px-4 sm:py-4 sm:pb-4"
+      class="max-w-[47.5rem] space-y-3 px-2 py-2 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] sm:px-4 sm:py-4 sm:pb-4"
     >
       <input
         ref="imageInputRef"
@@ -832,7 +829,7 @@
         :model-value="modelValue"
         :error="error"
         :disabled="composerDisabled"
-        :placeholder="placeholderText"
+        :placeholder="t('input_placeholder')"
         :ui="{
           root: 'w-full',
           base: 'max-h-[min(400px,40vh)] overflow-hidden flex flex-col ps-9',
@@ -922,7 +919,7 @@
         <UButton
           color="neutral"
           variant="outline"
-          :label="t('banner_exit')"
+          :label="t('action_cancel')"
           :disabled="isCapturingWebcam || isRecordingWebcamVideo"
           @click="
             () => {

@@ -585,7 +585,7 @@ test.describe('Nutrition fueling plan', () => {
     await authedPage.goto('/nutrition', { waitUntil: 'domcontentloaded' })
 
     // The tabs are client-rendered; clicking before hydration silently does nothing.
-    const planTab = authedPage.getByRole('tab', { name: /weekly plan/i })
+    const planTab = authedPage.getByRole('tab', { name: /^week$/i })
     await expect(planTab).toBeVisible({ timeout: 20000 })
     await expect(async () => {
       await planTab.click()

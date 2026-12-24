@@ -1,7 +1,7 @@
 {
   "index_meta_title": "Панель тренера – Коучинг",
-  "index_meta_description": "Стратегический обзор результатов и выполнения планов ваших спортсменов.",
-  "index_title": "Стратегический обзор",
+  "index_meta_description": "Смотрите, как выступают ваши спортсмены и следуют ли планам.",
+  "index_title": "Обзор",
   "index_add_athlete": "Добавить спортсмена",
   "index_workouts": "Тренировки",
   "index_exercises": "Упражнения",
@@ -281,7 +281,7 @@
   "athlete_detail_recent_work_desc": "Последние выполненные тренировки спортсмена.",
   "athlete_detail_no_completed_workouts": "Выполненных тренировок пока нет.",
   "athlete_detail_open_calendar": "Открыть календарь тренера",
-  "athlete_detail_schedule_pulse": "Пульс расписания",
+  "athlete_detail_schedule_pulse": "Расписание одним взглядом",
   "athlete_detail_planned_7d": "Запланировано за 7 дней",
   "athlete_detail_completed_7d": "Выполнено за 7 дней",
   "athlete_detail_overdue_planned": "Просроченные",

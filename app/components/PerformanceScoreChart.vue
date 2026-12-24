@@ -116,7 +116,7 @@
         },
         ticks: {
           font: {
-            size: 11,
+            size: 12,
             weight: 500
           }
         },
@@ -130,7 +130,7 @@
         ticks: {
           stepSize: 2,
           font: {
-            size: 11
+            size: 12
           }
         },
         grid: {},

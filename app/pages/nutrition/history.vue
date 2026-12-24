@@ -61,14 +61,12 @@
     <template #body>
       <div class="space-y-4 sm:space-y-6">
         <!-- Page Header -->
-        <div class="px-1 sm:px-0">
-          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
-            {{ $t({ key: 'navigation_search_nutrition_history', ns: 'common' }) }}
-          </h1>
-        </div>
+        <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+          {{ $t({ key: 'navigation_search_nutrition_history', ns: 'common' }) }}
+        </h1>
 
         <!-- Summary Stats -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 px-4 sm:gap-4 sm:px-0">
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
           <UiStatCard
             :label="t('history_stat_total_days')"
             :value="totalNutrition"
@@ -101,7 +99,7 @@
 
         <!-- Nutrition Quality Scores -->
         <div class="space-y-6">
-          <div class="flex flex-wrap items-center justify-between gap-2 px-1 sm:px-0">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-lg font-semibold text-highlighted">
               {{ t('history_quality_header') }}
             </h2>
@@ -242,7 +240,7 @@
             </div>
 
             <!-- Trend Chart and Radar Chart Side by Side -->
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 lg:gap-6">
+            <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
               <!-- Score Trends (2/3 width) -->
               <div class="lg:col-span-2">
                 <UCard
@@ -267,20 +265,7 @@
 
               <!-- Current Balance (1/3 width) -->
               <div class="lg:col-span-1">
-                <UCard
-                  :ui="{
-                    root: 'rounded-xl ',
-                    body: 'p-4 sm:p-6'
-                  }"
-                >
-                  <template #header>
-                    <div class="flex items-center gap-2">
-                      <UIcon name="i-ph-swatches-bold" class="size-4 text-primary" />
-                      <h3 class="text-base font-semibold text-highlighted">
-                        {{ t('metabolic_balance') }}
-                      </h3>
-                    </div>
-                  </template>
+                <UiFold :title="t('metabolic_balance')" open="desktop">
                   <div class="h-[300px]">
                     <RadarChart
                       :scores="{
@@ -293,7 +278,7 @@
                       type="nutrition"
                     />
                   </div>
-                </UCard>
+                </UiFold>
               </div>
             </div>
           </div>
@@ -310,22 +295,9 @@
         />
 
         <!-- Charts Section -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-6">
+        <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
           <!-- Calorie Tracking Chart -->
-          <UCard
-            :ui="{
-              root: 'rounded-xl ',
-              body: 'p-4 sm:p-6'
-            }"
-          >
-            <template #header>
-              <div class="flex items-center gap-2">
-                <UIcon name="i-ph-fire-bold" class="size-4 text-primary" />
-                <h3 class="text-base font-semibold text-highlighted">
-                  {{ t('calorie_tracking') }}
-                </h3>
-              </div>
-            </template>
+          <UiFold :title="t('calorie_tracking')" open="desktop">
             <div class="h-64">
               <ClientOnly v-if="hasCalorieData">
                 <Line :data="calorieTrackingData" :options="lineChartOptions" />
@@ -334,23 +306,10 @@
                 {{ t('chart_empty') }}
               </p>
             </div>
-          </UCard>
+          </UiFold>
 
           <!-- Macro Distribution Chart -->
-          <UCard
-            :ui="{
-              root: 'rounded-xl ',
-              body: 'p-4 sm:p-6'
-            }"
-          >
-            <template #header>
-              <div class="flex items-center gap-2">
-                <UIcon name="i-ph-scales-bold" class="size-4 text-primary" />
-                <h3 class="text-base font-semibold text-highlighted">
-                  {{ t('macro_distribution') }}
-                </h3>
-              </div>
-            </template>
+          <UiFold :title="t('macro_distribution')" open="desktop">
             <div class="h-64">
               <ClientOnly v-if="hasMacroData">
                 <Doughnut :data="macroDistributionData" :options="doughnutChartOptions" />
@@ -359,23 +318,10 @@
                 {{ t('chart_empty') }}
               </p>
             </div>
-          </UCard>
+          </UiFold>
 
           <!-- Nutrition Scores Chart -->
-          <UCard
-            :ui="{
-              root: 'rounded-xl ',
-              body: 'p-4 sm:p-6'
-            }"
-          >
-            <template #header>
-              <div class="flex items-center gap-2">
-                <UIcon name="i-ph-sparkle-bold" class="size-4 text-primary" />
-                <h3 class="text-base font-semibold text-highlighted">
-                  {{ t('nutrition_scores') }}
-                </h3>
-              </div>
-            </template>
+          <UiFold :title="t('nutrition_scores')" open="desktop">
             <div class="h-64">
               <ClientOnly v-if="hasScoreData">
                 <Line :data="nutritionScoresChartData" :options="scoreChartOptions" />
@@ -384,23 +330,10 @@
                 {{ t('chart_empty') }}
               </p>
             </div>
-          </UCard>
+          </UiFold>
 
           <!-- Hydration Chart -->
-          <UCard
-            :ui="{
-              root: 'rounded-xl ',
-              body: 'p-4 sm:p-6'
-            }"
-          >
-            <template #header>
-              <div class="flex items-center gap-2">
-                <UIcon name="i-ph-flask-bold" class="size-4 text-primary" />
-                <h3 class="text-base font-semibold text-highlighted">
-                  {{ t('hydration_tracking') }}
-                </h3>
-              </div>
-            </template>
+          <UiFold :title="t('hydration_tracking')" open="desktop">
             <div class="h-64">
               <ClientOnly v-if="hasHydrationData">
                 <Bar :data="hydrationData" :options="barChartOptions" />
@@ -409,7 +342,7 @@
                 {{ t('chart_empty') }}
               </p>
             </div>
-          </UCard>
+          </UiFold>
         </div>
 
         <!-- Filters -->
@@ -454,40 +387,40 @@
         </UCard>
 
         <!-- Nutrition Table -->
-        <div class="bg-default rounded-lg overflow-hidden">
+        <div class="overflow-hidden rounded-xl border border-default bg-default">
           <div class="overflow-x-auto">
             <table class="min-w-full divide-y divide-default">
               <thead class="bg-muted border-b border-default">
                 <tr>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_date') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_calories') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_protein') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_carbs') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_fat') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_water') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_score') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ t('history_table_analysis') }}
                   </th>
                 </tr>
               </thead>
               <tbody v-if="loading" class="bg-default divide-y divide-default">
                 <tr v-for="i in 10" :key="i">
-                  <td v-for="j in 8" :key="j" class="px-6 py-4">
+                  <td v-for="j in 8" :key="j" class="px-4 py-4">
                     <USkeleton class="h-4 w-full" />
                   </td>
                 </tr>
@@ -510,10 +443,10 @@
                     }
                   "
                 >
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-highlighted">
+                  <td class="px-4 py-4 whitespace-nowrap text-sm text-highlighted">
                     {{ formatDate(nutrition.date) }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                  <td class="px-4 py-4 whitespace-nowrap text-sm text-toned">
                     <span v-if="nutrition.calories">
                       {{ nutrition.calories }}
                       <span v-if="nutrition.caloriesGoal" class="text-xs text-muted">
@@ -522,19 +455,19 @@
                     </span>
                     <span v-else class="text-muted">-</span>
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                  <td class="px-4 py-4 whitespace-nowrap text-sm text-toned">
                     {{ nutrition.protein ? Math.round(nutrition.protein) + 'g' : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                  <td class="px-4 py-4 whitespace-nowrap text-sm text-toned">
                     {{ nutrition.carbs ? Math.round(nutrition.carbs) + 'g' : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                  <td class="px-4 py-4 whitespace-nowrap text-sm text-toned">
                     {{ nutrition.fat ? Math.round(nutrition.fat) + 'g' : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                  <td class="px-4 py-4 whitespace-nowrap text-sm text-toned">
                     {{ nutrition.waterMl ? (nutrition.waterMl / 1000).toFixed(1) + 'L' : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm">
+                  <td class="px-4 py-4 whitespace-nowrap text-sm">
                     <span
                       v-if="(nutrition as any).overallScore"
                       :class="getScoreBadgeClass((nutrition as any).overallScore)"
@@ -543,7 +476,7 @@
                     </span>
                     <span v-else class="text-muted">-</span>
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm">
+                  <td class="px-4 py-4 whitespace-nowrap text-sm">
                     <span :class="getAnalysisStatusBadgeClass((nutrition as any).aiAnalysisStatus)">
                       {{ getAnalysisStatusLabel((nutrition as any).aiAnalysisStatus) }}
                     </span>
@@ -556,7 +489,7 @@
           <!-- Pagination -->
           <div
             v-if="filteredNutrition.length > itemsPerPage"
-            class="px-6 py-4 border-t border-default bg-muted"
+            class="px-4 py-4 border-t border-default bg-muted"
           >
             <div class="flex flex-col-reverse sm:flex-row items-center justify-between gap-4">
               <div class="text-xs font-medium text-muted text-center sm:text-left">

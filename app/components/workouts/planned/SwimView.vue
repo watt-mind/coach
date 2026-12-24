@@ -9,62 +9,14 @@
   >
     <div class="flex justify-between items-center mb-4">
       <h3 class="text-base font-semibold text-highlighted">{{ t('view_swim_session') }}</h3>
-      <div class="flex gap-2">
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-ph-eye-bold"
-          @click="
-            () => {
-              void $emit('view')
-            }
-          "
-        >
-          {{ t('view_view') }}
-        </UButton>
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-ph-sliders-horizontal-bold"
-          @click="
-            () => {
-              void $emit('adjust')
-            }
-          "
-        >
-          {{ t('view_adjust') }}
-        </UButton>
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-ph-note-pencil-bold"
-          :class="{ 'bg-primary/10 text-primary': activeTab === 'edit' }"
-          @click="
-            () => {
-              activeTab = activeTab === 'edit' ? 'view' : 'edit'
-            }
-          "
-        >
-          {{ t('view_edit') }}
-        </UButton>
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-ph-arrows-clockwise-bold"
-          :loading="generating"
-          @click="
-            () => {
-              void $emit('regenerate')
-            }
-          "
-        >
-          {{ t('detail_regenerate') }}
-        </UButton>
-      </div>
+      <WorkoutStructureActions
+        :editing="activeTab === 'edit'"
+        :generating="generating"
+        @view="$emit('view')"
+        @adjust="$emit('adjust')"
+        @edit="activeTab = activeTab === 'edit' ? 'view' : 'edit'"
+        @regenerate="$emit('regenerate')"
+      />
     </div>
 
     <div class="space-y-4">
@@ -118,6 +70,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import WorkoutStructureActions from '~/components/workouts/planned/StructureActions.vue'
 
   import WorkoutStepsEditor from './WorkoutStepsEditor.vue'
 

@@ -1,62 +1,28 @@
 <template>
-  <UCard
-    :ui="{
-      root: 'rounded-xl ',
-      body: 'p-4 sm:p-6'
-    }"
-  >
-    <template #header>
-      <div class="flex flex-wrap items-center justify-between gap-2">
+  <section class="rounded-xl border border-default bg-default p-4 sm:p-5">
+    <div class="mb-2 flex items-center justify-between gap-2">
+      <h2>
         <button
           type="button"
-          class="group text-left"
+          class="group flex items-center gap-1.5 text-left"
           :aria-label="t('power_curve_explain_aria')"
-          @click="
-            () => {
-              showExplanation = true
-            }
-          "
+          @click="showExplanation = true"
         >
-          <h2
-            class="text-base font-semibold text-highlighted group-hover:text-muted transition-colors"
-          >
+          <span class="text-base font-semibold text-highlighted">
             {{ t('power_curve_heading') }}
-          </h2>
+          </span>
+          <UIcon name="i-ph-info-bold" class="size-4 text-dimmed group-hover:text-primary" />
         </button>
-        <div class="flex w-full items-center gap-2 sm:w-auto">
-          <USelectMenu
-            v-model="scope"
-            :items="scopeOptions"
-            value-key="value"
-            label-key="label"
-            class="min-w-0 flex-1 sm:w-52 sm:flex-none"
-            size="xs"
-            color="neutral"
-            variant="outline"
-          />
-          <USelect
-            v-model="period"
-            :items="periodOptions"
-            class="min-w-0 flex-1 sm:w-36 sm:flex-none"
-            size="xs"
-            color="neutral"
-            variant="outline"
-          />
-          <UButton
-            :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
-            icon="i-ph-gear-six-bold"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            @click="
-              () => {
-                void $emit('settings')
-              }
-            "
-          />
-        </div>
-      </div>
-    </template>
+      </h2>
+      <UButton
+        :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
+        icon="i-ph-gear-six-bold"
+        color="neutral"
+        variant="ghost"
+        size="xs"
+        @click="$emit('settings')"
+      />
+    </div>
     <PowerCurveChart :days="period" :sport="sport" :tags="tags" :settings="settings" />
 
     <UModal
@@ -118,7 +84,7 @@
         </div>
       </template>
     </UModal>
-  </UCard>
+  </section>
 </template>
 
 <script setup lang="ts">
@@ -129,14 +95,11 @@
 
   defineProps<{
     settings: any
-    scopeOptions: any[]
-    periodOptions: any[]
+    period: number | string
     sport?: string
     tags?: string[]
   }>()
 
-  const scope = defineModel<string>('scope')
-  const period = defineModel<number | string>('period')
   const showExplanation = ref(false)
 
   defineEmits(['settings'])

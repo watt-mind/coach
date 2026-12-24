@@ -6,7 +6,7 @@
   <PublicPageMissing
     v-else-if="error || !joinExperience"
     :title="t('join_unavailable_title')"
-    :text="error?.data?.message || t('join_unavailable_desc')"
+    :text="(error?.data as { message?: string } | undefined)?.message || t('join_unavailable_desc')"
   >
     <UButton to="/join" size="xl" class="min-h-12 px-6" :label="t('join_enter_code')" />
   </PublicPageMissing>

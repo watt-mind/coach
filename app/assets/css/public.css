@@ -7,22 +7,6 @@
   --public-deeper: #042416;
 }
 
-/* In dark mode the page keeps the green of its header instead of the neutral grey of the app. */
-.dark .public-site {
-  --ui-canvas: #04180f;
-  --ui-bg: #082619;
-  --ui-bg-muted: #0b2e1f;
-  --ui-bg-elevated: #103a28;
-  --ui-bg-accented: #1a4d37;
-  --ui-border: #1f4a36;
-  --ui-border-muted: #1a4030;
-  --ui-border-accented: #2f6249;
-  --ui-text: #dcebe2;
-  --ui-text-toned: #c5dccf;
-  --ui-text-muted: #9fb9aa;
-  --ui-text-dimmed: #84a392;
-}
-
 .public-site .brand-surface {
   --ui-bg: #06301d;
   --ui-border: #1c553a;

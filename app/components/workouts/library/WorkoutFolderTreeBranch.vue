@@ -35,7 +35,7 @@
           class="h-6 w-6 p-0"
           @click.stop="$emit('toggle-folder', node.id)"
         />
-        <div v-else class="w-6" />
+        <div v-else-if="nodes.some((sibling: any) => sibling.children.length)" class="w-6" />
 
         <button
           class="flex min-w-0 flex-1 items-center gap-2 text-left"
@@ -47,9 +47,6 @@
         >
           <UIcon name="i-ph-folder-bold" class="h-4 w-4 shrink-0 text-primary" />
           <span class="truncate text-sm font-medium">{{ node.name }}</span>
-          <UBadge color="neutral" variant="soft" size="xs" class="ml-auto shrink-0">
-            {{ node.subtreeCount }}
-          </UBadge>
         </button>
 
         <UDropdownMenu
@@ -89,6 +86,9 @@
             class="h-7 w-7 p-0 opacity-0 transition-opacity group-hover:opacity-100"
           />
         </UDropdownMenu>
+        <UBadge color="neutral" variant="soft" size="xs" class="shrink-0">
+          {{ node.subtreeCount }}
+        </UBadge>
       </div>
 
       <WorkoutFolderTreeBranch

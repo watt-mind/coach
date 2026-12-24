@@ -11,104 +11,31 @@
       class="mb-4 flex flex-col gap-3 px-1 sm:px-0 sm:flex-row sm:items-center sm:justify-between"
     >
       <h3 class="text-base font-semibold text-highlighted">{{ t('strength_title') }}</h3>
-      <div class="grid grid-cols-2 gap-2 sm:flex">
-        <UButton
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          icon="i-ph-eye-bold"
-          @click="
-            () => {
-              void $emit('view')
-            }
-          "
-        >
-          {{ t('view_view') }}
-        </UButton>
-        <UButton
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          icon="i-ph-sliders-horizontal-bold"
-          @click="
-            () => {
-              void $emit('adjust')
-            }
-          "
-        >
-          {{ t('view_adjust') }}
-        </UButton>
-        <UButton
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          icon="i-ph-note-pencil-bold"
-          :class="{ 'bg-primary/10 text-primary': activeTab === 'edit' }"
-          @click="
-            () => {
-              activeTab = activeTab === 'edit' ? 'view' : 'edit'
-            }
-          "
-        >
-          {{ t('view_edit') }}
-        </UButton>
-        <UButton
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          icon="i-ph-arrows-clockwise-bold"
-          :loading="generating"
-          @click="
-            () => {
-              void $emit('regenerate')
-            }
-          "
-        >
-          {{ t('detail_regenerate') }}
-        </UButton>
-      </div>
+      <WorkoutStructureActions
+        :editing="activeTab === 'edit'"
+        :generating="generating"
+        @view="$emit('view')"
+        @adjust="$emit('adjust')"
+        @edit="activeTab = activeTab === 'edit' ? 'view' : 'edit'"
+        @regenerate="$emit('regenerate')"
+      />
     </div>
 
-    <div
-      class="mb-5 flex gap-2 overflow-x-auto px-4 pb-1 sm:grid sm:px-0 sm:gap-3 sm:grid-cols-2 xl:grid-cols-5"
-    >
-      <div class="min-w-[112px] rounded-xl border border-default bg-muted p-2.5 sm:min-w-0 sm:p-3">
-        <div class="text-xs text-muted">
-          {{ t('strength_blocks') }}
-        </div>
-        <div class="mt-1 text-lg font-semibold text-highlighted sm:text-xl">
-          {{ summary.blockCount }}
-        </div>
+    <dl class="mb-5 flex flex-wrap gap-x-8 gap-y-2 px-4 sm:px-0">
+      <div
+        v-for="item in [
+          { label: t('strength_blocks'), value: summary.blockCount },
+          { label: t('strength_exercises'), value: summary.exerciseCount },
+          { label: t('strength_sets'), value: summary.totalSets },
+          { label: t('detail_col_duration'), value: formatDuration(displayDurationSec) },
+          { label: 'TSS', value: displayTss }
+        ]"
+        :key="item.label"
+      >
+        <dt class="text-sm text-muted">{{ item.label }}</dt>
+        <dd class="text-lg font-semibold tabular-nums text-highlighted">{{ item.value }}</dd>
       </div>
-      <div class="min-w-[112px] rounded-xl border border-default bg-muted p-2.5 sm:min-w-0 sm:p-3">
-        <div class="text-xs text-muted">
-          {{ t('strength_exercises') }}
-        </div>
-        <div class="mt-1 text-lg font-semibold text-highlighted sm:text-xl">
-          {{ summary.exerciseCount }}
-        </div>
-      </div>
-      <div class="min-w-[112px] rounded-xl border border-default bg-muted p-2.5 sm:min-w-0 sm:p-3">
-        <div class="text-xs text-muted">
-          {{ t('strength_sets') }}
-        </div>
-        <div class="mt-1 text-lg font-semibold text-highlighted sm:text-xl">
-          {{ summary.totalSets }}
-        </div>
-      </div>
-      <div class="min-w-[132px] rounded-xl border border-default bg-muted p-2.5 sm:min-w-0 sm:p-3">
-        <div class="text-xs text-muted">
-          {{ t('detail_col_duration') }}
-        </div>
-        <div class="mt-1 text-lg font-semibold text-highlighted sm:text-xl">
-          {{ formatDuration(displayDurationSec) }}
-        </div>
-      </div>
-      <div class="min-w-[112px] rounded-xl border border-default bg-muted p-2.5 sm:min-w-0 sm:p-3">
-        <div class="text-xs text-muted">TSS</div>
-        <div class="mt-1 text-lg font-semibold text-highlighted sm:text-xl">{{ displayTss }}</div>
-      </div>
-    </div>
+    </dl>
 
     <div v-if="activeTab === 'edit' && allowEdit" class="space-y-4">
       <StrengthExercisesEditor
@@ -401,6 +328,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import WorkoutStructureActions from '~/components/workouts/planned/StructureActions.vue'
 
   import StrengthExercisesEditor from './StrengthExercisesEditor.vue'
   import {

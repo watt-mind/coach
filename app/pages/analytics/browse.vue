@@ -859,11 +859,11 @@
               <AnalyticsBaseWidget v-else :config="previewConfig" />
             </UCard>
 
-            <div class="mt-4 border border-default bg-default p-4 sm:mt-6 sm:max-w-3xl rounded-xl">
+            <div class="mt-4 rounded-xl border border-default bg-default p-4 sm:mt-6">
               <div class="text-xs font-medium text-muted">
                 {{ t('why_use') }}
               </div>
-              <p class="mt-2 text-xs text-highlighted sm:text-sm">
+              <p class="mt-2 max-w-prose text-sm text-highlighted sm:text-base">
                 {{ selectedWidget.insightCopy || widgetDescription(selectedWidget) }}
               </p>
             </div>

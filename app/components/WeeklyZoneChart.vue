@@ -26,8 +26,9 @@
           v-for="type in ['power', 'hr'] as const"
           :key="type"
           size="xs"
-          :color="selectedType === type ? 'primary' : 'neutral'"
-          :variant="selectedType === type ? 'solid' : 'ghost'"
+          color="neutral"
+          :variant="selectedType === type ? 'outline' : 'ghost'"
+          :aria-pressed="selectedType === type"
           class="font-semibold capitalize text-xs px-3"
           @click="
             () => {
@@ -39,18 +40,18 @@
         </UButton>
       </div>
 
-      <p v-if="!hasData[selectedType]" class="h-64 content-center text-center text-muted">
+      <p v-if="!hasData[selectedType]" class="h-52 content-center sm:h-64 text-center text-muted">
         {{ t(noDataKey) }}
       </p>
 
-      <div v-else class="h-64 relative">
-        <Bar :data="chartData" :options="chartOptions" :plugins="plugins" :height="256" />
+      <div v-else class="relative h-52 sm:h-64">
+        <Bar :data="chartData" :options="chartOptions" :plugins="plugins" />
       </div>
 
       <!-- Legend -->
       <div v-if="hasData[selectedType]" class="flex flex-wrap gap-x-4 gap-y-1 justify-center pt-2">
         <div v-for="(label, i) in activeLabels" :key="label" class="flex items-center gap-1.5">
-          <div class="w-1.5 h-1.5 rounded-full" :style="{ backgroundColor: ZONE_COLORS[i] }" />
+          <div class="size-2 rounded-full" :style="{ backgroundColor: ZONE_COLORS[i] }" />
           <span class="text-xs text-muted font-medium">{{ label.split(' ')[0] }}</span>
         </div>
       </div>
@@ -207,7 +208,7 @@
           borderWidth: 1,
           padding: 12,
           titleFont: { size: 12, weight: 'bold' as const },
-          bodyFont: { size: 11 },
+          bodyFont: { size: 12 },
           displayColors: true,
           boxPadding: 4,
           callbacks: {
@@ -220,7 +221,7 @@
           stacked: true,
           grid: { display: false },
           ticks: {
-            font: { size: 10, weight: 'bold' as const },
+            font: { size: 12, weight: 500 },
             autoSkip: true,
             maxTicksLimit: 8
           },
@@ -235,7 +236,7 @@
             drawTicks: false
           },
           ticks: {
-            font: { size: 10, weight: 'bold' as const },
+            font: { size: 12, weight: 500 },
             callback: (value: any) => value + 'h'
           },
           border: { display: false }

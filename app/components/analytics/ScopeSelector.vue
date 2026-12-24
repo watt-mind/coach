@@ -156,8 +156,8 @@
         <div class="inline-flex w-full items-center rounded-xl border border-default bg-muted p-1">
           <UButton
             size="sm"
-            :color="!compareMode ? 'primary' : 'neutral'"
-            :variant="!compareMode ? 'soft' : 'ghost'"
+            color="neutral"
+            :variant="!compareMode ? 'outline' : 'ghost'"
             class="flex-1"
             @click="
               () => {
@@ -169,8 +169,8 @@
           </UButton>
           <UButton
             size="sm"
-            :color="compareMode ? 'primary' : 'neutral'"
-            :variant="compareMode ? 'soft' : 'ghost'"
+            color="neutral"
+            :variant="compareMode ? 'outline' : 'ghost'"
             class="flex-1"
             @click="
               () => {

@@ -88,7 +88,7 @@
     </template>
 
     <template #body>
-      <div class="h-full flex flex-col quick-capture-inset">
+      <div class="h-full flex flex-col">
         <Head>
           <Title>{{ t('meta_title') }}</Title>
           <Meta name="description" :content="t('meta_description')" />
@@ -120,18 +120,6 @@
               <div class="flex items-center gap-1.5">
                 <div class="w-2 h-2 rounded-full bg-error" />
                 <span>{{ tl('missed') }}</span>
-              </div>
-              <div class="flex items-center gap-1.5 border-l border-accented pl-4 ml-1">
-                <div class="w-2 h-2 rounded-full bg-data-amber" />
-                <span>{{ tl('goal') }}</span>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-data-purple" />
-                <span>{{ tl('threshold') }}</span>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-data-cyan" />
-                <span>{{ tl('personal_best') }}</span>
               </div>
               <div
                 v-if="nutritionEnabled"

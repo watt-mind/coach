@@ -1,508 +1,134 @@
 <template>
-  <UCard :ui="{ root: 'rounded-xl' }">
-    <template #header>
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <template v-if="loading">
-            <USkeleton class="w-3 h-3 rounded-full" />
-            <USkeleton class="h-4 w-32" />
-          </template>
-          <template v-else>
-            <div
-              v-if="nutrition"
-              class="size-2 rounded-full"
-              :class="{
-                'bg-info': fuelState === 1,
-                'bg-warning': fuelState === 2,
-                'bg-error': fuelState === 3
-              }"
-            />
-            <div class="flex flex-col">
-              <h3 class="text-base font-semibold text-highlighted">
-                {{ t('nutrition_fueling_title') }}
-              </h3>
-              <span v-if="nutrition" class="text-xs text-muted font-medium">
-                {{ stateLabel }}
-              </span>
-              <span v-else class="text-2xs sm:text-xs text-muted font-medium">{{
-                t('nutrition_fueling_no_plan_yet')
-              }}</span>
-            </div>
-          </template>
-        </div>
-        <div class="flex items-center gap-2">
-          <UButton
-            v-if="!loading"
-            :to="`/nutrition/${formatDateUTC(new Date(), 'yyyy-MM-dd')}`"
-            variant="ghost"
-            color="neutral"
-            size="xs"
-            icon="i-ph-arrow-right-bold"
-            trailing
-            :title="t('nutrition_fueling_open_journal')"
-            :aria-label="t('nutrition_fueling_open_journal')"
-          />
-          <UButton
-            v-if="!loading"
-            :loading="generating"
-            variant="ghost"
-            color="neutral"
-            size="xs"
-            icon="i-ph-sparkle-bold"
-            :title="t('nutrition_fueling_regenerate')"
-            :aria-label="t('nutrition_fueling_regenerate')"
-            @click="
-              () => {
-                void handleGenerate()
-              }
-            "
-          />
-          <UButton
-            v-if="!loading"
-            to="/profile/settings?tab=nutrition"
-            variant="ghost"
-            color="neutral"
-            size="xs"
-            icon="i-ph-gear-six-bold"
-            :title="t('nutrition_fueling_settings')"
-          />
-          <UBadge v-if="strategy" color="neutral" variant="subtle" size="xs">
-            {{ strategy }}
-          </UBadge>
-        </div>
+  <section class="rounded-xl border border-default bg-default p-4 sm:p-5">
+    <div class="mb-4 flex items-center justify-between gap-3">
+      <div class="min-w-0">
+        <h2 class="text-base font-semibold text-highlighted">
+          <NuxtLink to="/nutrition" class="hover:text-primary">
+            {{ t('nutrition_fueling_title') }}
+          </NuxtLink>
+        </h2>
+        <p v-if="!loading" class="text-sm text-muted">{{ dayLabel }}</p>
       </div>
-    </template>
-
-    <!-- Loading State -->
-    <div v-if="loading" class="p-4">
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
-        <div class="space-y-4">
-          <div class="space-y-2">
-            <USkeleton class="h-3 w-1/2" />
-            <USkeleton class="h-6 w-full rounded-full" />
-          </div>
-          <div class="grid grid-cols-3 gap-4">
-            <USkeleton v-for="i in 3" :key="i" class="h-16 w-full rounded-xl" />
-          </div>
-        </div>
-        <div class="space-y-3">
-          <div v-for="i in 3" :key="i" class="flex gap-3">
-            <USkeleton class="w-2.5 h-2.5 rounded-full mt-1" />
-            <div class="flex-1 space-y-2">
-              <USkeleton class="h-3 w-1/4" />
-              <USkeleton class="h-2 w-3/4" />
-            </div>
-          </div>
-        </div>
-      </div>
+      <UDropdownMenu :items="menuItems">
+        <UButton
+          icon="i-ph-dots-three-bold"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          :loading="generating"
+          :aria-label="$t({ key: 'navbar_more_actions', ns: 'common' })"
+        />
+      </UDropdownMenu>
     </div>
 
-    <!-- Empty State -->
-    <div
-      v-else-if="!nutrition"
-      class="p-6 text-center flex flex-col items-center justify-center h-full min-h-[200px] space-y-3"
-    >
-      <UIcon name="i-ph-calendar-slash-bold" class="w-10 h-10 text-dimmed" />
-      <p class="text-xs text-muted">
-        {{ t('nutrition_fueling_empty_unlock') }}
-      </p>
+    <div v-if="loading && !nutrition" class="space-y-4">
+      <USkeleton class="h-24 w-64 max-w-full" />
+      <USkeleton class="h-12 w-full" />
+    </div>
+
+    <div v-else-if="!nutrition" class="space-y-3">
+      <p class="text-sm text-muted">{{ t('nutrition_fueling_empty_unlock') }}</p>
       <div class="flex gap-2">
         <UButton
           :loading="generating"
           variant="outline"
           color="neutral"
-          size="xs"
+          size="sm"
           icon="i-ph-sparkle-bold"
-          @click="
-            () => {
-              void handleGenerate()
-            }
-          "
+          @click="handleGenerate"
         >
           {{ t('nutrition_fueling_generate_button') }}
         </UButton>
-        <UButton to="/plan" variant="outline" color="neutral" size="xs">{{
-          t('nutrition_fueling_set_goal_button')
-        }}</UButton>
+        <UButton to="/plan" variant="outline" color="neutral" size="sm">
+          {{ t('nutrition_fueling_set_goal_button') }}
+        </UButton>
       </div>
     </div>
 
-    <!-- Active Plan Content -->
-    <div v-else>
-      <div class="grid grid-cols-1 items-stretch gap-8 md:grid-cols-2 lg:gap-12">
-        <!-- Left Side: Tank & Info -->
-        <div class="space-y-6">
-          <!-- Fuel Tank Visualization -->
-
-          <div
-            class="space-y-2 group cursor-pointer"
-            @click="
-              () => {
-                showExplainModal = true
-              }
-            "
+    <div v-else class="space-y-5">
+      <NutritionNextFueling :feed="feed" :loading="loadingFeed && !feed" compact @log="logFood">
+        <template #actions>
+          <UButton
+            to="/nutrition"
+            trailing-icon="i-ph-arrow-right-bold"
+            color="neutral"
+            variant="ghost"
+            size="sm"
           >
-            <div class="flex justify-between text-xs font-semibold">
-              <span class="text-muted flex items-center gap-1">
-                {{ t('nutrition_fueling_glycogen_tank') }}
-                <UTooltip
-                  v-if="isChainCalibrating"
-                  :text="chainCalibrationTooltip"
-                  :content="{ side: 'top' }"
-                >
-                  <UBadge color="warning" variant="soft" size="xs">{{
-                    t('nutrition_fueling_calibrating')
-                  }}</UBadge>
-                </UTooltip>
-                <UIcon
-                  name="i-ph-info-bold"
-                  class="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity"
-                />
-              </span>
-              <span :class="tankColorClass">{{ tankPercentage }}%</span>
-            </div>
-            <div
-              class="h-2 w-full bg-elevated rounded-full overflow-hidden ring-primary group-hover:ring-2 transition-all duration-300"
-            >
-              <div
-                class="h-full transition-all duration-1000 relative"
-                :class="tankBarClass"
-                :style="{ width: `${tankPercentage}%` }"
-              ></div>
-            </div>
-            <p class="text-xs text-muted flex justify-between items-center">
-              {{ tankAdvice }}
-              <span
-                class="text-xs font-semibold text-primary opacity-0 group-hover:opacity-100 transition-opacity"
-                >{{ t('nutrition_fueling_show_breakdown') }}</span
-              >
-            </p>
-            <p v-if="isChainCalibrating" class="text-2xs text-warning">
-              {{
-                t('nutrition_fueling_calibration_note', { current: chainAnchoredDays, total: 7 })
-              }}
-            </p>
-          </div>
+            {{ t('nutrition_fueling_open_plan') }}
+          </UButton>
+        </template>
+      </NutritionNextFueling>
 
-          <!-- Live Energy Visualization -->
-          <div class="pt-6 border-t border-default">
-            <div>
-              <div class="flex items-center justify-between mb-4">
-                <div class="flex items-center gap-1.5">
-                  <h4 class="text-sm font-semibold text-highlighted flex items-center gap-1.5">
-                    {{ t('nutrition_fueling_live_energy') }}
-                  </h4>
-                  <span v-if="currentLevel < 25" class="text-xs font-semibold text-error ml-2">{{
-                    t('nutrition_fueling_low_fuel_warning')
-                  }}</span>
-                </div>
-                <UTabs
-                  v-model="energyViewIdx"
-                  :items="[
-                    { label: '%', value: '0' },
-                    { label: 'kcal', value: '1' },
-                    { label: t('nutrition_fueling_tab_carbs'), value: '2' }
-                  ]"
-                  size="xs"
-                  class="w-auto shrink-0"
-                />
-              </div>
-              <NutritionLiveEnergyChart
-                :points="energyPoints"
-                :ghost-points="ghostPoints"
-                :view-mode="energyViewMode"
-              />
+      <div class="space-y-4 border-t border-default pt-4">
+        <NutritionDayIntake
+          :nutrition="nutrition"
+          :settings="settings"
+          :weight="weight"
+          :fuel-state="fuelState"
+          compact
+        />
 
-              <!-- Legend/Status -->
-              <div
-                class="flex items-center justify-between text-xs font-medium text-muted px-1 mt-4"
-              >
-                <div class="flex gap-3">
-                  <span class="flex items-center gap-1"
-                    ><span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
-                    {{ t('nutrition_fueling_actual') }}</span
-                  >
-                  <span class="flex items-center gap-1"
-                    ><span
-                      class="w-1.5 h-1.5 rounded-full border border-primary border-dashed"
-                    ></span>
-                    {{ t('nutrition_fueling_predicted') }}</span
-                  >
-                  <span v-if="ghostPoints.length > 0" class="flex items-center gap-1">
-                    <span class="w-1.5 h-1.5 border border-default border-dashed"></span>
-                    {{ t('nutrition_fueling_ghost') }}
-                  </span>
-                </div>
-                <div class="flex gap-3">
-                  <span class="flex items-center gap-1">
-                    <UIcon name="i-ph-fork-knife-bold" class="w-3 h-3 text-muted" />
-                    {{ t('nutrition_fueling_meal') }}
-                  </span>
-                  <span class="flex items-center gap-1">
-                    <UIcon name="i-ph-person-simple-bike-bold" class="w-3 h-3 text-muted" />
-                    {{ t('nutrition_fueling_workout') }}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
+        <button
+          v-if="nutrition.breakdown"
+          type="button"
+          class="block rounded-md text-left text-sm text-muted hover:text-default focus-visible:outline-2 focus-visible:outline-primary"
+          @click="showExplainModal = true"
+        >
+          <span class="tabular-nums">
+            {{ t('nutrition_fueling_estimated_level', { percent: nutrition.percentage }) }}
+          </span>
+          <span v-if="chainCalibration?.isCalibrating" class="ml-1">
+            {{
+              t('nutrition_fueling_calibration_note', {
+                current: chainCalibration.anchoredDays,
+                total: 7
+              })
+            }}
+          </span>
+        </button>
+      </div>
 
-          <!-- Meal Recommendation Section -->
-          <div v-if="mealRecommendation" class="border-t border-default pt-6">
-            <div class="flex items-center gap-2 mb-2">
-              <UIcon name="i-ph-sparkle-bold" class="size-4 text-primary" />
-              <h4 class="text-sm font-semibold text-highlighted">
-                {{ t('nutrition_fueling_advice_header') }}
-              </h4>
-            </div>
-            <div class="space-y-1">
-              <p class="text-sm font-semibold text-highlighted">
-                {{ mealRecommendation.item }}
-              </p>
-              <div class="flex items-center gap-3">
-                <UBadge color="primary" variant="subtle" size="xs">
-                  {{ mealRecommendation.carbs }}{{ t('nutrition_fueling_carbs_unit') }}
-                </UBadge>
-                <UBadge color="neutral" variant="subtle" size="xs">
-                  {{ mealRecommendation.absorptionType }}
-                </UBadge>
-                <span class="text-xs text-muted font-medium">
-                  {{ t('nutrition_fueling_timing', { timing: mealRecommendation.timing }) }}
-                </span>
-              </div>
-              <p class="text-xs text-muted mt-2 leading-relaxed">
-                {{ mealRecommendationReasoning }}
-              </p>
-            </div>
-          </div>
-
-          <!-- Daily Totals -->
-          <div class="grid grid-cols-3 gap-x-4 gap-y-4 border-t border-default pt-6 xl:grid-cols-5">
-            <div
-              class="group cursor-pointer"
-              @click="
-                () => {
-                  void showMacroExplain('Calories')
-                }
-              "
-            >
-              <div>
-                <div class="text-xs font-medium text-muted">
-                  {{ t('nutrition_fueling_calories') }}
-                </div>
-              </div>
-              <div
-                class="text-base font-semibold tabular-nums text-highlighted transition-colors group-hover:text-primary"
-              >
-                {{ Math.round(nutrition.calories || 0)
-                }}<span class="ml-0.5 text-xs font-normal text-muted"
-                  >/{{ Math.round(nutrition.caloriesGoal || 0) }}</span
-                >
-              </div>
-            </div>
-            <div
-              class="group cursor-pointer"
-              @click="
-                () => {
-                  void showMacroExplain('Carbs')
-                }
-              "
-            >
-              <div>
-                <div class="text-xs font-medium text-muted">
-                  {{ t('nutrition_fueling_carbs') }}
-                </div>
-              </div>
-              <div
-                class="text-base font-semibold tabular-nums text-highlighted transition-colors group-hover:text-primary"
-              >
-                {{ Math.round(nutrition.carbs || 0)
-                }}<span class="ml-0.5 text-xs font-normal text-muted"
-                  >/{{ Math.round(nutrition.carbsGoal || 0) }}g</span
-                >
-              </div>
-            </div>
-            <div
-              class="group cursor-pointer"
-              @click="
-                () => {
-                  void showMacroExplain('Protein')
-                }
-              "
-            >
-              <div>
-                <div class="text-xs font-medium text-muted">
-                  {{ t('nutrition_fueling_protein') }}
-                </div>
-              </div>
-              <div
-                class="text-base font-semibold tabular-nums text-highlighted transition-colors group-hover:text-primary"
-              >
-                {{ Math.round(nutrition.protein || 0)
-                }}<span class="ml-0.5 text-xs font-normal text-muted"
-                  >/{{ Math.round(nutrition.proteinGoal || 0) }}g</span
-                >
-              </div>
-            </div>
-            <div
-              class="group cursor-pointer"
-              @click="
-                () => {
-                  void showMacroExplain('Fat')
-                }
-              "
-            >
-              <div>
-                <div class="text-xs font-medium text-muted">
-                  {{ t('nutrition_fueling_fat') }}
-                </div>
-              </div>
-              <div
-                class="text-base font-semibold tabular-nums text-highlighted transition-colors group-hover:text-primary"
-              >
-                {{ Math.round(nutrition.fat || 0)
-                }}<span class="ml-0.5 text-xs font-normal text-muted"
-                  >/{{ Math.round(nutrition.fatGoal || 0) }}g</span
-                >
-              </div>
-            </div>
-            <div
-              class="group cursor-pointer"
-              @click="
-                () => {
-                  isHydrationExplainOpen = true
-                }
-              "
-            >
-              <div>
-                <div class="text-xs font-medium text-muted">
-                  {{ t('nutrition_fueling_hydration') }}
-                </div>
-              </div>
-              <div
-                class="text-base font-semibold tabular-nums text-highlighted transition-colors group-hover:text-primary"
-              >
-                {{ ((nutrition.waterMl || 0) / 1000).toFixed(1)
-                }}<span class="ml-0.5 text-xs font-normal text-muted"
-                  >/{{
-                    ((nutrition.fuelingPlan?.dailyTotals?.fluid || 2000) / 1000).toFixed(1)
-                  }}L</span
-                >
-              </div>
-            </div>
-          </div>
-
-          <div v-if="!hydrationInProfileCard" class="pt-6 border-t border-default">
-            <DashboardHydrationQuickCard
-              :nutrition="nutrition"
-              :settings="settings"
-              :date="nutritionDate"
-              :loading="loading"
-              embedded
-              embedded-plain
-              :show-header="false"
-              :show-journal-button="false"
-              :title="t('nutrition_fueling_hydration')"
-              @refresh="emit('refresh')"
-            />
-          </div>
-        </div>
-
-        <!-- Right Side: Timeline -->
-        <div class="flex h-full flex-col">
-          <h4 class="mb-2 text-sm font-semibold text-highlighted">
-            {{ t('nutrition_fueling_timeline_header') }}
-          </h4>
-          <div
-            class="flex-1 space-y-3 max-h-[36rem] overflow-y-auto pl-4 pr-2 pt-4 pb-8 custom-scrollbar"
-          >
-            <template v-for="(window, index) in timeline" :key="index">
-              <!-- Physical Effort Anchor -->
-              <NutritionWorkoutEventCard
-                v-if="window.type === 'WORKOUT_EVENT'"
-                :workout="window.workout"
-                :fuel-state="getWorkoutFuelState(window.workout)"
-                class="!pb-2"
-              />
-
-              <!-- Fueling Window -->
-              <NutritionWindowBlock
-                v-else
-                :type="window.type"
-                :title="formatTitle(window)"
-                :start-time="window.startTime"
-                :end-time="window.endTime"
-                :target-carbs="window.targetCarbs"
-                :target-protein="window.targetProtein"
-                :target-fat="window.targetFat"
-                :target-fluid="window.targetFluid"
-                :target-sodium="window.targetSodium"
-                :items="window.items"
-                :supplements="window.supplements"
-                :meals="window.meals"
-                :is-locked="false"
-                :dietary-constraints="settings ?? null"
-                class="!pb-6"
-                @add="handleAddItem"
-                @add-ai="handleAddItemAi"
-                @edit="handleEditItem"
-              />
-            </template>
-          </div>
-        </div>
+      <div v-if="!hydrationInProfileCard" class="border-t border-default pt-4">
+        <DashboardHydrationQuickCard
+          :nutrition="nutrition"
+          :settings="settings"
+          :date="nutritionDate"
+          embedded
+          embedded-plain
+          :show-header="false"
+          :show-journal-button="false"
+          :title="t('nutrition_fueling_hydration')"
+          @refresh="emit('refresh')"
+        />
       </div>
     </div>
-  </UCard>
 
-  <DashboardGlycogenExplainModal
-    v-model="showExplainModal"
-    :percentage="tankPercentage"
-    :state="glycogenState.state"
-    :advice="tankAdvice"
-    :breakdown="glycogenState.breakdown"
-    :coach-tip="modalCoachTip"
-    :projection-note="modalProjectionNote"
-  />
+    <DashboardGlycogenExplainModal
+      v-if="nutrition?.breakdown"
+      v-model="showExplainModal"
+      :percentage="nutrition.percentage"
+      :state="nutrition.state || 1"
+      :advice="nutrition.advice || ''"
+      :breakdown="nutrition.breakdown"
+      :coach-tip="coachTip"
+      :projection-note="feed?.nextWindow ? t('nutrition_fueling_projection_note') : undefined"
+    />
 
-  <NutritionMacroExplainModal
-    v-if="selectedMacro"
-    v-model="isMacroExplainOpen"
-    :label="selectedMacro.label"
-    :actual="selectedMacro.actual"
-    :target="selectedMacro.target"
-    :unit="selectedMacro.unit"
-    :fuel-state="fuelState"
-    :settings="settings"
-    :weight="weight || 75"
-    :fueling-plan="nutrition?.fuelingPlan"
-  />
-  <DashboardHydrationExplainModal
-    v-model="isHydrationExplainOpen"
-    :nutrition="nutrition"
-    :settings="settings"
-  />
-
-  <NutritionFoodItemModal
-    v-model:open="showItemModal"
-    :nutrition-id="nutrition?.id"
-    :date="nutrition?.date || formatDateUTC(new Date(), 'yyyy-MM-dd')"
-    :mode="modalMode"
-    :initial-data="modalInitialData"
-    @updated="emit('refresh')"
-  />
-  <NutritionFoodAiModal
-    v-model:open="showAiModal"
-    :nutrition-id="nutrition?.id"
-    :date="nutrition?.date || formatDateUTC(new Date(), 'yyyy-MM-dd')"
-    :initial-context="aiModalContext"
-    @updated="emit('refresh')"
-  />
+    <NutritionFoodItemModal
+      v-model:open="showItemModal"
+      :nutrition-id="nutrition?.id"
+      :date="nutritionDate"
+      mode="add"
+      :initial-data="itemModalData"
+      @updated="emit('refresh')"
+    />
+  </section>
 </template>
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { mapNutritionToTimeline } from '~/utils/nutrition-timeline'
-  import { ABSORPTION_PROFILES, type AbsorptionType } from '~/utils/nutrition-absorption'
+  import { mealTypeForWindow } from '~/utils/nutrition-timeline'
 
   const props = defineProps<{
     nutrition: any
@@ -517,359 +143,101 @@
   }>()
 
   const { t } = useTranslate('dashboard')
+  const userStore = useUserStore()
+  const { formatDateUTC, getUserLocalDate } = useFormat()
+  const { windowName } = useFuelingWindowName()
+  const toast = useToast()
+
   // The profile card already offers quick-add hydration, unless the athlete hid it there.
   const hydrationInProfileCard = computed(
-    () => useUserStore().user?.dashboardSettings?.athleteProfile?.hydration?.enabled ?? true
+    () => userStore.user?.dashboardSettings?.athleteProfile?.hydration?.enabled ?? true
   )
-  const userStore = useUserStore()
-  const recommendationStore = useRecommendationStore()
-  const { formatDateUTC } = useFormat()
-  const toast = useToast()
 
   const generating = ref(false)
   const showExplainModal = ref(false)
-  const isMacroExplainOpen = ref(false)
-  const isHydrationExplainOpen = ref(false)
-  const selectedMacro = ref<any>(null)
-
   const showItemModal = ref(false)
-  const showAiModal = ref(false)
-  const modalMode = ref<'add' | 'edit'>('add')
-  const modalInitialData = ref<any>(null)
-  const aiModalContext = ref<any>(null)
+  const itemModalData = ref<any>(null)
 
-  const energyViewIdx = ref('0') // '0': %, '1': kcal, '2': carbs
   const nutritionDate = computed(() =>
-    props.nutrition?.date
-      ? formatDateUTC(props.nutrition.date, 'yyyy-MM-dd')
-      : formatDateUTC(new Date(), 'yyyy-MM-dd')
+    formatDateUTC(props.nutrition?.date || getUserLocalDate(), 'yyyy-MM-dd')
   )
-  const energyViewMode = computed(() => {
-    if (energyViewIdx.value === '0') return 'percent'
-    if (energyViewIdx.value === '1') return 'kcal'
-    return 'carbs'
+
+  // The same answer as on the nutrition page, asked again whenever the day changes.
+  const feed = ref<any>(null)
+  const loadingFeed = ref(true)
+
+  async function loadFeed() {
+    loadingFeed.value = true
+    try {
+      feed.value = await ($fetch as any)('/api/nutrition/active-feed')
+    } catch (error) {
+      console.error('Failed to load the next fueling window:', error)
+      feed.value = null
+    } finally {
+      loadingFeed.value = false
+    }
+  }
+
+  onMounted(() => {
+    watch(
+      () => props.nutrition,
+      (nutrition) => {
+        if (nutrition) loadFeed()
+      },
+      { immediate: true }
+    )
   })
 
-  function handleAddItem(event: { type: string; meals?: string[] }) {
-    let mealType = 'snacks'
-    if (event.meals && event.meals.length > 0) {
-      const firstMeal = event.meals[0]?.toLowerCase()
-      if (['breakfast', 'lunch', 'dinner', 'snacks'].includes(firstMeal!)) {
-        mealType = firstMeal!
-      }
-    } else if (event.type === 'PRE_WORKOUT') {
-      mealType = 'breakfast'
-    } else if (event.type === 'POST_WORKOUT') {
-      mealType = 'lunch'
+  function logFood(window: any) {
+    itemModalData.value = {
+      mealType: mealTypeForWindow({
+        type: window?.type,
+        meals: window?.slotName ? [window.slotName] : []
+      })
     }
-
-    modalMode.value = 'add'
-    modalInitialData.value = { mealType }
     showItemModal.value = true
   }
 
-  function handleAddItemAi(event: { type: string; meals?: string[] }) {
-    let mealType = 'snacks'
-    if (event.meals && event.meals.length > 0) {
-      const firstMeal = event.meals[0]?.toLowerCase()
-      if (['breakfast', 'lunch', 'dinner', 'snacks'].includes(firstMeal!)) {
-        mealType = firstMeal!
+  const menuItems = computed(() => [
+    [
+      {
+        label: t.value('nutrition_fueling_open_journal'),
+        icon: 'i-ph-arrow-right-bold',
+        to: `/nutrition/${nutritionDate.value}`
+      },
+      {
+        label: t.value('nutrition_fueling_regenerate'),
+        icon: 'i-ph-sparkle-bold',
+        onSelect: () => {
+          void handleGenerate()
+        }
+      },
+      {
+        label: t.value('nutrition_fueling_settings'),
+        icon: 'i-ph-gear-six-bold',
+        to: '/profile/settings?tab=nutrition'
       }
-    } else if (event.type === 'PRE_WORKOUT') {
-      mealType = 'breakfast'
-    } else if (event.type === 'POST_WORKOUT') {
-      mealType = 'lunch'
-    }
-
-    aiModalContext.value = { mealType }
-    showAiModal.value = true
-  }
-
-  function handleEditItem(item: any) {
-    modalMode.value = 'edit'
-    modalInitialData.value = item
-    showItemModal.value = true
-  }
-
-  function showMacroExplain(label: string) {
-    let actual = 0
-    let target = 0
-    let unit = 'g'
-
-    if (label === 'Calories') {
-      actual = props.nutrition.calories || 0
-      target = props.nutrition.caloriesGoal || 2500
-      unit = 'kcal'
-    } else if (label === 'Carbs') {
-      actual = props.nutrition.carbs || 0
-      target = props.nutrition.carbsGoal || 0
-      unit = 'g'
-    } else if (label === 'Protein') {
-      actual = props.nutrition.protein || 0
-      target = props.nutrition.proteinGoal || 0
-      unit = 'g'
-    } else if (label === 'Fat') {
-      actual = props.nutrition.fat || 0
-      target = props.nutrition.fatGoal || 0
-      unit = 'g'
-    }
-
-    selectedMacro.value = { label, actual, target, unit }
-    isMacroExplainOpen.value = true
-  }
+    ]
+  ])
 
   const plan = computed(() => props.nutrition?.fuelingPlan)
-  const rawMealRecommendation = computed(
-    () => recommendationStore.todayRecommendation?.analysisJson?.meal_recommendation
-  )
+  const chainCalibration = computed(() => props.nutrition?.chainCalibration)
 
-  const hasUpcomingPlannedWorkout = computed(() =>
-    (props.workouts || []).some((workout: any) => {
-      if (workout.source !== 'planned') return false
-      return workout.status !== 'completed_plan' && workout.status !== 'missed'
-    })
-  )
+  const coachTip = computed(() => {
+    const nextWindow = feed.value?.nextWindow
+    const portion = feed.value?.suggestedIntake
+    if (!nextWindow || !portion || props.nutrition.percentage >= 35) return undefined
 
-  const mealRecommendation = computed(() => {
-    const candidate = rawMealRecommendation.value
-    if (!candidate) return null
-
-    const recommendationText = `${candidate.timing || ''} ${candidate.reasoning || ''}`
-    const looksLikePreWorkout = /before\s+your\s+(ride|workout)|pre-?workout|head out/i.test(
-      recommendationText
-    )
-
-    // Hide stale pre-workout advice once today's planned session is no longer actionable.
-    if (!hasUpcomingPlannedWorkout.value && looksLikePreWorkout) {
-      return null
+    const minutes = Math.round((new Date(nextWindow.startTime).getTime() - Date.now()) / 60000)
+    const values = {
+      window: windowName(nextWindow, { withWorkout: false }),
+      target: nextWindow.targetCarbs,
+      grams: portion.carbs
     }
-
-    return candidate
+    return minutes <= 0
+      ? t.value('nutrition_fueling_tip_window_active', values)
+      : t.value('nutrition_fueling_tip_window_upcoming', { ...values, minutes })
   })
-
-  const energyPoints = computed(() => {
-    // Priority: Server-provided points (consistent with metabolic chain)
-    return props.nutrition?.energyPoints || []
-  })
-
-  // Metabolic Ghost Line - Fetched from server
-  const ghostPoints = ref<any[]>([])
-  const loadingGhost = ref(false)
-
-  async function fetchGhostPoints() {
-    const mealRec = mealRecommendation.value
-    if (!mealRec || !props.nutrition) {
-      ghostPoints.value = []
-      return
-    }
-
-    loadingGhost.value = true
-    try {
-      const { points } = await ($fetch as any)('/api/nutrition/simulate-impact', {
-        method: 'POST',
-        body: {
-          date: props.nutrition.date,
-          carbs: mealRec.carbs,
-          absorptionType: mealRec.absorptionType
-        }
-      } as any)
-      ghostPoints.value = points
-    } catch (e) {
-      console.error('Failed to fetch ghost points:', e)
-      ghostPoints.value = []
-    } finally {
-      loadingGhost.value = false
-    }
-  }
-
-  // Watch for recommendation changes to refresh ghost line
-  watch(
-    mealRecommendation,
-    () => {
-      fetchGhostPoints()
-    },
-    { immediate: true }
-  )
-
-  const currentLevel = computed(() => {
-    const points = energyPoints.value
-    if (points.length === 0) return 0
-    const nowIdx = points.findIndex((p: any) => p.isFuture)
-    const activePoint = nowIdx > 0 ? points[nowIdx - 1] : points[0]
-    return activePoint?.level || 0
-  })
-
-  const timeline = computed(() => {
-    if (!props.nutrition || !plan.value) return []
-    const { timezone } = useFormat()
-
-    const timelineWindows = mapNutritionToTimeline(props.nutrition, props.workouts || [], {
-      preWorkoutWindow: props.settings?.preWorkoutWindow || 90,
-      postWorkoutWindow: props.settings?.postWorkoutWindow || 60,
-      baseProteinPerKg: props.settings?.baseProteinPerKg || 1.6,
-      baseFatPerKg: props.settings?.baseFatPerKg || 1.0,
-      weight: props.weight || 75,
-      mealPattern: props.settings?.mealPattern,
-      timezone: timezone.value
-    })
-
-    const sortLatestFirst =
-      userStore.user?.dashboardSettings?.nutritionCharts?.timeline?.sortLatestFirst ?? true
-
-    return [...timelineWindows].sort((a, b) => {
-      const direction = sortLatestFirst ? -1 : 1
-      return (a.startTime.getTime() - b.startTime.getTime()) * direction
-    })
-  })
-
-  const glycogenState = computed(() => {
-    // Priority: Server-provided summary
-    if (props.nutrition?.percentage != null) {
-      return {
-        percentage: props.nutrition.percentage,
-        advice: props.nutrition.advice || '',
-        state: props.nutrition.state || 1,
-        breakdown: props.nutrition.breakdown || {
-          midnightBaseline: 80,
-          replenishment: { value: 0, actualCarbs: 0, targetCarbs: 0 },
-          depletion: []
-        }
-      }
-    }
-
-    return {
-      percentage: 85,
-      advice: t.value('nutrition_fueling_loading'),
-      state: 1,
-      breakdown: {
-        midnightBaseline: 80,
-        replenishment: { value: 5, actualCarbs: 0, targetCarbs: 300 },
-        depletion: []
-      }
-    }
-  })
-
-  const tankPercentage = computed(() => glycogenState.value.percentage)
-  const tankAdvice = computed(() => glycogenState.value.advice)
-  const chainAnchoredDays = computed(() => props.nutrition?.chainCalibration?.anchoredDays || 0)
-  const isChainCalibrating = computed(() => !!props.nutrition?.chainCalibration?.isCalibrating)
-  const chainCalibrationTooltip = computed(() => {
-    const anchored = chainAnchoredDays.value
-    const confidence = props.nutrition?.chainCalibration?.confidence || 'CALIBRATING'
-    const confidenceLabels: Record<string, string> = {
-      high: t.value('nutrition_fueling_confidence_high'),
-      medium: t.value('nutrition_fueling_confidence_medium'),
-      low: t.value('nutrition_fueling_confidence_low'),
-      calibrating: t.value('nutrition_fueling_confidence_calibrating')
-    }
-    return t.value('nutrition_fueling_tank_calibration_tooltip', {
-      anchored,
-      confidence: confidenceLabels[confidence.toLowerCase()] || confidence.toLowerCase()
-    })
-  })
-
-  const nextPlannedWindow = computed(() => {
-    const windows = Array.isArray(props.nutrition?.fuelingPlan?.windows)
-      ? props.nutrition.fuelingPlan.windows
-      : []
-    const now = Date.now()
-    return windows
-      .filter((w: any) => {
-        const endTs = new Date(w.endTime).getTime()
-        return Number.isFinite(endTs) && endTs > now && (w.targetCarbs || 0) > 0
-      })
-      .sort(
-        (a: any, b: any) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
-      )[0]
-  })
-
-  const modalCoachTip = computed(() => {
-    const tank = tankPercentage.value
-    const nextWindow = nextPlannedWindow.value
-    if (tank < 35 && nextWindow) {
-      const startTs = new Date(nextWindow.startTime).getTime()
-      const minsToStart = Math.round((startTs - Date.now()) / 60000)
-      const windowLabels: Record<string, string> = {
-        PRE_WORKOUT: t.value('nutrition_fueling_window_pre'),
-        INTRA_WORKOUT: t.value('nutrition_fueling_window_intra'),
-        POST_WORKOUT: t.value('nutrition_fueling_window_post'),
-        TRANSITION: t.value('nutrition_fueling_window_transition'),
-        DAILY_BASE: t.value('nutrition_fueling_window_base')
-      }
-      const windowLabel =
-        windowLabels[nextWindow.type] ||
-        String(nextWindow.type || 'fueling')
-          .replaceAll('_', ' ')
-          .toLowerCase()
-      const targetCarbs = Math.round(nextWindow.targetCarbs || 0)
-      const immediateCarbs = Math.max(20, Math.min(45, Math.round(targetCarbs * 0.4)))
-      const values = {
-        window: windowLabel,
-        target: targetCarbs,
-        grams: immediateCarbs
-      }
-      return minsToStart <= 0
-        ? t.value('nutrition_fueling_tip_window_active', values)
-        : t.value('nutrition_fueling_tip_window_upcoming', { ...values, minutes: minsToStart })
-    }
-    return undefined
-  })
-
-  const modalProjectionNote = computed(() => {
-    if (!nextPlannedWindow.value) return undefined
-    return t.value('nutrition_fueling_projection_note')
-  })
-
-  const mealRecommendationReasoning = computed(() => {
-    const raw = mealRecommendation.value?.reasoning || ''
-    if (!raw) return ''
-
-    const liveTank = tankPercentage.value
-    const replaced = raw.replace(
-      /(tank\s*now[^0-9]{0,20})(\d{1,3})%/i,
-      (_m: string, p1: string) => `${p1}${liveTank}%`
-    )
-
-    if (replaced !== raw) return replaced
-
-    return t.value('nutrition_fueling_live_tank', { text: raw, percent: liveTank })
-  })
-
-  const tankColorClass = computed(() => {
-    if (tankPercentage.value > 70) return 'text-success'
-    if (tankPercentage.value > 30) return 'text-warning'
-    return 'text-error font-semibold animate-pulse'
-  })
-
-  const tankBarClass = computed(() => {
-    if (tankPercentage.value > 70) return 'bg-success'
-    if (tankPercentage.value > 30) return 'bg-warning'
-    return 'bg-error'
-  })
-
-  function getWorkoutFuelState(workout: any) {
-    if (!workout) return 1
-    const intensity = workout.workIntensity || 0.65
-    if (intensity > 0.85) return 3
-    if (intensity > 0.6) return 2
-    return 1
-  }
-
-  function formatTitle(window: any) {
-    if (window.type === 'TRANSITION') return t.value('nutrition_fueling_window_transition')
-    if (window.type === 'DAILY_BASE') return t.value('nutrition_fueling_window_base')
-    if (window.type === 'WORKOUT_EVENT')
-      return window.workout?.title || t.value('nutrition_fueling_workout')
-
-    const typeMap: Record<string, string> = {
-      PRE_WORKOUT: t.value('nutrition_fueling_window_pre'),
-      INTRA_WORKOUT: t.value('nutrition_fueling_window_intra'),
-      POST_WORKOUT: t.value('nutrition_fueling_window_post')
-    }
-
-    const typeStr = typeMap[window.type] || window.type
-    return window.workoutTitle ? `${typeStr}: ${window.workoutTitle}` : typeStr
-  }
 
   async function handleGenerate() {
     generating.value = true
@@ -936,37 +304,10 @@
     }
   })
 
-  const strategy = computed(() => {
-    if (!plan.value) return null
-    return plan.value.notes?.find((n: string) => n.includes('Protocol'))?.split(':')[0] || null
+  const dayLabel = computed(() => {
+    const protocol = plan.value?.notes
+      ?.find((note: string) => note.includes('Protocol'))
+      ?.split(':')[0]
+    return [stateLabel.value, protocol].filter(Boolean).join(' · ')
   })
 </script>
-
-<style scoped>
-  @keyframes shimmer {
-    0% {
-      transform: translateX(-100%);
-    }
-
-    100% {
-      transform: translateX(100%);
-    }
-  }
-
-  .animate-shimmer {
-    animation: shimmer 2s infinite;
-  }
-
-  .custom-scrollbar::-webkit-scrollbar {
-    width: 4px;
-  }
-
-  .custom-scrollbar::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: var(--ui-border-accented);
-    border-radius: 10px;
-  }
-</style>

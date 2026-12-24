@@ -806,7 +806,7 @@
 
 <template>
   <div ref="messageListRef" class="flex-1 overflow-y-auto">
-    <UContainer class="h-full">
+    <UContainer class="h-full max-w-[47.5rem]">
       <div v-if="loading" class="space-y-6 py-8">
         <div v-for="i in 3" :key="i" class="flex flex-col space-y-4">
           <div class="flex items-start gap-3">
@@ -917,12 +917,22 @@
                   : ''
               "
             >
+              <ChatMessageContent
+                :message="message"
+                :all-messages="messages"
+                @click="
+                  () => {
+                    void handleMessageTap(message)
+                  }
+                "
+                @tool-approval="handleToolApproval"
+              />
               <div
                 v-if="
                   message.role === 'assistant' &&
                   (getSkillIndicators(message).length || canSpeakMessage(message))
                 "
-                class="mb-2 flex flex-wrap items-start justify-between gap-2"
+                class="mt-2 flex flex-wrap items-center justify-between gap-2"
               >
                 <div
                   v-if="getSkillIndicators(message).length"
@@ -965,7 +975,7 @@
                     size="xs"
                     square
                     :aria-label="t('msg_forget')"
-                    icon="i-ph-bookmark-simple-bold"
+                    icon="i-ph-eraser-bold"
                     @click="
                       () => {
                         void forgetMessage(message)
@@ -1010,16 +1020,6 @@
                   </UDropdownMenu>
                 </div>
               </div>
-              <ChatMessageContent
-                :message="message"
-                :all-messages="messages"
-                @click="
-                  () => {
-                    void handleMessageTap(message)
-                  }
-                "
-                @tool-approval="handleToolApproval"
-              />
             </div>
             <div
               v-if="canShowTurnStatus(message)"
@@ -1107,7 +1107,7 @@
                   size="xs"
                   square
                   :aria-label="t('msg_forget')"
-                  icon="i-ph-bookmark-simple-bold"
+                  icon="i-ph-eraser-bold"
                   @click="
                     () => {
                       void forgetMessage(message)

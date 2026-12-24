@@ -81,70 +81,31 @@
         </UAlert>
 
         <template v-else>
-          <RecoveryContextStrip :items="activeToday" @select="openRecoveryItem" />
-
-          <div class="px-1 sm:px-0">
-            <div class="space-y-3 border-y border-default py-4 sm:hidden">
-              <div class="grid grid-cols-2 gap-3">
-                <div>
-                  <label class="mb-1 block text-xs font-medium text-muted">
-                    {{ tr('recovery_filter_source', 'Source') }}
-                  </label>
-                  <USelect v-model="sourceFilter" :items="sourceOptions" class="w-full" />
-                </div>
-                <div>
-                  <label class="mb-1 block text-xs font-medium text-muted">
-                    {{ tr('recovery_filter_type', 'Type') }}
-                  </label>
-                  <USelect v-model="kindFilter" :items="kindOptions" class="w-full" />
-                </div>
-              </div>
-              <UButton
-                color="neutral"
-                variant="ghost"
-                size="sm"
-                class="min-h-11 w-full justify-center"
-                @click="
-                  () => {
-                    void resetFilters()
-                  }
-                "
-              >
-                {{ tr('recovery_reset_filters', 'Reset filters') }}
-              </UButton>
+          <div class="flex flex-wrap items-end gap-3 px-1 sm:px-0">
+            <div class="min-w-0 flex-1 sm:w-52 sm:flex-none">
+              <label class="mb-1 block text-xs font-medium text-muted">
+                {{ tr('recovery_filter_source', 'Source') }}
+              </label>
+              <USelect v-model="sourceFilter" :items="sourceOptions" class="w-full" />
             </div>
-
-            <UCard class="hidden sm:block" :ui="{ root: 'rounded-lg shadow', body: 'p-4' }">
-              <div class="grid gap-4 md:grid-cols-3">
-                <div>
-                  <label class="mb-1 block text-xs font-medium text-muted">
-                    {{ tr('recovery_filter_source', 'Source') }}
-                  </label>
-                  <USelect v-model="sourceFilter" :items="sourceOptions" />
-                </div>
-                <div>
-                  <label class="mb-1 block text-xs font-medium text-muted">
-                    {{ tr('recovery_filter_type', 'Type') }}
-                  </label>
-                  <USelect v-model="kindFilter" :items="kindOptions" />
-                </div>
-                <div class="flex items-end">
-                  <UButton
-                    color="neutral"
-                    variant="ghost"
-                    size="sm"
-                    @click="
-                      () => {
-                        void resetFilters()
-                      }
-                    "
-                  >
-                    {{ tr('recovery_reset_filters', 'Reset filters') }}
-                  </UButton>
-                </div>
-              </div>
-            </UCard>
+            <div class="min-w-0 flex-1 sm:w-52 sm:flex-none">
+              <label class="mb-1 block text-xs font-medium text-muted">
+                {{ tr('recovery_filter_type', 'Type') }}
+              </label>
+              <USelect v-model="kindFilter" :items="kindOptions" class="w-full" />
+            </div>
+            <UButton
+              v-if="sourceFilter !== 'all' || kindFilter !== 'all'"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              @click="resetFilters"
+            >
+              {{ tr('recovery_reset_filters', 'Reset filters') }}
+            </UButton>
           </div>
+
+          <RecoveryContextStrip :items="activeToday" @select="openRecoveryItem" />
 
           <RecoveryContextTimeline
             :items="filteredItems"

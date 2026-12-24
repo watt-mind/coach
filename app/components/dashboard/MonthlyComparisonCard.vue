@@ -526,7 +526,7 @@
         grid: { display: false },
         ticks: {
           color: theme.colors.value.chartText,
-          font: { size: 11 },
+          font: { size: 12 },
           maxRotation: 0,
           autoSkip: true,
           maxTicksLimit: 8
@@ -541,7 +541,7 @@
         },
         ticks: {
           color: theme.colors.value.chartText,
-          font: { size: 11 },
+          font: { size: 12 },
           padding: 8,
           callback: (val: any) => (val === 0 ? '0' : `${formatValue(val)}${unitLabel.value}`)
         },
