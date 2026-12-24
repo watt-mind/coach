@@ -176,6 +176,11 @@ export interface WorkoutAnalysisFactsV2 {
     completionPct: number | null
     durationVsPlanPct: number | null
     workIntervalHitRate: number | null
+    /**
+     * Whether the hit rate covers enough intervals, all compared on trustworthy telemetry, to
+     * overrule a score (CW-1183).
+     */
+    workIntervalHitRateReliable?: boolean
     recoveryHitRate: number | null
     cadenceHitRate: number | null
     cadencePrescribed: boolean
@@ -4094,6 +4099,9 @@ function deriveSignalApplicability(params: {
   }
 }
 
+/** With fewer planned intervals than this one of them decides the whole hit rate. */
+const MIN_RELIABLE_WORK_STEPS = 3
+
 function deriveAdherence(params: {
   workout: any
   plannedWorkout: any
@@ -4101,8 +4109,11 @@ function deriveAdherence(params: {
   refs: AnalysisRefs
   metricOrder?: PlannedStepMetric[] | null
   demotedMetrics?: PlannedStepMetric[] | null
+  /** False when the power is estimated or of unknown origin. */
+  powerIsMeasured?: boolean
 }): WorkoutAnalysisFactsV2['adherence'] {
-  const { workout, plannedWorkout, family, refs, metricOrder, demotedMetrics } = params
+  const { workout, plannedWorkout, family, refs, metricOrder, demotedMetrics, powerIsMeasured } =
+    params
   if (!plannedWorkout) {
     return {
       planLinked: false,
@@ -4305,6 +4316,16 @@ function deriveAdherence(params: {
   // turns out to be unmeasurable (see `isUnmeasurableRpeStep` /
   // `isUnmeasurableCadenceStep`).
   let scorableWorkSteps = plannedWork.length
+  // Counted as misses above, although they show missing or doubtful data, not a missed interval
+  let doubtfulWorkSteps = 0
+  const isTrustedMetric = (metric: FlattenedPlannedStep['metric']) => {
+    if (metric === null || demotedMetrics?.includes(metric)) return false
+    // Without the athlete's own threshold a relative target has nothing to be compared with
+    if (metric === 'power') return Boolean(powerIsMeasured) && refs.ftp > 0
+    if (metric === 'heartRate') return refs.lthr > 0 || refs.maxHr > 0
+    if (metric === 'pace') return refs.thresholdPace > 0
+    return true
+  }
   let scorableRecoverySteps = plannedRecovery.length
   let scorableCadenceSteps = cadencePlanned.length
   const overshoots: number[] = []
@@ -4316,6 +4337,9 @@ function deriveAdherence(params: {
     if (isUnmeasurableRpeStep(planned, actual, result)) {
       scorableWorkSteps--
       continue
+    }
+    if ((actual !== null && !result.comparable) || !isTrustedMetric(planned.metric)) {
+      doubtfulWorkSteps++
     }
     if (result.hit) workHits++
     if (result.deltaPct !== null && result.deltaPct > 0) overshoots.push(result.deltaPct)
@@ -4388,6 +4412,8 @@ function deriveAdherence(params: {
     completionPct,
     durationVsPlanPct,
     workIntervalHitRate,
+    workIntervalHitRateReliable:
+      scorableWorkSteps >= MIN_RELIABLE_WORK_STEPS && doubtfulWorkSteps === 0,
     recoveryHitRate,
     cadenceHitRate,
     // Assessable means cadence was prescribed AND at least one prescribed step
@@ -4857,7 +4883,8 @@ export function buildWorkoutAnalysisFactsV2({
           : metric === 'pace'
             ? metricUsability.pace
             : metricUsability.power)
-    )
+    ),
+    powerIsMeasured: powerAbsoluteUsable
   })
   // One comparable-rep resolution, shared by every rep-scoped signal, so the
   // durability and sport-specific blocks cannot disagree about which segments

@@ -1,5 +1,4 @@
 import { AbortTaskRunError } from '@trigger.dev/sdk/v3'
-import { generateStructuredAnalysis } from '../gemini'
 import { prisma } from '../db'
 import { attachStreamToWorkout } from '../repositories/workoutStreamRepository'
 import { workoutRepository } from '../repositories/workoutRepository'
@@ -15,12 +14,11 @@ import { pbDetectionService } from './pbDetectionService'
 import { isWorkoutEligibleForAutomaticInsights } from '../automatic-workout-insights'
 import { buildWorkoutAnalysisFactsV2 } from '../workout-analysis-facts'
 import {
-  analysisSchema,
   buildWorkoutAnalysisData,
   buildWorkoutAnalysisPrompt,
-  clampAnalysisScore,
-  type StructuredAnalysis
+  clampAnalysisScore
 } from './workout-analysis-prompt'
+import { generateWorkoutAnalysis } from './workout-analysis-generation'
 import { registerTaskHandler } from '../task-registry'
 import { isRetryAttempt, type TaskAttemptContext } from '../task-retry'
 import {
@@ -265,17 +263,13 @@ export async function runWorkoutAnalysis(
       }
     )
 
-    const structuredAnalysis = await generateStructuredAnalysis<StructuredAnalysis>(
+    const structuredAnalysis = await generateWorkoutAnalysis({
       prompt,
-      analysisSchema,
-      aiSettings.aiModelPreference,
-      {
-        userId: workout.userId,
-        operation: 'workout_analysis',
-        entityType: 'Workout',
-        entityId: workout.id
-      }
-    )
+      model: aiSettings.aiModelPreference,
+      userId: workout.userId,
+      workoutId: workout.id,
+      facts: analysisFactsV2
+    })
 
     const markdownAnalysis = convertWorkoutAnalysisToMarkdown(structuredAnalysis)
 
