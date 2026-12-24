@@ -292,7 +292,7 @@ describe('cadence stability applicability rows (CW-532)', () => {
       laps.push({
         type: 'WORK',
         start_index: start,
-        end_index: cursor - 1,
+        end_index: cursor,
         moving_time: block.seconds,
         average_watts: block.watts,
         average_cadence: block.cadence,

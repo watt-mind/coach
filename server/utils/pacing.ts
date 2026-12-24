@@ -1,5 +1,6 @@
 import { resolveSplitPacingVerdictApplicability } from './services/workout-analysis-prompt'
 import type { WorkoutAnalysisFactsV2 } from './workout-analysis-facts'
+import { formatPromptPace } from './ai-prompt-format'
 
 /**
  * Plain-language stand-in shown to the athlete when the split-strategy verdict
@@ -27,7 +28,24 @@ export interface PacingStrategyAnalysis {
 }
 
 /**
- * Calculate lap splits from time and distance streams
+ * Lap splits with the pace text in the athlete's distance unit.
+ *
+ * Splits are stored with per-km text, but also with `paceSeconds` (always seconds per
+ * km). Writing the text again when splits are read keeps stored data independent of
+ * the unit setting: old workouts need no backfill and a changed setting applies at once.
+ */
+export function withLapPaceUnits<T>(lapSplits: T, distanceUnits?: string | null): T {
+  if (!Array.isArray(lapSplits)) return lapSplits
+  return lapSplits.map((split) =>
+    split && split.paceSeconds > 0
+      ? { ...split, pace: formatPromptPace(split.paceSeconds, distanceUnits) }
+      : split
+  ) as T
+}
+
+/**
+ * Calculate lap splits from time and distance streams. The pace text is per km; read
+ * stored splits through `withLapPaceUnits` before showing them.
  * @param timeData - Array of elapsed time in seconds
  * @param distanceData - Array of cumulative distance in meters
  * @param lapDistance - Distance per lap in meters (default: 1000m = 1km)
@@ -52,14 +70,12 @@ export function calculateLapSplits(
         const lapTime = time - lastLapTime
         const lapDist = distance - lastLapDistance
         const paceSeconds = (lapTime / lapDist) * 1000 // seconds per 1000m
-        const paceMinutes = Math.floor(paceSeconds / 60)
-        const paceRemainingSeconds = Math.round(paceSeconds % 60)
 
         splits.push({
           lap: currentLap,
           distance: Math.round(lapDist),
           time: Math.round(lapTime),
-          pace: `${paceMinutes}:${paceRemainingSeconds.toString().padStart(2, '0')}/km`,
+          pace: formatPromptPace(paceSeconds),
           paceSeconds: Math.round(paceSeconds)
         })
 
@@ -82,14 +98,12 @@ export function calculateLapSplits(
         // Only add if > 100m remaining
         const lapTime = finalTime - lastLapTime
         const paceSeconds = (lapTime / remainingDistance) * 1000
-        const paceMinutes = Math.floor(paceSeconds / 60)
-        const paceRemainingSeconds = Math.round(paceSeconds % 60)
 
         splits.push({
           lap: currentLap,
           distance: Math.round(remainingDistance),
           time: Math.round(lapTime),
-          pace: `${paceMinutes}:${paceRemainingSeconds.toString().padStart(2, '0')}/km`,
+          pace: formatPromptPace(paceSeconds),
           paceSeconds: Math.round(paceSeconds)
         })
       }
@@ -197,9 +211,7 @@ export function calculateAveragePace(
  */
 export function formatPace(paceMinPerKm: number | null): string {
   if (!paceMinPerKm || paceMinPerKm === 0) return 'N/A'
-  const minutes = Math.floor(paceMinPerKm)
-  const seconds = Math.round((paceMinPerKm - minutes) * 60)
-  return `${minutes}:${seconds.toString().padStart(2, '0')}/km`
+  return formatPromptPace(paceMinPerKm * 60)
 }
 
 /**

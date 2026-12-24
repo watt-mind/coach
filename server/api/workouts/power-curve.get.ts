@@ -8,10 +8,17 @@ import { parseTagQueryParam } from '../../utils/workout-tags'
 import { calculateBestPowers } from '../../utils/analytics/best-power'
 
 const DURATIONS = [5, 10, 30, 60, 120, 300, 600, 1200, 1800, 3600]
+// Reviewed in CW-656 and kept the same for every duration.
+// 30 days: aerobic power falls measurably within 4 weeks without training
+//   (Mujika & Padilla 2000), so a near-best effort in that time is still current.
+// 90 days: well inside the ~6 months for which formal test values stay useful
+//   (Leo et al. 2022, power profiling review).
 const FRESHNESS_THRESHOLDS = {
   fresh: 30,
   aging: 90
 }
+// Repeated maximal tests differ by 0.9-2% (Hopkins et al. 2001), so two equal efforts can
+// be up to about 3% apart. A lower bar would also accept efforts that were not near-best.
 const VALIDATION_PCT = 0.97
 
 type FreshnessState = 'fresh' | 'aging' | 'stale' | 'unknown'

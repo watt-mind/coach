@@ -71,8 +71,8 @@ const SHARE_TOKEN = 'share-token'
 // Two splits: the second half is 30s/km slower than the first, i.e. the raw numbers say
 // "positive split". For an intervalled session that verdict is meaningless and must be withheld.
 const LAP_SPLITS = [
-  { lap: 1, distance: 1000, time: 300, paceSeconds: 300 },
-  { lap: 2, distance: 1000, time: 330, paceSeconds: 330 }
+  { lap: 1, distance: 1000, time: 300, pace: '5:00/km', paceSeconds: 300 },
+  { lap: 2, distance: 1000, time: 330, pace: '5:30/km', paceSeconds: 330 }
 ]
 
 // Owner-only detection inputs. None of these may appear in the share response.

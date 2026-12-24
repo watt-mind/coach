@@ -195,3 +195,73 @@ Do `staging` first. For each environment:
 ### Changing settings
 
 Edit `x-app-environment` in the stack file in Dokploy, which both copies share, and press **Deploy**. The active copy is replaced by one with the new settings, which has to be healthy before the old one stops. The worker has its own list.
+
+## Worker crashes and logs
+
+### What the worker reports itself
+
+In production `cli/worker/index.ts start` runs the worker as a child process. When the worker is killed or aborts, the parent:
+
+- ends with the code a shell would give, so running out of heap memory still shows as **134** (`SIGABRT`) and a kill by the kernel as **137** (`SIGKILL`),
+- logs one line that starts with `[Worker] Crash:`,
+- sends the event `Worker process crashed: ...` to Sentry, with the memory use and the reason that Node gave. This needs `SENTRY_DSN` in the environment of the **worker**, which has its own list.
+
+The parent cannot report anything if the whole container is killed. The `[Stats]` line, every 30 seconds, shows the memory use, so the logs before a crash tell whether it was growing.
+
+| Exit code | Usual cause                                                                                                                                                  |
+| :-------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 134       | V8 reached its heap limit (`JavaScript heap out of memory`), or a native module aborted. The crash line says which.                                          |
+| 137       | The kernel stopped the process: the container or the server is out of memory. Also a stop that took longer than the grace period.                            |
+| 1         | An uncaught error, which the worker sends to Sentry itself, or a restart after it lost Redis. Before CW-214, a crash that hid behind the parent also gave 1. |
+
+### Keeping container logs after a crash
+
+By default Docker deletes the logs of a container together with the container, and Swarm keeps only the last 5 tasks of a service. This is a setting on the server, not in this repository. These steps send the logs to the journal of the server, where they stay:
+
+1. On the server, keep the journal on disk and give it a size limit:
+
+   ```bash
+   sudo mkdir -p /var/log/journal /etc/systemd/journald.conf.d
+   printf '[Journal]\nStorage=persistent\nSystemMaxUse=4G\n' | sudo tee /etc/systemd/journald.conf.d/coach.conf
+   sudo systemctl restart systemd-journald
+   ```
+
+2. Check with a throwaway service that the logs survive:
+
+   ```bash
+   docker service create --detach --name log-test --restart-condition none \
+     --log-driver journald --log-opt tag=log-test \
+     node:24-slim node -e "console.log('before the crash'); process.abort()"
+   sleep 30
+   docker service rm log-test
+   journalctl CONTAINER_TAG=log-test --no-pager   # has to show "before the crash"
+   ```
+
+3. In Dokploy, add this to the `worker` service in the stack file, and the same with the tag `coach-app` to each copy of the web app. Then press **Deploy**, which restarts them.
+
+   ```yaml
+   logging:
+     driver: journald
+     options:
+       tag: coach-worker
+   ```
+
+4. Keep more of the task history: `docker swarm update --task-history-limit 20`. This applies to every service of the swarm.
+
+`docker service logs` and the log view of Dokploy still work with this driver. To read the logs of a container that is gone:
+
+```bash
+journalctl CONTAINER_TAG=coach-worker --since "2 hours ago" --no-pager
+```
+
+The journal then holds application logs, which can name people. Keep its size limit, and access to the server, as strict as for the database backups.
+
+### Memory of the worker
+
+The heap limit of the worker is 8 GB. A lower memory limit on the container makes the kernel kill it first (137). See what is set, in bytes. `null`, or no `MemoryBytes`, means no limit:
+
+```bash
+docker service inspect <stack>_worker --format '{{json .Spec.TaskTemplate.Resources.Limits}}'
+```
+
+For another heap limit, set `NODE_OPTIONS=--max-old-space-size=<MB>` in the environment of the worker, to about 75% of the container limit.

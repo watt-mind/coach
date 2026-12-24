@@ -47,6 +47,7 @@ Every ticket gets its own worktree, port, database and `.env`, all derived from 
 ```bash
 bin/worktree-up.sh   CW-105 [type] [slug]           # create or refresh — safe to re-run
 bin/worktree-dev.sh                                 # dev server, from inside the worktree
+bin/worktree-verify.sh [tests]                      # lint, typecheck, unit tests — use it when other worktrees are busy
 bin/worktree-down.sh CW-105 [--force] [--delete-branch]
 bin/worktree-warm.sh [--rebuild]                    # refresh the shared template DB + cache
 ```

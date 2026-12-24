@@ -38,8 +38,8 @@ interface AdherenceAnalysis {
   recommendations: string[]
 }
 
-// Gemini is sent `description` but not `maxLength`, and responses are not validated against it, so
-// the descriptions are what keeps the model from running on inside one field (CW-569).
+// Gemini is sent `description` but not `maxLength`, so the descriptions are what keeps the model
+// from running on inside one field (CW-569). Far longer text is shortened after the call.
 export const adherenceSchema = {
   type: 'object',
   properties: {

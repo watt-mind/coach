@@ -571,6 +571,15 @@ export async function processMainTaskJob(
   }
 }
 
+/** Logged with the queue stats, so the lines before a crash show whether memory was growing. */
+export function formatMemoryUsage(
+  usage: Pick<NodeJS.MemoryUsage, 'rss' | 'heapUsed' | 'external'>,
+  heapLimit: number
+): string {
+  const mb = (bytes: number) => Math.round(bytes / (1024 * 1024))
+  return `heap ${mb(usage.heapUsed)}/${mb(heapLimit)}MB external ${mb(usage.external)}MB rss ${mb(usage.rss)}MB`
+}
+
 export const startCommand = new Command('start')
   .description('Start the webhook worker')
   .action(async () => {
@@ -1379,7 +1388,10 @@ export const startCommand = new Command('start')
             `W:${streamCounts.waiting} A:${streamCounts.active} C:${streamCounts.completed} F:${streamCounts.failed}` +
             chalk.gray(' | ') +
             chalk.bold('Tasks: ') +
-            `W:${mainTaskCounts.waiting} A:${mainTaskCounts.active} C:${mainTaskCounts.completed} F:${mainTaskCounts.failed}`
+            `W:${mainTaskCounts.waiting} A:${mainTaskCounts.active} C:${mainTaskCounts.completed} F:${mainTaskCounts.failed}` +
+            chalk.gray(' | ') +
+            chalk.bold('Memory: ') +
+            formatMemoryUsage(process.memoryUsage(), v8.getHeapStatistics().heap_size_limit)
         )
       } catch (err) {
         console.error(chalk.red('Failed to fetch queue stats:'), err)
@@ -1397,7 +1409,11 @@ export const startCommand = new Command('start')
     ])
 
     // Graceful shutdown
+    let shuttingDown = false
     const shutdown = async (signal: string) => {
+      // Ctrl+C reaches the worker twice: from the terminal and from its parent process.
+      if (shuttingDown) return
+      shuttingDown = true
       console.log(
         chalk.yellow(`
       Received ${signal}. Shutting down workers...

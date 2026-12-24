@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Shared configuration and helpers for the coach-wattz worktree scripts.
-# Not executable on its own — sourced by worktree-{up,down,warm}.sh.
+# Not executable on its own — sourced by the worktree-*.sh scripts.
 #
 # Ported from bj29's bin/worktree-common.sh (the reference implementation for
 # the W-1…W-12 requirements in ~/Develop/hdkiller/docs/guides/project-conventions.md §3E).
@@ -354,4 +354,23 @@ clone_dir() {
     warn "clonefile unavailable (non-APFS?) — falling back to a real copy"
     cp -R "$src" "$dst"
   }
+}
+
+# ------------------------------------------------------------- resource limit ---
+cpu_count() { getconf _NPROCESSORS_ONLN; }
+
+available_memory_mb() {
+  if [[ -r /proc/meminfo ]]; then
+    awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo
+  else
+    # macOS has no such figure; count half of the memory as available.
+    echo "$(($(sysctl -n hw.memsize) / 1024 / 1024 / 2))"
+  fi
+}
+
+# Half of the CPUs, and 2 GB of available memory for each worker (CW-774).
+test_workers() {
+  local by_cpu=$(($1 / 2)) by_memory=$(($2 / 2048)) workers
+  workers=$((by_cpu < by_memory ? by_cpu : by_memory))
+  echo "$((workers > 1 ? workers : 1))"
 }

@@ -21,6 +21,7 @@ import type { GeminiModel } from './ai-config'
 import { MODEL_NAMES, calculateLlmCost, resolveModelId } from './ai-config'
 import { getLlmOperationSettings } from './ai-operation-settings'
 import { getCurrentTaskExecution } from './task-registry'
+import { enforceSchemaTextLimits } from './llm-text-limits'
 import { buildWorkoutAnalysisFactsV2 } from './workout-analysis-facts'
 
 const google = createGeminiProvider()
@@ -1006,7 +1007,17 @@ export async function generateStructuredAnalysis<T>(
       })
     }
 
-    return object as T
+    const limited = enforceSchemaTextLimits(object as T, schema)
+    if (limited.shortened.length) {
+      // Field paths and lengths only: the text itself is the athlete's.
+      console.warn('[Gemini] Shortened overlong fields', {
+        operation: trackingContext?.operation,
+        model: modelName,
+        fields: limited.shortened
+      })
+    }
+
+    return limited.value
   } catch (error: any) {
     const classification = reportGeminiFailure({
       fn: 'generateStructuredAnalysis',

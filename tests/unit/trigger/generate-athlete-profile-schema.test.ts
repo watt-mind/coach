@@ -11,20 +11,9 @@ import { athleteProfileSchema } from '../../../trigger/generate-athlete-profile'
  * `AI_JSONParseError: Unterminated string in JSON` and the entire otherwise
  * complete analysis was discarded.
  *
- * SCOPE — THIS FILE TESTS DECLARATION, NOT ENFORCEMENT.
- *
- * Nothing enforces `maxLength` at runtime: `simplifySchemaForGemini` strips it from the
- * request (it keeps only the keywords that shape the answer), and
- * `generateStructuredAnalysis` calls `generateObject` without a `validate`
- * option, so responses are never length-checked. A green run here does **not**
- * mean an over-long value is impossible — only that the schema still declares
- * the intent and still carries the conciseness wording.
- *
- * That wording is the part that actually works. The provider does forward
- * `description`, so the description assertions below cover the real mitigation;
- * the `maxLength` assertions cover machine-readable intent and forward-compat
- * for whenever real enforcement lands. See the header comment on
- * `athleteProfileSchema` for the full detail.
+ * SCOPE — THIS FILE TESTS DECLARATION. `simplifySchemaForGemini` strips `maxLength`
+ * from the request, so the `description` wording is what steers the model; shortening
+ * of far longer text after the call is covered in `llm-text-limits.test.ts`.
  */
 
 type JsonSchemaNode = {

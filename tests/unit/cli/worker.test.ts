@@ -7,6 +7,7 @@ import {
   claimPendingWebhookLogs,
   createWebhookClaimFailureTracker,
   drainClaimedWebhookLogs,
+  formatMemoryUsage,
   handleMainTaskFailure,
   processMainTaskJob,
   processPolarWebhookJob,
@@ -758,5 +759,14 @@ describe('Garmin admin event retry', () => {
     vi.spyOn(console, 'error').mockImplementationOnce(() => {})
     const add = vi.fn().mockRejectedValue(new Error('down'))
     await expect(queueGarminAdminRetry({ add }, events)).resolves.toBeUndefined()
+  })
+})
+
+describe('Worker memory line', () => {
+  it('shows the used heap against its limit', () => {
+    const mb = 1024 * 1024
+    expect(
+      formatMemoryUsage({ heapUsed: 300 * mb, external: 20 * mb, rss: 512 * mb }, 8192 * mb)
+    ).toBe('heap 300/8192MB external 20MB rss 512MB')
   })
 })
