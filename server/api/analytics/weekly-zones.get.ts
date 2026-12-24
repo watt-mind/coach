@@ -15,6 +15,7 @@ import {
   getEndOfDayUTC
 } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
+import { sportProfileTypes } from '../../../shared/ski-types'
 
 defineRouteMeta({
   openAPI: {
@@ -77,9 +78,11 @@ export default defineEventHandler(async (event) => {
   // A stacked weekly chart needs every bucket to use the same boundaries. Using each
   // workout's profile while labeling with the default profile combines incomparable
   // zones (for example, running and cycling Z3) into the same bar segment.
+  const matchingTypes = sport ? sportProfileTypes(sport) : []
   const displaySettings = sport
     ? allSportSettings.find(
-        (setting: any) => !setting.isDefault && setting.types?.includes(sport)
+        (setting: any) =>
+          !setting.isDefault && setting.types?.some((type: string) => matchingTypes.includes(type))
       ) || defaultSettings
     : defaultSettings
   const displayFtp = displaySettings?.ftp || user.ftp || null

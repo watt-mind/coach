@@ -260,7 +260,7 @@
                     </td>
                     <td class="px-6 py-4 whitespace-nowrap text-sm">
                       <span :class="getStatusBadgeClass(report.status)">
-                        {{ enumLabel(report.status) }}
+                        {{ getStatusLabel(report.status) }}
                       </span>
                     </td>
                     <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
@@ -322,7 +322,7 @@
                       v-if="report.status !== 'COMPLETED'"
                       class="mt-2"
                       :class="getStatusBadgeClass(report.status)"
-                      >{{ enumLabel(report.status) }}</span
+                      >{{ getStatusLabel(report.status) }}</span
                     >
                   </div>
                   <UIcon name="i-ph-caret-right-bold" class="mt-1 size-4 shrink-0 text-dimmed" />
@@ -497,6 +497,14 @@
     }
 
     return REPORT_TYPE_CONFIG[report.type]?.icon ?? 'i-ph-file-text-bold'
+  }
+
+  const getStatusLabel = (status: string) => {
+    if (status === 'COMPLETED') return t.value('lifecycle_completed')
+    if (status === 'PROCESSING') return t.value('lifecycle_processing')
+    if (status === 'PENDING') return t.value('lifecycle_pending')
+    if (status === 'FAILED') return t.value('lifecycle_failed')
+    return enumLabel(status)
   }
 
   const getStatusBadgeClass = (status: string) => {

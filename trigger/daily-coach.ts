@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
@@ -266,6 +267,9 @@ ${activeGoals
     const prompt = `You are a **${aiSettings.aiPersona}** cycling coach providing daily workout guidance.
 Adapt your tone and style to match your persona.
 Preferred Language: ${user?.language || 'English'} (ALL analysis and text responses MUST be in this language)
+
+ATHLETE IDENTITY:
+${formatAthleteIdentity(aiSettings)}
 
 ${athleteContext}
 

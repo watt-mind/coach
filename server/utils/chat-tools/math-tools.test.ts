@@ -28,11 +28,42 @@ describe('Math Tools', () => {
       expect(result.result).toBeCloseTo(Math.PI)
     })
 
-    it('blocks dangerous characters', async () => {
-      const result = await performCalculation({ expression: 'alert(1)' })
-      expect(result.error).toBeDefined()
-      // result.error is 'Failed to evaluate expression' because regex allows word chars but new Function scope doesn't have alert
-      expect(result.error).toContain('Failed to evaluate')
+    it.each([
+      ['2 ^ 3 ^ 2', 512],
+      ['2 ** -1', 0.5],
+      ['-2 ^ 2', -4],
+      ['10 - 4 - 3', 3],
+      ['7 % 4 * 2', 6],
+      ['300 * -.5', -150],
+      ['1.5e3 / 2', 750],
+      ['Math.max(1, sqrt(16), 3) - min(2, 5)', 2],
+      ['round(75 * Math.PI)', 236]
+    ])('evaluates %s', async (expression, expected) => {
+      expect(await performCalculation({ expression })).toEqual({ expression, result: expected })
+    })
+
+    it.each([
+      'alert(1)',
+      'process',
+      'constructor',
+      'abs.name',
+      'abs.constructor(1)',
+      'Math.constructor',
+      '(1).toFixed(2)',
+      'E=1',
+      '1;2',
+      '"a"',
+      '1 2',
+      '2,500 * 2',
+      'abs',
+      '()',
+      ' '
+    ])('evaluates arithmetic only, so %j is an error', async (expression) => {
+      const result = await performCalculation({ expression })
+      expect(result).toEqual({
+        error: 'Failed to evaluate expression',
+        message: expect.any(String)
+      })
     })
 
     it('handles division by zero', async () => {

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../server/utils/db'
+import { generateStructuredAnalysis } from '../../../server/utils/gemini'
 
 import { runGenerateAdHocWorkout } from '../../../trigger/generate-ad-hoc-workout'
 
@@ -67,6 +68,20 @@ describe('ad-hoc workout structure allowance (CW-1150)', () => {
     } as any)
     await run()
     expect(h.create.mock.calls[0]![0].data.startTime).toBe('06:15')
+  })
+
+  it("gives the AI the athlete's name (CW-764)", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      name: 'Alex Example',
+      nickname: 'Lex'
+    } as any)
+    await run()
+    const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]
+    expect(prompt).toContain('- Name: Alex Example\n- Nickname: Lex\n')
+    expect(vi.mocked(prisma.user.findUnique).mock.calls[0]![0].select).toMatchObject({
+      name: true,
+      nickname: true
+    })
   })
 
   it('reserves a unit when it queues the structure run', async () => {

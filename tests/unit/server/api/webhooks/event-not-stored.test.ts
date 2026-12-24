@@ -19,9 +19,9 @@ vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.statusMes
 vi.mock('#app/nuxt', () => ({
   useRuntimeConfig: () => ({ resendWebhookSecret: 'whsec_c2VjcmV0' })
 }))
-vi.mock('../../../../../server/utils/webhook-logger', () => ({
-  logWebhookRequest,
-  oauthWebhookEventType: () => 'oauth:App'
+vi.mock('../../../../../server/utils/webhook-logger', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  logWebhookRequest
 }))
 vi.mock('../../../../../server/utils/queue', () => ({
   webhookQueue: { add },

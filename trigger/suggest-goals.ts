@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
@@ -367,6 +368,7 @@ Adapt your suggestions and rationale to match your **${aiSettings.aiPersona}** p
 Preferred Language: ${user.language || 'English'} (ALL analysis and text responses MUST be in this language)
 
 USER PROFILE:
+${formatAthleteIdentity(aiSettings)}
 - FTP: ${user.ftp || 'Unknown'} watts
 - Weight: ${formatPromptWeight(effectiveWeight.value, user?.weightUnits)}
 - Height: ${formatPromptHeight(user.height, user.heightUnits)}

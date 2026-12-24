@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
@@ -78,6 +79,7 @@ import {
 } from '../server/utils/task-retry'
 import { SUPERSEDED_RUN_RESULT } from '../server/utils/analysis-run'
 import { allowsAutomaticAi } from '../server/utils/ai-consent'
+import { sportProfileTypes } from '../shared/ski-types'
 
 interface RecommendationAnalysis {
   recommendation: 'proceed' | 'modify' | 'reduce_intensity' | 'rest'
@@ -699,8 +701,9 @@ ${projectedMetrics
     let zoneDefinitions = ''
     let activeProfile = sportSettings.find((s: any) => s.isDefault)
     if (primaryPlannedWorkout?.type) {
+      const matchingTypes = sportProfileTypes(primaryPlannedWorkout.type)
       const match = sportSettings.find(
-        (s: any) => !s.isDefault && s.types.includes(primaryPlannedWorkout.type!)
+        (s: any) => !s.isDefault && s.types.some((type: string) => matchingTypes.includes(type))
       )
       if (match) activeProfile = match
     }
@@ -861,6 +864,9 @@ CURRENT CONTEXT:
 - Preferred Language: ${user?.language || 'English'} (CRITICAL: ALL analysis, reasoning, and text responses MUST be written in this language)
 
 ${currentStatusContext}
+
+ATHLETE IDENTITY:
+${formatAthleteIdentity(aiSettings)}
 
 ${athleteContext}
 ${planContext}

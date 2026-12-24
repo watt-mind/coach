@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
@@ -692,6 +693,9 @@ Distance Units: ${formatPromptDistanceUnitRule(user?.distanceUnits)}
 
 ${phaseInstruction}
 ${planContext}
+
+ATHLETE IDENTITY:
+${formatAthleteIdentity(aiSettings)}
 
 ${athleteContext}
 

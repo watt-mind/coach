@@ -25,7 +25,7 @@ vi.mock('../../../../../../server/utils/auth-guard', () => ({
 vi.mock('../../../../../../server/utils/db', () => ({
   prisma: {
     $transaction: vi.fn(),
-    $executeRawUnsafe: vi.fn()
+    $executeRaw: vi.fn()
   }
 }))
 
@@ -161,7 +161,7 @@ describe('PUT /api/plans/:id/blocks/reorder IDOR', () => {
     const a = block('block-attacker-a', '2026-01-05T00:00:00.000Z')
     const b = block('block-attacker-b', '2026-01-19T00:00:00.000Z')
     const tx = {
-      $executeRawUnsafe: vi.fn(),
+      $executeRaw: vi.fn(),
       plannedWorkout: {
         findMany: vi.fn(async ({ where }: any) => {
           const weekId = where.trainingWeekId.in[0]
@@ -206,16 +206,16 @@ describe('PUT /api/plans/:id/blocks/reorder IDOR', () => {
       { startDate: new Date('2026-01-19T00:00:00.000Z') },
       tx
     )
-    const shifts = tx.$executeRawUnsafe.mock.calls.map(([sql, id]) => [
-      /"(TrainingWeek|PlannedWorkout)"/.exec(sql)![1],
-      /interval '(-?\d+) days'/.exec(sql)![1],
-      id
+    const shifts = tx.$executeRaw.mock.calls.map(([sql, ...values]) => [
+      /"(TrainingWeek|PlannedWorkout)"/.exec(sql.join())![1],
+      values[0],
+      values.at(-1)
     ])
     expect(shifts).toEqual([
-      ['TrainingWeek', '-14', b.id],
-      ['PlannedWorkout', '-14', [`published-week-${b.id}`, `local-week-${b.id}`]],
-      ['TrainingWeek', '14', a.id],
-      ['PlannedWorkout', '14', [`published-week-${a.id}`, `local-week-${a.id}`]]
+      ['TrainingWeek', -14, b.id],
+      ['PlannedWorkout', -14, [`published-week-${b.id}`, `local-week-${b.id}`]],
+      ['TrainingWeek', 14, a.id],
+      ['PlannedWorkout', 14, [`published-week-${a.id}`, `local-week-${a.id}`]]
     ])
 
     // Completed and past workouts stay where they are.
@@ -246,7 +246,7 @@ describe('PUT /api/plans/:id/blocks/reorder IDOR', () => {
       weeks: [{ id: `week-${id}` }]
     })
     const tx = {
-      $executeRawUnsafe: vi.fn(),
+      $executeRaw: vi.fn(),
       plannedWorkout: {
         findMany: vi.fn(async ({ where }: any) =>
           where.trainingWeekId.in[0] === 'week-block-attacker-b'

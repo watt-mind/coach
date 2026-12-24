@@ -57,7 +57,12 @@ vi.mock('../../../server/utils/services/checkin-service', () => ({
   getCheckinHistoryContext: vi.fn(async () => '')
 }))
 vi.mock('../../../server/utils/ai-user-settings', () => ({
-  getUserAiSettings: vi.fn(async () => ({ aiPersona: 'Supportive', aiModelPreference: 'flash' }))
+  getUserAiSettings: vi.fn(async () => ({
+    aiPersona: 'Supportive',
+    aiModelPreference: 'flash',
+    name: 'Alex Example',
+    nickname: 'Lex'
+  }))
 }))
 vi.mock('../../../server/utils/quotas/engine', () => ({ checkQuota: vi.fn() }))
 vi.mock('../../../server/utils/services/bodyMetricResolver', () => ({
@@ -96,6 +101,16 @@ describe('athlete profile generation retry (CW-1052)', () => {
     // Both attempts together stay inside the task's 600s limit.
     expect(mocks.generate.mock.calls.map((call) => call[3].timeoutMs)).toEqual([270_000, 270_000])
     expect(statuses()).toEqual(['PROCESSING', 'COMPLETED'])
+  })
+
+  it('tells the AI the name of the athlete (CW-764)', async () => {
+    mocks.generate.mockResolvedValueOnce({ athlete_scores: {} })
+
+    await run()
+
+    const prompt = mocks.generate.mock.calls[0]![0]
+    expect(prompt).toContain('- Name: Alex Example\n- Nickname: Lex\n')
+    expect(prompt).toContain('use only "Lex"')
   })
 
   it('fails the task and report after two unusable responses', async () => {

@@ -20,6 +20,7 @@ export function buildResolvedCoachStartPage(profile: any) {
     settings: {
       // Left empty when the coach has not written their own, so the page can translate them.
       headline: startSettings.headline || null,
+      heroImageUrl: startSettings.heroImageUrl || null,
       intro: startSettings.intro || null,
       submitLabel: startSettings.submitLabel || null,
       loginLabel: startSettings.loginLabel || null,
@@ -61,7 +62,8 @@ export function buildCoachStartExperience(input: {
   return {
     coach: {
       id: user.id,
-      name: profile?.settings?.displayName || user.name || user.email,
+      name:
+        profile?.settings?.displayName || user.name || profile?.settings?.coachingBrand || 'Coach',
       // Used in default headlines: only a name the coach chose for their public page.
       headlineName: profile?.settings?.displayName || profile?.settings?.coachingBrand || null,
       image: user.image || null,

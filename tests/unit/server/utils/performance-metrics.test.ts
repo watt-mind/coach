@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   calculateFatigueSensitivity,
   calculateStabilityMetrics,
+  MOVING_SPEED,
   calculateWPrimeBalance,
   calculateEfficiencyFactorDecay,
   calculateQuadrantAnalysis,
@@ -65,11 +66,35 @@ describe('Performance Metrics Utils', () => {
       expect(result!.overallCoV).toBeCloseTo(8.16, 2)
     })
 
+    it('should calculate the CoV of a run in m/s without its stops (CW-535)', () => {
+      const stream = [3, 3.3, 2.7, 0, 0, 3, 3.3, 2.7]
+
+      const result = calculateStabilityMetrics(stream, [], { activeAbove: MOVING_SPEED })
+      expect(result!.overallCoV).toBeCloseTo(8.16, 2)
+    })
+
+    it('should return null for a sensor that only sent zeros (CW-535)', () => {
+      expect(
+        calculateStabilityMetrics([0, 0, 0, 0], [{ type: 'WORK', start_index: 0, end_index: 3 }])
+      ).toBeNull()
+    })
+
+    it('should count zeros inside an interval unless asked to skip them (CW-535)', () => {
+      const stream = [90, 92, 0, 0, 91, 89]
+      const intervals: StabilityInterval[] = [{ type: 'WORK', start_index: 0, end_index: 5 }]
+      const covOf = (skipInactiveInIntervals: boolean) =>
+        calculateStabilityMetrics(stream, intervals, { skipInactiveInIntervals })!
+          .intervalStability[0]!.cov
+
+      expect(covOf(false)).toBeGreaterThan(50)
+      expect(covOf(true)).toBeLessThan(2)
+    })
+
     it('should calculate interval stability', () => {
       const stream = [100, 100, 100, 100, 100] // Perfect stability
-      const intervals = [
+      const intervals: StabilityInterval[] = [
         { type: 'WORK', start_index: 0, end_index: 2 },
-        { type: 'REST', start_index: 3, end_index: 4 }
+        { type: 'RECOVERY', start_index: 3, end_index: 4 }
       ]
 
       const result = calculateStabilityMetrics(stream, intervals)
@@ -99,12 +124,12 @@ describe('Performance Metrics Utils', () => {
       ])
     })
 
-    it('should skip WARMUP, REST and untyped entries', () => {
+    it('should skip WARMUP, RECOVERY and untyped entries', () => {
       const stream = [100, 110, 90, 100, 110, 90, 100, 110, 90]
 
       const intervals: StabilityInterval[] = [
         { type: 'WARMUP', start_index: 0, end_index: 2 },
-        { type: 'REST', start_index: 3, end_index: 5 },
+        { type: 'RECOVERY', start_index: 3, end_index: 5 },
         // No `type` at all — `type` is optional on StabilityInterval, and an
         // entry without one is not WORK/STEADY, so it must not be measured.
         { start_index: 6, end_index: 8 }
@@ -134,12 +159,14 @@ describe('Performance Metrics Utils', () => {
     })
 
     // Checked by `pnpm typecheck` (CW-523). The directives fail it if the type turns loose.
-    it('should only accept intervals with a start and an end', () => {
+    it('should only accept known types and intervals with a start and an end', () => {
       // @ts-expect-error -- start_index is required
       const noStart: StabilityInterval = { type: 'WORK', end_index: 2 }
       // @ts-expect-error -- end_index is required
       const noEnd: StabilityInterval = { type: 'WORK', start_index: 0 }
-      expect([noStart, noEnd]).toHaveLength(2)
+      // @ts-expect-error -- a misspelled type would never be measured
+      const typo: StabilityInterval = { type: 'WORKK', start_index: 0, end_index: 2 }
+      expect([noStart, noEnd, typo]).toHaveLength(3)
     })
   })
 

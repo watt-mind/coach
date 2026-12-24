@@ -111,6 +111,18 @@ describe('Task Dispatcher Framework', () => {
   })
 
   describe('dispatchTask() execution', () => {
+    it('gives Trigger.dev a numeric delay as the moment to run', async () => {
+      process.env.TASK_QUEUE_DRIVER = 'trigger'
+      vi.mocked(triggerCheck.safeTriggerTask).mockResolvedValueOnce({ id: 'run_delayed' })
+      const before = Date.now()
+
+      await dispatchTask('ingest-withings', {}, { delay: 600_000 })
+
+      const { delay } = vi.mocked(triggerCheck.safeTriggerTask).mock.lastCall![2]
+      expect(delay).toBeInstanceOf(Date)
+      expect((delay as Date).getTime()).toBeGreaterThanOrEqual(before + 600_000)
+    })
+
     it('dispatches to Trigger.dev without manufacturing empty options', async () => {
       process.env.TASK_QUEUE_DRIVER = 'trigger'
       vi.mocked(triggerCheck.safeTriggerTask).mockResolvedValueOnce({ id: 'run_trigger_999' })

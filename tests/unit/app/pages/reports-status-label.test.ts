@@ -1,0 +1,57 @@
+// @vitest-environment nuxt
+
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { defineComponent } from 'vue'
+import { describe, expect, it, vi } from 'vitest'
+import ReportsPage from '../../../../app/pages/reports.vue'
+import hu from '../../../../app/i18n/hu/report.json'
+
+vi.mock('@tolgee/vue', () => ({
+  useTranslate: () => {
+    const t: any = (key: string) => (hu as Record<string, string>)[key] ?? key
+    t.value = t
+    return { t }
+  },
+  useTolgee: () => ({ value: { getLanguage: () => 'hu' } })
+}))
+
+const statuses = ['PENDING', 'PROCESSING', 'COMPLETED', 'FAILED', 'ON_HOLD']
+
+mockNuxtImport('useReportStore', () => () => ({
+  status: 'success',
+  generating: false,
+  reports: statuses.map((status) => ({ id: status, type: 'CUSTOM', status })),
+  fetchReports: vi.fn()
+}))
+mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
+mockNuxtImport('useFormat', () => () => ({
+  formatDate: () => '',
+  formatDateTime: () => ''
+}))
+
+const slots = (names: string[]) =>
+  defineComponent({ template: names.map((name) => `<slot name="${name}" />`).join('') })
+
+describe('reports page status badge', () => {
+  it('shows the status in the reader language and keeps unknown values readable', async () => {
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue([]))
+    const wrapper = await mountSuspended(ReportsPage, {
+      shallow: true,
+      global: {
+        stubs: { UDashboardPanel: slots(['header', 'body']), UCard: slots(['default']) }
+      }
+    })
+
+    // The badge colour is chosen from the raw status, the text from the translation.
+    const badges = wrapper.findAll('tbody span.rounded')
+    expect(badges.map((badge) => badge.text())).toEqual([
+      hu.lifecycle_pending,
+      hu.lifecycle_processing,
+      hu.lifecycle_completed,
+      hu.lifecycle_failed,
+      'On hold'
+    ])
+    expect(badges[2]!.classes()).toContain('text-success')
+    vi.unstubAllGlobals()
+  })
+})

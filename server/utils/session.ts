@@ -1,9 +1,10 @@
 import type { H3Event } from 'h3'
-import { getCookie, getHeader } from 'h3'
+import { createError, getCookie, getHeader } from 'h3'
 import { getServerSession as getBaseSession } from '#auth'
 import { prisma } from './db'
 import { getImpersonatedUserId } from './impersonation'
 import { coachingRepository } from './repositories/coachingRepository'
+import { ACCOUNT_CHANGED_CODE, EXPECTED_USER_HEADER } from '../../shared/account-guard'
 
 export interface CustomSession {
   user?: {
@@ -29,6 +30,29 @@ export interface CustomSession {
  * and admin impersonation.
  */
 export async function getServerSession(event: H3Event): Promise<CustomSession | null> {
+  const session = await resolveSession(event)
+  if (session?.user) assertExpectedAccount(event, session.user.id)
+  return session
+}
+
+/**
+ * The account of a session can change in another browser tab. The web app names the account its
+ * page was loaded for on every write, so a form is never saved into a different one. Clients that
+ * do not send the header are not checked.
+ */
+function assertExpectedAccount(event: H3Event, userId: string) {
+  const expectedUserId = getHeader(event, EXPECTED_USER_HEADER)
+  if (!expectedUserId || expectedUserId === userId) return
+  if (['GET', 'HEAD', 'OPTIONS'].includes(event.method)) return
+
+  throw createError({
+    statusCode: 409,
+    message: 'The active account has changed since this page was loaded',
+    data: { code: ACCOUNT_CHANGED_CODE }
+  })
+}
+
+async function resolveSession(event: H3Event): Promise<CustomSession | null> {
   // 1. Check for standard auth session
   const session = await getBaseSession(event)
 

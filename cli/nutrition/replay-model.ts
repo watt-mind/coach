@@ -7,7 +7,13 @@ import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { prisma } from '../../server/utils/db'
 import { getUserTimezone, getUserLocalDate, formatDateUTC } from '../../server/utils/date'
-import { metabolicService } from '../../server/utils/services/metabolicService'
+import {
+  MAX_WAVE_RANGE_SPAN_DAYS,
+  metabolicService
+} from '../../server/utils/services/metabolicService'
+
+// The wave range includes today on top of the days of history.
+const MAX_REPLAY_DAYS = MAX_WAVE_RANGE_SPAN_DAYS - 1
 
 /**
  * Replays real athlete days through the metabolic model and reports how the model behaves in
@@ -50,12 +56,20 @@ function bar(value: number, max: number, width = 24): string {
 const replayModelCommand = new Command('replay-model')
   .description('Replay historical days through the metabolic model and report its behaviour')
   .argument('[email]', 'User email (defaults to every user with nutrition data)')
-  .option('-d, --days <number>', 'Days of history to replay', '28')
+  .option('-d, --days <number>', `Days of history to replay (at most ${MAX_REPLAY_DAYS})`, '28')
   .option('-u, --users <number>', 'Maximum users to sample when no email is given', '10')
   .option('--verbose', 'Print a row per day', false)
   .option('--prod', 'Read the production database (read-only; this command never writes)', false)
   .action(async (email: string | undefined, options) => {
-    const days = Math.max(1, Number(options.days) || 28)
+    const requestedDays = Math.max(1, Number(options.days) || 28)
+    const days = Math.min(requestedDays, MAX_REPLAY_DAYS)
+    if (days < requestedDays) {
+      console.warn(
+        chalk.yellow(
+          `⚠️  --days ${requestedDays} is over the wave range limit; replaying the last ${days} days.`
+        )
+      )
+    }
     const maxUsers = Math.max(1, Number(options.users) || 10)
     const isProd = Boolean(options.prod)
 

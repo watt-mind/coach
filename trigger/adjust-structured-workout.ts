@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client'
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildConciseWorkoutSummary } from '../server/utils/gemini'
@@ -681,6 +682,7 @@ export async function runAdjustStructuredWorkout(
               lthr: true,
               aiPersona: true,
               name: true,
+              nickname: true,
               dob: true,
               sex: true,
               maxHr: true,
@@ -715,6 +717,7 @@ export async function runAdjustStructuredWorkout(
               lthr: true,
               aiPersona: true,
               name: true,
+              nickname: true,
               dob: true,
               sex: true,
               maxHr: true,
@@ -907,6 +910,7 @@ USER FEEDBACK / ADJUSTMENTS:
 "${feedback}"
 
 USER PROFILE:
+${formatAthleteIdentity(workout.user)}
 - Age: ${userAge || 'Unknown'}
 - Sex: ${workout.user.sex || 'Unknown'}
 - FTP: ${ftp ? `${ftp}W` : UNKNOWN_FTP_RULE}

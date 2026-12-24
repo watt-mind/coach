@@ -235,6 +235,7 @@
               </td>
               <td class="px-4 py-4 whitespace-nowrap text-right text-sm font-medium">
                 <UButton
+                  v-if="!coachingStore.isCoachingMode"
                   :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                   color="error"
                   variant="ghost"
@@ -389,6 +390,7 @@
 
   const { t } = useTranslate('settings')
   const toast = useToast()
+  const coachingStore = useCoachingStore()
 
   definePageMeta({
     middleware: 'auth'

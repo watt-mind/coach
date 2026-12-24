@@ -26,6 +26,10 @@ const GARMIN_IMPORT_PERMISSIONS = new Set(['WORKOUT_IMPORT', 'COURSE_IMPORT'])
  *
  * - `ACTIVITY_EXPORT` / `HEALTH_EXPORT` — wellness + activity export consents, toggled per user.
  * - `WORKOUT_IMPORT` / `COURSE_IMPORT`  — Training/Courses push consents, toggled per user.
+ * - `MCT_EXPORT` — menstrual cycle tracking export consent. Nothing here depends on it.
+ *
+ * Source: the example response under "User Permission endpoint" in Garmin's OAuth2 PKCE spec,
+ * https://developerportal.garmin.com/sites/default/files/OAuth2PKCE_1.pdf (read December 2026).
  *
  * Everything else stored in `Integration.scope` (notably `PARTNER_WRITE` and any OAuth/API scope
  * returned by the token endpoint at connect time) is *not* reported by that endpoint and must be
@@ -35,7 +39,8 @@ export const GARMIN_USER_PERMISSIONS = new Set([
   'ACTIVITY_EXPORT',
   'HEALTH_EXPORT',
   'WORKOUT_IMPORT',
-  'COURSE_IMPORT'
+  'COURSE_IMPORT',
+  'MCT_EXPORT'
 ])
 const GARMIN_TOKEN_REFRESH_BUFFER_MS = 10 * 60 * 1000
 const GARMIN_TOKEN_REQUEST_TIMEOUT_MS = 10_000

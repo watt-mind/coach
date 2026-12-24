@@ -1,4 +1,5 @@
 import FitParser from 'fit-file-parser'
+import { normalizeSnowSport } from './activity-mapping'
 import {
   calculateLapSplits,
   calculatePaceVariability,
@@ -342,7 +343,9 @@ export function normalizeFitSession(
     date: session.start_time ? new Date(session.start_time) : new Date(),
     title: preferredTitle,
     description: `Imported from ${filename}`,
-    type: session.sport ? capitalize(session.sport) : 'Activity',
+    type:
+      normalizeSnowSport(`${session.sub_sport ?? session.subSport ?? ''}_${session.sport ?? ''}`) ??
+      (session.sport ? capitalize(session.sport) : 'Activity'),
 
     // Core Metrics
     durationSec: Math.round(session.total_timer_time || 0),

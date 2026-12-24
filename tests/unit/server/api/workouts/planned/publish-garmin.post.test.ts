@@ -1,0 +1,140 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { getServerSession } from '../../../../../../server/utils/session'
+import { prisma } from '../../../../../../server/utils/db'
+import {
+  createGarminCourse,
+  createGarminWorkout,
+  createGarminWorkoutSchedule
+} from '../../../../../../server/utils/garmin-push'
+
+vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('defineRouteMeta', vi.fn())
+vi.stubGlobal('getRouterParam', (event: any, name: string) => event.params[name])
+vi.stubGlobal('readBody', async (event: any) => event.body)
+vi.stubGlobal('createError', (err: any) =>
+  Object.assign(new Error(err.message), { statusCode: err.statusCode })
+)
+
+vi.mock('../../../../../../server/utils/session', () => ({ getServerSession: vi.fn() }))
+
+vi.mock('../../../../../../server/utils/db', () => ({
+  prisma: {
+    integration: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() }
+  }
+}))
+
+vi.mock('../../../../../../server/utils/garmin-push', () => ({
+  buildGarminCoursePayload: vi.fn(() => ({})),
+  createGarminCourse: vi.fn(),
+  createGarminWorkout: vi.fn(),
+  createGarminWorkoutSchedule: vi.fn(),
+  updateGarminWorkout: vi.fn(),
+  updateGarminWorkoutSchedule: vi.fn(),
+  extractGarminScheduleId: vi.fn(() => 'schedule-1')
+}))
+
+vi.mock('../../../../../../server/utils/repositories/plannedWorkoutPublishRepository', () => ({
+  plannedWorkoutPublishRepository: { getByProvider: vi.fn(), upsert: vi.fn() }
+}))
+
+vi.mock('../../../../../../server/utils/canonical-workout-serializer', () => ({
+  serializeCanonicalForGarmin: vi.fn(() => ({}))
+}))
+
+vi.mock('../../../../../../server/utils/planned-workout-publish-guards', () => ({
+  appendPublishStalenessWarning: (message: string) => message,
+  buildPublishWarnings: () => undefined,
+  loadPlannedWorkoutPublishContext: vi.fn(async () => ({
+    ok: true,
+    context: {
+      workout: { id: 'pw-1', title: 'Ride', type: 'Ride', date: new Date('2026-08-01') },
+      sportSettings: null,
+      settingsStaleness: null
+    }
+  }))
+}))
+
+const fetchMock = vi.fn()
+
+const garminAnswers = (permissions: string[]) =>
+  fetchMock.mockResolvedValue(new Response(JSON.stringify({ permissions }), { status: 200 }))
+
+function storedScope(scope: string) {
+  const integration = { id: 'int-1', accessToken: 'token', refreshToken: null, scope }
+  vi.mocked(prisma.integration.findFirst).mockResolvedValue(integration as any)
+  vi.mocked(prisma.integration.update).mockImplementation((async ({ data }: any) => ({
+    ...integration,
+    ...data
+  })) as any)
+}
+
+async function publish(destination: 'training' | 'course') {
+  const { default: handler } =
+    await import('../../../../../../server/api/workouts/planned/[id]/publish-garmin.post')
+  return await (handler as any)({ params: { id: 'pw-1' }, body: { destination } })
+}
+
+describe.each([
+  { destination: 'training' as const, permission: 'WORKOUT_IMPORT', create: createGarminWorkout },
+  { destination: 'course' as const, permission: 'COURSE_IMPORT', create: createGarminCourse }
+])('publishing to Garmin $destination', ({ destination, permission, create }) => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    fetchMock.mockReset()
+    vi.stubGlobal('fetch', fetchMock)
+    vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'user-1' } } as any)
+    vi.mocked(createGarminWorkout).mockResolvedValue({ workoutId: 1 } as any)
+    vi.mocked(createGarminWorkoutSchedule).mockResolvedValue({} as any)
+    vi.mocked(createGarminCourse).mockResolvedValue({ courseId: 1 } as any)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('publishes with the stored permission without asking Garmin or writing', async () => {
+    storedScope(permission)
+
+    await expect(publish(destination)).resolves.toMatchObject({ success: true })
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(prisma.integration.update).not.toHaveBeenCalled()
+  })
+
+  it('stores a permission granted since the last sync and publishes', async () => {
+    storedScope('HEALTH_EXPORT')
+    garminAnswers(['HEALTH_EXPORT', permission])
+
+    await expect(publish(destination)).resolves.toMatchObject({ success: true })
+    expect(prisma.integration.update).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'int-1' },
+      data: { scope: `HEALTH_EXPORT ${permission}` }
+    })
+  })
+
+  it('refuses a revoked connection and leaves the stored explanation alone', async () => {
+    storedScope('')
+    garminAnswers([])
+
+    await expect(publish(destination)).rejects.toMatchObject({
+      statusCode: 400,
+      message: expect.stringContaining(`${permission} permission is required`)
+    })
+    // No write at all, so errorMessage keeps what the permissions webhook stored.
+    expect(prisma.integration.update).not.toHaveBeenCalled()
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('keeps the stored scope when Garmin cannot be reached', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    storedScope('HEALTH_EXPORT')
+    fetchMock.mockRejectedValue(new Error('network down'))
+
+    const refused = expect(publish(destination)).rejects.toMatchObject({ statusCode: 400 })
+    await vi.runAllTimersAsync()
+    await refused
+    expect(prisma.integration.update).not.toHaveBeenCalled()
+  })
+})

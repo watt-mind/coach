@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { NoObjectGeneratedError } from 'ai'
@@ -821,6 +822,7 @@ Analyze all available data to create a complete picture of this athlete.
 Adapt your analysis tone and insights to match your **${aiSettings.aiPersona}** persona.
 
 USER PROFILE:
+${formatAthleteIdentity(aiSettings)}
 - Age: ${userAge || 'Unknown'}
 - Sex: ${user?.sex || 'Unknown'}
 - Height: ${formatPromptHeight(user?.height, user?.heightUnits)}

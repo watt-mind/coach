@@ -80,27 +80,28 @@ function initializeServer(cookieValue: string | null) {
 }
 
 describe('coaching interceptor', () => {
-  it('leaves the $fetch shared by all server requests alone', () => {
+  it('leaves the fetch shared by all server requests alone', () => {
     const source = readFileSync('app/plugins/coaching-interceptor.ts', 'utf8')
-      .replace(/^import .*$/m, '')
+      .replace(/^import .*$/gm, '')
       .replace('export default', 'return')
       .replace('import.meta.server', 'true')
     const code = toJs(`function load() {${source}}`)
-    const create = vi.fn()
+    const serverGlobal = { fetch: vi.fn() }
+    const { fetch } = serverGlobal
     const plugin = new Function(
       'defineNuxtPlugin',
       'useCoachingStore',
-      '$fetch',
+      'globalThis',
       `${code}\nreturn load()`
     )(
       (setup: () => void) => setup,
       () => ({ actingAsUserId: 'athlete-123' }),
-      { create }
+      serverGlobal
     )
 
     plugin()
 
-    expect(create).not.toHaveBeenCalled()
+    expect(serverGlobal.fetch).toBe(fetch)
   })
 })
 

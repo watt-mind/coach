@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { UserUniverseCollector } from '../../../../server/utils/data-management/collector'
+import { createJsonStreamFromSections } from '../../../../server/utils/json-stream'
 
 vi.mock('../../../../server/utils/repositories/workoutStreamRepository', () => ({
-  attachStreamsToWorkouts: vi.fn()
+  attachStreamsToWorkouts: vi.fn(async (workouts: object[]) => workouts)
 }))
 
 describe('UserUniverseCollector.collectAI (CW-871)', () => {
@@ -62,5 +63,136 @@ describe('UserUniverseCollector.collectSystem (CW-1163)', () => {
       { provider: 'yazio', username: 'me@example.com' }
     ])
     expect(system.shareTokens).toEqual([{ id: 's1', resourceType: 'REPORT', resourceId: 'r1' }])
+  })
+})
+
+describe('UserUniverseCollector.collectActivities (CW-1224)', () => {
+  it('reads workouts and files in batches, duplicates last', async () => {
+    const rows = (count: number, prefix: string) =>
+      Array.from({ length: count }, (_, i) => ({ id: `${prefix}${String(i).padStart(3, '0')}` }))
+    const stored: Record<string, Array<{ id: string; isDuplicate?: boolean }>> = {
+      workout: [
+        ...rows(1, 'a').map((row) => ({ ...row, isDuplicate: true })),
+        ...rows(60, 'b').map((row) => ({ ...row, isDuplicate: false }))
+      ],
+      fitFile: rows(7, 'f')
+    }
+    const takes: Record<string, number[]> = {}
+    const prisma = new Proxy(
+      {},
+      {
+        get: (_target, name: string) => ({
+          findMany: async ({ where, take }: any) => {
+            const found = (stored[name] ?? [])
+              .filter((row) => !where.id || row.id > where.id.gt)
+              .filter((row) => row.isDuplicate === where.isDuplicate)
+              .slice(0, take)
+            if (take) (takes[name] ||= []).push(found.length)
+            return found
+          }
+        })
+      }
+    )
+    const collector = new UserUniverseCollector(prisma, 'user-1')
+    vi.spyOn(collector, 'exportSections').mockReturnValue([
+      { key: 'activities', collect: () => collector.collectActivities() }
+    ])
+
+    const activities = (await collector.bundle()).activities as any
+
+    expect(activities.workouts.map((w: { id: string }) => w.id)).toEqual(
+      [...stored.workout!.slice(1), stored.workout![0]!].map((w) => w.id)
+    )
+    expect(activities.fitFiles).toEqual(stored.fitFile)
+    expect(takes).toEqual({
+      workout: [50, 10, 1],
+      fitFile: [5, 2],
+      plannedWorkout: [0],
+      metricHistory: [0]
+    })
+  })
+})
+
+describe('UserUniverseCollector, the lists that keep growing (CW-1224)', () => {
+  const rows = (count: number, extra: object = {}) =>
+    Array.from({ length: count }, (_, i) => ({ id: String(i).padStart(4, '0'), ...extra }))
+  const flat = {
+    weeklyTrainingPlan: ['plans', 'weeklyTrainingPlans'],
+    plannedWorkout: ['activities', 'plannedWorkouts'],
+    metricHistory: ['activities', 'metricHistory'],
+    wellness: ['health', 'wellness'],
+    dailyMetric: ['health', 'dailyMetrics'],
+    dailyCheckin: ['health', 'dailyCheckins'],
+    bodyMeasurementEntry: ['health', 'bodyMeasurementEntries'],
+    athleteJourneyEvent: ['health', 'journeyEvents'],
+    nutrition: ['nutrition', 'nutrition'],
+    nutritionPlan: ['nutrition', 'nutritionPlans'],
+    nutritionRecommendation: ['nutrition', 'nutritionRecommendations'],
+    recommendation: ['ai', 'recommendations'],
+    activityRecommendation: ['ai', 'activityRecommendations'],
+    report: ['ai', 'reports'],
+    scoreTrendExplanation: ['ai', 'scoreTrendExplanations'],
+    userNotification: ['system', 'notifications'],
+    syncQueue: ['system', 'syncQueue'],
+    auditLog: ['system', 'auditLogs']
+  }
+
+  function database() {
+    const stored: Record<string, Array<Record<string, any>>> = {
+      ...Object.fromEntries(Object.keys(flat).map((model) => [model, rows(1100)])),
+      chatRoom: rows(2, { name: 'room' }),
+      chatMessage: [...rows(230, { roomId: '0000' })],
+      chatTurn: rows(120, { roomId: '0000', events: [{ id: 'e' }], toolExecutions: [] })
+    }
+    const largest: Record<string, number> = {}
+    const prisma = new Proxy(
+      {},
+      {
+        get: (_target, name: string) => ({
+          findUnique: async () => null,
+          findMany: async ({ where, take }: any) => {
+            const found = (stored[name] ?? [])
+              .filter((row) => !where.id || row.id > where.id.gt)
+              .filter((row) => !where.roomId || row.roomId === where.roomId)
+              .slice(0, take)
+            largest[name] = Math.max(largest[name] ?? 0, found.length)
+            return found
+          }
+        })
+      }
+    )
+    return { stored, largest, collector: new UserUniverseCollector(prisma, 'user-1') }
+  }
+
+  it('reads them in batches, chat rooms with their messages and turns too', async () => {
+    const { stored, largest, collector } = database()
+
+    let json = ''
+    for await (const chunk of createJsonStreamFromSections(collector.exportSections())) {
+      json += chunk
+    }
+    const exported = JSON.parse(json)
+
+    for (const [model, [section, key]] of Object.entries(flat)) {
+      expect(exported[section!][key!]).toEqual(stored[model])
+      expect(largest[model], model).toBeLessThanOrEqual(500)
+    }
+    expect(exported.ai.rooms).toEqual([
+      { ...stored.chatRoom![0], messages: stored.chatMessage, turns: stored.chatTurn },
+      { ...stored.chatRoom![1], messages: [], turns: [] }
+    ])
+    expect(Object.keys(exported.ai.rooms[0])).toEqual(['id', 'name', 'messages', 'turns'])
+    expect(largest.chatMessage).toBeLessThanOrEqual(100)
+    expect(largest.chatTurn).toBeLessThanOrEqual(50)
+  })
+
+  it('hands the whole lists to callers that take the data at once', async () => {
+    const { stored, collector } = database()
+
+    const bundle = (await collector.bundle()) as any
+
+    expect(bundle.system.auditLogs).toEqual(stored.auditLog)
+    expect(bundle.ai.rooms[0].messages).toEqual(stored.chatMessage)
+    expect(bundle.ai.rooms[0].turns).toEqual(stored.chatTurn)
   })
 })
