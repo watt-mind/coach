@@ -20,7 +20,13 @@
             {{ t('usage_token_trend') }}
           </h3>
           <div class="relative h-32">
-            <svg viewBox="0 0 300 100" class="w-full h-full" preserveAspectRatio="none">
+            <svg
+              viewBox="0 0 300 100"
+              class="w-full h-full"
+              preserveAspectRatio="none"
+              role="img"
+              :aria-label="`${t('usage_token_trend')}: ${dailyData.map((day) => `${day.dateLabel} ${formatNumber(day.tokens)}`).join(', ')}`"
+            >
               <!-- Grid lines -->
               <line
                 x1="0"

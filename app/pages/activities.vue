@@ -153,6 +153,7 @@
               v-model="tableSearch"
               icon="i-ph-magnifying-glass-bold"
               :placeholder="t('controls_filter_placeholder')"
+              :aria-label="t('controls_filter_placeholder')"
               size="sm"
               class="w-48"
               :ui="{ base: 'font-semibold text-xs' }"
@@ -335,6 +336,7 @@
                 >
                   <!-- Week Summary Cell -->
                   <div
+                    v-press
                     class="bg-default p-2 flex flex-col justify-between border-r border-default cursor-pointer hover:bg-muted transition-colors"
                     @click="
                       () => {
@@ -524,8 +526,11 @@
                         <div
                           class="w-8 h-8 mx-auto flex items-center justify-center rounded-full text-sm font-semibold mt-0.5"
                           :class="[
-                            isTodayDate(day.date) ? 'bg-primary text-inverted' : 'text-default',
-                            day.isOtherMonth ? 'opacity-30' : ''
+                            isTodayDate(day.date)
+                              ? 'bg-primary text-inverted'
+                              : day.isOtherMonth
+                                ? 'text-dimmed'
+                                : 'text-default'
                           ]"
                         >
                           {{ formatDateUTC(day.date, 'd') }}
@@ -539,6 +544,7 @@
                             (a) => a.id && a.type !== 'wellness' && !markerIcon(a)
                           )"
                           :key="activity.id"
+                          data-mouse-shortcut
                           class="flex min-h-14 items-center justify-between gap-2 rounded-xl border border-default bg-default py-2 pl-3 pr-1"
                           :class="{
                             'opacity-50': mobileDraggingActivity?.id === activity.id
@@ -549,7 +555,7 @@
                             }
                           "
                         >
-                          <div class="flex min-w-0 flex-1 items-center gap-3">
+                          <div v-press class="flex min-w-0 flex-1 items-center gap-3">
                             <UiSportIcon
                               :type="activity.type"
                               size="sm"

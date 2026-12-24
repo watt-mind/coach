@@ -513,6 +513,7 @@
             icon="i-ph-link-bold"
             :color="inviteTab === 'share' ? 'primary' : 'neutral'"
             :variant="inviteTab === 'share' ? 'solid' : 'outline'"
+            :aria-pressed="inviteTab === 'share'"
             @click="
               () => {
                 inviteTab = 'share'
@@ -524,6 +525,7 @@
             icon="i-ph-envelope-simple-bold"
             :color="inviteTab === 'email' ? 'primary' : 'neutral'"
             :variant="inviteTab === 'email' ? 'solid' : 'outline'"
+            :aria-pressed="inviteTab === 'email'"
             @click="
               () => {
                 inviteTab = 'email'
@@ -535,6 +537,7 @@
             icon="i-ph-ticket-bold"
             :color="inviteTab === 'code' ? 'primary' : 'neutral'"
             :variant="inviteTab === 'code' ? 'solid' : 'outline'"
+            :aria-pressed="inviteTab === 'code'"
             @click="
               () => {
                 inviteTab = 'code'

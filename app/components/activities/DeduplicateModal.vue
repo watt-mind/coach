@@ -78,6 +78,7 @@
                   }}</span>
                 </div>
                 <UCheckbox
+                  :aria-label="`${t('dedup_group')} ${idx + 1}`"
                   :model-value="selectedGroups.has(group.bestWorkout.id)"
                   @update:model-value="toggleSelection(group.bestWorkout.id)"
                 />
@@ -118,7 +119,12 @@
                               </div>
                             </div>
                           </template>
-                          <div class="flex text-warning">
+                          <div
+                            class="flex text-warning"
+                            tabindex="0"
+                            role="img"
+                            :aria-label="`${t('dedup_quality')} ${group.bestWorkout.completenessScore}`"
+                          >
                             <UIcon
                               v-for="i in 5"
                               :key="i"
@@ -155,6 +161,8 @@
                             :text="badge.label"
                           >
                             <UIcon
+                              role="img"
+                              :aria-label="badge.label"
                               :name="badge.icon"
                               class="w-3.5 h-3.5 opacity-50 hover:opacity-100 transition-opacity"
                             />
@@ -183,7 +191,7 @@
                   <div
                     v-for="dup in group.others"
                     :key="dup.id"
-                    class="opacity-75 flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
+                    class="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
                   >
                     <div class="flex items-center gap-2 flex-1 min-w-0">
                       <UiSportIcon :type="dup.type" size="sm" />
@@ -210,7 +218,12 @@
                                 </div>
                               </div>
                             </template>
-                            <div class="flex text-dimmed">
+                            <div
+                              class="flex text-dimmed"
+                              tabindex="0"
+                              role="img"
+                              :aria-label="`${t('dedup_quality')} ${dup.completenessScore}`"
+                            >
                               <UIcon
                                 v-for="i in 5"
                                 :key="i"
@@ -236,6 +249,8 @@
                               :text="badge.label"
                             >
                               <UIcon
+                                role="img"
+                                :aria-label="badge.label"
                                 :name="badge.icon"
                                 class="w-3.5 h-3.5 opacity-40 hover:opacity-100 transition-opacity"
                               />

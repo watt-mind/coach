@@ -83,9 +83,9 @@
             <UIcon name="i-ph-users-bold" class="w-12 h-12 text-dimmed" />
           </div>
           <template v-if="pendingRequestCount > 0">
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ tr('index_empty_pending_title', 'Pending coaching requests') }}
-            </h3>
+            </h2>
             <p class="text-muted max-w-sm mx-auto mb-6">
               {{
                 tr(
@@ -102,9 +102,9 @@
             />
           </template>
           <template v-else>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ tr('index_empty_title', 'Connect Your First Athlete') }}
-            </h3>
+            </h2>
             <p class="text-muted max-w-sm mx-auto mb-6">
               {{
                 tr(
@@ -161,6 +161,7 @@
               <UCard
                 v-for="athlete in overviewData.athletes.slice(0, 8)"
                 :key="athlete.id"
+                v-press
                 class="hover:ring-2 hover:ring-primary transition-all cursor-pointer group"
                 :ui="mobileStatCardUi"
                 @click="
@@ -177,7 +178,11 @@
                     >
                       {{ athlete.name }}
                     </p>
-                    <div class="flex gap-1 mt-1">
+                    <div
+                      class="flex gap-1 mt-1"
+                      role="img"
+                      :aria-label="athlete.compliance.slice(-5).map(getStatusText).join(', ')"
+                    >
                       <div
                         v-for="(day, idx) in athlete.compliance.slice(-5)"
                         :key="idx"
@@ -279,6 +284,15 @@
     } finally {
       loading.value = false
     }
+  }
+
+  function getStatusText(day: { status: string }) {
+    if (day.status === 'completed') return t.value('compliance_completed_as_planned')
+    if (day.status === 'partially_completed') return t.value('compliance_partially_completed')
+    if (day.status === 'unscheduled_completed') return t.value('compliance_unscheduled')
+    if (day.status === 'missed') return t.value('compliance_missed_workout')
+    if (day.status === 'planned') return t.value('compliance_planned_workout')
+    return t.value('compliance_no_activity')
   }
 
   function getMiniStatusClass(status: string) {

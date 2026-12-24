@@ -1,5 +1,7 @@
 <template>
   <UCard
+    v-press
+    :aria-pressed="selected"
     class="relative group transition-all duration-300 hover:ring-2 hover:ring-primary/25 cursor-pointer"
     :class="{ 'ring-2 ring-primary': selected }"
     @click="

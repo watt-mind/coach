@@ -784,6 +784,7 @@ export async function buildAthleteContext(
     - \`delete_planned_workout\`
     - \`delete_workout\`
     - \`update_training_plan_blocks\`
+    - \`save_to_workout_library\`
     - \`analyze_workout\`
     - \`delete_nutrition_item\`
     - \`update_user_settings\`

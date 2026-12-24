@@ -385,6 +385,7 @@
                   <UIcon name="i-ph-calendar-dots-bold" class="size-4 text-muted" />
                   <UInput
                     v-model="slot.name"
+                    :aria-label="t('availability_session_name')"
                     size="sm"
                     variant="none"
                     class="font-semibold text-highlighted p-0 h-auto text-base flex-1"
@@ -421,6 +422,7 @@
 
               <USelectMenu
                 v-model="slot.activityTypes"
+                :aria-label="`${slot.name || t('availability_session_name')}: ${$t({ key: 'sports', ns: 'a11y' })}`"
                 multiple
                 :items="activityTypes"
                 size="sm"
@@ -440,6 +442,7 @@
                 <div class="flex items-center gap-1">
                   <UTooltip :text="t('availability_force_indoor')">
                     <UButton
+                      :aria-pressed="slot.indoorOnly"
                       :color="slot.indoorOnly ? 'primary' : 'neutral'"
                       :variant="slot.indoorOnly ? 'subtle' : 'ghost'"
                       icon="i-ph-house-bold"

@@ -50,6 +50,7 @@
       <div class="flex flex-wrap items-center gap-2">
         <USelectMenu
           v-model="selectedMetric"
+          :aria-label="$t({ key: 'metric', ns: 'a11y' })"
           :items="metricOptions"
           value-key="value"
           label-key="label"
@@ -61,6 +62,7 @@
 
         <USelectMenu
           v-model="selectedSport"
+          :aria-label="$t({ key: 'sport', ns: 'a11y' })"
           :items="sportOptions"
           value-key="value"
           label-key="label"

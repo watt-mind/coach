@@ -32,6 +32,7 @@
                 v-for="option in librarySourceOptions"
                 :key="option.value"
                 size="xs"
+                :aria-pressed="librarySource === option.value"
                 :color="librarySource === option.value ? 'primary' : 'neutral'"
                 :variant="librarySource === option.value ? 'solid' : 'ghost'"
                 class="shrink-0 rounded-xl px-3"
@@ -61,6 +62,7 @@
               </UButton>
               <UInput
                 v-model="searchQuery"
+                :aria-label="tl('workouts_search')"
                 icon="i-ph-magnifying-glass-bold"
                 :placeholder="tl('workouts_search')"
                 class="w-full md:w-64"
@@ -126,6 +128,7 @@
                 <UTooltip :text="tl('workouts_all_types')">
                   <UButton
                     size="xs"
+                    :aria-pressed="selectedType === 'all'"
                     :color="selectedType === 'all' ? 'primary' : 'neutral'"
                     :variant="selectedType === 'all' ? 'solid' : 'ghost'"
                     icon="i-ph-squares-four-bold"
@@ -141,6 +144,7 @@
                 <UTooltip v-for="type in workoutTypes" :key="type.value" :text="type.label">
                   <UButton
                     size="xs"
+                    :aria-pressed="selectedType === type.value"
                     :color="selectedType === type.value ? 'primary' : 'neutral'"
                     :variant="selectedType === type.value ? 'solid' : 'ghost'"
                     :icon="type.icon"
@@ -162,6 +166,7 @@
                   v-for="range in durationRanges"
                   :key="range.label"
                   size="xs"
+                  :aria-pressed="selectedDuration === range.value"
                   :color="selectedDuration === range.value ? 'primary' : 'neutral'"
                   :variant="selectedDuration === range.value ? 'solid' : 'ghost'"
                   class="text-xs font-semibold px-2"
@@ -181,7 +186,13 @@
                 <span class="text-xs font-medium text-muted">
                   {{ tl('workouts_sort') }}
                 </span>
-                <USelect v-model="sortBy" :items="sortOptions" size="xs" class="min-w-[150px]" />
+                <USelect
+                  v-model="sortBy"
+                  :aria-label="tl('workouts_sort')"
+                  :items="sortOptions"
+                  size="xs"
+                  class="min-w-[150px]"
+                />
               </div>
             </div>
 
@@ -263,6 +274,7 @@
               <UCard
                 v-for="template in filteredTemplates"
                 :key="template.id"
+                data-mouse-shortcut
                 class="group cursor-pointer transition-colors hover:ring-accented"
                 :ui="{
                   ...mobileListCardUi,
@@ -284,11 +296,12 @@
                     <div class="flex min-w-0 items-start gap-3">
                       <UiSportIcon :type="template.type" size="sm" />
                       <div class="min-w-0">
-                        <div
-                          class="line-clamp-2 text-sm font-semibold leading-snug text-highlighted"
+                        <button
+                          type="button"
+                          class="text-left line-clamp-2 text-sm font-semibold leading-snug text-highlighted"
                         >
                           {{ template.title }}
-                        </div>
+                        </button>
                         <div class="mt-2 flex min-h-6 flex-wrap items-center gap-1.5">
                           <UBadge
                             v-if="isCoachingMode && template.ownerScope"
@@ -441,6 +454,7 @@
                   <UCard
                     v-for="template in group.items"
                     :key="template.id"
+                    data-mouse-shortcut
                     class="group cursor-pointer transition-colors hover:ring-accented"
                     :ui="{
                       ...mobileListCardUi,
@@ -462,11 +476,12 @@
                         <div class="flex min-w-0 items-start gap-3">
                           <UiSportIcon :type="template.type" size="sm" />
                           <div class="min-w-0">
-                            <div
-                              class="line-clamp-2 text-sm font-semibold leading-snug text-highlighted"
+                            <button
+                              type="button"
+                              class="text-left line-clamp-2 text-sm font-semibold leading-snug text-highlighted"
                             >
                               {{ template.title }}
-                            </div>
+                            </button>
                             <div class="mt-2 flex min-h-6 flex-wrap items-center gap-1.5">
                               <UBadge
                                 v-if="isCoachingMode"

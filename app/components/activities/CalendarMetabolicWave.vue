@@ -30,6 +30,8 @@
         class="absolute inset-0 w-full h-full"
         preserveAspectRatio="none"
         viewBox="0 0 100 100"
+        role="img"
+        :aria-label="dayDescription(day.date)"
       >
         <defs>
           <linearGradient :id="`wave-gradient-${weekIndex}-${index}`" x1="0" x2="0" y1="0" y2="1">
@@ -91,6 +93,8 @@
   import type { EnergyPoint } from '~/types/nutrition'
 
   const { t } = useTranslate('activities')
+  const { t: ta } = useTranslate('a11y')
+  const { formatDateUTC } = useFormat()
   export type WavePoint = EnergyPoint & {
     dateKey?: string
     dataType?: 'historical' | 'current' | 'future'
@@ -115,6 +119,15 @@
     })
     return map
   })
+
+  function dayDescription(date: Date) {
+    const points = getDayPoints(date)
+    const range = ta.value('chart_range', {
+      from: `${Math.round(points[0]?.level ?? 0)}%`,
+      to: `${Math.round(points.at(-1)?.level ?? 0)}%`
+    })
+    return `${t.value('metabolic_title')}, ${formatDateUTC(date, 'PPPP')}: ${range}`
+  }
 
   function normalizeDayPoints(points: WavePoint[]): WavePoint[] {
     const sorted = [...points].sort((a, b) => a.timestamp - b.timestamp)

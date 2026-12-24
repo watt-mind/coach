@@ -3,6 +3,7 @@
     <div class="mb-3 flex items-center justify-end gap-2">
       <USelect
         v-model="period"
+        :aria-label="$t({ key: 'time_period', ns: 'a11y' })"
         :items="periodOptions"
         class="w-36"
         size="xs"

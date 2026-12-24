@@ -1,6 +1,7 @@
 <template>
   <!-- eslint-disable vue/no-v-html -->
   <UCard
+    data-mouse-shortcut
     class="flex flex-col h-full transition-all duration-200 cursor-pointer hover:ring-2 hover:ring-primary/25"
     :class="[recommendation.isPinned ? 'ring-primary/60' : '']"
     :ui="{
@@ -63,9 +64,12 @@
     <div class="h-full flex flex-col justify-between">
       <div>
         <h3 class="text-base font-semibold text-highlighted mb-2 line-clamp-2">
-          {{ recommendation.title }}
+          <NuxtLink :to="`/recommendations/${recommendation.id}`" @click.stop>
+            {{ recommendation.title }}
+          </NuxtLink>
         </h3>
         <p
+          data-mouse-shortcut
           class="text-toned text-sm whitespace-pre-wrap line-clamp-4"
           @click="onDescriptionClick"
           v-html="descriptionHtml"
@@ -77,7 +81,9 @@
       <div class="flex justify-between items-center w-full text-xs text-muted">
         <div class="flex items-center gap-3">
           <UTooltip :text="t('card_generated', { date: longDate(recommendation.generatedAt) })">
-            <span class="cursor-default">{{ shortDate(recommendation.generatedAt) }}</span>
+            <span tabindex="0" class="cursor-default">{{
+              shortDate(recommendation.generatedAt)
+            }}</span>
           </UTooltip>
           <AiFeedback
             v-if="recommendation.llmUsageId"

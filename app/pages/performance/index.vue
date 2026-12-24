@@ -39,6 +39,7 @@
           <div class="flex gap-2">
             <USelectMenu
               v-model="scope"
+              :aria-label="$t({ key: 'data_scope', ns: 'a11y' })"
               :items="scopeOptions"
               value-key="value"
               label-key="label"

@@ -309,12 +309,12 @@
                     class="mt-0.5 w-5 h-5 shrink-0 text-primary"
                   />
                   <div class="min-w-0 flex-1">
-                    <h3 class="text-base font-semibold text-highlighted">
+                    <h2 class="text-base font-semibold text-highlighted">
                       <NuxtLink :to="`/report/${report.id}`" class="hover:text-primary">
                         <span class="absolute inset-0" aria-hidden="true" />
                         {{ getReportTitle(report) }}
                       </NuxtLink>
-                    </h3>
+                    </h2>
                     <p class="mt-0.5 text-sm text-muted">
                       {{ formatDateRange(report.dateRangeStart, report.dateRangeEnd) }}
                     </p>

@@ -13,7 +13,7 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Intervals.icu</h3>
+          <h2 class="text-base font-semibold text-highlighted">Intervals.icu</h2>
           <p class="text-sm text-muted">{{ t('apps_card_intervals_desc') }}</p>
         </div>
       </div>
@@ -93,7 +93,7 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">WHOOP</h3>
+          <h2 class="text-base font-semibold text-highlighted">WHOOP</h2>
           <p class="text-sm text-muted">{{ t('apps_card_whoop_desc') }}</p>
         </div>
       </div>
@@ -166,7 +166,7 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Oura</h3>
+          <h2 class="text-base font-semibold text-highlighted">Oura</h2>
           <p class="text-sm text-muted">{{ t('apps_card_oura_desc') }}</p>
         </div>
       </div>
@@ -230,7 +230,7 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Withings</h3>
+          <h2 class="text-base font-semibold text-highlighted">Withings</h2>
           <p class="text-sm text-muted">{{ t('apps_card_withings_desc') }}</p>
         </div>
       </div>
@@ -292,7 +292,7 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Yazio</h3>
+          <h2 class="text-base font-semibold text-highlighted">Yazio</h2>
           <p class="text-sm text-muted">{{ t('apps_card_yazio_desc') }}</p>
         </div>
       </div>
@@ -354,7 +354,7 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Fitbit</h3>
+          <h2 class="text-base font-semibold text-highlighted">Fitbit</h2>
           <p class="text-sm text-muted">{{ t('apps_card_fitbit_desc') }}</p>
         </div>
       </div>
@@ -416,7 +416,7 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Hevy</h3>
+          <h2 class="text-base font-semibold text-highlighted">Hevy</h2>
           <p class="text-sm text-muted">{{ t('apps_card_hevy_desc') }}</p>
         </div>
       </div>
@@ -476,7 +476,7 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Liftosaur</h3>
+          <h2 class="text-base font-semibold text-highlighted">Liftosaur</h2>
           <p class="text-sm text-muted">{{ t('apps_card_liftosaur_desc') }}</p>
         </div>
       </div>
@@ -536,7 +536,7 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Garmin</h3>
+          <h2 class="text-base font-semibold text-highlighted">Garmin</h2>
           <p class="text-sm text-muted">
             {{ t('apps_card_garmin_desc') }}
           </p>
@@ -608,7 +608,7 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Wahoo</h3>
+          <h2 class="text-base font-semibold text-highlighted">Wahoo</h2>
           <p class="text-sm text-muted">{{ t('apps_card_wahoo_desc') }}</p>
         </div>
       </div>
@@ -670,7 +670,7 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Polar</h3>
+          <h2 class="text-base font-semibold text-highlighted">Polar</h2>
           <p class="text-sm text-muted">{{ t('apps_card_polar_desc') }}</p>
         </div>
       </div>
@@ -732,7 +732,7 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Strava</h3>
+          <h2 class="text-base font-semibold text-highlighted">Strava</h2>
           <p class="text-sm text-muted">{{ t('apps_card_strava_desc') }}</p>
         </div>
       </div>
@@ -801,7 +801,7 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">ROUVY</h3>
+          <h2 class="text-base font-semibold text-highlighted">ROUVY</h2>
           <p class="text-sm text-muted">{{ t('apps_card_rouvy_desc') }}</p>
         </div>
       </div>
@@ -863,7 +863,7 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Ultrahuman</h3>
+          <h2 class="text-base font-semibold text-highlighted">Ultrahuman</h2>
           <p class="text-sm text-muted">{{ t('apps_card_ultrahuman_desc') }}</p>
         </div>
       </div>
@@ -923,7 +923,7 @@
           <UIcon name="i-simple-icons-telegram" class="w-8 h-8 text-[#26A5E4]" />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Telegram</h3>
+          <h2 class="text-base font-semibold text-highlighted">Telegram</h2>
           <p class="text-sm text-muted">{{ t('apps_card_telegram_desc') }}</p>
         </div>
       </div>
@@ -980,6 +980,7 @@
           </p>
           <USelectMenu
             v-model="selectedDays"
+            :aria-label="t('apps_sync_select_duration')"
             :items="[
               { label: t('apps_sync_last_days', { days: 30 }), value: 30 },
               { label: t('apps_sync_last_days', { days: 90 }), value: 90 },
@@ -1033,6 +1034,7 @@
           <p>{{ t('apps_advanced_sync_body', { provider: 'Ultrahuman' }) }}</p>
           <USelectMenu
             v-model="selectedDays"
+            :aria-label="t('apps_sync_select_duration')"
             :items="[
               { label: t('apps_sync_last_days', { days: 30 }), value: 30 },
               { label: t('apps_sync_last_days', { days: 90 }), value: 90 },

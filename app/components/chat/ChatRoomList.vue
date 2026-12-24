@@ -268,7 +268,7 @@
             }
           "
         >
-          <UAvatar :src="room.avatar" size="sm" />
+          <UAvatar :src="room.avatar" alt="" size="sm" />
           <div class="min-w-0 flex-1">
             <p
               class="truncate text-sm font-medium"
@@ -300,6 +300,7 @@
 
       <UButton
         v-if="hasMoreRooms"
+        :aria-expanded="showAllRooms"
         variant="ghost"
         color="neutral"
         class="mt-2 w-full justify-center"
@@ -378,7 +379,12 @@
         </div>
         <div v-else-if="shareLink" class="space-y-4">
           <div class="flex gap-2">
-            <UInput v-model="shareLink" readonly class="flex-1" />
+            <UInput
+              v-model="shareLink"
+              :aria-label="$t({ key: 'share_link', ns: 'a11y' })"
+              readonly
+              class="flex-1"
+            />
             <UButton
               icon="i-ph-clipboard-bold"
               color="neutral"

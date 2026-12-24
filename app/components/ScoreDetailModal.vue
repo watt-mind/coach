@@ -28,6 +28,7 @@
               </p>
             </div>
             <UProgress
+              :aria-label="t('score_value_label', { value: displayScore, label: scoreLabel })"
               :model-value="score ? Math.min(100, Math.max(0, score * 10)) : 0"
               size="lg"
               :color="progressColor"
@@ -39,9 +40,9 @@
         <div v-if="analysisData" class="space-y-8">
           <!-- Executive Summary -->
           <div v-if="analysisData.executive_summary" class="space-y-3">
-            <h4 class="text-sm font-semibold text-highlighted">
+            <h3 class="text-sm font-semibold text-highlighted">
               {{ t('score_executive_summary') }}
-            </h4>
+            </h3>
             <p class="text-sm text-default leading-relaxed font-medium">
               {{ analysisData.executive_summary }}
             </p>
@@ -49,9 +50,9 @@
 
           <!-- Analysis Sections -->
           <div v-if="analysisData.sections && analysisData.sections.length > 0" class="space-y-4">
-            <h4 class="text-sm font-semibold text-highlighted">
+            <h3 class="text-sm font-semibold text-highlighted">
               {{ t('score_detailed_analysis') }}
-            </h4>
+            </h3>
             <div class="grid gap-4">
               <div
                 v-for="(section, idx) in analysisData.sections"
@@ -92,9 +93,9 @@
             v-if="analysisData.recommendations && analysisData.recommendations.length > 0"
             class="space-y-4"
           >
-            <h4 class="text-sm font-semibold text-highlighted">
+            <h3 class="text-sm font-semibold text-highlighted">
               {{ t('score_recommendations') }}
-            </h4>
+            </h3>
             <div class="grid gap-3">
               <div
                 v-for="(rec, idx) in analysisData.recommendations"
@@ -120,9 +121,9 @@
 
         <!-- Fallback: Plain text explanation -->
         <div v-else-if="explanation" class="space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted">
+          <h3 class="text-sm font-semibold text-highlighted">
             {{ t('score_analysis_details') }}
-          </h4>
+          </h3>
           <div class="prose prose-sm dark:prose-invert max-w-none">
             <p class="text-default leading-relaxed whitespace-pre-line font-medium">
               {{ explanation }}
@@ -132,9 +133,9 @@
 
         <!-- Improvement Actions (parsed from plain text explanation) -->
         <div v-if="!analysisData && improvementActions.length > 0" class="space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted">
+          <h3 class="text-sm font-semibold text-highlighted">
             {{ t('score_key_takeaways') }}
-          </h4>
+          </h3>
           <div class="grid gap-2">
             <div
               v-for="(action, index) in improvementActions"

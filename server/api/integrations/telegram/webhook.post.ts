@@ -10,6 +10,11 @@ import { normalizeCoreMessagesForGemini } from '../../../utils/chat/core-message
 import { sanitizeCoreMessagesForToolApprovals } from '../../chat/sanitize-tool-approval'
 import { checkQuota } from '../../../utils/quotas/engine'
 
+const APPROVAL_NEEDED_REPLY =
+  "This needs your approval, which Telegram can't show, so I haven't done it. Ask me again in the chat of the web or mobile app."
+const PARTLY_APPROVAL_NEEDED_REPLY =
+  "One step of your request needs your approval, which Telegram can't show, so I left out only that step. Ask me for it in the chat of the web or mobile app."
+
 function buildQuotaReply(data: {
   retryAfterSeconds?: number | null
   requiredTier?: string | null
@@ -309,18 +314,29 @@ export default defineEventHandler(async (event) => {
       throw llmError // Re-throw to be caught by outer block
     }
 
-    const toolCallsUsed = buildPersistedToolCalls(result.toolCalls, result.toolResults)
+    // Telegram has no approve button, so a tool that waits for approval doesn't run here.
+    const awaitingApproval = new Set<string>()
+    for (const part of result.content ?? []) {
+      if (part.type === 'tool-approval-request') awaitingApproval.add(part.toolCall.toolCallId)
+    }
+    const toolCallsUsed = buildPersistedToolCalls(
+      result.toolCalls.filter((toolCall) => !awaitingApproval.has(toolCall.toolCallId)),
+      result.toolResults
+    )
     let responseText = typeof result.text === 'string' ? result.text.trim() : ''
 
     // Gemini can occasionally finish immediately after a tool step without producing
     // user-facing text. Continue from the provider-generated tool exchange once, with
     // tools disabled, so Telegram receives the actual answer instead of an internal
     // fallback message.
-    if (!responseText && toolCallsUsed.length > 0) {
+    if (awaitingApproval.size > 0) {
+      const notice = toolCallsUsed.length > 0 ? PARTLY_APPROVAL_NEEDED_REPLY : APPROVAL_NEEDED_REPLY
+      responseText = [responseText, notice].filter(Boolean).join('\n\n')
+    } else if (!responseText && toolCallsUsed.length > 0) {
       const continuation = await generateText({
         model: google(modelName),
         instructions: `${systemInstruction}\n\nAnswer the user's latest message using the completed tool results above. Return a concise, user-facing answer in the user's language. Do not call tools.`,
-        messages: [...(normalizedMessages as any[]), ...(result.response.messages as any[])]
+        messages: [...(normalizedMessages as any[]), ...(result.responseMessages as any[])]
       })
       responseText = continuation.text.trim()
     }

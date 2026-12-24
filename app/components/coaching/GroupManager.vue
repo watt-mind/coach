@@ -7,6 +7,7 @@
           :key="group.id"
           :color="activeGroupId === group.id ? 'primary' : 'neutral'"
           :variant="activeGroupId === group.id ? 'solid' : 'ghost'"
+          :aria-pressed="activeGroupId === group.id"
           size="sm"
           class="font-semibold whitespace-nowrap"
           @click="
@@ -16,7 +17,7 @@
           "
         >
           {{ group.name }}
-          <span v-if="group.id !== 'all'" class="ml-1 opacity-50 text-2xs">
+          <span v-if="group.id !== 'all'" class="ml-1 text-2xs">
             ({{ group._count?.members || 0 }})
           </span>
         </UButton>
@@ -225,9 +226,9 @@
           </UFormField>
 
           <div>
-            <h4 class="text-sm font-semibold text-highlighted mb-2">
+            <h3 class="text-sm font-semibold text-highlighted mb-2">
               {{ t('group_current_members', 'Current Members') }}
-            </h4>
+            </h3>
             <div v-if="loadingMembers" class="space-y-2">
               <USkeleton v-for="i in 3" :key="i" class="h-10 w-full" />
             </div>

@@ -169,7 +169,7 @@ describe('POST /api/integrations/telegram/webhook tool-approval sanitization (CW
       toolCalls: [],
       toolResults: [],
       usage: { inputTokens: 10, outputTokens: 5 },
-      response: { messages: [] }
+      responseMessages: []
     })
   })
 
@@ -363,5 +363,59 @@ describe('POST /api/integrations/telegram/webhook tool-approval sanitization (CW
     expect(sanitizeSpy).toHaveBeenCalledTimes(1)
     const { input, output } = sanitizeSpy.mock.calls[0][0]
     expect(output).toEqual(input)
+  })
+
+  it('says that an action needs approval instead of continuing without its result', async () => {
+    generateTextMock.mockResolvedValue({
+      text: '',
+      content: [
+        {
+          type: 'tool-approval-request',
+          approvalId: 'approval_1',
+          toolCall: { toolCallId: 'call_1', toolName: 'save_to_workout_library' }
+        }
+      ],
+      toolCalls: [{ toolCallId: 'call_1', toolName: 'save_to_workout_library', input: {} }],
+      toolResults: [],
+      usage: { inputTokens: 10, outputTokens: 5 },
+      responseMessages: []
+    })
+
+    await runWebhook(telegramEvent('save this workout'))
+
+    expect(generateTextMock).toHaveBeenCalledTimes(1)
+    expect(sendTelegramMessage).toHaveBeenCalledWith(
+      '12345',
+      expect.stringContaining('needs your approval')
+    )
+    expect(saveAiMessage.mock.calls[0]![0].metadata.toolCalls).toEqual([])
+  })
+
+  it('says that only the step awaiting approval is missing when other tools ran', async () => {
+    generateTextMock.mockResolvedValue({
+      text: '',
+      content: [
+        {
+          type: 'tool-approval-request',
+          approvalId: 'approval_2',
+          toolCall: { toolCallId: 'call_2', toolName: 'save_to_workout_library' }
+        }
+      ],
+      toolCalls: [
+        { toolCallId: 'call_1', toolName: 'log_nutrition', input: {} },
+        { toolCallId: 'call_2', toolName: 'save_to_workout_library', input: {} }
+      ],
+      toolResults: [{ toolCallId: 'call_1', toolName: 'log_nutrition', output: { ok: true } }],
+      usage: { inputTokens: 10, outputTokens: 5 },
+      responseMessages: []
+    })
+
+    await runWebhook(telegramEvent('log my oats and save this workout'))
+
+    expect(sendTelegramMessage).toHaveBeenCalledWith(
+      '12345',
+      expect.stringContaining('I left out only that step')
+    )
+    expect(saveAiMessage.mock.calls[0]![0].metadata.toolsUsed).toEqual(['log_nutrition'])
   })
 })

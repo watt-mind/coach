@@ -13,6 +13,7 @@ import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { userReportsQueue } from './queues'
 import { filterGoalsForContext } from '../server/utils/goal-context'
 import { checkQuota } from '../server/utils/quotas/engine'
+import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 import { formatStructuredPlanForPrompt } from './utils/planned-workout-targets'
@@ -101,7 +102,15 @@ interface RecommendationsResponse {
   dismissed_recommendation_ids: string[]
 }
 
-type GenerateRecommendationsPayload = { userId: string }
+type GenerateRecommendationsPayload = {
+  userId: string
+  /** Started by another job, not by the athlete: it takes no unit of their allowance. */
+  isFollowUp?: boolean
+  requestedAt?: string
+}
+
+/** Follow-up runs per athlete in 24 hours. They have no allowance of their own. */
+const MAX_FOLLOW_UP_RUNS_PER_DAY = 5
 
 /**
  * Safely extracts the executive summary from a ScoreTrendExplanation
@@ -122,17 +131,49 @@ function trendSummary(analysisData: unknown): string {
   return 'N/A'
 }
 
-export async function runGenerateRecommendations(payload: GenerateRecommendationsPayload) {
+export async function runGenerateRecommendations(
+  payload: GenerateRecommendationsPayload,
+  context?: { runId?: string; attemptNumber?: number }
+) {
   // ... (previous setup code remains the same) ...
-  const { userId } = payload
+  const { userId, isFollowUp = false, requestedAt } = payload
 
   logger.log('='.repeat(60))
   logger.log('🚀 GENERATING RECOMMENDATIONS')
   logger.log('='.repeat(60))
   logger.log(`User ID: ${userId}`)
 
+  if (isFollowUp) {
+    const recentFollowUps = await prisma.llmUsage.count({
+      where: {
+        userId,
+        operation: 'generate_recommendations',
+        success: true,
+        counted: false,
+        createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) }
+      }
+    })
+    if (recentFollowUps >= MAX_FOLLOW_UP_RUNS_PER_DAY) {
+      logger.warn('Skipping follow-up recommendations: daily maximum reached', { userId })
+      return { success: true, skipped: true, reason: 'FOLLOW_UP_LIMIT' }
+    }
+  }
+
+  // A run takes one unit, also when it is retried after the model has answered.
+  const isQuotaCounted =
+    !isFollowUp &&
+    !!context?.runId &&
+    (await hasRetriedRunUsage({
+      userId,
+      entityId: context.runId,
+      operation: 'generate_recommendations',
+      requestedAt,
+      attemptNumber: context.attemptNumber
+    }))
+  const takesUnit = !isFollowUp && !isQuotaCounted
+
   try {
-    await checkQuota(userId, 'unified_report_generation')
+    if (takesUnit) await checkQuota(userId, 'generate_recommendations')
   } catch (quotaError: any) {
     if (quotaError.statusCode === 429) {
       logger.warn('Recommendation generation quota exceeded', { userId })
@@ -456,6 +497,8 @@ JSON object with 'new_recommendations', 'updated_recommendations', 'completed_re
       userId,
       operation: 'generate_recommendations',
       entityType: 'RecommendationBatch',
+      entityId: context?.runId,
+      counted: takesUnit,
       onUsageLogged: (id) => {
         usageId = id
       }
@@ -662,5 +705,6 @@ export const generateRecommendationsTask = task({
   // Two AI calls in a row, each bounded by the 240s request timeout.
   maxDuration: 600,
   queue: userReportsQueue,
-  run: runGenerateRecommendations
+  run: (payload: GenerateRecommendationsPayload, { ctx }) =>
+    runGenerateRecommendations(payload, { runId: ctx.run.id, attemptNumber: ctx.attempt.number })
 })

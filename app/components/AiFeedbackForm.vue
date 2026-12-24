@@ -5,6 +5,7 @@
       <UTextarea
         v-model="feedbackText"
         :placeholder="t('feedback_form_placeholder')"
+        :aria-label="t('feedback_form_placeholder')"
         autofocus
         class="w-full"
       />

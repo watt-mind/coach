@@ -402,6 +402,7 @@ export async function runRecommendTodayActivity(
             gte: today
           }
         },
+        orderBy: [{ weekStartDate: 'desc' }, { updatedAt: 'desc' }],
         select: {
           planJson: true
         }

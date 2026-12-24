@@ -7,13 +7,14 @@
   >
     <template #header>
       <div class="flex items-center justify-between gap-3">
-        <h3 class="text-base font-semibold text-highlighted">
+        <h2 class="text-base font-semibold text-highlighted">
           {{ t('card_relative_effort_8w') }}
-        </h3>
+        </h2>
         <div class="flex items-center gap-2">
           <div class="w-32">
             <USelect
               v-model="bandPreset"
+              :aria-label="$t({ key: 'effort_band', ns: 'a11y' })"
               :items="bandOptions"
               size="xs"
               color="neutral"
@@ -49,9 +50,8 @@
 
         <div class="grid grid-cols-2 gap-2 sm:w-[270px] shrink-0">
           <div
+            v-press
             class="rounded px-3 py-2 cursor-pointer transition-colors hover:bg-muted transition-colors"
-            role="button"
-            tabindex="0"
             @click="
               () => {
                 void $emit('explain', 'week')
@@ -66,9 +66,8 @@
             </p>
           </div>
           <div
+            v-press
             class="rounded px-3 py-2 cursor-pointer transition-colors hover:bg-muted transition-colors"
-            role="button"
-            tabindex="0"
             @click="
               () => {
                 void $emit('explain', 'range')

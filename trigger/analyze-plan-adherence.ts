@@ -9,6 +9,7 @@ import { queueWorkoutInsightEmail } from '../server/utils/workout-insight-email'
 import { formatStructuredPlanForPrompt } from './utils/planned-workout-targets'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { checkQuota } from '../server/utils/quotas/engine'
+import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
 import {
   buildWorkoutAnalysisFactsV2,
   formatActualIntervalsForPrompt,
@@ -197,7 +198,10 @@ export const analyzePlanAdherenceTask = task({
   retry: BACKGROUND_AI_RETRY,
   queue: userReportsQueue,
   maxDuration: 300,
-  run: async (payload: { workoutId: string; plannedWorkoutId: string }, context) => {
+  run: async (
+    payload: { workoutId: string; plannedWorkoutId: string; requestedAt?: string },
+    context
+  ) => {
     const { workoutId, plannedWorkoutId } = payload
 
     // Fetch data
@@ -256,8 +260,16 @@ export const analyzePlanAdherenceTask = task({
     }
 
     try {
+      // A run takes one unit, also when it is retried after the model has answered.
+      const isQuotaCounted = await hasRetriedRunUsage({
+        userId: workout.userId,
+        entityId: workoutId,
+        operation: 'analyze_plan_adherence',
+        requestedAt: payload.requestedAt,
+        attemptNumber: context?.ctx?.attempt?.number
+      })
       try {
-        await checkQuota(workout.userId, 'workout_analysis')
+        if (!isQuotaCounted) await checkQuota(workout.userId, 'workout_analysis')
       } catch (quotaError: any) {
         if (quotaError.statusCode === 429) {
           logger.warn('Plan adherence analysis quota exceeded', {
@@ -285,6 +297,7 @@ export const analyzePlanAdherenceTask = task({
         {
           userId: workout.userId,
           operation: 'analyze_plan_adherence',
+          counted: !isQuotaCounted,
           entityType: 'PlanAdherence',
           entityId: workoutId,
           timeoutMs: PLAN_ADHERENCE_AI_TIMEOUT_MS

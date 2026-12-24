@@ -989,6 +989,7 @@
     "
   >
     <button
+      :aria-expanded="isExpanded"
       type="button"
       class="flex w-full items-start justify-between gap-3 px-4 py-3 text-left transition hover:bg-muted"
       :class="{ 'border-b border-default': isExpanded }"
@@ -1119,6 +1120,7 @@
 
       <div class="flex items-center justify-end">
         <button
+          :aria-expanded="showRaw"
           type="button"
           class="text-xs font-medium text-muted transition hover:text-default"
           @click="

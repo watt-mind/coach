@@ -11,9 +11,9 @@
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
               <UIcon name="i-ph-calendar-dots-bold" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-semibold text-highlighted">
+              <h3 class="text-sm font-semibold text-highlighted">
                 {{ t('wellness_edit_section_metadata') }}
-              </h4>
+              </h3>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -55,9 +55,9 @@
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
               <UIcon name="i-ph-moon-bold" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-semibold text-highlighted">
+              <h3 class="text-sm font-semibold text-highlighted">
                 {{ t('wellness_edit_section_recovery') }}
-              </h4>
+              </h3>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
@@ -139,9 +139,9 @@
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
               <UIcon name="i-ph-heart-bold" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-semibold text-highlighted">
+              <h3 class="text-sm font-semibold text-highlighted">
                 {{ t('wellness_edit_section_cardio') }}
-              </h4>
+              </h3>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
@@ -231,9 +231,9 @@
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
               <UIcon name="i-ph-smiley-bold" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-semibold text-highlighted">
+              <h3 class="text-sm font-semibold text-highlighted">
                 {{ t('wellness_edit_section_subjective') }}
-              </h4>
+              </h3>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
@@ -298,9 +298,9 @@
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
               <UIcon name="i-ph-flask-bold" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-semibold text-highlighted">
+              <h3 class="text-sm font-semibold text-highlighted">
                 {{ t('wellness_edit_section_body') }}
-              </h4>
+              </h3>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">

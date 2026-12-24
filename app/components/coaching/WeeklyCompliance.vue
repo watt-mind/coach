@@ -2,9 +2,9 @@
   <UCard :ui="{ ...mobileListCardUi, body: 'p-0 sm:p-0' }" class="overflow-hidden">
     <template #header>
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h3 class="text-base font-semibold text-highlighted">
+        <h2 class="text-base font-semibold text-highlighted">
           {{ t('compliance_title') }}
-        </h3>
+        </h2>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold">
           <div class="flex items-center gap-1">
             <div class="w-2 h-2 rounded-full bg-success" />
@@ -41,7 +41,7 @@
               class="py-3 text-center text-xs font-medium text-muted"
             >
               <div>{{ weekdayLabel(day.label) }}</div>
-              <div class="text-2xs opacity-50">
+              <div class="text-2xs text-dimmed">
                 {{
                   formatLocalizedDate(day.date, {
                     month: 'short',
@@ -60,6 +60,7 @@
           <template v-for="athlete in athletes" :key="athlete.id">
             <!-- Main Row -->
             <tr
+              data-mouse-shortcut
               class="border-b border-default hover:bg-muted transition-colors cursor-pointer"
               :class="{
                 'bg-primary/10': expandedAthleteId === athlete.id
@@ -88,17 +89,22 @@
                     size="xs"
                     class="max-sm:hidden"
                   />
-                  <span
-                    class="line-clamp-2 min-w-0 break-words text-sm font-semibold leading-tight"
+                  <button
+                    type="button"
+                    class="line-clamp-2 min-w-0 break-words text-left text-sm font-semibold leading-tight"
                     :title="athlete.name"
-                    >{{ athlete.name }}</span
+                    :aria-expanded="expandedAthleteId === athlete.id"
                   >
+                    {{ athlete.name }}
+                  </button>
                 </div>
               </td>
               <td v-for="(day, idx) in athlete.compliance" :key="idx" class="py-3">
                 <div class="flex items-center justify-center">
                   <UTooltip :text="getStatusTooltip(day)">
                     <div
+                      role="img"
+                      :aria-label="getStatusTooltip(day)"
                       class="w-8 h-8 rounded-lg flex items-center justify-center transition-all"
                       :class="getStatusClasses(day.status)"
                     >

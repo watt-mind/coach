@@ -17,9 +17,9 @@
             <UIcon name="i-ph-list-bullets-bold" class="w-6 h-6 text-toned" />
           </div>
           <div class="min-w-0">
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('dev_section_version_title') }}
-            </h3>
+            </h2>
             <p class="text-xs text-muted mt-1">
               {{ t('dev_section_version_desc') }}
             </p>
@@ -56,9 +56,9 @@
         <div class="flex items-start gap-3">
           <UIcon name="i-ph-book-open-bold" class="size-5 shrink-0 text-muted" />
           <div class="min-w-0">
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('dev_section_api_title') }}
-            </h3>
+            </h2>
             <p class="text-xs text-muted mt-1">
               {{ t('dev_section_api_desc') }}
             </p>
@@ -96,9 +96,9 @@
         <div class="flex items-start gap-3">
           <UIcon name="i-ph-bug-bold" class="size-5 shrink-0 text-muted" />
           <div class="min-w-0">
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('dev_section_tickets_title') }}
-            </h3>
+            </h2>
             <p class="text-xs text-muted mt-1">
               {{ t('dev_section_tickets_desc') }}
             </p>
@@ -123,9 +123,9 @@
         <div class="flex items-start gap-3">
           <UIcon name="i-ph-database-bold" class="size-5 shrink-0 text-muted" />
           <div class="min-w-0">
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('dev_section_data_title') }}
-            </h3>
+            </h2>
             <p class="text-xs text-muted mt-1">
               {{ t('dev_section_data_desc') }}
             </p>
@@ -152,9 +152,9 @@
             <UIcon name="i-ph-code-bold" class="w-6 h-6 text-muted" />
           </div>
           <div class="min-w-0">
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('dev_section_oauth_title') }}
-            </h3>
+            </h2>
             <p class="text-xs text-muted mt-1">
               {{ t('dev_section_oauth_desc') }}
             </p>
@@ -177,9 +177,9 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center justify-between">
-          <h3 class="text-base font-semibold text-highlighted">
+          <h2 class="text-base font-semibold text-highlighted">
             {{ t('dev_keys_header') }}
-          </h3>
+          </h2>
           <UButton
             color="primary"
             variant="solid"
@@ -292,6 +292,7 @@
           </div>
           <div class="mt-3 flex items-center gap-2">
             <UInput
+              :aria-label="$t({ key: 'api_key', ns: 'a11y' })"
               readonly
               :value="generatedKey"
               class="flex-1 font-mono text-xs"

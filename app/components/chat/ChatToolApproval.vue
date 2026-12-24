@@ -184,6 +184,11 @@
         <div v-else-if="showDenyEditor" class="space-y-2">
           <UTextarea
             v-model="denyReason"
+            :aria-label="
+              isSupportTicketTool
+                ? t('approval_ticket_placeholder')
+                : t('approval_reason_placeholder')
+            "
             size="xs"
             :rows="3"
             :placeholder="

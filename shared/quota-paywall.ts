@@ -16,6 +16,10 @@ export type QuotaPaywallOperation =
   | 'meal_recommendation'
   | 'goal_suggestions'
   | 'goal_review'
+  | 'chat_transcription'
+  | 'chat_tts'
+  | 'generate_recommendations'
+  | 'nutrition_log'
 
 const TIER_RANK: Record<SubscriptionTier, number> = {
   FREE: 0,

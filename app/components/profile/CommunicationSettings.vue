@@ -209,9 +209,9 @@
           <template #header>
             <div class="flex items-center gap-2">
               <UIcon name="i-ph-prohibit-bold" class="w-5 h-5 text-primary" />
-              <h3 class="text-base font-semibold text-highlighted">
+              <h2 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_override') }}
-              </h3>
+              </h2>
             </div>
           </template>
 
@@ -230,9 +230,9 @@
           <template #header>
             <div class="flex items-center gap-2">
               <UIcon name="i-ph-graduation-cap-bold" class="w-5 h-5 text-primary" />
-              <h3 class="text-base font-semibold text-highlighted">
+              <h2 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_insights') }}
-              </h3>
+              </h2>
             </div>
           </template>
 
@@ -264,6 +264,7 @@
                     <UButton
                       v-for="day in days"
                       :key="day.value"
+                      :aria-pressed="isDaySelected(day.value)"
                       :variant="isDaySelected(day.value) ? 'solid' : 'outline'"
                       :color="isDaySelected(day.value) ? 'primary' : 'neutral'"
                       size="xs"
@@ -307,6 +308,7 @@
               </template>
               <UCheckbox
                 v-model="state.planUpdates"
+                :aria-label="t('comm_label_plan_updates')"
                 :description="t('comm_desc_plan_updates')"
                 :disabled="state.globalUnsubscribe"
               />
@@ -327,9 +329,9 @@
           <template #header>
             <div class="flex items-center gap-2">
               <UIcon name="i-ph-megaphone-bold" class="w-5 h-5 text-primary" />
-              <h3 class="text-base font-semibold text-highlighted">
+              <h2 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_product_marketing') }}
-              </h3>
+              </h2>
             </div>
           </template>
 
@@ -345,6 +347,7 @@
               </template>
               <UCheckbox
                 v-model="state.productUpdates"
+                :aria-label="t('comm_label_product_updates')"
                 :description="t('comm_desc_product_updates')"
                 :disabled="state.globalUnsubscribe"
               />
@@ -365,9 +368,9 @@
           <template #header>
             <div class="flex items-center gap-2">
               <UIcon name="i-ph-credit-card-bold" class="w-5 h-5 text-primary" />
-              <h3 class="text-base font-semibold text-highlighted">
+              <h2 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_account') }}
-              </h3>
+              </h2>
             </div>
           </template>
 

@@ -2,11 +2,14 @@
   <div
     ref="dayCell"
     data-testid="calendar-day-cell"
+    role="group"
+    :aria-label="dayLabel"
     :data-date="dayDateKey"
     :data-fuel-state="fuelState ?? ''"
-    class="min-h-[150px] p-2 bg-default transition-colors flex flex-col relative"
+    class="min-h-[150px] p-2 transition-colors flex flex-col relative"
     :class="{
-      'opacity-50': isOtherMonth,
+      'bg-muted': isOtherMonth && !isDayDragOver,
+      'bg-default': !isOtherMonth && !isDayDragOver,
       'z-10 ring-2 ring-primary ring-inset': isToday,
       'today-cell': isToday,
       'bg-elevated ring-2 ring-primary ring-inset': isDayDragOver
@@ -40,7 +43,9 @@
               'bg-data-orange': fuelState === 2,
               'bg-data-red': fuelState === 3
             }"
+            role="img"
             :title="t('calendar_cell_fuel_state', { state: fuelState })"
+            :aria-label="t('calendar_cell_fuel_state', { state: fuelState })"
           />
         </div>
 
@@ -49,6 +54,7 @@
           v-if="dayWellness && settings?.showWellness !== false"
           class="flex items-center gap-2 whitespace-nowrap text-2xs tabular-nums text-muted hover:text-default transition-colors cursor-pointer"
           :title="t('calendar_cell_view_wellness')"
+          :aria-label="wellnessLabel"
           @click="
             () => {
               void $emit('wellness-click', date)
@@ -73,30 +79,154 @@
         <div v-if="group.type === 'spacer'" :class="group.class" aria-hidden="true" />
 
         <div v-else class="flex flex-col gap-1 shrink-0">
-          <button
+          <div
             v-for="activity in group.activities"
             :key="activity.id"
-            class="w-full shrink-0 text-left px-2 py-1.5 rounded-lg text-xs hover:bg-elevated transition-colors group relative cursor-pointer"
-            :class="{
-              'bg-muted':
-                activity.source === 'completed' ||
-                (activity.source === 'planned' && activity.status === 'completed_plan'),
-              'bg-default ring-1 ring-inset ring-accented':
-                activity.source === 'planned' && activity.status === 'planned',
-              'bg-default ring-1 ring-inset ring-error/50': activity.status === 'missed',
-              'border border-dashed border-accented': activity.source === 'note',
-              'ring-2 ring-primary ring-offset-1': isDragOver === activity.id
-            }"
-            @click="
-              () => {
-                void $emit('activity-click', activity)
-              }
-            "
+            class="group relative shrink-0"
             @dragover.prevent="onDragOver"
             @dragleave="onDragLeave"
             @drop.stop="(e) => onDrop(e, activity)"
           >
+            <button
+              type="button"
+              class="w-full shrink-0 text-left px-2 py-1.5 rounded-lg text-xs hover:bg-elevated transition-colors cursor-pointer"
+              :class="{
+                'bg-muted':
+                  activity.source === 'completed' ||
+                  (activity.source === 'planned' && activity.status === 'completed_plan'),
+                'bg-default ring-1 ring-inset ring-accented':
+                  activity.source === 'planned' && activity.status === 'planned',
+                'bg-default ring-1 ring-inset ring-error/50': activity.status === 'missed',
+                'border border-dashed border-accented': activity.source === 'note',
+                'ring-2 ring-primary ring-offset-1': isDragOver === activity.id
+              }"
+              @click="
+                () => {
+                  void $emit('activity-click', activity)
+                }
+              "
+            >
+              <div>
+                <div class="min-w-0">
+                  <!-- Title -->
+                  <div class="flex min-w-0 items-start gap-1.5 font-medium" :title="activity.title">
+                    <UiSportIcon
+                      v-if="activity.source !== 'note'"
+                      :type="activity.type"
+                      size="xs"
+                      class="shrink-0"
+                    />
+                    <span class="line-clamp-2 min-w-0 break-words leading-4 text-highlighted">{{
+                      activity.title
+                    }}</span>
+                    <UIcon
+                      v-if="activity.isWeeklyNote"
+                      name="i-ph-calendar-dots-bold"
+                      class="w-3 h-3 shrink-0 text-muted"
+                      :title="t('calendar_cell_weekly_note')"
+                    />
+                  </div>
+
+                  <span v-if="statusKey(activity)" class="sr-only">
+                    {{ $t({ key: statusKey(activity)!, ns: 'a11y' }) }}
+                  </span>
+
+                  <!-- Note Category -->
+                  <div
+                    v-if="activity.source === 'note' && activity.category"
+                    class="text-xs capitalize text-muted font-medium"
+                  >
+                    {{ enumLabel(activity.category) }}
+                  </div>
+
+                  <!-- Metrics -->
+                  <div
+                    v-if="activity.source !== 'note' && activityMetrics(activity).length"
+                    class="mt-1 flex flex-wrap items-center gap-x-1.5 text-2xs tabular-nums text-muted"
+                  >
+                    <span
+                      class="size-1.5 shrink-0 rounded-full"
+                      :class="{
+                        'bg-success': activity.source === 'completed' && !activity.plannedWorkoutId,
+                        'bg-info':
+                          (activity.source === 'completed' && activity.plannedWorkoutId) ||
+                          (activity.source === 'planned' && activity.status === 'completed_plan'),
+                        'bg-warning':
+                          activity.source === 'planned' && activity.status === 'planned',
+                        'bg-error': activity.status === 'missed'
+                      }"
+                    />
+                    <span v-for="metric in activityMetrics(activity)" :key="metric">{{
+                      metric
+                    }}</span>
+                  </div>
+
+                  <!-- Training Stress Metrics (CTL/ATL/TSB) for completed workouts -->
+                  <div
+                    v-if="
+                      activity.source === 'completed' &&
+                      (activity.ctl || activity.atl) &&
+                      settings?.showTrainingStress
+                    "
+                    class="flex flex-wrap items-center gap-x-1.5 text-2xs text-muted mt-0.5"
+                  >
+                    <UTooltip v-if="activity.ctl" :text="t('calendar_cell_ctl')">
+                      <span class="flex items-center gap-0.5">
+                        <span class="text-muted font-semibold">CTL</span>
+                        <span>{{ activity.ctl.toFixed(0) }}</span>
+                      </span>
+                    </UTooltip>
+                    <UTooltip v-if="activity.atl" :text="t('calendar_cell_atl')">
+                      <span class="flex items-center gap-0.5">
+                        <span class="text-muted font-semibold">ATL</span>
+                        <span>{{ activity.atl.toFixed(0) }}</span>
+                      </span>
+                    </UTooltip>
+                    <UTooltip
+                      v-if="activity.ctl && activity.atl"
+                      :text="
+                        t('calendar_cell_tsb', {
+                          status: getTSBTooltip(activity.ctl - activity.atl)
+                        })
+                      "
+                    >
+                      <span class="flex items-center gap-0.5">
+                        <span class="font-semibold">TSB</span>
+                        <span :class="getTSBColor(activity.ctl - activity.atl)">
+                          {{ activity.ctl - activity.atl > 0 ? '+' : ''
+                          }}{{ (activity.ctl - activity.atl).toFixed(0) }}
+                        </span>
+                      </span>
+                    </UTooltip>
+                  </div>
+
+                  <!-- Mini Workout Chart (Structured Planned) -->
+                  <div
+                    v-if="activity.source === 'planned' && hasActivityChartPreview(activity)"
+                    class="mt-1.5"
+                  >
+                    <MiniWorkoutChart
+                      :workout="activity"
+                      :sport-settings="getActivityZones(activity)"
+                      :preference="getActivityChartPreference(activity)"
+                      class="w-full h-6"
+                    />
+                  </div>
+
+                  <!-- Mini Zone Chart (Completed Streams) -->
+                  <div v-if="activity.source === 'completed' && activity.hasStreams" class="mt-1.5">
+                    <MiniZoneChart
+                      :workout-id="activity.id"
+                      :auto-load="false"
+                      :stream-data="streams?.[activity.id]"
+                      :user-zones="getActivityZones(activity)"
+                    />
+                  </div>
+                </div>
+              </div>
+            </button>
             <div
+              data-mouse-extra
               class="absolute top-0 right-0 z-10 flex items-center gap-0.5 p-1 opacity-0 transition-opacity group-hover:opacity-100"
             >
               <UButton
@@ -128,119 +258,7 @@
                 <UIcon name="i-ph-dots-six-bold" class="w-3 h-3 text-dimmed" />
               </div>
             </div>
-
-            <div>
-              <div class="min-w-0">
-                <!-- Title -->
-                <div class="flex min-w-0 items-start gap-1.5 font-medium" :title="activity.title">
-                  <UiSportIcon
-                    v-if="activity.source !== 'note'"
-                    :type="activity.type"
-                    size="xs"
-                    class="shrink-0"
-                  />
-                  <span class="line-clamp-2 min-w-0 break-words leading-4 text-highlighted">{{
-                    activity.title
-                  }}</span>
-                  <UIcon
-                    v-if="activity.isWeeklyNote"
-                    name="i-ph-calendar-dots-bold"
-                    class="w-3 h-3 shrink-0 text-muted"
-                    :title="t('calendar_cell_weekly_note')"
-                  />
-                </div>
-
-                <!-- Note Category -->
-                <div
-                  v-if="activity.source === 'note' && activity.category"
-                  class="text-xs capitalize text-muted font-medium"
-                >
-                  {{ enumLabel(activity.category) }}
-                </div>
-
-                <!-- Metrics -->
-                <div
-                  v-if="activity.source !== 'note' && activityMetrics(activity).length"
-                  class="mt-1 flex flex-wrap items-center gap-x-1.5 text-2xs tabular-nums text-muted"
-                >
-                  <span
-                    class="size-1.5 shrink-0 rounded-full"
-                    :class="{
-                      'bg-success': activity.source === 'completed' && !activity.plannedWorkoutId,
-                      'bg-info':
-                        (activity.source === 'completed' && activity.plannedWorkoutId) ||
-                        (activity.source === 'planned' && activity.status === 'completed_plan'),
-                      'bg-warning': activity.source === 'planned' && activity.status === 'planned',
-                      'bg-error': activity.status === 'missed'
-                    }"
-                  />
-                  <span v-for="metric in activityMetrics(activity)" :key="metric">{{
-                    metric
-                  }}</span>
-                </div>
-
-                <!-- Training Stress Metrics (CTL/ATL/TSB) for completed workouts -->
-                <div
-                  v-if="
-                    activity.source === 'completed' &&
-                    (activity.ctl || activity.atl) &&
-                    settings?.showTrainingStress
-                  "
-                  class="flex flex-wrap items-center gap-x-1.5 text-2xs text-muted mt-0.5"
-                >
-                  <UTooltip v-if="activity.ctl" :text="t('calendar_cell_ctl')">
-                    <span class="flex items-center gap-0.5">
-                      <span class="text-muted font-semibold">CTL</span>
-                      <span>{{ activity.ctl.toFixed(0) }}</span>
-                    </span>
-                  </UTooltip>
-                  <UTooltip v-if="activity.atl" :text="t('calendar_cell_atl')">
-                    <span class="flex items-center gap-0.5">
-                      <span class="text-muted font-semibold">ATL</span>
-                      <span>{{ activity.atl.toFixed(0) }}</span>
-                    </span>
-                  </UTooltip>
-                  <UTooltip
-                    v-if="activity.ctl && activity.atl"
-                    :text="
-                      t('calendar_cell_tsb', { status: getTSBTooltip(activity.ctl - activity.atl) })
-                    "
-                  >
-                    <span class="flex items-center gap-0.5">
-                      <span class="font-semibold">TSB</span>
-                      <span :class="getTSBColor(activity.ctl - activity.atl)">
-                        {{ activity.ctl - activity.atl > 0 ? '+' : ''
-                        }}{{ (activity.ctl - activity.atl).toFixed(0) }}
-                      </span>
-                    </span>
-                  </UTooltip>
-                </div>
-
-                <!-- Mini Workout Chart (Structured Planned) -->
-                <div
-                  v-if="activity.source === 'planned' && hasActivityChartPreview(activity)"
-                  class="mt-1.5"
-                >
-                  <MiniWorkoutChart
-                    :workout="activity"
-                    :sport-settings="getActivityZones(activity)"
-                    :preference="getActivityChartPreference(activity)"
-                    class="w-full h-6"
-                  />
-                </div>
-
-                <!-- Mini Zone Chart (Completed Streams) -->
-                <div v-if="activity.source === 'completed' && activity.hasStreams" class="mt-1.5">
-                  <MiniZoneChart
-                    :workout-id="activity.id"
-                    :auto-load="false"
-                    :stream-data="streams?.[activity.id]"
-                    :user-zones="getActivityZones(activity)"
-                  />
-                </div>
-              </div>
-            </div>
-          </button>
+          </div>
         </div>
       </template>
 
@@ -298,6 +316,7 @@
     <!-- Nutrition Summary (subtle, at bottom) - mt-auto pushes to bottom -->
     <div
       v-if="dayNutrition && settings?.showNutrition !== false"
+      v-press
       class="mt-auto pt-2 border-t border-default text-2xs text-muted cursor-pointer hover:bg-muted transition-colors rounded-b"
       :title="
         dayNutrition.isEstimate
@@ -435,6 +454,26 @@
   }
 
   const dayNumber = computed(() => formatDateUTC(props.date, 'd'))
+  const dayLabel = computed(() => formatDateUTC(props.date, 'PPPP'))
+
+  const wellnessLabel = computed(() =>
+    [
+      t.value('calendar_cell_view_wellness'),
+      dayWellness.value?.hrv != null ? `HRV ${Math.round(dayWellness.value.hrv)}` : null,
+      dayWellness.value?.hoursSlept != null ? `${dayWellness.value.hoursSlept.toFixed(1)} h` : null
+    ]
+      .filter(Boolean)
+      .join(', ')
+  )
+
+  // Said to screen readers, because the dot and the frame only show it by color.
+  function statusKey(activity: CalendarActivity) {
+    if (activity.status === 'missed') return 'status_missed'
+    if (activity.source === 'completed' || activity.status === 'completed_plan')
+      return 'status_completed'
+    if (activity.source === 'planned') return 'status_planned'
+    return null
+  }
   const isDragOver = ref<string | null>(null)
   const isDayDragOver = ref(false)
 

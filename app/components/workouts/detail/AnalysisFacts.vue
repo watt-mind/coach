@@ -835,6 +835,7 @@
                     {{ entry.label }}
                   </div>
                 </UTooltip>
+                <span class="sr-only">{{ analysisFactTooltips[entry.key] }}</span>
                 <UTooltip
                   :text="getPromptDecisionReason(entry.path)"
                   :popper="{ placement: 'left' }"
@@ -846,6 +847,7 @@
                     :class="getPromptDecisionValueClass(entry.path)"
                   >
                     {{ formatFactValue(entry.value) }}
+                    <span class="sr-only">{{ getPromptDecisionReason(entry.path) }}</span>
                   </div>
                 </UTooltip>
               </div>

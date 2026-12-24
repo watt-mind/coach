@@ -3,6 +3,7 @@
     <div class="flex flex-wrap justify-center items-center gap-4">
       <div class="inline-flex items-center gap-1 bg-elevated rounded-xl border border-default p-1">
         <button
+          :aria-pressed="billingInterval === 'monthly'"
           :class="[
             'rounded-lg px-5 py-2 text-xs font-semibold transition-colors',
             billingInterval === 'monthly'
@@ -18,6 +19,7 @@
           {{ t('billing.monthly') }}
         </button>
         <button
+          :aria-pressed="billingInterval === 'annual'"
           :class="[
             'rounded-lg px-5 py-2 text-xs font-semibold transition-colors flex items-center gap-2',
             billingInterval === 'annual'
@@ -42,6 +44,7 @@
 
       <div class="inline-flex items-center gap-1 bg-elevated rounded-xl border border-default p-1">
         <button
+          :aria-pressed="currency === 'usd'"
           :class="[
             'rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors',
             currency === 'usd'
@@ -57,6 +60,7 @@
           USD
         </button>
         <button
+          :aria-pressed="currency === 'eur'"
           :class="[
             'rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors',
             currency === 'eur'
@@ -179,7 +183,7 @@
       </div>
     </div>
 
-    <UModal v-model:open="showConfirmModal">
+    <UModal v-model:open="showConfirmModal" :title="pendingModalTitle">
       <template #content>
         <div class="relative overflow-hidden rounded-xl bg-default p-6 sm:p-8">
           <div class="absolute top-0 right-0 p-8 opacity-5">

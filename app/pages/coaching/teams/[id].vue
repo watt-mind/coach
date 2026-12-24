@@ -125,9 +125,9 @@
           <template #roster>
             <div class="space-y-6 pt-4">
               <div class="flex items-center justify-between px-1 sm:px-0">
-                <h3 class="text-base font-semibold text-highlighted">
+                <h2 class="text-base font-semibold text-highlighted">
                   {{ t('team_detail_roster_title', 'Team Roster') }}
-                </h3>
+                </h2>
                 <UButton
                   v-if="['OWNER', 'ADMIN', 'COACH'].includes(myRole)"
                   color="neutral"
@@ -228,13 +228,13 @@
                       <p class="text-xs font-semibold text-primary">
                         {{ t('team_detail_share_eyebrow', 'Team Invite') }}
                       </p>
-                      <h3 class="text-base font-semibold text-highlighted">
+                      <h2 class="text-base font-semibold text-highlighted">
                         {{
                           t('team_detail_share_title', 'Invite Athletes to {name}', {
                             name: team.name
                           })
                         }}
-                      </h3>
+                      </h2>
                       <p class="text-sm text-toned">
                         {{
                           t(
@@ -365,9 +365,9 @@
           <template #staff>
             <div class="space-y-4 pt-4">
               <div class="flex items-center justify-between px-1 sm:px-0">
-                <h3 class="text-base font-semibold text-highlighted">
+                <h2 class="text-base font-semibold text-highlighted">
                   {{ t('team_detail_staff_title', 'Team Staff') }}
-                </h3>
+                </h2>
                 <UButton
                   v-if="myRole && myRole !== 'OWNER'"
                   color="error"
@@ -398,6 +398,7 @@
                       <USelect
                         v-if="canManageMembers && member.userId !== currentUserId"
                         :model-value="member.role"
+                        :aria-label="`${member.user.name || member.user.email}: ${$t({ key: 'role', ns: 'a11y' })}`"
                         :items="staffRoleOptions"
                         size="xs"
                         class="w-28"
@@ -437,9 +438,9 @@
               <!-- Invites Section -->
               <div v-if="['OWNER', 'ADMIN'].includes(myRole)">
                 <div class="flex items-center justify-between mb-4">
-                  <h3 class="text-base font-semibold text-highlighted">
+                  <h2 class="text-base font-semibold text-highlighted">
                     {{ t('team_detail_invites_title', 'Pending Invitations') }}
-                  </h3>
+                  </h2>
                   <UButton
                     color="neutral"
                     variant="outline"
@@ -533,9 +534,9 @@
 
               <!-- Danger Zone / Leave -->
               <div v-if="myRole === 'OWNER'" class="pt-8 border-t border-default">
-                <h3 class="text-base font-semibold text-error mb-2">
+                <h2 class="text-base font-semibold text-error mb-2">
                   {{ t('team_detail_danger_zone', 'Danger Zone') }}
-                </h3>
+                </h2>
                 <UCard :ui="{ ...mobileListCardUi, body: 'p-4' }">
                   <div class="flex items-center justify-between">
                     <div>
@@ -565,9 +566,9 @@
                 </UCard>
               </div>
               <div v-else-if="myRole" class="pt-8 border-t border-default">
-                <h3 class="text-base font-semibold text-highlighted mb-2">
+                <h2 class="text-base font-semibold text-highlighted mb-2">
                   {{ t('team_detail_membership', 'Membership') }}
-                </h3>
+                </h2>
                 <UCard :ui="{ ...mobileListCardUi, body: 'p-4' }">
                   <div class="flex items-center justify-between gap-4">
                     <div>
