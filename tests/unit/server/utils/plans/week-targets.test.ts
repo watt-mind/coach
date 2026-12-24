@@ -259,11 +259,24 @@ describe('recalculateUpcomingWeeks (CW-1218)', () => {
 })
 
 describe('deriveBaseVolumeMinutesFromWeeks with a chosen volume (CW-1218)', () => {
-  const weeks = [{ volumeTargetMinutes: 290 }, { volumeTargetMinutes: 174, isRecovery: true }]
+  const today = new Date('2026-03-04T00:00:00Z')
+  const endDate = new Date('2026-03-08T00:00:00Z')
+  const weeks = [
+    { volumeTargetMinutes: 290, endDate },
+    { volumeTargetMinutes: 174, endDate, isRecovery: true }
+  ]
+  const derive = (from: any[], volumeMinutes: number) =>
+    deriveBaseVolumeMinutesFromWeeks(from, { volumeMinutes, today })
 
   it('is lowered by it but does not jump up to it', () => {
-    expect(deriveBaseVolumeMinutesFromWeeks(weeks, 200)).toBe(200)
-    expect(deriveBaseVolumeMinutesFromWeeks(weeks, 600)).toBe(290)
-    expect(deriveBaseVolumeMinutesFromWeeks([], 600)).toBe(600)
+    expect(derive(weeks, 200)).toBe(200)
+    expect(derive(weeks, 600)).toBe(290)
+    expect(derive([], 600)).toBe(600)
+  })
+
+  it('ignores the higher targets of weeks that are over', () => {
+    const past = { volumeTargetMinutes: 600, endDate: new Date('2026-03-01T00:00:00Z') }
+    expect(derive([past, ...weeks], 480)).toBe(290)
+    expect(derive([past], 480)).toBe(480)
   })
 })

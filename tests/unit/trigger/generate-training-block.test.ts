@@ -355,6 +355,18 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     ])
   })
 
+  it('names the recovery weeks of the stored weeks, not of the cadence', async () => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    block.recoveryWeekIndex = 2
+    block.weeks[0].isRecovery = true
+    mocks.prisma.trainingBlock.findUnique.mockResolvedValue(block)
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    const prompt = mocks.generate.mock.calls[0]![0]
+    expect(prompt).toContain('- Recovery Weeks: Week 1\n')
+  })
+
   it('does not count a corrective volume retry', async () => {
     const block = await mocks.prisma.trainingBlock.findUnique()
     block.weeks[0].volumeTargetMinutes = 10

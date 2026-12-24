@@ -102,14 +102,14 @@ export const planService = {
 
     if (!plan) throw new Error('Plan not found')
 
+    const today = getUserLocalDate(await getUserTimezone(userId))
+
     // The wizard's volumeHours is not stored, so without a later change recover the
     // athlete's loading volume from the weeks that already exist. (CW-318)
     const baseVolumeMinutes = deriveBaseVolumeMinutesFromWeeks(
       plan.blocks.flatMap((b) => (b as any).weeks || []),
-      plan.weeklyVolumeMinutes
+      { volumeMinutes: plan.weeklyVolumeMinutes, today }
     )
-
-    const today = getUserLocalDate(await getUserTimezone(userId))
 
     let queuedRemovals = 0
     const movedPublishedIds = await prisma.$transaction(async (tx) => {

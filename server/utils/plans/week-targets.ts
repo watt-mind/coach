@@ -86,15 +86,25 @@ export function baseWeeklyVolumeMinutes(
  * TrainingPlan does not store the wizard's volumeHours. The max non-recovery
  * target is the loading volume (recovery/taper weeks are reduced from it).
  * A volume chosen later (TrainingPlan.weeklyVolumeMinutes) only lowers it: the
- * weeks may still be building up to that volume.
+ * coming weeks may still be building up to that volume, and weeks that are over
+ * keep targets from before the choice.
  */
 export function deriveBaseVolumeMinutesFromWeeks(
-  weeks: Array<{ volumeTargetMinutes?: number | null; isRecovery?: boolean | null }>,
-  chosenVolumeMinutes?: number | null
+  weeks: Array<{
+    volumeTargetMinutes?: number | null
+    isRecovery?: boolean | null
+    endDate?: Date
+  }>,
+  chosen?: { volumeMinutes: number | null; today: Date }
 ): number | null {
-  const loadingTargets = weeks
-    .filter((w) => !w.isRecovery && (w.volumeTargetMinutes || 0) > 0)
-    .map((w) => w.volumeTargetMinutes!)
+  const chosenVolumeMinutes = chosen?.volumeMinutes
+  const loadingWeeks = weeks.filter((w) => !w.isRecovery && (w.volumeTargetMinutes || 0) > 0)
+  const comingWeeks = chosenVolumeMinutes
+    ? loadingWeeks.filter((w) => w.endDate && w.endDate >= chosen.today)
+    : []
+  const loadingTargets = (comingWeeks.length > 0 ? comingWeeks : loadingWeeks).map(
+    (w) => w.volumeTargetMinutes!
+  )
   if (loadingTargets.length === 0) return chosenVolumeMinutes ?? null
   return Math.min(Math.max(...loadingTargets), chosenVolumeMinutes ?? Infinity)
 }
