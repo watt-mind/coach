@@ -106,15 +106,12 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-8 max-w-5xl mx-auto pb-24">
+      <div class="space-y-8 max-w-5xl mx-auto">
         <!-- Branding Header -->
         <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('help_header') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ t('help_description') }}
-          </p>
         </div>
 
         <!-- Primary Actions -->

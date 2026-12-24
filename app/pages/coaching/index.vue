@@ -19,16 +19,13 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-8">
+      <div class="space-y-8">
         <!-- 1. Header & Utility Bar -->
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 px-1 sm:px-0">
           <div>
             <h1 class="text-2xl font-bold tracking-tight text-highlighted">
-              {{ tr('index_title', 'Strategic Overview') }}
+              {{ $t({ key: 'navigation_coaching', ns: 'common' }) }}
             </h1>
-            <p class="mt-1 text-sm text-muted">
-              {{ tr('index_subtitle', 'Performance Roster & Compliance Control') }}
-            </p>
           </div>
 
           <!-- Quick Actions Utility Bar -->

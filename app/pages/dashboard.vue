@@ -78,7 +78,7 @@
     </template>
 
     <template #body>
-      <div class="quick-capture-inset">
+      <div>
         <ClientOnly>
           <!-- Loading State -->
           <div

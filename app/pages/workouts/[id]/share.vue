@@ -65,7 +65,7 @@
     </template>
 
     <template #body>
-      <div class="mx-auto flex w-full max-w-[1440px] flex-col gap-6 p-4 sm:p-6">
+      <div class="mx-auto flex w-full max-w-[1440px] flex-col gap-6">
         <div v-if="loading" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <UCard v-for="i in 6" :key="i">
             <USkeleton class="aspect-[4/5] w-full rounded-xl" />

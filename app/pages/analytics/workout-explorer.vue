@@ -941,7 +941,7 @@
 </script>
 
 <template>
-  <UDashboardPanel id="analytics-workout-explorer">
+  <UDashboardPanel id="analytics-workout-explorer" :ui="{ body: 'pb-4 sm:pb-6' }">
     <template #header>
       <UDashboardNavbar>
         <template #leading>

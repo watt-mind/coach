@@ -96,7 +96,7 @@
     </template>
 
     <template #body>
-      <div class="max-w-5xl mx-auto w-full p-0 sm:p-6 space-y-4 sm:space-y-8 pb-24">
+      <div class="max-w-5xl mx-auto w-full space-y-4 sm:space-y-8">
         <!-- Loading State -->
         <div v-if="loading" class="p-4 sm:p-0 space-y-6">
           <UCard :ui="{ root: 'rounded-xl ' }">

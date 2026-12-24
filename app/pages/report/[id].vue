@@ -21,7 +21,7 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 max-w-4xl mx-auto space-y-4 sm:space-y-6 pb-24">
+      <div class="max-w-4xl mx-auto space-y-4 sm:space-y-6">
         <div v-if="pending && !report" class="space-y-4 sm:space-y-6">
           <!-- Header Skeleton -->
           <div class="mb-6 px-1 sm:px-0">

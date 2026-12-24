@@ -18,7 +18,7 @@
     </template>
 
     <template #body>
-      <div class="flex-1 overflow-y-auto p-0 sm:p-6">
+      <div class="flex-1 overflow-y-auto">
         <div class="max-w-4xl mx-auto space-y-8 px-1 sm:px-0">
           <ProfileMissingProfileFieldsGuide
             v-if="showMissingFieldsGuide"

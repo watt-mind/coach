@@ -603,7 +603,7 @@
           />
           <img
             v-else
-            src="/media/logo.webp"
+            src="/media/logo.svg"
             alt="Coach Watts"
             width="537"
             height="537"

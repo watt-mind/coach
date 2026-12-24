@@ -33,14 +33,11 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-6">
+      <div class="space-y-6">
         <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ tr('athletes_title', 'My Athletes') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ tr('athletes_subtitle', 'Managing Your Performance Roster') }}
-          </p>
         </div>
 
         <!-- Load failures for the roster and the requests/invites sub-requests, grouped at the top

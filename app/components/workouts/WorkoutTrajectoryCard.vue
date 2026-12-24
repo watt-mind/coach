@@ -11,9 +11,6 @@
           <h3 class="text-base font-semibold text-highlighted">
             {{ t('index_performance_trajectory') }}
           </h3>
-          <p class="text-xs text-muted font-medium mt-0.5">
-            {{ t('card_trajectory_subtitle') }}
-          </p>
         </div>
         <UButton
           :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"

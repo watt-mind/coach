@@ -20,15 +20,12 @@
     </template>
 
     <template #body>
-      <div class="space-y-6 px-0 py-4 sm:p-6">
+      <div class="space-y-6">
         <div class="flex flex-col justify-between gap-4 px-4 md:flex-row md:items-center sm:px-0">
           <div>
             <h1 class="text-2xl font-bold tracking-tight text-highlighted">
-              {{ tl('plans_title') }}
+              {{ $t({ key: 'navigation_library_plans', ns: 'common' }) }}
             </h1>
-            <p class="mt-1 text-sm text-muted">
-              {{ tl('plans_subtitle') }}
-            </p>
           </div>
 
           <div class="flex flex-col items-stretch gap-2 md:items-end">

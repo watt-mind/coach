@@ -6,7 +6,7 @@
 
     <template v-else-if="pending">
       <div class="text-center">
-        <img src="/media/logo.webp" alt="Coach Watts" class="mx-auto size-10 object-contain" />
+        <img src="/media/logo.svg" alt="Coach Watts" class="mx-auto size-10 object-contain" />
         <h1 class="mt-4 text-xl font-bold text-gray-900 dark:text-white">
           {{ t('handoff.title') }}
         </h1>

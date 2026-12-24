@@ -758,15 +758,15 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-8">
+      <div class="space-y-8">
         <!-- Dashboard Header -->
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 px-1 sm:px-0">
           <div>
             <h1 class="text-2xl font-bold tracking-tight text-highlighted">
-              {{ t('hub_title') }}
+              {{ $t({ key: 'navigation_analytics', ns: 'common' }) }}
             </h1>
-            <p class="mt-1 text-sm text-muted">
-              {{ activeDashboard?.name || t('hub_subtitle') }}
+            <p v-if="activeDashboard?.name" class="mt-1 text-sm text-muted">
+              {{ activeDashboard.name }}
             </p>
           </div>
 

@@ -20,7 +20,7 @@
     </template>
 
     <template #body>
-      <div class="p-6 max-w-2xl mx-auto">
+      <div class="max-w-2xl mx-auto">
         <UCard>
           <template #header>
             <div class="flex items-center gap-4">

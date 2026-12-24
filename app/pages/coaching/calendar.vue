@@ -1,5 +1,5 @@
 <template>
-  <UDashboardPanel id="coaching-calendar">
+  <UDashboardPanel id="coaching-calendar" :ui="{ body: 'pb-4 sm:pb-6' }">
     <template #header>
       <UDashboardNavbar>
         <template #leading>

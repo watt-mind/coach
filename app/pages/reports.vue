@@ -130,15 +130,12 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-6">
+      <div class="space-y-6">
         <!-- Dashboard Branding -->
         <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('list_title', 'Reports') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ t('list_subtitle', 'AI Insights & Performance Summaries') }}
-          </p>
           <UiGarminCredit />
         </div>
 

@@ -1,14 +1,14 @@
 <template>
   <div
-    class="fixed left-1/2 -translate-x-1/2 z-40 transition-[width,opacity,transform,bottom,border-radius] ease-[cubic-bezier(0.4,0,0.2,1)] flex flex-col items-center max-w-2xl"
+    class="fixed z-40 transition-[width,opacity,transform,bottom,border-radius] ease-[cubic-bezier(0.4,0,0.2,1)] flex flex-col items-end max-w-2xl"
     :class="[
       !isVisible ? 'opacity-0 translate-y-10 pointer-events-none' : 'opacity-100 translate-y-0',
       shouldBeWide
         ? 'w-[calc(100%-2rem)] sm:w-full duration-700 delay-0'
         : 'w-36 duration-700 delay-300',
       isMobile && (isExpanded || isFocused)
-        ? 'bottom-0 w-full max-w-full px-0'
-        : 'bottom-[max(1.5rem,env(safe-area-inset-bottom,0px))]'
+        ? 'bottom-0 right-0 w-full max-w-full px-0'
+        : 'right-4 sm:right-6 bottom-[max(1.5rem,env(safe-area-inset-bottom,0px))]'
     ]"
     @mouseenter="onMouseEnter"
     @mouseleave="onMouseLeave"

@@ -70,7 +70,7 @@
     </template>
 
     <template #body>
-      <div class="px-4 py-4 sm:p-6">
+      <div>
         <div v-if="pending" class="space-y-4">
           <UCard v-for="item in 3" :key="item">
             <USkeleton class="h-32 w-full" />

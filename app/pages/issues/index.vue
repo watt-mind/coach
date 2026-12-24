@@ -151,19 +151,16 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-6 pb-24">
+      <div class="space-y-6">
         <!-- Branding Header -->
         <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ tr('issues_header', 'Issues') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ tr('issues_description', 'Bug Tracking & Resolution Integrity') }}
-          </p>
         </div>
 
         <!-- Summary Stats -->
-        <div class="grid grid-cols-3 gap-2 px-4 sm:gap-4 sm:px-0">
+        <div class="grid grid-cols-3 gap-3 sm:gap-4">
           <UiStatCard :label="tr('issues_total_label', 'Total Issues')" :value="stats.total" />
           <UiStatCard :label="tr('issues_active_label', 'Active Issues')" :value="stats.active" />
           <UiStatCard :label="tr('issues_resolved_label', 'Resolved')" :value="stats.resolved" />

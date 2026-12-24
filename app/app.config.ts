@@ -146,7 +146,11 @@ export default defineAppConfig({
       compoundVariants: [{ variant: 'subtle', class: 'ring-0' }]
     },
     dashboardPanel: {
-      slots: { root: 'bg-canvas lg:not-last:border-e-0' }
+      slots: {
+        root: 'bg-canvas lg:not-last:border-e-0',
+        // The page title follows the toolbar closely; pages add no padding of their own.
+        body: 'p-4 pt-1 pb-20 sm:p-6 sm:pt-1 sm:pb-20 lg:px-10'
+      }
     },
     dashboardSidebar: {
       slots: { root: 'bg-canvas' }

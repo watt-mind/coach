@@ -46,37 +46,14 @@
     </template>
 
     <template #body>
-      <div class="relative p-0 sm:p-6 space-y-4 sm:space-y-6 pb-24">
+      <div class="relative space-y-4 sm:space-y-6">
         <PerformanceSettingsModal v-model:open="isPerformanceSettingsModalOpen" />
-        <div
-          v-if="isGarminConnected"
-          class="px-4 pt-1 sm:px-0 sm:pt-0 sm:absolute sm:right-6 sm:top-6 sm:z-10"
-        >
-          <div class="flex items-center gap-1.5">
-            <span class="text-xs font-medium text-muted">
-              {{ tc('attribution_garmin') }}
-            </span>
-            <img
-              src="/images/logos/Garmin-Tag-black-high-res.png"
-              class="h-5 w-auto dark:hidden"
-              alt="Garmin"
-            />
-            <img
-              src="/images/logos/Garmin-Tag-white-high-res.png"
-              class="hidden h-5 w-auto dark:block"
-              alt="Garmin"
-            />
-          </div>
-        </div>
 
         <!-- Dashboard Branding -->
         <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('branding_title') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ t('branding_subtitle') }}
-          </p>
           <UiGarminCredit />
         </div>
 
@@ -701,15 +678,8 @@
   const { t: tc } = useTranslate('common')
 
   const userStore = useUserStore()
-  const integrationStore = useIntegrationStore()
   const theme = useTheme()
   const { formatDate: baseFormatDate } = useFormat()
-  const isGarminConnected = computed(() => {
-    return (
-      integrationStore.integrationStatus?.integrations?.some((i: any) => i.provider === 'garmin') ??
-      false
-    )
-  })
 
   const activeMetricSettings = ref<{
     key: string

@@ -6,9 +6,6 @@
           <h3 class="text-base font-semibold text-highlighted">
             {{ t('hrv_chart_title') }}
           </h3>
-          <p class="text-xs text-muted font-medium">
-            {{ t('hrv_chart_subtitle') }}
-          </p>
         </div>
         <div class="flex items-center gap-4">
           <!-- Mini Summary -->
@@ -18,23 +15,23 @@
           >
             <div class="text-center">
               <div class="text-xs font-medium text-muted">HRV</div>
-              <div class="text-sm font-semibold text-muted">{{ latestStats.hrv }}ms</div>
+              <div class="text-sm font-semibold text-highlighted">{{ latestStats.hrv }}ms</div>
             </div>
             <div class="text-center">
               <div class="text-xs font-medium text-muted">
                 {{ t('hrv_chart_base_days', { days: settings.baselineDays }) }}
               </div>
-              <div class="text-sm font-semibold text-toned">{{ latestStats.baseline }}ms</div>
+              <div class="text-sm font-semibold text-highlighted">{{ latestStats.baseline }}ms</div>
             </div>
             <div v-if="latestStats.rhr" class="text-center">
               <div class="text-xs font-medium text-muted">RHR</div>
-              <div class="text-sm font-semibold text-error">{{ latestStats.rhr }}bpm</div>
+              <div class="text-sm font-semibold text-highlighted">{{ latestStats.rhr }}bpm</div>
             </div>
             <div v-if="latestStats.sleep" class="text-center">
               <div class="text-xs font-medium text-muted">
                 {{ t('chart_label_sleep') }}
               </div>
-              <div class="text-sm font-semibold text-info">{{ latestStats.sleep }}h</div>
+              <div class="text-sm font-semibold text-highlighted">{{ latestStats.sleep }}h</div>
             </div>
             <UBadge
               :color="latestStats.statusColor"
@@ -138,7 +135,7 @@
     showBand: true,
     showWellnessEvents: true,
     showDailyCheckins: false,
-    opacity: 0.15
+    opacity: 0.05
   }
 
   const settings = computed(() => {
@@ -192,13 +189,12 @@
     const upperBands = stats.map((s) => Math.round(s.mean + s.stdDev * multiplier))
     const lowerBands = stats.map((s) => Math.round(Math.max(0, s.mean - s.stdDev * multiplier)))
 
-    // Visual Health Indicators (Color coding based on dynamic baseline)
+    // Only days below the normal range get a visible point; everything else is just the line
     const pointColors = data.map((w, i) => {
       const s = stats[i]
-      if (!s) return 'rgb(140, 111, 209)'
-      if (w.hrv > s.mean + s.stdDev) return 'rgb(31, 157, 104)' // Green (Optimal)
+      if (!s) return 'transparent'
       if (w.hrv < s.mean - s.stdDev) return 'rgb(217, 83, 79)' // Red (Strained)
-      return 'rgb(140, 111, 209)' // Normal: same as the line
+      return 'transparent'
     })
 
     const datasets: any[] = [
@@ -221,8 +217,8 @@
         type: settings.value.type || 'line',
         label: t.value('chart_hrv_title'),
         data: data.map((w) => Math.round(w.hrv)),
-        borderColor: 'rgb(140, 111, 209)',
-        backgroundColor: `rgba(140, 111, 209, ${settings.value.opacity ?? 0.15})`,
+        borderColor: 'rgb(63, 127, 217)',
+        backgroundColor: `rgba(63, 127, 217, ${settings.value.opacity ?? 0.05})`,
         fill: settings.value.type === 'line' ? 'origin' : false,
         tension: settings.value.smooth ? 0.4 : 0,
         yAxisID: 'y',
@@ -264,9 +260,9 @@
         type: 'line',
         label: t.value('chart_rhr_title'),
         data: data.map((w) => Math.round(w.restingHr)),
-        borderColor: 'rgb(217, 83, 79)',
+        borderColor: theme.isDark.value ? 'rgb(113, 113, 122)' : 'rgb(161, 161, 170)',
         backgroundColor: 'transparent',
-        borderDash: [5, 5],
+        borderWidth: 1.5,
         tension: settings.value.smooth ? 0.4 : 0,
         yAxisID: 'y1',
         pointRadius: 0,
@@ -281,7 +277,7 @@
         label: t.value('overview_range_upper'),
         data: upperBands,
         borderColor: 'transparent',
-        backgroundColor: theme.isDark.value ? 'rgba(255, 255, 255, 0.03)' : 'rgba(0, 0, 0, 0.03)',
+        backgroundColor: theme.isDark.value ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.05)',
         pointRadius: 0,
         fill: false,
         tension: settings.value.smooth ? 0.4 : 0,
@@ -292,7 +288,7 @@
         label: t.value('overview_normal_range'),
         data: lowerBands,
         borderColor: 'transparent',
-        backgroundColor: theme.isDark.value ? 'rgba(255, 255, 255, 0.03)' : 'rgba(0, 0, 0, 0.03)',
+        backgroundColor: theme.isDark.value ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.05)',
         pointRadius: 0,
         fill: '-1',
         tension: settings.value.smooth ? 0.4 : 0,
@@ -370,7 +366,7 @@
             item.text !== t.value('overview_normal_range') &&
             item.text !== t.value('chart_sleep_title'),
           color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const },
+          font: { size: 10, weight: 500 },
           usePointStyle: true,
           boxWidth: 6
         }
@@ -386,7 +382,7 @@
         offset: 4,
         font: {
           size: 9,
-          weight: 'bold' as const
+          weight: 500
         },
         formatter: (value: any) => Math.round(value)
       },
@@ -463,7 +459,7 @@
         grid: { display: false },
         ticks: {
           color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const },
+          font: { size: 10, weight: 500 },
           maxTicksLimit: 8,
           autoSkip: true
         }
@@ -479,7 +475,7 @@
           display: settings.value.showAxisTitles !== false,
           text: 'HRV (ms)',
           color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const }
+          font: { size: 10, weight: 500 }
         },
         grid: { color: theme.isDark.value ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)' },
         ticks: { color: '#94a3b8' }
@@ -493,7 +489,7 @@
           display: settings.value.showAxisTitles !== false,
           text: 'RHR (bpm)',
           color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const }
+          font: { size: 10, weight: 500 }
         },
         grid: { drawOnChartArea: false },
         ticks: { color: '#94a3b8' }

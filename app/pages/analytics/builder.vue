@@ -176,7 +176,7 @@
 </script>
 
 <template>
-  <UDashboardPanel id="analytics-builder">
+  <UDashboardPanel id="analytics-builder" :ui="{ body: 'pb-4 sm:pb-6' }">
     <template #header>
       <UDashboardNavbar>
         <template #leading>

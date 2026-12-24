@@ -74,36 +74,12 @@
     </template>
 
     <template #body>
-      <div class="relative p-0 sm:p-6 space-y-4 sm:space-y-6">
-        <div
-          v-if="isGarminConnected"
-          class="px-4 pt-1 sm:px-0 sm:pt-0 sm:absolute sm:right-6 sm:top-6 sm:z-10"
-        >
-          <div class="flex items-center gap-1.5">
-            <span class="text-xs font-medium text-muted">
-              {{ t('index_garmin_notice') }}
-            </span>
-            <img
-              src="/images/logos/Garmin-Tag-black-high-res.png"
-              class="h-5 w-auto dark:hidden"
-              alt="Garmin"
-            />
-            <img
-              src="/images/logos/Garmin-Tag-white-high-res.png"
-              class="hidden h-5 w-auto dark:block"
-              alt="Garmin"
-            />
-          </div>
-        </div>
-
+      <div class="relative space-y-4 sm:space-y-6">
         <!-- Dashboard Branding -->
         <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('index_title') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ t('index_subtitle') }}
-          </p>
           <UiGarminCredit />
         </div>
 
@@ -641,18 +617,11 @@
   const colorMode = useColorMode()
   const theme = useTheme()
   const userStore = useUserStore()
-  const integrationStore = useIntegrationStore()
   const loading = ref(true)
   const analyzingWorkouts = ref(false)
   const allWorkouts = ref<any[]>([])
   const currentPage = ref(1)
   const itemsPerPage = 20
-  const isGarminConnected = computed(() => {
-    return (
-      integrationStore.integrationStatus?.integrations?.some((i: any) => i.provider === 'garmin') ??
-      false
-    )
-  })
 
   const activeMetricSettings = ref<{
     key: string

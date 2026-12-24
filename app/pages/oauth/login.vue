@@ -10,7 +10,7 @@
         <!-- App Identity -->
         <div class="flex flex-col items-center gap-4 text-center">
           <div class="flex items-center gap-3">
-            <img src="/media/logo.webp" alt="Coach Watts" class="size-10 object-contain" />
+            <img src="/media/logo.svg" alt="Coach Watts" class="size-10 object-contain" />
             <UIcon name="i-lucide-plus" class="text-gray-400 w-4 h-4" />
             <UAvatar
               :src="app?.logoUrl || undefined"

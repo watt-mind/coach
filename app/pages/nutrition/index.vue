@@ -77,15 +77,12 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-4 sm:space-y-6 quick-capture-inset">
+      <div class="space-y-4 sm:space-y-6">
         <!-- Dashboard Branding -->
         <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('branding_title') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ t('branding_subtitle') }}
-          </p>
         </div>
 
         <UTabs v-model="activeNutritionTab" :items="tabs" class="w-full">

@@ -1,5 +1,5 @@
 <template>
-  <UDashboardPanel id="plan-architect">
+  <UDashboardPanel id="plan-architect" :ui="{ body: 'pb-4 sm:pb-6' }">
     <template #header>
       <UDashboardNavbar>
         <template #leading>

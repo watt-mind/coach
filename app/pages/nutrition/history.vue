@@ -59,15 +59,12 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-4 sm:space-y-6">
+      <div class="space-y-4 sm:space-y-6">
         <!-- Page Header -->
         <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
-            {{ t('history_page_title') }}
+            {{ $t({ key: 'navigation_search_nutrition_history', ns: 'common' }) }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ t('history_subtitle') }}
-          </p>
         </div>
 
         <!-- Summary Stats -->

@@ -42,7 +42,7 @@
       </template>
 
       <template #body>
-        <div class="max-w-6xl mx-auto w-full p-4 sm:p-6 space-y-6">
+        <div class="max-w-6xl mx-auto w-full space-y-6">
           <div v-if="pending" class="space-y-4">
             <USkeleton class="h-10 w-64" />
             <USkeleton class="h-80 w-full rounded-xl" />

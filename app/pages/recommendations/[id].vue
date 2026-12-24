@@ -49,7 +49,7 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-6 sm:space-y-10 pb-24">
+      <div class="space-y-6 sm:space-y-10">
         <div v-if="pending" class="flex justify-center py-12">
           <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
         </div>

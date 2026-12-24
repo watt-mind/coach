@@ -20,7 +20,7 @@
     </template>
 
     <template #body>
-      <div class="max-w-3xl mx-auto p-4 sm:p-8 space-y-8 pb-24">
+      <div class="max-w-3xl mx-auto space-y-8">
         <div class="text-center space-y-4">
           <div
             class="w-16 h-16 bg-primary/10 rounded-xl flex items-center justify-center mx-auto border border-primary/25"
@@ -31,9 +31,6 @@
             <h1 class="text-2xl font-bold tracking-tight text-highlighted">
               {{ t('upload_title', 'Upload workout files') }}
             </h1>
-            <p class="text-sm text-muted">
-              {{ t('upload_eyebrow', 'Integrity Center • FIT File Upload') }}
-            </p>
           </div>
           <p class="text-sm text-toned max-w-md mx-auto leading-relaxed">
             {{

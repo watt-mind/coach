@@ -87,7 +87,7 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 max-w-4xl mx-auto space-y-3 sm:space-y-4 pb-24">
+      <div class="max-w-4xl mx-auto space-y-3 sm:space-y-4">
         <UAlert
           v-if="error"
           color="error"

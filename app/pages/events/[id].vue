@@ -48,7 +48,7 @@
       </template>
 
       <template #body>
-        <div class="max-w-4xl mx-auto w-full p-0 sm:p-6 pb-24 space-y-4 sm:space-y-8">
+        <div class="max-w-4xl mx-auto w-full space-y-4 sm:space-y-8">
           <div v-if="loading" class="flex items-center justify-center py-24">
             <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-muted" />
           </div>

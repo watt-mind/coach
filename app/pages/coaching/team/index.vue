@@ -19,14 +19,11 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-8">
+      <div class="space-y-8">
         <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ tr('team_title', 'My Coaches & Teams') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ tr('team_subtitle', 'Your Personal Coaching & Mentorship Network') }}
-          </p>
         </div>
 
         <!-- 1. My Coaches List -->

@@ -9,7 +9,7 @@
     </template>
 
     <template #body>
-      <div class="p-4 sm:p-6 space-y-6">
+      <div class="space-y-6">
         <div>
           <h2 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('ai_logs_list_heading') }}

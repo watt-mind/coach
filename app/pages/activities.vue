@@ -1,5 +1,5 @@
 <template>
-  <UDashboardPanel id="activities">
+  <UDashboardPanel id="activities" :ui="{ body: 'pb-4 sm:pb-6' }">
     <template #header>
       <UDashboardNavbar :title="t('meta_title')">
         <template #leading>

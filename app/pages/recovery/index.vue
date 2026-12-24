@@ -30,7 +30,7 @@
     </template>
 
     <template #body>
-      <div class="space-y-4 p-0 sm:p-6">
+      <div class="space-y-4">
         <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ tr('recovery_page_title', 'Recovery History') }}

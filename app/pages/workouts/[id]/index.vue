@@ -213,7 +213,7 @@
 
     <template #body>
       <div
-        class="max-w-6xl mx-auto w-full p-0 sm:p-6 pb-24 space-y-4 sm:space-y-6 overflow-x-hidden"
+        class="max-w-6xl mx-auto w-full p-3 pb-24 sm:p-6 space-y-4 sm:space-y-6 overflow-x-hidden"
       >
         <!-- Title, key numbers and scores -->
         <div v-if="workout && !loading" class="flex flex-col gap-4 sm:gap-6">

@@ -32,7 +32,7 @@
     </template>
 
     <template #body>
-      <div v-if="pending" class="p-6 space-y-8">
+      <div v-if="pending" class="space-y-8">
         <USkeleton class="h-64 w-full" />
         <USkeleton class="h-64 w-full" />
       </div>

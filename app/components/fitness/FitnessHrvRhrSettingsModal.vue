@@ -280,7 +280,7 @@
     showLabels: false,
     showAxisTitles: true,
     showBand: true,
-    opacity: 0.15,
+    opacity: 0.05,
     showWellnessEvents: true,
     showDailyCheckins: true,
     showAlcohol: true,

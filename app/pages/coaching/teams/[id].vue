@@ -31,7 +31,7 @@
     </template>
 
     <template #body>
-      <div v-if="loading" class="p-0 sm:p-6 space-y-6">
+      <div v-if="loading" class="space-y-6">
         <USkeleton class="h-20 w-full rounded-xl" />
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-6">
           <USkeleton v-for="i in 3" :key="i" class="h-40 w-full rounded-xl" />
