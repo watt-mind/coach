@@ -100,3 +100,22 @@ describe('deactivated accounts (CW-372)', () => {
     expect(toastAdd).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('guest middleware for an app sign-in that failed (CW-1214)', () => {
+  it('goes to the sign-in page of the app when a session is still open', async () => {
+    signIn({})
+    const authorize = '/api/oauth/authorize?client_id=app'
+    const callbackUrl = encodeURIComponent(`https://coachwatts.com${authorize}`)
+    await run(guestMiddleware, `/login?error=OAuthCallback&callbackUrl=${callbackUrl}`)
+    expect(navigateTo).toHaveBeenCalledWith({
+      path: '/oauth/login',
+      query: { error: 'OAuthCallback', callbackUrl: authorize }
+    })
+  })
+
+  it('goes to the dashboard otherwise', async () => {
+    signIn({})
+    await run(guestMiddleware, '/login?callbackUrl=%2Fworkouts')
+    expect(navigateTo).toHaveBeenCalledWith('/dashboard')
+  })
+})

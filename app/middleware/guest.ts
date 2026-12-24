@@ -1,3 +1,5 @@
+import { appSignInCallback } from '#shared/safe-callback-url'
+
 export default defineNuxtRouteMiddleware(async (to) => {
   const { status, data, getSession, signOut } = useAuth()
 
@@ -37,6 +39,11 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   // ?preview=1 keeps guest pages visible under AUTH_BYPASS_USER (local review only)
   if (status.value === 'authenticated' && to.query.preview !== '1') {
+    // A sign-in for an app that failed: its own page shows the reason and can answer the app.
+    const callbackUrl = appSignInCallback(to.query.callbackUrl)
+    if (callbackUrl) {
+      return navigateTo({ path: '/oauth/login', query: { ...to.query, callbackUrl } })
+    }
     return navigateTo('/dashboard')
   }
 })

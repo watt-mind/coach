@@ -5,7 +5,7 @@ import StravaProvider from 'next-auth/providers/strava'
 import { PrismaAdapter } from '@next-auth/prisma-adapter'
 import { prisma } from '../../utils/db'
 import { dispatchTask } from '../../utils/task-dispatcher'
-import { getRequestIP, getRequestHeader, setCookie } from 'h3'
+import { deleteCookie, eventHandler, isMethod, setCookie } from 'h3'
 import { logAction } from '../../utils/audit'
 import { DEFAULT_TRIAL_DAYS } from '../../../shared/trial-config'
 import {
@@ -17,9 +17,13 @@ import { isAppleSignInConfigured, resolveAppleClientSecret } from '../../utils/a
 import { attributeReferralFromEvent } from '../../utils/referrals'
 import {
   accountNotLinkedPath,
+  CALLBACK_COOKIE_NAME,
+  dropPolledCookies,
   evaluateProviderSignIn,
+  forgetLinkIntent,
   linkConfirmingAccount,
-  provesAccountOwnership
+  provesAccountOwnership,
+  rememberLinkIntent
 } from '../../utils/auth-account-linking'
 import { isExternalAccountConflict } from '../../utils/integration-conflict'
 import { INTERVALS_CONNECT_ERROR_COOKIE } from '../../../shared/integration-errors'
@@ -79,6 +83,14 @@ adapter.getUserByEmail = async (email: string) => {
     throw error
   }
   return originalGetUserByEmail!(email)
+}
+const originalGetSessionAndUser = adapter.getSessionAndUser
+adapter.getSessionAndUser = async (sessionToken: string) => {
+  if ((await currentEvent())?.context.providerStartsNewSession) {
+    await prisma.session.deleteMany({ where: { sessionToken } })
+    return null
+  }
+  return originalGetSessionAndUser!(sessionToken)
 }
 const originalDeleteSession = adapter.deleteSession
 adapter.deleteSession = (async (sessionToken: string) => {
@@ -317,13 +329,23 @@ function buildAuthProviders() {
   return providers
 }
 
-export default NuxtAuthHandler({
+const authHandler = NuxtAuthHandler({
   adapter,
   providers: buildAuthProviders(),
   secret: process.env.NUXT_AUTH_SECRET,
   // Apple uses response_mode=form_post. Browsers omit SameSite=Lax cookies on that
-  // cross-site POST, which drops the PKCE verifier and fails the callback.
+  // cross-site POST, which drops the PKCE verifier and fails the callback. Without the
+  // callback URL the browser ends on the home page instead of where the sign-in started.
   cookies: {
+    callbackUrl: {
+      name: CALLBACK_COOKIE_NAME,
+      options: {
+        httpOnly: true,
+        sameSite: 'none',
+        path: '/',
+        secure: true
+      }
+    },
     pkceCodeVerifier: {
       name: 'next-auth.pkce.code_verifier',
       options: {
@@ -429,6 +451,12 @@ export default NuxtAuthHandler({
       }
     },
     async signIn({ user, account }: any) {
+      const event = await currentEvent()
+      // The athlete a coach had open belongs to the session that ended.
+      if (event?.context.providerStartsNewSession) {
+        deleteCookie(event, 'coach_wattz_act_as_user', { path: '/' })
+      }
+
       if (account?.provider === 'intervals') {
         await syncIntervalsIntegration(user, account)
       }
@@ -459,4 +487,16 @@ export default NuxtAuthHandler({
       }
     }
   }
+})
+
+export default eventHandler(async (event) => {
+  const action = event.context.params?._?.split('/')[0]
+  if (action === 'signin' && isMethod(event, 'POST')) await rememberLinkIntent(event)
+  // Before the handler, which sends the redirect itself.
+  if (action === 'callback') forgetLinkIntent(event)
+
+  const response = await authHandler(event)
+
+  if (['session', 'csrf', 'providers'].includes(action ?? '')) dropPolledCookies(event)
+  return response
 })

@@ -372,7 +372,9 @@
 
   function connectIntervals() {
     connectFromSetupHub('intervals', () =>
-      intervalsOauthEnabled ? signIn('intervals') : navigateTo('/connect-intervals')
+      intervalsOauthEnabled
+        ? signIn('intervals', { callbackUrl: window.location.href, link: true })
+        : navigateTo('/connect-intervals')
     )
   }
 
