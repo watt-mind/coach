@@ -11,7 +11,7 @@
   "workout_minutes": "{value} мин",
   "workout_avg_watts": "{value} Вт в среднем",
   "config_question": "Что проанализировать?",
-  "config_select_data_type": "Выбери тип данных",
+  "config_select_data_type": "Выберите тип данных",
   "config_sport_ride": "Велосипед",
   "config_sport_run": "Бег",
   "config_sport_swim": "Плавание",
@@ -46,7 +46,7 @@
   "config_data_nutrition_desc": "Анализ рациона и пищевых привычек",
   "config_data_both": "Тренировки и питание",
   "config_data_both_desc": "Комплексный анализ тренировок и питания",
-  "config_description": "Создай отчёт с нужными фильтрами и периодом",
+  "config_description": "Создайте отчёт с нужными фильтрами и периодом",
   "config_number_of_days": "Число дней",
   "config_number_of_nutrition_days": "Число дней питания",
   "config_number_of_workouts": "Число тренировок",
@@ -77,5 +77,5 @@
   "config_focus_nutrition_desc": "Подробный разбор рациона",
   "config_generate": "Создать отчёт",
   "config_workout_types": "Виды тренировок (необязательно)",
-  "config_workout_types_help": "Оставь пустым, чтобы включить все виды"
+  "config_workout_types_help": "Оставьте пустым, чтобы включить все виды"
 }

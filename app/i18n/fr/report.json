@@ -10,8 +10,8 @@
   "nutrition_fat": "{value} g de lipides",
   "workout_minutes": "{value} min",
   "workout_avg_watts": "{value} W en moyenne",
-  "config_question": "Que veux-tu analyser ?",
-  "config_select_data_type": "Choisis le type de données",
+  "config_question": "Que voulez-vous analyser ?",
+  "config_select_data_type": "Choisissez le type de données",
   "config_sport_ride": "Vélo",
   "config_sport_run": "Course à pied",
   "config_sport_swim": "Natation",
@@ -46,7 +46,7 @@
   "config_data_nutrition_desc": "Analyse des apports et habitudes alimentaires",
   "config_data_both": "Séances et nutrition",
   "config_data_both_desc": "Analyse complète de l’entraînement et de la nutrition",
-  "config_description": "Crée un rapport d’analyse avec tes filtres et ta période",
+  "config_description": "Créez un rapport d’analyse avec vos filtres et votre période",
   "config_number_of_days": "Nombre de jours",
   "config_number_of_nutrition_days": "Nombre de jours de nutrition",
   "config_number_of_workouts": "Nombre de séances",
@@ -77,5 +77,5 @@
   "config_focus_nutrition_desc": "Analyse approfondie des habitudes alimentaires",
   "config_generate": "Générer le rapport",
   "config_workout_types": "Types de séance (facultatif)",
-  "config_workout_types_help": "Laisse vide pour inclure tous les types"
+  "config_workout_types_help": "Laissez vide pour inclure tous les types"
 }
