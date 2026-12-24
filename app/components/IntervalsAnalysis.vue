@@ -8,7 +8,7 @@
         class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500 mb-4"
       />
       <p class="text-xs font-black uppercase tracking-widest text-gray-500">
-        Auditing Interval Telemetry...
+        {{ t('intervals_card_loading') }}
       </p>
     </div>
 
@@ -25,7 +25,7 @@
       <!-- Visual Chart -->
       <div v-if="chartConfig" class="space-y-6">
         <h3 class="font-mono text-[9px] font-black text-zinc-500 uppercase tracking-[0.3em]">
-          Dynamic Interval Audit
+          {{ t('intervals_card_chart_title') }}
         </h3>
         <div
           class="h-64 relative bg-white/[0.02] dark:bg-black rounded-2xl border border-white/5 p-4 shadow-inner"
@@ -64,7 +64,7 @@
             v-if="!isSteadySession"
             class="font-mono text-[9px] font-bold text-zinc-500 uppercase tracking-widest mt-2"
           >
-            Duration: {{ formatDuration(effortCardDuration) }}
+            {{ t('intervals_card_duration', { duration: formatDuration(effortCardDuration) }) }}
           </div>
           <div
             v-else
@@ -82,7 +82,7 @@
           <div
             class="font-mono text-[9px] font-black uppercase tracking-[0.3em] text-amber-500 mb-4"
           >
-            Peak 5min Effort
+            {{ t('intervals_card_peak_5min') }}
           </div>
           <div
             class="text-4xl font-black text-gray-900 dark:text-white tabular-nums tracking-tighter"
@@ -107,7 +107,7 @@
           <div
             class="font-mono text-[9px] font-black uppercase tracking-[0.3em] text-emerald-500 mb-4"
           >
-            Cardiologic Recovery
+            {{ t('intervals_card_recovery') }}
           </div>
           <div class="flex items-baseline gap-2">
             <div
@@ -139,7 +139,7 @@
         >
           <div class="flex items-center gap-3">
             <h3 class="font-mono text-[9px] font-black text-zinc-500 uppercase tracking-[0.3em]">
-              Telemetry Event Log
+              {{ t('intervals_card_event_log') }}
             </h3>
             <UIcon
               :name="showTable ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
@@ -149,7 +149,7 @@
           <div
             class="px-2 py-0.5 rounded border border-white/10 bg-white/5 font-black uppercase tracking-widest text-[8px] text-zinc-400"
           >
-            Audit Mode: {{ data.detectionMetric }}
+            {{ t('intervals_card_audit_mode', { metric: metricName(data.detectionMetric) }) }}
           </div>
         </div>
 
@@ -161,31 +161,31 @@
                   scope="col"
                   class="px-6 py-4 text-left font-mono text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em]"
                 >
-                  Metric
+                  {{ t('intervals_card_metric') }}
                 </th>
                 <th
                   scope="col"
                   class="px-6 py-4 text-left font-mono text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em]"
                 >
-                  Start
+                  {{ t('intervals_card_start') }}
                 </th>
                 <th
                   scope="col"
                   class="px-6 py-4 text-left font-mono text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em]"
                 >
-                  Duration
+                  {{ t('intervals_card_col_duration') }}
                 </th>
                 <th
                   scope="col"
                   class="px-6 py-4 text-left font-mono text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em]"
                 >
-                  Avg Power
+                  {{ t('intervals_card_avg_power') }}
                 </th>
                 <th
                   scope="col"
                   class="px-6 py-4 text-left font-mono text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em]"
                 >
-                  Avg HR
+                  {{ t('intervals_card_avg_hr') }}
                 </th>
               </tr>
             </thead>
@@ -215,7 +215,7 @@
                             : 'border-zinc-500/30 text-zinc-400 bg-zinc-500/5'
                     ]"
                   >
-                    {{ interval.type }}
+                    {{ intervalTypeName(interval.type) }}
                   </div>
                 </td>
                 <td
@@ -259,7 +259,7 @@
       <!-- Peak Efforts Grid -->
       <div v-if="peakEfforts.length > 0" class="pt-10 border-t border-white/5">
         <h3 class="font-mono text-[9px] font-black text-zinc-500 uppercase tracking-[0.3em] mb-8">
-          Peak Physiological Tensions
+          {{ t('intervals_card_peaks') }}
         </h3>
         <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
           <div
@@ -293,6 +293,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -307,6 +308,8 @@
   } from 'chart.js'
   import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
   import { formatPace as formatPaceShared } from '~/utils/metrics'
+
+  const { t } = useTranslate('workout')
 
   ChartJS.register(
     CategoryScale,
@@ -352,7 +355,7 @@
       data.value = await $fetch<any, string & {}>(endpoint)
     } catch (e: any) {
       console.error('Error fetching intervals:', e)
-      error.value = e.data?.message || 'Failed to load interval analysis'
+      error.value = e.data?.message || t.value('intervals_card_load_failed')
     } finally {
       loading.value = false
     }
@@ -366,18 +369,18 @@
     const metric = data.value.detectionMetric || 'power'
 
     // Choose dataset based on detection metric
-    let datasetLabel = 'Power'
+    let datasetLabel = t.value('intervals_card_power')
     let datasetData = data.value.chartData.power
     let color = 'rgb(168, 85, 247)' // Purple
     let unit = 'W'
 
     if (metric === 'heartrate' || (!datasetData.length && data.value.chartData.heartrate.length)) {
-      datasetLabel = 'Heart Rate'
+      datasetLabel = t.value('intervals_card_hr')
       datasetData = data.value.chartData.heartrate
       color = 'rgb(239, 68, 68)' // Red
       unit = 'bpm'
     } else if (metric === 'pace' || (!datasetData.length && data.value.chartData.pace.length)) {
-      datasetLabel = 'Pace'
+      datasetLabel = t.value('intervals_card_pace')
       datasetData = data.value.chartData.pace
       color = 'rgb(59, 130, 246)' // Blue
       unit = 'm/s'
@@ -487,12 +490,23 @@
                 if (interval) {
                   const lines = [
                     '',
-                    `${interval.type === 'STEADY' ? 'Steady block' : 'Interval'}: ${formatDuration(interval.duration)}`
+                    t.value(
+                      interval.type === 'STEADY'
+                        ? 'intervals_card_tip_steady'
+                        : 'intervals_card_tip_interval',
+                      { duration: formatDuration(interval.duration) }
+                    )
                   ]
                   if (interval.avg_power)
-                    lines.push(`Avg Power: ${Math.round(interval.avg_power)}W`)
+                    lines.push(
+                      t.value('intervals_card_tip_power', { value: Math.round(interval.avg_power) })
+                    )
                   if (interval.avg_heartrate)
-                    lines.push(`Avg HR: ${Math.round(interval.avg_heartrate)} bpm`)
+                    lines.push(
+                      t.value('intervals_card_tip_hr', {
+                        value: Math.round(interval.avg_heartrate)
+                      })
+                    )
                   return lines
                 }
                 return []
@@ -549,10 +563,8 @@
 
   const effortCardLabel = computed(() =>
     isSteadySession.value
-      ? steadyIntervals.value.length === 1
-        ? 'Steady Block'
-        : 'Steady Blocks'
-      : 'Work Intervals'
+      ? t.value('intervals_card_steady_blocks', { count: steadyIntervals.value.length })
+      : t.value('intervals_card_work')
   )
 
   const effortCardCount = computed(() =>
@@ -565,8 +577,8 @@
 
   const steadySubLabel = computed(() =>
     steadyIntervals.value.length > 1
-      ? `${steadyIntervals.value.length} Continuous Blocks`
-      : 'Continuous Effort — No Reps'
+      ? t.value('intervals_card_continuous_blocks', { count: steadyIntervals.value.length })
+      : t.value('intervals_card_continuous')
   )
 
   const bestEffort = computed(() => {
@@ -598,6 +610,16 @@
   })
 
   // Helper functions
+  function intervalTypeName(type: string) {
+    const known = ['WORK', 'STEADY', 'RECOVERY', 'WARMUP', 'COOLDOWN']
+    return known.includes(type) ? t.value(`intervals_type_${type.toLowerCase()}`) : type
+  }
+
+  function metricName(metric: string) {
+    const keys: Record<string, string> = { power: 'power', heartrate: 'hr', pace: 'pace' }
+    return keys[metric] ? t.value(`intervals_card_${keys[metric]}`) : metric
+  }
+
   function getIntervalColor(type: string) {
     switch (type) {
       case 'WORK':

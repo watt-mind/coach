@@ -9,7 +9,7 @@
       <div
         class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500 mb-4"
       />
-      <p class="text-xs font-black uppercase tracking-widest">Analyzing Pacing...</p>
+      <p class="text-xs font-black uppercase tracking-widest">{{ t('pacing_loading') }}</p>
     </div>
 
     <div v-else-if="error" class="py-12 text-center">
@@ -18,7 +18,7 @@
         {{ error }}
       </p>
       <p class="mt-2 text-xs font-bold text-gray-500 uppercase tracking-widest">
-        Pacing data unavailable for this session.
+        {{ t('pacing_unavailable') }}
       </p>
     </div>
 
@@ -31,6 +31,7 @@
             () => {
               void emit('open-metric', {
                 key: primaryMetricKey,
+                label: primaryMetricLabel,
                 value: primaryMetricValue,
                 unit: primaryMetricUnit
               })
@@ -58,6 +59,7 @@
             () => {
               void emit('open-metric', {
                 key: 'Consistency Variance',
+                label: t('pacing_variance'),
                 value: formattedVariabilityValue,
                 unit: variabilityUnit
               })
@@ -67,7 +69,7 @@
           <div class="flex items-center justify-between mb-4">
             <span
               class="block text-[10px] font-black uppercase text-indigo-600 dark:text-indigo-400 tracking-[0.2em]"
-              >Consistency Variance</span
+              >{{ t('pacing_variance') }}</span
             >
             <UIcon
               name="i-heroicons-magnifying-glass-circle"
@@ -92,6 +94,7 @@
             () => {
               emit('open-metric', {
                 key: 'Execution Strategy',
+                label: t('pacing_strategy'),
                 value: formatStrategy(streams?.pacingStrategy?.strategy ?? '')
               })
             }
@@ -100,7 +103,7 @@
           <div class="flex items-center justify-between mb-4">
             <span
               class="block text-[10px] font-black uppercase text-emerald-600 dark:text-emerald-400 tracking-[0.2em]"
-              >Execution Strategy</span
+              >{{ t('pacing_strategy') }}</span
             >
             <UIcon
               name="i-heroicons-magnifying-glass-circle"
@@ -133,15 +136,16 @@
           <div class="flex items-center justify-between mb-4">
             <span
               class="block text-[10px] font-black uppercase text-gray-500 dark:text-gray-400 tracking-[0.2em]"
-              >Execution Strategy</span
+              >{{ t('pacing_strategy') }}</span
             >
           </div>
           <span
             class="block text-2xl font-black text-gray-700 dark:text-gray-300 uppercase tracking-tight"
-            >Not Graded</span
+            >{{ t('pacing_not_graded') }}</span
           >
-          <span class="block text-[10px] text-gray-500 dark:text-gray-400 font-medium italic mt-2"
-            >Distance splits are not comparable for a session shaped like this one.</span
+          <span
+            class="block text-[10px] text-gray-500 dark:text-gray-400 font-medium italic mt-2"
+            >{{ t('pacing_not_comparable') }}</span
           >
         </div>
       </div>
@@ -158,7 +162,7 @@
         >
           <div class="flex items-center gap-2">
             <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">
-              Distance Splits
+              {{ t('pacing_distance_splits') }}
             </h3>
             <UIcon
               :name="showSplits ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
@@ -171,8 +175,7 @@
           v-if="showSplits"
           class="-mt-2 mb-4 text-xs font-medium text-gray-500 dark:text-gray-400"
         >
-          Automatic markers cut at a fixed distance each. These are not laps and not this workout's
-          work intervals.
+          {{ t('pacing_splits_note') }}
         </p>
 
         <div v-if="showSplits" class="overflow-hidden">
@@ -182,17 +185,17 @@
                 <th
                   class="px-5 py-3 text-left text-[9px] font-black text-gray-400 uppercase tracking-widest"
                 >
-                  Split
+                  {{ t('pacing_split') }}
                 </th>
                 <th
                   class="px-5 py-3 text-left text-[9px] font-black text-gray-400 uppercase tracking-widest"
                 >
-                  Distance
+                  {{ t('pacing_distance') }}
                 </th>
                 <th
                   class="px-5 py-3 text-left text-[9px] font-black text-gray-400 uppercase tracking-widest"
                 >
-                  Time
+                  {{ t('pacing_time') }}
                 </th>
                 <th
                   class="px-5 py-3 text-left text-[9px] font-black text-gray-400 uppercase tracking-widest"
@@ -233,20 +236,22 @@
         class="pt-6 border-t border-gray-100 dark:border-gray-800"
       >
         <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-4">
-          Split Strategy
+          {{ t('pacing_split_strategy') }}
         </h3>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div class="p-4 bg-gray-50 dark:bg-gray-950 rounded-xl">
-            <span class="text-[9px] font-black text-gray-500 uppercase tracking-widest mb-2 block"
-              >First Half</span
+            <span
+              class="text-[9px] font-black text-gray-500 uppercase tracking-widest mb-2 block"
+              >{{ t('pacing_first_half') }}</span
             >
             <span class="text-xl font-black text-gray-900 dark:text-white tabular-nums">{{
               formatHalfMetric(streams.pacingStrategy.firstHalfPace)
             }}</span>
           </div>
           <div class="p-4 bg-gray-50 dark:bg-gray-950 rounded-xl">
-            <span class="text-[9px] font-black text-gray-500 uppercase tracking-widest mb-2 block"
-              >Second Half</span
+            <span
+              class="text-[9px] font-black text-gray-500 uppercase tracking-widest mb-2 block"
+              >{{ t('pacing_second_half') }}</span
             >
             <span class="text-xl font-black text-gray-900 dark:text-white tabular-nums">{{
               formatHalfMetric(streams.pacingStrategy.secondHalfPace)
@@ -266,9 +271,9 @@
         </div>
         <div class="mt-6">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-black text-gray-400 uppercase tracking-widest"
-              >Steady State Integrity</span
-            >
+            <span class="text-[10px] font-black text-gray-400 uppercase tracking-widest">{{
+              t('pacing_integrity')
+            }}</span>
             <span class="text-[10px] font-black text-gray-900 dark:text-white tracking-widest"
               >{{ streams.pacingStrategy.evenness ?? 0 }}/100</span
             >
@@ -294,7 +299,7 @@
         class="pt-6 border-t border-gray-100 dark:border-gray-800"
       >
         <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-4">
-          Split Strategy
+          {{ t('pacing_split_strategy') }}
         </h3>
         <div
           class="p-5 bg-gray-50 dark:bg-gray-950 rounded-xl border border-gray-100 dark:border-gray-800"
@@ -308,14 +313,10 @@
               <p
                 class="text-[10px] font-black text-gray-700 dark:text-gray-300 uppercase tracking-widest mb-2"
               >
-                Not graded for this session
+                {{ t('pacing_not_graded_session') }}
               </p>
               <p class="text-sm font-medium text-gray-600 dark:text-gray-400 leading-relaxed">
-                These splits are cut at a fixed distance each, not at your efforts, so a single
-                split can hold part of a hard effort and part of a recovery. Comparing the first
-                half against the second half here would tell you where the splits landed, not how
-                you paced the session. Your split times and the consistency variance above are
-                measured as usual.
+                {{ t('pacing_not_graded_desc') }}
               </p>
             </div>
           </div>
@@ -329,7 +330,7 @@
       >
         <div class="flex items-center justify-between mb-6">
           <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">
-            Pacing Surges
+            {{ t('pacing_surges') }}
           </h3>
           <UBadge
             color="warning"
@@ -337,7 +338,7 @@
             size="xs"
             class="font-black uppercase tracking-widest text-[9px]"
           >
-            {{ streams.surges.length }} Surges Detected
+            {{ t('pacing_surges_detected', { count: streams.surges.length }) }}
           </UBadge>
         </div>
 
@@ -387,7 +388,7 @@
             }
           "
         >
-          Audit {{ streams.surges.length - 12 }} Additional Surges
+          {{ t('pacing_more_surges', { count: streams.surges.length - 12 }) }}
         </UButton>
 
         <div
@@ -417,6 +418,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import {
     convertVelocity,
     formatPace as formatPaceShared,
@@ -424,6 +426,8 @@
     isRideWorkoutType,
     usesImperialDistance
   } from '~/utils/metrics'
+
+  const { t } = useTranslate('workout')
 
   const { distanceText } = useDistanceUnits()
 
@@ -484,7 +488,7 @@
 
   const error = computed(() => {
     if (fetchError.value) {
-      return fetchError.value.message || 'Failed to load pacing data'
+      return fetchError.value.message || t.value('pacing_load_failed')
     }
     return null
   })
@@ -494,13 +498,17 @@
   const distanceUnits = computed(() => userStore.profile?.distanceUnits || 'Kilometers')
   const isRideWorkout = computed(() => isRideWorkoutType(props.activityType))
   const speedUnit = computed(() => getVelocityUnitLabel(distanceUnits.value))
+  const primaryMetricKey = computed(() => (isRideWorkout.value ? 'Average Speed' : 'Average Pace'))
   const primaryMetricLabel = computed(() =>
-    isRideWorkout.value ? 'Average Speed' : 'Average Pace'
+    t.value(isRideWorkout.value ? 'pacing_avg_speed' : 'pacing_avg_pace')
   )
-  const primaryMetricKey = computed(() => primaryMetricLabel.value)
   const primaryMetricUnit = computed(() => (isRideWorkout.value ? speedUnit.value : undefined))
-  const splitMetricLabel = computed(() => (isRideWorkout.value ? 'Speed' : 'Pace'))
-  const differenceLabel = computed(() => (isRideWorkout.value ? 'Speed Delta' : 'Pace Delta'))
+  const splitMetricLabel = computed(() =>
+    t.value(isRideWorkout.value ? 'pacing_speed' : 'pacing_pace')
+  )
+  const differenceLabel = computed(() =>
+    t.value(isRideWorkout.value ? 'pacing_speed_delta' : 'pacing_pace_delta')
+  )
   const variabilityUnit = computed(() => (isRideWorkout.value ? speedUnit.value : 'm/s'))
   const validSurges = computed(() => {
     return (streams.value?.surges || []).filter((s) => s && s.time !== undefined)
@@ -641,12 +649,12 @@
 
   function formatStrategy(strategy: string): string {
     const strategies: Record<string, string> = {
-      even: 'Even Pacing',
-      positive_split: 'Positive Split',
-      negative_split: 'Negative Split',
-      slightly_uneven: 'Slightly Uneven',
-      insufficient_data: 'Insufficient Data',
-      not_graded: 'Not Graded'
+      even: t.value('pacing_even'),
+      positive_split: t.value('pacing_positive_split'),
+      negative_split: t.value('pacing_negative_split'),
+      slightly_uneven: t.value('pacing_slightly_uneven'),
+      insufficient_data: t.value('pacing_insufficient'),
+      not_graded: t.value('pacing_not_graded')
     }
     return strategies[strategy] || strategy
   }
