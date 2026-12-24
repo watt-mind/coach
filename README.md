@@ -91,7 +91,7 @@ Coach Watts is built for the global endurance community. We currently support:
 - **Hungarian** (hu), **Italian** (it), **Japanese** (ja), **Dutch** (nl)
 - **Russian** (ru), **Chinese** (zh)
 
-We use **Tolgee** for managing translations. If you'd like to help translate Coach Watts into your language, please join our [Discord](https://discord.gg/dPYkzg49T9)!
+The translations are JSON files in `app/i18n/`. If you'd like to help translate Coach Watts into your language, please join our [Discord](https://discord.gg/dPYkzg49T9)!
 
 ## ⚡ Quick Start
 

@@ -106,7 +106,6 @@
     "@tailwindcss/typography": "^0.5.20",
     "@tiptap/core": "^3.27.3",
     "@tiptap/pm": "^3.27.3",
-    "@tolgee/cli": "^2.21.1",
     "@trigger.dev/build": "4.9.10",
     "@types/bcrypt": "^6.0.0",
     "@types/geoip-lite": "^1.4.4",
@@ -209,9 +208,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:dump": "scripts/dump-db.sh",
     "db:dump:prod": "scripts/dump-db.sh DATABASE_URL_PROD",
-    "prepare": "husky || true",
-    "i18n:pull": "node -e \"require('dotenv').config(); require('child_process').spawn('tolgee', ['pull', '--api-url', process.env.TOLGEE_API_URL], { stdio: 'inherit', shell: true })\"",
-    "i18n:push": "node -e \"require('dotenv').config(); require('child_process').spawn('tolgee', ['push', '--api-url', process.env.TOLGEE_API_URL], { stdio: 'inherit', shell: true })\""
+    "prepare": "husky || true"
   },
   "type": "module",
   "version": "0.5.25",

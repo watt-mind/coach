@@ -162,10 +162,7 @@
 
   const { t } = useTranslate('auth')
 
-  // Tolgee resolves these keys from bundled static data in production, but in dev it
-  // replaces the namespace with whatever the Tolgee platform returns. Any key that has
-  // not been pushed to the platform yet would then render as its raw key, so every
-  // lookup on this public page carries its English source string as a fallback.
+  // This public page carries its English text as a fallback for keys without a message.
   const translateOrFallback = (key: string, fallback: string, invalidValues: string[] = []) =>
     computed(() => {
       const translated = t.value(key)

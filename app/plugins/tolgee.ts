@@ -1,4 +1,4 @@
-import { Tolgee, DevTools, LanguageDetector, LanguageStorage } from '@tolgee/web'
+import { Tolgee, LanguageDetector, LanguageStorage } from '@tolgee/web'
 import { FormatIcu } from '@tolgee/format-icu'
 import { VueTolgee } from '@tolgee/vue'
 
@@ -131,35 +131,12 @@ function lazyMessages() {
   )
 }
 
-/**
- * Credentials for Tolgee's in-context translation DevTools.
- *
- * These live in `runtimeConfig.public.tolgee`, which nuxt.config.ts declares
- * *only* under its `$development` block — a production build has no such key
- * (CW-610). Access is therefore optional and guarded by `import.meta.dev`,
- * which Vite replaces with `false` at build time so the lookup is dropped
- * entirely from the production bundle.
- */
-type TolgeeDevCredentials = { apiUrl?: string; apiKey?: string }
-
 export default defineNuxtPlugin(async (nuxtApp) => {
-  const config = useRuntimeConfig()
-  const { apiUrl, apiKey }: TolgeeDevCredentials = import.meta.dev
-    ? (((config.public as Record<string, unknown>).tolgee as TolgeeDevCredentials | undefined) ??
-      {})
-    : {}
-  const canUseDevTools = import.meta.client && import.meta.dev && Boolean(apiUrl) && Boolean(apiKey)
-
   const builder = Tolgee().use(FormatIcu())
 
   // LanguageDetector and LanguageStorage use localStorage/navigator — browser only.
-  // DevTools also requires a browser context + valid API credentials.
   if (import.meta.client) {
     builder.use(LanguageDetector()).use(LanguageStorage())
-
-    if (canUseDevTools) {
-      builder.use(DevTools())
-    }
   }
 
   // Determine initial language:
@@ -220,8 +197,7 @@ export default defineNuxtPlugin(async (nuxtApp) => {
       ...ENGLISH_MESSAGES,
       ...lazyMessages(),
       ...initialMessages
-    },
-    ...(canUseDevTools ? { apiUrl, apiKey } : {})
+    }
   })
 
   if (import.meta.client) {
