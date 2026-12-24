@@ -64,6 +64,7 @@ bin/worktree-warm.sh [--rebuild]                    # refresh the shared templat
 
 Rules:
 
+- **The warm cache's `.env` uses port `3199` and shares Redis index `15`** with the tickets where `ticket number % 15 == 14`. No index is spare, and nothing runs a server or a worker in the warm worktree.
 - **The dev server takes the worktree's port from its `.env`.** `nuxt.config.ts` reads `NUXT_PORT` (or `PORT`) and falls back to 3099 for the main checkout. `bin/worktree-dev.sh` does the same as `pnpm dev`, but stops if the port is already taken instead of moving to another one.
 - **Never hand-edit `.env`.** `worktree-up.sh` regenerates the database/port keys on every run and carries everything else over, so re-running is always safe. Keys you add yourself survive a refresh.
 - **Never run `prisma migrate dev --name …` in an agent shell.** It prompts (so it hangs) and invents a migration from any schema drift. `worktree-up.sh` applies committed migrations with `prisma migrate deploy`; re-running it applies the migrations present in the worktree's branch. Merging `develop` into the branch, to get newer ones, is a separate step.

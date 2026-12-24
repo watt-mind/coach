@@ -409,6 +409,22 @@ describe('worktree-down.sh --delete-branch without the worktree directory', () =
   })
 })
 
+describe('worktree-dev.sh', () => {
+  it('does not claim to know what holds a busy port', () => {
+    expect(run('worktree-up.sh', ['CW-101']).status).toBe(0)
+    write(join(root, 'stubs/lsof'), '#!/usr/bin/env bash\nexit 0\n')
+    chmodSync(join(root, 'stubs/lsof'), 0o755)
+
+    const result = spawnSync('bash', [join(root, 'wt/CW-101/bin/worktree-dev.sh')], {
+      env,
+      encoding: 'utf8'
+    })
+
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain("likely CW-101's dev server, or an unrelated process")
+  })
+})
+
 describe('worktree-verify.sh (CW-774)', () => {
   it('limits the test workers by CPUs and available memory', () => {
     const workers = (cpus: number, memoryMb: number) =>
