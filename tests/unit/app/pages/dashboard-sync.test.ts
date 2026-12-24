@@ -19,7 +19,8 @@ function makeTranslateStub() {
 }
 
 vi.mock('@tolgee/vue', () => ({
-  useTranslate: () => ({ t: makeTranslateStub() })
+  useTranslate: () => ({ t: makeTranslateStub() }),
+  useTolgee: () => ({ value: { getLanguage: () => 'en' } })
 }))
 
 // Captures the callbacks that both `app/stores/integrations.ts` and

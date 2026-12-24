@@ -108,6 +108,7 @@
                   {{ $t({ key: 'navigation_section_today', ns: 'common' }) }}
                 </h1>
                 <p class="text-sm text-muted">{{ todayLabel }}</p>
+                <UiGarminCredit />
               </header>
 
               <DashboardSetupProgressCard

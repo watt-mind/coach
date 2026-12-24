@@ -99,6 +99,7 @@
           class="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 border-b dark:border-gray-800 bg-muted/30"
         >
           <div class="flex min-w-0 items-center gap-4 flex-wrap">
+            <UiGarminCredit class="mt-0!" />
             <!-- Legend (Calendar Only) -->
             <div
               v-if="viewMode === 'calendar'"

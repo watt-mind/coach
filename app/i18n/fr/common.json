@@ -411,6 +411,7 @@
   "theme_to_light": "Passer au thème clair",
   "theme_to_dark": "Passer au thème sombre",
   "data_attribution_alt": "Données de {provider}",
+  "garmin_data_credit": "Contient des données d'appareils Garmin",
   "docs_aside_empty": "Aucun lien de documentation trouvé.",
   "docs_search_placeholder": "Rechercher dans la documentation...",
   "docs_search_results": "Résultats de la documentation",

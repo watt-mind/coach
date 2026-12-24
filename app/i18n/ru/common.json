@@ -411,6 +411,7 @@
   "theme_to_light": "Включить светлую тему",
   "theme_to_dark": "Включить тёмную тему",
   "data_attribution_alt": "Данные из {provider}",
+  "garmin_data_credit": "Включает данные с устройств Garmin",
   "docs_aside_empty": "Ссылки на документацию не найдены.",
   "docs_search_placeholder": "Поиск по документации...",
   "docs_search_results": "Результаты из документации",

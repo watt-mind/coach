@@ -115,7 +115,7 @@
             </td>
             <td class="hidden lg:table-cell px-6 py-4 whitespace-nowrap text-sm">
               <span :class="getSourceBadgeClass(workout.source)">
-                {{ getWorkoutSourceLabel(workout) }}
+                {{ getWorkoutCredit(workout) }}
               </span>
             </td>
             <td class="px-3 sm:px-6 py-4 whitespace-nowrap text-right text-sm">
@@ -169,7 +169,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { getWorkoutSourceLabel } from '~/utils/workout-source'
+  import { getWorkoutCredit } from '~/utils/workout-source'
 
   const { t } = useTranslate('workout')
 

@@ -65,13 +65,13 @@
               </div>
               <div class="flex gap-2">
                 <span
-                  v-if="workout.deviceName"
+                  v-if="workout.deviceName && !getGarminCredit(workout)"
                   class="px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200"
                 >
                   {{ workout.deviceName }}
                 </span>
                 <span :class="getSourceBadgeClass(workout.source)">
-                  {{ getWorkoutSourceLabel(workout) }}
+                  {{ getWorkoutCredit(workout) }}
                 </span>
               </div>
             </div>
@@ -565,7 +565,8 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { getWorkoutSourceLabel } from '~/utils/workout-source'
+  import { getGarminCredit } from '#shared/garmin'
+  import { getWorkoutCredit } from '~/utils/workout-source'
   import { getAnalysisStatusClass } from '~/utils/analysis-status'
   import PlanAdherence from '~/components/workouts/PlanAdherence.vue'
 

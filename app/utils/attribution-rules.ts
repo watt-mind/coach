@@ -1,3 +1,5 @@
+import { formatGarminDevice } from '#shared/garmin'
+
 export interface AttributionRule {
   /** Leave the logos out for a provider that is credited in plain text. */
   logoLight?: string
@@ -10,12 +12,6 @@ export interface AttributionRule {
   logoWidthClass?: string
   // Whether to invert the logo colors in dark mode (useful for SVGs with black text)
   invertInDarkMode?: boolean
-}
-
-export function formatGarminDevice(deviceName?: string): string {
-  const name = deviceName?.trim()
-  if (!name) return 'Garmin'
-  return /garmin/i.test(name) ? name : `Garmin ${name}`
 }
 
 export const ATTRIBUTION_RULES: Record<string, AttributionRule> = {

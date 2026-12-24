@@ -139,6 +139,7 @@
           <p class="mt-1 text-sm text-muted">
             {{ t('list_subtitle', 'AI Insights & Performance Summaries') }}
           </p>
+          <UiGarminCredit />
         </div>
 
         <!-- Reports Table -->

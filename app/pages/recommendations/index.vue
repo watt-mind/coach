@@ -61,6 +61,7 @@
           <p class="mt-1 text-sm text-muted">
             {{ t('page_subtitle') }}
           </p>
+          <UiGarminCredit />
         </div>
 
         <!-- Pinned / Focus Section -->

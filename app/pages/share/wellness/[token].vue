@@ -46,6 +46,7 @@
                 <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
                 {{ formatDate(wellness.date) }}
               </div>
+              <span v-if="wellness.garminCredit">Garmin</span>
             </div>
           </div>
         </div>

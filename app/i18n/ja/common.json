@@ -411,6 +411,7 @@
   "theme_to_light": "ライトテーマに切り替える",
   "theme_to_dark": "ダークテーマに切り替える",
   "data_attribution_alt": "{provider}のデータ",
+  "garmin_data_credit": "Garminデバイスのデータを含みます",
   "docs_aside_empty": "ドキュメントのリンクが見つかりません。",
   "docs_search_placeholder": "ドキュメントを検索...",
   "docs_search_results": "ドキュメントの検索結果",

@@ -411,6 +411,7 @@
   "theme_to_light": "Naar licht thema",
   "theme_to_dark": "Naar donker thema",
   "data_attribution_alt": "Gegevens van {provider}",
+  "garmin_data_credit": "Bevat gegevens van Garmin-apparaten",
   "docs_aside_empty": "Geen documentatielinks gevonden.",
   "docs_search_placeholder": "Documentatie doorzoeken...",
   "docs_search_results": "Resultaten uit documentatie",

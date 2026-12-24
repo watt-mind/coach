@@ -115,6 +115,7 @@
                 tr('data_page_description', 'View your training data from connected integrations.')
               }}
             </p>
+            <UiGarminCredit />
           </div>
           <UButton
             to="/settings/apps"
@@ -662,7 +663,7 @@
                   </td>
                   <td class="px-6 py-4 whitespace-nowrap text-sm">
                     <span :class="getSourceBadgeClass(workout.source)">
-                      {{ getWorkoutSourceLabel(workout) }}
+                      {{ getWorkoutCredit(workout) }}
                     </span>
                   </td>
                 </tr>
@@ -873,7 +874,7 @@
 </template>
 
 <script setup lang="ts">
-  import { getWorkoutSourceLabel } from '~/utils/workout-source'
+  import { getWorkoutCredit } from '~/utils/workout-source'
   import { formatDistance as formatDist } from '~/utils/metrics'
   import { useTranslate, useTolgee } from '@tolgee/vue'
 

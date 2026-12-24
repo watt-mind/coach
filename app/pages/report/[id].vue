@@ -53,6 +53,7 @@
           <div class="mb-6 px-4 sm:px-0">
             <div class="mb-4">
               <h2 class="text-2xl font-bold tracking-tight text-highlighted">{{ reportTitle }}</h2>
+              <UiGarminCredit />
               <!--
                 Document metadata line: the date range the report covers, then the report's
                 own lifecycle state (CW-442).

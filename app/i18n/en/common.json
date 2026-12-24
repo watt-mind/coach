@@ -411,6 +411,7 @@
   "theme_to_light": "Switch to light theme",
   "theme_to_dark": "Switch to dark theme",
   "data_attribution_alt": "Data from {provider}",
+  "garmin_data_credit": "Includes data from Garmin devices",
   "docs_aside_empty": "No documentation links found.",
   "docs_search_placeholder": "Search documentation...",
   "docs_search_results": "Documentation Results",

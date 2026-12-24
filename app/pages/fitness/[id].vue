@@ -93,6 +93,7 @@
           <p class="mt-1 text-sm text-muted">
             {{ t('detail_report_subtitle') }}
           </p>
+          <UiGarminCredit />
         </div>
 
         <!-- 1. Key Metrics Summary Grid -->

@@ -31,6 +31,7 @@
           <p class="mt-1 text-sm text-muted">
             {{ t('bests_subtitle') }}
           </p>
+          <UiGarminCredit />
         </div>
 
         <div v-if="pending" class="flex justify-center py-24">

@@ -104,6 +104,7 @@
           <p class="mt-1 text-sm text-muted">
             {{ t('index_subtitle') }}
           </p>
+          <UiGarminCredit />
         </div>
 
         <!-- Main 2:1 Grid -->

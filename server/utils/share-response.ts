@@ -73,7 +73,11 @@ const SHARED_WELLNESS_FIELDS = [
 
 /** Allowlisted fields safe for unauthenticated WELLNESS share pages (metrics + AI summary). */
 export function sanitizeSharedWellness(wellness: Record<string, unknown>) {
-  return pickFields(wellness, SHARED_WELLNESS_FIELDS)
+  return {
+    ...pickFields(wellness, SHARED_WELLNESS_FIELDS),
+    // Garmin has to be credited wherever its data is shown; other sources stay private.
+    ...(wellness.lastSource === 'garmin' ? { garminCredit: true } : {})
+  }
 }
 
 const SHARED_REPORT_FIELDS = [

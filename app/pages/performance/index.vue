@@ -77,6 +77,7 @@
           <p class="mt-1 text-sm text-muted">
             {{ t('branding_subtitle') }}
           </p>
+          <UiGarminCredit />
         </div>
 
         <!-- 1. Activity Highlights (Big Numbers) -->

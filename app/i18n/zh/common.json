@@ -411,6 +411,7 @@
   "theme_to_light": "切换到浅色主题",
   "theme_to_dark": "切换到深色主题",
   "data_attribution_alt": "数据来自 {provider}",
+  "garmin_data_credit": "包含来自 Garmin 设备的数据",
   "docs_aside_empty": "未找到文档链接。",
   "docs_search_placeholder": "搜索文档...",
   "docs_search_results": "文档搜索结果",

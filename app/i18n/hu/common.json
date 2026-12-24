@@ -411,6 +411,7 @@
   "theme_to_light": "Váltás világos témára",
   "theme_to_dark": "Váltás sötét témára",
   "data_attribution_alt": "Adatok forrása: {provider}",
+  "garmin_data_credit": "Garmin eszközök adatait is tartalmazza",
   "docs_aside_empty": "Nem található dokumentációs hivatkozás.",
   "docs_search_placeholder": "Keresés a dokumentációban...",
   "docs_search_results": "Dokumentációs találatok",
