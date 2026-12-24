@@ -185,6 +185,12 @@ importers:
       geoip-lite:
         specifier: ^2.0.3
         version: 2.0.3
+      glob:
+        specifier: ^15.0.9
+        version: 15.0.9
+      h3:
+        specifier: 1.15.11
+        version: 1.15.11
       ioredis:
         specifier: ^6.2.0
         version: 6.2.0(supports-color@10.2.2)
@@ -366,12 +372,6 @@ importers:
       eslint-config-prettier:
         specifier: ^10.2.0
         version: 10.2.0(eslint@10.17.0(jiti@1.21.7)(supports-color@10.2.2))
-      glob:
-        specifier: ^15.0.9
-        version: 15.0.9
-      h3:
-        specifier: 1.15.11
-        version: 1.15.11
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4

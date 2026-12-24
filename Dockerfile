@@ -7,8 +7,8 @@ ENV PNPM_CONFIG_IGNORE_SCRIPTS="false"
 ENV PNPM_CONFIG_ONLY_BUILT_DEPENDENCIES=""
 RUN corepack enable
 
-# Install system dependencies needed for native module builds
-RUN apt-get update -y && apt-get install -y python3 make g++ openssl ca-certificates && rm -rf /var/lib/apt/lists/*
+# Needed at run time (Prisma, outbound TLS). The compiler toolchain is not: see `deps`.
+RUN apt-get update -y && apt-get install -y openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
@@ -55,6 +55,10 @@ ENV PNPM_CONFIG_SIDE_EFFECTS_CACHE="false"
 #
 # Never set this as the default.
 ARG ALLOW_NATIVE_SOURCE_BUILD=0
+# The toolchain is only installed for that case, and only in this stage (CW-647).
+RUN if [ "${ALLOW_NATIVE_SOURCE_BUILD}" = "1" ]; then \
+    apt-get update -y && apt-get install -y python3 make g++ && rm -rf /var/lib/apt/lists/*; \
+  fi
 RUN --mount=type=cache,id=pnpm-v3,target=/pnpm/store <<'EOS'
 set -eu
 
@@ -156,14 +160,27 @@ pnpm prisma generate
 if [ -n "${guard_dir:-}" ]; then rm -rf "$guard_dir"; fi
 EOS
 
+# The same install without devDependencies, for the runner. It starts from `deps`, so
+# the native binaries that passed the smoke test above and the generated Prisma
+# client are kept, not installed again. Whatever the worker and the CLI import must
+# therefore be listed under `dependencies` (CW-127).
+FROM deps AS prod-deps
+RUN --mount=type=cache,id=pnpm-v3,target=/pnpm/store <<'EOS'
+set -eu
+pnpm prune --prod --ignore-scripts
+node -e "
+  new (require('better-sqlite3'))(':memory:').close();
+  require('bcrypt').hashSync('cw-127', 4);
+  if (!require('@prisma/client').Prisma.ModelName) throw new Error('the generated Prisma client is missing');
+"
+EOS
+
 # Stage 2: Build the application
 FROM base AS builder
 ARG COMMIT_SHA
-ARG SENTRY_AUTH_TOKEN
 ARG SENTRY_ORG
 ARG SENTRY_PROJECT
 ENV COMMIT_SHA=${COMMIT_SHA}
-ENV SENTRY_AUTH_TOKEN=${SENTRY_AUTH_TOKEN}
 ENV SENTRY_ORG=${SENTRY_ORG}
 ENV SENTRY_PROJECT=${SENTRY_PROJECT}
 # Nuxt evaluates its Sentry module configuration during `pnpm build`.
@@ -174,18 +191,26 @@ COPY . .
 # Typecheck is NOT run here: the CI workflow (.github/workflows/ci.yml) runs it on a
 # GitHub-hosted runner and gates the deploy job, so it fails minutes earlier and we
 # don't pay for it twice per push. Run `pnpm typecheck` locally before building by hand.
-RUN NODE_OPTIONS=--max-old-space-size=8192 pnpm build
+#
+# SENTRY_AUTH_TOKEN is a build secret, not an ARG or ENV: those are stored in the
+# image history and in the registry cache. It exists only while this command runs.
+# Without it the build still succeeds and just skips the source map upload.
+RUN --mount=type=secret,id=SENTRY_AUTH_TOKEN,env=SENTRY_AUTH_TOKEN \
+  NODE_OPTIONS=--max-old-space-size=8192 pnpm build
 
 # Stage 3: Production image
 FROM base AS runner
 ENV NODE_ENV=production
+# `pnpm cw:cli` and `pnpm cw:worker` would otherwise run `pnpm install` first, which
+# cannot work here: the image has no lockfile.
+ENV PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN="false"
 # Reported by /api/health, so a deployment can check which version answers.
 ARG COMMIT_SHA
 ENV COMMIT_SHA=${COMMIT_SHA}
 
 # Copy built application
 COPY --from=builder /app/.output ./.output
-COPY --from=builder /app/node_modules ./node_modules
+COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/app/emails ./app/emails
 COPY --from=builder /app/app/utils ./app/utils
