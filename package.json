@@ -1,7 +1,7 @@
 {
   "dependencies": {
-    "@ai-sdk/google": "^4.0.29",
-    "@ai-sdk/vue": "^4.0.18",
+    "@ai-sdk/google": "^4.0.148",
+    "@ai-sdk/vue": "^4.0.208",
     "@google-cloud/storage": "^9.1.0",
     "@googlemaps/polyline-codec": "^1.0.28",
     "@iconify-json/ph": "^1.2.2",
@@ -39,7 +39,7 @@
     "@vue-leaflet/vue-leaflet": "^0.10.1",
     "@vue/devtools-api": "^8.2.1",
     "@vueuse/core": "^14.3.0",
-    "ai": "^7.0.172",
+    "ai": "^7.1.18",
     "bcrypt": "^6.0.0",
     "better-sqlite3": "^13.2.0",
     "bullmq": "^6.9.0",

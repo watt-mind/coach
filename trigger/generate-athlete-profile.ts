@@ -58,12 +58,8 @@ import {
 // The `maxLength` keys below are **declarative intent only — nothing enforces
 // them at either end**:
 //
-//   1. `@ai-sdk/google` strips them before the request is sent.
-//      `convertJSONSchemaToOpenAPISchema` destructures a strict allowlist
-//      (`type, description, required, properties, items, allOf, anyOf, oneOf,
-//      format, const, minLength, enum`). Note `minLength` is forwarded and
-//      `maxLength` is not; `grep -c maxLength` over the provider's `dist/`
-//      returns 0. Gemini never sees these numbers.
+//   1. `simplifySchemaForGemini` (`server/utils/gemini-provider.ts`) removes them before
+//      the request is sent, and Google documents `maxLength` as ignored anyway.
 //   2. Nothing validates the response locally either. `generateStructuredAnalysis`
 //      (`server/utils/gemini.ts`) calls `generateObject` with
 //      `schema: jsonSchema(schema)` and no `validate` option, so there is no
@@ -928,7 +924,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     // The model sometimes loops inside one string and returns truncated JSON. One more attempt
     // only: each is bounded by its request timeout and both must fit in `maxDuration`.
     const profileJson = await generateProfile().catch((error) => {
-      if (!NoObjectGeneratedError.isInstance(error)) throw error
+      if (!NoObjectGeneratedError.isInstance(error) || error.finishReason === 'content-filter') {
+        throw error
+      }
       logger.warn('Athlete profile response was unusable, retrying once', { userId, reportId })
       return generateProfile()
     })

@@ -1,4 +1,4 @@
-import { createGoogle } from '@ai-sdk/google'
+import { createGeminiProvider } from '../../utils/gemini-provider'
 import { generateText } from 'ai'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
@@ -62,9 +62,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const google = createGoogle({
-    apiKey: process.env.GEMINI_API_KEY
-  })
+  const google = createGeminiProvider()
   const modelName = 'gemini-3-flash-preview'
 
   const startedAt = Date.now()

@@ -266,6 +266,18 @@ describe('classifyGeminiError (CW-328)', () => {
       transient: false
     },
     {
+      label: 'blocked prompt reported as an empty answer',
+      error: err(
+        'AI_NoObjectGeneratedError',
+        'No object generated: could not parse the response.',
+        {
+          finishReason: 'content-filter'
+        }
+      ),
+      expected: 'content_filter',
+      transient: false
+    },
+    {
       label: 'unrecognised failure',
       error: err('Error', 'something odd happened'),
       expected: 'api_error',

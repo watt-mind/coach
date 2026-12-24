@@ -13,8 +13,8 @@ import { athleteProfileSchema } from '../../../trigger/generate-athlete-profile'
  *
  * SCOPE — THIS FILE TESTS DECLARATION, NOT ENFORCEMENT.
  *
- * Nothing enforces `maxLength` at runtime: `@ai-sdk/google` strips it from the
- * request (its schema converter allowlists `minLength` but not `maxLength`), and
+ * Nothing enforces `maxLength` at runtime: `simplifySchemaForGemini` strips it from the
+ * request (it keeps only the keywords that shape the answer), and
  * `generateStructuredAnalysis` calls `generateObject` without a `validate`
  * option, so responses are never length-checked. A green run here does **not**
  * mean an over-long value is impossible — only that the schema still declares

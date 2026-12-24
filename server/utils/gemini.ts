@@ -3,7 +3,7 @@ import path from 'node:path'
 import { prisma } from './db'
 import { formatUserDate, formatDateUTC } from './date'
 import { generateText, generateObject, jsonSchema } from 'ai'
-import { createGoogle } from '@ai-sdk/google'
+import { assertGeminiText, createGeminiProvider } from './gemini-provider'
 import {
   getMoodLabel,
   getStressLabel,
@@ -23,9 +23,7 @@ import { getLlmOperationSettings } from './ai-operation-settings'
 import { getCurrentTaskExecution } from './task-registry'
 import { buildWorkoutAnalysisFactsV2 } from './workout-analysis-facts'
 
-const google = createGoogle({
-  apiKey: process.env.GEMINI_API_KEY
-})
+const google = createGeminiProvider()
 
 /**
  * Log LLM usage to database for cost tracking and analysis
@@ -293,6 +291,7 @@ export function classifyGeminiError(error: unknown): GeminiErrorClassification {
   })
 
   const looksLikeContentFilter = () =>
+    chain.some((e) => e?.finishReason === 'content-filter') ||
     has('safety', 'prohibited_content', 'recitation', 'content policy', 'blocked by')
 
   /* --- Pass 1: structured signals (error codes, class names, HTTP status).
@@ -846,7 +845,7 @@ export async function generateCoachAnalysis(
   taskSignal?.throwIfAborted()
 
   try {
-    const { text, usage } = await generateText({
+    const { text, usage, finishReason } = await generateText({
       model: google(modelName),
       prompt: prompt,
       // CW-328: deliberate policy — see GEMINI_MAX_RETRIES / GEMINI_REQUEST_TIMEOUT_MS.
@@ -855,6 +854,7 @@ export async function generateCoachAnalysis(
       abortSignal: taskSignal,
       providerOptions
     })
+    assertGeminiText(text, finishReason)
     taskSignal?.throwIfAborted()
     if (trackingContext) {
       await logUsage({

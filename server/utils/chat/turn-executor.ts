@@ -1,5 +1,5 @@
 import { NoSuchToolError, isStepCount, streamText } from 'ai'
-import { createGoogle } from '@ai-sdk/google'
+import { createGeminiProvider } from '../gemini-provider'
 import { calculateLlmCost } from '../ai-config'
 import { getLlmOperationSettings } from '../ai-operation-settings'
 import { getToolsWithContext } from '../ai-tools'
@@ -1055,9 +1055,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         .filter(Boolean)
         .join('\n\n')
 
-      const google = createGoogle({
-        apiKey: process.env.GEMINI_API_KEY
-      })
+      const google = createGeminiProvider()
       const opSettings = await getLlmOperationSettings(turn.userId, 'chat')
       ensureTurnNotAborted()
       const modelName = opSettings.modelId

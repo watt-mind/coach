@@ -181,4 +181,22 @@ describe('summarize-chat incremental summary', () => {
     await expect(run(false)).resolves.toMatchObject({ reason: 'conversation_changed' })
     expect(prisma.chatRoom.update).not.toHaveBeenCalled()
   })
+
+  it('keeps the stored summary when Gemini blocks the new one', async () => {
+    vi.mocked(prisma.chatMessage.findMany).mockResolvedValue(
+      Array.from({ length: 60 }, (_, i) => ({
+        id: `n${i}`,
+        senderId: i % 2 ? 'ai_agent' : 'user',
+        content: `Message ${i} `.repeat(50)
+      })) as any
+    )
+    vi.mocked(generateText).mockResolvedValue({
+      text: '',
+      finishReason: 'content-filter',
+      usage: {}
+    } as any)
+
+    await expect(run(false)).rejects.toThrow('blocked by a content filter')
+    expect(prisma.chatRoom.update).not.toHaveBeenCalled()
+  })
 })

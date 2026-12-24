@@ -83,6 +83,151 @@ import {
 } from '../shared/structured-workout-contract'
 import { registerTaskHandler } from '../server/utils/task-registry'
 
+const workoutStepProperties = {
+  type: { type: 'string', enum: ['Warmup', 'Active', 'Rest', 'Cooldown'] },
+  durationSeconds: { type: 'integer', minimum: 1 },
+  distance: { type: 'integer', minimum: 1, description: 'Distance in meters (Swim/Run)' },
+  description: { type: 'string', description: 'Pace or stroke description' },
+  intent: {
+    type: 'string',
+    enum: STEP_INTENTS,
+    description: 'Language-independent interval intent (e.g. endurance, tempo, threshold, vo2).'
+  },
+  primaryTarget: {
+    type: 'string',
+    enum: ['power', 'heartRate', 'pace', 'rpe'],
+    description:
+      'Primary target cue for this step. Use exactly one primary target to avoid conflicting instructions.'
+  },
+  power: {
+    type: 'object',
+    properties: {
+      value: { type: 'number', minimum: 0, description: 'Target % of FTP (e.g. 0.95)' },
+      units: {
+        type: 'string',
+        description: 'Target unit. Prefer "%" by default; can also be "w" or zone labels.'
+      },
+      range: {
+        type: 'object',
+        properties: {
+          start: { type: 'number', minimum: 0 },
+          end: { type: 'number', minimum: 0 }
+        },
+        required: ['start', 'end'],
+        description: 'For ramps: start and end % of FTP'
+      }
+    }
+  },
+  heartRate: {
+    type: 'object',
+    properties: {
+      value: {
+        type: 'number',
+        minimum: 0,
+        description: 'Target % of LTHR (e.g. 0.85) or absolute bpm if units=bpm.'
+      },
+      units: {
+        type: 'string',
+        description: 'Target unit. Use "LTHR" by default; can also be "HR" or "bpm".'
+      },
+      range: {
+        type: 'object',
+        properties: {
+          start: { type: 'number', minimum: 0 },
+          end: { type: 'number', minimum: 0 }
+        },
+        required: ['start', 'end'],
+        description: 'For ramps: start and end % of LTHR'
+      }
+    }
+  },
+  pace: {
+    type: 'object',
+    description: 'Target % of threshold pace (e.g. 0.95 = 95%)',
+    properties: {
+      value: { type: 'number', minimum: 0 },
+      units: {
+        type: 'string',
+        description: 'Pace target unit. Use "Pace" for percentages, or an absolute unit like "/km".'
+      },
+      range: {
+        type: 'object',
+        properties: {
+          start: { type: 'number', minimum: 0 },
+          end: { type: 'number', minimum: 0 }
+        }
+      }
+    }
+  },
+  rpe: {
+    type: 'number',
+    minimum: 1,
+    maximum: 10,
+    description: 'Step RPE target on a 1-10 scale.'
+  },
+  cadence: {
+    type: 'integer',
+    description: 'Target cadence (RPM for Cycling, SPM for Running - single integer)'
+  },
+  cadenceRange: {
+    type: 'object',
+    properties: {
+      start: { type: 'integer', minimum: 1 },
+      end: { type: 'integer', minimum: 1 }
+    },
+    required: ['start', 'end'],
+    description: 'Target cadence range for this step (e.g. 85-95 RPM).'
+  },
+  name: { type: 'string', description: "e.g. '5min @ 95%'" },
+  stroke: {
+    type: 'string',
+    description: 'For swimming: Free, Back, Breast, Fly, IM, Choice, Kick, Pull'
+  },
+  equipment: {
+    type: 'array',
+    items: { type: 'string' },
+    description: 'For swimming: Fins, Paddles, Snorkel, Pull Buoy'
+  },
+  sendoffSeconds: {
+    type: 'integer',
+    minimum: 1,
+    description: 'Swim send-off time in seconds (e.g. leave every 90s).'
+  },
+  targetSplit: {
+    type: 'string',
+    description: 'Swim target split (e.g. "1:40/100m").'
+  },
+  cssPercent: {
+    type: 'number',
+    minimum: 0,
+    description: 'Swim pace relative to CSS (e.g. 1.03 = 103% CSS).'
+  },
+  restSeconds: {
+    type: 'integer',
+    minimum: 0,
+    description: 'Explicit rest between swim/run reps or sets in seconds.'
+  },
+  surface: {
+    type: 'string',
+    enum: ['road', 'track', 'trail', 'treadmill', 'mixed'],
+    description: 'Running surface context.'
+  },
+  terrain: {
+    type: 'string',
+    enum: ['flat', 'rolling', 'hilly', 'mixed'],
+    description: 'Running terrain context.'
+  },
+  gradePercent: {
+    type: 'number',
+    description: 'Running grade/incline in percent when relevant.'
+  },
+  environment: {
+    type: 'string',
+    enum: ['indoor', 'outdoor'],
+    description: 'Environment context for execution constraints.'
+  }
+}
+
 const workoutStructureSchema = {
   type: 'object',
   properties: {
@@ -110,7 +255,11 @@ const workoutStructureSchema = {
           steps: {
             type: 'array',
             description: 'Nested steps for repeats/loops',
-            items: { $ref: '#' }
+            items: {
+              type: 'object',
+              properties: workoutStepProperties,
+              required: ['type', 'name']
+            }
           },
           reps: {
             type: 'integer',
@@ -119,150 +268,7 @@ const workoutStructureSchema = {
             description:
               'Number of times to repeat these steps (for loops). Note: repeat blocks MUST contain non-zero recovery/rest steps between work steps.'
           },
-          type: { type: 'string', enum: ['Warmup', 'Active', 'Rest', 'Cooldown'] },
-          durationSeconds: { type: 'integer', minimum: 1 },
-          distance: { type: 'integer', minimum: 1, description: 'Distance in meters (Swim/Run)' },
-          description: { type: 'string', description: 'Pace or stroke description' },
-          intent: {
-            type: 'string',
-            enum: STEP_INTENTS,
-            description:
-              'Language-independent interval intent (e.g. endurance, tempo, threshold, vo2).'
-          },
-          primaryTarget: {
-            type: 'string',
-            enum: ['power', 'heartRate', 'pace', 'rpe'],
-            description:
-              'Primary target cue for this step. Use exactly one primary target to avoid conflicting instructions.'
-          },
-          power: {
-            type: 'object',
-            properties: {
-              value: { type: 'number', minimum: 0, description: 'Target % of FTP (e.g. 0.95)' },
-              units: {
-                type: 'string',
-                description: 'Target unit. Prefer "%" by default; can also be "w" or zone labels.'
-              },
-              range: {
-                type: 'object',
-                properties: {
-                  start: { type: 'number', minimum: 0 },
-                  end: { type: 'number', minimum: 0 }
-                },
-                required: ['start', 'end'],
-                description: 'For ramps: start and end % of FTP'
-              }
-            }
-          },
-          heartRate: {
-            type: 'object',
-            properties: {
-              value: {
-                type: 'number',
-                minimum: 0,
-                description: 'Target % of LTHR (e.g. 0.85) or absolute bpm if units=bpm.'
-              },
-              units: {
-                type: 'string',
-                description: 'Target unit. Use "LTHR" by default; can also be "HR" or "bpm".'
-              },
-              range: {
-                type: 'object',
-                properties: {
-                  start: { type: 'number', minimum: 0 },
-                  end: { type: 'number', minimum: 0 }
-                },
-                required: ['start', 'end'],
-                description: 'For ramps: start and end % of LTHR'
-              }
-            }
-          },
-          pace: {
-            type: 'object',
-            description: 'Target % of threshold pace (e.g. 0.95 = 95%)',
-            properties: {
-              value: { type: 'number', minimum: 0 },
-              units: {
-                type: 'string',
-                description:
-                  'Pace target unit. Use "Pace" for percentages, or an absolute unit like "/km".'
-              },
-              range: {
-                type: 'object',
-                properties: {
-                  start: { type: 'number', minimum: 0 },
-                  end: { type: 'number', minimum: 0 }
-                }
-              }
-            }
-          },
-          rpe: {
-            type: 'number',
-            minimum: 1,
-            maximum: 10,
-            description: 'Step RPE target on a 1-10 scale.'
-          },
-          cadence: {
-            type: 'integer',
-            description: 'Target cadence (RPM for Cycling, SPM for Running - single integer)'
-          },
-          cadenceRange: {
-            type: 'object',
-            properties: {
-              start: { type: 'integer', minimum: 1 },
-              end: { type: 'integer', minimum: 1 }
-            },
-            required: ['start', 'end'],
-            description: 'Target cadence range for this step (e.g. 85-95 RPM).'
-          },
-          name: { type: 'string', description: "e.g. '5min @ 95%'" },
-          stroke: {
-            type: 'string',
-            description: 'For swimming: Free, Back, Breast, Fly, IM, Choice, Kick, Pull'
-          },
-          equipment: {
-            type: 'array',
-            items: { type: 'string' },
-            description: 'For swimming: Fins, Paddles, Snorkel, Pull Buoy'
-          },
-          sendoffSeconds: {
-            type: 'integer',
-            minimum: 1,
-            description: 'Swim send-off time in seconds (e.g. leave every 90s).'
-          },
-          targetSplit: {
-            type: 'string',
-            description: 'Swim target split (e.g. "1:40/100m").'
-          },
-          cssPercent: {
-            type: 'number',
-            minimum: 0,
-            description: 'Swim pace relative to CSS (e.g. 1.03 = 103% CSS).'
-          },
-          restSeconds: {
-            type: 'integer',
-            minimum: 0,
-            description: 'Explicit rest between swim/run reps or sets in seconds.'
-          },
-          surface: {
-            type: 'string',
-            enum: ['road', 'track', 'trail', 'treadmill', 'mixed'],
-            description: 'Running surface context.'
-          },
-          terrain: {
-            type: 'string',
-            enum: ['flat', 'rolling', 'hilly', 'mixed'],
-            description: 'Running terrain context.'
-          },
-          gradePercent: {
-            type: 'number',
-            description: 'Running grade/incline in percent when relevant.'
-          },
-          environment: {
-            type: 'string',
-            enum: ['indoor', 'outdoor'],
-            description: 'Environment context for execution constraints.'
-          }
+          ...workoutStepProperties
         },
         required: ['type', 'name']
       }
