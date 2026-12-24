@@ -5,7 +5,7 @@
         <template #leading>
           <UButton
             icon="i-heroicons-arrow-left"
-            aria-label="Back"
+            :aria-label="t('share_back')"
             color="neutral"
             variant="ghost"
             @click="
@@ -14,7 +14,7 @@
               }
             "
           >
-            <span class="hidden sm:inline">Back</span>
+            <span class="hidden sm:inline">{{ t('share_back') }}</span>
           </UButton>
         </template>
 
@@ -22,7 +22,7 @@
           <div class="flex items-center gap-2">
             <UButton
               icon="i-heroicons-arrow-down-tray"
-              aria-label="Download All"
+              :aria-label="t('share_download_all')"
               color="neutral"
               variant="outline"
               :disabled="!imageVariants.length"
@@ -32,22 +32,22 @@
                 }
               "
             >
-              <span class="hidden lg:inline">Download All</span>
+              <span class="hidden lg:inline">{{ t('share_download_all') }}</span>
             </UButton>
             <UButton
               icon="i-heroicons-eye"
-              aria-label="Open Share"
+              :aria-label="t('share_open_share')"
               color="neutral"
               variant="outline"
               :to="shareLink || undefined"
               :disabled="!shareLink"
               target="_blank"
             >
-              <span class="hidden lg:inline">Open Share</span>
+              <span class="hidden lg:inline">{{ t('share_open_share') }}</span>
             </UButton>
             <UButton
               icon="i-heroicons-arrow-path"
-              aria-label="Refresh"
+              :aria-label="t('share_refresh')"
               color="primary"
               variant="solid"
               :loading="loading || generatingShareLink"
@@ -57,7 +57,7 @@
                 }
               "
             >
-              <span class="hidden lg:inline">Refresh</span>
+              <span class="hidden lg:inline">{{ t('share_refresh') }}</span>
             </UButton>
           </div>
         </template>
@@ -81,7 +81,7 @@
           color="error"
           variant="soft"
           icon="i-heroicons-exclamation-triangle"
-          title="Failed to load share preview"
+          :title="t('share_load_failed_title')"
           :description="error"
         />
 
@@ -91,16 +91,16 @@
               <div class="space-y-3">
                 <div>
                   <p class="text-xs font-black uppercase tracking-[0.2em] text-primary-500">
-                    Share preview
+                    {{ t('share_preview') }}
                   </p>
                   <h1
                     class="text-2xl font-black uppercase tracking-tight text-gray-900 dark:text-white"
                   >
-                    {{ workout?.title || 'Workout Share Variants' }}
+                    {{ workout?.title || t('share_variants') }}
                   </h1>
                 </div>
                 <p class="max-w-2xl text-sm text-gray-600 dark:text-gray-400">
-                  Pick a layout, then save or share the image you like best.
+                  {{ t('share_pick_layout') }}
                 </p>
               </div>
 
@@ -109,7 +109,7 @@
                   <p
                     class="text-xs font-black uppercase tracking-[0.2em] text-gray-400 dark:text-gray-500"
                   >
-                    Share Link
+                    {{ t('share_link') }}
                   </p>
                   <UInput
                     :model-value="shareLink"
@@ -131,7 +131,7 @@
                           }
                         "
                       >
-                        Copy
+                        {{ t('share_copy') }}
                       </UButton>
                     </template>
                   </UInput>
@@ -141,7 +141,7 @@
                   <p
                     class="text-xs font-black uppercase tracking-[0.2em] text-gray-400 dark:text-gray-500"
                   >
-                    Layout
+                    {{ t('map_layout') }}
                   </p>
                   <div class="flex flex-wrap gap-2">
                     <UButton
@@ -189,7 +189,7 @@
                       <div class="overflow-hidden rounded-[18px] border border-white/10 bg-black">
                         <img
                           :src="item.storyPreviewUrl"
-                          alt="Story preview"
+                          :alt="t('share_story_preview')"
                           class="h-44 w-24 object-cover"
                         />
                       </div>
@@ -197,7 +197,7 @@
                     <p
                       class="mt-2 text-center text-[10px] font-bold uppercase tracking-[0.18em] text-white/70"
                     >
-                      Story Frame
+                      {{ t('share_story_frame') }}
                     </p>
                   </div>
                 </div>
@@ -221,7 +221,7 @@
                         }
                       "
                     >
-                      Save
+                      {{ t('detail_save') }}
                     </UButton>
                     <UButton
                       icon="i-heroicons-arrow-top-right-on-square"
@@ -231,7 +231,7 @@
                       :to="item.url"
                       target="_blank"
                     >
-                      Open
+                      {{ t('share_open') }}
                     </UButton>
                   </div>
                 </div>
@@ -254,13 +254,13 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+  const { t } = useTranslate('workout')
   definePageMeta({
     middleware: 'auth'
   })
 
-  useHead({
-    title: 'Workout Share Preview'
-  })
+  useHead(computed(() => ({ title: t.value('share_head_title') })))
 
   type ShareRatio = 'story' | 'square' | 'post'
   type ShareStyle = 'map' | 'poster' | 'crest' | 'pulse'
@@ -285,47 +285,77 @@
   const selectedRatio = ref<ShareRatio>('story')
   const imageRenderVersion = '2026-03-08c'
 
-  const ratioOptions = [
-    { label: 'Story 9:16', value: 'story' },
-    { label: 'Square 1:1', value: 'square' },
-    { label: 'Post 4:5', value: 'post' }
-  ] as const
+  const ratioOptions = computed(() => [
+    { label: t.value('share_ratio_story'), value: 'story' as const },
+    { label: t.value('share_ratio_square'), value: 'square' as const },
+    { label: t.value('share_ratio_post'), value: 'post' as const }
+  ])
 
-  const previewVariants: PreviewVariant[] = [
-    { id: 'default', label: 'Standard', style: 'map', variant: 'default', transparent: false },
-    { id: 'flat', label: 'Flat', style: 'map', variant: 'flat', transparent: false },
+  const previewVariants = computed<PreviewVariant[]>(() => [
+    {
+      id: 'default',
+      label: t.value('share_variant_standard'),
+      style: 'map',
+      variant: 'default',
+      transparent: false
+    },
+    {
+      id: 'flat',
+      label: t.value('share_variant_flat'),
+      style: 'map',
+      variant: 'flat',
+      transparent: false
+    },
     {
       id: 'transparent',
-      label: 'Transparent',
+      label: t.value('share_variant_transparent'),
       style: 'map',
       variant: 'transparent',
       transparent: true
     },
-    { id: 'poster', label: 'Poster', style: 'poster', variant: 'default', transparent: false },
+    {
+      id: 'poster',
+      label: t.value('share_variant_poster'),
+      style: 'poster',
+      variant: 'default',
+      transparent: false
+    },
     {
       id: 'poster-transparent',
-      label: 'Poster Clear',
+      label: t.value('share_variant_poster_clear'),
       style: 'poster',
       variant: 'transparent',
       transparent: true
     },
-    { id: 'crest', label: 'Crest', style: 'crest', variant: 'default', transparent: false },
+    {
+      id: 'crest',
+      label: t.value('share_variant_crest'),
+      style: 'crest',
+      variant: 'default',
+      transparent: false
+    },
     {
       id: 'crest-transparent',
-      label: 'Crest Clear',
+      label: t.value('share_variant_crest_clear'),
       style: 'crest',
       variant: 'transparent',
       transparent: true
     },
-    { id: 'pulse', label: 'Pulse', style: 'pulse', variant: 'default', transparent: false },
+    {
+      id: 'pulse',
+      label: t.value('share_variant_pulse'),
+      style: 'pulse',
+      variant: 'default',
+      transparent: false
+    },
     {
       id: 'pulse-transparent',
-      label: 'Pulse Clear',
+      label: t.value('share_variant_pulse_clear'),
       style: 'pulse',
       variant: 'transparent',
       transparent: true
     }
-  ]
+  ])
 
   const { shareLink, generatingShareLink, generateShareLink } = useResourceShare(
     'WORKOUT',
@@ -336,7 +366,9 @@
     'bg-[linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6),linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6)] bg-[length:24px_24px] bg-[position:0_0,12px_12px] dark:bg-[linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06)),linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06))] dark:bg-[length:24px_24px] dark:bg-[position:0_0,12px_12px]'
 
   const pageTitle = computed(() =>
-    workout.value?.title ? `Share Preview: ${workout.value.title}` : 'Workout Share Preview'
+    workout.value?.title
+      ? t.value('share_head_named', { title: workout.value.title })
+      : t.value('share_head_title')
   )
 
   const shareToken = computed(() => {
@@ -348,7 +380,7 @@
   const imageVariants = computed(() => {
     if (!shareToken.value) return []
 
-    return previewVariants.map((item) => ({
+    return previewVariants.value.map((item) => ({
       ...item,
       url: buildImageUrl(item.style, item.variant, selectedRatio.value),
       storyPreviewUrl: buildImageUrl(item.style, item.variant, 'story'),
@@ -385,8 +417,8 @@
     if (!shareLink.value || !import.meta.client) return
     await navigator.clipboard.writeText(shareLink.value)
     toast.add({
-      title: 'Copied',
-      description: 'Share link copied to clipboard.',
+      title: t.value('detail_copied'),
+      description: t.value('share_link_copied'),
       color: 'success'
     })
   }
@@ -417,7 +449,7 @@
       workout.value = await $fetch<any, string & {}>(`/api/workouts/${workoutId.value}`)
       await generateShareLink({ expiresIn: null, forceNew: false })
     } catch (e: any) {
-      error.value = e.data?.message || e.message || 'Failed to load workout share preview.'
+      error.value = e.data?.message || e.message || t.value('share_load_failed')
     } finally {
       loading.value = false
     }

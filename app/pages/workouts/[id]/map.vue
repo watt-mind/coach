@@ -1,20 +1,22 @@
 <template>
   <UDashboardPanel id="workout-map-detail">
     <template #header>
-      <UDashboardNavbar :title="workout ? `Map Analysis: ${workout.title}` : 'Map Analysis'">
+      <UDashboardNavbar
+        :title="workout ? t('map_title', { title: workout.title }) : t('map_analysis')"
+      >
         <template #leading>
           <UButton
             icon="i-heroicons-arrow-left"
             color="neutral"
             variant="ghost"
-            aria-label="Back to Workout"
+            :aria-label="t('intervals_back')"
             @click="
               () => {
                 void goBack()
               }
             "
           >
-            <span class="hidden sm:inline">Back to Workout</span>
+            <span class="hidden sm:inline">{{ t('intervals_back') }}</span>
           </UButton>
         </template>
         <template #right>
@@ -31,7 +33,7 @@
                 }
               "
             >
-              Download GPX
+              {{ t('map_download_gpx') }}
             </UButton>
             <div class="hidden sm:flex flex-col items-end">
               <span class="text-[10px] font-black uppercase text-gray-500">{{
@@ -68,7 +70,7 @@
         >
           <div class="flex min-w-0 items-center gap-2">
             <span class="shrink-0 text-[10px] font-black uppercase tracking-widest text-gray-500">
-              Layout
+              {{ t('map_layout') }}
             </span>
             <div class="min-w-0 flex-1 overflow-x-auto pb-1">
               <div
@@ -86,7 +88,7 @@
                     }
                   "
                 >
-                  Default
+                  {{ t('map_default') }}
                 </UButton>
                 <UButton
                   size="xs"
@@ -100,7 +102,7 @@
                     }
                   "
                 >
-                  Charts Wide
+                  {{ t('map_charts_wide') }}
                 </UButton>
               </div>
             </div>
@@ -109,9 +111,7 @@
             class="max-w-full text-[10px] font-bold uppercase tracking-widest text-gray-400 sm:text-right"
           >
             {{
-              layoutMode === 'chart-focus'
-                ? 'Charts left, map stacked under splits'
-                : 'Map-first layout'
+              layoutMode === 'chart-focus' ? t('map_layout_chart_focus') : t('map_layout_map_first')
             }}
           </p>
         </div>
@@ -138,18 +138,22 @@
             >
               <div class="px-3 pt-3 flex items-center justify-between">
                 <h3 class="text-[10px] font-black uppercase tracking-widest text-gray-500">
-                  Segment Analysis
+                  {{ t('map_segment_analysis') }}
                 </h3>
               </div>
               <div class="overflow-x-auto px-2 pb-1">
                 <UTabs
                   v-model="segmentTab"
                   :items="[
-                    { label: 'Laps', value: 'laps', icon: 'i-heroicons-flag' },
-                    { label: 'Intervals', value: 'intervals', icon: 'i-heroicons-bolt' },
-                    { label: 'Peaks', value: 'peaks', icon: 'i-heroicons-chart-bar-square' },
-                    { label: 'Climbs', value: 'climbs', icon: 'i-heroicons-arrow-trending-up' },
-                    { label: 'Zones', value: 'zones', icon: 'i-heroicons-heart' }
+                    { label: t('map_laps'), value: 'laps', icon: 'i-heroicons-flag' },
+                    { label: t('map_intervals'), value: 'intervals', icon: 'i-heroicons-bolt' },
+                    { label: t('map_peaks'), value: 'peaks', icon: 'i-heroicons-chart-bar-square' },
+                    {
+                      label: t('map_climbs'),
+                      value: 'climbs',
+                      icon: 'i-heroicons-arrow-trending-up'
+                    },
+                    { label: t('map_zones'), value: 'zones', icon: 'i-heroicons-heart' }
                   ]"
                   variant="link"
                   class="min-w-max"
@@ -166,13 +170,13 @@
                 <thead class="bg-gray-50/30 dark:bg-gray-950/30 sticky top-0 z-10 backdrop-blur-sm">
                   <tr>
                     <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Lap
+                      {{ t('map_lap') }}
                     </th>
                     <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Pace
+                      {{ t('map_pace') }}
                     </th>
                     <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Dist
+                      {{ t('map_dist') }}
                     </th>
                   </tr>
                 </thead>
@@ -209,13 +213,13 @@
                 <thead class="bg-gray-50/30 dark:bg-gray-950/30 sticky top-0 z-10 backdrop-blur-sm">
                   <tr>
                     <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Type
+                      {{ t('map_type') }}
                     </th>
                     <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Avg
+                      {{ t('map_avg') }}
                     </th>
                     <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Time
+                      {{ t('detail_time') }}
                     </th>
                   </tr>
                 </thead>
@@ -262,7 +266,7 @@
                       colspan="3"
                       class="px-4 py-8 text-center text-[10px] text-gray-400 font-bold uppercase tracking-widest"
                     >
-                      No intervals detected
+                      {{ t('map_no_intervals') }}
                     </td>
                   </tr>
                 </tbody>
@@ -276,13 +280,13 @@
                 <thead class="bg-gray-50/30 dark:bg-gray-950/30 sticky top-0 z-10 backdrop-blur-sm">
                   <tr>
                     <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Window
+                      {{ t('map_window') }}
                     </th>
                     <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Power
+                      {{ t('detail_power') }}
                     </th>
                     <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Time
+                      {{ t('detail_time') }}
                     </th>
                   </tr>
                 </thead>
@@ -322,7 +326,7 @@
                       colspan="3"
                       class="px-4 py-8 text-center text-[10px] text-gray-400 font-bold uppercase tracking-widest"
                     >
-                      No peak power data available
+                      {{ t('map_no_peaks') }}
                     </td>
                   </tr>
                   <tr v-if="peakPowerLoading">
@@ -330,7 +334,7 @@
                       colspan="3"
                       class="px-4 py-8 text-center text-[10px] text-gray-400 font-bold uppercase tracking-widest"
                     >
-                      Loading power peaks
+                      {{ t('map_loading_peaks') }}
                     </td>
                   </tr>
                 </tbody>
@@ -344,13 +348,13 @@
                 <thead class="bg-gray-50/30 dark:bg-gray-950/30 sticky top-0 z-10 backdrop-blur-sm">
                   <tr>
                     <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Gain
+                      {{ t('detail_gain') }}
                     </th>
                     <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Grade
+                      {{ t('detail_grade') }}
                     </th>
                     <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Dist
+                      {{ t('map_dist') }}
                     </th>
                   </tr>
                 </thead>
@@ -381,7 +385,7 @@
                       colspan="3"
                       class="px-4 py-8 text-center text-[10px] text-gray-400 font-bold uppercase tracking-widest"
                     >
-                      No significant climbs detected
+                      {{ t('map_no_climbs') }}
                     </td>
                   </tr>
                 </tbody>
@@ -395,13 +399,13 @@
                 <thead class="bg-gray-50/30 dark:bg-gray-950/30 sticky top-0 z-10 backdrop-blur-sm">
                   <tr>
                     <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Zone
+                      {{ t('map_zone') }}
                     </th>
                     <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
                       BPM
                     </th>
                     <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
-                      Time
+                      {{ t('detail_time') }}
                     </th>
                     <th class="px-4 py-2 text-left text-[9px] font-black text-gray-400 uppercase">
                       %
@@ -440,7 +444,7 @@
                       colspan="4"
                       class="px-4 py-8 text-center text-[10px] text-gray-400 font-bold uppercase tracking-widest"
                     >
-                      No zone data available
+                      {{ t('map_no_zones') }}
                     </td>
                   </tr>
                 </tbody>
@@ -454,7 +458,7 @@
             >
               <div class="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
                 <h3 class="text-[10px] font-black uppercase tracking-widest text-gray-500">
-                  Stream Analysis
+                  {{ t('map_stream_analysis') }}
                 </h3>
                 <div class="flex min-w-0 flex-wrap items-center gap-2">
                   <UButton
@@ -469,7 +473,7 @@
                       }
                     "
                   >
-                    Reset Zoom
+                    {{ t('map_reset_zoom') }}
                   </UButton>
                   <UButton
                     v-if="selectedSegmentRange"
@@ -483,13 +487,13 @@
                       }
                     "
                   >
-                    Clear Selection
+                    {{ t('map_clear_selection') }}
                   </UButton>
                   <client-only>
                     <USelectMenu
                       v-model="selectedStreamValues"
                       multiple
-                      placeholder="Add streams..."
+                      :placeholder="t('map_add_streams')"
                       :items="availableStreamOptions"
                       value-key="value"
                       label-key="label"
@@ -524,7 +528,7 @@
               <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div class="min-w-0">
                   <p class="text-[10px] font-black uppercase tracking-widest text-gray-400">
-                    Selected Segment
+                    {{ t('map_selected_segment') }}
                   </p>
                   <p class="truncate text-sm font-black text-gray-900 dark:text-white">
                     {{ selectedSegmentLabel }}
@@ -551,7 +555,7 @@
                 v-if="selectedSegmentLoading"
                 class="mt-2 text-[10px] font-bold uppercase tracking-widest text-primary-500"
               >
-                Calculating segment metrics...
+                {{ t('map_calculating') }}
               </p>
               <p
                 v-else-if="selectedSegmentError"
@@ -575,7 +579,7 @@
               >
                 <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 opacity-20" />
                 <p class="text-xs font-bold uppercase tracking-widest">
-                  Select streams to analyze data points
+                  {{ t('map_select_streams') }}
                 </p>
               </div>
 
@@ -585,7 +589,7 @@
               >
                 <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 opacity-20" />
                 <p class="text-xs font-bold uppercase tracking-widest">
-                  Stream timing data unavailable for this workout
+                  {{ t('map_no_timing') }}
                 </p>
               </div>
 
@@ -697,6 +701,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { decode } from '@googlemaps/polyline-codec'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
   import {
@@ -710,6 +715,9 @@
   import draggable from 'vuedraggable'
   import StreamChart from '~/components/charts/streams/BaseStreamChart.vue'
 
+  const { t } = useTranslate('workout')
+  const { formatLocalizedDate } = useLocalizedDate()
+
   const route = useRoute()
   const router = useRouter()
   const userStore = useUserStore()
@@ -719,7 +727,12 @@
   const error = ref<string | null>(null)
   const workout = ref<any>(null)
 
-  useHead({ title: () => (workout.value ? `Map: ${workout.value.title}` : 'Workout map') })
+  useHead({
+    title: () =>
+      workout.value
+        ? t.value('map_head_title', { title: workout.value.title })
+        : t.value('map_head_fallback')
+  })
 
   const lapSplits = ref<any[]>([])
   const detectedIntervals = ref<any[]>([])
@@ -816,7 +829,7 @@
 
   const selectedSegmentLabel = computed(() => {
     const summary = selectedSegmentSummary.value
-    const sourceLabel = selectedSegmentSource.value?.label || 'Custom selection'
+    const sourceLabel = selectedSegmentSource.value?.label || t.value('map_custom_selection')
     if (!summary) return sourceLabel
     return `${sourceLabel} | ${formatTime(summary.startTime || 0)}-${formatTime(summary.endTime || 0)}`
   })
@@ -825,21 +838,21 @@
     const summary = selectedSegmentSummary.value
     if (!summary) {
       return [
-        { label: 'Duration', value: '-' },
+        { label: t.value('map_duration'), value: '-' },
         { label: 'NP', value: '-' },
-        { label: 'Avg Power', value: '-' },
-        { label: 'Gradient', value: '-' },
-        { label: 'Elev Gain', value: '-' },
+        { label: t.value('map_avg_power'), value: '-' },
+        { label: t.value('map_gradient'), value: '-' },
+        { label: t.value('map_elev_gain'), value: '-' },
         { label: 'VAM', value: '-' }
       ]
     }
 
     return [
-      { label: 'Duration', value: formatTime(summary.durationSec || 0) },
+      { label: t.value('map_duration'), value: formatTime(summary.durationSec || 0) },
       { label: 'NP', value: formatNullableWatts(summary.normalizedPower) },
-      { label: 'Avg Power', value: formatNullableWatts(summary.averageWatts) },
-      { label: 'Gradient', value: formatNullablePercent(summary.gradientPercent) },
-      { label: 'Elev Gain', value: formatElevation(summary.elevationGain || 0) },
+      { label: t.value('map_avg_power'), value: formatNullableWatts(summary.averageWatts) },
+      { label: t.value('map_gradient'), value: formatNullablePercent(summary.gradientPercent) },
+      { label: t.value('map_elev_gain'), value: formatElevation(summary.elevationGain || 0) },
       { label: 'VAM', value: summary.vam ? `${summary.vam} m/h` : '-' }
     ]
   })
@@ -957,14 +970,14 @@
 
   function getStreamMetadataMap() {
     return {
-      heartrate: { label: 'Heart Rate', color: '#ef4444', unit: ' bpm' },
-      altitude: { label: 'Altitude', color: '#10b981', unit: 'm' },
-      watts: { label: 'Power', color: '#8b5cf6', unit: 'W' },
-      velocity: { label: 'Pace', color: '#3b82f6', unit: '' }, // Pace is complex to add as suffix
-      cadence: { label: 'Cadence', color: '#f59e0b', unit: ' rpm' },
-      temp: { label: 'Temperature', color: '#06b6d4', unit: '°C' },
-      grade: { label: 'Grade', color: '#14b8a6', unit: '%' },
-      distance: { label: 'Distance', color: '#6366f1', unit: 'm' }
+      heartrate: { label: t.value('detail_heart_rate'), color: '#ef4444', unit: ' bpm' },
+      altitude: { label: t.value('detail_altitude'), color: '#10b981', unit: 'm' },
+      watts: { label: t.value('detail_power'), color: '#8b5cf6', unit: 'W' },
+      velocity: { label: t.value('map_pace'), color: '#3b82f6', unit: '' }, // Pace is complex to add as suffix
+      cadence: { label: t.value('detail_cadence'), color: '#f59e0b', unit: ' rpm' },
+      temp: { label: t.value('map_temperature'), color: '#06b6d4', unit: '°C' },
+      grade: { label: t.value('detail_grade'), color: '#14b8a6', unit: '%' },
+      distance: { label: t.value('metrics_distance'), color: '#6366f1', unit: 'm' }
     } as Record<string, { label: string; color: string; unit: string }>
   }
 
@@ -1155,7 +1168,7 @@
 
   watch([workoutError, streamsError], ([wErr, sErr]) => {
     if (wErr || sErr) {
-      error.value = wErr?.message || sErr?.message || 'Failed to load data'
+      error.value = wErr?.message || sErr?.message || t.value('map_load_failed')
       loading.value = false
     }
   })
@@ -1228,7 +1241,8 @@
     } catch (e: any) {
       console.error('Failed to calculate segment metrics:', e)
       selectedSegmentSummary.value = null
-      selectedSegmentError.value = e?.data?.message || e?.message || 'Segment metrics unavailable'
+      selectedSegmentError.value =
+        e?.data?.message || e?.message || t.value('map_segment_unavailable')
     } finally {
       selectedSegmentLoading.value = false
     }
@@ -1245,7 +1259,7 @@
     selectedSegmentSource.value = {
       type: 'peak',
       duration: peak.duration,
-      label: `${peak.durationLabel} peak (${peak.power}W)`
+      label: t.value('map_peak_label', { duration: peak.durationLabel, power: peak.power })
     }
     selectTimeRange(peak.startTime, peak.endTime)
   }
@@ -1260,7 +1274,7 @@
 
     if (typeof startTime !== 'number' || typeof endTime !== 'number') return
 
-    selectedSegmentSource.value = { type: 'custom', label: 'Custom selection' }
+    selectedSegmentSource.value = { type: 'custom', label: t.value('map_custom_selection') }
     selectedSegmentRange.value = [Math.min(startIndex, endIndex), Math.max(startIndex, endIndex)]
     loadSelectedSegmentSummary(startTime, endTime)
   }
@@ -1524,8 +1538,8 @@
     } catch (e) {
       console.error('Failed to download GPX:', e)
       toast.add({
-        title: 'GPX download failed',
-        description: 'Please try again.',
+        title: t.value('map_gpx_failed'),
+        description: t.value('map_try_again'),
         color: 'error'
       })
     } finally {
@@ -1535,7 +1549,7 @@
 
   // Formatters
   function formatDateWeekday(date: string) {
-    return new Date(date).toLocaleDateString('en-US', { weekday: 'long' })
+    return formatLocalizedDate(date, { weekday: 'long' })
   }
 
   function formatDatePrimary(date: string) {
