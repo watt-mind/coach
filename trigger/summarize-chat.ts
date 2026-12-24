@@ -1,6 +1,6 @@
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
-import { createGoogle } from '@ai-sdk/google'
+import { assertGeminiText, createGeminiProvider } from '../server/utils/gemini-provider'
 import { generateText } from 'ai'
 import { calculateLlmCost } from '../server/utils/ai-config'
 import { extractMemoryCandidatesFromConversation } from '../server/utils/chat/memory-extraction'
@@ -114,9 +114,7 @@ export const summarizeChatTask = task({
       .filter((message) => message.content.length > 0)
 
     // 3. Call AI to summarize and potentially rename
-    const google = createGoogle({
-      apiKey: process.env.GEMINI_API_KEY
-    })
+    const google = createGeminiProvider()
 
     const existingSummary = metadata.historySummary || ''
     let summary = existingSummary
@@ -134,7 +132,11 @@ export const summarizeChatTask = task({
 
     if (shouldSummarizeInitially || shouldSummarizeIncrementally) {
       logger.info(`Generating summary for ${messages.length} messages`)
-      const { text: newSummary, usage: summaryUsage } = await generateText({
+      const {
+        text: newSummary,
+        usage: summaryUsage,
+        finishReason
+      } = await generateText({
         model: google('gemini-flash-lite-latest'),
         instructions: `You are an expert at condensing training conversations. 
         Summarize the chat between an athlete and their AI coach.
@@ -143,6 +145,8 @@ export const summarizeChatTask = task({
         prompt: `NEW MESSAGES IN CONVERSATION:\n${conversationText}`
       })
 
+      // An empty answer must not replace the stored summary or mark the messages as covered.
+      assertGeminiText(newSummary, finishReason)
       summary = newSummary
       summarizedNewMessages = true
 

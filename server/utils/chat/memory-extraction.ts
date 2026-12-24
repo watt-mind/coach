@@ -1,5 +1,5 @@
 import { generateObject } from 'ai'
-import { createGoogle } from '@ai-sdk/google'
+import { createGeminiProvider } from '../gemini-provider'
 import type { UserMemoryCategory, UserMemoryScope } from '@prisma/client'
 import { z } from 'zod/v3'
 import { calculateLlmCost } from '../ai-config'
@@ -69,9 +69,7 @@ export async function extractMemoryCandidatesFromConversation(input: {
     }
   }
 
-  const google = createGoogle({
-    apiKey: process.env.GEMINI_API_KEY
-  })
+  const google = createGeminiProvider()
 
   const prompt = `You extract durable conversation memory from multilingual athlete coaching chats.
 

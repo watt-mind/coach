@@ -4,7 +4,7 @@ import { getUserTimezone } from '../../utils/date'
 import { getUserAiSettings } from '../../utils/ai-user-settings'
 import { buildAthleteContext } from './chatContextService'
 import { getToolsWithContext } from '../../utils/ai-tools'
-import { createGoogle } from '@ai-sdk/google'
+import { createGeminiProvider } from '../gemini-provider'
 import { generateCoachAnalysis } from '../../utils/gemini'
 import { calculateLlmCost, MODEL_NAMES } from '../../utils/ai-config'
 
@@ -139,9 +139,7 @@ export class ChatService {
     const timezone = await getUserTimezone(userId)
     const aiSettings = await getUserAiSettings(userId)
 
-    const google = createGoogle({
-      apiKey: process.env.GEMINI_API_KEY
-    })
+    const google = createGeminiProvider()
     const modelName = MODEL_NAMES[aiSettings.aiModelPreference]
     const tools = getToolsWithContext(userId, timezone, aiSettings, chatRoomId)
 

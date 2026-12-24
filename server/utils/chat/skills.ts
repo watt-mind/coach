@@ -1,5 +1,5 @@
 import { generateObject } from 'ai'
-import { createGoogle } from '@ai-sdk/google'
+import { createGeminiProvider } from '../gemini-provider'
 import { z } from 'zod/v3'
 import { calculateLlmCost } from '../ai-config'
 import { filterChatToolsForChat, isChatToolTemporarilyDisabled } from '../ai-tools'
@@ -1331,9 +1331,7 @@ export async function classifyChatSkills(
 
   const prompt = buildRouterPrompt(params)
   const startedAt = Date.now()
-  const google = createGoogle({
-    apiKey: process.env.GEMINI_API_KEY
-  })
+  const google = createGeminiProvider()
 
   try {
     const { object, usage } = await generateObject({

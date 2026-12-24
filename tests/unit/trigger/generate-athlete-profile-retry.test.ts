@@ -66,12 +66,12 @@ vi.mock('../../../server/utils/date', async (importOriginal) => ({
 }))
 vi.mock('../../../trigger/recommend-today-activity', () => ({ recommendTodayActivityTask: {} }))
 
-const unusable = () =>
+const unusable = (finishReason: 'length' | 'content-filter' = 'length') =>
   new NoObjectGeneratedError({
     message: 'No object generated: could not parse the response.',
     response: {} as any,
     usage: {} as any,
-    finishReason: 'length'
+    finishReason
   })
 
 const run = () => runGenerateAthleteProfile({ userId: 'user-1', reportId: 'report-1' })
@@ -102,6 +102,14 @@ describe('athlete profile generation retry (CW-1052)', () => {
 
     expect(mocks.generate).toHaveBeenCalledTimes(2)
     expect(statuses()).toEqual(['PROCESSING', 'FAILED'])
+  })
+
+  it('does not pay for a second attempt when the prompt was blocked', async () => {
+    mocks.generate.mockRejectedValue(unusable('content-filter'))
+
+    await expect(run()).rejects.toThrow()
+
+    expect(mocks.generate).toHaveBeenCalledTimes(1)
   })
 
   it('does not retry other errors', async () => {
