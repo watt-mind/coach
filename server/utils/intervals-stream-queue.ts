@@ -7,29 +7,20 @@ export type IntervalsStreamJobData = {
   activityId: string
 }
 
-export function intervalsStreamJobId(activityId: string) {
-  return `intervals-stream-${activityId}`
-}
-
+/**
+ * Read the streams of an activity again after it was updated.
+ *
+ * An update is skipped while a job for the activity is still waiting, because that job
+ * will read the new streams anyway. A running job may already have read the old ones or
+ * written its power summary, so BullMQ then starts one more job when it ends. This uses
+ * a deduplication id instead of a job id: BullMQ ignores a new job while a finished one
+ * with the same job id is still kept.
+ */
 export async function enqueueIntervalsStreamSync(input: {
   userId: string
   workoutId: string
   activityId: string
 }) {
-  const jobId = intervalsStreamJobId(input.activityId)
-  const existing = await streamsQueue.getJob(jobId)
-
-  if (existing) {
-    const state = await existing.getState()
-    if (state !== 'completed' && state !== 'failed' && state !== 'unknown') {
-      return
-    }
-    // BullMQ ignores a new job while a finished one with the same id is still kept
-    // (an hour after success, a day after failure). The activity was just updated, so
-    // its streams have to be read again. Removal fails only if the job is running again.
-    await existing.remove().catch(() => undefined)
-  }
-
   await streamsQueue.add(
     'intervals-stream-sync',
     {
@@ -38,6 +29,8 @@ export async function enqueueIntervalsStreamSync(input: {
       workoutId: input.workoutId,
       activityId: input.activityId
     } satisfies IntervalsStreamJobData,
-    { jobId }
+    {
+      deduplication: { id: `intervals-stream-${input.activityId}`, keepLastIfActive: true }
+    }
   )
 }

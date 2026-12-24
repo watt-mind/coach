@@ -14,6 +14,7 @@ import {
 } from './date'
 import { buildWorkoutSummary, buildMetricsSummary } from './gemini'
 import { formatPromptDistance } from './ai-prompt-format'
+import { withLapPaceUnits } from './pacing'
 
 /**
  * Fetches data for a report based on the template input configuration.
@@ -91,7 +92,20 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
           // to do with confidence. The CW-224 slow-query fix still applies
           // via findManyByWorkoutIds' internal chunking of large IN(...)
           // clauses.
-          data = await attachStreamsToWorkouts(data)
+          data = (await attachStreamsToWorkouts(data)).map((workout: any) =>
+            workout.streams
+              ? {
+                  ...workout,
+                  streams: {
+                    ...workout.streams,
+                    lapSplits: withLapPaceUnits(
+                      workout.streams.lapSplits,
+                      context.user?.distanceUnits
+                    )
+                  }
+                }
+              : workout
+          )
 
           // Apply additional filters (e.g., by sport type)
           if (source.filter?.type) {

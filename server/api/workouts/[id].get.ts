@@ -1,6 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
+import { withLapPaceUnits } from '../../utils/pacing'
 import {
   buildWorkoutAnalysisFacts,
   buildWorkoutAnalysisFactsV2
@@ -230,12 +231,19 @@ export default defineEventHandler(async (event) => {
       select: {
         weight: true,
         weightUnits: true,
+        distanceUnits: true,
         language: true
       }
     })
   ])
 
-  const streams = includeStreams ? await workoutStreamRepository.findByWorkoutId(workout.id) : null
+  const storedStreams = includeStreams
+    ? await workoutStreamRepository.findByWorkoutId(workout.id)
+    : null
+  const streams = storedStreams && {
+    ...storedStreams,
+    lapSplits: withLapPaceUnits(storedStreams.lapSplits, userProfile?.distanceUnits)
+  }
   if (streams) {
     workout.streams = streams
   }
