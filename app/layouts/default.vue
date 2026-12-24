@@ -373,7 +373,7 @@
       {
         label: navLabel('navigation_settings_changelog', 'Changelog'),
         icon: 'i-ph-clock-counter-clockwise-bold',
-        to: '/settings/changelog',
+        to: '/changelog',
         onSelect: () => (open.value = false)
       },
       {

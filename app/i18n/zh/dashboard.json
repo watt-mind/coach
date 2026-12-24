@@ -374,6 +374,7 @@
   "recommendation_modal_why": "原因",
   "recommendation_modal_accept": "接受更改",
   "release_modal_ack": "知道了",
+  "release_modal_all": "查看所有更新",
   "release_modal_desc": "此版本最新功能、改进和修复的概要。",
   "release_modal_title": "Coach Watts 更新内容",
   "score_desc_atl": "急性训练负荷（ATL）代表你根据过去 7 天的训练情况所感受到的短期疲劳程度。",

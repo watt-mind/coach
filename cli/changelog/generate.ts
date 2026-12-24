@@ -101,12 +101,11 @@ Here is the technical changelog/commits for the latest release (v${version}):
 
 ${latestVersionBlock}
 
-Please rewrite this into a friendly, non-technical announcement for our users (athletes and coaches).
-Focus on the value and benefits of the changes.
-Group them logically if needed (e.g., "New Features", "Improvements", "Fixes").
-Use emojis where appropriate.
-Keep it concise but exciting.
-Format as Markdown.
+Write release notes for our users (athletes and coaches) in plain words, without emojis or marketing language.
+Say what is different for them. Leave out internal and technical work, ticket numbers and anything about security.
+The first line is a title that names the two or three most important changes, in at most 80 characters, without any markup.
+After an empty line, use the sections "### New", "### Improved" and "### Fixed", leaving out empty ones.
+Each section is a list of entries like "- **Food search.** One or two short sentences."
     `
 
     try {
@@ -133,9 +132,17 @@ Format as Markdown.
 
         const releaseFile = path.join(releasesDir, `v${version}.md`)
 
-        // Add frontmatter for Nuxt Content if needed, or just the content
-        // For now, simple markdown content with the version title
-        const releaseContent = `# Release v${version}\n\n${userChangelog}`
+        // Format: docs/04-guides/release-notes.md
+        const [title = '', ...body] = userChangelog.trim().split('\n')
+        const releaseContent = `---
+date: ${new Date().toISOString().slice(0, 10)}
+title: ${title.replace(/^[#*\s]+|[*\s]+$/g, '')}
+---
+
+# Release v${version}
+
+${body.join('\n').trim()}
+`
 
         fs.writeFileSync(releaseFile, releaseContent)
         console.log(chalk.green(`✓ Created ${path.relative(projectRoot, releaseFile)}`))

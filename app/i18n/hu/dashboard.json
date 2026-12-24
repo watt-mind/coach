@@ -374,6 +374,7 @@
   "recommendation_modal_why": "Miért?",
   "recommendation_modal_accept": "Módosítások elfogadása",
   "release_modal_ack": "Értem",
+  "release_modal_all": "Összes változás",
   "release_modal_desc": "A kiadás legújabb funkcióinak, fejlesztéseinek és javításainak összefoglalója.",
   "release_modal_title": "Újdonságok a Coach Wattsban",
   "score_desc_atl": "Az akut edzésterhelés (ATL) a rövid távú fáradtságodat mutatja az elmúlt 7 nap edzései alapján.",

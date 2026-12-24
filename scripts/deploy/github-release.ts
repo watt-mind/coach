@@ -37,8 +37,12 @@ export function nextTag(
   return { tag: `v${next.join('.')}`, previous: `v${last.join('.')}` }
 }
 
-/** The notes without their title, which GitHub shows itself. */
-export const withoutTitle = (notes: string) => notes.replace(/^\s*# .*\n+/, '').trim()
+/** The notes without their front matter and title. GitHub shows the title itself. */
+export const withoutTitle = (notes: string) =>
+  notes
+    .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '')
+    .replace(/^\s*# .*\n+/, '')
+    .trim()
 
 /** Null if master has moved on: the release of its newer commit covers this one. */
 export async function publishRelease(options: {

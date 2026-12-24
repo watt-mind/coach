@@ -22,6 +22,7 @@ import enCommunity from '../i18n/en/community.json'
 import enPricing from '../i18n/en/pricing.json'
 import enAuth from '../i18n/en/auth.json'
 import enSupport from '../i18n/en/support.json'
+import enChangelog from '../i18n/en/changelog.json'
 import enStories from '../i18n/en/stories.json'
 import enPartners from '../i18n/en/partners.json'
 import enWorksWith from '../i18n/en/works-with.json'
@@ -106,6 +107,7 @@ const ENGLISH_MESSAGES = {
   'en:pricing': enPricing,
   'en:auth': enAuth,
   'en:support': enSupport,
+  'en:changelog': enChangelog,
   'en:stories': enStories,
   'en:partners': enPartners,
   'en:works-with': enWorksWith,
