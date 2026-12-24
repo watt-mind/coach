@@ -231,8 +231,8 @@ importers:
         specifier: ^6.51.0
         version: 6.51.0
       stripe:
-        specifier: ^22.3.0
-        version: 22.6.2(@types/node@24.19.5)
+        specifier: ^23.4.0
+        version: 23.4.0(@types/node@24.19.5)
       svix:
         specifier: ^1.96.1
         version: 1.99.1
@@ -14830,14 +14830,14 @@ packages:
         integrity: sha512-PaqAvfUZKBwc/SLmNZtHmzK+v19Z4O4eS3cKPeGvbIv/U3pnyEq4Tuw3/4v/FwfM8VQaEawsyCcOQ0P+kpwWWw==
       }
 
-  stripe@22.6.2:
+  stripe@23.4.0:
     resolution:
       {
-        integrity: sha512-PwRE2scocvXqDKPiskMa5vRJEAEkq46W69XyUYmAwrNSLr675lQnfqLwnsndAWizwgihOWw/irLmoFRo3ez7ew==
+        integrity: sha512-9TCSxe0M1pQheiq1CwF0at7AOLZn3FWQma5KOk3k239jNZRMbknTsMeNPQO2xCxXEzDAoYn9LNznScfroZq91A==
       }
-    engines: { node: '>=18' }
+    engines: { node: '>=20' }
     peerDependencies:
-      '@types/node': '>=18'
+      '@types/node': '>=20'
     peerDependenciesMeta:
       '@types/node':
         optional: true
@@ -27139,7 +27139,7 @@ snapshots:
     dependencies:
       js-tokens: 10.0.3
 
-  stripe@22.6.2(@types/node@24.19.5):
+  stripe@23.4.0(@types/node@24.19.5):
     optionalDependencies:
       '@types/node': 24.19.5
 
