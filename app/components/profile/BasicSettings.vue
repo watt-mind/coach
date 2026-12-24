@@ -649,7 +649,7 @@
   }
 
   function linkAccount(provider: string) {
-    signIn(provider, { callbackUrl: window.location.href })
+    signIn(provider, { callbackUrl: window.location.href, link: true })
   }
 
   // Imperial Height state

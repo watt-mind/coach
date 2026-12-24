@@ -28,7 +28,7 @@
             @click="
               () => {
                 trackIntegrationConnectStart('intervals')
-                signIn('intervals')
+                connectAccount('intervals')
               }
             "
           >
@@ -748,7 +748,7 @@
                 () => {
                   if (isStravaDisabled) return
                   trackIntegrationConnectStart('strava')
-                  signIn('strava')
+                  connectAccount('strava')
                 }
               "
             >
@@ -1586,6 +1586,11 @@
   function openProviderSettings(provider: string) {
     selectedProvider.value = provider
     providerSettingsModalOpen.value = true
+  }
+
+  // Names this page, since next-auth otherwise returns to where the last sign-in went.
+  function connectAccount(provider: 'intervals' | 'strava') {
+    return signIn(provider, { callbackUrl: window.location.href, link: true })
   }
 
   function getProviderSettings(provider: string) {
