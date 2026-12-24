@@ -9,6 +9,7 @@ import {
   parseInternalAuthFailureReason
 } from '../internal-api-token'
 import { resolveEmailSubject } from '../email-i18n'
+import { EmailNotSendableError } from '../integration-errors'
 import type { EmailAudience, EmailDelivery, EmailDeliveryStatus } from '@prisma/client'
 
 /**
@@ -256,7 +257,9 @@ export const EmailDeliveryService = {
     }
 
     if (delivery.status !== 'QUEUED' && delivery.status !== 'FAILED') {
-      throw new Error(`Email is not in a sendable state (status: ${delivery.status})`)
+      throw new EmailNotSendableError(
+        `Email is not in a sendable state (status: ${delivery.status})`
+      )
     }
 
     if (!delivery.htmlBody) {
@@ -283,7 +286,7 @@ export const EmailDeliveryService = {
     })
 
     if (lockResult.count === 0) {
-      throw new Error('Email is already being sent or state changed')
+      throw new EmailNotSendableError('Email is already being sent or state changed')
     }
 
     return await sendClaimedDelivery(resend, delivery)
