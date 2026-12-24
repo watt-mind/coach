@@ -19,6 +19,7 @@ import { metabolicService } from '../services/metabolicService'
 import { planService } from '../services/planService'
 import { scaleTssTargetToVolume } from '../plans/week-targets'
 import type { AiSettings } from '../ai-user-settings'
+import { labelTargetUnits } from './step-target-units'
 import {
   getUserLocalDate,
   formatUserDate,
@@ -272,8 +273,18 @@ function buildStructuredStepSchema(depth: number): z.ZodType<any> {
       repeat: z.number().int().positive().optional(),
       intervals: z.number().int().positive().optional(),
       primaryTarget: z.enum(PRIMARY_TARGET_VALUES).optional(),
-      power: z.record(z.string(), z.unknown()).optional(),
-      heartRate: z.record(z.string(), z.unknown()).optional(),
+      power: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe(
+          '{ value } or { range: { start, end } }, always with units: "%" (of FTP), "w" or "power_zone"'
+        ),
+      heartRate: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe(
+          '{ value } or { range: { start, end } }, always with units: "LTHR" (% of threshold), "HR" (% of maximum), "bpm" or "hr_zone"'
+        ),
       pace: z.record(z.string(), z.unknown()).optional(),
       rpe: z.number().optional(),
       cadence: z.number().optional(),
@@ -866,6 +877,8 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       if (!existing) return { error: 'Planned workout not found' }
       const misplacedError = getMisplacedIntervalsError(structured_workout, existing.type)
       if (misplacedError) return { success: false, error: misplacedError }
+      const unitsError = labelTargetUnits(structured_workout)
+      if (unitsError) return { success: false, error: unitsError }
       if (await hasActiveStructureGenerationRun(workout_id)) {
         return {
           success: false,
@@ -984,6 +997,8 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         }
         const limitError = getStructuredWorkoutLimitError(patched)
         if (limitError) return { success: false, error: limitError }
+        const unitsError = labelTargetUnits(patched)
+        if (unitsError) return { success: false, error: unitsError }
 
         const sportSettings = await sportSettingsRepository.getForActivityType(
           userId,

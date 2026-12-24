@@ -130,7 +130,7 @@
             variant="ghost"
             class="hover:bg-primary/10"
             :class="{
-              'bg-primary/10 text-primary': editor?.isActive('')
+              'bg-primary/10 text-primary': editor?.isActive('italic')
             }"
             @click="
               () => {
