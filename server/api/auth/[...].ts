@@ -445,7 +445,7 @@ const authHandler = NuxtAuthHandler({
         try {
           const event = await currentEvent()
           await recordAccountCreated(user.id, account.provider, {
-            statisticsAllowed: Boolean(event) && getCookie(event, COOKIE_CONSENT_NAME) === 'all'
+            statisticsAllowed: event ? getCookie(event, COOKIE_CONSENT_NAME) === 'all' : false
           })
         } catch (error) {
           console.error('[Auth] Failed to record account_created analytics:', error)

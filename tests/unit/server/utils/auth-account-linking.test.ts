@@ -4,6 +4,7 @@ import path from 'node:path'
 import { createApp, createRouter, setCookie, toWebHandler } from 'h3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { recordAccountCreated } from '../../../../server/utils/product-analytics'
 import {
   accountNotLinkedPath,
   decideUnlinkedSignIn,
@@ -300,6 +301,22 @@ describe('provider callback', () => {
     expect(String(headers['set-cookie'])).toContain(
       'intervals_connect_error=account-already-linked'
     )
+  })
+
+  it.each([
+    ['cw_cookie_consent=all', true],
+    ['cw_cookie_consent=essential', false],
+    ['', false]
+  ])('tells Google about a new account only with consent (%s)', async (cookie, allowed) => {
+    h.prisma.account.count.mockResolvedValue(1)
+    h.event = { node: { req: { headers: { cookie } } } }
+    await h.options.events.linkAccount({
+      user: { id: 'user-1' },
+      account: { provider: 'google' }
+    })
+    expect(recordAccountCreated).toHaveBeenCalledWith('user-1', 'google', {
+      statisticsAllowed: allowed
+    })
   })
 
   it.each(['intervals', 'strava'])('creates nothing for a refused %s sign-in', async (provider) => {

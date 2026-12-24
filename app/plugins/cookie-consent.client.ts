@@ -1,5 +1,10 @@
 import * as Sentry from '@sentry/nuxt'
-import { isAnalyticsCookie } from '#shared/cookie-consent'
+import {
+  COOKIE_CONSENT_NAME,
+  isAnalyticsCookie,
+  parseCookieChoice,
+  type CookieChoice
+} from '#shared/cookie-consent'
 
 function deleteAnalyticsCookies() {
   const names = document.cookie
@@ -20,8 +25,29 @@ function deleteAnalyticsCookies() {
 
 /** Starts Google Analytics and the session recordings of Sentry once the visitor has agreed. */
 export default defineNuxtPlugin((nuxtApp) => {
-  const { choice } = useCookieConsent()
-  const { initialize } = useGtag()
+  const choice = useState<CookieChoice | null>('cookie-consent')
+  const cookie = useCookie<string | null>(COOKIE_CONSENT_NAME, { readonly: true })
+  const { initialize, disableAnalytics } = useGtag()
+  const { id, tags = [] } = useRuntimeConfig().public.gtag
+
+  function deleteStoredData() {
+    deleteAnalyticsCookies()
+    sessionStorage.removeItem('sentryReplaySession')
+  }
+
+  async function withdraw() {
+    for (const tag of [id, ...tags]) {
+      const tagId = typeof tag === 'string' ? tag : tag.id
+      if (tagId) disableAnalytics(tagId)
+    }
+    // Without `flush: false` the last part of the recording would still be sent.
+    await Sentry.getReplay()?.stop({ flush: false })
+    deleteStoredData()
+    // The answer has to be in its cookie before the page reads it again.
+    await nextTick()
+    // Loaded scripts can't be unloaded.
+    window.location.reload()
+  }
 
   watch(
     choice,
@@ -29,16 +55,17 @@ export default defineNuxtPlugin((nuxtApp) => {
       if (value === 'all') {
         nuxtApp.runWithContext(() => initialize())
         Sentry.getClient()?.addIntegration(Sentry.replayIntegration())
-        return
-      }
-
-      deleteAnalyticsCookies()
-      if (previous === 'all') {
-        // Loaded scripts can't be unloaded, so withdrawing consent starts the page afresh.
-        sessionStorage.removeItem('sentryReplaySession')
-        window.location.reload()
+      } else if (previous === 'all') {
+        void withdraw()
+      } else {
+        deleteStoredData()
       }
     },
     { immediate: true }
   )
+
+  // An answer given in another tab counts here too.
+  watch(cookie, (value) => {
+    choice.value = parseCookieChoice(value)
+  })
 })

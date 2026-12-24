@@ -163,11 +163,15 @@ export async function recordAccountCreated(
   return { created: true, ga4ServerSent }
 }
 
+// Whoever accepts much later must not count as a new account of that day.
+const CLIENT_CLAIM_WINDOW_MS = 24 * 60 * 60 * 1000
+
 export async function claimAccountCreatedForClient(userId: string) {
   const log = await prisma.auditLog.findFirst({
     where: {
       userId,
-      action: ACCOUNT_CREATED_ACTION
+      action: ACCOUNT_CREATED_ACTION,
+      createdAt: { gte: new Date(Date.now() - CLIENT_CLAIM_WINDOW_MS) }
     },
     orderBy: { createdAt: 'desc' }
   })

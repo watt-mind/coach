@@ -38,3 +38,20 @@ test('Google Analytics loads only after the visitor accepts, and stops when they
   await expect(banner).toBeHidden()
   expect(googleRequests).toEqual([])
 })
+
+test('a rejection in one tab stops the statistics in the other', async ({ page, context }) => {
+  await context.route(/googletagmanager|google-analytics/, (route) =>
+    route.fulfill({ contentType: 'text/javascript', body: '' })
+  )
+  const other = await context.newPage()
+  await page.goto('/pricing', { waitUntil: 'networkidle' })
+  await page.getByRole('button', { name: 'Accept', exact: true }).click()
+  await other.goto('/pricing', { waitUntil: 'networkidle' })
+  await expect(other.locator('script[data-gtag]')).toHaveCount(1)
+
+  await page.getByRole('contentinfo').getByRole('button', { name: 'Cookie settings' }).click()
+  await page.getByRole('button', { name: 'Reject', exact: true }).click()
+
+  await expect(other.locator('script[data-gtag]')).toHaveCount(0)
+  await expect(page.locator('script[data-gtag]')).toHaveCount(0)
+})

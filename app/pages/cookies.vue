@@ -18,7 +18,7 @@
         <li>remember your language, currency, display settings and the notices you closed</li>
         <li>keep what you typed or chose until it is sent, for example a chat message</li>
         <li>credit the person whose invitation link you followed</li>
-        <li>remember your answer to the cookie banner, for 180 days</li>
+        <li>remember your answer to the cookie banner, for up to 180 days</li>
       </ul>
       <p>
         Cloudflare, which protects and delivers our website, may set a cookie to tell people from
@@ -42,8 +42,9 @@
         </li>
       </ul>
       <p>
-        We use no advertising cookies. Error reports without a recording are sent to Sentry whether
-        or not you accept, because we need them to keep the website working. They set no cookies.
+        We use no advertising cookies. Error reports without a recording, and measurements of how
+        fast some pages load, are sent to Sentry whether or not you accept, because we need them to
+        keep the website working. They set no cookies.
       </p>
     </div>
 
