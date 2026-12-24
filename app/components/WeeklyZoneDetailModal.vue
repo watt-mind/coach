@@ -62,7 +62,11 @@
                   </span>
                 </div>
               </div>
-              <div class="relative w-full h-6 bg-elevated rounded overflow-hidden">
+              <div
+                class="relative w-full h-6 bg-elevated rounded overflow-hidden"
+                role="img"
+                :aria-label="`${zone.name}: ${t('week_zones_actual', { time: formatTime(zone.actualTime) })}, ${t('week_zones_planned', { time: formatTime(zone.plannedTime) })}`"
+              >
                 <!-- Planned Bar (Background) -->
                 <UTooltip
                   v-if="zone.plannedPerc > 0"

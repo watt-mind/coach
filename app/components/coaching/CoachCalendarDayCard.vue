@@ -45,10 +45,11 @@
     </div>
 
     <div class="mt-3 space-y-2">
-      <button
+      <div
         v-for="activity in visibleActivities"
         :key="activity.id"
-        class="group relative w-full rounded-xl border px-2 py-1.5 text-left text-xs transition hover:bg-default"
+        data-mouse-shortcut
+        class="group relative w-full cursor-pointer rounded-xl border px-2 py-1.5 text-left text-xs transition hover:bg-default"
         :class="activityClass(activity)"
         :draggable="activity.source === 'planned'"
         @click="
@@ -60,6 +61,7 @@
       >
         <div
           v-if="activity.source === 'completed' && activity.id"
+          data-mouse-extra
           class="absolute right-1.5 top-1.5 z-10 opacity-0 transition-opacity group-hover:opacity-100"
         >
           <UButton
@@ -74,9 +76,17 @@
         </div>
 
         <div class="flex items-start gap-2">
-          <div class="mt-1 h-2 w-2 shrink-0 rounded-full" :class="activityDotClass(activity)" />
+          <div
+            class="mt-1 h-2 w-2 shrink-0 rounded-full"
+            :class="activityDotClass(activity)"
+            role="img"
+            :aria-label="activityStatusText(activity)"
+          />
           <div class="min-w-0 flex-1">
-            <div class="truncate font-semibold">{{ activity.title }}</div>
+            <!-- Not a <button>: Firefox doesn't start a drag on one. -->
+            <div v-press class="max-w-full truncate font-semibold">
+              {{ activity.title }}
+            </div>
             <div class="mt-0.5 flex items-center gap-1 text-2xs text-muted">
               <span>{{ activityTypeLabel(activity.type) || t('preview_workout_fallback') }}</span>
               <span v-if="activity.tss || activity.plannedTss" class="opacity-50">•</span>
@@ -103,13 +113,13 @@
 
             <div
               v-if="activity.linkedPlannedWorkout"
-              class="mt-1 text-2xs font-medium text-primary/80"
+              class="mt-1 text-2xs font-medium text-primary"
             >
               {{ activity.linkedPlannedWorkout.title }}
             </div>
           </div>
         </div>
-      </button>
+      </div>
 
       <div
         v-if="hiddenCount > 0"
@@ -120,7 +130,7 @@
 
       <div
         v-if="!visibleActivities.length"
-        class="rounded-xl border border-dashed border-default px-2 py-3 text-center text-xs font-semibold text-muted/60"
+        class="rounded-xl border border-dashed border-default px-2 py-3 text-center text-xs font-semibold text-dimmed"
       >
         {{ t('calendar_day_empty') }}
       </div>
@@ -186,6 +196,21 @@
       return 'border-success/25 bg-success/10'
     }
     return 'border-default bg-muted'
+  }
+
+  function activityStatusText(activity: CalendarActivity) {
+    if (
+      (activity.source === 'completed' && activity.plannedWorkoutId) ||
+      (activity.source === 'planned' && activity.status === 'completed_plan')
+    ) {
+      return t.value('compliance_completed_as_planned')
+    }
+    if (activity.source === 'planned') {
+      return activity.status === 'missed'
+        ? t.value('compliance_missed_workout')
+        : t.value('compliance_planned_workout')
+    }
+    return t.value('compliance_completed')
   }
 
   function activityDotClass(activity: CalendarActivity) {

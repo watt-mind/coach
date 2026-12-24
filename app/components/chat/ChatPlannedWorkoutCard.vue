@@ -630,6 +630,7 @@
     class="my-3 rounded-lg border border-default bg-muted overflow-hidden"
   >
     <button
+      :aria-expanded="isExpanded"
       class="w-full px-4 py-3 flex items-start gap-3 hover:bg-elevated transition-colors"
       :class="{ 'border-b border-default': isExpanded }"
       @click="
@@ -693,6 +694,7 @@
       <div class="flex flex-wrap gap-2">
         <UButton
           v-if="flattenedSteps.length"
+          :aria-expanded="showSteps"
           size="xs"
           color="neutral"
           variant="outline"
@@ -707,6 +709,7 @@
         </UButton>
         <UButton
           v-if="plannedWorkout?.structuredWorkout?.messages?.length"
+          :aria-expanded="showMessages"
           size="xs"
           color="neutral"
           variant="outline"
@@ -720,6 +723,7 @@
           {{ showMessages ? t('planned_hide_cues') : t('planned_show_cues') }}
         </UButton>
         <UButton
+          :aria-expanded="showRaw"
           size="xs"
           color="neutral"
           variant="outline"

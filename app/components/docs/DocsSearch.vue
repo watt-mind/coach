@@ -55,7 +55,7 @@
       icon="i-ph-magnifying-glass-bold"
       color="neutral"
       variant="ghost"
-      class="text-gray-500 hover:text-gray-900 dark:hover:text-white"
+      class="text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white"
       @click="
         () => {
           isOpen = true
@@ -66,7 +66,7 @@
       <UKbd class="hidden sm:inline-flex ml-2">K</UKbd>
     </UButton>
 
-    <UModal v-model:open="isOpen">
+    <UModal v-model:open="isOpen" :title="t('docs_search_placeholder')">
       <template #content>
         <UCommandPalette
           v-model:search-query="query"

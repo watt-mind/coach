@@ -1,10 +1,10 @@
 <template>
   <div class="space-y-3">
     <div class="flex items-center justify-between">
-      <h5 class="text-sm font-medium text-default flex items-center gap-2">
+      <h4 class="text-sm font-medium text-default flex items-center gap-2">
         <UIcon :name="icon" class="w-4 h-4" :class="iconColor" />
         {{ title }}
-      </h5>
+      </h4>
       <div class="flex gap-2">
         <slot name="actions"></slot>
         <UButton
@@ -53,6 +53,7 @@
               />
               <UInput
                 v-model="zone.name"
+                :aria-label="`${index + 1}: ${t('zones_header_name')}`"
                 size="xs"
                 class="w-full"
                 :placeholder="t('zones_header_name')"
@@ -60,6 +61,7 @@
             </div>
             <div class="col-span-3">
               <UInput
+                :aria-label="`${zone.name || index + 1}: ${t('zones_header_min', { unit: displayUnits || units })}`"
                 :model-value="getDraftValue(index, 'min', zone.min)"
                 :type="usesFormattedInputs ? 'text' : 'number'"
                 size="xs"
@@ -71,6 +73,7 @@
             </div>
             <div class="col-span-3">
               <UInput
+                :aria-label="`${zone.name || index + 1}: ${t('zones_header_max', { unit: displayUnits || units })}`"
                 :model-value="getDraftValue(index, 'max', zone.max)"
                 :type="usesFormattedInputs ? 'text' : 'number'"
                 size="xs"

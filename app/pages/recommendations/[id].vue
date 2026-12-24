@@ -146,20 +146,20 @@
 
               <!-- Action Plan / Implementation Guide -->
               <div v-if="rec.implementationGuide" class="space-y-4">
-                <h3
+                <h2
                   class="text-base font-semibold text-highlighted px-1 sm:px-0 flex items-center gap-2"
                 >
                   <UIcon name="i-ph-clipboard-text-bold" class="w-6 h-6 text-primary" />
                   {{ t('detail_action_plan') }}
-                </h3>
+                </h2>
 
                 <div class="grid gap-3 sm:gap-6">
                   <!-- Strategy Summary -->
                   <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
-                    <h4 class="text-sm font-semibold text-highlighted mb-2 flex items-center gap-2">
+                    <h3 class="text-sm font-semibold text-highlighted mb-2 flex items-center gap-2">
                       <UIcon name="i-ph-lightbulb-bold" class="w-5 h-5 text-primary" />
                       {{ t('detail_strategy') }}
-                    </h4>
+                    </h3>
                     <p class="text-default leading-relaxed">
                       <GlossaryText :text="rec.implementationGuide.strategy_summary" />
                     </p>
@@ -168,12 +168,12 @@
                   <!-- Key Actions -->
                   <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
                     <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }" class="h-full">
-                      <h4
+                      <h3
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
                         <UIcon name="i-ph-play-circle-bold" class="w-5 h-5 text-primary" />
                         {{ t('detail_key_actions') }}
-                      </h4>
+                      </h3>
                       <ul class="space-y-2">
                         <li
                           v-for="(action, i) in rec.implementationGuide.key_actions"
@@ -187,12 +187,12 @@
                     </UCard>
 
                     <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }" class="h-full">
-                      <h4
+                      <h3
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
                         <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary" />
                         {{ t('detail_pro_tips') }}
-                      </h4>
+                      </h3>
                       <ul class="space-y-2">
                         <li
                           v-for="(tip, i) in rec.implementationGuide.tips_and_tricks"
@@ -212,12 +212,12 @@
                   <!-- Pitfalls & Metrics -->
                   <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
                     <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
-                      <h4
+                      <h3
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
                         <UIcon name="i-ph-warning-bold" class="w-5 h-5 text-error" />
                         {{ t('detail_watch_out') }}
-                      </h4>
+                      </h3>
                       <ul class="space-y-2">
                         <li
                           v-for="(pitfall, i) in rec.implementationGuide.common_pitfalls"
@@ -231,12 +231,12 @@
                     </UCard>
 
                     <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
-                      <h4
+                      <h3
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
                         <UIcon name="i-ph-chart-bar-bold" class="w-5 h-5 text-primary" />
                         {{ t('detail_success_indicators') }}
-                      </h4>
+                      </h3>
                       <ul class="space-y-2">
                         <li
                           v-for="(metric, i) in rec.implementationGuide.success_metrics"
@@ -265,9 +265,9 @@
 
               <!-- Evolution History -->
               <div v-if="hasHistoryTimeline" class="space-y-4">
-                <h3 class="text-base font-semibold text-highlighted px-1 sm:px-0">
+                <h2 class="text-base font-semibold text-highlighted px-1 sm:px-0">
                   {{ t('detail_history') }}
-                </h3>
+                </h2>
                 <div class="relative ml-4 pl-6 border-l-2 border-default space-y-8">
                   <div v-for="(item, idx) in sortedHistory" :key="idx" class="relative">
                     <div
@@ -305,9 +305,9 @@
                 </div>
               </div>
               <div v-else-if="hasUnsupportedHistory" class="space-y-4">
-                <h3 class="text-base font-semibold text-highlighted px-1 sm:px-0">
+                <h2 class="text-base font-semibold text-highlighted px-1 sm:px-0">
                   {{ t('detail_history') }}
-                </h3>
+                </h2>
                 <p class="text-sm text-muted px-1 sm:px-0">
                   {{ t('detail_history_unavailable') }}
                 </p>
@@ -318,9 +318,9 @@
             <div class="space-y-4 sm:space-y-6">
               <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
                 <template #header>
-                  <h3 class="text-base font-semibold text-highlighted">
+                  <h2 class="text-base font-semibold text-highlighted">
                     {{ t('detail_meta_details') }}
-                  </h3>
+                  </h2>
                 </template>
                 <div class="space-y-4">
                   <div>

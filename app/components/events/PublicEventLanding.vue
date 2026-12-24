@@ -353,7 +353,7 @@
       </div>
     </UCard>
 
-    <UModal v-model:open="showConfirm">
+    <UModal v-model:open="showConfirm" :title="t('confirm_goal_title')">
       <template #content>
         <UCard>
           <template #header>

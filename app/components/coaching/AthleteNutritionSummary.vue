@@ -18,9 +18,9 @@
       <div class="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-4 gap-4">
         <UCard :ui="mobileListCardUi">
           <template #header>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('nutrition_goal_profile') }}
-            </h3>
+            </h2>
           </template>
           <p class="text-2xl font-semibold capitalize">
             {{ formatGoalProfile(nutrition.targets.goalProfile) }}
@@ -29,9 +29,9 @@
 
         <UCard :ui="mobileListCardUi">
           <template #header>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('nutrition_carb_target') }}
-            </h3>
+            </h2>
           </template>
           <p class="text-2xl font-semibold">
             {{ nutrition.targets.currentCarbMaxPerHour ?? '--' }}
@@ -47,9 +47,9 @@
 
         <UCard :ui="mobileListCardUi">
           <template #header>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('nutrition_sodium_target') }}
-            </h3>
+            </h2>
           </template>
           <p class="text-2xl font-semibold">
             {{ nutrition.targets.sodiumTargetMgPerHour ?? '--' }}
@@ -59,9 +59,9 @@
 
         <UCard :ui="mobileListCardUi">
           <template #header>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('nutrition_protein_fat') }}
-            </h3>
+            </h2>
           </template>
           <p class="text-2xl font-semibold">
             {{ nutrition.targets.proteinPerKg ?? '--' }}g
@@ -75,9 +75,9 @@
       <UCard :ui="mobileListCardUi">
         <template #header>
           <div>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('nutrition_plan_title') }}
-            </h3>
+            </h2>
             <p class="text-xs text-muted">
               {{ t('nutrition_plan_desc', { count: nutrition.upcomingFuelingPlan.length }) }}
             </p>

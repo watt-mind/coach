@@ -835,6 +835,7 @@
 
       <UChatPrompt
         ref="promptRef"
+        :aria-label="t('input_placeholder')"
         class="min-w-0"
         :model-value="modelValue"
         :error="error"

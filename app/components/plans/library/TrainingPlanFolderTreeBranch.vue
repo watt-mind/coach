@@ -39,6 +39,7 @@
         <div v-else-if="nodes.some((sibling: any) => sibling.children.length)" class="w-6" />
 
         <button
+          :aria-pressed="selectedScope === node.id"
           class="flex min-w-0 flex-1 items-center gap-2 text-left"
           @click="
             () => {

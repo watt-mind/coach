@@ -16,6 +16,7 @@
               :items="periodOptions"
               size="sm"
               class="hidden w-32 md:block"
+              :aria-label="$t({ key: 'period', ns: 'a11y' })"
               color="neutral"
               variant="outline"
             />
@@ -185,9 +186,9 @@
               <template #header>
                 <div class="flex items-center gap-2">
                   <UIcon name="i-ph-swatches-bold" class="size-4 text-primary" />
-                  <h3 class="text-base font-semibold text-highlighted">
+                  <h2 class="text-base font-semibold text-highlighted">
                     {{ t('index_execution_balance') }}
-                  </h3>
+                  </h2>
                 </div>
               </template>
               <div v-if="workoutTrendsLoading" class="h-[320px] flex items-center justify-center">
@@ -214,9 +215,9 @@
             <div class="grid grid-cols-1 gap-3">
               <div class="flex items-center gap-2 px-1">
                 <UIcon name="i-ph-chart-line-up-bold" class="size-4 text-primary" />
-                <h3 class="text-base font-semibold text-highlighted">
+                <h2 class="text-base font-semibold text-highlighted">
                   {{ t('index_scoreboard') }}
-                </h3>
+                </h2>
               </div>
               <ScoreCard
                 :title="t('index_overall_quality')"
@@ -308,6 +309,7 @@
             <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
               <USelect
                 v-model="filterType"
+                :aria-label="t('index_filter_sport')"
                 :items="activityTypeOptions"
                 :placeholder="t('index_filter_sport')"
                 size="sm"
@@ -316,6 +318,7 @@
               />
               <USelect
                 v-model="filterAnalysis"
+                :aria-label="t('index_filter_status')"
                 :items="analysisStatusOptions"
                 :placeholder="t('index_filter_status')"
                 size="sm"
@@ -324,6 +327,7 @@
               />
               <USelect
                 v-model="filterSource"
+                :aria-label="t('index_filter_source')"
                 :items="sourceOptions"
                 :placeholder="t('index_filter_source')"
                 size="sm"
@@ -333,6 +337,7 @@
               <USelectMenu
                 v-if="tagOptions.length > 0"
                 v-model="selectedWorkoutTags"
+                :aria-label="t('index_filter_tags')"
                 :items="tagOptions"
                 value-key="value"
                 label-key="label"
@@ -390,9 +395,9 @@
           <template #content>
             <div class="p-5 space-y-4">
               <div>
-                <h3 class="text-base font-semibold text-highlighted">
+                <h2 class="text-base font-semibold text-highlighted">
                   {{ relativeEffortExplainTitle }}
-                </h3>
+                </h2>
                 <p class="text-sm text-toned mt-2">
                   {{ relativeEffortExplainSummary }}
                 </p>
@@ -443,9 +448,9 @@
           <template #content>
             <div class="p-5 space-y-4">
               <div>
-                <h3 class="text-base font-semibold text-highlighted">
+                <h2 class="text-base font-semibold text-highlighted">
                   {{ selectedSummaryMetricConfig.title }}
-                </h3>
+                </h2>
                 <p class="text-sm text-toned mt-2">
                   {{ selectedSummaryMetricConfig.description }}
                 </p>

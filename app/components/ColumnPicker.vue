@@ -7,6 +7,7 @@
         <div class="space-y-2">
           <UInput
             v-model="searchQuery"
+            :aria-label="$t({ key: 'a11y_search', ns: 'common' })"
             icon="i-ph-magnifying-glass-bold"
             placeholder="Find column..."
             size="sm"
@@ -22,6 +23,7 @@
           >
             <div class="flex items-center gap-2 overflow-hidden">
               <UCheckbox
+                :aria-label="col.header"
                 :model-value="isSelected(col.id)"
                 @update:model-value="(val) => toggleColumn(col.id, val === true)"
               />

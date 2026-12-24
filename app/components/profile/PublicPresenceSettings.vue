@@ -5,9 +5,9 @@
         <template #header>
           <div class="flex items-start justify-between gap-4">
             <div>
-              <h3 class="text-base font-semibold text-highlighted">
+              <h2 class="text-base font-semibold text-highlighted">
                 {{ t('public_coach_profile_title') }}
-              </h3>
+              </h2>
               <p class="mt-1 text-sm text-muted">
                 {{ t('public_coach_profile_desc') }}
               </p>
@@ -158,9 +158,9 @@
         <template #header>
           <div class="flex items-start justify-between gap-4">
             <div>
-              <h3 class="text-base font-semibold text-highlighted">
+              <h2 class="text-base font-semibold text-highlighted">
                 {{ t('public_start_title') }}
-              </h3>
+              </h2>
               <p class="mt-1 text-sm text-muted">
                 {{ t('public_start_desc') }}
               </p>
@@ -221,7 +221,7 @@
         <template #header>
           <div class="flex items-start justify-between gap-4">
             <div>
-              <h3 class="text-base font-semibold text-highlighted">{{ t('public_join_title') }}</h3>
+              <h2 class="text-base font-semibold text-highlighted">{{ t('public_join_title') }}</h2>
               <p class="mt-1 text-sm text-muted">
                 {{ t('public_join_desc') }}
               </p>
@@ -325,11 +325,13 @@
               <div class="mt-3 grid gap-3">
                 <UInput
                   v-model="step.title"
+                  :aria-label="`${t('public_join_step_number', { number: index + 1 })}: ${t('public_join_step_title')}`"
                   :placeholder="t('public_join_step_title')"
                   class="w-full"
                 />
                 <UTextarea
                   v-model="step.description"
+                  :aria-label="`${t('public_join_step_number', { number: index + 1 })}: ${t('public_join_step_desc')}`"
                   :rows="2"
                   :placeholder="t('public_join_step_desc')"
                   class="w-full"
@@ -366,6 +368,7 @@
             >
               <UInput
                 v-model="item.question"
+                :aria-label="t('public_join_question')"
                 :placeholder="t('public_join_question')"
                 class="w-full"
               />
@@ -426,9 +429,9 @@
         <template #header>
           <div class="flex items-start justify-between gap-4">
             <div>
-              <h3 class="text-base font-semibold text-highlighted">
+              <h2 class="text-base font-semibold text-highlighted">
                 {{ t('public_athlete_title') }}
-              </h3>
+              </h2>
               <p class="mt-1 text-sm text-muted">
                 {{ t('public_athlete_desc') }}
               </p>
@@ -555,7 +558,7 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">{{ t('public_how_title') }}</h3>
+          <h2 class="text-base font-semibold text-highlighted">{{ t('public_how_title') }}</h2>
           <p class="mt-1 text-sm text-muted">
             {{ t('public_how_desc') }}
           </p>

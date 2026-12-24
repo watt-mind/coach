@@ -15,6 +15,8 @@
           <div
             v-for="workout in completedWorkouts"
             :key="workout.id"
+            v-press
+            :aria-pressed="selectedCompleted?.id === workout.id"
             class="p-3 rounded border cursor-pointer hover:border-primary transition-colors"
             :class="
               selectedCompleted?.id === workout.id
@@ -49,6 +51,8 @@
           <div
             v-for="planned in plannedWorkouts"
             :key="planned.id"
+            v-press
+            :aria-pressed="selectedPlanned?.id === planned.id"
             class="p-3 rounded border cursor-pointer hover:border-primary transition-colors"
             :class="
               selectedPlanned?.id === planned.id ? 'border-primary bg-primary/5' : 'border-default'

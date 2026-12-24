@@ -252,6 +252,7 @@
           <div class="space-y-2">
             <USelectMenu
               v-model="geminiVoiceName as any"
+              :aria-label="t('voice_gemini_title')"
               :items="geminiVoiceItems"
               value-key="name"
               class="w-full"
@@ -281,6 +282,7 @@
           <div class="space-y-2">
             <USelectMenu
               v-model="voiceStyle"
+              :aria-label="t('voice_style_title')"
               :items="styleItems"
               value-key="key"
               class="w-full"
@@ -311,6 +313,7 @@
             <button
               v-for="option in speedOptions"
               :key="option.key"
+              :aria-pressed="voiceSpeed === option.key"
               type="button"
               class="rounded-xl border px-4 py-3 text-left transition"
               :class="
@@ -341,7 +344,7 @@
               {{ t('voice_auto_read_desc') }}
             </div>
           </div>
-          <USwitch v-model="autoReadMessages" />
+          <USwitch v-model="autoReadMessages" :aria-label="t('voice_auto_read')" />
         </div>
 
         <div

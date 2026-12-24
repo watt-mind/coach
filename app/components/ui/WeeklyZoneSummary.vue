@@ -6,7 +6,10 @@
 
     <div v-if="hasData" class="space-y-4">
       <!-- Stacked Horizontal Bar -->
-      <div class="h-8 w-full rounded-md overflow-hidden flex relative bg-elevated">
+      <div
+        class="h-8 w-full rounded-md overflow-hidden flex relative bg-elevated"
+        aria-hidden="true"
+      >
         <div
           v-for="(zone, index) in zones"
           :key="index"

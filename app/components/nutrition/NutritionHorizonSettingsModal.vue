@@ -36,28 +36,28 @@
               <div class="text-sm font-medium text-highlighted">
                 {{ t('settings_smooth') }}
               </div>
-              <USwitch v-model="settings.smooth" />
+              <USwitch v-model="settings.smooth" :aria-label="t('settings_smooth')" />
             </div>
 
             <div class="flex items-center justify-between">
               <div class="text-sm font-medium text-highlighted">
                 {{ t('settings_markers') }}
               </div>
-              <USwitch v-model="settings.showMarkers" />
+              <USwitch v-model="settings.showMarkers" :aria-label="t('settings_markers')" />
             </div>
 
             <div class="flex items-center justify-between">
               <div class="text-sm font-medium text-highlighted">
                 {{ t('settings_now_line') }}
               </div>
-              <USwitch v-model="settings.showNowLine" />
+              <USwitch v-model="settings.showNowLine" :aria-label="t('settings_now_line')" />
             </div>
 
             <div class="flex items-center justify-between">
               <div class="text-sm font-medium text-highlighted">
                 {{ t('settings_projected') }}
               </div>
-              <USwitch v-model="settings.showProjected" />
+              <USwitch v-model="settings.showProjected" :aria-label="t('settings_projected')" />
             </div>
 
             <div class="flex items-center justify-between">
@@ -67,7 +67,7 @@
                 </div>
                 <div class="text-xs text-muted">{{ t('settings_heatmap_desc') }}</div>
               </div>
-              <USwitch v-model="settings.showWorkoutBars" />
+              <USwitch v-model="settings.showWorkoutBars" :aria-label="t('settings_heatmap')" />
             </div>
 
             <div class="space-y-2">
@@ -80,6 +80,7 @@
                 >
               </div>
               <USlider
+                :aria-label="t('settings_opacity')"
                 :model-value="(settings.opacity || 0) * 100"
                 :min="0"
                 :max="100"
@@ -109,6 +110,7 @@
               </div>
               <USelect
                 v-model="settings.yScale"
+                :aria-label="t('settings_yaxis')"
                 :items="[
                   { label: t('scale_fixed_range'), value: 'fixed' },
                   { label: t('scale_dynamic_zoom'), value: 'dynamic' }

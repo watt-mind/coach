@@ -11,7 +11,12 @@
       </div>
     </div>
 
-    <div class="overflow-x-auto rounded-xl border border-default">
+    <div
+      class="overflow-x-auto rounded-xl border border-default"
+      role="region"
+      tabindex="0"
+      :aria-label="title"
+    >
       <table class="min-w-full divide-y divide-default">
         <thead class="bg-default">
           <tr>
@@ -81,7 +86,7 @@
             >
               <span v-if="interval.avg_power"
                 >{{ Math.round(interval.avg_power)
-                }}<span class="text-xs ml-1 text-muted font-medium opacity-60">W</span></span
+                }}<span class="text-xs ml-1 text-muted font-medium">W</span></span
               >
               <span v-else class="text-toned">-</span>
             </td>
@@ -90,7 +95,7 @@
             >
               <span v-if="interval.avg_heartrate"
                 >{{ Math.round(interval.avg_heartrate) }}
-                <span class="text-xs ml-1 text-muted font-medium opacity-60">bpm</span></span
+                <span class="text-xs ml-1 text-muted font-medium">bpm</span></span
               >
               <span v-else class="text-toned">-</span>
             </td>

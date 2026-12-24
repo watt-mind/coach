@@ -23,9 +23,9 @@
         <!-- Momentum Header -->
         <div v-if="shownFeature || shownDescription" class="bg-muted rounded-xl p-4 sm:p-6">
           <div>
-            <h4 class="text-sm font-semibold text-highlighted">
+            <h3 class="text-sm font-semibold text-highlighted">
               {{ shownFeature }}
-            </h4>
+            </h3>
             <p class="text-xs sm:text-sm text-toned mt-1 font-medium leading-relaxed">
               {{ shownDescription }}
             </p>
@@ -60,6 +60,7 @@
               <button
                 v-for="interval in ['monthly', 'annual'] as const"
                 :key="interval"
+                :aria-pressed="billingInterval === interval"
                 class="px-3 py-1.5 rounded-md text-xs font-semibold capitalize transition-all"
                 :class="
                   billingInterval === interval
@@ -83,6 +84,7 @@
               <button
                 v-for="curr in ['usd', 'eur'] as const"
                 :key="curr"
+                :aria-pressed="currency === curr"
                 class="px-3 py-1.5 rounded-md text-xs font-semibold transition-all"
                 :class="
                   currency === curr

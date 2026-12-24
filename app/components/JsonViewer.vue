@@ -8,6 +8,7 @@
           </h3>
           <div class="flex items-center gap-2">
             <UButton
+              :aria-pressed="isExpandedAll"
               color="neutral"
               variant="ghost"
               :icon="isExpandedAll ? 'i-ph-minus-circle-bold' : 'i-ph-plus-circle-bold'"
@@ -20,6 +21,7 @@
             />
             <UButton
               v-if="collapsible"
+              :aria-expanded="isOpen"
               :aria-label="$t({ key: 'a11y_toggle', ns: 'common' })"
               color="neutral"
               variant="ghost"

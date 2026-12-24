@@ -66,7 +66,7 @@
                 'border-default': rec.priority === 'low'
               }"
             >
-              <span class="text-xs font-semibold opacity-60">{{ metricLabel(rec.metric) }}</span>
+              <span class="text-xs font-semibold text-muted">{{ metricLabel(rec.metric) }}</span>
               <span
                 class="text-xs font-semibold text-right"
                 :class="{

@@ -166,9 +166,9 @@
                     </div>
 
                     <div v-if="event.description" class="space-y-2">
-                      <h3 class="text-base font-semibold text-highlighted">
+                      <h2 class="text-base font-semibold text-highlighted">
                         {{ t('page_detail_description') }}
-                      </h3>
+                      </h2>
                       <p
                         class="text-sm text-default whitespace-pre-wrap leading-relaxed font-medium"
                       >

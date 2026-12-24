@@ -392,9 +392,9 @@
               <UCard>
                 <template #header>
                   <div class="flex items-center justify-between gap-2">
-                    <h3 class="text-base font-semibold text-highlighted">
+                    <h2 class="text-base font-semibold text-highlighted">
                       {{ tr('issues_detail_initial_description', 'Initial Description') }}
-                    </h3>
+                    </h2>
                     <UButton
                       icon="i-ph-clipboard-bold"
                       color="neutral"
@@ -423,6 +423,7 @@
                     <UButton
                       v-for="(uids, emoji) in report.reactions as any"
                       :key="emoji"
+                      :aria-pressed="uids.includes(userId)"
                       variant="subtle"
                       :color="uids.includes(userId) ? 'primary' : 'neutral'"
                       size="xs"
@@ -472,11 +473,11 @@
 
               <!-- Communication Thread -->
               <div class="space-y-4">
-                <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
+                <h2 class="text-base font-semibold text-highlighted flex items-center gap-2">
                   <UIcon name="i-ph-chat-circle-dots-bold" />{{
                     tr('issues_detail_activity_history', 'Activity History')
                   }}
-                </h3>
+                </h2>
 
                 <div
                   class="space-y-6 relative before:absolute before:left-4 before:top-2 before:bottom-2 before:w-0.5 before:bg-elevated"
@@ -610,6 +611,7 @@
                             <UButton
                               v-for="(uids, emoji) in comment.reactions as any"
                               :key="emoji"
+                              :aria-pressed="uids.includes(userId)"
                               variant="subtle"
                               :color="uids.includes(userId) ? 'primary' : 'neutral'"
                               size="xs"
@@ -674,6 +676,12 @@
                 <div class="flex gap-3">
                   <UTextarea
                     v-model="newComment"
+                    :aria-label="
+                      tr(
+                        'issues_detail_comment_placeholder',
+                        'Add more details or reply to the team...'
+                      )
+                    "
                     :placeholder="
                       tr(
                         'issues_detail_comment_placeholder',
@@ -729,9 +737,9 @@
             <div class="space-y-6">
               <UCard>
                 <template #header>
-                  <h3 class="text-base font-semibold text-highlighted">
+                  <h2 class="text-base font-semibold text-highlighted">
                     {{ tr('issues_detail_resolution_status', 'Resolution Status') }}
-                  </h3>
+                  </h2>
                 </template>
                 <div class="space-y-4">
                   <div>
@@ -766,9 +774,9 @@
 
               <UCard v-if="report.context" class="bg-muted">
                 <template #header>
-                  <h3 class="text-base font-semibold text-highlighted">
+                  <h2 class="text-base font-semibold text-highlighted">
                     {{ tr('issues_detail_system_context', 'System Context') }}
-                  </h3>
+                  </h2>
                 </template>
                 <div class="space-y-2 text-2xs font-medium font-mono text-muted">
                   <div v-if="(report.context as any).userAgent" class="break-all">
@@ -849,6 +857,7 @@
           <div class="space-y-3">
             <UTextarea
               v-model="editingCommentContent"
+              :aria-label="tr('issues_detail_edit_comment_desc', 'Update your message.')"
               :rows="4"
               :maxlength="ISSUE_COMMENT_MAX_LENGTH"
               autoresize

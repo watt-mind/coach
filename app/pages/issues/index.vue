@@ -186,6 +186,7 @@
           <template #right>
             <UInput
               v-model="searchQuery"
+              :aria-label="tr('issues_search_placeholder', 'Search issues...')"
               icon="i-ph-magnifying-glass-bold"
               :placeholder="tr('issues_search_placeholder', 'Search issues...')"
               size="sm"
@@ -228,6 +229,7 @@
             <UCard
               v-for="report in filteredReports"
               :key="report.id"
+              v-press
               class="flex flex-col relative group hover:ring-2 hover:ring-primary/25 transition-all cursor-pointer"
               :ui="{
                 ...mobileListCardUi,
@@ -258,12 +260,12 @@
                     {{ formatRelativeTime(report.createdAt) }}
                   </p>
                 </div>
-                <h3
+                <h2
                   class="text-base font-semibold text-highlighted group-hover:text-primary transition-colors line-clamp-2"
                   :title="report.title"
                 >
                   {{ report.title }}
-                </h3>
+                </h2>
               </template>
 
               <div class="flex-1">
