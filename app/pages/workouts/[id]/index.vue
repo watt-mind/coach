@@ -1691,7 +1691,8 @@
                     @click="
                       () => {
                         handleOpenMetric({
-                          key: t('metrics_tss'),
+                          key: 'TSS (Load)',
+                          label: t('metrics_tss'),
                           value: Math.round(workout.trainingLoad),
                           unit: ''
                         })
@@ -1730,7 +1731,8 @@
                     @click="
                       () => {
                         handleOpenMetric({
-                          key: t('metrics_avg_hr'),
+                          key: 'Avg HR',
+                          label: t('metrics_avg_hr'),
                           value: workout.averageHr,
                           unit: 'BPM'
                         })
@@ -1770,7 +1772,8 @@
                     @click="
                       () => {
                         handleOpenMetric({
-                          key: t('metrics_avg_power'),
+                          key: 'Avg Power',
+                          label: t('metrics_avg_power'),
                           value: workout.averageWatts,
                           unit: 'W'
                         })
@@ -1810,7 +1813,8 @@
                     @click="
                       () => {
                         handleOpenMetric({
-                          key: t('metrics_np'),
+                          key: 'Norm Power',
+                          label: t('metrics_np'),
                           value: workout.normalizedPower,
                           unit: 'W'
                         })
@@ -2907,6 +2911,7 @@
                   () => {
                     void handleOpenMetric({
                       key: metric.metricKey || metric.label,
+                      label: metric.label,
                       value: metric.value
                     })
                   }
@@ -3504,6 +3509,7 @@
     v-if="activeMetric"
     v-model="isMetricModalOpen"
     :metric-key="activeMetric.key"
+    :label="activeMetric.label"
     :value="activeMetric.value"
     :unit="activeMetric.unit"
     :rating="activeMetric.rating"
@@ -4782,6 +4788,7 @@
   const isMetricModalOpen = ref(false)
   const activeMetric = ref<{
     key: string
+    label?: string
     value: string | number
     unit?: string
     rating?: string
@@ -4930,7 +4937,7 @@
       metrics.push({
         key: 'tss',
         label: t.value('metrics_tss'),
-        metricKey: 'TSS',
+        metricKey: 'TSS (Load)',
         value: workout.value.tss.toFixed(1)
       })
     if (workout.value.intensity)
@@ -4983,7 +4990,7 @@
       metrics.push({
         key: 'np',
         label: t.value('metrics_np'),
-        metricKey: 'NP',
+        metricKey: 'Norm Power',
         value: `${workout.value.normalizedPower}W`
       })
     if (workout.value.variabilityIndex)

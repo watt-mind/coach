@@ -245,7 +245,10 @@
 
   const props = defineProps<{
     modelValue: boolean
+    /** Stable identifier: selects the history, the definition and the stream. */
     metricKey: string
+    /** Translated name to show in place of the definition's label. */
+    label?: string
     value: string | number
     unit?: string
     rating?: string
@@ -280,7 +283,7 @@
       normalizedMetricKey.value === 'power hr ratio'
   )
 
-  const metricInfo = computed(() => {
+  const metricDefinition = computed(() => {
     const direct = metricDefinitions[props.metricKey]
     if (direct) return direct
 
@@ -300,6 +303,11 @@
       description: fallbackDescription || 'Additional context for this metric is not available yet.'
     }
   })
+
+  const metricInfo = computed(() => ({
+    ...metricDefinition.value,
+    label: props.label || metricDefinition.value.label
+  }))
 
   const modalDescription = computed(
     () => `${metricInfo.value.label} explanation and session chart.`
