@@ -81,6 +81,8 @@ export default defineAppConfig({
         title: 'font-semibold text-highlighted',
         description: 'text-toned opacity-100'
       },
+      // Nuxt UI's own default is `solid`, on which these text colors can't be read.
+      defaultVariants: { variant: 'soft' },
       compoundVariants: [
         {
           color: 'primary',
