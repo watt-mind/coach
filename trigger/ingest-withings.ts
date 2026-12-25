@@ -26,6 +26,7 @@ import {
   writeSyncStatus
 } from '../server/utils/integration-sync-status'
 import { shouldIngestActivities, shouldIngestWellness } from '../server/utils/integration-settings'
+import { lastSleepSource } from '../server/utils/wellness-edits'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { workoutStreamRepository } from '../server/utils/repositories/workoutStreamRepository'
@@ -94,7 +95,8 @@ export const ingestWithingsTask = task({
     let skippedCount = 0
     let sleepUpsertCount = 0
     let workoutUpsertCount = 0
-    let failedCount = 0
+    let failedSleepCount = 0
+    let failedWorkoutCount = 0
 
     try {
       const settings = (integration.settings as Record<string, any> | null) || {}
@@ -272,6 +274,13 @@ export const ingestWithingsTask = task({
                 }
               })
 
+              // A night that another device recorded stays as it is.
+              const hasSleep = existingWellness?.sleepSecs || existingWellness?.sleepHours
+              if (hasSleep && lastSleepSource(existingWellness.history) !== 'withings') {
+                skippedCount++
+                continue
+              }
+
               if (existingWellness && existingWellness.rawJson) {
                 const existingRaw = existingWellness.rawJson as any
                 cleanWellness.rawJson = {
@@ -289,7 +298,7 @@ export const ingestWithingsTask = task({
               )
               sleepUpsertCount++
             } catch (error) {
-              failedCount++
+              failedSleepCount++
               logger.error('[Withings Ingest] Failed to save sleep', { date: summary.date, error })
             }
           }
@@ -425,7 +434,7 @@ export const ingestWithingsTask = task({
                 await workoutStreamRepository.upsert(upsertedWorkout.record.id, streams)
               }
             } catch (error) {
-              failedCount++
+              failedWorkoutCount++
               logger.error('[Withings Ingest] Failed to save workout', {
                 externalId: normalizedWorkout.externalId,
                 error
@@ -457,9 +466,13 @@ export const ingestWithingsTask = task({
         logger.log('[Withings Ingest] Workouts Disabled - Skipping')
       }
 
-      // Everything else is saved by now, but the run must not report a complete import.
-      if (failedCount > 0) {
-        throw new Error(`${failedCount} Withings records could not be saved`)
+      // One bad record is only logged, or it would fail every sync until it is out of the
+      // window. When none of a kind could be saved, the import itself is broken.
+      if (failedSleepCount > 0 && sleepUpsertCount === 0) {
+        throw new Error(`None of ${failedSleepCount} Withings sleep records could be saved`)
+      }
+      if (failedWorkoutCount > 0 && workoutUpsertCount === 0) {
+        throw new Error(`None of ${failedWorkoutCount} Withings workouts could be saved`)
       }
 
       logger.log(

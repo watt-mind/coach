@@ -144,11 +144,46 @@ describe('Withings ingest', () => {
     })
   })
 
-  it('saves the other records and fails the run when one cannot be saved', async () => {
+  it.each([
+    ['garmin created the day', [{ source: 'garmin', changes: 'created' }], 8],
+    [
+      'garmin wrote the night later',
+      [
+        { source: 'withings', changes: 'created' },
+        { source: 'garmin', changes: { sleepSecs: { old: 25200, new: 28800 } } }
+      ],
+      8
+    ],
+    [
+      'withings wrote the night',
+      [
+        { source: 'garmin', changes: 'created' },
+        { source: 'withings', changes: { sleepSecs: { old: null, new: 28800 } } },
+        { source: 'garmin', changes: { hrv: { old: null, new: 60 } } }
+      ],
+      7
+    ]
+  ])('keeps the sleep of another device: %s', async (_, history, hours) => {
+    mocks.rows.set('2026-01-12T00:00:00.000Z', { sleepSecs: 28800, sleepHours: 8, history })
+    mocks.sleeps = [{ date: '2026-01-12', data: { total_sleep_time: 25200 } }]
+
+    await run()
+
+    expect(day('2026-01-12').sleepHours).toBe(hours)
+  })
+
+  it('finishes the run when a single record cannot be saved', async () => {
     mocks.workouts = [session(1, '2026-01-12T08:00:00Z'), session(2, '2026-01-13T08:00:00Z')]
     mocks.workoutUpsert.mockRejectedValueOnce(new Error('invalid input'))
 
-    await expect(run()).rejects.toThrow('1 Withings records could not be saved')
+    await expect(run()).resolves.toMatchObject({ success: true, counts: { workouts: 1 } })
+  })
+
+  it('fails the run when no workout can be saved', async () => {
+    mocks.workouts = [session(1, '2026-01-12T08:00:00Z'), session(2, '2026-01-13T08:00:00Z')]
+    mocks.workoutUpsert.mockRejectedValue(new Error('invalid input'))
+
+    await expect(run()).rejects.toThrow('None of 2 Withings workouts could be saved')
 
     expect(mocks.workoutUpsert).toHaveBeenCalledTimes(2)
     expect(mocks.writeSyncStatus).toHaveBeenLastCalledWith(

@@ -30,3 +30,11 @@ export function athleteEditedFields(history: unknown): Set<string> {
   fields.delete('date')
   return fields
 }
+
+/** The source that last wrote the sleep duration of a wellness record that has one. */
+export function lastSleepSource(history: unknown): string | undefined {
+  if (!Array.isArray(history)) return undefined
+  return history.findLast(
+    ({ changes }) => changes === 'created' || changes?.sleepSecs || changes?.sleepHours
+  )?.source
+}
