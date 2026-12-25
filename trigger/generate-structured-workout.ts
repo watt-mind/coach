@@ -1,3 +1,4 @@
+import { plannedStepReps } from '../shared/planned-step-traversal'
 import { getPreferredAthleteName } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
@@ -716,7 +717,7 @@ function summarizeStructuredWorkoutForPrompt(structuredWorkout: any): string {
 
     const indent = '  '.repeat(depth)
     const bits: string[] = []
-    const reps = Number(step.reps) || 0
+    const reps = plannedStepReps(step)
     const type = step.type || 'Step'
     const name = step.name ? ` - ${step.name}` : ''
     bits.push(`${indent}- ${type}${name}`)
@@ -1587,7 +1588,7 @@ OUTPUT JSON matching the schema.`
         }
 
         if (stepDuration > 0 || stepDistance > 0 || (step.steps && step.steps.length > 0)) {
-          const reps = Number(step.reps) || 1
+          const reps = plannedStepReps(step)
           distance += stepDistance * reps
           duration += stepDuration * reps
           tss += stepTSS * reps

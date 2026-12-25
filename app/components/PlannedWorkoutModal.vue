@@ -1361,16 +1361,15 @@
   }
 
   function formatStrengthSet(step: StrengthBlockStep, setRow: StrengthSetRow) {
-    const parts = [t.value('modal_set_number', { number: setRow.index + 1 })]
+    const parts = [t.value('modal_set_number', { number: setRow.index })]
 
     if (setRow.value) {
-      if (step.prescriptionMode === 'duration') parts.push(`${setRow.value}s`)
-      else if (step.prescriptionMode === 'reps_per_side')
-        parts.push(t.value('modal_value_side', { value: setRow.value }))
-      else parts.push(setRow.value)
+      parts.push(formatStrengthSetValue(step.prescriptionMode, setRow.value, t.value))
     }
 
-    if (setRow.loadValue) parts.push(`@ ${setRow.loadValue}`)
+    if (setRow.loadValue) {
+      parts.push(`@ ${formatStrengthLoad(step.loadMode, setRow.loadValue, t.value)}`)
+    }
     if (setRow.restOverride) parts.push(t.value('modal_set_rest', { value: setRow.restOverride }))
 
     return parts.join(' • ')

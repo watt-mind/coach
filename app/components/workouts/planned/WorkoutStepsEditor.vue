@@ -180,6 +180,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
+  import { plannedStepReps } from '#shared/planned-step-traversal'
+
   import draggable from 'vuedraggable'
   import { moveItem } from '~/utils/reorder'
   import { hasStructureDraft } from '~/utils/structure-draft'
@@ -527,7 +529,7 @@
   const totalDuration = computed(() => {
     const calc = (steps: any[]): number => {
       return steps.reduce((acc, s) => {
-        const reps = s.reps || 1
+        const reps = plannedStepReps(s)
         if (s.steps && s.steps.length > 0) return acc + calc(s.steps) * reps
         return acc + (s.durationSeconds || s.duration || 0) * reps
       }, 0)
@@ -576,7 +578,10 @@
 
   function addNestedStep(parent: any) {
     if (!parent.steps) parent.steps = []
-    if (!parent.reps) parent.reps = 2
+    if (!parent.reps) {
+      const reps = plannedStepReps(parent)
+      parent.reps = reps > 1 ? reps : 2
+    }
     parent.steps.push(createNewStep(t.value('steps_default_interval'), 60, 1))
   }
 

@@ -4,6 +4,8 @@ import {
   applyStepIntentGuard
 } from '../../trigger/utils/workout-targeting'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
+import { plannedStepReps } from '../../shared/planned-step-traversal'
+import { RIDE_SPEED_MPS, secondsFromDistance } from '../../shared/planned-step-distance'
 import type { TargetPolicy } from './workout-target-policy'
 import type { TargetFormatPolicy } from './workout-target-format-policy'
 
@@ -407,8 +409,7 @@ export function selectStepIntensity(
   return 0.75
 }
 
-/** Speed assumed for ride steps that are planned by distance, in the app and in downloads. */
-export const RIDE_SPEED_MPS = 30 / 3.6
+export { RIDE_SPEED_MPS }
 
 export function estimateStepDurationSeconds(
   step: any,
@@ -435,9 +436,9 @@ export function estimateStepDurationSeconds(
     }
 
     if (normalizeWorkoutSport(workoutType) === 'ride') {
-      return Math.round(explicitDistance / RIDE_SPEED_MPS)
+      return secondsFromDistance(explicitDistance, RIDE_SPEED_MPS)
     }
-    return Math.round(explicitDistance * 0.36)
+    return secondsFromDistance(explicitDistance)
   }
 
   if (step?.type !== 'Rest') return 60
@@ -627,7 +628,11 @@ export function estimateStrengthExerciseDurationSec(exercise: any) {
         const value = typeof row?.value === 'string' ? row.value : String(row?.value || '')
         const match = value.match(/\d+/)
         if (match) reps = Number(match[0])
-        if (value.toLowerCase().includes('/side') || value.toLowerCase().includes('per side')) {
+        if (
+          prescriptionMode === 'reps_per_side' ||
+          value.toLowerCase().includes('/side') ||
+          value.toLowerCase().includes('per side')
+        ) {
           reps *= 2
         }
 
@@ -678,8 +683,12 @@ export function estimateStrengthExerciseDurationSec(exercise: any) {
     if (match) reps = Number(match[0])
   }
 
+  const perSide =
+    (exercise?.prescriptionType || exercise?.prescriptionMode) === 'reps_per_side' ||
+    /\/side|per side/i.test(`${exercise?.value ?? ''} ${exercise?.reps ?? ''}`)
+
   const repDurationSec = 5
-  const workDurationSec = sets * reps * repDurationSec
+  const workDurationSec = sets * reps * (perSide ? 2 : 1) * repDurationSec
 
   let restDurationSec = 90
   if (typeof exercise?.rest === 'string' && exercise.rest.trim()) {
@@ -728,7 +737,7 @@ export function computeStructuredWorkoutMetrics(
     let distanceKnown = true
 
     for (const step of steps || []) {
-      const reps = toPositiveInt(step?.reps) || 1
+      const reps = plannedStepReps(step || {})
       let stepDuration: number
       let stepTss: number
       let stepDistance: number

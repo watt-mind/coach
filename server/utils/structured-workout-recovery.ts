@@ -3,12 +3,13 @@ import {
   isLeafWorkStep,
   workStepSignature
 } from './structured-workout-validation'
+import { plannedStepReps } from '../../shared/planned-step-traversal'
 
 /** Never shorten a warmup or cooldown below this to make room for recovery. */
 const MIN_EASY_SECONDS = 180
 const TARGET_FIELDS = ['power', 'heartRate', 'pace', 'rpe', 'primaryTarget'] as const
 
-const repsOf = (step: any) => Number(step?.reps ?? step?.repeat ?? step?.intervals ?? 1) || 1
+const repsOf = (step: any) => plannedStepReps(step || {})
 const secondsOf = (step: any) => Number(step?.durationSeconds) || Number(step?.duration) || 0
 const hasChildren = (step: any) => Array.isArray(step?.steps) && step.steps.length > 0
 const typeOf = (step: any) => String(step?.type || '').toLowerCase()
