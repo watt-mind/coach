@@ -290,6 +290,26 @@ function shouldRetryGarminAuth(
 /**
  * Generic fetch with retry logic
  */
+const GARMIN_MAX_INLINE_RETRY_MS = 15_000
+
+function parseGarminRetryAfterMs(header: string | null, now = Date.now()): number | null {
+  if (!header) return null
+  const trimmed = header.trim()
+  if (!trimmed) return null
+
+  const seconds = Number(trimmed)
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.round(seconds * 1000)
+  }
+
+  const asDate = Date.parse(trimmed)
+  if (!Number.isNaN(asDate)) {
+    return Math.max(0, asDate - now)
+  }
+
+  return null
+}
+
 async function fetchWithRetry(
   url: string,
   options: RequestInit,
@@ -300,9 +320,13 @@ async function fetchWithRetry(
     const response = await fetch(url, options)
 
     // Handle rate limiting (429)
-    if (response.status === 429 && retries > 0) {
-      const retryAfter = response.headers.get('Retry-After')
-      const waitTime = retryAfter ? parseInt(retryAfter, 10) * 1000 : backoff
+    if (response.status === 429 && retries > 0 && !options.signal?.aborted) {
+      const retryAfterMs = parseGarminRetryAfterMs(response.headers.get('Retry-After'))
+      if (retryAfterMs !== null && retryAfterMs > GARMIN_MAX_INLINE_RETRY_MS) {
+        return response
+      }
+
+      const waitTime = Math.min(retryAfterMs ?? backoff, GARMIN_MAX_INLINE_RETRY_MS)
 
       console.warn(
         `[Garmin API] 429 Too Many Requests. Retrying in ${waitTime}ms... (${retries} retries left)`
@@ -314,7 +338,7 @@ async function fetchWithRetry(
 
     return response
   } catch (error) {
-    if (retries > 0) {
+    if (retries > 0 && !options.signal?.aborted) {
       console.warn(
         `[Garmin API] Network error: ${error}. Retrying in ${backoff}ms... (${retries} retries left)`
       )

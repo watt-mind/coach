@@ -4,13 +4,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchUltrahumanDaily } from '../../../../server/utils/ultrahuman'
 import { fetchWahooWorkouts } from '../../../../server/utils/wahoo'
 import { fetchRouvyActivities } from '../../../../server/utils/rouvy'
-import { fetchWhoopRecoveryBySleepId, fetchWhoopWorkouts } from '../../../../server/utils/whoop'
+import {
+  fetchWhoopRecoveryBySleepId,
+  fetchWhoopSleep,
+  fetchWhoopWorkout,
+  fetchWhoopWorkouts
+} from '../../../../server/utils/whoop'
 import { fetchOuraData } from '../../../../server/utils/oura'
 import { fetchFitbitFoodGoals } from '../../../../server/utils/fitbit'
 import { fetchStravaActivities } from '../../../../server/utils/strava'
 import { fetchWithingsMeasures } from '../../../../server/utils/withings'
 import { fetchGarminData, GarminAuthorizationRejectedError } from '../../../../server/utils/garmin'
-import { IntegrationAuthError } from '../../../../server/utils/integration-errors'
+import {
+  IntegrationAuthError,
+  IntegrationProviderError
+} from '../../../../server/utils/integration-errors'
 
 const db = vi.hoisted(() => ({ row: {} as Record<string, unknown>, lockWaitMs: 0 }))
 
@@ -306,5 +314,17 @@ describe('fetchWhoopWorkouts', () => {
       workouts: [],
       denied: true
     })
+  })
+
+  it('returns null from fetchWhoopWorkout and fetchWhoopSleep only on 404, and throws on 429/502', async () => {
+    vi.stubGlobal('fetch', async () => json({}, 404))
+    await expect(fetchWhoopWorkout(stale(), 'w1')).resolves.toBeNull()
+    await expect(fetchWhoopSleep(stale(), 's1')).resolves.toBeNull()
+
+    vi.stubGlobal('fetch', async () => json({}, 429))
+    await expect(fetchWhoopWorkout(stale(), 'w1')).rejects.toBeInstanceOf(IntegrationProviderError)
+
+    vi.stubGlobal('fetch', async () => json({}, 502))
+    await expect(fetchWhoopSleep(stale(), 's1')).rejects.toBeInstanceOf(IntegrationProviderError)
   })
 })
