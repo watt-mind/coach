@@ -1745,15 +1745,14 @@ function mapIntervalsMotivation(val: number | undefined | null): number | null {
 /**
  * Whether a readiness is a percentage. Sources out of 10, such as HRV4Training with 7.6, arrive the
  * same way, also next to a source of percentages. So a small value is only one if it is whole and
- * most others are percentages. An athlete who chose percentages may still have a source out of 10:
- * the choice decides only while the other values don't.
+ * most others are percentages. Choosing percentages doesn't change that: athletes who did may still
+ * have a source out of 10.
  */
-function isPercentReadiness(value: number, history: number[], isChosen: boolean) {
+function isPercentReadiness(value: number, history: number[]) {
   if (value > 10) return true
   const small = history.filter((other) => other > 0 && other <= 10)
   if ([value, ...small].some((other) => !Number.isInteger(other))) return false
-  const percentages = history.filter((other) => other > 10).length
-  return percentages > small.length || (isChosen && percentages === small.length)
+  return history.filter((other) => other > 10).length > small.length
 }
 
 export function normalizeIntervalsWellness(
@@ -1808,11 +1807,7 @@ export function normalizeIntervalsWellness(
       if (readiness !== null) readiness = Math.max(1, Math.min(100, readiness))
     } else {
       // STANDARD (0-100)
-      const isPercent = isPercentReadiness(
-        readiness,
-        options?.historicalRawReadiness || [],
-        readinessScale === 'STANDARD'
-      )
+      const isPercent = isPercentReadiness(readiness, options?.historicalRawReadiness || [])
       if (isPercent) readiness = Math.round(readiness / 10)
       readiness = Math.max(0, Math.min(10, readiness))
     }
