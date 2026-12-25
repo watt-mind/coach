@@ -9,6 +9,7 @@
 import type { Prisma } from '@prisma/client'
 import { getStressScore } from '../../shared/training-load'
 import { formatDateUTC, getStartOfLocalDateUTC, getUserLocalDate } from './date'
+import { MAX_FITNESS, readIntervalsFitness } from './intervals-loads'
 import { ATHLETE_EDITED_WHERE, athleteEditedFields } from './wellness-edits'
 
 export interface PMCMetrics {
@@ -278,6 +279,17 @@ export async function correctStoredLoads(
   return corrected
 }
 
+/** Stored loads that count. Providers sent impossible ones, and older imports stored them. */
+export const REAL_LOADS_WHERE = {
+  ctl: { gte: 0, lte: MAX_FITNESS },
+  atl: { gte: 0, lte: MAX_FITNESS }
+}
+
+/** The same for rows that are read already. */
+function hasRealLoads<T extends { [K in keyof Loads]: number | null }>(row: T): row is T & Loads {
+  return [row.ctl, row.atl].every((load) => readIntervalsFitness(load) !== null)
+}
+
 /** The loads as Intervals.icu sent them with its workouts; the columns hold corrected ones. */
 export async function readIntervalsLoads(
   prisma: any,
@@ -295,7 +307,7 @@ export async function readIntervalsLoads(
       AND jsonb_typeof("rawJson"->'icu_ctl') = 'number'
       AND jsonb_typeof("rawJson"->'icu_atl') = 'number'
   `
-  return new Map(rows.map(({ id, ctl, atl }) => [id, { ctl, atl }]))
+  return new Map(rows.filter(hasRealLoads).map(({ id, ctl, atl }) => [id, { ctl, atl }]))
 }
 
 const LOAD_ROW_SELECT = {
@@ -439,12 +451,12 @@ export async function calculatePMCForDateRange(
     dailyTSS.set(day, (dailyTSS.get(day) || 0) + load)
     if (load > 0) dailyWorkouts.set(day, (dailyWorkouts.get(day) || 0) + 1)
     const loads = exactLoads ? exactLoads.get(workout.id) : workout
-    if (day >= firstDay.getTime() && loads && loads.ctl !== null && loads.atl !== null) {
+    if (day >= firstDay.getTime() && loads && hasRealLoads(loads)) {
       storedLoads.set(day, { ctl: loads.ctl, atl: loads.atl })
     }
   }
   for (const w of wellness) {
-    if (w.ctl !== null && w.atl !== null) {
+    if (hasRealLoads(w)) {
       storedLoads.set(getUserLocalDate('UTC', w.date).getTime(), { ctl: w.ctl, atl: w.atl })
     }
   }
@@ -492,18 +504,22 @@ export async function correctWellnessLoads<
   wellness: T[],
   options: { timezone?: string; rows?: LoadRows } = {}
 ): Promise<T[]> {
-  const times = wellness
-    .filter(({ ctl, atl }) => ctl != null && atl != null)
-    .map(({ date }) => date.getTime())
-  if (times.length === 0) return wellness
+  const isStored = ({ ctl, atl }: T) => ctl != null && atl != null
+  const stored = wellness.filter(isStored)
+  if (stored.length === 0) return wellness
+  // The calculation starts from a stored value, so it says nothing about the days before one.
+  const start = Math.min(...stored.filter(hasRealLoads).map(({ date }) => date.getTime()))
+  const times = stored.map(({ date }) => date.getTime()).filter((time) => time >= start)
+  const withoutLoads = (entry: T) => (isStored(entry) ? { ...entry, ctl: null, atl: null } : entry)
+  if (times.length === 0) return wellness.map(withoutLoads)
 
   const [first, last] = [new Date(Math.min(...times)), new Date(Math.max(...times))]
   const metrics = await calculatePMCForDateRange(first, last, userId, 0, 0, undefined, options)
   const byDay = new Map(metrics.map(({ date, ctl, atl }) => [date.getTime(), { ctl, atl }]))
   return wellness.map((entry) =>
-    entry.ctl == null || entry.atl == null
-      ? entry
-      : { ...entry, ...byDay.get(getUserLocalDate('UTC', entry.date).getTime()) }
+    isStored(entry) && entry.date.getTime() >= start
+      ? { ...entry, ...byDay.get(getUserLocalDate('UTC', entry.date).getTime()) }
+      : withoutLoads(entry)
   )
 }
 
@@ -585,10 +601,11 @@ export async function findLatestLoads(
   timezone: string,
   { beforeDay, exact, rows }: { beforeDay?: Date; exact?: boolean; rows?: LoadRows }
 ): Promise<LoadSource | null> {
-  const stored = { ctl: { not: null }, atl: { not: null } }
   const sentByIntervals = {
     source: 'intervals',
-    AND: ['icu_ctl', 'icu_atl'].map((key) => ({ rawJson: { path: [key], gte: 0 } }))
+    AND: ['icu_ctl', 'icu_atl'].map((key) => ({
+      rawJson: { path: [key], gte: 0, lte: MAX_FITNESS }
+    }))
   }
   const find = (model: 'workout' | 'wellness', before?: Date) =>
     prisma[model].findFirst({
@@ -596,7 +613,7 @@ export async function findLatestLoads(
         userId,
         ...(model === 'workout' && { isDuplicate: false }),
         ...(before && { date: { lt: before } }),
-        ...(exact && model === 'workout' ? sentByIntervals : stored)
+        ...(exact && model === 'workout' ? sentByIntervals : REAL_LOADS_WHERE)
       },
       orderBy: { date: 'desc' },
       select: {
@@ -614,9 +631,8 @@ export async function findLatestLoads(
   let wellness: any
   if (rows && !exact) {
     const isLatest =
-      (before?: Date) =>
-      ({ date, ctl, atl }: { date: Date } & { [K in keyof Loads]: number | null }) =>
-        ctl !== null && atl !== null && (!before || date < before)
+      (before?: Date) => (row: { date: Date } & { [K in keyof Loads]: number | null }) =>
+        hasRealLoads(row) && (!before || row.date < before)
     workout = rows.workouts.findLast(isLatest(beforeInstant))
     wellness = rows.wellness.findLast(isLatest(beforeDay))
   }

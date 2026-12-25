@@ -1,7 +1,7 @@
 import chalk from 'chalk'
 import type { PrismaClient } from '@prisma/client'
 import { normalizeTSS } from '../../server/utils/normalize-tss'
-import { isImplausiblePowerTSS } from '../../server/utils/power-metrics'
+import { isImplausibleLoad } from '../../server/utils/power-metrics'
 import { hasEditedTss } from '../../server/utils/workout-edits'
 import { withoutConsoleLog } from './hidden-duplicates'
 import { hasOldFitness, recalculateFitness, restoreFitness, type FitnessStep } from './fitness'
@@ -98,7 +98,7 @@ export async function recalculateLoads(
         const after = await prisma.workout.findUnique({ where: { id }, select: LOAD_SELECT })
         if (after) {
           undo.save({ userId, id, before, after })
-          if (after.tss !== null && isImplausiblePowerTSS(after.tss, durationSec)) {
+          if (after.tss !== null && isImplausibleLoad(after.tss, durationSec)) {
             result.stillImpossible++
           }
           if (after.tss !== tss) result.changed++
