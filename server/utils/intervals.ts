@@ -355,6 +355,8 @@ export async function upsertIntervalsEvent(
     startTime?: string | null
     category?: string
     priority?: string | null
+    distanceMeters?: number
+    movingTimeSec?: number
   },
   operation: 'POST' | 'PUT' = 'POST'
 ): Promise<IntervalsPlannedWorkout> {
@@ -415,6 +417,14 @@ export async function upsertIntervalsEvent(
 
   if (data.tss) {
     eventData.tss = data.tss
+  }
+
+  if (data.distanceMeters) {
+    eventData.distance = data.distanceMeters
+  }
+
+  if (data.movingTimeSec) {
+    eventData.moving_time = data.movingTimeSec
   }
 
   const url =
@@ -496,6 +506,14 @@ export async function deleteIntervalsPlannedWorkout(
  * RACING EVENTS SYNC (Independent from Planned Workouts)
  */
 
+/** Events store km and hours. Intervals.icu events have no field for a location. */
+function raceMeasures(data: { distance?: number | null; expectedDuration?: number | null }) {
+  return {
+    distanceMeters: data.distance ? Math.round(data.distance * 1000) : undefined,
+    movingTimeSec: data.expectedDuration ? Math.round(data.expectedDuration * 3600) : undefined
+  }
+}
+
 export async function createIntervalsEvent(
   integration: Integration,
   data: {
@@ -511,7 +529,11 @@ export async function createIntervalsEvent(
   }
 ): Promise<IntervalsPlannedWorkout> {
   // map CoachWatts priority to Intervals category if needed via upsertIntervalsEvent
-  return upsertIntervalsEvent(integration, { ...data, type: data.type || 'Other' }, 'POST')
+  return upsertIntervalsEvent(
+    integration,
+    { ...data, ...raceMeasures(data), type: data.type || 'Other' },
+    'POST'
+  )
 }
 
 export async function updateIntervalsEvent(
@@ -536,6 +558,7 @@ export async function updateIntervalsEvent(
     integration,
     {
       ...data,
+      ...raceMeasures(data),
       id: eventId,
       date: data.date || new Date(),
       title: data.title || 'Updated Event',
@@ -775,7 +798,7 @@ export async function fetchIntervalsAthleteProfile(integration: Integration) {
       ? athlete.sportSettings
       : athlete.icu_type_settings || []
 
-  const sportSettings = settings.map((s: any) => {
+  const profiles = settings.map((s: any) => {
     // Determine zones
     const currentFtp = s.ftp || null
     const currentLthr = s.lthr || null
@@ -832,6 +855,18 @@ export async function fetchIntervalsAthleteProfile(integration: Integration) {
       loadPreference: s.load_order || null
     }
   })
+
+  // A value the provider does not have is left out, so that saving it clears nothing
+  const sportSettings = profiles.map(
+    (profile: Record<string, unknown>) =>
+      Object.fromEntries(
+        Object.entries(profile).filter(
+          ([key, value]) =>
+            key === 'types' ||
+            (value !== null && value !== undefined && !(Array.isArray(value) && value.length === 0))
+        )
+      ) as any
+  )
 
   // Extract primary settings (Cycling/Ride preference)
   if (sportSettings.length > 0) {

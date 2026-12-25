@@ -510,10 +510,9 @@
     return JSON.parse(JSON.stringify(toRaw(value)))
   }
 
-  // Forms and the API take weight in the user's unit; page state keeps kg.
+  // A weight sent in pounds names its unit; page state keeps kg.
   function withWeightInKg(update: any) {
-    const units = update.weightUnits || profile.value.weightUnits
-    if (!update.weight || units !== 'Pounds') return update
+    if (!update.weight || update.weightUnits !== 'Pounds') return update
     return { ...update, weight: update.weight * LBS_TO_KG }
   }
 
@@ -582,6 +581,8 @@
     }
 
     const updatePayload = { ...updatedProfile }
+    // Detected weight comes in the athlete's unit; the API takes kg unless told otherwise
+    if (updatePayload.weight) updatePayload.weightUnits = profile.value.weightUnits
     Object.assign(profile.value, withWeightInKg(updatePayload))
 
     try {

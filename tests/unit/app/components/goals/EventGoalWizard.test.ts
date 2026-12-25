@@ -161,6 +161,27 @@ describe('EventGoalWizard', () => {
     }
   )
 
+  describe('goal metric', () => {
+    async function saved(goal: Record<string, unknown>) {
+      const wrapper = mount(EventGoalWizard, {
+        props: { goal: { id: 'goal-1', title: 'Goal', ...goal } },
+        global: { stubs: { UButton: true, UIcon: true, UFormField: true } }
+      })
+      await (wrapper.vm as any).saveGoal()
+      return fetchMock.mock.calls.find((call) => call[1]?.method === 'PATCH')?.[1].body
+    }
+
+    it('keeps the metric of an edited goal', async () => {
+      expect(await saved({ type: 'PERFORMANCE', metric: 'FTP (Watts)' })).toMatchObject({
+        metric: 'FTP (Watts)'
+      })
+    })
+
+    it('gives a weight goal its metric', async () => {
+      expect(await saved({ type: 'BODY_COMPOSITION' })).toMatchObject({ metric: 'weight_kg' })
+    })
+  })
+
   describe('race type', () => {
     const stubs = {
       UButton: { template: '<button><slot /></button>' },

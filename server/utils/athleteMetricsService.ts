@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
 import { athleteEditedFields } from './wellness-edits'
 import { userRepository } from './repositories/userRepository'
@@ -45,12 +46,18 @@ export const athleteMetricsService = {
     const user = await userRepository.getById(userId)
     if (!user) throw new Error('User not found')
 
+    // A given date is already a calendar day; "now" means today where the athlete is.
+    const measurementDay = () => {
+      if (!metrics.date) return getUserLocalDate(user.timezone || 'UTC', new Date())
+      const day = new Date(metrics.date)
+      day.setUTCHours(0, 0, 0, 0)
+      return day
+    }
+
     // A sync must not replace a weight the athlete corrected for that day.
     if (weightUpdateSource === 'sync' && metrics.weight != null) {
-      const day = new Date(metrics.date || new Date())
-      day.setUTCHours(0, 0, 0, 0)
       const stored = await prisma.wellness.findUnique({
-        where: { userId_date: { userId, date: day } },
+        where: { userId_date: { userId, date: measurementDay() } },
         select: { weight: true, history: true }
       })
       if (athleteEditedFields(stored?.history, stored).has('weight')) {
@@ -181,15 +188,13 @@ export const athleteMetricsService = {
 
     // 5. Weight History
     if (metrics.weight !== undefined && metrics.weight !== null) {
-      const effectiveDate = metrics.date || new Date()
-      const dateOnly = new Date(effectiveDate)
-      dateOnly.setUTCHours(0, 0, 0, 0)
+      const day = measurementDay()
       const roundedWeight = roundToTwoDecimals(metrics.weight)
 
       try {
         await prisma.wellness.upsert({
-          where: { userId_date: { userId, date: dateOnly } },
-          create: { userId, date: dateOnly, weight: roundedWeight },
+          where: { userId_date: { userId, date: day } },
+          create: { userId, date: day, weight: roundedWeight },
           update: { weight: roundedWeight }
         })
       } catch (e) {
@@ -200,37 +205,82 @@ export const athleteMetricsService = {
     // 6. Sync Goal Progress
     await this.syncGoalProgress(userId, effectiveMetrics)
 
-    // NEW: Resolve threshold recommendations if metrics were updated
-    if (metrics.ftp !== undefined || metrics.lthr !== undefined || metrics.maxHr !== undefined) {
-      await this.resolveThresholdRecommendations(userId, metrics)
-    }
+    // Only a changed threshold answers a recommendation; syncs repeat the same values.
+    await this.resolveThresholdRecommendations(userId, {
+      ftp: metrics.ftp !== oldMetrics?.ftp ? metrics.ftp : undefined,
+      lthr: metrics.lthr !== oldMetrics?.lthr ? metrics.lthr : undefined,
+      maxHr: metrics.maxHr !== oldMetrics?.maxHr ? metrics.maxHr : undefined
+    })
 
     // 7. REACTIVE: Update metabolic plan synchronously
     // If weight or FTP changed, the whole fueling plan needs updating
     if (effectiveMetrics.weight !== undefined || effectiveMetrics.ftp !== undefined) {
-      try {
-        if (await isNutritionTrackingEnabled(userId)) {
-          const timezone = await getUserTimezone(userId)
-          const today = getUserLocalDate(timezone)
-          await metabolicService.calculateFuelingPlanForDate(userId, today, { persist: true })
-          // A sync sends the same values again and again, so the days ahead only follow a change
-          const hasChanged =
-            updatedUser.weight !== user.weight ||
-            (metrics.ftp !== undefined && metrics.ftp !== user.ftp)
-          if (hasChanged) {
-            await refreshStoredFuelingPlans(userId, upcomingFuelingDays(today, 1), 'MetricsService')
-          }
-        }
-      } catch (err) {
-        console.error('[MetricsService] Failed to update metabolic plan:', err)
-      }
+      // A sync sends the same values again and again, so the days ahead only follow a change
+      const hasChanged =
+        updatedUser.weight !== user.weight ||
+        (metrics.ftp !== undefined && metrics.ftp !== user.ftp)
+      await this.updateFuelingPlans(userId, hasChanged)
     }
 
     return updatedUser
   },
 
+  async updateFuelingPlans(userId: string, includeDaysAhead: boolean) {
+    try {
+      if (!(await isNutritionTrackingEnabled(userId))) return
+      const timezone = await getUserTimezone(userId)
+      const today = getUserLocalDate(timezone)
+      await metabolicService.calculateFuelingPlanForDate(userId, today, { persist: true })
+      if (includeDaysAhead) {
+        await refreshStoredFuelingPlans(userId, upcomingFuelingDays(today, 1), 'MetricsService')
+      }
+    } catch (err) {
+      console.error('[MetricsService] Failed to update metabolic plan:', err)
+    }
+  },
+
+  /**
+   * Follow up on sport settings the athlete saved. Forms send every profile with every
+   * threshold, so only values that differ from the stored ones count.
+   */
+  async applySportThresholdChanges(userId: string, stored: any[], submitted: any[]) {
+    let defaultFtp: number | undefined
+
+    for (const setting of submitted) {
+      const previous = stored.find((profile) =>
+        setting.id
+          ? profile.id === setting.id
+          : setting.externalId &&
+            profile.externalId === setting.externalId &&
+            profile.source === setting.source
+      )
+      const changed: Record<string, number | null> = {}
+      for (const key of ['ftp', 'lthr', 'maxHr', 'thresholdPace']) {
+        const value = setting[key]
+        const before = previous?.[key] ?? null
+        if (value === undefined || value === before) continue
+        if (value !== null && before !== null && Math.abs(value - before) < 0.001) continue
+        changed[key] = value
+      }
+      if (Object.keys(changed).length === 0) continue
+
+      await this.resolveThresholdRecommendations(
+        userId,
+        changed,
+        previous?.name ?? setting.name ?? ''
+      )
+      if (previous?.isDefault && changed.ftp) defaultFtp = changed.ftp
+    }
+
+    if (defaultFtp) {
+      await this.syncGoalProgress(userId, { ftp: defaultFtp })
+      await this.updateFuelingPlans(userId, true)
+    }
+  },
+
   /**
    * Mark active threshold recommendations as completed if the user has updated their metrics.
+   * With a sport name, recommendations for other sport profiles stay open.
    */
   async resolveThresholdRecommendations(
     userId: string,
@@ -239,7 +289,8 @@ export const athleteMetricsService = {
       lthr?: number | null
       maxHr?: number | null
       thresholdPace?: number | null
-    }
+    },
+    sportName?: string
   ) {
     const metricsToResolve = []
     if (metrics.ftp !== undefined) metricsToResolve.push('FTP')
@@ -249,13 +300,29 @@ export const athleteMetricsService = {
 
     if (metricsToResolve.length === 0) return
 
+    const where: Prisma.RecommendationWhereInput = {
+      userId,
+      metric: { in: metricsToResolve },
+      status: 'ACTIVE',
+      sourceType: 'workout'
+    }
+    if (sportName !== undefined) {
+      const active = await prisma.recommendation.findMany({
+        where,
+        select: { id: true, history: true }
+      })
+      const ids = active
+        .filter((recommendation) => {
+          const target = (recommendation.history as { sportName?: string } | null)?.sportName
+          return !target?.trim() || target.trim() === sportName.trim()
+        })
+        .map((recommendation) => recommendation.id)
+      if (ids.length === 0) return
+      where.id = { in: ids }
+    }
+
     await prisma.recommendation.updateMany({
-      where: {
-        userId,
-        metric: { in: metricsToResolve },
-        status: 'ACTIVE',
-        sourceType: 'workout'
-      },
+      where,
       data: {
         status: 'COMPLETED',
         completedAt: new Date()
