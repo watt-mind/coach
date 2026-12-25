@@ -277,10 +277,11 @@
         <!-- Editor Tab -->
         <div v-else-if="activeStepsTab === 'edit'">
           <WorkoutStepsEditor
-            :steps="getStructuredWorkoutPayload(workout)?.steps || []"
+            :steps="previewSteps || getStructuredWorkoutPayload(workout)?.steps || []"
             :user-ftp="userFtp"
             :sport-settings="sportSettings"
             :preference="chartPreference"
+            :saving="saving"
             @update:steps="handleStepsUpdate"
             @save="$emit('save', $event)"
             @cancel="activeStepsTab = 'view'"
@@ -382,6 +383,8 @@
     toThresholdShare,
     type TargetMetric
   } from '~/utils/workout-target-share'
+  import { getStepRepeats } from '~/utils/workout-analytics'
+  import { moveTargetTop, targetTop } from '~/utils/workout-step-draft'
   import { stepTypeRepeatsName } from '~/utils/step-type-label'
   import WorkoutStepsEditor from './planned/WorkoutStepsEditor.vue'
 
@@ -394,6 +397,7 @@
     userFtp?: number
     sportSettings?: any
     allowEdit?: boolean
+    saving?: boolean
     stepsTab?: 'view' | 'edit'
   }>()
 
@@ -508,18 +512,11 @@
         const target = getStepTarget(step)
 
         if (target && typeof target === 'object') {
-          const range = target.range || (target.end !== undefined ? target : null)
-          const current = Number(range ? range.end : target.value) || 0
+          const current = targetTop(target)
           dragFactor.value ??= dragStartIntensity.value ? current / dragStartIntensity.value : 1
           const factor = dragFactor.value || 1
           // Watts, bpm and percentages are whole numbers.
-          const written = factor > 10 ? Math.round(newValue * factor) : newValue * factor
-          if (range) {
-            range.start = Math.max(0, Number(range.start) + written - current)
-            range.end = written
-          } else {
-            target.value = written
-          }
+          moveTargetTop(target, factor > 10 ? Math.round(newValue * factor) : newValue * factor)
           found = true
         }
       }
@@ -533,7 +530,11 @@
     return found
   }
 
+  /** The draft the chart and the editor share, from the first edit until editing ends. */
   const previewSteps = ref<any[] | null>(null)
+  watch(activeStepsTab, (tab) => {
+    if (tab !== 'edit') previewSteps.value = null
+  })
 
   const workoutData = computed(() => {
     const base = getStructuredWorkoutPayload(props.workout)
@@ -919,22 +920,22 @@
       const children = Array.isArray(step.steps) ? step.steps : []
       const hasChildren = children.length > 0
 
+      const reps = getStepRepeats(step)
       if (hasChildren) {
-        const repsRaw = Number(step.reps ?? step.repeat ?? step.intervals)
-        const reps = repsRaw > 1 ? repsRaw : 1
         for (let i = 0; i < reps; i++) {
           flattened.push(...flattenWorkoutSteps(children, depth + 1))
         }
         return
       }
 
-      flattened.push({
+      const flat = {
         ...step,
         _depth: depth,
         power: normalizeStepTarget(step, 'power'),
         heartRate: normalizeStepTarget(step, 'heartRate'),
         pace: normalizeStepTarget(step, 'pace')
-      })
+      }
+      for (let i = 0; i < reps; i++) flattened.push(flat)
     })
 
     return flattened

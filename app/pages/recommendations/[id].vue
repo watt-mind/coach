@@ -312,6 +312,7 @@
 
   const { recommendationTopic } = useRecommendationTopic()
   const { t } = useTranslate('recommendations')
+  const { serverError } = useServerMessage()
   const { t: tGoals } = useTranslate('goals')
   const route = useRoute()
   const recId = route.params.id as string
@@ -479,7 +480,11 @@
     } catch (e) {
       // Revert on error
       rec.value.status = oldStatus
-      toast.add({ title: t.value('detail_toast_error'), color: 'error' })
+      toast.add({
+        title: t.value('detail_toast_error'),
+        description: serverError(e),
+        color: 'error'
+      })
     }
   }
 </script>

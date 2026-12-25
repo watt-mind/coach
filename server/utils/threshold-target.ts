@@ -1,0 +1,59 @@
+import type { Prisma } from '@prisma/client'
+import { prisma } from './db'
+import { sportSettingsRepository } from './repositories/sportSettingsRepository'
+
+/**
+ * The profile a threshold recommendation is about, whether it leaves the general values, and
+ * whether that profile was deleted since.
+ */
+export async function findThresholdTarget(
+  userId: string,
+  metric: string,
+  recorded:
+    { workoutId?: unknown; sportName?: unknown; sportProfileId?: unknown } | null | undefined,
+  client: Prisma.TransactionClient = prisma
+) {
+  const profileId = recorded?.sportProfileId
+  const name = typeof recorded?.sportName === 'string' ? recorded.sportName.trim() : ''
+  const defaultProfile = await sportSettingsRepository.getDefault(userId, client)
+
+  // Older recommendations have no profile id: only the name, or neither.
+  let sportProfile: any = null
+  if (profileId || name) {
+    const profiles: any[] = await sportSettingsRepository.getByUserId(userId, client)
+    const matches = profiles.filter((profile) =>
+      profileId ? profile.id === profileId : profile.name?.trim() === name
+    )
+    if (matches.length === 1) sportProfile = matches[0]
+  }
+
+  // Its sport decides when no profile is recorded, or one that lists no activity types.
+  const needsWorkout =
+    typeof recorded?.workoutId === 'string' &&
+    (sportProfile ? !sportProfile.isDefault && !sportProfile.types?.length : !profileId)
+  const workout = needsWorkout
+    ? await client.workout.findUnique({
+        where: { id: recorded.workoutId as string },
+        select: { type: true }
+      })
+    : null
+  if (!sportProfile && !profileId && workout?.type) {
+    sportProfile = await sportSettingsRepository.getForActivityType(userId, workout.type, client)
+  }
+
+  // The general FTP and LTHR are for cycling, and there is no general pace. The maximum heart
+  // rate belongs to the athlete.
+  const types: string[] = sportProfile?.types?.length ? sportProfile.types : [workout?.type ?? '']
+  const isOwnThreshold =
+    !!sportProfile &&
+    sportProfile.id !== defaultProfile?.id &&
+    (metric === 'THRESHOLD_PACE' ||
+      (['FTP', 'LTHR'].includes(metric) && !types.some((type) => /ride/i.test(type))))
+
+  return {
+    defaultProfile,
+    sportProfile,
+    isOwnThreshold,
+    isMissing: !sportProfile && !!(profileId || name)
+  }
+}

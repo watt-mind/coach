@@ -296,6 +296,10 @@ export default defineEventHandler(async (event) => {
                 tss: woData.tss,
                 category: woData.category,
                 ...structureFields,
+                // An editor opened before this save must not overwrite the new structure.
+                ...(canonicalWrite || clearsStructure
+                  ? { structureRevision: { increment: 1 } }
+                  : {}),
                 modifiedLocally: true // Explicitly set if updating
               }
             })

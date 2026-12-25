@@ -27,6 +27,7 @@
       :user-ftp="userFtp"
       :sport-settings="sportSettings"
       :allow-edit="allowEdit"
+      :saving="saving"
       @save="$emit('save', $event)"
     />
   </div>
@@ -45,6 +46,7 @@
     userFtp?: number
     sportSettings?: any
     generating?: boolean
+    saving?: boolean
     allowEdit?: boolean
     stepsTab?: 'view' | 'edit'
     isBlueprint?: boolean

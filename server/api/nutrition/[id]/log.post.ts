@@ -418,34 +418,39 @@ export default defineEventHandler(async (event) => {
     if (addedFluidMl > 0) {
       let intraWorkout: any = null
       const loggedAt = grouped.hydrationLoggedAt ? new Date(grouped.hydrationLoggedAt) : new Date()
-      const planResult = await metabolicService.calculateFuelingPlanForDate(userId, targetDate, {
-        persist: false
-      })
-      const intraWindow = (planResult.plan as any)?.windows?.find((window: any) => {
-        if (window.type !== 'INTRA_WORKOUT') return false
-        const start = new Date(window.startTime)
-        const end = new Date(window.endTime)
-        return loggedAt >= start && loggedAt <= end
-      })
+      // The drink is saved by now. An error here would make the athlete log it again.
+      try {
+        const planResult = await metabolicService.calculateFuelingPlanForDate(userId, targetDate, {
+          persist: false
+        })
+        const intraWindow = (planResult.plan as any)?.windows?.find((window: any) => {
+          if (window.type !== 'INTRA_WORKOUT') return false
+          const start = new Date(window.startTime)
+          const end = new Date(window.endTime)
+          return loggedAt >= start && loggedAt <= end
+        })
 
-      if (intraWindow) {
-        const start = new Date(intraWindow.startTime)
-        const end = new Date(intraWindow.endTime)
-        const elapsedHours = Math.max(
-          0,
-          Math.min(
-            (loggedAt.getTime() - start.getTime()) / 3600000,
-            (end.getTime() - start.getTime()) / 3600000
+        if (intraWindow) {
+          const start = new Date(intraWindow.startTime)
+          const end = new Date(intraWindow.endTime)
+          const elapsedHours = Math.max(
+            0,
+            Math.min(
+              (loggedAt.getTime() - start.getTime()) / 3600000,
+              (end.getTime() - start.getTime()) / 3600000
+            )
           )
-        )
-        const targetByNowMl = getIntraWorkoutFluidTargetByNowMl(intraWindow, elapsedHours)
-        intraWorkout = {
-          type: 'INTRA_WORKOUT',
-          targetByNowMl,
-          loggedMl: addedFluidMl,
-          completionPercent:
-            targetByNowMl > 0 ? Math.round((addedFluidMl / targetByNowMl) * 100) : 100
+          const targetByNowMl = getIntraWorkoutFluidTargetByNowMl(intraWindow, elapsedHours)
+          intraWorkout = {
+            type: 'INTRA_WORKOUT',
+            targetByNowMl,
+            loggedMl: addedFluidMl,
+            completionPercent:
+              targetByNowMl > 0 ? Math.round((addedFluidMl / targetByNowMl) * 100) : 100
+          }
         }
+      } catch (err) {
+        console.error('[NutritionLog] Failed to compare the drink with the fueling plan:', err)
       }
 
       hydrationUpdates.push({

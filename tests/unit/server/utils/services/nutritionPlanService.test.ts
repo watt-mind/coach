@@ -298,6 +298,28 @@ describe('nutritionPlanService', () => {
       }
     )
 
+    it('leaves out meals that name a food excluded since, and says which', async () => {
+      vi.mocked(prisma.userNutritionSettings.findUnique).mockResolvedValueOnce({
+        foodAllergies: ['PEANUTS']
+      } as any)
+      mockPlan([
+        mealWith([{ item: 'Peanut butter', quantity: 25, unit: 'g' }], 'meal-1'),
+        mealWith([{ item: 'Oats', quantity: 40, unit: 'g' }], 'meal-2', 'DAILY_BASE:lunch')
+      ])
+
+      const result = await nutritionPlanService.getGroceryList(
+        'user-1',
+        new Date('2026-02-15T00:00:00.000Z'),
+        new Date('2026-02-15T23:59:59.999Z')
+      )
+
+      expect(result.items.map((item: any) => item.ingredient)).toEqual(['Oats'])
+      expect(result.excludedMeals).toEqual([
+        { mealId: 'meal-1', date: '2026-02-15', title: 'Porridge' }
+      ])
+      expect(result.totals).toEqual({ ingredients: 1, meals: 1 })
+    })
+
     it('sums quantities of the same ingredient and unit', async () => {
       mockPlan([
         mealWith([{ item: 'Oats', quantity: 80, unit: 'g' }], 'meal-1', 'DAILY_BASE:breakfast'),

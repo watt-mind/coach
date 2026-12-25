@@ -1146,20 +1146,21 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         WHERE week."id" = ${targetTrainingWeekId} FOR SHARE OF plan`
         if (!plan || hasPlanEnded(plan.status)) return PLAN_ENDED_RESULT
         if (isPreviewOnlyPlan(plan) !== isPreview) return PLAN_CHANGED_RESULT
-        // The workouts were made for the days that the week had. Read after the lock, which makes a
-        // change of the plan's dates wait for this save, or the reverse.
-        await tx.$queryRaw`SELECT "id" FROM "TrainingWeek" WHERE "id" = ${targetTrainingWeekId} FOR SHARE`
-        const week = await tx.trainingWeek.findUnique({
+        // A timeline edit, which waits for the same lock, moves weeks to other dates. The dates of
+        // this run would then belong to another week, whose workouts must stay.
+        const currentWeek = await tx.trainingWeek.findUnique({
           where: { id: targetTrainingWeekId },
           select: { startDate: true, endDate: true }
         })
-        if (!week) return PLAN_ENDED_RESULT
-        if (
-          formatDateUTC(week.startDate) > formatDateUTC(calendarStart) ||
-          formatDateUTC(week.endDate) < formatDateUTC(calendarEnd)
-        ) {
-          return PLAN_CHANGED_RESULT
-        }
+        if (!currentWeek) return PLAN_ENDED_RESULT
+        const weekStart = formatDateUTC(currentWeek.startDate)
+        const weekEnd = formatDateUTC(currentWeek.endDate)
+        const plannedStart = formatDateUTC(calendarStart)
+        const plannedEnd = formatDateUTC(calendarEnd)
+        const isSameWeek = plannedWeek
+          ? weekStart === plannedStart && weekEnd === plannedEnd
+          : weekStart <= plannedStart && weekEnd >= plannedEnd
+        if (!isSameWeek) return PLAN_CHANGED_RESULT
         if (isPreview) {
           return {
             preview: await saveDraftWeekPreview(

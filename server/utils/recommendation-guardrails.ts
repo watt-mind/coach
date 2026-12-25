@@ -38,7 +38,7 @@ NOTHING IS PLANNED TODAY:
 - No open planned workout exists for today, so there is no plan or schedule to follow. This overrides every instruction about proceeding with, modifying or reducing a planned workout.
 - Never write "proceed as planned", and never call an availability window, a goal or a past workout a planned session. Leave out planned_workout.
 - Answer 'rest' if the athlete should not train (any more) today.
-- Answer 'modify' if a session makes sense: say that nothing (more) is planned, and describe one optional session in suggested_modifications.
+- Answer 'modify' if a session makes sense: say that nothing (more) is planned, and describe one optional session in suggested_modifications, always with new_type.
 `
 
 export const ATHLETE_AUTONOMY_PROMPT_BLOCK = `
@@ -143,17 +143,21 @@ export function buildAcceptedWorkoutFields(
       description
     }
   }
+  // Without a new sport the session keeps its own. A new session without one has no type.
+  const type: string | null =
+    modifications.new_type === 'Gym'
+      ? 'WeightTraining'
+      : modifications.new_type || (current?.type ?? null)
+  // A rest day that stays one has no length and load of its own.
+  const unchanged = type === 'Rest' ? 0 : undefined
+  const durationMin: number | undefined = modifications.new_duration_min ?? unchanged
   return {
-    title: modifications.new_title?.trim() || current?.title || 'Updated Workout',
-    type:
-      modifications.new_type === 'Gym'
-        ? 'WeightTraining'
-        : modifications.new_type || current?.type || 'Ride',
-    durationSec:
-      modifications.new_duration_min !== undefined && modifications.new_duration_min !== null
-        ? Math.round(modifications.new_duration_min * 60)
-        : undefined,
-    tss: modifications.new_tss as number | undefined,
+    title:
+      modifications.new_title?.trim() ||
+      (type === 'Rest' ? 'Rest Day' : current?.title || 'Updated Workout'),
+    type,
+    durationSec: durationMin === undefined ? undefined : Math.round(durationMin * 60),
+    tss: (modifications.new_tss ?? unchanged) as number | undefined,
     description
   }
 }
@@ -173,6 +177,9 @@ export function attachRecommendationGuardrails(
     }
   }
 }
+
+export const TARGET_WORKOUT_CHANGED_MESSAGE =
+  'That workout changed after this recommendation was generated. Refresh today’s guidance before applying changes.'
 
 type AcceptanceValidationInput = {
   recommendationDate: Date | string
@@ -243,8 +250,7 @@ export function validateRecommendationAcceptanceTarget({
   ) {
     return {
       ok: false as const,
-      message:
-        'That workout changed after this recommendation was generated. Refresh today’s guidance before applying changes.'
+      message: TARGET_WORKOUT_CHANGED_MESSAGE
     }
   }
 

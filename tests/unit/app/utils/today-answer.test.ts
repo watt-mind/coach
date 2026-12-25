@@ -47,3 +47,20 @@ describe('todayAnswer', () => {
     expect(todayAnswer([], null).main).toBeNull()
   })
 })
+
+describe('todayAnswer with a skipped workout', () => {
+  const skipped = { ...ride, id: 'skipped', completionStatus: 'SKIPPED' }
+
+  it('does not recommend it', () => {
+    expect(todayAnswer([skipped], null)).toMatchObject({
+      open: [],
+      main: null,
+      clearToTrain: false,
+      allDone: false
+    })
+  })
+
+  it('does not keep the day from being done', () => {
+    expect(todayAnswer([skipped, doneRide], null)).toMatchObject({ lead: 'done', main: doneRide })
+  })
+})

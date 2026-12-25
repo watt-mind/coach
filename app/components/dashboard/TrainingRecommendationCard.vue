@@ -192,6 +192,14 @@
                 <UBadge v-if="workout.completed" color="success" variant="subtle" size="sm">
                   {{ t('training_recommendation_done') }}
                 </UBadge>
+                <UBadge
+                  v-else-if="isSkippedWorkout(workout)"
+                  color="neutral"
+                  variant="subtle"
+                  size="sm"
+                >
+                  {{ t('today_skipped') }}
+                </UBadge>
               </NuxtLink>
             </li>
           </ul>
@@ -326,11 +334,13 @@
   import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
   import { formatCompactDuration } from '~/utils/duration'
   import { planResult } from '~/utils/plan-vs-done'
-  import { todayAnswer } from '~/utils/today-answer'
+  import { isSkippedWorkout, todayAnswer } from '~/utils/today-answer'
+  import { waitForReport } from '~/utils/wait-for-report'
   import {
     flattenStrengthBlocksToExercises,
     normalizeStrengthBlocks
   } from '~/utils/strengthWorkout'
+  import { flattenWorkoutSteps } from '~/utils/workout-analytics'
   import { getDefaultSportSettings, getSportSettingsForActivity } from '~/utils/sportSettings'
   import { formatStressScore } from '~~/shared/training-load'
   import type { RecoveryContextItem, RecoveryContextSourceType } from '~/types/recovery-context'
@@ -464,7 +474,8 @@
       recommendationStore.loading ||
       recommendationStore.workoutsLoaded === false ||
       recommendationStore.generating ||
-      recommendationStore.generatingAdHoc
+      recommendationStore.generatingAdHoc ||
+      waitingForProfile.value
   )
 
   const today = computed(() => todayAnswer(recommendationStore.todayWorkouts, recommendation.value))
@@ -674,26 +685,6 @@
     )
   }
 
-  function flattenWorkoutSteps(steps: any[]): any[] {
-    if (!Array.isArray(steps)) return []
-
-    const flattened: any[] = []
-    for (const step of steps) {
-      const children = Array.isArray(step?.steps) ? step.steps : []
-      if (children.length > 0) {
-        const repsRaw = Number(step?.reps ?? step?.repeat ?? step?.intervals)
-        const reps = repsRaw > 1 ? repsRaw : 1
-        for (let i = 0; i < reps; i++) {
-          flattened.push(...flattenWorkoutSteps(children))
-        }
-      } else {
-        flattened.push(step)
-      }
-    }
-
-    return flattened
-  }
-
   function openCreateAdHoc() {
     showCreateAdHoc.value = true
   }
@@ -743,7 +734,11 @@
     )
   }
 
+  const waitingForProfile = ref(false)
+
   async function checkProfileAndGenerate(feedback?: string) {
+    if (waitingForProfile.value) return
+
     // Check if profile needs update before generating recommendation
     const profileStatus = checkProfileStale(
       userStore.profile?.profileLastUpdated,
@@ -762,10 +757,17 @@
         'dashboard.profile.precheck.stale'
       )
 
+      waitingForProfile.value = true
       try {
-        await userStore.generateProfile()
+        const reportId = await userStore.generateProfile()
+        // The endpoint only queues the profile, and the recommendation reads the finished one
+        if (reportId) {
+          await waitForReport(reportId, (id) => ($fetch as any)(`/api/reports/${id}`))
+        }
       } catch (e) {
         console.error('Profile generation failed, proceeding with recommendation anyway', e)
+      } finally {
+        waitingForProfile.value = false
       }
     }
 
@@ -822,7 +824,8 @@
   function getLoadingText() {
     if (recommendationStore.generatingAdHoc)
       return t.value('training_recommendation_loading_designing')
-    if (userStore.generating) return t.value('training_recommendation_loading_profile')
+    if (userStore.generating || waitingForProfile.value)
+      return t.value('training_recommendation_loading_profile')
     if (recommendationStore.generating)
       return t.value('training_recommendation_loading_recommendation')
     return t.value('training_recommendation_loading_generic')

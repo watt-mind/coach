@@ -852,6 +852,7 @@
   "store_workout_failed_desc": "Не удалось создать тренировку.",
   "store_plan_updated": "План обновлён",
   "store_plan_updated_desc": "Тренировка изменена согласно рекомендации.",
+  "store_plan_updated_no_steps_desc": "Тренировка изменена, но создать её шаги не удалось. Создайте их на странице тренировки.",
   "store_accept_failed_desc": "Не удалось принять рекомендацию.",
   "data_status_none": "Нет данных",
   "data_status_current": "Актуально",
@@ -892,5 +893,6 @@
   "today_ready_strained": "Восстановление ниже обычного",
   "today_ready_unknown": "За сегодня данных пока нет",
   "today_also": "Ещё сегодня",
-  "today_see_result": "Посмотреть результат"
+  "today_see_result": "Посмотреть результат",
+  "today_skipped": "Пропущено"
 }

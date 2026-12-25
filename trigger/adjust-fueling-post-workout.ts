@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { task } from '@trigger.dev/sdk/v3'
+import { readWorkoutEnergy } from '../shared/workout-energy'
 import { prisma } from '../server/utils/db'
 import { getUserLocalDate, getUserTimezone } from '../server/utils/date'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
@@ -101,11 +102,14 @@ export function findRecoveryWindowIndex(
 
 /** Mechanical work of a workout in kJ, or null when nothing recorded its power. */
 export function getWorkKj(workout: {
+  source?: string | null
+  calories?: number | null
   kilojoules?: number | null
   averageWatts?: number | null
   durationSec?: number | null
 }): number | null {
-  if (workout.kilojoules != null) return workout.kilojoules
+  const { kilojoules } = readWorkoutEnergy(workout)
+  if (kilojoules != null) return kilojoules
   if (!workout.averageWatts || !workout.durationSec) return null
   return (workout.averageWatts * workout.durationSec) / 1000
 }

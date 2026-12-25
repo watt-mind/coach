@@ -308,6 +308,8 @@ export async function writeCanonicalPlannedWorkoutStructure(
   options: CanonicalWriteOptions & {
     plannedWorkoutId: string
     expectedGenerationRevision?: number
+    /** Writes only while the structure still has this revision; otherwise `stale` is true. */
+    expectedStructureRevision?: number
     tx?: DbClient
   }
 ) {
@@ -344,9 +346,19 @@ export async function writeCanonicalPlannedWorkoutStructure(
     return { canonical, metrics, stale: result.count === 0 }
   }
 
-  const workout = await client.plannedWorkout.update({
-    where: { id: options.plannedWorkoutId },
-    data
-  })
-  return { canonical, metrics, stale: false, workout }
+  try {
+    const workout = await client.plannedWorkout.update({
+      where: {
+        id: options.plannedWorkoutId,
+        ...(options.expectedStructureRevision !== undefined
+          ? { structureRevision: options.expectedStructureRevision }
+          : {})
+      },
+      data
+    })
+    return { canonical, metrics, stale: false, workout }
+  } catch (error: any) {
+    if (options.expectedStructureRevision === undefined || error?.code !== 'P2025') throw error
+    return { canonical, metrics, stale: true }
+  }
 }

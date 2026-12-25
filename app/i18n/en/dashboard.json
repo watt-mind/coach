@@ -852,6 +852,7 @@
   "store_workout_failed_desc": "The workout could not be created.",
   "store_plan_updated": "Plan updated",
   "store_plan_updated_desc": "The workout has been changed as recommended.",
+  "store_plan_updated_no_steps_desc": "The workout has been changed, but its steps could not be created. Generate them on the workout page.",
   "store_accept_failed_desc": "The recommendation could not be accepted.",
   "data_status_none": "No data",
   "data_status_current": "Up to date",
@@ -892,5 +893,6 @@
   "today_ready_strained": "Recovery below usual",
   "today_ready_unknown": "No reading for today yet",
   "today_also": "Also today",
-  "today_see_result": "See how it went"
+  "today_see_result": "See how it went",
+  "today_skipped": "Skipped"
 }

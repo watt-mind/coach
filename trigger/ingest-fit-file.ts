@@ -15,6 +15,7 @@ import {
   splitFitSessions
 } from '../server/utils/fit'
 import { mergeRefreshedStreams, mergeRefreshedSummary } from '../server/utils/workout-refresh'
+import { omitUnstatedSessionTotals } from '../server/utils/fit-session-totals'
 import { normalizeWahooSport } from '../server/utils/activity-mapping'
 import { restoreWahooIdentity } from '../server/utils/wahoo-identity'
 import { releaseOlderFitFile, removeReplacedFitFile } from '../server/utils/fit-file-versions'
@@ -319,12 +320,17 @@ export async function runIngestFitFile(payload: {
       const load = storedWorkout
         ? { tss: workoutData.tss ?? null, tssEstimate: null, trainingLoad: null, hrLoad: null }
         : {}
+      // A Wahoo file adds to the summary. A session of a multisport file replaces the whole.
+      const updateData =
+        source === 'wahoo' && parts.length === 1
+          ? omitUnstatedSessionTotals(workoutUpdate, part.session)
+          : workoutUpdate
       const { record: upsertedWorkout } = await workoutRepository.upsert(
         userId,
         workoutData.source,
         workoutData.externalId,
         { ...workoutData, rawJson: rawJson || null },
-        { ...workoutUpdate, ...load, rawJson: rawJson || null }
+        { ...updateData, ...load, rawJson: rawJson || null }
       )
 
       logger.log(`Upserted workout: ${upsertedWorkout.id}`)

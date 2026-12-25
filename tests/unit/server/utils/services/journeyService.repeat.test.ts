@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { journeyTools } from '../../../../../server/utils/ai-tools/journey'
 import { refreshStoredFuelingPlans } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
 
-const { rows, workouts, days } = vi.hoisted(() => ({
+const { rows, workouts, days, timezone } = vi.hoisted(() => ({
+  timezone: { value: 'UTC' },
   rows: [] as any[],
   workouts: [] as any[],
   days: [] as any[]
@@ -38,7 +39,7 @@ vi.mock('../../../../../server/utils/db', () => {
 })
 vi.mock('../../../../../server/utils/date', async (original) => ({
   ...(await original<object>()),
-  getUserTimezone: vi.fn(async () => 'UTC')
+  getUserTimezone: vi.fn(async () => timezone.value)
 }))
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: {
@@ -133,5 +134,21 @@ describe('GI distress analysis', () => {
 
   it('does not flag a moderate rate', async () => {
     await expect(analyze(120)).resolves.toContain('No obvious metabolic red flags')
+  })
+})
+
+describe('metabolic snapshot day', () => {
+  it("takes the athlete's day for an evening symptom west of UTC", async () => {
+    const { metabolicService } =
+      await import('../../../../../server/utils/services/metabolicService')
+    timezone.value = 'America/Los_Angeles'
+
+    await record({ timestamp: '2026-07-02T03:30:00Z' })
+
+    expect(metabolicService.getMetabolicStateForDate).toHaveBeenLastCalledWith(
+      'user-1',
+      new Date('2026-07-01T00:00:00Z')
+    )
+    timezone.value = 'UTC'
   })
 })

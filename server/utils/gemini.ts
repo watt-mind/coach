@@ -1,4 +1,5 @@
 import { getStressScore, getStressScoreUnit } from '../../shared/training-load'
+import { readWorkoutEnergy } from '../../shared/workout-energy'
 import fs from 'node:fs'
 import path from 'node:path'
 import { prisma } from './db'
@@ -1094,8 +1095,9 @@ export function buildWorkoutSummary(
       if (!w.tss && !w.trainingLoad && getStressScore(w) > 0)
         lines.push(`- **${getStressScoreUnit(w)}**: ${Math.round(getStressScore(w))}`)
       if (w.intensity) lines.push(`- **Intensity Factor**: ${w.intensity.toFixed(2)}`)
-      if (w.kilojoules) lines.push(`- **Mechanical Work**: ${w.kilojoules} kJ`)
-      if (w.calories) lines.push(`- **Calories Burned**: ${w.calories} kcal`)
+      const { calories, kilojoules } = readWorkoutEnergy(w)
+      if (kilojoules) lines.push(`- **Mechanical Work**: ${kilojoules} kJ`)
+      if (calories) lines.push(`- **Calories Burned**: ${calories} kcal`)
 
       // Distance & elevation
       if (w.distanceMeters)

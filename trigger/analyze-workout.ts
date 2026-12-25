@@ -110,8 +110,8 @@ export const analyzeWorkoutTask = task({
       const todayLocalDate = formatUserDate(new Date(), timezone, 'yyyy-MM-dd')
       const workoutLocalDate = formatUserDate(workout.date, timezone, 'yyyy-MM-dd')
 
-      // Fetch user and email preferences
-      const [user, emailPrefs, recentJourneyEvents] = await Promise.all([
+      // Fetch the athlete and their recent symptoms
+      const [user, recentJourneyEvents] = await Promise.all([
         prisma.user.findUnique({
           where: { id: workout.userId },
           select: {
@@ -127,9 +127,6 @@ export const analyzeWorkoutTask = task({
             aiAutoAnalyzeWorkouts: true,
             aiConsentGranted: true
           }
-        }),
-        prisma.emailPreference.findUnique({
-          where: { userId_channel: { userId: workout.userId, channel: 'EMAIL' } }
         }),
         prisma.athleteJourneyEvent.findMany({
           where: {
@@ -149,6 +146,14 @@ export const analyzeWorkoutTask = task({
           }
         })
       ])
+
+      // A copy that deduplication has hidden gets no analysis of its own
+      if (source === 'AUTOMATIC' && workout.isDuplicate) {
+        await workoutRepository.updateAnalysis(workoutId, ['PENDING', 'PROCESSING'], {
+          aiAnalysisStatus: 'NOT_STARTED'
+        })
+        return { success: true, skipped: true, reason: 'DUPLICATE' }
+      }
 
       // 1. Skip only if workout is on a future local calendar day.
       // Be forgiving with time components to avoid timezone false positives.
@@ -321,25 +326,39 @@ export const analyzeWorkoutTask = task({
 
       // Clamp 1-10 (and normalize 0-100 style values) so DB check constraints hold.
       // Save both formats to the database, including scores and explanations
-      const saved = await workoutRepository.updateAnalysis(workoutId, ANALYSIS_RESULT_STATUSES, {
-        aiAnalysis: markdownAnalysis,
-        aiAnalysisJson: structuredAnalysis as any,
-        aiAnalysisStatus: 'COMPLETED',
-        aiAnalyzedAt: new Date(),
-        // Store scores for easy querying and tracking
-        overallScore: clampAnalysisScore(structuredAnalysis.scores?.overall),
-        technicalScore: clampAnalysisScore(structuredAnalysis.scores?.technical),
-        effortScore: clampAnalysisScore(structuredAnalysis.scores?.effort),
-        pacingScore: clampAnalysisScore(structuredAnalysis.scores?.pacing),
-        executionScore: clampAnalysisScore(structuredAnalysis.scores?.execution),
-        // Store explanations for user guidance
-        overallQualityExplanation: structuredAnalysis.scores?.overall_explanation,
-        technicalExecutionExplanation: structuredAnalysis.scores?.technical_explanation,
-        effortManagementExplanation: structuredAnalysis.scores?.effort_explanation,
-        pacingStrategyExplanation: structuredAnalysis.scores?.pacing_explanation,
-        executionConsistencyExplanation: structuredAnalysis.scores?.execution_explanation
-      })
+      const saved = await workoutRepository.updateAnalysis(
+        workoutId,
+        ANALYSIS_RESULT_STATUSES,
+        {
+          aiAnalysis: markdownAnalysis,
+          aiAnalysisJson: structuredAnalysis as any,
+          aiAnalysisStatus: 'COMPLETED',
+          aiAnalyzedAt: new Date(),
+          // Store scores for easy querying and tracking
+          overallScore: clampAnalysisScore(structuredAnalysis.scores?.overall),
+          technicalScore: clampAnalysisScore(structuredAnalysis.scores?.technical),
+          effortScore: clampAnalysisScore(structuredAnalysis.scores?.effort),
+          pacingScore: clampAnalysisScore(structuredAnalysis.scores?.pacing),
+          executionScore: clampAnalysisScore(structuredAnalysis.scores?.execution),
+          // Store explanations for user guidance
+          overallQualityExplanation: structuredAnalysis.scores?.overall_explanation,
+          technicalExecutionExplanation: structuredAnalysis.scores?.technical_explanation,
+          effortManagementExplanation: structuredAnalysis.scores?.effort_explanation,
+          pacingStrategyExplanation: structuredAnalysis.scores?.pacing_explanation,
+          executionConsistencyExplanation: structuredAnalysis.scores?.execution_explanation
+        },
+        source === 'AUTOMATIC' ? { isDuplicate: false } : undefined
+      )
       if (!saved) {
+        if (source === 'AUTOMATIC') {
+          // Hidden while the model answered: leave nothing waiting on it
+          await workoutRepository.updateAnalysis(
+            workoutId,
+            ['PROCESSING'],
+            { aiAnalysisStatus: 'NOT_STARTED' },
+            { isDuplicate: true }
+          )
+        }
         logger.log('Workout analysis was taken over by a newer run', { workoutId })
         return SUPERSEDED_RUN_RESULT
       }
@@ -394,13 +413,9 @@ export const analyzeWorkoutTask = task({
         })
       }
 
-      // Trigger enriched workout insight email after AI analysis.
-      if (
-        source === 'AUTOMATIC' &&
-        emailPrefs &&
-        emailPrefs.workoutAnalysis &&
-        !emailPrefs.globalUnsubscribe
-      ) {
+      // Trigger enriched workout insight email after AI analysis. The athlete's email preferences,
+      // including the defaults when none are stored, are checked there.
+      if (source === 'AUTOMATIC') {
         logger.log('Triggering enriched workout insight email')
         try {
           const planAdherence = await prisma.planAdherence.findUnique({
@@ -441,14 +456,6 @@ export const analyzeWorkoutTask = task({
         } catch (emailError) {
           logger.warn('Failed to trigger workout analysis email', { workoutId, error: emailError })
         }
-      } else {
-        logger.log('Skipping email trigger: source or preferences disallow analysis-ready email.', {
-          source,
-          userId: workout.userId,
-          hasEmailPreferenceRow: Boolean(emailPrefs),
-          globalUnsubscribe: Boolean(emailPrefs?.globalUnsubscribe),
-          workoutAnalysisEnabled: emailPrefs?.workoutAnalysis ?? null
-        })
       }
 
       return {

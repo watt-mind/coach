@@ -12,6 +12,7 @@ import {
   extractFitExtrasMeta,
   type FitData
 } from '../fit'
+import { omitUnstatedSessionTotals } from '../fit-session-totals'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
 import {
   calculateLapSplits,
@@ -131,7 +132,10 @@ export async function ingestRouvyFitFile(payload: IngestRouvyFitPayload) {
       where: { id: workoutId },
       select: { manuallyEditedFields: true }
     })
-    await workoutRepository.update(workoutId, keepManualEdits(fitDetails, stored))
+    await workoutRepository.update(
+      workoutId,
+      keepManualEdits(omitUnstatedSessionTotals(fitDetails, session), stored)
+    )
 
     // Save streams
     await workoutStreamRepository.upsert(workoutId, {

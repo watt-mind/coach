@@ -10,6 +10,7 @@ import {
   calculateATL,
   correctLoads,
   correctStoredLoads,
+  readEnteredLoads,
   findLatestLoads,
   getLoadTimezone,
   LOAD_HISTORY_DAYS,
@@ -145,6 +146,12 @@ async function updateDailyLoads(
         storedLoads.set(loadDay(date, 'UTC'), { ctl: ctl!, atl: atl! })
       }
       const knownLoads = await correctStoredLoads(userId, tx, storedLoads, dailyTSS)
+      const enteredLoads = await readEnteredLoads(
+        userId,
+        tx,
+        baselineDay === null ? undefined : new Date(baselineDay),
+        lastDay === undefined ? undefined : new Date(lastDay)
+      )
 
       let ctl = 0
       let atl = 0
@@ -164,13 +171,16 @@ async function updateDailyLoads(
       const changed: { id: string; ctl: number; atl: number }[] = []
       let workoutCount = 0
 
-      const days = [...new Set([...workoutsByDay.keys(), ...storedLoads.keys()])]
+      const days = [
+        ...new Set([...workoutsByDay.keys(), ...storedLoads.keys(), ...enteredLoads.keys()])
+      ]
       for (const day of days.sort((a, b) => a - b)) {
         if (baselineDay !== null && day < baselineDay) continue
 
         advanceTo(day, dailyTSS.get(day) ?? 0)
         const known = knownLoads.get(day)
         if (known) ({ ctl, atl } = known)
+        ;({ ctl, atl } = { ctl, atl, ...enteredLoads.get(day) })
 
         if (day < firstDay) continue
 

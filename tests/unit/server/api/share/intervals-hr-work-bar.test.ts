@@ -118,6 +118,23 @@ describe('GET /api/share/workouts/[token]/intervals heart-rate work bar (CW-418)
     expect(hrCall()![7]).toEqual({ lthr: 165, maxHr: 190 })
   })
 
+  it.each(['Run', 'Ride'])(
+    'uses heart rate when the other streams of a %s are zeros',
+    async (type) => {
+      const zeros = TIME.map(() => 0)
+      workoutFindUnique.mockResolvedValue({
+        ...makeWorkout({ maxHr: 190, lthr: 165 }),
+        type,
+        __streams: { time: TIME, heartrate: HEARTRATE, watts: zeros, velocity: zeros }
+      })
+
+      const mod = await import('../../../../../server/api/share/workouts/[token]/intervals.get')
+      await mod.default({ context: { params: { token: 'share-token' } } } as any)
+
+      expect(detectIntervals.mock.calls.map((call: any[]) => call[2])).toEqual(['heartrate'])
+    }
+  )
+
   it('keeps the owner HR profile out of the public response', async () => {
     workoutFindUnique.mockResolvedValue(makeWorkout({ maxHr: 190, lthr: 165 }))
     getForActivityType.mockResolvedValue({ lthr: 150, maxHr: 185, hrZones: [{ min: 100 }] })
