@@ -1,5 +1,5 @@
-import { fromZonedTime } from 'date-fns-tz'
 import { DEFAULT_TIMEZONE, getUserLocalDate } from '../date'
+import { startOfLoadDay } from '../training-stress'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -21,8 +21,12 @@ export function usableTimezone(timezone: string | null | undefined) {
 /** The timestamps that bound a range for records stored as instants, such as workouts. */
 export function timestampRange(startDate: Date, endDate: Date, timezone: string) {
   if (!isCalendarRange(startDate, endDate)) return { gte: startDate, lte: endDate }
-  const local = (date: Date) => fromZonedTime(date.toISOString().slice(0, -1), timezone)
-  return { gte: local(startDate), lte: local(endDate) }
+  // Up to the last millisecond before the next day, as a clock change can skip midnight.
+  const dayAfter = new Date(endDate.getTime() + 1)
+  return {
+    gte: startOfLoadDay(startDate, timezone),
+    lte: new Date(startOfLoadDay(dayAfter, timezone).getTime() - 1)
+  }
 }
 
 /** The first and last calendar day of a range, each as its UTC midnight. */

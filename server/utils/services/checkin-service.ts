@@ -506,8 +506,8 @@ ${formatAthleteIdentity(aiSettings)}
     if (journeyEvents.length > 0) {
       prompt += `\nRECENT JOURNEY EVENTS & INJURY/ILLNESS LOGS:\n`
       journeyEvents.forEach((e) => {
-        const dateStr = formatDateUTC(e.timestamp, 'yyyy-MM-dd')
-        prompt += `- [${dateStr}] [${e.category}] ${e.eventType} (Severity: ${e.severity}/5): ${e.description || 'No details'}\n`
+        const dateStr = formatUserDate(e.timestamp, userTimezone, 'yyyy-MM-dd')
+        prompt += `- [${dateStr}] [${e.category}] ${e.eventType} (Severity: ${e.severity}/10): ${e.description || 'No details'}\n`
       })
     }
 

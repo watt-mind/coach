@@ -324,3 +324,45 @@ describe('one simulated day (CW-1290)', () => {
     expect(credited({ waterMl: 500, snacks: [drink] })).toBe(500)
   })
 })
+
+describe('a day total next to logged items (CW-1331)', () => {
+  const eggs = {
+    name: 'Eggs',
+    carbs: 40,
+    protein: 30,
+    calories: 400,
+    logged_at: `${DATE}T07:00:00Z`
+  }
+  const meals = (record: object) => timeline(record).filter((point) => point.eventType === 'meal')
+  const carbsOf = (record: object) =>
+    meals(record).reduce((sum, point) => sum + point.eventCarbs!, 0)
+
+  it('keeps the assumed meals when the total is only slightly above the items', () => {
+    const items = { breakfast: [eggs] }
+
+    for (const total of [
+      { calories: 420, carbs: 45, protein: 30 },
+      // Calories alone
+      { calories: 420 }
+    ]) {
+      const record = { ...items, ...total }
+      expect(meals(record).map((point) => point.event)).toEqual([
+        'Eggs',
+        expect.stringContaining('Assumed Lunch'),
+        expect.stringContaining('Assumed Dinner')
+      ])
+      // The surplus is a part of the assumed meals, not food on top of them
+      expect(Math.abs(carbsOf(record) - carbsOf(items))).toBeLessThanOrEqual(1)
+    }
+  })
+
+  it('takes a much larger total as the rest of the day', () => {
+    const record = { breakfast: [eggs], calories: 2400, carbs: 300, protein: 100 }
+    expect(carbsOf(record)).toBe(300)
+    expect(meals(record).some((point) => point.event!.includes('Assumed'))).toBe(false)
+  })
+
+  it('takes a total without items as the whole day, however small', () => {
+    expect(carbsOf({ calories: 200, carbs: 45 })).toBe(45)
+  })
+})

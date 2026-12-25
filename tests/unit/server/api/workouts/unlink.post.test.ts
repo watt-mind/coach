@@ -140,6 +140,18 @@ describe('POST /api/workouts/[id]/unlink', () => {
     expect(db.planned).toMatchObject({ completed: false, completionStatus: 'PENDING' })
   })
 
+  it('locks the plan before it counts what is still linked', async () => {
+    db.workouts = [workout('a', 'plan-1')]
+    vi.mocked(prisma.$queryRaw).mockClear()
+    vi.mocked(prisma.workout.count).mockClear()
+
+    await unlink('a')
+
+    expect(vi.mocked(prisma.$queryRaw).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(prisma.workout.count).mock.invocationCallOrder[0]!
+    )
+  })
+
   it('drops the comparison with the plan', async () => {
     db.workouts = [workout('a', 'plan-1')]
 

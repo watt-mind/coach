@@ -38,7 +38,7 @@ NOTHING IS PLANNED TODAY:
 - No open planned workout exists for today, so there is no plan or schedule to follow. This overrides every instruction about proceeding with, modifying or reducing a planned workout.
 - Never write "proceed as planned", and never call an availability window, a goal or a past workout a planned session. Leave out planned_workout.
 - Answer 'rest' if the athlete should not train (any more) today.
-- Answer 'modify' if a session makes sense: say that nothing (more) is planned, and describe one optional session in suggested_modifications.
+- Answer 'modify' if a session makes sense: say that nothing (more) is planned, and describe one optional session in suggested_modifications, always with new_type.
 `
 
 export const ATHLETE_AUTONOMY_PROMPT_BLOCK = `
@@ -115,6 +115,9 @@ export function attachRecommendationGuardrails(
   }
 }
 
+export const TARGET_WORKOUT_CHANGED_MESSAGE =
+  'That workout changed after this recommendation was generated. Refresh today’s guidance before applying changes.'
+
 type AcceptanceValidationInput = {
   recommendationDate: Date | string
   currentWorkout: WorkoutPromptSnapshot | null | undefined
@@ -184,8 +187,7 @@ export function validateRecommendationAcceptanceTarget({
   ) {
     return {
       ok: false as const,
-      message:
-        'That workout changed after this recommendation was generated. Refresh today’s guidance before applying changes.'
+      message: TARGET_WORKOUT_CHANGED_MESSAGE
     }
   }
 

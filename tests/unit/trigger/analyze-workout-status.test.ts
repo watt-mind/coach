@@ -175,4 +175,24 @@ describe('analysis status when automatic analysis is disabled after enqueue', ()
 
     expect(statusWhenRead).toBe('PROCESSING')
   })
+
+  it('does not analyze a copy that deduplication has hidden', async () => {
+    prisma.user.findUnique.mockResolvedValue({ aiAutoAnalyzeWorkouts: true })
+    prisma.workout.findUnique.mockResolvedValue({
+      id: 'workout-1',
+      userId: 'athlete-1',
+      date: new Date('2026-11-11T09:00:00Z'),
+      type: 'Ride',
+      isDuplicate: true,
+      exercises: []
+    })
+
+    const result = await (analyzeWorkoutTask as any).run({
+      workoutId: 'workout-1',
+      source: 'AUTOMATIC'
+    })
+
+    expect(result).toEqual({ success: true, skipped: true, reason: 'DUPLICATE' })
+    expect(status).toBe('NOT_STARTED')
+  })
 })

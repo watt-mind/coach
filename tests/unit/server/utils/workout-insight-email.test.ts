@@ -233,3 +233,34 @@ describe('email chart stream projection', () => {
     )
   })
 })
+
+describe('analysis emails that must not be sent', () => {
+  const day = 24 * 60 * 60 * 1000
+
+  it.each([
+    ['on-analysis-ready', { isDuplicate: true, date: new Date() }, 'duplicate_workout'],
+    ['on-analysis-ready', { date: new Date(Date.now() - 15 * day) }, 'workout_older_than_24_hours'],
+    ['on-adherence-ready', { date: new Date(Date.now() - 15 * day) }, 'workout_older_than_24_hours']
+  ] as const)('%s: %o', async (triggerType, overrides, reason) => {
+    const { prisma } = await import('../../../../server/utils/db')
+    const { queueWorkoutInsightEmail } =
+      await import('../../../../server/utils/workout-insight-email')
+    const { buildWorkoutStreamInsights } =
+      await import('../../../../server/utils/workout-email-stream-insights')
+    vi.mocked(buildWorkoutStreamInsights).mockReturnValue({ bullets: [] } as any)
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue({
+      id: 'ride',
+      userId: 'user',
+      type: 'Ride',
+      durationSec: 3600,
+      ...overrides
+    } as any)
+    vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValue([])
+    vi.mocked(prisma.workoutStream.findMany).mockResolvedValue([])
+
+    await expect(queueWorkoutInsightEmail({ workoutId: 'ride', triggerType })).resolves.toEqual({
+      queued: false,
+      reason
+    })
+  })
+})

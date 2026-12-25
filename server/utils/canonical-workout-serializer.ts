@@ -11,6 +11,7 @@ import {
 } from '../../shared/workout-support-matrix'
 import { WorkoutConverter } from './workout-converter'
 import { buildGarminTrainingPayload } from './garmin-push'
+import { formatStrengthWorkoutText } from './strength-exercise-library'
 import {
   resolveWorkoutExportContext,
   type PlannedWorkoutExportSource
@@ -157,6 +158,11 @@ export function serializeCanonicalForProvider(
 
   switch (options.destination) {
     case 'intervals':
+      if (canonical.exercises?.length) {
+        return [options.description?.trim(), formatStrengthWorkoutText(canonical)]
+          .filter(Boolean)
+          .join('\n\n')
+      }
       return WorkoutConverter.toIntervalsICU({
         ...workout,
         type: options.type || undefined

@@ -1,3 +1,4 @@
+import { knownIntake } from '../shared/nutrition-intake'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
@@ -66,7 +67,11 @@ function buildNutritionSummary(nutritionDays: any[]): string {
   return nutritionDays
     .map((day) => {
       const date = formatDateUTC(day.date)
-      return `${date}: ${Math.round(day.calories || 0)} cal | P: ${Math.round(day.protein || 0)}g | C: ${Math.round(day.carbs || 0)}g | F: ${Math.round(day.fat || 0)}g`
+      const amount = (field: 'calories' | 'protein' | 'carbs' | 'fat') => {
+        const value = knownIntake(day, field)
+        return value === null ? 'N/A' : Math.round(value)
+      }
+      return `${date}: ${amount('calories')} cal | P: ${amount('protein')}g | C: ${amount('carbs')}g | F: ${amount('fat')}g`
     })
     .join('\n')
 }

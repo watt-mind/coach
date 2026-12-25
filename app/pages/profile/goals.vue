@@ -234,6 +234,12 @@
     router.push({ query: { edit: goal.id } })
   }
 
+  // An accepted event suggestion that waits in the wizard for its event
+  const suggestedEventGoal = ref<any>(null)
+  watch(showWizard, (open) => {
+    if (!open) suggestedEventGoal.value = null
+  })
+
   function openNewGoal() {
     router.push({ query: { new: 'true' } })
   }
@@ -247,6 +253,9 @@
   }
 
   function onGoalCreated() {
+    if (suggestedEventGoal.value) {
+      acceptedSuggestionKeys.value = [...acceptedSuggestionKeys.value, suggestedEventGoal.value.key]
+    }
     refreshGoals()
     closeWizard()
   }
@@ -349,6 +358,19 @@
   async function acceptSuggestion(suggestion: any, index: string | number) {
     const suggestionKey = getSuggestionKey(suggestion, index)
     if (acceptingSuggestionKeys.value.includes(suggestionKey)) return
+
+    // An event goal needs an event, which the athlete picks in the wizard
+    if (suggestion.type === 'EVENT') {
+      suggestedEventGoal.value = {
+        key: suggestionKey,
+        title: suggestion.title,
+        description: suggestion.description,
+        priority: suggestion.priority,
+        rationale: suggestion.rationale
+      }
+      openNewGoal()
+      return
+    }
 
     acceptingSuggestionKeys.value = [...acceptingSuggestionKeys.value, suggestionKey]
 
@@ -1004,6 +1026,7 @@
           <div v-if="showWizard">
             <EventGoalWizard
               :goal="editingGoal"
+              :prefill="suggestedEventGoal"
               @close="closeWizard"
               @created="onGoalCreated"
               @updated="onGoalUpdated"

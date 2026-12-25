@@ -938,7 +938,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       // Verify report still exists
       const currentReport = await tx.report.findUnique({
         where: { id: reportId },
-        select: { id: true }
+        select: { id: true, createdAt: true }
       })
 
       if (!currentReport) {
@@ -960,8 +960,16 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       })
 
       // Update user profile scores and explanations for easy access
-      await tx.user.update({
-        where: { id: userId },
+      // Unless a profile requested after this one has finished first. `profileLastUpdated` holds
+      // when the data of the stored scores was requested.
+      await tx.user.updateMany({
+        where: {
+          id: userId,
+          OR: [
+            { profileLastUpdated: null },
+            { profileLastUpdated: { lte: currentReport.createdAt } }
+          ]
+        },
         data: {
           currentFitnessScore: profileJson.athlete_scores?.current_fitness,
           recoveryCapacityScore: profileJson.athlete_scores?.recovery_capacity,
@@ -983,7 +991,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
             ?.nutrition_compliance_explanation_json as any,
           trainingConsistencyExplanationJson: profileJson.athlete_scores
             ?.training_consistency_explanation_json as any,
-          profileLastUpdated: now
+          profileLastUpdated: currentReport.createdAt
         }
       })
     })

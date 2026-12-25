@@ -23,7 +23,19 @@
           <UIcon name="i-ph-circle-notch-bold" class="size-6 animate-spin text-dimmed" />
         </div>
 
-        <div v-else-if="!groceryData.items.length" class="py-8 text-center text-muted">
+        <div
+          v-if="!groceryLoading && groceryData.excludedMeals.length"
+          data-testid="grocery-excluded-meals"
+          class="space-y-1 text-sm"
+        >
+          <p class="flex items-start gap-1 font-semibold text-warning">
+            <UIcon name="i-ph-warning-bold" class="mt-0.5 size-4 shrink-0" />
+            {{ t('grocery_excluded_meals') }}
+          </p>
+          <p class="text-muted">{{ formatGrocerySources(groceryData.excludedMeals) }}</p>
+        </div>
+
+        <div v-if="showEmpty" class="py-8 text-center text-muted">
           <p class="text-sm font-medium text-highlighted">{{ t('grocery_none') }}</p>
           <p class="mx-auto mt-1 max-w-sm text-sm">
             {{
@@ -34,7 +46,7 @@
           </p>
         </div>
 
-        <ul v-else class="divide-y divide-default">
+        <ul v-if="!groceryLoading && groceryData.items.length" class="divide-y divide-default">
           <li
             v-for="item in groceryData.items"
             :key="`${item.ingredient}-${item.unit}`"
@@ -79,10 +91,22 @@
 
   const groceryLoading = ref(false)
   const groceryRange = ref<'week' | '24h' | '48h' | '7d'>('week')
-  const groceryData = ref<{ items: any[]; totals: { ingredients: number; meals: number } }>({
+  const groceryData = ref<{
+    items: any[]
+    excludedMeals: Array<{ date: string; title: string }>
+    totals: { ingredients: number; meals: number }
+  }>({
     items: [],
+    excludedMeals: [],
     totals: { ingredients: 0, meals: 0 }
   })
+
+  const showEmpty = computed(
+    () =>
+      !groceryLoading.value &&
+      !groceryData.value.items.length &&
+      !groceryData.value.excludedMeals.length
+  )
 
   const groceryRangeOptions = computed(() => [
     { value: 'week' as const, label: t.value('range_week') },
@@ -117,12 +141,14 @@
       })
       groceryData.value = {
         items: (response as any).items || [],
+        excludedMeals: (response as any).excludedMeals || [],
         totals: (response as any).totals || { ingredients: 0, meals: 0 }
       }
     } catch (error: any) {
       console.error('Failed to load grocery list:', error)
       groceryData.value = {
         items: [],
+        excludedMeals: [],
         totals: { ingredients: 0, meals: 0 }
       }
       toast.add({

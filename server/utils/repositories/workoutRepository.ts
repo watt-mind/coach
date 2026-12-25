@@ -305,10 +305,11 @@ export const workoutRepository = {
   async updateAnalysis(
     id: string,
     statuses: string[],
-    data: Prisma.WorkoutUpdateManyMutationInput
+    data: Prisma.WorkoutUpdateManyMutationInput,
+    where?: Prisma.WorkoutWhereInput
   ): Promise<boolean> {
     const [updated] = await prisma.workout.updateManyAndReturn({
-      where: { id, aiAnalysisStatus: { in: statuses } },
+      where: { ...where, id, aiAnalysisStatus: { in: statuses } },
       data,
       select: { userId: true }
     })

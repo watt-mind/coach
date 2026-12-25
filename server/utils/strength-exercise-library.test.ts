@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   flattenStrengthBlocksToExercises,
+  formatStrengthWorkoutText,
   normalizeStrengthExerciseLibraryItem,
   normalizeStructuredStrengthExercise,
   normalizeStructuredStrengthBlocks,
@@ -242,5 +243,79 @@ describe('exercise-only strength routines', () => {
     expect(step.loadMode).toBe('weight_kg')
     expect(step.setRows).toHaveLength(3)
     expect(step.setRows[2]).toMatchObject({ value: '8', loadValue: '60 kg' })
+  })
+})
+
+describe('formatStrengthWorkoutText', () => {
+  const block = (steps: any[]) =>
+    normalizeStructuredStrengthWorkout({ blocks: [{ type: 'circuit', title: 'Main', steps }] })
+
+  it('writes timed and distance exercises with their unit', () => {
+    const text = formatStrengthWorkoutText(
+      block([
+        {
+          name: 'Plank',
+          prescriptionMode: 'duration',
+          setRows: [{ value: '45' }, { value: '45' }]
+        },
+        { name: 'Carry', prescriptionMode: 'distance_meters', setRows: [{ value: '30' }] },
+        {
+          name: 'Lunge',
+          prescriptionMode: 'reps_per_side',
+          defaultRest: '60s',
+          notes: 'Slow',
+          setRows: [{ value: '8', loadValue: '20kg' }]
+        }
+      ])
+    )
+
+    expect(text).toBe(
+      [
+        '- **Plank**\n  - 2 sets x 45 s',
+        '- **Carry**\n  - 1 sets x 30 m',
+        '- **Lunge**\n  - 1 sets x 8/side reps @ 20kg\n  - Rest: 60s\n  - Note: Slow'
+      ].join('\n\n')
+    )
+  })
+
+  it('lists sets that differ one by one', () => {
+    const setRows = [
+      { value: '5', loadValue: '80kg' },
+      { value: '5', loadValue: '90kg' },
+      { value: '3', loadValue: '100kg' }
+    ]
+    expect(formatStrengthWorkoutText(block([{ name: 'Squat', setRows }]))).toBe(
+      '- **Squat**\n  - 3 sets\n  - Set 1: 5 reps, 80kg\n  - Set 2: 5 reps, 90kg\n  - Set 3: 3 reps, 100kg'
+    )
+  })
+
+  it('reads workouts that only have the flat exercises', () => {
+    const exercises = [
+      { name: 'Squat', sets: 3, reps: '5', weight: '80kg', rest: '2m' },
+      { name: 'Plank', sets: 2, duration: 45, prescriptionType: 'duration' },
+      { name: 'Row', sets: 1, reps: '500', value: '500', prescriptionType: 'distance_meters' }
+    ]
+    expect(formatStrengthWorkoutText({ exercises })).toBe(
+      [
+        '- **Squat**\n  - 3 sets x 5 reps @ 80kg\n  - Rest: 2m',
+        '- **Plank**\n  - 2 sets x 45 s',
+        '- **Row**\n  - 1 sets x 500 m'
+      ].join('\n\n')
+    )
+  })
+
+  it('is what Intervals.icu gets', async () => {
+    const { serializeCanonicalForIntervals } = await import('./canonical-workout-serializer')
+    const structure = block([
+      { name: 'Plank', prescriptionMode: 'duration', setRows: [{ value: '45' }] }
+    ])
+    expect(
+      serializeCanonicalForIntervals({
+        title: 'Core',
+        description: 'Short core session',
+        type: 'WeightTraining',
+        structure: { ...structure, steps: [] }
+      })
+    ).toBe('Short core session\n\n- **Plank**\n  - 1 sets x 45 s')
   })
 })

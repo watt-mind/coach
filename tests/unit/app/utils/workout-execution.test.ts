@@ -4,6 +4,7 @@ import {
   getPlannedBlocks,
   getPlannedKilojoules,
   getPlannedValueAt,
+  getWorkIntervalRows,
   matchIntervalTargets,
   smoothOverTime,
   summarizeIntervalSet
@@ -93,6 +94,26 @@ describe('interval targets', () => {
       ftp: 200
     })
     expect(matchIntervalTargets(mixed, 2)).toEqual([196, 196])
+  })
+
+  it('gives detected intervals the target of their own step when one was skipped', () => {
+    const steps = [warmup, 0.9, easy, 1, easy, 1.1].map((step) =>
+      typeof step === 'number' ? { ...threshold, power: { value: step } } : step
+    )
+    const mixed = getPlannedBlocks(plan(steps), 'power', { ftp: 200 })
+    const interval = (planned_step_id?: string) => ({
+      type: 'WORK',
+      duration: 480,
+      avg_power: 200,
+      planned_step_id
+    })
+    const targets = (intervals: unknown[]) =>
+      getWorkIntervalRows(intervals as any[], mixed, 'power').map(({ target }) => target)
+    expect(targets([interval('step-1'), interval('step-5')])).toEqual([
+      expect.closeTo(180),
+      expect.closeTo(220)
+    ])
+    expect(targets([interval(), interval()])).toEqual([undefined, undefined])
   })
 })
 

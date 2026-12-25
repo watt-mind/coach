@@ -66,7 +66,7 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
             reportId: report.id
           },
           {
-            tags: [`user:${userId}`, 'manual-update'],
+            tags: [`user:${userId}`, 'manual-update', `report:${report.id}`],
             concurrencyKey: userId
           }
         )

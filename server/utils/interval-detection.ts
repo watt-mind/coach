@@ -248,6 +248,11 @@ export interface HrZoneRefs {
   maxHr?: number | null
 }
 
+/** False for a stream of zeros, which a sensor that is not connected can leave behind. */
+export function hasReadings(values: number[] | null | undefined): boolean {
+  return Boolean(values?.some((value) => value > 0))
+}
+
 /**
  * Detect intervals in a workout based on power or heart rate data
  * Uses a moving average and threshold-based approach
@@ -1357,6 +1362,8 @@ const EDGE_SEARCH_SAMPLES = 15
 const EDGE_CONTRAST_SAMPLES = 10
 /** Smaller changes than this share of the higher side are noise, not a step. */
 const EDGE_MIN_CONTRAST = 0.15
+/** Below the gain of moving a clean edge by one sample, which is 1 / (1 - 1 / EDGE_CONTRAST_SAMPLES). */
+const EDGE_CLEAR_GAIN = 1.1
 
 /**
  * Move an edge found on a smoothed signal to the sharpest nearby change in the
@@ -1366,26 +1373,43 @@ const EDGE_MIN_CONTRAST = 0.15
  * A clean step is found exactly. The edge stays where it was when there is no clear
  * step, for example inside a ramp or between two steps with the same target.
  */
-function refineStepEdge(values: number[], edge: number, first: number, last: number): number {
+function refineStepEdge(
+  values: number[],
+  edge: number,
+  first: number,
+  last: number,
+  {
+    search = EDGE_SEARCH_SAMPLES,
+    contrast = EDGE_CONTRAST_SAMPLES,
+    direction: plannedDirection
+  }: {
+    search?: number
+    contrast?: number
+    /** 1 when the later segment is the harder one, -1 when it is the easier one. */
+    direction?: number
+  } = {}
+): number {
   const mean = (from: number, to: number) => {
     let sum = 0
     for (let i = from; i <= to; i++) sum += values[i] || 0
     return sum / (to - from + 1)
   }
   const contrastAt = (index: number) => {
-    const before = mean(index - EDGE_CONTRAST_SAMPLES, index - 1)
-    const after = mean(index, index + EDGE_CONTRAST_SAMPLES - 1)
+    const before = mean(index - contrast, index - 1)
+    const after = mean(index, index + contrast - 1)
     return { delta: after - before, level: Math.max(before, after) }
   }
 
-  const from = Math.max(edge - EDGE_SEARCH_SAMPLES, first + EDGE_CONTRAST_SAMPLES)
-  const to = Math.min(edge + EDGE_SEARCH_SAMPLES, last - EDGE_CONTRAST_SAMPLES + 1)
+  const from = Math.max(edge - search, first + contrast)
+  const to = Math.min(edge + search, last - contrast + 1)
   if (from > edge || to < edge) return edge
 
-  const wide = EDGE_SEARCH_SAMPLES + EDGE_CONTRAST_SAMPLES
-  const direction = Math.sign(
-    mean(edge, Math.min(last, edge + wide)) - mean(Math.max(first, edge - wide), edge - 1)
-  )
+  const wide = search + contrast
+  const direction =
+    plannedDirection ??
+    Math.sign(
+      mean(edge, Math.min(last, edge + wide)) - mean(Math.max(first, edge - wide), edge - 1)
+    )
 
   let best = edge
   let bestDelta = 0
@@ -1398,6 +1422,10 @@ function refineStepEdge(values: number[], edge: number, first: number, last: num
       best = index
       bestDelta = directed
     }
+  }
+  // An edge with a planned place only moves for more than the noise in a short window
+  if (plannedDirection && bestDelta <= contrastAt(edge).delta * direction * EDGE_CLEAR_GAIN) {
+    return edge
   }
   return best
 }
@@ -1526,13 +1554,14 @@ function resolvePlannedLevels(steps: NormalizedPlannedDetectionStep[]): number[]
  * first and last steps taking up the difference, and that is used when it clearly
  * fits the recorded values better.
  *
- * The result is shorter than the plan when the recording stops before the last steps.
+ * The result is shorter than the plan when the recording stops before the last steps. `fit` says
+ * how well it matches the recorded values.
  */
 function resolvePlannedStepEndTimes(
   times: number[],
   values: number[],
   steps: NormalizedPlannedDetectionStep[]
-): number[] {
+): { endTimes: number[]; fit: number } {
   const firstTime = times[0]!
   const lastTime = times[times.length - 1]!
   const actualDuration = lastTime - firstTime
@@ -1585,7 +1614,8 @@ function resolvePlannedStepEndTimes(
   }
 
   let best = stretched
-  let bestFit = fit(stretched) + PLAN_FIT_MARGIN
+  const stretchedFit = fit(stretched)
+  let bestFit = stretchedFit + PLAN_FIT_MARGIN
 
   // Extra or missing time can only belong to the first step when it is not a rep itself
   const canShift = steps[0]!.type !== 'WORK'
@@ -1620,7 +1650,45 @@ function resolvePlannedStepEndTimes(
     }
   }
 
-  return best
+  return { endTimes: best, fit: best === stretched ? stretchedFit : bestFit }
+}
+
+/**
+ * The seconds recorded up to each sample: `times` without the recording pauses. Without a
+ * pause this is `times` itself.
+ */
+function toRecordedClock(times: number[]): number[] {
+  const pauseAfter = estimatePauseGapSeconds(times)
+  const hasPause = times.some((time, index) => index > 0 && time - times[index - 1]! > pauseAfter)
+  if (!hasPause || !hasUsableClock(times)) return times
+
+  let elapsed = times[0]!
+  return sampleCoverageSeconds(times).map((seconds, index) =>
+    index === 0 ? elapsed : (elapsed += seconds)
+  )
+}
+
+/**
+ * `resolvePlannedStepEndTimes` for a recording with pauses, as times on the `recorded` clock.
+ * An athlete can pause in the middle of the plan, or record only the efforts and pause for each
+ * recovery. Both are tried, and the one that fits the recorded values better is used.
+ */
+function resolveEndTimesAroundPauses(
+  times: number[],
+  recorded: number[],
+  values: number[],
+  steps: NormalizedPlannedDetectionStep[]
+): number[] {
+  const withPauses = resolvePlannedStepEndTimes(times, values, steps)
+  if (recorded === times) return withPauses.endTimes
+  const withoutPauses = resolvePlannedStepEndTimes(recorded, values, steps)
+  if (withoutPauses.fit > withPauses.fit) return withoutPauses.endTimes
+
+  const lastRecorded = recorded[recorded.length - 1]!
+  return withPauses.endTimes.map((end) => {
+    const index = times.findIndex((time) => time >= end)
+    return index < 0 ? lastRecorded : recorded[index]!
+  })
 }
 
 /** Seconds between the boundaries tried when the steps of a plan are placed one by one. */
@@ -1649,6 +1717,8 @@ const ALIGN_WORK_COST = 0.5
 const ALIGN_EASY_COST = 0.1
 const ALIGN_EASY_MAX_COST = 20
 const ALIGN_EDGE_COST = 0.02
+/** Most intervals that are looked for as missing. */
+const ALIGN_MAX_MISSING = 3
 /** An interval keeps this share of its length, so that one that was cut short is not a full one. */
 const ALIGN_MIN_WORK_SHARE = 0.95
 
@@ -1661,22 +1731,49 @@ const ALIGN_MIN_WORK_SHARE = 0.95
  * next to it. This tries every length of every step and keeps the best combination: seconds at
  * the wrong level count against it, and so does a length that differs from the plan, more
  * for intervals than for the easy parts. `endTimes` stays unless the gain is clear.
+ *
+ * `times` leaves out the pauses that `pauses` lists. A recovery can have been spent in one, so
+ * for the easy parts any length with or without the pause is as planned.
+ *
+ * With `maxMissing`, up to that many intervals may take no time at all. The result is null when
+ * that explains the recording no better. `endTimes` is an earlier alignment then, and no step may
+ * move further from its place in `planEndTimes` than that one could.
  */
 function alignPlannedStepEndTimes(
   times: number[],
   values: number[],
   steps: NormalizedPlannedDetectionStep[],
-  endTimes: number[]
-): number[] {
+  endTimes: number[],
+  pauses: RecordingPause[]
+): number[]
+function alignPlannedStepEndTimes(
+  times: number[],
+  values: number[],
+  steps: NormalizedPlannedDetectionStep[],
+  endTimes: number[],
+  pauses: RecordingPause[],
+  maxMissing: number,
+  planEndTimes: number[]
+): { endTimes: number[]; missing: Set<number> } | null
+function alignPlannedStepEndTimes(
+  times: number[],
+  values: number[],
+  steps: NormalizedPlannedDetectionStep[],
+  endTimes: number[],
+  pauses: RecordingPause[],
+  maxMissing = 0,
+  planEndTimes = endTimes
+): number[] | { endTimes: number[]; missing: Set<number> } | null {
+  const unchanged = maxMissing > 0 ? null : endTimes
   const count = endTimes.length
   const firstTime = times[0]!
   const lastTime = times[times.length - 1]!
-  if (count < 3 || steps.some((step) => step.durationSeconds < 2 * ALIGN_STEP_SEC)) return endTimes
+  if (count < 3 || steps.some((step) => step.durationSeconds < 2 * ALIGN_STEP_SEC)) return unchanged
 
   // What the athlete rode at each planned level: the hardest seconds belong to the hardest steps
   const levels = resolvePlannedLevels(steps).slice(0, count)
   const distinct = [...new Set(levels)].sort((a, b) => b - a)
-  if (distinct.length < 2) return endTimes
+  if (distinct.length < 2) return unchanged
   const secondsPerSample = (lastTime - firstTime) / values.length
   const sorted = values.map((value) => value || 0).sort((a, b) => b - a)
   const expected = new Map<number, number>()
@@ -1699,7 +1796,14 @@ function alignPlannedStepEndTimes(
   const highest = expected.get(distinct[0]!)!
   const lowest = expected.get(distinct[distinct.length - 1]!)!
   const contrast = highest - lowest
-  if (!(contrast > highest * ALIGN_MIN_CONTRAST)) return endTimes
+  if (!(contrast > highest * ALIGN_MIN_CONTRAST)) return unchanged
+  if (maxMissing > 0) {
+    // The seconds of a missing interval were taken from an easier level above
+    const [top, bottom] = [distinct[0]!, distinct[distinct.length - 1]!]
+    for (const level of distinct) {
+      expected.set(level, lowest + (contrast * (level - bottom)) / (top - bottom))
+    }
+  }
 
   // Sprints and stops say little about where a step begins, so they are capped
   const clipped = values.map((value) =>
@@ -1718,6 +1822,15 @@ function alignPlannedStepEndTimes(
     indexAt.push(index)
   }
   indexAt[slots] = times.length
+  const sumPauses = (isIncluded: (pause: RecordingPause, sample: number) => boolean) =>
+    indexAt.map((sample) =>
+      pauses.reduce((sum, pause) => sum + (isIncluded(pause, sample) ? pause.seconds : 0), 0)
+    )
+  const pausedUpTo = sumPauses(({ index }, sample) => index <= sample)
+  const pausedBefore = sumPauses(({ index }, sample) => index < sample)
+  /** Length with the pauses in it and next to it. */
+  const elapsedSeconds = (from: number, to: number) =>
+    (to - from) * ALIGN_STEP_SEC + pausedUpTo[to]! - pausedBefore[from]!
 
   /** Seconds at the wrong level, plus the price of the changed length. */
   const expectedLevels = levels.map((level) => expected.get(level)!)
@@ -1726,8 +1839,13 @@ function alignPlannedStepEndTimes(
     const [a, b] = [indexAt[from]!, indexAt[to]!]
     const error =
       squares[b]! - squares[a]! - 2 * level * (sums[b]! - sums[a]!) + (b - a) * level * level
-    const change = Math.abs((to - from) * ALIGN_STEP_SEC - steps[index]!.durationSeconds)
     const isWork = steps[index]!.type === 'WORK'
+    const recorded = (to - from) * ALIGN_STEP_SEC
+    const duration = steps[index]!.durationSeconds
+    const change =
+      isWork || duration <= recorded
+        ? Math.abs(recorded - duration)
+        : Math.max(0, duration - elapsedSeconds(from, to))
     const isEdge = index === 0 || index === count - 1
     const price = isWork
       ? change * ALIGN_WORK_COST
@@ -1735,16 +1853,22 @@ function alignPlannedStepEndTimes(
     return (error * secondsPerSample) / (contrast * contrast) + price
   }
 
-  const planned = endTimes.map((end) =>
-    Math.min(slots, Math.max(0, Math.round((end - firstTime) / ALIGN_STEP_SEC)))
-  )
+  const toSlots = (ends: number[]) =>
+    ends.map((end) => Math.min(slots, Math.max(0, Math.round((end - firstTime) / ALIGN_STEP_SEC))))
+  const planned = toSlots(endTimes)
+  const inPlan = toSlots(planEndTimes)
   planned[count - 1] = slots
   const plannedCost = planned.reduce(
     (sum, to, index) => sum + costOf(index, index === 0 ? 0 : planned[index - 1]!, to),
     0
   )
+  // For short intervals less is a clear gain
+  const minGain = Math.min(
+    ALIGN_MIN_GAIN_SEC,
+    ...steps.filter(({ type }) => type === 'WORK').map(({ durationSeconds }) => durationSeconds)
+  )
   // No alignment can gain enough
-  if (plannedCost < ALIGN_MIN_GAIN_SEC) return endTimes
+  if (plannedCost < minGain) return unchanged
 
   // No assignment is better than the nearest level for every sample, so this much is still to come
   const uniqueLevels = [...new Set(expectedLevels)]
@@ -1756,7 +1880,7 @@ function alignPlannedStepEndTimes(
     }
     stillToCome[slot] = stillToCome[slot + 1]! + (sum * secondsPerSample) / (contrast * contrast)
   }
-  let costLimit = plannedCost - ALIGN_MIN_GAIN_SEC
+  let costLimit = plannedCost - minGain
 
   const reach = ALIGN_MAX_SHIFT_SEC / ALIGN_STEP_SEC
   const firstWork = steps.findIndex((step) => step.type === 'WORK')
@@ -1792,11 +1916,18 @@ function alignPlannedStepEndTimes(
     }
     return true
   }
+  const lateSlots = Math.max(
+    0,
+    (planned[firstWork - 1] ?? 0) - (inPlan[firstWork - 1] ?? 0) - reach
+  )
   /** The best alignment that costs less than the limit, with the first interval this much later. */
-  const alignWith = (late: number): number[] | null => {
+  const alignWith = (late: number): { endTimes: number[]; missing: Set<number> } | null => {
     /** Lowest cost of the steps so far for each place, from `low` on, where the last one can end. */
-    let previous = { low: 0, costs: [0] }
-    const origins: Array<{ low: number; from: number[] }> = []
+    type Row = { low: number; costs: number[] }
+    /** One row for each number of missing intervals so far. */
+    let previous: Row[] = [{ low: 0, costs: [0] }]
+    const MISSING = -2
+    const origins: Array<{ low: number; from: number[] }[]> = []
     for (let index = 0; index < count; index++) {
       const isLast = index === count - 1
       const duration = steps[index]!.durationSeconds / ALIGN_STEP_SEC
@@ -1807,49 +1938,344 @@ function alignPlannedStepEndTimes(
       const longest = isWork && !isLast ? Math.ceil(duration * 1.5) + 6 : slots
       const place = planned[index]! + (index >= firstWork - 1 ? late : 0)
       const earliest = late > 0 && index === firstWork - 1 ? place : place - reach
-      const low = isLast ? slots : Math.min(slots, Math.max(1, earliest))
-      const high = isLast ? slots : Math.min(slots, place + reach)
-      const next = { low, costs: [] as number[] }
-      const origin = { low, from: [] as number[] }
-      const lastFrom = previous.low + previous.costs.length - 1
-      for (let to = low; to <= high; to++) {
-        let best = Infinity
-        let bestFrom = -1
-        const end = Math.min(lastFrom, to - shortest)
-        for (let from = Math.max(previous.low, to - longest); from <= end; from++) {
-          const before = previous.costs[from - previous.low]!
-          if (before >= best) continue
-          const total = before + costOf(index, from, to)
-          if (total < best) {
-            best = total
-            bestFrom = from
+      const low = isLast ? slots : Math.min(slots, Math.max(1, earliest, inPlan[index]! - reach))
+      const latest = inPlan[index]! + reach + late + (index >= firstWork - 1 ? lateSlots : 0)
+      const high = isLast ? slots : Math.min(slots, place + reach, latest)
+      const canPause = pauses.length > 0 && !isWork && !isLast
+      const canBeMissing = isWork && !isLast && index > 0
+      const rows: Row[] = []
+      const rowOrigins: { low: number; from: number[] }[] = []
+      for (let missing = 0; missing <= maxMissing; missing++) {
+        const before = previous[missing]
+        const withoutStep = canBeMissing ? previous[missing - 1] : undefined
+        if (!before && !withoutStep) break
+        const next: Row = { low, costs: [] }
+        const origin = { low, from: [] as number[] }
+        const lastFrom = before ? before.low + before.costs.length - 1 : -1
+        for (let to = low; to <= high; to++) {
+          let best = Infinity
+          let bestFrom = -1
+          const end = Math.min(lastFrom, to - (canPause ? 1 : shortest))
+          for (let from = Math.max(before?.low ?? 0, to - longest); from <= end; from++) {
+            const costBefore = before!.costs[from - before!.low]!
+            if (costBefore >= best) continue
+            if (canPause && elapsedSeconds(from, to) < shortest * ALIGN_STEP_SEC) continue
+            const total = costBefore + costOf(index, from, to)
+            if (total < best) {
+              best = total
+              bestFrom = from
+            }
           }
+          const costWithout = withoutStep?.costs[to - withoutStep.low] ?? Infinity
+          if (costWithout < best) {
+            best = costWithout
+            bestFrom = MISSING
+          }
+          next.costs.push(best + stillToCome[to]! > costLimit ? Infinity : best)
+          origin.from.push(bestFrom)
         }
-        next.costs.push(best + stillToCome[to]! > costLimit ? Infinity : best)
-        origin.from.push(bestFrom)
+        rows.push(next)
+        rowOrigins.push(origin)
       }
-      if (!next.costs.some(Number.isFinite)) return null
-      origins.push(origin)
-      previous = next
+      if (!rows.some(({ costs }) => costs.some(Number.isFinite))) return null
+      origins.push(rowOrigins)
+      previous = rows
     }
 
+    // Of the numbers of missing intervals that are allowed, the cheapest
+    const totals = previous.map(({ costs }) => costs[0]!)
+    let missingCount = totals.indexOf(Math.min(...totals))
+    const missing = new Set<number>()
     const aligned = new Array<number>(count)
     let to = slots
     for (let index = count - 1; index >= 0; index--) {
       aligned[index] = to === slots ? lastTime : firstTime + to * ALIGN_STEP_SEC
-      to = origins[index]!.from[to - origins[index]!.low]!
+      const { low, from } = origins[index]![missingCount]!
+      if (from[to - low] === MISSING) {
+        missing.add(index)
+        missingCount--
+      } else to = from[to - low]!
     }
     if (late > 0 && !isLateStart(aligned)) return null
-    costLimit = previous.costs[0]! - 1
-    return aligned
+    costLimit = Math.min(...totals) - 1
+    return { endTimes: aligned, missing }
   }
 
+  // Missing intervals are looked for around steps that were already aligned
+  if (maxMissing > 0) return alignWith(0)
   let best = endTimes
   for (const seconds of ALIGN_LATE_STARTS_SEC) {
     if (seconds > 0 && firstWork < 1) break
-    best = alignWith(seconds / ALIGN_STEP_SEC) ?? best
+    best = alignWith(seconds / ALIGN_STEP_SEC)?.endTimes ?? best
   }
   return best
+}
+
+/** A gap in the recording: `index` is the first sample after it. */
+type RecordingPause = { index: number; seconds: number }
+
+type PlannedPlacementContext = {
+  /** The recorded clock, without pauses. */
+  times: number[]
+  values: number[]
+  smoothed: number[]
+  metricType: 'power' | 'heartrate' | 'pace'
+  threshold?: number
+  cadenceValues?: number[]
+  refineEdges: boolean
+  secondsPerSample: number
+  steps: NormalizedPlannedDetectionStep[]
+}
+
+/** A planned step and the samples, inclusive, in which it was done. */
+type PlannedSegment = {
+  step: NormalizedPlannedDetectionStep
+  start: number
+  end: number
+  confidence: number
+  ambiguityNote?: string
+}
+
+/** Too short for the smoothed signal and the boundary search below. */
+function isShortEffortStep(step: NormalizedPlannedDetectionStep): boolean {
+  return step.type === 'WORK' && step.durationSeconds < SHORT_EFFORT_MAX_SEC
+}
+
+/**
+ * The edge next to a short effort, on the recorded values and with windows that fit in the
+ * effort. The result is the last sample of `step`.
+ */
+function locateShortEffortEdge(
+  { times, values, steps, secondsPerSample }: PlannedPlacementContext,
+  step: NormalizedPlannedDetectionStep,
+  nextStep: NormalizedPlannedDetectionStep,
+  start: number,
+  plannedEnd: number
+): number {
+  const levels = resolvePlannedLevels(steps)
+  const direction = Math.sign(levels[steps.indexOf(nextStep)]! - levels[steps.indexOf(step)]!)
+  // The effort can have started earlier or later than planned, and ends that much earlier or later
+  const end = isShortEffortStep(step)
+    ? findLastIndexBeforeTime(times, times[start]! + step.durationSeconds, start)
+    : plannedEnd
+  if (direction === 0) return end
+
+  const toSamples = (seconds: number) => Math.max(1, Math.floor(seconds / secondsPerSample))
+  const shorter = Math.min(step.durationSeconds, nextStep.durationSeconds)
+  const contrast = Math.min(EDGE_CONTRAST_SAMPLES, toSamples(shorter / 2))
+  // Not as far as the next effort of a series
+  const search = toSamples(
+    Math.min(EDGE_SEARCH_SAMPLES, (step.durationSeconds + nextStep.durationSeconds) / 2)
+  )
+  const last = Math.min(values.length - 1, end + search + contrast)
+  return refineStepEdge(values, end + 1, start, last, { search, contrast, direction }) - 1
+}
+
+/** Find the samples of each step around its expected end time. */
+function locatePlannedSegments(
+  context: PlannedPlacementContext,
+  stepEndTimes: number[],
+  missing: Set<number> = new Set()
+): PlannedSegment[] {
+  const { times, values, smoothed, cadenceValues, metricType, threshold, refineEdges } = context
+  const lastTime = times[times.length - 1]
+  const placed = stepEndTimes
+    .map((plannedEndTime, index) => ({ plannedEndTime, step: context.steps[index]!, index }))
+    .filter(({ index }) => !missing.has(index))
+  const segments: PlannedSegment[] = []
+  let currentStartIdx = 0
+
+  for (const [index, { step, plannedEndTime }] of placed.entries()) {
+    const isLast = index === placed.length - 1
+    let endIdx = isLast
+      ? times.length - 1
+      : findLastIndexBeforeTime(times, plannedEndTime, currentStartIdx)
+    let confidence = 0.7
+    let ambiguityNote: string | undefined
+
+    if (!isLast) {
+      const nextStep = placed[index + 1]!.step
+      const isNextToShortEffort =
+        metricType !== 'heartrate' && (isShortEffortStep(step) || isShortEffortStep(nextStep))
+      if (isNextToShortEffort) {
+        endIdx = locateShortEffortEdge(context, step, nextStep, currentStartIdx, endIdx)
+      }
+      const searchSeconds = Math.max(
+        15,
+        Math.min(
+          // The steps are in place already, and a longer search follows small changes in an interval
+          metricType === 'heartrate' ? 75 : 15,
+          Math.round(Math.min(step.durationSeconds, nextStep.durationSeconds) * 0.25)
+        )
+      )
+      const expectedBoundaryTime = times[endIdx] || plannedEndTime
+      const startSearchTime = expectedBoundaryTime - searchSeconds
+      const endSearchTime = expectedBoundaryTime + searchSeconds
+      const minCurrentSeconds = Math.max(20, Math.round(step.durationSeconds * 0.45))
+      const minNextSeconds = Math.max(20, Math.round(nextStep.durationSeconds * 0.45))
+
+      let searchStartIdx = currentStartIdx
+      while (searchStartIdx < endIdx && (times[searchStartIdx] || 0) < startSearchTime)
+        searchStartIdx++
+      let searchEndIdx = endIdx
+      while (searchEndIdx < times.length - 1 && (times[searchEndIdx] || 0) < endSearchTime)
+        searchEndIdx++
+
+      const expectedBoundaryIdx = endIdx
+      const scoreAt = (candidateIndex: number) => ({
+        ambiguityNote: undefined,
+        ...scoreBoundaryCandidate({
+          candidateIndex,
+          currentStartIdx,
+          endLimitIdx: times.length - 1,
+          expectedBoundaryIdx,
+          values,
+          smoothed,
+          cadenceValues,
+          metricType,
+          threshold,
+          currentStep: step,
+          nextStep
+        })
+      })
+      let best = { index: endIdx, score: -Infinity, ambiguityNote: undefined as string | undefined }
+      for (let candidateIndex = searchStartIdx; candidateIndex <= searchEndIdx; candidateIndex++) {
+        const currentDuration = (times[candidateIndex] || 0) - (times[currentStartIdx] || 0)
+        const nextDuration = (lastTime || 0) - (times[candidateIndex] || 0)
+        if (currentDuration < minCurrentSeconds || nextDuration < minNextSeconds) continue
+        const candidate = scoreAt(candidateIndex)
+        if (candidate.score > best.score) {
+          best = {
+            index: candidateIndex,
+            score: candidate.score,
+            ambiguityNote: candidate.ambiguityNote
+          }
+        }
+      }
+
+      if (isNextToShortEffort) {
+        best = { index: endIdx, ...scoreAt(endIdx) }
+      } else if (refineEdges) {
+        const nextEndTime = (times[best.index] ?? plannedEndTime) + nextStep.durationSeconds
+        const nextEndIdx = findLastIndexBeforeTime(times, nextEndTime, best.index)
+        endIdx =
+          refinePlannedEdge(values, best.index + 1, endIdx + 1, currentStartIdx, nextEndIdx) - 1
+      } else {
+        endIdx = best.index
+      }
+      ambiguityNote = best.ambiguityNote
+      confidence = Math.max(0.35, Math.min(0.99, 0.45 + Math.max(0, best.score) / 4))
+    }
+
+    segments.push({ step, start: currentStartIdx, end: endIdx, confidence, ambiguityNote })
+    currentStartIdx = Math.min(endIdx + 1, times.length - 1)
+  }
+
+  return segments
+}
+
+/** Longest stretch, in seconds, at the level of the intervals that shows an attempt at one. */
+const ATTEMPT_WINDOW_SEC = 20
+/** How much harder than the easy riding next to it an interval has to be, as a share of that. */
+const ATTEMPT_MIN_LIFT = 0.06
+
+/**
+ * `missing` has the intervals that the recording does not show: no harder than the easy steps
+ * next to them, and without even a short attempt. One that was done weaker or shorter than
+ * planned stays an interval. Without any effort in the recording to compare with, nothing is
+ * missing. `hardEasySteps` counts the easy steps that were placed on an effort, and `isEasyRiding`
+ * says that a segment has no sign of one.
+ */
+function reviewEfforts(
+  { times, values, steps, metricType, threshold }: PlannedPlacementContext,
+  segments: PlannedSegment[]
+): {
+  missing: PlannedSegment[]
+  hardEasySteps: number
+  isEasyRiding: (segment: PlannedSegment) => boolean
+} {
+  const levels = resolvePlannedLevels(steps)
+  const levelOf = ({ step }: PlannedSegment) => levels[steps.indexOf(step)]!
+  const means = segments.map(({ start, end }) => computeSegmentAverage(values, start, end) ?? 0)
+  const isEasy = (index: number) => segments[index] && segments[index]!.step.type !== 'WORK'
+
+  const easyMeans = means.filter((_, index) => isEasy(index))
+  const efforts = segments.flatMap((segment, index) => {
+    const easy = [index - 1, index + 1].filter(
+      (other) => isEasy(other) && levelOf(segments[other]!) < levelOf(segment)
+    )
+    if (segment.step.type !== 'WORK' || easy.length === 0) return []
+    return [
+      { segment, mean: means[index]!, nearby: Math.min(...easy.map((other) => means[other]!)) }
+    ]
+  })
+  const easyLevel = medianOfNumbers(easyMeans)
+  const hardest = Math.max(0, ...efforts.map(({ mean }) => mean))
+  const contrast = hardest - easyLevel
+  if (!(contrast > hardest * ALIGN_MIN_CONTRAST)) {
+    return { missing: [], hardEasySteps: 0, isEasyRiding: () => false }
+  }
+  const middle = easyLevel + contrast / 2
+  const hardLevel = medianOfNumbers(
+    efforts.filter(({ mean }) => mean >= middle).map(({ mean }) => mean)
+  )
+  const attemptLevel = (easyLevel + hardLevel) / 2
+
+  const hasAttempt = ({ step, start, end }: PlannedSegment) => {
+    const seconds = Math.min(ATTEMPT_WINDOW_SEC, step.durationSeconds / 2)
+    let sum = 0
+    for (let from = start, to = start; to <= end; to++) {
+      sum += values[to] || 0
+      while (from < to && times[to]! - times[from + 1]! >= seconds) sum -= values[from++] || 0
+      if (times[to]! - times[from]! >= seconds && sum / (to - from + 1) >= attemptLevel) return true
+    }
+    return false
+  }
+  const isNoHarderThan = (mean: number, nearby: number) => mean < nearby * (1 + ATTEMPT_MIN_LIFT)
+  // Only a step planned as hard can be missed. A steady block ridden as planned can look like the
+  // riding next to it, after a brisk warm-up for example
+  const plannedEasy = medianOfNumbers(levels.filter((_, index) => steps[index]!.type !== 'WORK'))
+  // Above threshold every step is hard, so sprints don't make a threshold block an easy one
+  const hardestLevel = Math.max(...levels)
+  const thresholdLevel =
+    metricType === 'power' && hardestLevel < 5 ? 1 : metricType !== 'heartrate' && threshold
+  const plannedMiddle = (plannedEasy + Math.min(hardestLevel, thresholdLevel || Infinity)) / 2
+  return {
+    missing: efforts
+      .filter(
+        ({ segment, mean, nearby }) =>
+          levelOf(segment) >= plannedMiddle && isNoHarderThan(mean, nearby) && !hasAttempt(segment)
+      )
+      .map(({ segment }) => segment),
+    hardEasySteps: easyMeans.filter((mean) => mean >= attemptLevel).length,
+    isEasyRiding: (segment) =>
+      isNoHarderThan(means[segments.indexOf(segment)]!, easyLevel) && !hasAttempt(segment)
+  }
+}
+
+/** Give the samples of `removed` to the easy steps next to it, by their planned lengths. */
+function removeSegment(segments: PlannedSegment[], removed: PlannedSegment): PlannedSegment[] {
+  const index = segments.findIndex(({ step }) => step === removed.step)
+  const { start, end } = segments[index]!
+  const before = segments[index - 1]
+  const after = segments[index + 1]
+  let lastBefore = start - 1
+  if (before && before.step.type !== 'WORK') {
+    lastBefore = end
+    if (after && after.step.type !== 'WORK') {
+      const share =
+        before.step.durationSeconds / (before.step.durationSeconds + after.step.durationSeconds)
+      const cut = before.start + Math.round((after.end - before.start + 1) * share) - 1
+      lastBefore = Math.min(end, Math.max(start - 1, cut))
+    }
+  }
+  return segments
+    .map((segment) => {
+      if (segment === before) return { ...segment, end: lastBefore }
+      if (segment === after) return { ...segment, start: lastBefore + 1 }
+      return segment
+    })
+    .filter((_, other) => other !== index)
 }
 
 function detectIntervalsFromPlannedSteps(
@@ -1872,118 +2298,131 @@ function detectIntervalsFromPlannedSteps(
   const plannedDuration = flattened.reduce((sum, step) => sum + step.durationSeconds, 0)
   if (plannedDuration <= 0) return []
 
-  const smoothed = smoothedValues || smoothData(values, 10)
-  const planEndTimes = resolvePlannedStepEndTimes(times, smoothed, flattened)
-  // Heart rate follows an effort with a delay, which would move every step
-  const stepEndTimes =
-    metricType === 'heartrate'
-      ? planEndTimes
-      : alignPlannedStepEndTimes(times, smoothed, flattened, planEndTimes)
-  const intervals: Interval[] = []
-  let currentStartIdx = 0
-
-  for (let index = 0; index < stepEndTimes.length; index++) {
-    const step = flattened[index]!
-    const plannedEndTime = stepEndTimes[index]!
-    const isLast = index === stepEndTimes.length - 1
-    let endIdx = isLast
-      ? times.length - 1
-      : findLastIndexBeforeTime(times, plannedEndTime, currentStartIdx)
-    let confidence = 0.7
-    let ambiguityNote: string | undefined
-
-    if (!isLast) {
-      const nextStep = flattened[index + 1]!
-      const searchSeconds = Math.max(
-        15,
-        Math.min(
-          // The steps are in place already, and a longer search follows small changes in an interval
-          metricType === 'heartrate' ? 75 : 15,
-          Math.round(Math.min(step.durationSeconds, nextStep.durationSeconds) * 0.25)
-        )
-      )
-      const expectedBoundaryTime = times[endIdx] || plannedEndTime
-      const startSearchTime = expectedBoundaryTime - searchSeconds
-      const endSearchTime = expectedBoundaryTime + searchSeconds
-      const minCurrentSeconds = Math.max(20, Math.round(step.durationSeconds * 0.45))
-      const minNextSeconds = Math.max(20, Math.round(nextStep.durationSeconds * 0.45))
-
-      let searchStartIdx = currentStartIdx
-      while (searchStartIdx < endIdx && (times[searchStartIdx] || 0) < startSearchTime)
-        searchStartIdx++
-      let searchEndIdx = endIdx
-      while (searchEndIdx < times.length - 1 && (times[searchEndIdx] || 0) < endSearchTime)
-        searchEndIdx++
-
-      let best = { index: endIdx, score: -Infinity, ambiguityNote: undefined as string | undefined }
-      for (let candidateIndex = searchStartIdx; candidateIndex <= searchEndIdx; candidateIndex++) {
-        const currentDuration = (times[candidateIndex] || 0) - (times[currentStartIdx] || 0)
-        const nextDuration = (lastTime || 0) - (times[candidateIndex] || 0)
-        if (currentDuration < minCurrentSeconds || nextDuration < minNextSeconds) continue
-        const candidate = scoreBoundaryCandidate({
-          candidateIndex,
-          currentStartIdx,
-          endLimitIdx: times.length - 1,
-          expectedBoundaryIdx: endIdx,
-          values,
-          smoothed,
-          cadenceValues,
-          metricType,
-          threshold,
-          currentStep: step,
-          nextStep
-        })
-        if (candidate.score > best.score) {
-          best = {
-            index: candidateIndex,
-            score: candidate.score,
-            ambiguityNote: candidate.ambiguityNote
-          }
-        }
-      }
-
-      if (smoothedValues) {
-        const nextEndTime = (times[best.index] ?? plannedEndTime) + nextStep.durationSeconds
-        const nextEndIdx = findLastIndexBeforeTime(times, nextEndTime, best.index)
-        endIdx =
-          refinePlannedEdge(values, best.index + 1, endIdx + 1, currentStartIdx, nextEndIdx) - 1
-      } else {
-        endIdx = best.index
-      }
-      ambiguityNote = best.ambiguityNote
-      confidence = Math.max(0.35, Math.min(0.99, 0.45 + Math.max(0, best.score) / 4))
+  const recorded = toRecordedClock(times)
+  const pauses: RecordingPause[] = []
+  if (recorded !== times) {
+    for (let index = 1; index < times.length; index++) {
+      const seconds = times[index]! - times[index - 1]! - (recorded[index]! - recorded[index - 1]!)
+      if (seconds > 0) pauses.push({ index, seconds })
     }
-
-    const interval = createIntervalObj(
-      times,
-      values,
-      currentStartIdx,
-      endIdx,
-      step.type,
-      threshold,
-      metricType,
-      cadenceValues,
-      hrRefs
-    )
-    interval.label = step.name
-    interval.planned_step_id = step.id
-    interval.match_score = Math.max(
-      0,
-      Math.min(
-        1,
-        Math.min(interval.duration, step.durationSeconds) /
-          Math.max(interval.duration, step.durationSeconds)
-      )
-    )
-    interval.classification_confidence = confidence
-    interval.detection_confidence = confidence
-    if (ambiguityNote) interval.ambiguity_note = ambiguityNote
-    intervals.push(interval)
-
-    currentStartIdx = Math.min(endIdx + 1, times.length - 1)
   }
 
-  return intervals.filter((interval) => interval.duration > 0)
+  const smoothed = smoothedValues || smoothData(values, 10)
+  // Heart rate follows an effort with a delay, which would move every step
+  const canPlaceSteps = metricType !== 'heartrate'
+  const shortestWork = Math.min(
+    ...flattened.filter(isShortEffortStep).map(({ durationSeconds }) => durationSeconds)
+  )
+  const secondsPerSample = medianOfNumbers(sampleCoverageSeconds(times)) || 1
+  // A smoothing window longer than the efforts would hide them
+  const placing =
+    canPlaceSteps && Number.isFinite(shortestWork)
+      ? smoothData(values, Math.round(shortestWork / 2 / secondsPerSample))
+      : smoothed
+
+  const context: PlannedPlacementContext = {
+    times: recorded,
+    values,
+    smoothed,
+    metricType,
+    threshold,
+    cadenceValues,
+    refineEdges: Boolean(smoothedValues),
+    secondsPerSample,
+    steps: flattened
+  }
+  const planEndTimes = resolveEndTimesAroundPauses(times, recorded, placing, flattened)
+  let segments: PlannedSegment[]
+  if (canPlaceSteps) {
+    const endTimes = alignPlannedStepEndTimes(recorded, placing, flattened, planEndTimes, pauses)
+    segments = locatePlannedSegments(context, endTimes)
+    const review = reviewEfforts(context, segments)
+    let absent = review.missing
+    // With this many missing, the aligned steps were placed on easy riding too
+    if (absent.length > ALIGN_MAX_MISSING) {
+      segments = locatePlannedSegments(context, planEndTimes)
+      absent = reviewEfforts(context, segments).missing
+    }
+    // Forcing a missing interval in can have moved its neighbours, or taken the place of one.
+    // With more missing than can be looked for, a new alignment would leave out the wrong ones
+    if (absent.length <= ALIGN_MAX_MISSING && (absent.length > 0 || review.hardEasySteps > 0)) {
+      const realigned = alignPlannedStepEndTimes(
+        recorded,
+        placing,
+        flattened,
+        endTimes,
+        pauses,
+        Math.max(1, absent.length),
+        planEndTimes
+      )
+      if (realigned) {
+        const candidate = locatePlannedSegments(context, realigned.endTimes, realigned.missing)
+        const candidateReview = reviewEfforts(context, candidate)
+        const countEfforts = (found: PlannedSegment[], without: PlannedSegment[]) =>
+          found.filter(({ step }) => step.type === 'WORK').length - without.length
+        // It must not cost an interval that was found before, such as a weak one
+        const keepsEfforts =
+          countEfforts(candidate, candidateReview.missing) >= countEfforts(segments, absent)
+        const freesEffort =
+          candidateReview.hardEasySteps < review.hardEasySteps &&
+          [...realigned.missing].every((missing) =>
+            [missing - 1, missing + 1].every((index) => {
+              const nearby = candidate.find(({ step }) => step === flattened[index])
+              return nearby && candidateReview.isEasyRiding(nearby)
+            })
+          )
+        if (keepsEfforts || freesEffort) {
+          segments = candidate
+          absent = candidateReview.missing
+        }
+      }
+    }
+    segments = absent.reduce(removeSegment, segments)
+  } else {
+    segments = locatePlannedSegments(context, planEndTimes)
+  }
+
+  return segments
+    .map(({ step, start, end, confidence, ambiguityNote }) => {
+      const interval = createIntervalObj(
+        times,
+        values,
+        start,
+        end,
+        step.type,
+        threshold,
+        metricType,
+        cadenceValues,
+        hrRefs
+      )
+      // A pause is not part of the effort that the plan asked for. A recovery can have been spent
+      // in one
+      if (recorded !== times) {
+        const onRecord = recorded[end]! - recorded[start]!
+        // The samples of a step as long as planned are one spacing less apart than its length
+        // Up to the next sample, as the pause can come right after the step
+        const elapsed = (times[end + 1] ?? times[end]! + secondsPerSample) - times[start]!
+        interval.duration =
+          step.type === 'WORK'
+            ? onRecord
+            : Math.max(onRecord, Math.min(elapsed, step.durationSeconds) - secondsPerSample)
+      }
+      interval.label = step.name
+      interval.planned_step_id = step.id
+      interval.match_score = Math.max(
+        0,
+        Math.min(
+          1,
+          Math.min(interval.duration, step.durationSeconds) /
+            Math.max(interval.duration, step.durationSeconds)
+        )
+      )
+      interval.classification_confidence = confidence
+      interval.detection_confidence = confidence
+      if (ambiguityNote) interval.ambiguity_note = ambiguityNote
+      return interval
+    })
+    .filter((interval) => interval.duration > 0)
 }
 
 /** A gap has to be at least this long before it can count as a recording pause. */
@@ -2409,7 +2848,7 @@ function createIntervalObj(
   const allValues = values.slice(startIdx, endIdx + 1)
   // A heart rate of 0 means the sensor sent no reading
   const segmentValues = metricType === 'heartrate' ? allValues.filter((hr) => hr > 0) : allValues
-  const hasReadings = segmentValues.length > 0
+  const isMeasured = segmentValues.length > 0
   const sum = segmentValues.reduce((a, b) => a + (b || 0), 0)
   const avg = sum / segmentValues.length
   const max = Math.max(...segmentValues.map((v) => v || 0))
@@ -2426,7 +2865,7 @@ function createIntervalObj(
   if (metricType === 'power' && threshold) {
     // `threshold` is the athlete's FTP here, which IS the power zone reference.
     intensity_zone = resolveZoneNumber(avg, calculatePowerZones(threshold))
-  } else if (metricType === 'heartrate' && hasReadings) {
+  } else if (metricType === 'heartrate' && isMeasured) {
     // HR zones do NOT come from `threshold`: for heartrate that argument is the
     // final work bar in bpm (CW-383), a segmentation bar rather than a zone
     // reference. Zones come from the athlete's profile LTHR/max HR, handed in
@@ -2447,9 +2886,7 @@ function createIntervalObj(
     end_time: endTimeValue,
     duration: endTimeValue - startTimeValue,
     ...(metricType === 'power' ? { avg_power: avg, max_power: max } : {}),
-    ...(metricType === 'heartrate' && hasReadings
-      ? { avg_heartrate: avg, max_heartrate: max }
-      : {}),
+    ...(metricType === 'heartrate' && isMeasured ? { avg_heartrate: avg, max_heartrate: max } : {}),
     ...(metricType === 'pace' ? { avg_pace: avg } : {}),
     ...(avgCadence !== undefined
       ? {

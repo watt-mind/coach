@@ -1,10 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { dispatchTaskAndWait } from '../../../server/utils/task-dispatcher'
+import { dispatchTask, dispatchTaskAndWait } from '../../../server/utils/task-dispatcher'
 import { ingestAllTask } from '../../../trigger/ingest-all'
+import { enqueueAutomaticWorkoutAnalysesForUser } from '../../../server/utils/workout-analysis-enqueue'
+import { getUserAiSettings } from '../../../server/utils/ai-user-settings'
 
 const h = vi.hoisted(() => ({
   integrations: vi.fn(),
-  deduplicate: vi.fn()
+  deduplicate: vi.fn(),
+  report: {
+    findFirst: vi.fn(async () => null),
+    create: vi.fn(async () => ({ id: 'report-1' })),
+    update: vi.fn()
+  }
 }))
 
 vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => ({
@@ -16,6 +23,7 @@ vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     integration: { findMany: h.integrations },
+    report: h.report,
     user: { findUnique: vi.fn(async () => ({ timezone: 'Pacific/Auckland' })) }
   }
 }))
@@ -24,6 +32,11 @@ vi.mock('../../../server/utils/trigger-workout-deduplication', () => ({
 }))
 vi.mock('../../../server/utils/workout-analysis-enqueue', () => ({
   enqueueAutomaticWorkoutAnalysesForUser: vi.fn()
+}))
+vi.mock('../../../server/utils/ai-consent', () => ({ userAllowsAutomaticAi: async () => true }))
+vi.mock('../../../server/utils/ai-user-settings', () => ({ getUserAiSettings: vi.fn() }))
+vi.mock('../../../server/utils/repositories/auditLogRepository', () => ({
+  auditLogRepository: { log: vi.fn() }
 }))
 vi.mock('../../../server/utils/task-dispatcher', () => ({
   dispatchTask: vi.fn(),
@@ -55,6 +68,8 @@ describe('ingest-all', () => {
     }))
   })
 
+  afterEach(() => vi.useRealTimers())
+
   it('succeeds when every provider was synced', async () => {
     expect(await run()).toMatchObject({ success: true, successCount: 2, failedCount: 0 })
   })
@@ -75,6 +90,47 @@ describe('ingest-all', () => {
       { provider: 'polar', status: 'success', data: outputs['ingest-polar'] }
     ])
     expect(h.deduplicate).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the analysis scan to a pending deduplication', async () => {
+    h.deduplicate.mockResolvedValueOnce(true)
+    const before = Date.now()
+    await run()
+    // Only workouts that an earlier deduplication should have handled, in case it was killed.
+    const [userId, options] = vi.mocked(enqueueAutomaticWorkoutAnalysesForUser).mock.calls[0]!
+    expect(userId).toBe('user-1')
+    expect(options!.createdBefore!.getTime()).toBeLessThan(before - 30 * 60 * 1000)
+
+    h.deduplicate.mockResolvedValueOnce(false)
+    await run()
+    expect(enqueueAutomaticWorkoutAnalysesForUser).toHaveBeenLastCalledWith('user-1', undefined)
+  })
+
+  it('marks the profile report as failed when its job cannot be started', async () => {
+    outputs['ingest-oura'] = { success: true, counts: { workouts: 1 } }
+    vi.mocked(dispatchTask).mockRejectedValueOnce(new Error('queue down'))
+
+    expect(await run()).toMatchObject({ success: true })
+
+    expect(h.report.update).toHaveBeenCalledWith({
+      where: { id: 'report-1' },
+      data: { status: 'FAILED' }
+    })
+  })
+
+  it("keys the automatic recommendation by the athlete's calendar day", async () => {
+    // 07:00 on 25 December in Auckland, still 24 December in UTC
+    vi.useFakeTimers({ now: new Date('2026-12-24T18:00:00Z'), toFake: ['Date'] })
+    vi.mocked(getUserAiSettings).mockResolvedValue({ aiAutoAnalyzeReadiness: true } as any)
+    outputs['ingest-oura'] = { success: true, counts: { wellness: 1 } }
+
+    await run()
+
+    expect(dispatchTask).toHaveBeenCalledWith(
+      'recommend-today-activity',
+      expect.anything(),
+      expect.objectContaining({ id: 'recommend-today-activity:user-1:2026-12-25' })
+    )
   })
 })
 

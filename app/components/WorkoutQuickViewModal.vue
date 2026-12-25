@@ -365,6 +365,7 @@
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
+  import { readWorkoutEnergy } from '~~/shared/workout-energy'
 
   const { activityTypeLabel } = useEnumLabel()
 
@@ -495,6 +496,7 @@
   const stats = computed(() => {
     const workout = props.workout
     if (!workout) return []
+    const { kilojoules } = readWorkoutEnergy(workout)
     return [
       {
         label: t.value('quick_duration'),
@@ -516,7 +518,7 @@
       { label: t.value('quick_norm_power'), value: workout.normalizedPower, unit: 'W' },
       {
         label: t.value('quick_energy'),
-        value: workout.kilojoules && formatNumber(workout.kilojoules),
+        value: kilojoules && formatNumber(kilojoules),
         unit: 'kJ'
       },
       { label: 'RPE', value: workout.rpe, unit: '/ 10' }

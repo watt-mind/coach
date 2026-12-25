@@ -269,8 +269,13 @@ export function formatRecoveryContextForPrompt(
   if (items.length === 0) return ''
 
   const lines = items.map((item) => {
-    const start = formatUserDate(item.startAt, timezone, 'yyyy-MM-dd')
-    const end = formatUserDate(item.endAt, timezone, 'yyyy-MM-dd')
+    // Journey events are instants; the other items are stored as calendar days.
+    const day = (date: Date) =>
+      item.kind === 'journey_event'
+        ? formatUserDate(date, timezone, 'yyyy-MM-dd')
+        : formatDateUTC(date)
+    const start = day(item.startAt)
+    const end = day(item.endAt)
     const dateRange = start === end ? start : `${start} to ${end}`
     const sourceLabel =
       item.sourceType === 'imported'
