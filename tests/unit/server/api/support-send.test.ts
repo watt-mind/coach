@@ -83,4 +83,61 @@ describe('POST /api/support/send', () => {
       } as any)
     ).rejects.toThrow('Subject and message are required')
   })
+
+  it('rejects invalid email addresses and oversized fields', async () => {
+    getServerSession.mockResolvedValue(null)
+    const mod = await import('../../../../server/api/support/send.post')
+
+    await expect(
+      mod.default({
+        headers: { 'x-forwarded-for': '203.0.113.10' },
+        body: {
+          email: 'not-an-email',
+          subject: 'Need help',
+          message: 'Hello support'
+        }
+      } as any)
+    ).rejects.toMatchObject({ statusCode: 400 })
+
+    await expect(
+      mod.default({
+        headers: { 'x-forwarded-for': '203.0.113.11' },
+        body: {
+          email: 'valid@example.com',
+          subject: 'a'.repeat(201),
+          message: 'Hello support'
+        }
+      } as any)
+    ).rejects.toMatchObject({ statusCode: 400 })
+
+    await expect(
+      mod.default({
+        headers: { 'x-forwarded-for': '203.0.113.12' },
+        body: {
+          email: 'valid@example.com',
+          subject: 'Valid subject',
+          message: 'a'.repeat(5001)
+        }
+      } as any)
+    ).rejects.toMatchObject({ statusCode: 400 })
+  })
+
+  it('rate limits rapid repeated submissions from the same caller', async () => {
+    getServerSession.mockResolvedValue(null)
+    supportMessageCreate.mockResolvedValue({ id: 'msg-2' })
+    sendEmail.mockResolvedValue({ data: { id: 'email-124' } })
+
+    const mod = await import('../../../../server/api/support/send.post')
+    const event = {
+      headers: { 'x-forwarded-for': '203.0.113.50' },
+      body: {
+        email: 'repeat@example.com',
+        subject: 'First message',
+        message: 'Hello support team'
+      }
+    } as any
+
+    await expect(mod.default(event)).resolves.toMatchObject({ success: true })
+    await expect(mod.default(event)).rejects.toMatchObject({ statusCode: 429 })
+  })
 })
