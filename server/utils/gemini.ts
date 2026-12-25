@@ -1306,7 +1306,9 @@ export function buildWorkoutSummary(
 export function buildConciseWorkoutSummary(workouts: any[], timezone?: string): string {
   return workouts
     .map((w, idx) => {
-      const dateStr = formatDateUTC(w.date, 'MMM d')
+      const dateStr = timezone
+        ? formatUserDate(w.date, timezone, 'MMM d')
+        : formatDateUTC(w.date, 'MMM d')
       const duration = Math.round(w.durationSec / 60)
       const intensity = w.intensity ? ` (IF: ${w.intensity.toFixed(2)})` : ''
       const load = getStressScore(w)

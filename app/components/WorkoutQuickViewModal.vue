@@ -197,7 +197,9 @@
                   {{
                     getStressScoreUnit(workout) === 'TRIMP'
                       ? formatStressScore(workout)
-                      : Math.round(getStressScore(workout)) || '—'
+                      : formatStressScore(workout)
+                        ? Math.round(getStressScore(workout))
+                        : '—'
                   }}
                 </span>
               </div>

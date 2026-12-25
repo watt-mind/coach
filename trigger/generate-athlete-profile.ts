@@ -773,10 +773,11 @@ Plan Summary: ${planData.weekSummary || 'N/A'}
     }
 
     // Build Daily Check-in Summary
+    const today = getUserLocalDate(timezone)
     const checkinHistory = await getCheckinHistoryContext(
       userId,
-      thirtyDaysAgo,
-      now, // Use 'now' or 'todayEnd' as end date
+      new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000),
+      today,
       timezone
     )
 

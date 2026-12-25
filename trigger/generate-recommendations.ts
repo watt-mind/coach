@@ -6,7 +6,12 @@ import { v4 as uuidv4 } from 'uuid'
 import { prisma } from '../server/utils/db'
 import { describeEventDates } from '../server/utils/event-schedule'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
-import { formatStoredDay, getUserTimezone, getStartOfDaysAgoUTC } from '../server/utils/date'
+import {
+  formatStoredDay,
+  getUserLocalDate,
+  getUserTimezone,
+  getStartOfDaysAgoUTC
+} from '../server/utils/date'
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
 import { recommendationRepository } from '../server/utils/repositories/recommendationRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
@@ -304,10 +309,11 @@ export async function runGenerateRecommendations(
   ]
 
   // Format Contexts
+  const today = getUserLocalDate(timezone)
   const checkinHistory = await getCheckinHistoryContext(
     userId,
-    getStartOfDaysAgoUTC(timezone, 14),
-    new Date(),
+    new Date(today.getTime() - 14 * 24 * 60 * 60 * 1000),
+    today,
     timezone
   )
 
@@ -388,7 +394,7 @@ ${trends
 
 RECENT DAILY INSIGHTS (Last 7 Days):
 Workouts:
-${buildWorkoutSummary(recentWorkouts, undefined, user?.distanceUnits)}
+${buildWorkoutSummary(recentWorkouts, timezone, user?.distanceUnits)}
 
 PLANS BEHIND THESE WORKOUTS (what the athlete was asked to do):
 ${linkedPlansContext}

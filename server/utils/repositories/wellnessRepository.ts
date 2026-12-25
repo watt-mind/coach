@@ -163,11 +163,16 @@ function mergeWellness(
     ;(finalUpdateData as any).lastSource = source
   }
 
-  // Stored advice no longer describes the record once one of its inputs changes.
+  // Stored advice no longer describes the record once one of its inputs changes. Another writer
+  // alone is no change: with two providers, the last source alternates at every sync.
   if (
     existing &&
     getWellnessAnalysisInputs(existing) !==
-      getWellnessAnalysisInputs({ ...existing, ...finalUpdateData })
+      getWellnessAnalysisInputs({
+        ...existing,
+        ...finalUpdateData,
+        lastSource: existing.lastSource
+      })
   ) {
     Object.assign(finalUpdateData, {
       aiAnalysisJson: Prisma.DbNull,

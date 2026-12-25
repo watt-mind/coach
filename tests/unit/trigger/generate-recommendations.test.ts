@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { getUserTimezone } from '../../../server/utils/date'
+import { getCheckinHistoryContext } from '../../../server/utils/services/checkin-service'
+
 vi.mock('../../../trigger/init', () => ({}))
 
 vi.mock('../../../trigger/queues', () => ({
@@ -37,6 +40,7 @@ vi.mock('../../../server/utils/gemini', () => ({
 
 vi.mock('../../../server/utils/date', () => ({
   getUserTimezone: vi.fn().mockResolvedValue('UTC'),
+  getUserLocalDate: vi.fn(() => new Date('2026-08-15T00:00:00.000Z')),
   getStartOfDaysAgoUTC: vi.fn().mockReturnValue(new Date('2026-08-01T00:00:00.000Z'))
 }))
 
@@ -521,6 +525,19 @@ describe('runGenerateRecommendations — allowance (CW-1242)', () => {
     workoutFindMany.mockResolvedValue([])
     usageFindFirst.mockResolvedValue(null)
     usageCount.mockResolvedValue(0)
+  })
+
+  it("reads check-ins and workouts by the athlete's day (CW-1361)", async () => {
+    vi.mocked(getUserTimezone).mockResolvedValueOnce('Asia/Tokyo')
+    await run({})
+
+    expect(getCheckinHistoryContext).toHaveBeenCalledWith(
+      USER_ID,
+      new Date('2026-08-01T00:00:00Z'),
+      new Date('2026-08-15T00:00:00Z'),
+      'Asia/Tokyo'
+    )
+    expect(buildWorkoutSummary.mock.calls[0]![1]).toBe('Asia/Tokyo')
   })
 
   it('takes a unit of its own allowance when the athlete asks for it', async () => {

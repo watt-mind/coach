@@ -198,7 +198,7 @@ ${formatAthleteIdentity(aiSettings)}
 - W/kg: ${user?.ftp && effectiveWeight.value ? (user.ftp / effectiveWeight.value).toFixed(2) : 'Unknown'}
 
 WORKOUTS (Last 7 days):
-${buildWorkoutSummary(workouts, undefined, user?.distanceUnits)}
+${buildWorkoutSummary(workouts, timezone, user?.distanceUnits)}
 
 DAILY METRICS (Recovery & Sleep):
 ${metrics.length > 0 ? buildMetricsSummary(metrics, undefined, readinessScale) : 'No recovery data available'}

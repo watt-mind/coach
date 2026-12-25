@@ -4,6 +4,7 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
 import FitnessWellnessTable from '../../../../app/components/fitness/FitnessWellnessTable.vue'
+import WorkoutTable from '../../../../app/components/workouts/WorkoutTable.vue'
 import CoachCalendarDayCard from '../../../../app/components/coaching/CoachCalendarDayCard.vue'
 
 vi.mock('@tolgee/vue', () => ({
@@ -27,6 +28,17 @@ describe('a plan with a TSS of 0 on the coaching calendar', () => {
   it('shows 0 TSS for a recording only', () => {
     expect(loadText('completed')).toBe('0 TSS')
     expect(loadText('planned')).toBe('')
+  })
+})
+
+describe('a recorded TSS of 0 in the workout table', () => {
+  it('is shown, unlike a missing one', () => {
+    const { vm } = mount(WorkoutTable, {
+      shallow: true,
+      props: { workouts: [], loading: false } as any
+    })
+    expect((vm as any).loadCell({ tss: 0 })).toBe('0')
+    expect((vm as any).loadCell({ tss: null })).toBe('-')
   })
 })
 
