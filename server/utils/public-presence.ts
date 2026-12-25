@@ -11,7 +11,126 @@ import {
   buildDefaultCoachPublicProfile
 } from '../../shared/public-presence'
 import { slugifyPublicName } from '../../shared/public-plans'
+import { isSafeHttpUrl, isSafeLinkUrl } from '../../shared/safe-url'
 import { normalizeYouTubeUrl } from './strength-exercise-library'
+
+export interface PublicProfileNormalizeOptions {
+  allowedLegacyUrls?: ReadonlySet<string>
+}
+
+function isAllowedLinkUrl(value: string, allowedLegacyUrls?: ReadonlySet<string>) {
+  const trimmed = value.trim()
+  return isSafeLinkUrl(trimmed) || Boolean(allowedLegacyUrls?.has(trimmed))
+}
+
+function isAllowedHttpUrl(value: string, allowedLegacyUrls?: ReadonlySet<string>) {
+  const trimmed = value.trim()
+  return isSafeHttpUrl(trimmed) || Boolean(allowedLegacyUrls?.has(trimmed))
+}
+
+function buildClearableLinkUrlSchema(allowedLegacyUrls?: ReadonlySet<string>) {
+  return z
+    .string()
+    .refine((value) => !value.trim() || isAllowedLinkUrl(value, allowedLegacyUrls), 'Invalid url')
+    .transform((value) => (value.trim() ? value : null))
+    .nullable()
+    .optional()
+}
+
+function buildOptionalLinkUrlSchema(allowedLegacyUrls?: ReadonlySet<string>) {
+  return z
+    .string()
+    .refine((value) => !value.trim() || isAllowedLinkUrl(value, allowedLegacyUrls), 'Invalid url')
+    .transform((value) => (value.trim() ? value : null))
+    .nullable()
+    .optional()
+}
+
+function buildRequiredLinkUrlSchema(allowedLegacyUrls?: ReadonlySet<string>) {
+  return z.string().refine((value) => isAllowedLinkUrl(value, allowedLegacyUrls), 'Invalid url')
+}
+
+function buildOptionalHttpUrlSchema(allowedLegacyUrls?: ReadonlySet<string>) {
+  return z
+    .string()
+    .refine((value) => !value.trim() || isAllowedHttpUrl(value, allowedLegacyUrls), 'Invalid url')
+    .transform((value) => (value.trim() ? value : null))
+    .nullable()
+    .optional()
+}
+
+function buildRequiredHttpUrlSchema(allowedLegacyUrls?: ReadonlySet<string>) {
+  return z.string().refine((value) => isAllowedHttpUrl(value, allowedLegacyUrls), 'Invalid url')
+}
+
+function addNonEmptyString(target: Set<string>, value: unknown) {
+  if (typeof value === 'string' && value.trim()) {
+    target.add(value.trim())
+  }
+}
+
+/** Collects URL strings already stored in a profile so unchanged legacy values do not break saving other edits. */
+export function collectStoredProfileUrls(input: unknown): Set<string> {
+  const urls = new Set<string>()
+  if (!input || typeof input !== 'object') return urls
+
+  const data = input as Record<string, any>
+  const settings = data.settings
+  if (settings && typeof settings === 'object') {
+    addNonEmptyString(urls, settings.websiteUrl)
+    addNonEmptyString(urls, settings.ctaUrl)
+    if (Array.isArray(settings.socialLinks)) {
+      for (const link of settings.socialLinks) {
+        addNonEmptyString(urls, link?.url)
+      }
+    }
+  }
+
+  addNonEmptyString(urls, data.publicWebsiteUrl)
+  if (Array.isArray(data.publicSocialLinks)) {
+    for (const link of data.publicSocialLinks) {
+      addNonEmptyString(urls, link?.url)
+    }
+  }
+
+  if (Array.isArray(data.media)) {
+    for (const item of data.media) {
+      addNonEmptyString(urls, item?.url)
+    }
+  }
+
+  const collectSections = (sections: unknown) => {
+    if (!Array.isArray(sections)) return
+    for (const section of sections) {
+      const content = section?.content
+      if (!content || typeof content !== 'object') continue
+      if (Array.isArray(content.methods)) {
+        for (const method of content.methods) {
+          addNonEmptyString(urls, method?.value)
+        }
+      }
+      if (Array.isArray(content.offers)) {
+        for (const offer of content.offers) {
+          addNonEmptyString(urls, offer?.ctaUrl)
+        }
+      }
+    }
+  }
+
+  collectSections(data.sections)
+
+  if (data.startPage && typeof data.startPage === 'object') {
+    addNonEmptyString(urls, data.startPage.settings?.heroImageUrl)
+    collectSections(data.startPage.sections)
+    if (Array.isArray(data.startPage.pricing?.offers)) {
+      for (const offer of data.startPage.pricing.offers) {
+        addNonEmptyString(urls, offer?.ctaUrl)
+      }
+    }
+  }
+
+  return urls
+}
 
 function formatZodIssuePath(path: PropertyKey[]) {
   return path
@@ -38,27 +157,30 @@ function parseOrThrow<T>(schema: z.ZodSchema<T>, input: unknown, fallback: strin
 }
 
 /** Editors send an emptied field as a blank string, which clears the link. */
-const clearableUrlSchema = z
-  .string()
-  .refine((value) => !value.trim() || z.string().url().safeParse(value).success, 'Invalid url')
-  .transform((value) => (value.trim() ? value : null))
-  .nullable()
-  .optional()
+const clearableUrlSchema = buildClearableLinkUrlSchema()
 
-const publicSocialLinkSchema = z.object({
-  label: z.string().trim().min(1).max(60),
-  url: z.string().url()
-})
+function buildPublicSocialLinkSchema(allowedLegacyUrls?: ReadonlySet<string>) {
+  return z.object({
+    label: z.string().trim().min(1).max(60),
+    url: buildRequiredLinkUrlSchema(allowedLegacyUrls)
+  })
+}
 
-const publicMediaItemSchema = z.object({
-  id: z.string().min(1).max(120),
-  type: z.enum(PUBLIC_MEDIA_TYPE_OPTIONS),
-  url: z.string().url(),
-  alt: z.string().max(200).default(''),
-  caption: z.string().max(300).nullable().optional(),
-  kind: z.enum(PUBLIC_MEDIA_KIND_OPTIONS),
-  order: z.number().int().min(0)
-})
+function buildPublicMediaItemSchema(allowedLegacyUrls?: ReadonlySet<string>) {
+  return z.object({
+    id: z.string().min(1).max(120),
+    type: z.enum(PUBLIC_MEDIA_TYPE_OPTIONS),
+    url: buildRequiredHttpUrlSchema(allowedLegacyUrls),
+    alt: z.string().max(200).default(''),
+    caption: z.string().max(300).nullable().optional(),
+    kind: z.enum(PUBLIC_MEDIA_KIND_OPTIONS),
+    order: z.number().int().min(0)
+  })
+}
+
+const publicSocialLinkSchema = buildPublicSocialLinkSchema()
+
+const publicMediaItemSchema = buildPublicMediaItemSchema()
 
 const coachSectionSchema = z.object({
   id: z.string().min(1).max(120),
@@ -145,17 +267,21 @@ const coachStartFormFieldSchema = z.object({
   options: z.array(coachStartFormFieldOptionSchema).max(12).optional()
 })
 
-const coachStartOfferSchema = z.object({
-  id: z.string().trim().min(1).max(120),
-  name: z.string().trim().min(1).max(160),
-  priceLabel: z.string().trim().min(1).max(80),
-  billingLabel: z.string().max(80).nullable().optional(),
-  summary: z.string().max(300).nullable().optional(),
-  features: z.array(z.string().trim().min(1).max(140)).max(8).default([]),
-  ctaLabel: z.string().max(80).nullable().optional(),
-  ctaUrl: z.string().url().nullable().optional(),
-  highlighted: z.boolean().optional()
-})
+function buildCoachStartOfferSchema(allowedLegacyUrls?: ReadonlySet<string>) {
+  return z.object({
+    id: z.string().trim().min(1).max(120),
+    name: z.string().trim().min(1).max(160),
+    priceLabel: z.string().trim().min(1).max(80),
+    billingLabel: z.string().max(80).nullable().optional(),
+    summary: z.string().max(300).nullable().optional(),
+    features: z.array(z.string().trim().min(1).max(140)).max(8).default([]),
+    ctaLabel: z.string().max(80).nullable().optional(),
+    ctaUrl: buildOptionalLinkUrlSchema(allowedLegacyUrls),
+    highlighted: z.boolean().optional()
+  })
+}
+
+const coachStartOfferSchema = buildCoachStartOfferSchema()
 
 const featuredPlanConfigSchema = z.object({
   planId: z.string().trim().min(1).max(191),
@@ -164,20 +290,34 @@ const featuredPlanConfigSchema = z.object({
   coachNote: z.string().max(4000).nullable().optional()
 })
 
-const contactMethodSchema = z.object({
-  id: z.string().trim().min(1).max(120),
-  type: z.enum(['link', 'email', 'phone']),
-  label: z.string().max(80).nullable().optional().default(''),
-  value: z.string().trim().min(1).max(300)
-})
+function buildContactMethodSchema(allowedLegacyUrls?: ReadonlySet<string>) {
+  return z
+    .object({
+      id: z.string().trim().min(1).max(120),
+      type: z.enum(['link', 'email', 'phone']),
+      label: z.string().max(80).nullable().optional().default(''),
+      value: z.string().trim().min(1).max(300)
+    })
+    .superRefine((method, ctx) => {
+      if (method.type === 'link' && !isAllowedLinkUrl(method.value, allowedLegacyUrls)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['value'],
+          message: 'Invalid url'
+        })
+      }
+    })
+}
 
-const contactSectionContentSchema = z.object({
-  methods: z.array(contactMethodSchema).max(8).default([]),
-  formEnabled: z.boolean().default(false),
-  formTitle: z.string().max(120).nullable().optional(),
-  formIntro: z.string().max(400).nullable().optional(),
-  submitLabel: z.string().max(60).nullable().optional()
-})
+function buildContactSectionContentSchema(allowedLegacyUrls?: ReadonlySet<string>) {
+  return z.object({
+    methods: z.array(buildContactMethodSchema(allowedLegacyUrls)).max(8).default([]),
+    formEnabled: z.boolean().default(false),
+    formTitle: z.string().max(120).nullable().optional(),
+    formIntro: z.string().max(400).nullable().optional(),
+    submitLabel: z.string().max(60).nullable().optional()
+  })
+}
 
 const socialSectionContentSchema = z.object({}).passthrough().default({})
 const socialSectionDisplaySchema = z.object({
@@ -217,10 +357,12 @@ const faqSectionContentSchema = z.object({
   items: z.array(faqItemSchema).max(12).default([])
 })
 
-const coachStartPricingContentSchema = z.object({
-  note: z.string().max(400).nullable().optional(),
-  offers: z.array(coachStartOfferSchema).max(6).default([])
-})
+function buildCoachStartPricingContentSchema(allowedLegacyUrls?: ReadonlySet<string>) {
+  return z.object({
+    note: z.string().max(400).nullable().optional(),
+    offers: z.array(buildCoachStartOfferSchema(allowedLegacyUrls)).max(6).default([])
+  })
+}
 
 const coachStartNoCommitmentContentSchema = z.object({
   body: z.string().max(4000).nullable().optional(),
@@ -244,94 +386,109 @@ const coachJoinPageSchema = z.object({
   faq: z.array(faqItemSchema).max(8).default([])
 })
 
-const coachStartPageSchema = z.object({
-  enabled: z.boolean().default(true),
-  settings: z
-    .object({
+function buildCoachStartPageSchema(allowedLegacyUrls?: ReadonlySet<string>) {
+  return z.object({
+    enabled: z.boolean().default(true),
+    settings: z
+      .object({
+        headline: z.string().max(200).nullable().optional(),
+        intro: z.string().max(500).nullable().optional(),
+        heroImageUrl: buildOptionalHttpUrlSchema(allowedLegacyUrls),
+        heroImageAlt: z.string().max(200).nullable().optional(),
+        submitLabel: z.string().max(80).nullable().optional(),
+        loginLabel: z.string().max(80).nullable().optional(),
+        successTitle: z.string().max(160).nullable().optional(),
+        successMessage: z.string().max(400).nullable().optional()
+      })
+      .default(buildDefaultCoachPublicProfile().startPage.settings as any),
+    sections: z.array(coachStartSectionSchema).default(buildDefaultCoachStartSections() as any),
+    introBody: z.string().max(4000).nullable().optional(),
+    steps: z
+      .array(coachJoinPageStepSchema)
+      .length(3)
+      .default(buildDefaultCoachPublicProfile().startPage.steps as any),
+    faq: z.array(faqItemSchema).max(8).default([]),
+    trustNote: z.string().max(400).nullable().optional(),
+    noCommitmentBody: z.string().max(4000).nullable().optional(),
+    noCommitmentBullets: z.array(z.string().trim().min(1).max(180)).max(8).default([]),
+    pricing: z
+      .object({
+        note: z.string().max(400).nullable().optional(),
+        offers: z.array(buildCoachStartOfferSchema(allowedLegacyUrls)).max(6).default([])
+      })
+      .default(buildDefaultCoachPublicProfile().startPage.pricing as any),
+    form: z
+      .object({
+        title: z.string().max(160).nullable().optional(),
+        intro: z.string().max(400).nullable().optional(),
+        fields: z.array(coachStartFormFieldSchema).max(10).default([])
+      })
+      .default(buildDefaultCoachPublicProfile().startPage.form as any)
+  })
+}
+
+const coachStartPageSchema = buildCoachStartPageSchema()
+
+function buildCoachPublicProfileSchema(allowedLegacyUrls?: ReadonlySet<string>) {
+  const linkUrl = buildClearableLinkUrlSchema(allowedLegacyUrls)
+  return z.object({
+    settings: z.object({
+      enabled: z.boolean().default(false),
+      slug: z.string().max(80).nullable().optional(),
+      displayName: z.string().max(120).nullable().optional(),
       headline: z.string().max(200).nullable().optional(),
-      intro: z.string().max(500).nullable().optional(),
-      heroImageUrl: z.string().url().nullable().optional(),
-      heroImageAlt: z.string().max(200).nullable().optional(),
-      submitLabel: z.string().max(80).nullable().optional(),
-      loginLabel: z.string().max(80).nullable().optional(),
-      successTitle: z.string().max(160).nullable().optional(),
-      successMessage: z.string().max(400).nullable().optional()
-    })
-    .default(buildDefaultCoachPublicProfile().startPage.settings as any),
-  sections: z.array(coachStartSectionSchema).default(buildDefaultCoachStartSections() as any),
-  introBody: z.string().max(4000).nullable().optional(),
-  steps: z
-    .array(coachJoinPageStepSchema)
-    .length(3)
-    .default(buildDefaultCoachPublicProfile().startPage.steps as any),
-  faq: z.array(faqItemSchema).max(8).default([]),
-  trustNote: z.string().max(400).nullable().optional(),
-  noCommitmentBody: z.string().max(4000).nullable().optional(),
-  noCommitmentBullets: z.array(z.string().trim().min(1).max(180)).max(8).default([]),
-  pricing: z
-    .object({
-      note: z.string().max(400).nullable().optional(),
-      offers: z.array(coachStartOfferSchema).max(6).default([])
-    })
-    .default(buildDefaultCoachPublicProfile().startPage.pricing as any),
-  form: z
-    .object({
-      title: z.string().max(160).nullable().optional(),
-      intro: z.string().max(400).nullable().optional(),
-      fields: z.array(coachStartFormFieldSchema).max(10).default([])
-    })
-    .default(buildDefaultCoachPublicProfile().startPage.form as any)
-})
+      coachingBrand: z.string().max(160).nullable().optional(),
+      location: z.string().max(160).nullable().optional(),
+      websiteUrl: linkUrl,
+      ctaUrl: linkUrl,
+      bio: z.string().max(4000).nullable().optional(),
+      visibility: z.enum(PUBLIC_PROFILE_VISIBILITY_OPTIONS).default('Private'),
+      socialLinks: z.array(buildPublicSocialLinkSchema(allowedLegacyUrls)).max(6).default([]),
+      specialties: z.array(z.string().trim().min(1).max(80)).max(12).default([]),
+      credentials: z.array(z.string().trim().min(1).max(120)).max(12).default([]),
+      featuredPlanMeta: z.array(featuredPlanConfigSchema).max(12).default([]),
+      featuredPlanIds: z.array(z.string().min(1)).max(12).optional().default([]),
+      seoTitle: z.string().max(140).nullable().optional(),
+      seoDescription: z.string().max(300).nullable().optional()
+    }),
+    sections: z.array(coachSectionSchema).default(buildDefaultCoachPublicProfile().sections as any),
+    media: z.array(buildPublicMediaItemSchema(allowedLegacyUrls)).max(7).default([]),
+    testimonials: z.array(testimonialSchema).max(8).default([]),
+    startPage: buildCoachStartPageSchema(allowedLegacyUrls).default(
+      buildDefaultCoachPublicProfile().startPage as any
+    ),
+    joinPage: coachJoinPageSchema.default(buildDefaultCoachPublicProfile().joinPage as any)
+  })
+}
 
-export const coachPublicProfileSchema = z.object({
-  settings: z.object({
-    enabled: z.boolean().default(false),
-    slug: z.string().max(80).nullable().optional(),
-    displayName: z.string().max(120).nullable().optional(),
-    headline: z.string().max(200).nullable().optional(),
-    coachingBrand: z.string().max(160).nullable().optional(),
-    location: z.string().max(160).nullable().optional(),
-    websiteUrl: clearableUrlSchema,
-    ctaUrl: clearableUrlSchema,
-    bio: z.string().max(4000).nullable().optional(),
-    visibility: z.enum(PUBLIC_PROFILE_VISIBILITY_OPTIONS).default('Private'),
-    socialLinks: z.array(publicSocialLinkSchema).max(6).default([]),
-    specialties: z.array(z.string().trim().min(1).max(80)).max(12).default([]),
-    credentials: z.array(z.string().trim().min(1).max(120)).max(12).default([]),
-    featuredPlanMeta: z.array(featuredPlanConfigSchema).max(12).default([]),
-    featuredPlanIds: z.array(z.string().min(1)).max(12).optional().default([]),
-    seoTitle: z.string().max(140).nullable().optional(),
-    seoDescription: z.string().max(300).nullable().optional()
-  }),
-  sections: z.array(coachSectionSchema).default(buildDefaultCoachPublicProfile().sections as any),
-  media: z.array(publicMediaItemSchema).max(7).default([]),
-  testimonials: z.array(testimonialSchema).max(8).default([]),
-  startPage: coachStartPageSchema.default(buildDefaultCoachPublicProfile().startPage as any),
-  joinPage: coachJoinPageSchema.default(buildDefaultCoachPublicProfile().joinPage as any)
-})
+function buildAthletePublicProfileSchema(allowedLegacyUrls?: ReadonlySet<string>) {
+  return z.object({
+    settings: z.object({
+      enabled: z.boolean().default(false),
+      slug: z.string().max(80).nullable().optional(),
+      displayName: z.string().max(120).nullable().optional(),
+      headline: z.string().max(200).nullable().optional(),
+      location: z.string().max(160).nullable().optional(),
+      websiteUrl: buildClearableLinkUrlSchema(allowedLegacyUrls),
+      bio: z.string().max(4000).nullable().optional(),
+      visibility: z.enum(PUBLIC_PROFILE_VISIBILITY_OPTIONS).default('Private'),
+      socialLinks: z.array(buildPublicSocialLinkSchema(allowedLegacyUrls)).max(6).default([]),
+      focusSports: z.array(z.string().trim().min(1).max(80)).max(12).default([]),
+      seoTitle: z.string().max(140).nullable().optional(),
+      seoDescription: z.string().max(300).nullable().optional()
+    }),
+    sections: z
+      .array(athleteSectionSchema)
+      .default(buildDefaultAthletePublicProfile().sections as any),
+    media: z.array(buildPublicMediaItemSchema(allowedLegacyUrls)).max(7).default([]),
+    highlights: z.array(highlightSchema).max(8).default([]),
+    achievements: z.array(achievementSchema).max(12).default([])
+  })
+}
 
-export const athletePublicProfileSchema = z.object({
-  settings: z.object({
-    enabled: z.boolean().default(false),
-    slug: z.string().max(80).nullable().optional(),
-    displayName: z.string().max(120).nullable().optional(),
-    headline: z.string().max(200).nullable().optional(),
-    location: z.string().max(160).nullable().optional(),
-    websiteUrl: clearableUrlSchema,
-    bio: z.string().max(4000).nullable().optional(),
-    visibility: z.enum(PUBLIC_PROFILE_VISIBILITY_OPTIONS).default('Private'),
-    socialLinks: z.array(publicSocialLinkSchema).max(6).default([]),
-    focusSports: z.array(z.string().trim().min(1).max(80)).max(12).default([]),
-    seoTitle: z.string().max(140).nullable().optional(),
-    seoDescription: z.string().max(300).nullable().optional()
-  }),
-  sections: z
-    .array(athleteSectionSchema)
-    .default(buildDefaultAthletePublicProfile().sections as any),
-  media: z.array(publicMediaItemSchema).max(7).default([]),
-  highlights: z.array(highlightSchema).max(8).default([]),
-  achievements: z.array(achievementSchema).max(12).default([])
-})
+export const coachPublicProfileSchema = buildCoachPublicProfileSchema()
+
+export const athletePublicProfileSchema = buildAthletePublicProfileSchema()
 
 function ensureMandatorySection<T extends { type: string; enabled: boolean; order: number }>(
   sections: T[],
@@ -360,7 +517,11 @@ function mergeSectionsWithDefaults<T extends { type: string }>(sections: T[], de
 
 function normalizeStructuredSectionContent<
   T extends { type: string; enabled: boolean; content?: Record<string, any> }
->(sections: T[], role: 'coach' | 'athlete' | 'coach-start') {
+>(
+  sections: T[],
+  role: 'coach' | 'athlete' | 'coach-start',
+  allowedLegacyUrls?: ReadonlySet<string>
+) {
   return sections.map((section) => {
     const rawContent =
       section.content && typeof section.content === 'object' ? { ...section.content } : {}
@@ -387,7 +548,7 @@ function normalizeStructuredSectionContent<
       }
     } else if (section.type === 'contact') {
       const parsed = parseOrThrow(
-        contactSectionContentSchema,
+        buildContactSectionContentSchema(allowedLegacyUrls),
         rawContent,
         'Contact section is invalid.'
       )
@@ -462,7 +623,7 @@ function normalizeStructuredSectionContent<
       }
     } else if (section.type === 'pricing') {
       const parsed = parseOrThrow(
-        coachStartPricingContentSchema,
+        buildCoachStartPricingContentSchema(allowedLegacyUrls),
         rawContent,
         'Pricing section is invalid.'
       )
@@ -513,8 +674,16 @@ export function normalizePublicSlug(value?: string | null) {
   return value && value.trim() ? slugifyPublicName(value) : null
 }
 
-export function normalizeCoachPublicProfile(input: unknown) {
-  const parsed = parseOrThrow(coachPublicProfileSchema, input || {}, 'Coach profile is invalid.')
+export function normalizeCoachPublicProfile(
+  input: unknown,
+  options?: PublicProfileNormalizeOptions
+) {
+  const allowedLegacyUrls = options?.allowedLegacyUrls
+  const parsed = parseOrThrow(
+    allowedLegacyUrls ? buildCoachPublicProfileSchema(allowedLegacyUrls) : coachPublicProfileSchema,
+    input || {},
+    'Coach profile is invalid.'
+  )
   const defaultProfile = buildDefaultCoachPublicProfile()
   parsed.settings.slug = normalizePublicSlug(parsed.settings.slug)
   const fallbackFeaturedPlanMeta = (parsed.settings.featuredPlanIds || []).map((planId, index) => ({
@@ -539,10 +708,10 @@ export function normalizeCoachPublicProfile(input: unknown) {
     defaultProfile.sections as any
   )
   parsed.sections = normalizeSectionOrder(
-    normalizeStructuredSectionContent(mergedSections, 'coach')
+    normalizeStructuredSectionContent(mergedSections, 'coach', allowedLegacyUrls)
   )
   const parsedStartPage = parseOrThrow(
-    coachStartPageSchema,
+    allowedLegacyUrls ? buildCoachStartPageSchema(allowedLegacyUrls) : coachStartPageSchema,
     {
       ...defaultProfile.startPage,
       ...(parsed.startPage || {}),
@@ -592,7 +761,8 @@ export function normalizeCoachPublicProfile(input: unknown) {
     sections: normalizeSectionOrder(
       normalizeStructuredSectionContent(
         mergeSectionsWithDefaults(startSections, defaultProfile.startPage.sections as any),
-        'coach-start'
+        'coach-start',
+        allowedLegacyUrls
       )
     ),
     introBody: parsedStartPage.introBody || null,
@@ -675,9 +845,15 @@ export function normalizeCoachPublicProfile(input: unknown) {
   return parsed
 }
 
-export function normalizeAthletePublicProfile(input: unknown) {
+export function normalizeAthletePublicProfile(
+  input: unknown,
+  options?: PublicProfileNormalizeOptions
+) {
+  const allowedLegacyUrls = options?.allowedLegacyUrls
   const parsed = parseOrThrow(
-    athletePublicProfileSchema,
+    allowedLegacyUrls
+      ? buildAthletePublicProfileSchema(allowedLegacyUrls)
+      : athletePublicProfileSchema,
     input || {},
     'Athlete profile is invalid.'
   )
@@ -688,7 +864,8 @@ export function normalizeAthletePublicProfile(input: unknown) {
         parsed.sections ?? [],
         buildDefaultAthletePublicProfile().sections as any
       ),
-      'athlete'
+      'athlete',
+      allowedLegacyUrls
     )
   )
   ensureMandatorySection(parsed.sections ?? [], 'hero')
@@ -698,7 +875,10 @@ export function normalizeAthletePublicProfile(input: unknown) {
 export function parseStoredCoachPublicProfile(input: unknown) {
   const base = buildDefaultCoachPublicProfile()
   try {
-    return normalizeCoachPublicProfile({ ...base, ...(input as Record<string, unknown>) })
+    return normalizeCoachPublicProfile(
+      { ...base, ...(input as Record<string, unknown>) },
+      { allowedLegacyUrls: collectStoredProfileUrls(input) }
+    )
   } catch {
     return base
   }
@@ -707,20 +887,25 @@ export function parseStoredCoachPublicProfile(input: unknown) {
 export function parseStoredAthletePublicProfile(input: unknown) {
   const base = buildDefaultAthletePublicProfile()
   try {
-    return normalizeAthletePublicProfile({ ...base, ...(input as Record<string, unknown>) })
+    return normalizeAthletePublicProfile(
+      { ...base, ...(input as Record<string, unknown>) },
+      { allowedLegacyUrls: collectStoredProfileUrls(input) }
+    )
   } catch {
     return base
   }
 }
 
 /**
- * A switched-on public page is readable by others only while profile visibility is `Public`.
- * Followers Only and an empty value count as Private. The signed-in owner always sees their own.
+ * A switched-on public page is readable by others only while the account is active and profile
+ * visibility is `Public`. Followers Only and an empty value count as Private. The signed-in owner
+ * always sees their own while active.
  */
 export function canViewPublicPage(
-  owner: { id: string; visibility?: string | null },
+  owner: { id: string; visibility?: string | null; deactivatedAt?: Date | string | null },
   viewerId?: string | null
 ) {
+  if (owner.deactivatedAt) return false
   return owner.visibility === 'Public' || (Boolean(viewerId) && owner.id === viewerId)
 }
 
@@ -750,7 +935,7 @@ export function buildCoachProfileFromLegacy(user: Record<string, any>) {
 export function resolveCoachPublicProfile(user: Record<string, any>) {
   const legacy = buildCoachProfileFromLegacy(user)
   const stored = parseStoredCoachPublicProfile(user.coachPublicPage)
-  return normalizeCoachPublicProfile({
+  const merged = {
     ...legacy,
     ...stored,
     settings: {
@@ -764,12 +949,15 @@ export function resolveCoachPublicProfile(user: Record<string, any>) {
       ),
       ...userVisibility(user)
     }
+  }
+  return normalizeCoachPublicProfile(merged, {
+    allowedLegacyUrls: collectStoredProfileUrls(merged)
   })
 }
 
 export function resolveAthletePublicProfile(user: Record<string, any>) {
   const base = parseStoredAthletePublicProfile(user.athletePublicPage)
-  return normalizeAthletePublicProfile({
+  const merged = {
     ...base,
     settings: {
       ...base.settings,
@@ -777,5 +965,8 @@ export function resolveAthletePublicProfile(user: Record<string, any>) {
       slug: normalizePublicSlug(user.athleteProfileSlug || base.settings.slug),
       ...userVisibility(user)
     }
+  }
+  return normalizeAthletePublicProfile(merged, {
+    allowedLegacyUrls: collectStoredProfileUrls(merged)
   })
 }
