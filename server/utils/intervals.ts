@@ -1722,17 +1722,32 @@ function mapIntervalsMotivation(val: number | undefined | null): number | null {
   return map[val] || null
 }
 
+/**
+ * Whether a readiness of an athlete who chose no scale is a percentage. Sources out of 10, such as
+ * HRV4Training with 7.6, arrive the same way, also next to a source of percentages. So a small
+ * value is only one if it is whole and most others are percentages.
+ */
+function isPercentReadiness(value: number, history: number[]) {
+  if (value > 10) return true
+  const small = history.filter((other) => other > 0 && other <= 10)
+  if ([value, ...small].some((other) => !Number.isInteger(other))) return false
+  return history.filter((other) => other > 10).length > small.length
+}
+
 export function normalizeIntervalsWellness(
   wellness: IntervalsWellness,
   userId: string,
   date: Date,
-  readinessScale: string = 'STANDARD',
+  /** The athlete's choice; undefined when they never made one */
+  readinessScale?: string,
   sleepScoreScale: string = 'STANDARD',
   options?: {
     historicalRawReadiness?: number[]
   }
 ) {
   let readiness = wellness.readiness || null
+  const isPercentScale = !readinessScale || readinessScale === 'STANDARD'
+  if (isPercentScale && wellness.readiness === 0) readiness = 0
 
   // Normalize Readiness based on user preference
   if (readiness !== null) {
@@ -1770,11 +1785,12 @@ export function normalizeIntervalsWellness(
       // Clamping for HRV4Training is 1-100
       if (readiness !== null) readiness = Math.max(1, Math.min(100, readiness))
     } else {
-      // STANDARD (0-100) or Default
-      if (readiness > 10) {
-        readiness = Math.round(readiness / 10)
-      }
-      readiness = Math.max(1, Math.min(10, readiness))
+      // STANDARD (0-100)
+      const isPercent =
+        readinessScale === 'STANDARD' ||
+        isPercentReadiness(readiness, options?.historicalRawReadiness || [])
+      if (isPercent) readiness = Math.round(readiness / 10)
+      readiness = Math.max(0, Math.min(10, readiness))
     }
   }
 

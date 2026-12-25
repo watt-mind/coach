@@ -23,7 +23,7 @@
               :value="`${wellness.recoveryScore}%`"
             />
             <UiStatCard
-              v-if="wellness.readiness"
+              v-if="wellness.readiness != null"
               :label="t('wellness_readiness')"
               :value="formatReadiness(wellness.readiness, wellness)"
             />

@@ -600,7 +600,7 @@ export async function buildAthleteContext(
           metrics.push(`Sleep Score: ${wellness.sleepScore}%`)
         }
       }
-      if (wellness.readiness) {
+      if (wellness.readiness != null) {
         metrics.push(
           `Readiness: ${formatReadiness(wellness.readiness, { ...wellness, readinessScale })}`
         )

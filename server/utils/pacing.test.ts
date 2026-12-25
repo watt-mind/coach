@@ -220,6 +220,25 @@ describe('Pacing Utils', () => {
   // CW-436: the pacing card reads this function, so the session-shape gate CW-389
   // applied to the AI prompt has to bite here too, or the two surfaces contradict
   // each other on the same page.
+  describe('a rest of the distance that is too short for a lap', () => {
+    it('counts in the halves and leaves the laps as they are', () => {
+      const splits = calculateLapSplits([0, 300, 600, 660], [0, 1000, 2000, 2100])
+
+      expect(splits.map((split) => split.distance)).toEqual([1000, 1000])
+      expect(analyzePacingStrategy(splits)).toMatchObject({
+        strategy: 'positive_split',
+        firstHalfPace: 300,
+        secondHalfPace: 329
+      })
+    })
+
+    it('is ignored when it is standing with the watch running', () => {
+      const splits = calculateLapSplits([0, 300, 600, 720], [0, 1000, 2000, 2003])
+
+      expect(analyzePacingStrategy(splits)).toMatchObject({ strategy: 'even' })
+    })
+  })
+
   describe('analyzePacingStrategy split-verdict gate', () => {
     const withSteadiness = (sessionSteadiness: string) =>
       ({ guardrails: { archetype: { sessionSteadiness, primaryArchetype: 'endurance' } } }) as any

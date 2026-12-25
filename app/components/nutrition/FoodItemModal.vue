@@ -233,6 +233,8 @@
         currentItemId.value = props.initialData.id
         state.value = {
           ...props.initialData,
+          // Food logged in the chat has its portion in the quantity text only
+          ...portionOf(props.initialData),
           // `meal` is where the item is stored; `mealType` can be left over from before a move
           mealType: props.initialData.meal || props.initialData.mealType || 'breakfast',
           calories: Number(props.initialData.calories ?? 0) || 0,

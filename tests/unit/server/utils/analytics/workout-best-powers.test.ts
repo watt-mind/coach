@@ -33,7 +33,8 @@ beforeEach(() => {
     async (ids) => new Map(ids.filter((id) => rides[id]).map((id) => [id, rides[id]!.version]))
   )
   findWattsByWorkoutIds.mockImplementation(
-    async (ids) => new Map(ids.map((id) => [id, steady(rides[id]!.watts)]))
+    async (ids) =>
+      new Map(ids.map((id) => [id, { ...steady(rides[id]!.watts), version: rides[id]!.version }]))
   )
 })
 
@@ -75,6 +76,15 @@ describe('getBestPowersByWorkout', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.mocked(getFailFastRedis).mockRejectedValue(new Error('ECONNREFUSED'))
 
+    expect(best5s(await getBestPowersByWorkout('u', ['a']))).toEqual({ a: 200 })
+  })
+
+  it('does not keep values of an older stream that a failed read fell back to', async () => {
+    findWattsByWorkoutIds.mockResolvedValueOnce(
+      new Map([['a', { ...steady(150), version: 'older' }]])
+    )
+
+    expect(best5s(await getBestPowersByWorkout('u', ['a']))).toEqual({ a: 150 })
     expect(best5s(await getBestPowersByWorkout('u', ['a']))).toEqual({ a: 200 })
   })
 })

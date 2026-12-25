@@ -277,3 +277,10 @@ describe('records with missing fields', () => {
     expect(byPower.moving).toEqual([false, true])
   })
 })
+
+describe('a training stress score of 0 in a FIT session', () => {
+  it('means that the device had no data', () => {
+    const session = { start_time: new Date('2026-03-10T08:00:00Z'), training_stress_score: 0 }
+    expect(normalizeFitSession(session, 'user-1', 'ride.fit').tss).toBeUndefined()
+  })
+})

@@ -544,6 +544,10 @@ async function readV2Chunk(
   return rows.filter((row) => row != null)
 }
 
+function powerVersion(table: 'v1' | 'v2', updatedAt: Date) {
+  return `${table}:${updatedAt.getTime()}`
+}
+
 /**
  * Max number of workout IDs per `IN (...)` clause. A Sentry-reported slow
  * query captured 623 workout IDs in a single IN clause; batching keeps each
@@ -881,8 +885,8 @@ export const workoutStreamRepository = {
    */
   async findPowerVersionsByWorkoutIds(workoutIds: string[]): Promise<Map<string, string>> {
     const result = new Map<string, string>()
-    const collect = (rows: Array<{ workoutId: string; updatedAt: Date }>) => {
-      for (const row of rows) result.set(row.workoutId, String(row.updatedAt.getTime()))
+    const collect = (table: 'v1' | 'v2', rows: Array<{ workoutId: string; updatedAt: Date }>) => {
+      for (const row of rows) result.set(row.workoutId, powerVersion(table, row.updatedAt))
     }
     if (workoutIds.length === 0) return result
 
@@ -894,7 +898,7 @@ export const workoutStreamRepository = {
         `)
       )
     )
-    collect(v2Chunks.flat())
+    collect('v2', v2Chunks.flat())
 
     const missingIds = workoutIds.filter((id) => !result.has(id))
     if (missingIds.length === 0) return result
@@ -908,7 +912,7 @@ export const workoutStreamRepository = {
         `)
       )
     )
-    collect(v1Chunks.flat())
+    collect('v1', v1Chunks.flat())
 
     return result
   },
@@ -924,18 +928,20 @@ export const workoutStreamRepository = {
    * presence of a non-empty watts series, which is the only signal that matters.
    *
    * Workouts with no power data are simply absent from the returned map.
+   * `version` names the row the series came from, as findPowerVersionsByWorkoutIds does.
    */
   async findWattsByWorkoutIds(
     workoutIds: string[]
-  ): Promise<Map<string, { watts: number[]; time: number[] | null }>> {
-    const result = new Map<string, { watts: number[]; time: number[] | null }>()
-    type PowerRow = { workoutId: string; watts: unknown; time: unknown }
-    const collect = (records: PowerRow[]) => {
+  ): Promise<Map<string, { watts: number[]; time: number[] | null; version?: string }>> {
+    const result = new Map<string, { watts: number[]; time: number[] | null; version?: string }>()
+    type PowerRow = { workoutId: string; watts: unknown; time: unknown; updatedAt?: Date }
+    const collect = (table: 'v1' | 'v2', records: PowerRow[]) => {
       for (const record of records) {
         if (Array.isArray(record.watts) && record.watts.length > 0) {
           result.set(record.workoutId, {
             watts: record.watts as number[],
-            time: Array.isArray(record.time) ? (record.time as number[]) : null
+            time: Array.isArray(record.time) ? (record.time as number[]) : null,
+            version: record.updatedAt ? powerVersion(table, record.updatedAt) : undefined
           })
         }
       }
@@ -946,11 +952,15 @@ export const workoutStreamRepository = {
 
     const v2Chunks = await Promise.all(
       chunks.map((chunk) =>
-        readV2Chunk(chunk, { workoutId: true, watts: true, time: true }, 'findWattsByWorkoutIds')
+        readV2Chunk(
+          chunk,
+          { workoutId: true, watts: true, time: true, updatedAt: true },
+          'findWattsByWorkoutIds'
+        )
       )
     )
 
-    collect(v2Chunks.flat() as PowerRow[])
+    collect('v2', v2Chunks.flat() as PowerRow[])
 
     const missingIds = workoutIds.filter((id) => !result.has(id))
     if (missingIds.length === 0) return result
@@ -960,7 +970,7 @@ export const workoutStreamRepository = {
         prisma.workoutStream
           .findMany({
             where: { workoutId: { in: chunk } },
-            select: { workoutId: true, watts: true, time: true }
+            select: { workoutId: true, watts: true, time: true, updatedAt: true }
           })
           .catch((error) => {
             logStreamReadFailure('findWattsByWorkoutIds', 'WorkoutStream', chunk, error)
@@ -969,7 +979,7 @@ export const workoutStreamRepository = {
       )
     )
 
-    collect(v1Chunks.flat() as PowerRow[])
+    collect('v1', v1Chunks.flat() as PowerRow[])
 
     return result
   },

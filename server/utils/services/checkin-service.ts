@@ -345,10 +345,11 @@ export async function runGenerateDailyCheckin(
 
       getCurrentFitnessSummary(userId),
 
+      // Check-ins are stored by calendar day, so the bounds are days, not instants.
       getCheckinHistoryContext(
         userId,
-        new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
-        new Date(Date.now() - 24 * 60 * 60 * 1000),
+        new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000),
+        new Date(today.getTime() - 24 * 60 * 60 * 1000),
         userTimezone
       ),
 
@@ -357,7 +358,7 @@ export async function runGenerateDailyCheckin(
           userId,
           date: {
             gt: today,
-            lte: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+            lte: new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000)
           }
         },
         orderBy: { date: 'asc' }
@@ -515,7 +516,7 @@ ${formatAthleteIdentity(aiSettings)}
       if (todayMetric.sleepScore) prompt += `- Sleep Score: ${todayMetric.sleepScore}/100\n`
       if (todayMetric.sleepHours) prompt += `- Sleep Duration: ${todayMetric.sleepHours} hours\n`
       if (todayMetric.hrv) prompt += `- HRV: ${todayMetric.hrv} ms\n`
-      if (todayMetric.readiness) {
+      if (todayMetric.readiness != null) {
         const origin = {
           ...todayMetric,
           readinessScale: await getReadinessScale(userId)
@@ -560,7 +561,7 @@ ${formatAthleteIdentity(aiSettings)}
     if (recentWorkouts.length > 0) {
       prompt += `\nRECENT COMPLETED WORKOUTS:\n`
       recentWorkouts.slice(0, 5).forEach((w: any) => {
-        prompt += `- ${formatDateUTC(w.date, 'yyyy-MM-dd')}: ${w.title || w.type} (${formatStressScore(w) ?? 'TSS n/a'})\n`
+        prompt += `- ${formatUserDate(w.date, userTimezone, 'yyyy-MM-dd')}: ${w.title || w.type} (${formatStressScore(w) ?? 'TSS n/a'})\n`
       })
     }
 

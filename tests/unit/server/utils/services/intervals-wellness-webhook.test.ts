@@ -12,6 +12,7 @@ vi.mock('../../../../../server/utils/db', () => ({
 }))
 vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
   wellnessRepository: {
+    getForUser: vi.fn(async () => []),
     getByDate: vi.fn(),
     upsert: vi.fn(async () => ({
       record: { id: 'w1', date: new Date('2026-12-23') },
@@ -69,6 +70,20 @@ describe('Intervals.icu wellness webhook (CW-1188)', () => {
       { weightUpdateSource: 'sync' }
     )
     expect(bodyMeasurementService.recordWellnessMetrics).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    [undefined, 0],
+    [71, 0],
+    [9, 1]
+  ])('reads the history of a readiness of %s only when it is unclear', async (readiness, reads) => {
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+      { rawJson: { readiness: 71 } }
+    ] as any)
+    await ingest({ ...imported, restingHR: 48, readiness })
+    expect(wellnessRepository.getForUser).toHaveBeenCalledTimes(reads)
+    const [, , saved] = vi.mocked(wellnessRepository.upsert).mock.calls[0]!
+    expect(saved.readiness).toBe(readiness ? Math.round(readiness / 10) : null)
   })
 
   it.each([

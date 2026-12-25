@@ -234,7 +234,8 @@ export function normalizeWahooWorkout(workout: WahooWorkout, userId: string) {
     averageSpeed: summary.speed_avg ? parseFloat(summary.speed_avg) : null,
 
     // Training load metrics
-    tss: summary.power_bike_tss_last ? Math.round(parseFloat(summary.power_bike_tss_last)) : null,
+    // 0 without power data
+    tss: Math.round(parseFloat(summary.power_bike_tss_last)) || null,
     kilojoules: summary.work_accum ? Math.round(parseFloat(summary.work_accum) / 1000) : null,
 
     // Environmental

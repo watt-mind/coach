@@ -1,3 +1,4 @@
+import { findHandSetLoad, markHandSetLoad } from '../server/utils/template-load'
 import { plannedStepReps } from '../shared/planned-step-traversal'
 import { getPreferredAthleteName } from '../server/utils/athlete-identity'
 import './init'
@@ -1953,11 +1954,17 @@ OUTPUT JSON matching the schema.`
         }
       }
     } else {
+      // Read again: the load may have been set while the model was working
+      const current = await (prisma as any).workoutTemplate.findUnique({
+        where: { id: entityId }
+      })
+      const handSetLoad = current ? await findHandSetLoad(current, [workout.userId]) : null
+
       // WorkoutTemplate - Strictly filter fields
       const templateData = {
-        structuredWorkout: canonicalStructure as any,
+        structuredWorkout: markHandSetLoad(canonicalStructure, handSetLoad !== null),
         durationSec: totalDuration > 0 ? totalDuration : null,
-        tss: totalTSS > 0 ? Math.round(totalTSS) : null,
+        tss: handSetLoad ?? (totalTSS > 0 ? Math.round(totalTSS) : null),
         workIntensity:
           totalTSS > 0 && totalDuration > 0
             ? parseFloat(Math.sqrt((36 * totalTSS) / totalDuration).toFixed(2))

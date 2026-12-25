@@ -743,6 +743,12 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       updates: z.array(
         z.object({
           item_id: z.string().describe('The unique ID of the item to update'),
+          replaced: z
+            .boolean()
+            .optional()
+            .describe(
+              'True when the item now is another food or drink, not a correction of the same one. Then pass its name, portion, calories and macros, and water_ml if it is a drink.'
+            ),
           name: z.string().optional(),
           quantity: z
             .string()
@@ -799,7 +805,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           return { data: changes }
         }
 
-        for (const { item_id, logged_at, ...fields } of updates) {
+        for (const { item_id, logged_at, replaced, ...fields } of updates) {
           const index = updatedItems.findIndex((i) => i.id === item_id)
           if (index === -1) continue
 
@@ -810,7 +816,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           // Only a supplied time changes: a full timestamp as given, HH:mm on the meal's date
           if (logged_at) edit.logged_at = toInstant(logged_at, dateUtc, timezone)
 
-          updatedItems[index] = applyItemEdit(updatedItems[index], edit)
+          updatedItems[index] = applyItemEdit(updatedItems[index], edit, { replaced })
           updatedCount++
         }
 

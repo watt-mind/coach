@@ -138,9 +138,27 @@ function findSplitActivities(workouts: any[]): Set<string> {
  * ended: short pieces done back to back, not copies. An unknown duration proves nothing.
  */
 function areSeparateRecordings(w1: any, w2: any): boolean {
-  if (w1.source !== w2.source || !w1.externalId || !w2.externalId) return false
+  if (w1.source !== w2.source) return areConsecutiveSports(w1, w2)
+  if (!w1.externalId || !w2.externalId) return false
   if (w1.externalId === w2.externalId) return false
+  return startsAfterEnd(w1, w2)
+}
 
+/**
+ * Whether two recordings, also of different sources, are of different sports and one starts after
+ * the other ended, such as a warm-up walk before a run. Further apart, a start in a wrong time zone
+ * explains the gap as well.
+ */
+export function areConsecutiveSports(w1: any, w2: any): boolean {
+  const gapMs = Math.abs(new Date(w1.date).getTime() - new Date(w2.date).getTime())
+  return (
+    gapMs <= 30 * 60 * 1000 &&
+    !deduplicationService.areTypesSimilar(w1.type, w2.type) &&
+    startsAfterEnd(w1, w2)
+  )
+}
+
+function startsAfterEnd(w1: any, w2: any): boolean {
   const gapSec = (new Date(w2.date).getTime() - new Date(w1.date).getTime()) / 1000
   const firstDurationSec = gapSec < 0 ? w2.durationSec : w1.durationSec
   // Durations are rounded to whole seconds.

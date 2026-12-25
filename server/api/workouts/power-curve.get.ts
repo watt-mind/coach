@@ -1,7 +1,6 @@
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { getServerSession } from '../../utils/session'
-import { subYears } from 'date-fns'
 import { getUserTimezone, getStartOfYearUTC, getStartOfDaysAgoUTC } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 import {
@@ -121,12 +120,8 @@ export default defineEventHandler(async (event) => {
 
   const workoutSelect = { id: true, date: true }
 
-  // Single query over the all-time window: ten years, as in the other all-time views, and wider
-  // when the selected period is longer. Current-period workouts are filtered from it in memory.
-  const tenYearsAgo = subYears(now, 10)
-  const allTimeStartDate = startDate < tenYearsAgo ? startDate : tenYearsAgo
+  // Single query over the whole history; current-period workouts are filtered from it in memory.
   const allTimeWorkouts = await workoutRepository.getForUser(userId, {
-    startDate: allTimeStartDate,
     endDate: now,
     tags,
     includeDuplicates: false,

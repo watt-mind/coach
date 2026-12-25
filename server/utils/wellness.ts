@@ -1,3 +1,5 @@
+import { readinessOutOf } from '../../shared/readiness'
+
 export function getMoodLabel(score: number | null | undefined): string {
   if (score === null || score === undefined || score === 0) return 'N/A'
   if (score >= 8) return 'Great'
@@ -354,6 +356,8 @@ export function getWellnessAnalysisInputs(wellness: any): string {
 
   return JSON.stringify([
     ...WELLNESS_ANALYSIS_INPUT_FIELDS.map((field) => wellness[field]),
+    // The same number reads as out of 10 or out of 100, depending on who wrote it.
+    wellness.readiness == null ? null : readinessOutOf(wellness.readiness, wellness),
     getCanonicalWellnessStress(wellness),
     raw?.sleep?.score,
     raw?.sportInfo?.[0],

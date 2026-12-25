@@ -13,6 +13,8 @@ type PlannedWorkoutStructureState = {
   lastStructurePublishedAt?: Date | null
   lastStructureEditSource?: string | null
   structureHash?: string | null
+  remoteStructureHash?: string | null
+  lastRemoteStructureSeenAt?: Date | null
 }
 
 function sortJson(value: unknown): unknown {
@@ -31,7 +33,7 @@ function sortJson(value: unknown): unknown {
   return value
 }
 
-function hasStructuredWorkoutContent(structuredWorkout: unknown): boolean {
+export function hasStructuredWorkoutContent(structuredWorkout: unknown): boolean {
   if (!structuredWorkout || typeof structuredWorkout !== 'object') return false
   const value = structuredWorkout as Record<string, unknown>
 
@@ -237,6 +239,24 @@ export function shouldAcceptRemoteStructure(
     return { accept: true, reason: 'local_missing_structure' as const }
   }
 
+  const remoteHash = computeStructuredWorkoutHash(remoteStructuredWorkout)
+  if (remoteHash && remoteHash === local.structureHash) {
+    return { accept: false, reason: 'same_hash' as const }
+  }
+
+  // An edit made here is no conflict while the event is still the one the last import saw. After a
+  // publication the event should have changed, so the old one says nothing.
+  if (
+    local.modifiedLocally &&
+    remoteHash &&
+    remoteHash === local.remoteStructureHash &&
+    local.lastRemoteStructureSeenAt &&
+    (!local.lastStructurePublishedAt ||
+      local.lastRemoteStructureSeenAt >= local.lastStructurePublishedAt)
+  ) {
+    return { accept: false, reason: 'remote_unchanged' as const }
+  }
+
   const plannedDurationSec = Number(local.durationSec || 0)
   const localDurationSec = getStructuredWorkoutStepDurationSec(local.structuredWorkout)
   const remoteDurationSec = getStructuredWorkoutStepDurationSec(remoteStructuredWorkout)
@@ -255,16 +275,12 @@ export function shouldAcceptRemoteStructure(
   }
 
   if (
+    local.lastStructureEditSource !== 'REMOTE_IMPORT' &&
     local.lastStructureEditedAt &&
     (!local.lastStructurePublishedAt ||
       local.lastStructureEditedAt > local.lastStructurePublishedAt)
   ) {
     return { accept: false, reason: 'local_unpublished_changes' as const }
-  }
-
-  const remoteHash = computeStructuredWorkoutHash(remoteStructuredWorkout)
-  if (remoteHash && local.structureHash && remoteHash === local.structureHash) {
-    return { accept: false, reason: 'same_hash' as const }
   }
 
   return { accept: true, reason: 'remote_newer_or_local_clean' as const }
@@ -293,6 +309,11 @@ export function buildRemoteStructureMergeFields(
         pendingRemoteStructuredWorkout: Prisma.DbNull
       }
     }
+  }
+
+  // A conflict that is still open stays open.
+  if (decision.reason === 'remote_unchanged') {
+    return { decision, fields: { lastRemoteStructureSeenAt: now } }
   }
 
   return {

@@ -2,6 +2,7 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import { fetchWahooWorkouts, normalizeWahooWorkout } from '../server/utils/wahoo'
+import { areConsecutiveSports } from '../server/utils/services/deduplicationService'
 import { prisma } from '../server/utils/db'
 import {
   integrationDisconnectedResult,
@@ -140,7 +141,7 @@ export const ingestWahooTask = task({
         const fiveMinutesBefore = new Date(workoutDate.getTime() - 5 * 60 * 1000)
         const fiveMinutesAfter = new Date(workoutDate.getTime() + 5 * 60 * 1000)
 
-        const existingFromIntervals = await prisma.workout.findFirst({
+        const similarFromIntervals = await prisma.workout.findMany({
           where: {
             userId,
             source: 'intervals',
@@ -154,6 +155,9 @@ export const ingestWahooTask = task({
             }
           }
         })
+        const existingFromIntervals = similarFromIntervals.find(
+          (existing) => !areConsecutiveSports(existing, normalizeWahooWorkout(workout, userId))
+        )
 
         if (existingFromIntervals) {
           logger.log(

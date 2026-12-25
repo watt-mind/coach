@@ -58,6 +58,15 @@ describe('FoodItemModal', () => {
     })
   })
 
+  it('shows the quantity text of food logged in the chat as amount and unit', async () => {
+    const vm = await openEditor({ ...rice, quantity: '1 cup' })
+
+    expect(vm.state).toMatchObject({ amount: 1, unit: 'cup' })
+    vm.state.amount = 2
+    await flushPromises()
+    expect(vm.state.calories).toBe(600)
+  })
+
   it('sends a changed time as a moment on that day', async () => {
     const vm = await openEditor()
     vm.state.logged_at = '13:00'

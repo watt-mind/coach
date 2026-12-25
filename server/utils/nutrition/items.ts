@@ -27,6 +27,14 @@ const PORTION_FIELDS = ['calories', 'protein', 'carbs', 'fat', ...EXTRA_NUTRIENT
 
 // What describes the food an item held before another food was put in its place
 const REPLACED_FIELDS = [
+  'calories',
+  'protein',
+  'carbs',
+  'fat',
+  'absorptionType',
+  'absorption_type',
+  'amount',
+  'unit',
   ...EXTRA_NUTRIENTS,
   ...FLUID_FIELDS,
   'noFluid',
@@ -68,6 +76,16 @@ function scaledToAmount(stored: Record<string, any>, edit: Record<string, any>) 
   return scaled
 }
 
+/** An amount without a unit counts in the unit of food that has only a quantity text. */
+function withStoredUnit(stored: Record<string, any>, edit: Record<string, any>) {
+  if (edit.amount === undefined || edit.unit !== undefined || edit.quantity !== undefined) {
+    return edit
+  }
+  if (Number(stored.amount) > 0) return edit
+  const portion = parseQuantity(stored.quantity)
+  return portion ? { ...edit, unit: portion.unit } : edit
+}
+
 /**
  * An edit of the quantity text alone, with the amount and unit it names. Food that has only the
  * text keeps it so while the unit stays: its values are scaled by the text.
@@ -91,13 +109,13 @@ export function applyItemEdit(
   given: Record<string, any>,
   { replaced = false } = {}
 ) {
-  const edit = withQuantityAsAmount(stored, given)
+  const edit = withStoredUnit(stored, withQuantityAsAmount(stored, given))
 
   if (replaced) {
     const kept = Object.fromEntries(
       Object.entries(stored).filter(([field]) => !REPLACED_FIELDS.includes(field))
     )
-    return normalizeFluidFields({ ...kept, ...edit })
+    return normalizeFluidFields({ calories: 0, protein: 0, carbs: 0, fat: 0, ...kept, ...edit })
   }
 
   const scaled = scaledToAmount(stored, edit)
@@ -170,14 +188,19 @@ export function pickChangedFields(
   { nutrientsMatchAmount = false } = {}
 ): Record<string, any> | null {
   const changes: Record<string, any> = {}
+  const openedAmount = Number(portionOf(original)?.amount ?? original.amount) || 0
   const given =
-    nutrientsMatchAmount && comparableValue(original, 'amount') !== comparableValue(edit, 'amount')
+    nutrientsMatchAmount && openedAmount !== comparableValue(edit, 'amount')
       ? ['calories', 'protein', 'carbs', 'fat']
       : []
 
+  // The editor shows the quantity text of food logged in the chat as amount and unit
+  const withPortion = (item: Record<string, any>) =>
+    Number(item.amount) > 0 ? item : { ...item, ...portionOf(item) }
+
   for (const field of [...EDITABLE_NUMBERS, ...EDITABLE_TEXTS]) {
     if (edit[field] === undefined) continue
-    const [now, opened, wanted] = [stored, original, edit].map((item) =>
+    const [now, opened, wanted] = [withPortion(stored), withPortion(original), edit].map((item) =>
       comparableValue(item, field)
     )
     if (wanted === opened && !given.includes(field)) continue
