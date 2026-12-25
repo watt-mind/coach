@@ -28,6 +28,12 @@ vi.mock('../../../../../server/utils/date', () => ({
   getUserTimezone: vi.fn()
 }))
 
+const { normalizeTSS } = vi.hoisted(() => ({ normalizeTSS: vi.fn() }))
+vi.mock('../../../../../server/utils/normalize-tss', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  normalizeTSS
+}))
+
 vi.mock('@trigger.dev/sdk/v3', () => ({
   logger: {
     log: vi.fn(),
@@ -885,6 +891,109 @@ describe('deduplicationService with a changed winner (CW-798)', () => {
     expect(rows).toEqual(resolved)
   })
 
+  describe('when a copy stops clearly before the other one (CW-1180)', () => {
+    const base = {
+      userId: 'user-1',
+      type: 'Ride',
+      date: new Date('2026-03-09T10:00:00Z'),
+      plannedWorkoutId: 'planned-existing',
+      isDuplicate: false,
+      duplicateOf: null
+    }
+    const short = (extra = {}): Record<string, any> => ({
+      ...base,
+      id: 'short',
+      source: 'garmin',
+      durationSec: 1800,
+      distanceMeters: 10_200,
+      averageWatts: 200,
+      averageHr: 150,
+      tss: 40,
+      calories: 300,
+      ...extra
+    })
+    const long = (extra = {}): Record<string, any> => ({
+      ...base,
+      id: 'long',
+      source: 'strava',
+      durationSec: 3500,
+      distanceMeters: 19_900,
+      ...extra
+    })
+    const run = async (rows: Record<string, any>[]) => {
+      const { tx } = installTransactionDouble({ liveWorkoutIds: ['short', 'long'] })
+      tx.workout.update = vi.fn(async ({ where, data }: any) =>
+        Object.assign(
+          rows.find((row) => row.id === where.id)!,
+          data
+        )
+      ) as any
+      const groups = deduplicationService.findDuplicateGroups(structuredClone(rows))
+      for (const group of groups) await deduplicationService.mergeDuplicateGroup(group)
+      return groups.length
+    }
+
+    it('shows the longer one, without the totals of the shorter one', async () => {
+      const rows = [short(), long()]
+      expect(await run(rows)).toBe(1)
+      expect(rows[0]).toMatchObject({ isDuplicate: true, duplicateOf: 'long' })
+      expect(rows[1]).toMatchObject({ isDuplicate: false, averageWatts: 200, averageHr: 150 })
+      expect(rows[1]).not.toHaveProperty('tss')
+      expect(rows[1]).not.toHaveProperty('calories')
+      expect(normalizeTSS).toHaveBeenCalledWith('long', 'user-1')
+      expect(await run(rows)).toBe(0)
+    })
+
+    it.each([
+      ['only the elapsed time is longer', short(), long({ distanceMeters: 10_300 })],
+      ['the rest was driven', short(), long({ distanceMeters: 45_000 })],
+      ['it was entered by hand', short(), long({ source: 'manual' })]
+    ])('keeps the one with more data when %s', async (_, first, second) => {
+      const rows = [first, second]
+      expect(await run(rows)).toBe(1)
+      expect(rows[1]).toMatchObject({ isDuplicate: true, duplicateOf: 'short' })
+    })
+
+    it('shows the longest of three', async () => {
+      const middle = long({
+        id: 'middle',
+        distanceMeters: 12_300,
+        durationSec: 2200,
+        averageHr: 140
+      })
+      for (const rows of [
+        [short(), middle, long()],
+        [long(), middle, short()]
+      ]) {
+        const [group] = deduplicationService.findDuplicateGroups(rows)
+        expect(group).toMatchObject({ bestWorkoutId: 'long' })
+      }
+      expect(deduplicationService.rankCopies([middle, short(), long()])[0]!.id).toBe('long')
+    })
+
+    it('leaves chains and merges made by hand alone', () => {
+      const chain = [
+        short(),
+        long({ id: 'middle', distanceMeters: 10_300, isDuplicate: true, duplicateOf: 'short' }),
+        long({ isDuplicate: true, duplicateOf: 'middle' })
+      ]
+      expect(deduplicationService.findDuplicateGroups(chain)[0]!.bestWorkoutId).toBe('short')
+
+      const byHand = [
+        long({ id: 'other', date: new Date('2026-03-09T16:20:00Z') }),
+        short({ isDuplicate: true, duplicateOf: 'other' }),
+        long()
+      ]
+      expect(deduplicationService.findDuplicateGroups(byHand)).toMatchObject([
+        { bestWorkoutId: 'short', toDelete: ['long'], keepWinnerHidden: true }
+      ])
+    })
+
+    it('leaves copies alone that were merged before', async () => {
+      expect(await run([short(), long({ isDuplicate: true, duplicateOf: 'short' })])).toBe(0)
+    })
+  })
+
   it('merges a group again when its winner is still hidden', () => {
     const [winner, loser] = buildGroup('b', 'a').workouts
     const groups = deduplicationService.findDuplicateGroups([
@@ -1329,6 +1438,37 @@ describe('deduplicationService with a whole copy of a split FIT file (CW-1137)',
       expect.objectContaining({ where: { workoutId: { in: [] } } })
     )
     expect(tx.workoutExercise.updateMany).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [
+      'a copy of two legs',
+      [leg(1, 'Swim', 0, 20), leg(2, 'Ride', 21, 60), leg(3, 'Run', 82, 25)],
+      { date: minutes(21), durationSec: 85 * 60, distanceMeters: 35_000 }
+    ],
+    [
+      'a whole copy that starts a bit late',
+      [leg(1, 'Run', 0, 7), leg(2, 'Ride', 7, 60), leg(3, 'Run', 67, 25)],
+      { date: minutes(4), durationSec: 88 * 60, distanceMeters: 35_500 }
+    ]
+  ])('never shows %s next to a leg', async (_, legs, extra) => {
+    Object.assign(legs[1]!, { distanceMeters: 30_000, averageWatts: 200, averageHr: 150 })
+    const copy = whole({ ...extra, averageWatts: null, streams: null, exercises: [] })
+    const { visible } = await runUntilStable([...legs, copy])
+    expect(visible).toEqual(['leg-1', 'leg-2', 'leg-3'])
+  })
+
+  it('links a copy to the later leg that it starts with, not to the first one', async () => {
+    const rows: Record<string, any>[] = [
+      leg(1, 'Other', 0, 7),
+      leg(2, 'VirtualRide', 7, 65),
+      whole({ date: minutes(7), durationSec: 71 * 60, distanceMeters: 0 })
+    ]
+    const { runs, visible } = await runUntilStable(rows)
+    expect(visible).toHaveLength(2)
+    expect(visible).toContain('leg-1')
+    expect(rows.find((row) => row.isDuplicate)!.duplicateOf).not.toBe('leg-1')
+    expect(runs).toBe(1)
   })
 
   describe('sent by Garmin as one activity plus its parts (CW-1178)', () => {
