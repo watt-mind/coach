@@ -6,7 +6,7 @@
         flat
         label="eFTP"
         :value="ftpData?.summary?.currentFTP || '-'"
-        unit="W"
+        :unit="ftpData?.summary?.currentFTP ? 'W' : undefined"
         :loading="loadingFTP"
       >
         <span v-if="ftpData?.summary?.improvement != null" class="text-muted">

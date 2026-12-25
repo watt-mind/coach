@@ -74,5 +74,7 @@
   "card_generated": "Erstellt: {date}",
   "card_mark_done": "Als erledigt markieren",
   "card_restore": "Wieder aktivieren",
-  "card_view_details": "Details und Verlauf ansehen"
+  "card_view_details": "Details und Verlauf ansehen",
+  "source_nutrition": "Ernährung",
+  "source_workout": "Workout"
 }

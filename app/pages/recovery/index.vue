@@ -37,22 +37,14 @@
 
     <template #body>
       <div class="space-y-4">
-        <div class="px-1 sm:px-0">
+        <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ tr('recovery_page_title', 'Recovery History') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{
-              tr(
-                'recovery_subtitle',
-                'Imported wellness, manual events, and daily check-ins in one audit trail'
-              )
-            }}
-          </p>
           <UiGarminCredit />
         </div>
 
-        <div v-if="pending" class="space-y-4 px-1 sm:px-0">
+        <div v-if="pending" class="space-y-4">
           <USkeleton class="h-24 w-full rounded-lg" />
           <USkeleton class="h-48 w-full rounded-lg" />
           <USkeleton class="h-64 w-full rounded-lg" />
@@ -64,10 +56,7 @@
           variant="soft"
           icon="i-ph-warning-circle-bold"
           :title="tr('recovery_load_error_title', 'Failed to load recovery history')"
-          :description="
-            error.message || tr('recovery_load_error_desc', 'Recovery context could not be loaded.')
-          "
-          class="mx-4 sm:mx-0"
+          :description="tr('recovery_load_error_desc', 'Recovery context could not be loaded.')"
         >
           <template #actions>
             <UButton
@@ -87,7 +76,7 @@
         </UAlert>
 
         <template v-else>
-          <div class="flex flex-wrap items-end gap-3 px-1 sm:px-0">
+          <div class="flex flex-wrap items-end gap-3">
             <div class="min-w-0 flex-1 sm:w-52 sm:flex-none">
               <label class="mb-1 block text-xs font-medium text-muted">
                 {{ tr('recovery_filter_source', 'Source') }}
@@ -121,7 +110,11 @@
             </UButton>
           </div>
 
-          <RecoveryContextStrip :items="activeToday" @select="openRecoveryItem" />
+          <RecoveryContextStrip
+            v-if="activeToday.length"
+            :items="activeToday"
+            @select="openRecoveryItem"
+          />
 
           <RecoveryContextTimeline
             :items="filteredItems"

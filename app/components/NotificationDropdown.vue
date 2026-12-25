@@ -133,20 +133,18 @@
               <div class="flex-1 min-w-0">
                 <div class="flex items-center justify-between gap-2">
                   <p class="text-sm font-semibold text-highlighted truncate">
+                    <span v-if="!notification.read" class="sr-only"
+                      >{{ $t({ key: 'unread', ns: 'a11y' }) }}:
+                    </span>
                     {{ notification.title }}
                   </p>
                   <span class="text-2xs text-muted shrink-0">
-                    {{ formatDate(notification.createdAt, 'MMM d, HH:mm') }}
+                    {{ formatDate(notification.createdAt, 'MMM d, p') }}
                   </span>
                 </div>
                 <p class="mt-1 text-xs text-toned line-clamp-2 leading-relaxed">
                   {{ notification.message }}
                 </p>
-              </div>
-
-              <div v-if="!notification.read" class="absolute top-4 right-2">
-                <div class="w-2 h-2 bg-primary rounded-full" />
-                <span class="sr-only">{{ $t({ key: 'unread', ns: 'a11y' }) }}</span>
               </div>
             </div>
           </div>

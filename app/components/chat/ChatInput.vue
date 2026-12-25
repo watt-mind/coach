@@ -836,7 +836,7 @@
         </div>
       </div>
 
-      <div class="min-h-5 flex items-center text-xs text-muted">
+      <div class="flex items-center text-xs text-muted empty:hidden">
         <span v-if="uploadingCount > 0">{{ t('input_uploading_attachment') }}</span>
         <span v-else-if="isRecording">{{ t('input_recording_voice') }}</span>
         <span v-else-if="isTranscribing">{{ t('input_transcribing') }}</span>
