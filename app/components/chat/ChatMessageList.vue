@@ -4,6 +4,7 @@
   import ChatMessageContent from '~/components/chat/ChatMessageContent.vue'
   import ChatWelcomeTips from '~/components/chat/ChatWelcomeTips.vue'
   import {
+    buildChatScrollSignature,
     showFailedTurns,
     isNearBottom,
     shouldHideAssistantBubble,
@@ -39,6 +40,7 @@
   ])
   const toast = useToast()
   const { showQuotaPaywall } = useQuotaPaywall()
+  const { loadVoiceSettings, updateCachedVoiceSettings } = useChatVoiceSettings()
   const { t } = useTranslate('chat')
   const messageListRef = ref<HTMLElement | null>(null)
   let listActive = true
@@ -222,12 +224,6 @@
     typeof props.status === 'string' ? props.status : String(props.status || '')
   )
   const showTypingIndicator = computed(() => normalizedStatus.value === 'streaming')
-  const getToolArtifactSignature = (entries: any[]) =>
-    (Array.isArray(entries) ? entries : []).map((entry: any) => ({
-      id: entry?.id || entry?.toolCallId || null,
-      name: entry?.name || entry?.toolName || null,
-      state: entry?.state || null
-    }))
   // Screen readers get a new answer once, when it is complete, not while it streams.
   const answerAnnouncement = ref('')
   let answerBeforeTurn = ''
@@ -245,26 +241,11 @@
     }
   })
   const scrollSignature = computed(() =>
-    JSON.stringify({
-      status: normalizedStatus.value,
-      typing: showTypingIndicator.value,
-      messages: filteredMessages.value.map((message: any) => ({
-        id: message?.id,
-        role: message?.role,
-        content: typeof message?.content === 'string' ? message.content : '',
-        parts: Array.isArray(message?.parts)
-          ? message.parts.map((part: any) => ({
-              type: part?.type,
-              text: typeof part?.text === 'string' ? part.text : '',
-              state: part?.state,
-              toolCallId: part?.toolCallId
-            }))
-          : [],
-        turnStatus: message?.metadata?.turnStatus,
-        toolCalls: getToolArtifactSignature(message?.metadata?.toolCalls),
-        toolResults: getToolArtifactSignature(message?.metadata?.toolResults)
-      }))
-    })
+    buildChatScrollSignature(
+      filteredMessages.value,
+      normalizedStatus.value,
+      showTypingIndicator.value
+    )
   )
   // Someone who scrolled up is reading: new text must not pull them down.
   let followsBottom = true
@@ -614,15 +595,17 @@
     if (!didHydrateTtsPrefs.value) return
 
     try {
+      const payload = {
+        aiTtsStyle: defaultVoicePreset.value,
+        aiTtsVoiceName: geminiVoiceName.value,
+        aiTtsSpeed: voiceSpeed.value,
+        aiTtsAutoReadMessages: autoReadMessages.value
+      }
       await ($fetch as any)('/api/settings/ai', {
         method: 'POST',
-        body: {
-          aiTtsStyle: defaultVoicePreset.value,
-          aiTtsVoiceName: geminiVoiceName.value,
-          aiTtsSpeed: voiceSpeed.value,
-          aiTtsAutoReadMessages: autoReadMessages.value
-        }
+        body: payload
       })
+      updateCachedVoiceSettings(payload)
     } catch (error: any) {
       toast.add({
         title: t.value('msg_voice_save_failed'),
@@ -698,32 +681,32 @@
 
     void (async () => {
       try {
-        const settings = (await ($fetch as any)('/api/settings/ai')) as {
+        const settings = (await loadVoiceSettings()) as {
           aiTtsStyle?: TtsPresetKey
           aiTtsVoiceName?: GeminiVoiceName
           aiTtsSpeed?: TtsSpeedKey
           aiTtsAutoReadMessages?: boolean
-        }
+        } | null
 
         if (
-          settings.aiTtsStyle &&
+          settings?.aiTtsStyle &&
           ttsPresets.some((preset) => preset.key === settings.aiTtsStyle)
         ) {
           defaultVoicePreset.value = settings.aiTtsStyle
         }
         if (
-          settings.aiTtsVoiceName &&
+          settings?.aiTtsVoiceName &&
           geminiVoices.some((voice) => voice.name === settings.aiTtsVoiceName)
         ) {
           geminiVoiceName.value = settings.aiTtsVoiceName
         }
         if (
-          settings.aiTtsSpeed &&
+          settings?.aiTtsSpeed &&
           speedOptions.some((option) => option.key === settings.aiTtsSpeed)
         ) {
           voiceSpeed.value = settings.aiTtsSpeed
         }
-        if (typeof settings.aiTtsAutoReadMessages === 'boolean') {
+        if (typeof settings?.aiTtsAutoReadMessages === 'boolean') {
           autoReadMessages.value = settings.aiTtsAutoReadMessages
         }
       } catch (error) {
@@ -921,6 +904,7 @@
             side: 'right',
             variant: 'soft',
             ui: {
+              root: '[content-visibility:auto] [contain-intrinsic-size:auto_96px]',
               content: 'min-h-0 bg-transparent p-0 text-highlighted shadow-none',
               container:
                 'relative w-fit flex items-center ltr:justify-end ms-auto max-w-[75%] gap-2 !pb-0',
@@ -932,6 +916,7 @@
             side: 'left',
             variant: 'naked',
             ui: {
+              root: '[content-visibility:auto] [contain-intrinsic-size:auto_96px]',
               content: 'rounded-[1.2rem] px-4 py-3',
               container: 'relative flex items-start rtl:justify-end !pb-0',
               actions:
@@ -1224,7 +1209,8 @@
     </UContainer>
   </div>
 
-  <SettingsAiVoiceSettingsModal
+  <LazySettingsAiVoiceSettingsModal
+    v-if="isVoiceSettingsOpen"
     v-model:open="isVoiceSettingsOpen"
     v-model:gemini-voice-name="geminiVoiceName"
     v-model:voice-style="defaultVoicePreset"

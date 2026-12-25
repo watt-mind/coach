@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildChatScrollSignature,
   showFailedTurns,
   areMessageListsEquivalent,
   hasVisibleAssistantArtifacts,
@@ -122,5 +123,46 @@ describe('turns that failed before they had an answer', () => {
     ]
   ])('adds nothing for a turn that %s', (_name, messages) => {
     expect(showFailedTurns(messages)).toEqual(messages)
+  })
+})
+
+describe('buildChatScrollSignature', () => {
+  it('changes when streamed text length, message count, status, or tool state changes', () => {
+    const empty = buildChatScrollSignature([], 'ready', false)
+    const streaming = buildChatScrollSignature(
+      [{ id: 'm1', role: 'assistant', content: 'Hi', parts: [{ type: 'text', text: 'Hi' }] }],
+      'streaming',
+      true
+    )
+    const moreText = buildChatScrollSignature(
+      [
+        {
+          id: 'm1',
+          role: 'assistant',
+          content: 'Hi there',
+          parts: [{ type: 'text', text: 'Hi there' }]
+        }
+      ],
+      'streaming',
+      true
+    )
+    const withTool = buildChatScrollSignature(
+      [
+        {
+          id: 'm1',
+          role: 'assistant',
+          content: 'Hi there',
+          parts: [
+            { type: 'text', text: 'Hi there' },
+            { type: 'tool-create_chart', state: 'output-available', toolCallId: 'tc1' }
+          ],
+          metadata: { turnStatus: 'COMPLETED', toolCalls: [{}], toolResults: [{}] }
+        }
+      ],
+      'ready',
+      false
+    )
+
+    expect(new Set([empty, streaming, moreText, withTool]).size).toBe(4)
   })
 })
