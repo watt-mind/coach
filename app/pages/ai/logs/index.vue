@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="ai-logs">
     <template #header>
-      <UDashboardNavbar :title="t('ai_logs_list_title')">
+      <UDashboardNavbar :title="t('ai_logs_list_title')" :ui="{ title: 'hidden!' }">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -10,7 +10,12 @@
 
     <template #body>
       <div class="space-y-4">
-        <p class="px-1 text-sm text-muted sm:px-0">{{ t('ai_logs_list_subtitle') }}</p>
+        <div>
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+            {{ t('ai_logs_list_title') }}
+          </h1>
+          <p class="text-sm text-muted">{{ t('ai_logs_list_subtitle') }}</p>
+        </div>
 
         <ClientOnly>
           <SettingsAiUsageHistory hide-title />

@@ -131,8 +131,11 @@
 
             <!-- Expanded Detail Row -->
             <tr v-if="expandedAthleteId === athlete.id">
-              <td :colspan="weekDays.length + 1" class="p-6 bg-muted border-b border-default">
-                <div class="max-w-4xl">
+              <td
+                :colspan="weekDays.length + 1"
+                class="p-3 sm:p-6 bg-muted border-b border-default"
+              >
+                <div class="sticky left-3 w-[calc(100vw-4rem)] max-w-4xl sm:static sm:w-auto">
                   <CoachingAthleteCard
                     :athlete="athlete.fullData || athlete"
                     @view="viewAthlete"

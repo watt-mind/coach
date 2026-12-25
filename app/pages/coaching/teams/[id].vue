@@ -706,7 +706,11 @@
     :description="t('team_quickadd_desc', 'Onboard an athlete to your team workspace.')"
   >
     <template #body>
-      <UTabs :items="quickAddTabs" class="w-full" :ui="{ leadingIcon: 'hidden sm:block' }">
+      <UTabs
+        :items="quickAddTabs"
+        class="w-full"
+        :ui="{ leadingIcon: 'hidden sm:block', trigger: 'px-1.5 sm:px-3' }"
+      >
         <template #share>
           <div class="space-y-4 pt-4">
             <p class="text-sm text-muted text-center">

@@ -434,7 +434,7 @@
         <UTabs
           v-model="inviteTab"
           :content="false"
-          :ui="{ leadingIcon: 'hidden sm:block' }"
+          :ui="{ leadingIcon: 'hidden sm:block', trigger: 'px-2 sm:px-3' }"
           :items="[
             { label: t('athletes_share_link'), icon: 'i-ph-link-bold', value: 'share' },
             { label: t('team_quickadd_tab_by_code'), icon: 'i-ph-ticket-bold', value: 'code' },
