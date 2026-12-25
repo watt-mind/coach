@@ -949,32 +949,38 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         }
       }
 
-      if (replacesGeneration) {
-        // Takes the workout from the job in one step. Whoever saved first wins, so only one of the
-        // two publishes it.
-        const { count } = await prisma.plannedWorkout.updateMany({
-          where: { id: workout_id, userId, structureRevision: existing.structureRevision },
-          data: { generationRevision: { increment: 1 } }
+      const write = await prisma.$transaction(async (tx) => {
+        if (replacesGeneration) {
+          // Takes the workout from the job in one step. Whoever saved first wins, so only one of
+          // the two publishes it. A refused structure rolls this back, and the job goes on.
+          const { count } = await tx.plannedWorkout.updateMany({
+            where: { id: workout_id, userId, structureRevision: existing.structureRevision },
+            data: { generationRevision: { increment: 1 } }
+          })
+          if (count === 0) return null
+        }
+
+        return writeCanonicalPlannedWorkoutStructure({
+          plannedWorkoutId: workout_id,
+          source: 'MANUAL_EDIT',
+          structure: canonical,
+          zoneProfileSnapshot: canonical.zoneProfileSnapshot,
+          syncStatus: existing.syncStatus,
+          refs,
+          fallbackOrder: targetPolicy.fallbackOrder as Array<
+            'power' | 'heartRate' | 'pace' | 'rpe'
+          >,
+          preservePlannedDuration: existing.durationSec,
+          tx
         })
-        if (count === 0) {
-          return {
-            success: false,
-            structure_job_in_flight: true,
-            error: structureGenerationInFlightError
-          }
+      })
+      if (!write) {
+        return {
+          success: false,
+          structure_job_in_flight: true,
+          error: structureGenerationInFlightError
         }
       }
-
-      const write = await writeCanonicalPlannedWorkoutStructure({
-        plannedWorkoutId: workout_id,
-        source: 'MANUAL_EDIT',
-        structure: canonical,
-        zoneProfileSnapshot: canonical.zoneProfileSnapshot,
-        syncStatus: existing.syncStatus,
-        refs,
-        fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
-        preservePlannedDuration: existing.durationSec
-      })
       let updated = write.workout!
       await takeOverPlannedWorkout(userId, workout_id)
       let priorSyncStatus = existing.syncStatus

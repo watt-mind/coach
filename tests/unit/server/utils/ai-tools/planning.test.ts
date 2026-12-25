@@ -23,6 +23,9 @@ import { publishPlannedWorkoutToIntervals } from '../../../../../server/utils/pl
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    async $transaction(run: any) {
+      return run(this)
+    },
     integration: { findFirst: async () => null },
     plannedWorkout: {
       findUnique: async () => null,

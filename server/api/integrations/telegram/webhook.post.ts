@@ -44,7 +44,15 @@ async function closeUnfinishedUpdate(updateId: number, chatId: string) {
     where: { id, status: 'PENDING', createdAt: { lt: new Date(Date.now() - ANSWER_LIMIT_MS) } },
     data: { status: 'FAILED', error: 'Interrupted before it was answered', processedAt: new Date() }
   })
-  if (count > 0) await sendTelegramMessage(chatId, UNFINISHED_REPLY)
+  if (count > 0) {
+    try {
+      await sendTelegramMessage(chatId, UNFINISHED_REPLY)
+    } catch (error) {
+      // Open again, so the next delivery tells the athlete.
+      await prisma.webhookLog.update({ where: { id }, data: { status: 'PENDING' } })
+      throw error
+    }
+  }
   return (await prisma.webhookLog.count({ where: { id, status: 'PENDING' } })) === 0
 }
 

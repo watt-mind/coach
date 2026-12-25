@@ -155,6 +155,18 @@ describe('POST /api/integrations/telegram/webhook repeated deliveries', () => {
     expect(generateText).toHaveBeenCalledTimes(1)
   })
 
+  it('tries the notice again when Telegram refuses it', async () => {
+    await send('hi', 12)
+    vi.mocked(prisma.webhookLog.updateMany).mockResolvedValueOnce({ count: 1 })
+    vi.mocked(sendTelegramMessage).mockRejectedValueOnce(new Error('429'))
+
+    await expect(send('hi', 12)).rejects.toThrow('429')
+    expect(prisma.webhookLog.update).toHaveBeenLastCalledWith({
+      where: { id: 'telegram-update-12' },
+      data: { status: 'PENDING' }
+    })
+  })
+
   it('takes a delivery again when the first one failed before anything was answered', async () => {
     vi.mocked(prisma.integration.findFirst).mockRejectedValueOnce(new Error('database is away'))
 
