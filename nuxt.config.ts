@@ -376,6 +376,8 @@ export default defineNuxtConfig({
     mcpReadEnabled: process.env.NUXT_MCP_READ_ENABLED !== 'false',
     mcpWriteEnabled: process.env.NUXT_MCP_WRITE_ENABLED !== 'false',
     mcpAsyncEnabled: process.env.NUXT_MCP_ASYNC_ENABLED !== 'false',
+    // SHA-256 of the upload and app signing certificates (Play Console, App signing), comma-separated
+    androidAppCertFingerprints: process.env.NUXT_ANDROID_APP_CERT_FINGERPRINTS || '',
     mcpDcrEnabled: process.env.NUXT_MCP_DCR_ENABLED !== 'false',
     mcpDcrOwnerUserId: process.env.NUXT_MCP_DCR_OWNER_USER_ID || '',
     mcpDcrOwnerEmail: process.env.NUXT_MCP_DCR_OWNER_EMAIL || '',

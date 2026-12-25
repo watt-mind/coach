@@ -43,11 +43,9 @@
       </div>
 
       <div class="mt-9 flex flex-wrap items-center gap-x-7 gap-y-3.5 text-muted">
-        <UButton
-          to="/join"
-          class="min-h-14 justify-center rounded-xl px-7.5 text-lg font-semibold max-lg:w-full"
-          >{{ t('start_free') }}</UButton
-        >
+        <UButton to="/join" class="public-action-large max-lg:w-full">{{
+          t('start_free')
+        }}</UButton>
         <p>{{ t('trial_terms') }} {{ t('plans_guarantee') }}</p>
       </div>
     </div>

@@ -186,8 +186,6 @@
   "dashboard_empty_phase_description": "このフェーズはまだ設定されていません。AIに週の構成を作成させますか？",
   "dashboard_overview": "概要",
   "dashboard_pro_feature": "Pro機能",
-  "dashboard_push_forward": "予定を1日後ろへずらす",
-  "dashboard_push_forward_hint": "今後の予定ワークアウトをすべて1日ずらします。",
   "dashboard_publish_intervals": "Intervals.icuに公開",
   "dashboard_published": "公開しました",
   "dashboard_plan_with_ai": "AIで計画",

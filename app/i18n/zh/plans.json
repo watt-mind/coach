@@ -186,8 +186,6 @@
   "dashboard_empty_phase_description": "该阶段尚未设置。要让 AI 设计每周结构吗？",
   "dashboard_overview": "概览",
   "dashboard_pro_feature": "Pro 功能",
-  "dashboard_push_forward": "日程顺延 1 天",
-  "dashboard_push_forward_hint": "将所有未来训练顺延一天。",
   "dashboard_publish_intervals": "发布到 Intervals.icu",
   "dashboard_published": "已发布",
   "dashboard_plan_with_ai": "AI 规划",

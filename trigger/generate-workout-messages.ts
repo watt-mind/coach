@@ -1,5 +1,7 @@
 import { getPreferredAthleteName } from '../server/utils/athlete-identity'
 import './init'
+import { checkQuota } from '../server/utils/quotas/engine'
+import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
 import {
@@ -40,8 +42,11 @@ export const generateWorkoutMessagesTask = task({
   id: 'generate-workout-messages',
   queue: userReportsQueue,
   maxDuration: 300,
-  run: async (payload: { plannedWorkoutId: string; tone: string; context?: string }) => {
-    const { plannedWorkoutId, tone, context } = payload
+  run: async (
+    payload: { plannedWorkoutId: string; tone: string; context?: string; requestedAt?: string },
+    context?: any
+  ) => {
+    const { plannedWorkoutId, tone, context: athleteContext } = payload
 
     const workout = await prisma.plannedWorkout.findUnique({
       where: { id: plannedWorkoutId },
@@ -51,6 +56,24 @@ export const generateWorkoutMessagesTask = task({
     })
 
     if (!workout || !workout.structuredWorkout) throw new Error('Workout or structure not found')
+
+    // A run takes one unit, also when it is retried after the model has answered.
+    const isQuotaCounted = await hasRetriedRunUsage({
+      userId: workout.userId,
+      entityId: plannedWorkoutId,
+      operation: 'generate_workout_messages',
+      requestedAt: payload.requestedAt,
+      attemptNumber: context?.ctx?.attempt?.number
+    })
+    try {
+      if (!isQuotaCounted) await checkQuota(workout.userId, 'generate_workout_messages')
+    } catch (quotaError: any) {
+      if (quotaError.statusCode === 429) {
+        logger.warn('Quota exceeded for generate_workout_messages', { userId: workout.userId })
+        return { success: false, reason: 'QUOTA_EXCEEDED' }
+      }
+      throw quotaError
+    }
 
     const structure = workout.structuredWorkout as any
 
@@ -65,7 +88,7 @@ export const generateWorkoutMessagesTask = task({
     PARAMETERS:
     - Tone: ${tone || workout.user.aiPersona || 'Motivational'}
     - Athlete Name: ${getPreferredAthleteName(workout.user)}
-    - Additional Context: ${context || 'Focus on form and consistency.'}
+    - Additional Context: ${athleteContext || 'Focus on form and consistency.'}
     
     INSTRUCTIONS:
     - Generate a list of timed text messages to display during the workout.
@@ -90,6 +113,7 @@ export const generateWorkoutMessagesTask = task({
         operation: 'generate_workout_messages',
         entityType: 'PlannedWorkout',
         entityId: plannedWorkoutId,
+        counted: !isQuotaCounted,
         timeoutMs: WORKOUT_STRUCTURE_AI_TIMEOUT_MS,
         maxRetries: WORKOUT_STRUCTURE_AI_MAX_RETRIES
       }

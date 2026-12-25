@@ -206,7 +206,10 @@ export const analyzeWorkoutTask = task({
 
       // Check Quota
       try {
-        await checkQuota(workout.userId, 'workout_analysis')
+        await checkQuota(
+          workout.userId,
+          source === 'AUTOMATIC' ? 'automatic_workout_analysis' : 'workout_analysis'
+        )
       } catch (quotaError: any) {
         if (quotaError.statusCode === 429) {
           logger.warn('Workout analysis quota exceeded', { userId: workout.userId, workoutId })
@@ -303,7 +306,8 @@ export const analyzeWorkoutTask = task({
         model: aiSettings.aiModelPreference,
         userId: workout.userId,
         workoutId: workout.id,
-        facts: analysisFactsV2
+        facts: analysisFactsV2,
+        isAutomatic: source === 'AUTOMATIC'
       })
 
       // Also generate markdown for fallback/export

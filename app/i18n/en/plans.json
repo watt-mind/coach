@@ -186,8 +186,6 @@
   "dashboard_empty_phase_description": "This phase hasn't been set up yet. Would you like the AI to design the weekly structure?",
   "dashboard_overview": "Overview",
   "dashboard_pro_feature": "Pro feature",
-  "dashboard_push_forward": "Push schedule forward 1 day",
-  "dashboard_push_forward_hint": "Shifts all future planned workouts by one day.",
   "dashboard_publish_intervals": "Publish to Intervals.icu",
   "dashboard_published": "Published",
   "dashboard_plan_with_ai": "Plan with AI",

@@ -186,8 +186,6 @@
   "dashboard_empty_phase_description": "Эта фаза ещё не настроена. Поручить ИИ составить структуру недель?",
   "dashboard_overview": "Обзор",
   "dashboard_pro_feature": "Функция Pro",
-  "dashboard_push_forward": "Сдвинуть расписание на 1 день",
-  "dashboard_push_forward_hint": "Сдвигает все будущие тренировки на один день.",
   "dashboard_publish_intervals": "Опубликовать в Intervals.icu",
   "dashboard_published": "Опубликовано",
   "dashboard_plan_with_ai": "Спланировать с ИИ",

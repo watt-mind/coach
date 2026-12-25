@@ -32,10 +32,24 @@
     </p>
     <!-- Both answers look the same on purpose: refusing has to be as easy as agreeing. -->
     <div class="mt-3 grid grid-cols-2 gap-2">
-      <UButton color="neutral" variant="outline" size="lg" block @click="choose('essential')">
+      <UButton
+        color="neutral"
+        variant="outline"
+        size="lg"
+        block
+        class="min-h-11"
+        @click="choose('essential')"
+      >
         {{ t('reject') }}
       </UButton>
-      <UButton color="neutral" variant="outline" size="lg" block @click="choose('all')">
+      <UButton
+        color="neutral"
+        variant="outline"
+        size="lg"
+        block
+        class="min-h-11"
+        @click="choose('all')"
+      >
         {{ t('accept') }}
       </UButton>
     </div>

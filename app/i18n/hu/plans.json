@@ -186,8 +186,6 @@
   "dashboard_empty_phase_description": "Ez a szakasz még nincs előkészítve. Megtervezze az AI a heti szerkezetet?",
   "dashboard_overview": "Áttekintés",
   "dashboard_pro_feature": "Pro-funkció",
-  "dashboard_push_forward": "Ütemterv eltolása 1 nappal",
-  "dashboard_push_forward_hint": "Minden jövőbeli tervezett edzést egy nappal későbbre tol.",
   "dashboard_publish_intervals": "Közzététel az Intervals.icu-n",
   "dashboard_published": "Közzétéve",
   "dashboard_plan_with_ai": "Tervezés AI-val",

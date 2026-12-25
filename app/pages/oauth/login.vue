@@ -15,7 +15,7 @@
           icon="i-ph-package-bold"
           class="mb-4"
         />
-        <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+        <h1 class="public-title-small">
           {{ t('oauth_login_heading') }}
         </h1>
         <p v-if="app" class="mt-1 text-sm text-muted">
@@ -51,7 +51,7 @@
           color="primary"
           block
           size="xl"
-          class="min-h-11"
+          class="public-action"
           @click="
             () => {
               void navigateTo(callbackUrl, { external: true })
@@ -69,7 +69,7 @@
           icon="i-simple-icons-apple"
           color="neutral"
           :variant="status === 'authenticated' ? 'outline' : 'solid'"
-          class="min-h-11"
+          class="public-action"
           :loading="loadingApple"
           @click="
             () => {
@@ -86,7 +86,7 @@
           icon="i-simple-icons-google"
           color="neutral"
           variant="outline"
-          class="min-h-11"
+          class="public-action"
           :loading="loadingGoogle"
           @click="
             () => {
@@ -103,7 +103,7 @@
           size="xl"
           color="neutral"
           variant="outline"
-          class="min-h-11"
+          class="public-action"
           :loading="loadingIntervals"
           @click="
             () => {

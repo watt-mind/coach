@@ -21,7 +21,7 @@
         <UButton
           v-if="canJoinNow"
           size="xl"
-          class="min-h-12 px-6"
+          class="public-action"
           :loading="joining"
           @click="
             () => {
@@ -31,7 +31,7 @@
         >
           {{ session ? copy.ctaLabel : t('join_create_to_join') }}
         </UButton>
-        <UButton v-else :to="fallbackJoinUrl" size="xl" class="min-h-12 px-6">
+        <UButton v-else :to="fallbackJoinUrl" size="xl" class="public-action">
           {{ t('join_create_account') }}
         </UButton>
         <UButton
@@ -40,7 +40,7 @@
           color="neutral"
           variant="outline"
           size="xl"
-          class="min-h-12 px-5"
+          class="public-action"
         >
           {{ t('log_in_instead') }}
         </UButton>
@@ -50,7 +50,7 @@
           color="neutral"
           variant="outline"
           size="xl"
-          class="min-h-12 px-5"
+          class="public-action"
         >
           {{ t('view_coach_page') }}
         </UButton>
@@ -60,7 +60,7 @@
           color="neutral"
           variant="ghost"
           size="xl"
-          class="min-h-12 px-5"
+          class="public-action"
         >
           {{ t('not_now') }}
         </UButton>
@@ -96,7 +96,7 @@
       <UButton
         v-if="canJoinNow"
         size="xl"
-        class="min-h-12 px-6"
+        class="public-action"
         :loading="joining"
         @click="
           () => {
@@ -106,7 +106,7 @@
       >
         {{ session ? copy.ctaLabel : t('join_create_to_join') }}
       </UButton>
-      <UButton v-else :to="fallbackJoinUrl" size="xl" class="min-h-12 px-6">
+      <UButton v-else :to="fallbackJoinUrl" size="xl" class="public-action">
         {{ t('join_create_account') }}
       </UButton>
     </PublicClosingBand>

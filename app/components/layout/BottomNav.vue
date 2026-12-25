@@ -42,10 +42,10 @@
 
 <template>
   <nav
-    class="app-tab-bar fixed inset-x-0 bottom-0 z-30 border-t border-default bg-default pb-[env(safe-area-inset-bottom,0px)] sm:hidden print:hidden"
+    class="app-tab-bar fixed inset-x-0 bottom-0 z-30 border-t border-default bg-default pb-[env(safe-area-inset-bottom,0px)] lg:hidden print:hidden"
     :aria-label="label('navigation_sidebar_title', 'Navigation')"
   >
-    <ul class="flex">
+    <ul class="mx-auto flex max-w-2xl">
       <li v-for="section in tabs" :key="section.id" class="min-w-0 flex-1">
         <NuxtLink
           :to="navPageLocation(section.pages[0]!)"

@@ -24,7 +24,10 @@ describe('usage that counts towards an allowance (CW-1242)', () => {
     ['chat_tts', 'chat_tts_preview'],
     ['generate_recommendations', 'generate_recommendations'],
     ['nutrition_log', 'LOG_NUTRITION_AI'],
-    ['generate_structured_workout', 'adjust_structured_workout']
+    ['generate_structured_workout', 'adjust_structured_workout'],
+    ['score_explanations', 'workout_score_explanation_batch'],
+    ['trend_explanation', 'nutrition_trends_explanation'],
+    ['automatic_workout_analysis', 'automatic_workout_analysis']
   ])('%s counts %s', (allowance, logged) => {
     expect(quotaUsageOperations(allowance)).toContain(logged)
   })

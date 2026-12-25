@@ -1,3 +1,5 @@
+import { assertQuotaAllowed } from '../../utils/quotas/http'
+import { AI_FEATURE_QUOTA_MESSAGE } from '../../utils/quotas/messages'
 import { formatAthleteIdentity } from '../../utils/athlete-identity'
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
@@ -94,6 +96,8 @@ export default defineEventHandler(async (event) => {
       message: 'User not found'
     })
   }
+
+  await assertQuotaAllowed(user.id, 'trend_explanation', AI_FEATURE_QUOTA_MESSAGE, event)
 
   const startDate = new Date()
   startDate.setDate(startDate.getDate() - days)

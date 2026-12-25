@@ -2744,6 +2744,11 @@
       showMessageModal.value = false
     } catch (error: any) {
       generatingMessages.value = false
+      if ((error?.statusCode ?? error?.status) === 429) {
+        const { showQuotaPaywall } = useQuotaPaywall()
+        await showQuotaPaywall({ operation: 'generate_workout_messages', reason: 'quota_exceeded' })
+        return
+      }
       toast.add({
         title: t.value('detail_generation_failed'),
         description: serverError(error) || t.value('detail_toast_messages_failed'),

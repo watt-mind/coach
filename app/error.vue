@@ -34,18 +34,19 @@
           :title="t(`error_page_${kind}_title`)"
           :text="t(`error_page_${kind}_text`)"
         >
-          <UButton v-if="kind === 'failed'" size="xl" @click="reload">
+          <UButton v-if="kind === 'failed'" size="xl" class="public-action" @click="reload">
             {{ t('error_page_reload') }}
           </UButton>
           <UButton
             :to="localePath('/')"
             size="xl"
+            class="public-action"
             :color="kind === 'failed' ? 'neutral' : 'primary'"
             :variant="kind === 'failed' ? 'outline' : 'solid'"
           >
             {{ t('error_page_home') }}
           </UButton>
-          <UButton to="/support" size="xl" color="neutral" variant="outline">
+          <UButton to="/support" size="xl" class="public-action" color="neutral" variant="outline">
             {{ t('footer.support') }}
           </UButton>
         </PublicPageMissing>

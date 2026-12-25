@@ -1,5 +1,13 @@
 <template>
   <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <UAlert
+      v-if="coachingStore.isCoachingMode"
+      class="md:col-span-2"
+      color="warning"
+      variant="soft"
+      icon="i-ph-warning-bold"
+      :title="t('apps_coaching_mode')"
+    />
     <!-- Intervals.icu -->
     <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
       <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
@@ -23,6 +31,7 @@
           <UButton
             color="neutral"
             variant="outline"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 trackIntegrationConnectStart('intervals')
@@ -40,6 +49,7 @@
             variant="link"
             size="xs"
             :padded="false"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 trackIntegrationConnectStart('intervals')
@@ -110,7 +120,7 @@
               <UButton
                 color="neutral"
                 variant="outline"
-                :disabled="isWhoopDisabled"
+                :disabled="isWhoopDisabled || coachingStore.isCoachingMode"
                 @click="
                   () => {
                     if (isWhoopDisabled) return
@@ -177,6 +187,7 @@
             <UButton
               color="neutral"
               variant="outline"
+              :disabled="coachingStore.isCoachingMode"
               @click="
                 () => {
                   trackIntegrationConnectStart('oura')
@@ -240,6 +251,7 @@
           <UButton
             color="neutral"
             variant="outline"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 trackIntegrationConnectStart('withings')
@@ -302,6 +314,7 @@
           <UButton
             color="neutral"
             variant="outline"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 trackIntegrationConnectStart('yazio')
@@ -364,6 +377,7 @@
           <UButton
             color="neutral"
             variant="outline"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 trackIntegrationConnectStart('fitbit')
@@ -426,6 +440,7 @@
           <UButton
             color="neutral"
             variant="outline"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 trackIntegrationConnectStart('hevy')
@@ -486,6 +501,7 @@
           <UButton
             color="neutral"
             variant="outline"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 trackIntegrationConnectStart('liftosaur')
@@ -556,6 +572,7 @@
           <UButton
             color="neutral"
             variant="outline"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 trackIntegrationConnectStart('garmin')
@@ -618,6 +635,7 @@
           <UButton
             color="neutral"
             variant="outline"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 trackIntegrationConnectStart('wahoo')
@@ -680,6 +698,7 @@
           <UButton
             color="neutral"
             variant="outline"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 trackIntegrationConnectStart('polar')
@@ -748,7 +767,7 @@
             <UButton
               color="neutral"
               variant="outline"
-              :disabled="isStravaDisabled"
+              :disabled="isStravaDisabled || coachingStore.isCoachingMode"
               @click="
                 () => {
                   if (isStravaDisabled) return
@@ -811,6 +830,7 @@
           <UButton
             color="neutral"
             variant="outline"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 trackIntegrationConnectStart('rouvy')
@@ -874,6 +894,7 @@
             <UButton
               color="neutral"
               variant="outline"
+              :disabled="coachingStore.isCoachingMode"
               @click="
                 () => {
                   trackIntegrationConnectStart('ultrahuman')
@@ -934,6 +955,7 @@
             color="neutral"
             variant="outline"
             icon="i-ph-paper-plane-tilt-bold"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 trackIntegrationConnectStart('telegram')
@@ -1369,6 +1391,7 @@
 
   const { t } = useTranslate('settings')
   const { signIn } = useAuth()
+  const coachingStore = useCoachingStore()
   const { trackIntegrationConnectStart } = useAnalytics()
   const advancedSyncModalOpen = ref(false)
   const advancedSyncProvider = ref<'intervals' | 'liftosaur'>('intervals')
@@ -1735,6 +1758,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'intervals')
       }
     ]
@@ -1755,6 +1779,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'wahoo')
       }
     ]
@@ -1773,6 +1798,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'whoop')
       }
     ]
@@ -1791,6 +1817,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'oura')
       }
     ]
@@ -1809,6 +1836,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'withings')
       }
     ]
@@ -1827,6 +1855,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'yazio')
       }
     ]
@@ -1845,6 +1874,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'fitbit')
       }
     ]
@@ -1863,6 +1893,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'hevy')
       }
     ]
@@ -1889,6 +1920,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'liftosaur')
       }
     ]
@@ -1907,6 +1939,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'strava')
       }
     ]
@@ -1918,6 +1951,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'rouvy')
       }
     ]
@@ -1936,6 +1970,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'polar')
       }
     ]
@@ -1954,6 +1989,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'garmin')
       }
     ]
@@ -1979,6 +2015,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'ultrahuman')
       }
     ]
@@ -1990,6 +2027,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'telegram')
       }
     ]

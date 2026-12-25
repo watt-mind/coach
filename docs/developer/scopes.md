@@ -27,6 +27,30 @@ When requesting authorization, you must specify which scopes your application ne
 
 `GET /api/oauth/userinfo` returns `email` only when the token has `profile:read`. Apps created before 2026-12-25 still receive it without that scope for now; request `profile:read` if you need the email, because this exception will be removed.
 
+## Live events (WebSocket)
+
+An app can receive live events over `/api/websocket`. Get a short-lived token from `GET /api/websocket-token` and send `{ "type": "authenticate", "token": "..." }` within 30 seconds. The socket carries the scopes your access token had at that moment. Each event needs the read scope of the REST endpoint that returns the same data:
+
+| Event `type`                                               | Contains                                                  | Required scope   |
+| :--------------------------------------------------------- | :-------------------------------------------------------- | :--------------- |
+| `chat_*`, except `chat_memory_event`                       | Coach chat messages, text deltas, turn state              | `chat:read`      |
+| `chat_memory_event`                                        | Memories that Coach saved, changed or forgot              | Not sent to apps |
+| `notification_new`                                         | Title, text and link of a new notification                | `profile:read`   |
+| `domain_event` with `entityType` `workout`                 | Workout ID, reason (such as `created`), time              | `workout:read`   |
+| `domain_event` with `entityType` `planned_workout`         | Planned workout ID, reason, time                          | `workout:read`   |
+| `domain_event` with `entityType` `calendar_note` or `bulk` | Changes to calendar notes, or to several calendar entries | Not sent to apps |
+| `run_update`                                               | Background task name, status, tags, output or error       | Not sent to apps |
+| `account_deactivated`                                      | Nothing else; the server closes the socket afterwards     | None             |
+| `access_reset`                                             | Nothing else; the server closes the socket afterwards     | None             |
+| `app_access_revoked`                                       | Your app's ID; the server closes the socket afterwards    | None             |
+| `welcome`, `authenticated`, `pong`, `error`                | Connection state and answers to your own messages         | None             |
+
+Events that are not in this table are not sent to apps. To follow work that your app started, such as an analysis, read the resource again until its status changes.
+
+Sending `chat_message` needs `chat:write`. The answers to it, `chat_message_saved` and `chat_turn_queued`, need no further scope.
+
+When a user revokes your app, its open sockets for that user are closed. A socket that has no access any more answers `authenticate` or `chat_message` with the error code `ACCESS_REVOKED`.
+
 ## MCP scopes
 
 These scopes are used by the remote MCP server at `/mcp` (see [mcp-server.md](./mcp-server.md)):

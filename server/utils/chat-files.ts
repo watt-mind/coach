@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { createError } from 'h3'
 import { prisma } from './db'
 import {
+  copyPrivateAsset,
   deletePrivateAsset,
   deletePrivateFolder,
   signPrivateAsset,
@@ -116,6 +117,24 @@ export async function deleteChatFiles(files: unknown[], userId: string) {
 
 export const filesOfMessages = (messages: { files: unknown }[]) =>
   messages.flatMap(({ files }) => (Array.isArray(files) ? files : []))
+
+/** Copies a user's private files to another account and returns the list with the new addresses. */
+export async function copyChatFiles<T>(files: T[], fromUserId: string, toUserId: string) {
+  return Promise.all(
+    files.map(async (file: any): Promise<T> => {
+      const found = parsePrivateUrl(file?.url)
+      if (found?.ownerId !== fromUserId) return file
+      const path = found.path.replace(`chat/${fromUserId}/`, `chat/${toUserId}/`)
+      try {
+        await copyPrivateAsset(found.path, path)
+        return { ...file, url: plainUrl(path) }
+      } catch (error) {
+        console.error('Failed to copy a chat file', { path: found.path, error })
+        return file
+      }
+    })
+  )
+}
 
 /** All chat files of a user, also those that were uploaded but never sent. */
 export async function deleteAllChatFiles(userId: string) {

@@ -11,7 +11,7 @@
       <h2 class="public-heading max-w-[20ch]">{{ t('cta_subheadline') }}</h2>
       <p class="public-lead mt-4">{{ t('cta_note') }}</p>
       <div class="mt-8 flex flex-col gap-3 sm:flex-row">
-        <UButton :to="localePath('/')" size="xl" class="min-h-11 justify-center">
+        <UButton :to="localePath('/')" size="xl" class="public-action">
           {{ t('cta_start') }}
         </UButton>
         <UButton
@@ -20,7 +20,7 @@
           size="xl"
           color="neutral"
           variant="outline"
-          class="min-h-11 justify-center"
+          class="public-action"
         >
           {{ t('cta_how') }}
         </UButton>

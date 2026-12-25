@@ -1450,6 +1450,15 @@
     }
   }
 
+  const failedImageUrls = new Set<string>()
+
+  /** The address of an image expires. Once per address, since the file itself can be missing. */
+  function onImageError(url: string) {
+    if (failedImageUrls.has(url)) return
+    failedImageUrls.add(url)
+    void loadMessages(currentRoomId.value, { silent: true })
+  }
+
   async function loadChat() {
     await loadRooms(false)
 
@@ -2384,6 +2393,7 @@
             @remember-message="onRememberMessage"
             @forget-message="onForgetMessage"
             @retry-load="retryChatLoad"
+            @image-error="onImageError"
           />
 
           <!-- Input -->

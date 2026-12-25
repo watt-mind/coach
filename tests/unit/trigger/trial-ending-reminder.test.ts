@@ -4,6 +4,7 @@ const {
   userFindMany,
   emailDeliveryFindMany,
   llmUsageGroupBy,
+  getActivePromotionalGrant,
   dispatchTask,
   loggerError,
   loggerWarn,
@@ -12,6 +13,7 @@ const {
   userFindMany: vi.fn(),
   emailDeliveryFindMany: vi.fn(),
   llmUsageGroupBy: vi.fn(),
+  getActivePromotionalGrant: vi.fn(),
   dispatchTask: vi.fn(),
   loggerError: vi.fn(),
   loggerWarn: vi.fn(),
@@ -35,6 +37,8 @@ vi.mock('../../../server/utils/db', () => ({
 vi.mock('../../../server/utils/task-dispatcher', () => ({
   dispatchTask
 }))
+
+vi.mock('../../../server/utils/partner-campaigns', () => ({ getActivePromotionalGrant }))
 
 vi.mock('../../../server/utils/date', () => ({
   formatUserDate: vi.fn(() => 'Friday, January 1')
@@ -69,7 +73,10 @@ function trialUser(id: string, trialEndsAt: Date) {
     name: `User ${id}`,
     email: `${id}@example.com`,
     timezone: 'UTC',
-    trialEndsAt
+    trialEndsAt,
+    subscriptionTier: 'FREE',
+    subscriptionStatus: 'NONE',
+    subscriptionPeriodEnd: null
   }
 }
 
@@ -78,6 +85,7 @@ describe('trialEndingReminderCron', () => {
     vi.clearAllMocks()
     vi.resetModules()
     llmUsageGroupBy.mockResolvedValue([])
+    getActivePromotionalGrant.mockResolvedValue(null)
     emailDeliveryFindMany.mockResolvedValue([])
     dispatchTask.mockReset()
   })
@@ -165,6 +173,25 @@ describe('trialEndingReminderCron', () => {
       'trial-ending:reminded:2026-03-11'
     ])
     expect(result).toMatchObject({ success: true, dispatchedCount: 1, skippedCount: 1 })
+  })
+
+  it('reminds nobody whose access goes on after the trial (CW-750)', async () => {
+    const trialEndsAt = new Date('2026-03-11T12:00:00Z')
+    userFindMany.mockResolvedValue([
+      trialUser('partner', trialEndsAt),
+      { ...trialUser('lifetime', trialEndsAt), subscriptionStatus: 'CONTRIBUTOR' },
+      trialUser('trial-only', trialEndsAt)
+    ])
+    getActivePromotionalGrant.mockImplementation(async (userId: string) =>
+      userId === 'partner' ? { tier: 'SUPPORTER', endsAt: new Date('2026-06-01T00:00:00Z') } : null
+    )
+
+    const result = await runAt('2026-03-10T09:00:00Z')
+
+    expect(sentKeys()).toEqual(['trial-ending:trial-only:2026-03-11'])
+    // Asks for the grant that counts when the trial ends, not for one that is over by then.
+    expect(getActivePromotionalGrant).toHaveBeenCalledWith('partner', trialEndsAt)
+    expect(result).toMatchObject({ dispatchedCount: 1, skippedCount: 2 })
   })
 
   it('uses the same idempotency key when a failed run is retried', async () => {

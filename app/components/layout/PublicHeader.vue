@@ -64,21 +64,24 @@
           <ColorModeButton />
         </div>
         <template v-if="!isAuthPage">
-          <UButton v-if="isSignedIn" to="/dashboard" class="px-4 max-sm:hidden">{{
-            t('nav.dashboard')
-          }}</UButton>
+          <UButton
+            v-if="isSignedIn"
+            to="/dashboard"
+            class="rounded-lg px-4 font-semibold max-sm:hidden"
+            >{{ t('nav.dashboard') }}</UButton
+          >
           <template v-else>
             <UButton
               to="/login"
               color="neutral"
               variant="ghost"
-              class="hidden whitespace-nowrap lg:inline-flex"
+              class="hidden rounded-lg whitespace-nowrap lg:inline-flex"
               >{{ t('nav.sign_in') }}</UButton
             >
             <UButton
               v-if="showsStart"
               to="/join"
-              class="px-4 font-semibold whitespace-nowrap max-sm:px-3 max-[374px]:hidden"
+              class="rounded-lg px-4 font-semibold whitespace-nowrap max-sm:px-3 max-[374px]:hidden"
               ><span class="max-sm:hidden">{{ t('nav.get_started') }}</span
               ><span class="sm:hidden">{{ t('nav.get_started_short') }}</span></UButton
             >

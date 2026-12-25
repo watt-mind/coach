@@ -186,8 +186,6 @@
   "dashboard_empty_phase_description": "Esta fase aún no está preparada. ¿Quieres que la IA diseñe la estructura semanal?",
   "dashboard_overview": "Resumen",
   "dashboard_pro_feature": "Función Pro",
-  "dashboard_push_forward": "Retrasar el calendario 1 día",
-  "dashboard_push_forward_hint": "Desplaza un día todos los entrenamientos futuros.",
   "dashboard_publish_intervals": "Publicar en Intervals.icu",
   "dashboard_published": "Publicado",
   "dashboard_plan_with_ai": "Planificar con IA",

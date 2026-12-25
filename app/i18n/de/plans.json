@@ -186,8 +186,6 @@
   "dashboard_empty_phase_description": "Diese Phase ist noch nicht eingerichtet. Soll die KI die Wochenstruktur entwerfen?",
   "dashboard_overview": "Überblick",
   "dashboard_pro_feature": "Pro-Funktion",
-  "dashboard_push_forward": "Plan um 1 Tag verschieben",
-  "dashboard_push_forward_hint": "Verschiebt alle künftigen Workouts um einen Tag.",
   "dashboard_publish_intervals": "Auf Intervals.icu veröffentlichen",
   "dashboard_published": "Veröffentlicht",
   "dashboard_plan_with_ai": "Mit KI planen",

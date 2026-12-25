@@ -603,7 +603,7 @@
   <UDashboardGroup
     unit="rem"
     class="print:static print:inset-auto print:block print:overflow-visible print:pb-0"
-    :class="hasBottomNav && 'max-sm:pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))]'"
+    :class="hasBottomNav && 'max-lg:pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))]'"
   >
     <LayoutSkipLink />
     <UDashboardSidebar

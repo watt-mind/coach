@@ -39,6 +39,8 @@ The capability check lives in [`server/utils/realtime-bus.ts`](../../server/util
   Generic Redis-gated publisher/subscriber and instance replay logic.
 - [`server/utils/ws-state.ts`](../../server/utils/ws-state.ts)
   Local peer registry plus `sendToUser()` and `sendToUserLocal()`.
+- [`server/utils/ws-event-scopes.ts`](../../server/utils/ws-event-scopes.ts)
+  Read scopes that sockets of connected apps need per event.
 - [`server/plugins/chat-turn-runner.ts`](../../server/plugins/chat-turn-runner.ts)
   Starts the shared bus subscription and replays remote events to local sockets.
 - [`server/api/websocket.ts`](../../server/api/websocket.ts)
@@ -114,6 +116,14 @@ Typical payload:
 ### Chat Messages
 
 Existing chat realtime messages still use the same transport and replay path. The bus is transport-level shared, not feature-specific.
+
+### `account_deactivated`, `access_reset` and `app_access_revoked`
+
+They end access on every instance. [`ws-state.ts`](../../server/utils/ws-state.ts) delivers them to the sockets concerned and then closes these: all sockets of an account that was deactivated or whose earlier access was reset, or, after a user revoked a connected app, only the sockets that app (`appId`) opened for the user. They are best effort, so [`websocket.ts`](../../server/api/websocket.ts) checks the account and the app's tokens again on `authenticate` and before each chat message.
+
+## Delivery to Connected Apps
+
+Browser sessions and API keys receive every event of their user. A socket opened with an OAuth token receives an event only with the read scope of the matching REST endpoint, and never an event type that [`ws-event-scopes.ts`](../../server/utils/ws-event-scopes.ts) does not list. The check runs at delivery, so it also covers events that arrive from Redis. The full table is in [Permission Scopes](../developer/scopes.md#live-events-websocket).
 
 ## Publishers
 
@@ -229,8 +239,9 @@ When adding a new consumer:
 
 1. Define a stable message shape.
 2. Publish through `sendToUser()` or a small feature-specific helper.
-3. Decide whether the feature should do local patching or refetch-on-event.
-4. Keep the feature functional when Redis is absent.
-5. Add a dedicated log channel name if troubleshooting value is high.
+3. If connected apps may receive it, add its scope to `ws-event-scopes.ts` and to the table in `docs/developer/scopes.md`. Until then only browser sessions and API keys get it.
+4. Decide whether the feature should do local patching or refetch-on-event.
+5. Keep the feature functional when Redis is absent.
+6. Add a dedicated log channel name if troubleshooting value is high.
 
 Prefer reusing the existing bus and socket singleton instead of creating a second realtime transport.

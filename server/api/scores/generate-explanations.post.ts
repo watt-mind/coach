@@ -1,3 +1,5 @@
+import { assertQuotaAllowed } from '../../utils/quotas/http'
+import { AI_FEATURE_QUOTA_MESSAGE } from '../../utils/quotas/messages'
 import { getServerSession } from '../../utils/session'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
 import { dispatchTask } from '../../utils/task-dispatcher'
@@ -49,11 +51,13 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  await assertQuotaAllowed(user.id, 'score_explanations', AI_FEATURE_QUOTA_MESSAGE, event)
+
   try {
     // Trigger the batch explanation generation job with per-user concurrency
     const handle = await dispatchTask(
       'generate-score-explanations',
-      { userId: user.id, force: true },
+      { userId: user.id, force: true, requestedAt: new Date().toISOString() },
       {
         concurrencyKey: user.id,
         tags: [`user:${user.id}`]

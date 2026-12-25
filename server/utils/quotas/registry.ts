@@ -19,6 +19,13 @@ export type QuotaOperation =
   | 'chat_tts'
   | 'generate_recommendations'
   | 'nutrition_log'
+  | 'score_explanations'
+  | 'trend_explanation'
+  | 'nutrition_photo_estimate'
+  | 'plan_structure'
+  | 'generate_implementation_guide'
+  | 'generate_workout_messages'
+  | 'automatic_workout_analysis'
 
 export type EnforcementType = 'STRICT' | 'MEASURE'
 export type ResetType = 'ROLLING' | 'CALENDAR'
@@ -31,8 +38,8 @@ export interface QuotaDefinition {
 }
 
 /**
- * Voice notes, read aloud, recommendation updates and AI food logging are only measured: their
- * limits were set without figures on real use. Compare them with it before making them STRICT.
+ * The MEASURE entries are only measured: their limits were set without figures on real use.
+ * Compare them with it before making them STRICT.
  */
 export const QUOTA_REGISTRY: Record<
   SubscriptionTier,
@@ -61,7 +68,15 @@ export const QUOTA_REGISTRY: Record<
     chat_transcription: { limit: 10, window: '4 hours', enforcement: 'MEASURE' },
     chat_tts: { limit: 10, window: '4 hours', enforcement: 'MEASURE' },
     generate_recommendations: { limit: 2, window: '7 days', enforcement: 'MEASURE' },
-    nutrition_log: { limit: 20, window: '24 hours', enforcement: 'MEASURE' }
+    nutrition_log: { limit: 20, window: '24 hours', enforcement: 'MEASURE' },
+    score_explanations: { limit: 3, window: '24 hours', enforcement: 'MEASURE' },
+    trend_explanation: { limit: 10, window: '24 hours', enforcement: 'MEASURE' },
+    nutrition_photo_estimate: { limit: 20, window: '24 hours', enforcement: 'MEASURE' },
+    plan_structure: { limit: 10, window: '24 hours', enforcement: 'MEASURE' },
+    generate_implementation_guide: { limit: 10, window: '24 hours', enforcement: 'MEASURE' },
+    generate_workout_messages: { limit: 10, window: '24 hours', enforcement: 'MEASURE' },
+    // Started by a sync, so it leaves the allowance for analyses started by hand alone.
+    automatic_workout_analysis: { limit: 6, window: '7 days', enforcement: 'STRICT' }
   },
   SUPPORTER: {
     chat: { limit: 50, window: '4 hours', enforcement: 'STRICT' },
@@ -86,7 +101,14 @@ export const QUOTA_REGISTRY: Record<
     chat_transcription: { limit: 100, window: '4 hours', enforcement: 'MEASURE' },
     chat_tts: { limit: 100, window: '4 hours', enforcement: 'MEASURE' },
     generate_recommendations: { limit: 10, window: '7 days', enforcement: 'MEASURE' },
-    nutrition_log: { limit: 60, window: '24 hours', enforcement: 'MEASURE' }
+    nutrition_log: { limit: 60, window: '24 hours', enforcement: 'MEASURE' },
+    score_explanations: { limit: 10, window: '24 hours', enforcement: 'MEASURE' },
+    trend_explanation: { limit: 30, window: '24 hours', enforcement: 'MEASURE' },
+    nutrition_photo_estimate: { limit: 60, window: '24 hours', enforcement: 'MEASURE' },
+    plan_structure: { limit: 20, window: '24 hours', enforcement: 'MEASURE' },
+    generate_implementation_guide: { limit: 30, window: '24 hours', enforcement: 'MEASURE' },
+    generate_workout_messages: { limit: 30, window: '24 hours', enforcement: 'MEASURE' },
+    automatic_workout_analysis: { limit: 30, window: '7 days', enforcement: 'STRICT' }
   },
   PRO: {
     chat: { limit: 500, window: '4 hours', enforcement: 'STRICT' },
@@ -111,7 +133,14 @@ export const QUOTA_REGISTRY: Record<
     chat_transcription: { limit: 1000, window: '4 hours', enforcement: 'MEASURE' },
     chat_tts: { limit: 1000, window: '4 hours', enforcement: 'MEASURE' },
     generate_recommendations: { limit: 40, window: '7 days', enforcement: 'MEASURE' },
-    nutrition_log: { limit: 200, window: '24 hours', enforcement: 'MEASURE' }
+    nutrition_log: { limit: 200, window: '24 hours', enforcement: 'MEASURE' },
+    score_explanations: { limit: 30, window: '24 hours', enforcement: 'MEASURE' },
+    trend_explanation: { limit: 100, window: '24 hours', enforcement: 'MEASURE' },
+    nutrition_photo_estimate: { limit: 200, window: '24 hours', enforcement: 'MEASURE' },
+    plan_structure: { limit: 50, window: '24 hours', enforcement: 'MEASURE' },
+    generate_implementation_guide: { limit: 100, window: '24 hours', enforcement: 'MEASURE' },
+    generate_workout_messages: { limit: 100, window: '24 hours', enforcement: 'MEASURE' },
+    automatic_workout_analysis: { limit: 150, window: '7 days', enforcement: 'STRICT' }
   }
 }
 
@@ -149,7 +178,14 @@ export function mapOperationToQuota(operation: string): QuotaOperation | null {
     'chat_transcription',
     'chat_tts',
     'generate_recommendations',
-    'nutrition_log'
+    'nutrition_log',
+    'score_explanations',
+    'trend_explanation',
+    'nutrition_photo_estimate',
+    'plan_structure',
+    'generate_implementation_guide',
+    'generate_workout_messages',
+    'automatic_workout_analysis'
   ]
 
   if (validOps.includes(operation)) return operation as QuotaOperation
@@ -165,7 +201,10 @@ export function mapOperationToQuota(operation: string): QuotaOperation | null {
 const QUOTA_USAGE_OPERATIONS: Partial<Record<QuotaOperation, string[]>> = {
   generate_structured_workout: ['generate_structured_workout', 'adjust_structured_workout'],
   chat_tts: ['chat_tts', 'chat_tts_preview'],
-  nutrition_log: ['LOG_NUTRITION_AI']
+  nutrition_log: ['LOG_NUTRITION_AI'],
+  // One run generates several batches; only the first of them is counted.
+  score_explanations: ['nutrition_score_explanation_batch', 'workout_score_explanation_batch'],
+  trend_explanation: ['nutrition_trends_explanation', 'workout_trends_explanation']
 }
 
 /** The logged `LlmUsage` operations that count against the allowance of `operation`. */

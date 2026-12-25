@@ -3,6 +3,11 @@ import { toRaw } from 'vue'
 import type { SubscriptionTier, SubscriptionStatus } from '@prisma/client'
 import { LBS_TO_KG } from '~/utils/metrics'
 import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
+import {
+  isTrialActive as isUserTrialActive,
+  keepsAccessAfterTrial,
+  resolveEffectiveTier
+} from '~~/shared/effective-tier'
 interface User {
   id: string
   email: string
@@ -133,41 +138,10 @@ export const useUserStore = defineStore('user', () => {
       }
     }
 
-    const now = new Date()
-    const periodEnd = user.value.subscriptionPeriodEnd
-      ? new Date(user.value.subscriptionPeriodEnd)
-      : new Date(0)
-
-    const isContributor = user.value.subscriptionStatus === 'CONTRIBUTOR'
-
-    // Grace period logic
-    const isEffectivePremium =
-      user.value.subscriptionStatus === 'ACTIVE' ||
-      isContributor ||
-      (user.value.subscriptionPeriodEnd && now < periodEnd)
-
-    let effectiveTier: SubscriptionTier = 'FREE'
-
-    if (isContributor) {
-      effectiveTier = 'PRO'
-    } else if (isEffectivePremium) {
-      effectiveTier = user.value.subscriptionTier
-    }
-
-    const isTrialActive = Boolean(
-      user.value.trialEndsAt &&
-      new Date(user.value.trialEndsAt) > now &&
-      user.value.subscriptionTier === 'FREE'
-    )
-    if (isTrialActive && !isEffectivePremium) {
-      effectiveTier = effectiveTier === 'PRO' ? 'PRO' : 'SUPPORTER'
-    }
-
-    const promotionalTier = user.value.activePromotionalGrant?.tier
-    if (promotionalTier) {
-      const rank = { FREE: 0, SUPPORTER: 1, PRO: 2 }
-      effectiveTier = rank[promotionalTier] > rank[effectiveTier] ? promotionalTier : effectiveTier
-    }
+    const effectiveTier = resolveEffectiveTier({
+      ...user.value,
+      promotionalGrantTier: user.value.activePromotionalGrant?.tier
+    })
 
     return {
       tier: effectiveTier,
@@ -179,13 +153,20 @@ export const useUserStore = defineStore('user', () => {
     }
   })
 
-  const isTrialActive = computed(() => {
-    if (!user.value?.trialEndsAt) return false
-    return new Date(user.value.trialEndsAt) > new Date()
-  })
+  const isTrialActive = computed(() => Boolean(user.value && isUserTrialActive(user.value)))
+
+  /** Whether access really ends with the trial: a partner grant can last longer. */
+  const losesAccessAfterTrial = computed(
+    () =>
+      isTrialActive.value &&
+      !keepsAccessAfterTrial({
+        ...user.value!,
+        promotionalGrant: user.value!.activePromotionalGrant
+      })
+  )
 
   const trialDaysRemaining = computed(() => {
-    if (!user.value?.trialEndsAt) return 0
+    if (!user.value?.trialEndsAt || !isTrialActive.value) return 0
     const end = new Date(user.value.trialEndsAt).getTime()
     const now = new Date().getTime()
     return Math.max(0, Math.ceil((end - now) / (1000 * 60 * 60 * 24)))
@@ -468,6 +449,7 @@ export const useUserStore = defineStore('user', () => {
     userLoading,
     entitlements,
     isTrialActive,
+    losesAccessAfterTrial,
     trialDaysRemaining,
     dataSyncStatus,
     missingFields,

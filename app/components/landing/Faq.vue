@@ -11,7 +11,7 @@
       <div>
         <details v-for="n in 5" :key="n" class="group border-t border-default last:border-b">
           <summary
-            class="flex cursor-pointer list-none items-start justify-between gap-5 py-5 text-[19px] leading-snug font-semibold text-highlighted [&::-webkit-details-marker]:hidden"
+            class="flex cursor-pointer list-none items-start justify-between gap-5 py-5 text-lg leading-snug font-semibold text-highlighted [&::-webkit-details-marker]:hidden"
           >
             {{ t(`faq_${n}_question`) }}
             <UIcon

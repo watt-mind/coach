@@ -874,7 +874,7 @@
       title: workout.title,
       type: workout.type || null,
       date: workout.date || null,
-      athleteName: workout.user?.name || workout.user?.email || 'Athlete'
+      athleteName: workout.user?.name || 'Athlete'
     })
   }
 
@@ -1118,7 +1118,7 @@
                           {{ workout.title }}
                         </div>
                         <div class="text-xs text-muted">
-                          {{ workout.user?.name || workout.user?.email || t('athlete') }} ·
+                          {{ workout.user?.name || t('athlete') }} ·
                           {{ formatDateLabel(workout.date) }}
                         </div>
                         <div

@@ -20,27 +20,29 @@ describe('websocket token OAuth policy', () => {
   it.each([{ scopes: [] }, { scopes: ['profile:read'] }, { scopes: ['chat:read'] }])(
     'preserves OAuth scope restrictions %j',
     async ({ scopes }) => {
-      const event = { context: { authType: 'oauth', oauthScopes: scopes } } as any
+      const event = {
+        context: { authType: 'oauth', oauthScopes: scopes, oauthAppId: 'app-1' }
+      } as any
       await expect(handler(event)).resolves.toEqual({ token: 'signed-token' })
       expect(requireAuth).toHaveBeenCalledWith(event, undefined, { allowOAuth: true })
-      expect(generateWsToken).toHaveBeenCalledWith('user-1', scopes, undefined)
+      expect(generateWsToken).toHaveBeenCalledWith('user-1', scopes, undefined, 'app-1')
     }
   )
 
   it('does not grant unrestricted access if OAuth scopes are absent', async () => {
     await handler({ context: { authType: 'oauth' } } as any)
-    expect(generateWsToken).toHaveBeenCalledWith('user-1', [], undefined)
+    expect(generateWsToken).toHaveBeenCalledWith('user-1', [], undefined, undefined)
   })
 
   it.each(['session', 'api_key'])('preserves unrestricted %s mints', async (authType) => {
     await handler({ context: { authType } } as any)
-    expect(generateWsToken).toHaveBeenCalledWith('user-1', null, undefined)
+    expect(generateWsToken).toHaveBeenCalledWith('user-1', null, undefined, undefined)
   })
 
   it('records the signed-in account when viewing as another user', async () => {
     const session = { user: { id: 'user-1', originalUserId: 'coach-1' } }
     await handler({ context: { authType: 'session', session } } as any)
-    expect(generateWsToken).toHaveBeenCalledWith('user-1', null, 'coach-1')
+    expect(generateWsToken).toHaveBeenCalledWith('user-1', null, 'coach-1', undefined)
   })
 
   it('does not mint a token when authentication fails', async () => {
