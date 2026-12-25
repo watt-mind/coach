@@ -3,6 +3,7 @@ import type { H3Event } from 'h3'
 import { oauthRepository } from './repositories/oauthRepository'
 import { validateApiKey } from './auth-api-key'
 import { getServerSession } from './session'
+import { RESOLVED_FULL_USER_KEY } from './session-lookup'
 import { prisma } from './db'
 
 /**
@@ -44,7 +45,8 @@ export async function validateOAuthToken(event: H3Event) {
         lastIp:
           getHeader(event, 'x-forwarded-for')?.toString().split(',')[0] ||
           event.node.req.socket.remoteAddress
-      }
+      },
+      select: { id: true }
     })
     .catch((e) => console.error('Failed to update token usage:', e))
 
@@ -92,9 +94,16 @@ export async function requireAuth(
   // 1. Try Session (NuxtAuth) - Full access
   const session = await getServerSession(event)
   if ((session?.user as any)?.id) {
-    const user = await prisma.user.findUnique({
-      where: { id: (session!.user as any).id }
-    })
+    const sessionUserId = (session!.user as any).id
+    const cachedFullUser = (event.context as Record<string, unknown> | undefined)?.[
+      RESOLVED_FULL_USER_KEY
+    ] as { id?: string } | undefined
+    const user =
+      cachedFullUser?.id === sessionUserId
+        ? (cachedFullUser as any)
+        : await prisma.user.findUnique({
+            where: { id: sessionUserId }
+          })
     if (user) {
       ensureActiveUser(user)
       // Admin rights belong to the signed-in account, never to an act-as session.
