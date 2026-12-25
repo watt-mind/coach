@@ -53,4 +53,18 @@ describe('PlanWizard defaults for a new athlete', () => {
 
     expect(vm.strategy).toBe('BLOCK')
   })
+
+  it('counts the weeks to the event from the chosen start date', async () => {
+    const vm = await mountWizard(null)
+    vm.selectGoal({
+      id: 'goal-1',
+      eventDate: null,
+      targetDate: '2026-05-11T00:00:00.000Z',
+      events: [{ date: '2026-05-11T00:00:00.000Z' }]
+    })
+    vm.startDate = '2026-03-30'
+    vm.recommendStrategy()
+
+    expect(vm.strategy).toBe('BLOCK')
+  })
 })

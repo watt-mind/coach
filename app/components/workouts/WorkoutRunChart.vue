@@ -1,7 +1,7 @@
 <template>
   <div class="workout-chart-container">
     <div
-      v-if="!workoutData || !workoutData.steps || workoutData.steps.length === 0"
+      v-if="!workoutData || (activeStepsTab !== 'edit' && !workoutData.steps?.length)"
       class="text-center py-8 text-muted text-sm"
     >
       {{ t('chart_no_data') }}
@@ -348,6 +348,7 @@
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { getStepRepeats } from '~/utils/workout-analytics'
+  import { secondsFromDistance } from '#shared/planned-step-distance'
   import { moveTargetTop, targetTop } from '~/utils/workout-step-draft'
   import { isZoneTarget, toThresholdShare, type WorkoutTarget } from '~/utils/workout-target-share'
   import { stepTypeRepeatsName } from '~/utils/step-type-label'
@@ -716,6 +717,13 @@
 
     if (!refValue) return '-'
 
+    const maxHrPercent = chartPreference.value === 'hr' ? getMaxHrPercent(target) : null
+    if (maxHrPercent) {
+      const maxHr = Number(effectiveSportSettings.value?.maxHr || 0)
+      const percent = maxHrPercent.reduce((sum, value) => sum + value, 0) / maxHrPercent.length
+      return maxHr > 0 ? Math.round((percent / 100) * maxHr) : '-'
+    }
+
     const intensity = target.range ? (target.range.start + target.range.end) / 2 : target.value || 0
 
     if (chartPreference.value === 'pace') {
@@ -915,7 +923,7 @@
     // Use sport specific HR zones if available and preferred
     if (
       chartPreference.value === 'hr' &&
-      effectiveSportSettings.value?.hrZones &&
+      effectiveSportSettings.value?.hrZones?.length &&
       effectiveSportSettings.value.lthr
     ) {
       const lthr = effectiveSportSettings.value.lthr
@@ -929,7 +937,7 @@
       }))
     } else if (
       chartPreference.value === 'pace' &&
-      effectiveSportSettings.value?.paceZones &&
+      effectiveSportSettings.value?.paceZones?.length &&
       effectiveSportSettings.value.thresholdPace
     ) {
       const thresholdPace = effectiveSportSettings.value.thresholdPace
@@ -972,6 +980,31 @@
     if (Number.isFinite(maxHr) && maxHr > 0) return maxHr
 
     return 200
+  }
+
+  /** Heart rate as a share of the threshold, whatever unit it is written in. */
+  function toHeartRateShare(target: any): WorkoutTarget | undefined {
+    const heartRate = normalizeTarget(target)
+    if (!heartRate) return undefined
+    const references = {
+      ftp: 0,
+      lthr: getHeartRateReference(),
+      maxHr: Number(effectiveSportSettings.value?.maxHr || 0),
+      thresholdPace: 0
+    }
+    return toThresholdShare(
+      heartRate,
+      'heartRate',
+      references,
+      effectiveSportSettings.value?.hrZones
+    )
+  }
+
+  /** The written percentages of a target given as a share of the maximum heart rate. */
+  function getMaxHrPercent(target: any): number[] | null {
+    if (target?.originalUnits !== '% max HR') return null
+    const { originalRange, originalValue } = target
+    return originalRange ? [originalRange.start, originalRange.end] : [originalValue]
   }
 
   function toNormalizedHeartRate(value: number): number {
@@ -1191,20 +1224,7 @@
       }
     }
 
-    if (target.range) {
-      return {
-        range: {
-          start: toNormalizedHeartRate(target.range.start),
-          end: toNormalizedHeartRate(target.range.end)
-        }
-      }
-    }
-
-    if (typeof target.value === 'number') {
-      return { value: toNormalizedHeartRate(target.value) }
-    }
-
-    return target
+    return toHeartRateShare(target)
   }
 
   function flattenWorkoutSteps(steps: any[], depth = 0): any[] {
@@ -1235,6 +1255,12 @@
         heartRate: normalizeTarget(step.heartRate) || step.heartRate,
         power: normalizeTarget(step.power) || step.power,
         pace: normalizeTarget(step.pace) || step.pace
+      }
+      if (!(Number(flat.durationSeconds || flat.duration) > 0) && hasDistance(step)) {
+        flat.durationSeconds = secondsFromDistance(
+          Number(step.distance),
+          getPaceSpeedMps(step.pace)
+        )
       }
       for (let i = 0; i < reps; i++) flattened.push(flat)
     })
@@ -1328,6 +1354,9 @@
       const normalized = normalizeMetricTarget(target, 'hr')
       if (!normalized) return null
 
+      const maxHrPercent = getMaxHrPercent(normalized)
+      if (maxHrPercent) return `${maxHrPercent.map(Math.round).join('-')}% max HR`
+
       if (normalized.range) {
         return `${Math.round(normalized.range.start * 100)}-${Math.round(normalized.range.end * 100)}% LTHR`
       }
@@ -1386,9 +1415,16 @@
     return null
   }
 
+  /** The speed a pace target asks for, or null for a step without one. */
+  function getPaceSpeedMps(pace: any): number | null {
+    const target = normalizePaceTarget(normalizeTarget(pace?.rangeMps) || normalizeTarget(pace))
+    const value = getTargetValue(target)
+    if (value === undefined) return null
+    return paceValueToMps(value, pace?.rangeMps ? 'm/s' : target?.units)
+  }
+
   function estimateStepSpeedMps(step: any): number {
     const thresholdPace = Number(effectiveSportSettings.value?.thresholdPace || 0)
-    const lthr = Number(effectiveSportSettings.value?.lthr || 0)
 
     const paceMid = getTargetValue(normalizeMetricTarget(step.pace, 'pace'))
     if (paceMid !== undefined) {
@@ -1401,12 +1437,7 @@
 
     const hrMid = getTargetValue(normalizeMetricTarget(step.heartRate, 'hr'))
     if (hrMid !== undefined && thresholdPace > 0) {
-      let factor = hrMid
-      const hrUnits = String(step.heartRate?.units || '')
-        .trim()
-        .toLowerCase()
-      if (hrUnits === 'bpm' && lthr > 0) factor = hrMid / lthr
-      return Math.max(1.4, Math.min(7.5, Math.max(0.5, Math.min(1.3, factor)) * thresholdPace))
+      return Math.max(1.4, Math.min(7.5, Math.max(0.5, Math.min(1.3, hrMid)) * thresholdPace))
     }
 
     const power = toPowerShare(step.power)
@@ -1530,6 +1561,13 @@
   function getStepBpmLabel(step: any): string | null {
     const normalized = normalizeMetricTarget(step.heartRate, 'hr')
     if (!normalized) return null
+
+    const maxHrPercent = getMaxHrPercent(normalized)
+    if (maxHrPercent) {
+      const maxHr = Number(effectiveSportSettings.value?.maxHr || 0)
+      if (!(maxHr > 0)) return null
+      return `${maxHrPercent.map((percent) => Math.round((percent / 100) * maxHr)).join('-')} bpm`
+    }
 
     const reference = getHeartRateReference()
     if (normalized.range) {

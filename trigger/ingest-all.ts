@@ -6,17 +6,13 @@ import { getUserLocalDate, getUserTimezone } from '../server/utils/date'
 import { getSyncEnd, getSyncStart } from '../server/utils/sync-range'
 import { INSIGHT_RUN_LIMIT_MS } from '../shared/onboarding-status'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
-import { isDailyEmailRecommendationCurrent } from '../server/utils/recommendation-inputs'
+import { renewRecommendationAfterSync } from '../server/utils/recommendation-renewal'
 import { auditLogRepository } from '../server/utils/repositories/auditLogRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import type { IngestionResult } from './types'
 import { enqueueAutomaticWorkoutAnalysesForUser } from '../server/utils/workout-analysis-enqueue'
 import { userAllowsAutomaticAi } from '../server/utils/ai-consent'
-import {
-  dispatchTask,
-  dispatchTaskAndWait,
-  isTaskRunningForUser
-} from '../server/utils/task-dispatcher'
+import { dispatchTask, dispatchTaskAndWait } from '../server/utils/task-dispatcher'
 
 /** Longer than a deduplication takes with its debounce, its queue and its retries. */
 const DEDUPLICATION_GRACE_MS = 60 * 60 * 1000
@@ -493,60 +489,12 @@ export const ingestAllTask = task({
     }
 
     // CHAIN: Auto-Analyze Readiness / Daily Recommendation
-    if (anyWellnessUpdated) {
+    if (successCount > 0) {
       try {
         const aiSettings = await getUserAiSettings(userId)
         if (aiSettings.aiAutoAnalyzeReadiness) {
-          const recommendationAlreadyRunning = await isTaskRunningForUser(
-            'recommend-today-activity',
-            userId
-          )
-
-          if (recommendationAlreadyRunning) {
-            logger.log(
-              '⏭️ Skipping daily recommendation: already running for user (concurrency guard)',
-              { userId }
-            )
-          } else if (
-            await isDailyEmailRecommendationCurrent(userId, getUserLocalDate(timezone, new Date()))
-          ) {
-            logger.log('⏭️ Skipping daily recommendation: nothing new since the one of today', {
-              userId
-            })
-          } else {
-            logger.log('🤖 [Auto-Analyze] Wellness updated: Triggering daily recommendation...')
-
-            const recommendationDate = new Date()
-            // The athlete's calendar day, as the task itself uses it
-            const recommendationDateKey = getUserLocalDate(
-              await getUserTimezone(userId),
-              recommendationDate
-            )
-              .toISOString()
-              .slice(0, 10)
-
-            await dispatchTask(
-              'recommend-today-activity',
-              {
-                userId,
-                date: recommendationDate,
-                source: 'AUTOMATIC'
-              },
-              {
-                id: `recommend-today-activity:${userId}:${recommendationDateKey}`,
-                concurrencyKey: userId,
-                tags: [`user:${userId}`]
-              }
-            )
-
-            // Log the action
-            await auditLogRepository.log({
-              userId,
-              action: 'AUTO_ANALYZE_READINESS',
-              resourceType: 'ActivityRecommendation',
-              metadata: { date: recommendationDate.toISOString(), source: 'ingest-all' }
-            })
-          }
+          const renewal = await renewRecommendationAfterSync(userId, timezone, anyWellnessUpdated)
+          logger.log('🤖 [Auto-Analyze] Daily recommendation checked', { userId, renewal })
         }
       } catch (err) {
         logger.error('❌ [Auto-Analyze] Failed to trigger daily recommendation', { err })

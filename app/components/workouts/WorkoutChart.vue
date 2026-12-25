@@ -1,6 +1,9 @@
 <template>
   <div class="workout-chart-container">
-    <div v-if="normalizedSteps.length === 0" class="rounded-xl border border-default bg-muted p-5">
+    <div
+      v-if="normalizedSteps.length === 0 && activeStepsTab !== 'edit'"
+      class="rounded-xl border border-default bg-muted p-5"
+    >
       <div class="text-sm font-semibold text-highlighted">{{ t('chart_no_steps_title') }}</div>
       <p class="mt-2 text-sm text-muted">
         {{ structureDescription || t('chart_no_steps_desc') }}
@@ -388,6 +391,7 @@
     type TargetMetric
   } from '~/utils/workout-target-share'
   import { getStepRepeats } from '~/utils/workout-analytics'
+  import { estimateDistanceStepSeconds } from '#shared/planned-step-distance'
   import { moveTargetTop, targetTop } from '~/utils/workout-step-draft'
   import { stepTypeRepeatsName } from '~/utils/step-type-label'
   import WorkoutStepsEditor from './planned/WorkoutStepsEditor.vue'
@@ -946,6 +950,12 @@
         power: normalizeStepTarget(step, 'power'),
         heartRate: normalizeStepTarget(step, 'heartRate'),
         pace: normalizeStepTarget(step, 'pace')
+      }
+      if (!(Number(flat.durationSeconds || flat.duration) > 0) && Number(flat.distance) > 0) {
+        flat.durationSeconds = estimateDistanceStepSeconds(step, {
+          refs: chartTargetRefs.value,
+          workoutType: props.workout?.type
+        })
       }
       for (let i = 0; i < reps; i++) flattened.push(flat)
     })

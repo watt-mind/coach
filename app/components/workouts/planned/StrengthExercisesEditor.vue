@@ -323,7 +323,7 @@
         variant="outline"
         @click="
           () => {
-            void $emit('cancel')
+            void cancelEditing()
           }
         "
         >{{ t('detail_cancel') }}</UButton
@@ -873,7 +873,7 @@
 </template>
 
 <script setup lang="ts">
-  import { hasStructureDraft } from '~/utils/structure-draft'
+  import { confirmStructureDiscard, hasStructureDraft } from '~/utils/structure-draft'
   import { useTranslate } from '@tolgee/vue'
 
   import draggable from 'vuedraggable'
@@ -919,6 +919,10 @@
   }>()
 
   const emit = defineEmits(['save', 'cancel'])
+
+  async function cancelEditing() {
+    if (await confirmStructureDiscard()) emit('cancel')
+  }
   const toast = useToast()
 
   const EMPTY_SELECT_VALUE = '__none__'

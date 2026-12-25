@@ -1,6 +1,6 @@
 import { prisma } from '../db'
 import { Prisma, type Wellness } from '@prisma/client'
-import { getWellnessAnalysisInputs } from '../wellness'
+import { getWellnessAnalysisInputs, WELLNESS_ANALYSIS_INPUT_FIELDS } from '../wellness'
 import { normalizeWellnessFields } from '../wellnessNormalization'
 import {
   PROVIDER_RAW_KEYS,
@@ -171,7 +171,9 @@ function mergeWellness(
 
   return {
     create: sanitizedCreateData as Prisma.WellnessUncheckedCreateInput,
-    update: finalUpdateData
+    update: finalUpdateData,
+    isChanged:
+      !existing || Object.keys(changes).some((key) => WELLNESS_ANALYSIS_INPUT_FIELDS.includes(key))
   }
 }
 
@@ -295,7 +297,7 @@ export const wellnessRepository = {
    * Upsert a wellness entry with smart merging
    * Only updates fields that are non-null in the updateData to prevent overwriting existing data with nulls
    * Tracks history of changes. When another write gets in between, the merge starts again from
-   * the row that write left behind.
+   * the row that write left behind. `isChanged` tells that a value the coach reads is new or other.
    */
   async upsert(
     userId: string,
@@ -309,7 +311,13 @@ export const wellnessRepository = {
       const existing = await prisma.wellness.findUnique({
         where: { userId_date: { userId, date } }
       })
-      const { create, update } = mergeWellness(existing, createData, updateData, source, options)
+      const { create, update, isChanged } = mergeWellness(
+        existing,
+        createData,
+        updateData,
+        source,
+        options
+      )
       try {
         const record = existing
           ? await prisma.wellness.update({
@@ -321,7 +329,7 @@ export const wellnessRepository = {
               }
             })
           : await prisma.wellness.create({ data: create })
-        return { record, isNew: !existing }
+        return { record, isNew: !existing, isChanged }
       } catch (error) {
         if (attempt === MAX_WRITE_ATTEMPTS || !isWriteConflict(error)) throw error
       }

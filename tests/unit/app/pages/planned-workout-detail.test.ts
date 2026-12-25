@@ -5,6 +5,11 @@ import { flushPromises } from '@vue/test-utils'
 import { nextTick, proxyRefs, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import {
+  answerStructureDiscard,
+  discardQuestion,
+  hasStructureDraft
+} from '../../../../app/utils/structure-draft'
 import PlannedWorkoutDetailPage from '../../../../app/pages/workouts/planned/[id]/index.vue'
 
 vi.mock('@tolgee/vue', async () => {
@@ -51,6 +56,14 @@ mockNuxtImport('useUpgradeModal', () => () => ({
   show: vi.fn(),
   close: vi.fn()
 }))
+
+const guards: Record<string, (to: any, from: any) => unknown> = {}
+mockNuxtImport('onBeforeRouteLeave', () => (guard: any) => {
+  guards.leave = guard
+})
+mockNuxtImport('onBeforeRouteUpdate', () => (guard: any) => {
+  guards.update = guard
+})
 
 const WORKOUT_ID = 'workout-1'
 
@@ -140,6 +153,24 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('asks before unsaved step edits are left for another page or workout', async () => {
+    const wrapper = await mountPage()
+    const at = (id: string) => ({ params: { id } })
+    hasStructureDraft.value = true
+    try {
+      expect(guards.update!(at('a'), at('a'))).toBe(true)
+      for (const leave of [guards.leave!, guards.update!]) {
+        const left = leave(at('b'), at('a'))
+        expect(discardQuestion.value).not.toBeNull()
+        answerStructureDiscard(false)
+        expect(await left).toBe(false)
+      }
+    } finally {
+      hasStructureDraft.value = false
+      wrapper.unmount()
+    }
   })
 
   it('restores the generating banner after mount when a structure generation run is already active', async () => {

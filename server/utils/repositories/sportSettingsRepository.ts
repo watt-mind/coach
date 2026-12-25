@@ -291,50 +291,49 @@ export const sportSettingsRepository = {
       // Logic to find existing record
       if (setting.id) {
         const existing = await prisma.sportSettings.findUnique({ where: { id: setting.id } })
-        if (existing) {
-          if (existing.userId !== userId) {
-            throw createError({ statusCode: 404, message: 'Sport settings not found' })
-          }
-          const zones = resolveZonesForUpdate(normalizePace(existing), setting)
-          const updated = await prisma.sportSettings.update({
-            where: { id: existing.id, userId },
-            data: {
-              name: setting.name,
-              types: setting.types,
-              ftp: setting.ftp,
-              indoorFtp: setting.indoorFtp,
-              wPrime: setting.wPrime,
-              powerZones: zones.powerZones,
-              eFtp: setting.eFtp,
-              eWPrime: setting.eWPrime,
-              pMax: setting.pMax,
-              ePMax: setting.ePMax,
-              powerSpikeThreshold: setting.powerSpikeThreshold,
-              eftpMinDuration: setting.eftpMinDuration,
-              lthr: setting.lthr,
-              maxHr: setting.maxHr,
-              hrZones: zones.hrZones,
-              restingHr: setting.restingHr,
-              hrLoadType: setting.hrLoadType,
-              thresholdPace: setting.thresholdPace,
-              paceZones: zones.paceZones,
-              warmupTime: setting.warmupTime,
-              cooldownTime: setting.cooldownTime,
-              zoneConfiguration: setting.zoneConfiguration || undefined,
-              ...convertedPace(existing, setting, zones),
-              ...resolveTargetUpdate(existing, setting)
-            }
-          })
-
-          // Sync back to User model if this is the Default profile
-          const userMetrics = changedUserMetrics(existing, setting, updated)
-          if (updated.isDefault && Object.keys(userMetrics).length > 0) {
-            await prisma.user.update({ where: { id: userId }, data: userMetrics })
-          }
-
-          results.push(normalizePersistedSetting(updated))
-          continue
+        // Also when it was deleted: created again from a stale edit, it would miss its other values.
+        if (!existing || existing.userId !== userId) {
+          throw createError({ statusCode: 404, message: 'Sport settings not found' })
         }
+        const zones = resolveZonesForUpdate(normalizePace(existing), setting)
+        const updated = await prisma.sportSettings.update({
+          where: { id: existing.id, userId },
+          data: {
+            name: setting.name,
+            types: setting.types,
+            ftp: setting.ftp,
+            indoorFtp: setting.indoorFtp,
+            wPrime: setting.wPrime,
+            powerZones: zones.powerZones,
+            eFtp: setting.eFtp,
+            eWPrime: setting.eWPrime,
+            pMax: setting.pMax,
+            ePMax: setting.ePMax,
+            powerSpikeThreshold: setting.powerSpikeThreshold,
+            eftpMinDuration: setting.eftpMinDuration,
+            lthr: setting.lthr,
+            maxHr: setting.maxHr,
+            hrZones: zones.hrZones,
+            restingHr: setting.restingHr,
+            hrLoadType: setting.hrLoadType,
+            thresholdPace: setting.thresholdPace,
+            paceZones: zones.paceZones,
+            warmupTime: setting.warmupTime,
+            cooldownTime: setting.cooldownTime,
+            zoneConfiguration: setting.zoneConfiguration || undefined,
+            ...convertedPace(existing, setting, zones),
+            ...resolveTargetUpdate(existing, setting)
+          }
+        })
+
+        // Sync back to User model if this is the Default profile
+        const userMetrics = changedUserMetrics(existing, setting, updated)
+        if (updated.isDefault && Object.keys(userMetrics).length > 0) {
+          await prisma.user.update({ where: { id: userId }, data: userMetrics })
+        }
+
+        results.push(normalizePersistedSetting(updated))
+        continue
       }
 
       if (setting.externalId && setting.source) {

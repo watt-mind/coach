@@ -66,7 +66,10 @@ beforeEach(() => {
   db.event.create.mockResolvedValue({ id: 'ev-1' })
   db.event.update.mockResolvedValue({ id: 'ev-1' })
   db.event.findMany.mockImplementation(async (args: any) => [readEvent(args)])
-  db.event.findFirst.mockImplementation(async (args: any) => readEvent(args))
+  // A read without `include` is the goal deadline lookup, which finds nothing here.
+  db.event.findFirst.mockImplementation(async (args: any) =>
+    args.include ? readEvent(args) : null
+  )
 })
 
 describe.each(writeRoutes)('$name goal links', ({ load }) => {

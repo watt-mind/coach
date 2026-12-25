@@ -181,6 +181,32 @@ describe('generateWeeklyPlan task', () => {
     })
 
     it.each([
+      ['BASE', 'RECOMMENDED PHASE: SPECIALTY/PEAK'],
+      ['BUILD', 'USER SPECIFIED PHASE: BUILD']
+    ])('reads a stored %s phase preference two weeks before the event', async (phase, expected) => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue(null as any)
+      vi.mocked(prisma.trainingWeek.findFirst).mockResolvedValue(null as any)
+      vi.mocked(prisma.goal.findMany).mockResolvedValue([
+        {
+          type: 'EVENT',
+          priority: 'HIGH',
+          title: 'Race',
+          targetDate: new Date(Date.now() + 14 * 86400000),
+          eventDate: null,
+          events: [],
+          aiContext: `Type: EVENT. Goal: Race. Phase Preference: ${phase}.`
+        }
+      ] as any)
+
+      await runGenerateWeeklyPlan({ userId: user.id, daysToPlan: 7 }).catch(() => {})
+
+      const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]
+      expect(prompt).toContain(expected)
+      expect(prompt).not.toContain('Phase Preference: BASE')
+    })
+
+    it.each([
       [
         'America/Los_Angeles',
         '2026-11-09',

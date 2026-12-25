@@ -429,6 +429,8 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
           message: `${type.replace('_', ' ')} report generation has started. Poll with get_async_job_status using job_type=report and this report_id.`
         }
       } catch (e: any) {
+        // Nothing will ever finish this report.
+        await prisma.report.update({ where: { id: report.id }, data: { status: 'FAILED' } })
         return { error: `Failed to trigger report generation: ${e.message}` }
       }
     }

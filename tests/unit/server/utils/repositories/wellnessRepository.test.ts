@@ -53,6 +53,16 @@ describe('wellnessRepository', () => {
       )
     })
 
+    it('tells whether a value the coach reads changed (CW-1349)', async () => {
+      const row = { id: '1', userId, date, updatedAt: date, hrv: null, ctl: 50, history: [] }
+      vi.mocked(prisma.wellness.findUnique).mockResolvedValue(row as any)
+      const save = async (data: any) =>
+        (await wellnessRepository.upsert(userId, date, data, data, 'intervals')).isChanged
+
+      expect(await save({ ctl: 51, rawJson: { ctl: 51 } })).toBe(false)
+      expect(await save({ ctl: 51, hrv: 60 })).toBe(true)
+    })
+
     it('should append changes to history when updating', async () => {
       vi.mocked(prisma.wellness.findUnique).mockResolvedValue({
         id: '1',

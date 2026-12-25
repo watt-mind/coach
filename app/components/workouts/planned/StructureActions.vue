@@ -23,9 +23,10 @@
       />
     </UDropdownMenu>
     <UModal
-      v-model:open="showDiscard"
+      :open="editing && Boolean(discardQuestion)"
       :title="t('steps_discard_title')"
       :description="t('steps_discard_desc')"
+      @update:open="(open: boolean) => !open && answerStructureDiscard(false)"
     >
       <template #footer>
         <div class="flex w-full justify-end gap-2">
@@ -34,13 +35,15 @@
             variant="outline"
             @click="
               () => {
-                showDiscard = false
+                answerStructureDiscard(false)
               }
             "
           >
             {{ t('detail_structure_changed_keep') }}
           </UButton>
-          <UButton color="error" @click="discard">{{ t('steps_discard_confirm') }}</UButton>
+          <UButton color="error" @click="answerStructureDiscard(true)">{{
+            t('steps_discard_confirm')
+          }}</UButton>
         </div>
       </template>
     </UModal>
@@ -49,7 +52,11 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { hasStructureDraft } from '~/utils/structure-draft'
+  import {
+    answerStructureDiscard,
+    confirmStructureDiscard,
+    discardQuestion
+  } from '~/utils/structure-draft'
 
   const props = defineProps<{
     editing: boolean
@@ -67,17 +74,13 @@
 
   const { t } = useTranslate('planned-workout')
 
-  const showDiscard = ref(false)
-
-  function toggleEdit() {
-    if (props.editing && hasStructureDraft.value) showDiscard.value = true
-    else emit('edit')
+  async function toggleEdit() {
+    if (!props.editing || (await confirmStructureDiscard())) emit('edit')
   }
 
-  function discard() {
-    showDiscard.value = false
-    emit('edit')
-  }
+  onBeforeUnmount(() => {
+    if (props.editing) answerStructureDiscard(false)
+  })
 
   const items = computed(() => [
     [

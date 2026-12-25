@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { emailNewRecommendation } from '../../server/utils/daily-recommendation-email'
 import { prisma } from '../../server/utils/db'
 import { EmailDeliveryService } from '../../server/utils/services/emailDeliveryService'
-import { isDailyEmailRecommendationCurrent } from '../../server/utils/recommendation-inputs'
+import { findTodaysRecommendationRun } from '../../server/utils/recommendation-inputs'
 import { dispatchTask } from '../../server/utils/task-dispatcher'
 import { dailyRecommendationEmailCron } from '../../trigger/daily-recommendation-email'
 
@@ -343,7 +343,7 @@ describe('what the job sends or starts', () => {
     const night = { date: today, hrv: 60, sleepSecs: 27000 }
     const userId = await athlete('resync', { user: { wellness: { create: night } } })
     const wellness = { where: { userId, date: today } }
-    const isCurrent = () => isDailyEmailRecommendationCurrent(userId, today)
+    const isCurrent = async () => (await findTodaysRecommendationRun(userId, today)).isCurrent
 
     expect(await isCurrent()).toBe(false)
     await tick('2026-11-09T06:45:00Z')
