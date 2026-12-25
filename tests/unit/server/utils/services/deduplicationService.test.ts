@@ -61,6 +61,12 @@ describe('deduplicationService.areDuplicates', () => {
       ).toBe(true)
     })
 
+    it('never match each other in a file of Wahoo', () => {
+      const parts = [session(1, 'Ride', 0, 25), session(2, 'Ride', 3, 25)]
+      const [first, second] = parts.map((part) => ({ ...part, source: 'wahoo' }))
+      expect(deduplicationService.areDuplicates(first, second)).toBe(false)
+    })
+
     const permutations = (items: any[]): any[][] =>
       items.length < 2
         ? [items]

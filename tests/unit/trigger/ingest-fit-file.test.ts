@@ -45,6 +45,7 @@ vi.mock('../../../server/utils/fit', async (importOriginal) => ({
 vi.mock('../../../server/utils/trigger-workout-deduplication', () => ({
   triggerWorkoutDeduplicationIfEnabled: vi.fn()
 }))
+vi.mock('../../../server/utils/wahoo-identity', () => ({ restoreWahooIdentity: vi.fn() }))
 vi.mock('../../../server/utils/notifications', () => ({ createUserNotification: vi.fn() }))
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {
@@ -100,6 +101,18 @@ describe('after a FIT import', () => {
     await expect(run()).resolves.toMatchObject({ success: true })
 
     expect(triggerWorkoutDeduplicationIfEnabled).toHaveBeenCalledWith('user-1')
+  })
+})
+
+describe('a FIT file of Wahoo', () => {
+  it('updates the workout that the Wahoo summary created', async () => {
+    vi.mocked(parseFitFile).mockResolvedValue(fit([{ start_time: at(0), sport: 'cycling' }], []))
+    db.workouts = [{ id: 'summary', source: 'wahoo', externalId: '123' }]
+
+    await run({ source: 'wahoo', externalId: '123', rawJson: { id: 123, workout_type_id: 12 } })
+
+    expect(db.workouts).toHaveLength(1)
+    expect(db.workouts[0]).toMatchObject({ id: 'summary', source: 'wahoo', type: 'VirtualRide' })
   })
 })
 
