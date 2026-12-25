@@ -661,6 +661,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         if (!day) return { message: 'No nutrition log found for this date.' }
 
         const currentItems = (day[meal_type] as any[]) || []
+        const itemLabel = (item: any) => String(item?.name || item?.product_name || '')
         separatedMessage = ''
 
         if (item_id) {
@@ -670,19 +671,20 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           }
           if (matches > 1) {
             const changes = separateDuplicateIds(day)
-            separatedMessage = `More than one item had the ID "${item_id}". Nothing was deleted. They now have separate IDs: ${(changes[meal_type] || currentItems).map((i: any) => `${i.name} (${i.id})`).join(', ')}.`
+            separatedMessage = `More than one item had the ID "${item_id}". Nothing was deleted. They now have separate IDs: ${(changes[meal_type] || currentItems).map((i: any) => `${itemLabel(i)} (${i.id})`).join(', ')}.`
             return { data: changes }
           }
           updatedItems = currentItems.filter((item: any) => item.id !== item_id)
           message = `Removed item with ID "${item_id}" from ${meal_type}.`
         } else if (item_name) {
           // Remove specific item (filter out matches)
+          const targetName = item_name.toLowerCase()
           updatedItems = currentItems.filter(
-            (item: any) => item.name.toLowerCase() !== item_name.toLowerCase()
+            (item: any) => itemLabel(item).toLowerCase() !== targetName
           )
           if (updatedItems.length === currentItems.length) {
             return {
-              message: `Could not find item "${item_name}" in ${meal_type}. Found: ${currentItems.map((i) => i.name).join(', ')}`
+              message: `Could not find item "${item_name}" in ${meal_type}. Found: ${currentItems.map((i) => itemLabel(i)).join(', ')}`
             }
           }
           message = `Removed "${item_name}" from ${meal_type}.`

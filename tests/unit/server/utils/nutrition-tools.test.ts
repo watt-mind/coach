@@ -1023,6 +1023,40 @@ describe('nutrition chat tool writes (CW-1130)', () => {
 
     expect(row.snacks[0].logged_at).toBe(expected)
   })
+
+  it('deletes items by name without crashing when Yazio product_name entries are present', async () => {
+    const yazioEggs = { id: 'y1', product_name: 'Roerei', calories: 220, protein: 16 }
+    row = {
+      id: 'n1',
+      updatedAt: new Date(0),
+      lunch: [yazioEggs, toast]
+    }
+
+    const removedManual: any = await run(tools().delete_nutrition_item, {
+      date,
+      meal_type: 'lunch',
+      item_name: 'toast'
+    })
+    expect(removedManual.message).toBe('Removed "toast" from lunch.')
+    expect(removedManual.remaining_items).toEqual([yazioEggs])
+    expect(row.lunch).toEqual([yazioEggs])
+
+    const missing: any = await run(tools().delete_nutrition_item, {
+      date,
+      meal_type: 'lunch',
+      item_name: 'Oats'
+    })
+    expect(missing.message).toContain('Roerei')
+
+    const removedYazio: any = await run(tools().delete_nutrition_item, {
+      date,
+      meal_type: 'lunch',
+      item_name: 'roerei'
+    })
+    expect(removedYazio.message).toBe('Removed "roerei" from lunch.')
+    expect(removedYazio.remaining_items).toEqual([])
+    expect(row.lunch).toEqual([])
+  })
 })
 
 describe('foods the athlete excludes', () => {
