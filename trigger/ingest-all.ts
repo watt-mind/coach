@@ -5,6 +5,7 @@ import { triggerWorkoutDeduplicationIfEnabled } from '../server/utils/trigger-wo
 import { getUserLocalDate, getUserTimezone } from '../server/utils/date'
 import { getSyncEnd } from '../server/utils/sync-range'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
+import { isDailyEmailRecommendationCurrent } from '../server/utils/recommendation-inputs'
 import { auditLogRepository } from '../server/utils/repositories/auditLogRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import type { IngestionResult } from './types'
@@ -488,6 +489,12 @@ export const ingestAllTask = task({
               '⏭️ Skipping daily recommendation: already running for user (concurrency guard)',
               { userId }
             )
+          } else if (
+            await isDailyEmailRecommendationCurrent(userId, getUserLocalDate(timezone, new Date()))
+          ) {
+            logger.log('⏭️ Skipping daily recommendation: nothing new since the one of today', {
+              userId
+            })
           } else {
             logger.log('🤖 [Auto-Analyze] Wellness updated: Triggering daily recommendation...')
 

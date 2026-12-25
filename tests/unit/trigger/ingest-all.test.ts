@@ -7,6 +7,7 @@ import { getUserAiSettings } from '../../../server/utils/ai-user-settings'
 const h = vi.hoisted(() => ({
   integrations: vi.fn(),
   deduplicate: vi.fn(),
+  isCurrent: vi.fn(async () => false),
   report: {
     findFirst: vi.fn(async () => null),
     create: vi.fn(async () => ({ id: 'report-1' })),
@@ -37,6 +38,9 @@ vi.mock('../../../server/utils/ai-consent', () => ({ userAllowsAutomaticAi: asyn
 vi.mock('../../../server/utils/ai-user-settings', () => ({ getUserAiSettings: vi.fn() }))
 vi.mock('../../../server/utils/repositories/auditLogRepository', () => ({
   auditLogRepository: { log: vi.fn() }
+}))
+vi.mock('../../../server/utils/recommendation-inputs', () => ({
+  isDailyEmailRecommendationCurrent: h.isCurrent
 }))
 vi.mock('../../../server/utils/task-dispatcher', () => ({
   dispatchTask: vi.fn(),
@@ -130,6 +134,20 @@ describe('ingest-all', () => {
       'recommend-today-activity',
       expect.anything(),
       expect.objectContaining({ id: 'recommend-today-activity:user-1:2026-12-25' })
+    )
+  })
+
+  it('pays for no second recommendation when the email job used the same data (CW-1346)', async () => {
+    vi.mocked(getUserAiSettings).mockResolvedValue({ aiAutoAnalyzeReadiness: true } as any)
+    outputs['ingest-oura'] = { success: true, counts: { wellness: 1 } }
+    h.isCurrent.mockResolvedValueOnce(true)
+
+    await run()
+
+    expect(dispatchTask).not.toHaveBeenCalledWith(
+      'recommend-today-activity',
+      expect.anything(),
+      expect.anything()
     )
   })
 })
