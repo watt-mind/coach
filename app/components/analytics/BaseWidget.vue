@@ -645,6 +645,35 @@
     })
   }
 
+  /** Builds the chart again from the last answer, or null while there is none to build from. */
+  let redraw: (() => unknown) | null = null
+
+  function buildChart(
+    response: ChartResponsePayload,
+    previousResponse: ChartResponsePayload | null
+  ) {
+    const labels = (response?.labels || []).map((label: any) =>
+      typeof label === 'string' ? seriesText(label) : label
+    )
+    // With several athletes a series stands for a person, so its colour must not be the metric's.
+    const byMetric = props.config.scope?.target !== 'athletes'
+    const taken = byMetric
+      ? (props.config.metrics || []).map((metric: any) => metricColors.value[metric.field])
+      : []
+    const freeColors = seriesColors.value.filter((color) => !taken.includes(color))
+    const datasets = (response?.datasets || []).map((ds: WidgetDataset, index: number) => {
+      const field = byMetric ? props.config.metrics?.[index]?.field : undefined
+      const color = (field && metricColors.value[field]) || ds.color || freeColors.shift()
+      return normalizeDataset({ ...ds, color, label: seriesText(ds.label) }, index, labels.length)
+    })
+
+    const enhanced = enhanceDatasets(response, datasets, previousResponse)
+
+    const chart = { labels, datasets: enhanced.datasets, annotations: enhanced.annotations }
+    chartData.value = chart
+    return chart
+  }
+
   async function fetchData() {
     if (import.meta.server) return
 
@@ -653,6 +682,7 @@
 
     const requestId = activeRequestId.value + 1
     activeRequestId.value = requestId
+    redraw = null
     loading.value = true
     error.value = null
 
@@ -740,35 +770,15 @@
         return
       }
 
-      const labels = (response?.labels || []).map((label: any) =>
-        typeof label === 'string' ? seriesText(label) : label
-      )
-      // With several athletes a series stands for a person, so its colour must not be the metric's.
-      const byMetric = props.config.scope?.target !== 'athletes'
-      const taken = byMetric
-        ? (props.config.metrics || []).map((metric: any) => metricColors.value[metric.field])
-        : []
-      const freeColors = seriesColors.value.filter((color) => !taken.includes(color))
-      const datasets = (response?.datasets || []).map((ds: WidgetDataset, index: number) => {
-        const field = byMetric ? props.config.metrics?.[index]?.field : undefined
-        const color = (field && metricColors.value[field]) || ds.color || freeColors.shift()
-        return normalizeDataset({ ...ds, color, label: seriesText(ds.label) }, index, labels.length)
-      })
-
-      const enhanced = enhanceDatasets(response, datasets, previousResponse)
-
-      chartData.value = {
-        labels,
-        datasets: enhanced.datasets,
-        annotations: enhanced.annotations
-      }
+      const { labels, datasets } = buildChart(response, previousResponse)
+      redraw = () => buildChart(response, previousResponse)
       lastFetchedConfig.value = currentConfigStr
       if (import.meta.dev) {
         console.debug('[Analytics/BaseWidget] fetch:success', {
           requestId,
           name: props.config?.name,
           labels: labels.length,
-          datasets: enhanced.datasets.length,
+          datasets: datasets.length,
           visualType: visualType.value
         })
       }
@@ -799,6 +809,11 @@
       lastFetchedConfig.value = null
       void fetchData()
     }
+  )
+  // The colours are written into the chart data, so light and dark need a new build too
+  watch(
+    () => chartColors.blue,
+    () => redraw?.()
   )
   onMounted(fetchData)
 </script>
