@@ -20,7 +20,12 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
 }))
 
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
-  workoutStreamRepository: { findWattsByWorkoutIds: vi.fn() }
+  workoutStreamRepository: {
+    findWattsByWorkoutIds: vi.fn(),
+    findPowerVersionsByWorkoutIds: vi.fn(
+      async (ids: string[]) => new Map(ids.map((id) => [id, '1']))
+    )
+  }
 }))
 
 vi.mock('../../../../../server/utils/date', async () => {
@@ -298,19 +303,12 @@ describe('GET /api/workouts/power-curve', () => {
     expect(watts300(result.allTime)).toBe(350)
   })
 
-  it('reads only workouts with power from before the selected period', async () => {
+  it('finds older rides whose summary has no watts', async () => {
     const handler = await getHandler()
 
     await handler({ path: '/?days=90&sport=Ride' } as any)
 
     const { where } = vi.mocked(workoutRepository.getForUser).mock.calls[0]![1] as any
-    expect(where).toMatchObject({
-      type: 'Ride',
-      OR: [
-        { date: { gte: expect.any(Date) } },
-        { averageWatts: { not: null } },
-        { maxWatts: { not: null } }
-      ]
-    })
+    expect(where).toEqual({ type: 'Ride' })
   })
 })

@@ -1,13 +1,14 @@
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
-import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
 import { getServerSession } from '../../utils/session'
 import { subYears } from 'date-fns'
 import { getUserTimezone, getStartOfYearUTC, getStartOfDaysAgoUTC } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
-import { calculateBestPowers } from '../../utils/analytics/best-power'
+import {
+  getBestPowersByWorkout,
+  POWER_CURVE_DURATIONS as DURATIONS
+} from '../../utils/analytics/workout-best-powers'
 
-const DURATIONS = [5, 10, 30, 60, 120, 300, 600, 1200, 1800, 3600]
 // Reviewed in CW-656 and kept the same for every duration.
 // 30 days: aerobic power falls measurably within 4 weeks without training
 //   (Mujika & Padilla 2000), so a near-best effort in that time is still current.
@@ -20,7 +21,6 @@ const FRESHNESS_THRESHOLDS = {
 // Repeated maximal tests differ by 0.9-2% (Hopkins et al. 2001), so two equal efforts can
 // be up to about 3% apart. A lower bar would also accept efforts that were not near-best.
 const VALIDATION_PCT = 0.97
-const STREAM_BATCH_SIZE = 200
 
 type FreshnessState = 'fresh' | 'aging' | 'stale' | 'unknown'
 
@@ -130,37 +130,17 @@ export default defineEventHandler(async (event) => {
     endDate: now,
     tags,
     includeDuplicates: false,
-    where: {
-      ...(sport ? { type: sport } : {}),
-      // Streams are the costly part: before the selected period, only read workouts with power
-      OR: [
-        { date: { gte: startDate } },
-        { averageWatts: { not: null } },
-        { maxWatts: { not: null } }
-      ]
-    },
+    where: sport ? { type: sport } : undefined,
     select: workoutSelect
   })
   const currentWorkouts = allTimeWorkouts.filter(
     (workout: any) => new Date(workout.date) >= startDate
   )
 
-  // Power streams live in WorkoutStreamV2 for anything ingested since the
-  // stream migration, with the legacy WorkoutStream table as fallback. Reading
-  // the `streams` relation directly would only ever see the legacy table and
-  // return an empty curve for V2-only athletes.
-  // Read in batches and keep only the bests, so that years of streams are not held at once.
-  // calculateBestPowers runs once per workout, for both curves.
-  const bestPowersByWorkoutId = new Map<string, number[]>()
-  for (let start = 0; start < allTimeWorkouts.length; start += STREAM_BATCH_SIZE) {
-    const batch = allTimeWorkouts
-      .slice(start, start + STREAM_BATCH_SIZE)
-      .map((workout: any) => workout.id as string)
-    const powerByWorkoutId = await workoutStreamRepository.findWattsByWorkoutIds(batch)
-    for (const [workoutId, power] of powerByWorkoutId.entries()) {
-      bestPowersByWorkoutId.set(workoutId, calculateBestPowers(power.watts, power.time, DURATIONS))
-    }
-  }
+  const bestPowersByWorkoutId = await getBestPowersByWorkout(
+    userId,
+    allTimeWorkouts.map((workout: any) => workout.id)
+  )
 
   const processWorkoutsToCurve = (
     workouts: any[],
