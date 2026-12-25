@@ -691,6 +691,7 @@
         body: {
           name: tl.value('plans_default_blueprint_name'),
           description: tl.value('plans_default_blueprint_description'),
+          ownerScope: librarySource.value === 'all' ? undefined : librarySource.value,
           folderId:
             selectedTab.value === 'my' &&
             selectedScope.value !== 'all' &&
@@ -979,6 +980,9 @@
       })
       await Promise.all([refresh(), refreshFolders()])
       isDeleteFolderModalOpen.value = false
+    } catch (error) {
+      console.error('Failed to delete folder:', error)
+      toast.add({ title: tl.value('plans_toast_folder_save_failed'), color: 'error' })
     } finally {
       savingFolder.value = false
     }
@@ -1017,6 +1021,9 @@
       selectedPlanIds.value = []
       isMovePlansModalOpen.value = false
       await Promise.all([refresh(), refreshFolders()])
+    } catch (error) {
+      console.error('Failed to move plans:', error)
+      toast.add({ title: tl.value('plans_toast_move_failed'), color: 'error' })
     } finally {
       movingPlans.value = false
     }

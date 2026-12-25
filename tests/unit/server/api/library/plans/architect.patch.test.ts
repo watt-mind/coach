@@ -604,3 +604,126 @@ describe('PATCH /api/library/plans/:id/architect clearing structure', () => {
     expect(updatedData()).not.toHaveProperty('structureRevision')
   })
 })
+
+describe('PATCH /api/library/plans/:id/architect dates for active plans vs templates', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'coach-1' } } as any)
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
+    vi.mocked(prisma.trainingBlock.create).mockResolvedValue({ id: 'block-new' } as any)
+    vi.mocked(prisma.trainingWeek.create).mockResolvedValue({ id: 'week-new' } as any)
+    vi.mocked(prisma.plannedWorkout.create).mockResolvedValue({ id: 'workout-new' } as any)
+  })
+
+  it('assigns real calendar dates to new blocks, weeks and workouts on active plans', async () => {
+    vi.mocked(prisma.trainingPlan.findUnique).mockResolvedValue({
+      id: 'plan-active',
+      userId: 'coach-1',
+      isTemplate: false,
+      startDate: new Date('2026-06-01T00:00:00.000Z'),
+      blocks: []
+    } as any)
+
+    const handler = await getHandler()
+    await handler({
+      params: { id: 'plan-active' },
+      body: {
+        blocks: [
+          {
+            ...baseBlockPayload,
+            id: 'temp-block-1',
+            order: 1,
+            weeks: [
+              {
+                ...baseBlockPayload.weeks[0],
+                id: 'temp-week-1',
+                weekNumber: 2,
+                workouts: [
+                  {
+                    ...baseBlockPayload.weeks[0]!.workouts[0],
+                    id: 'temp-workout-1',
+                    dayIndex: 2
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    } as any)
+
+    expect(prisma.trainingBlock.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          startDate: new Date('2026-06-01T00:00:00.000Z')
+        })
+      })
+    )
+    expect(prisma.trainingWeek.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          startDate: new Date('2026-06-08T00:00:00.000Z'),
+          endDate: new Date('2026-06-14T00:00:00.000Z')
+        })
+      })
+    )
+    expect(prisma.plannedWorkout.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          date: new Date('2026-06-10T00:00:00.000Z')
+        })
+      })
+    )
+  })
+
+  it('keeps 1970 placeholder dates for template plans', async () => {
+    vi.mocked(prisma.trainingPlan.findUnique).mockResolvedValue({
+      id: 'plan-template',
+      userId: 'coach-1',
+      isTemplate: true,
+      startDate: null,
+      blocks: []
+    } as any)
+
+    const handler = await getHandler()
+    await handler({
+      params: { id: 'plan-template' },
+      body: {
+        blocks: [
+          {
+            ...baseBlockPayload,
+            id: 'temp-block-1',
+            weeks: [
+              {
+                ...baseBlockPayload.weeks[0],
+                id: 'temp-week-1',
+                workouts: [
+                  {
+                    ...baseBlockPayload.weeks[0]!.workouts[0],
+                    id: 'temp-workout-1',
+                    dayIndex: 2
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    } as any)
+
+    expect(prisma.trainingBlock.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          startDate: new Date(0)
+        })
+      })
+    )
+    expect(prisma.plannedWorkout.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          date: new Date(2 * 24 * 60 * 60 * 1000)
+        })
+      })
+    )
+  })
+})

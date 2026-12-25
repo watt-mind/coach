@@ -98,7 +98,8 @@ export default defineEventHandler(async (event) => {
     isFavorite: template.favorites.length > 0,
     ownerUserId: template.userId,
     ownerScope: getLibraryOwnerScope(context, template.userId),
-    isEditable: template.userId === userId
+    isEditable:
+      template.userId === userId || (context.isCoaching && template.userId === context.actorUserId)
   }))
 
   if (scope === 'all' && !type && !folderId) {
