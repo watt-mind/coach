@@ -1245,7 +1245,8 @@ export const deduplicationService = {
               )
               await tx.workoutStream.update({
                 where: { workoutId: donorWithStreams.id },
-                data: { workoutId: bestWorkout.id }
+                data: { workoutId: bestWorkout.id },
+                select: { id: true }
               })
             }
           }
@@ -1263,7 +1264,8 @@ export const deduplicationService = {
             if (donorV2) {
               await tx.workoutStreamV2.update({
                 where: { id: donorV2.id },
-                data: { workoutId: bestWorkout.id }
+                data: { workoutId: bestWorkout.id },
+                select: { id: true }
               })
             }
           }

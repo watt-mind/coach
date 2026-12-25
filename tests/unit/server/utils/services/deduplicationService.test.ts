@@ -748,7 +748,8 @@ describe('deduplicationService.mergeDuplicateGroup concurrent deletion', () => {
     await deduplicationService.mergeDuplicateGroup(buildGroup('best-1', 'duplicate-1'))
     expect(tx.workoutStream.update).toHaveBeenCalledWith({
       where: { workoutId: 'duplicate-1' },
-      data: { workoutId: 'best-1' }
+      data: { workoutId: 'best-1' },
+      select: { id: true }
     })
     expect(tx.workoutStreamV2.update).not.toHaveBeenCalled()
   })
@@ -773,7 +774,8 @@ describe('deduplicationService.mergeDuplicateGroup concurrent deletion', () => {
     })
     expect(tx.workoutStreamV2.update).toHaveBeenCalledWith({
       where: { id: 'v2' },
-      data: { workoutId: 'best-1' }
+      data: { workoutId: 'best-1' },
+      select: { id: true }
     })
     expect(tx.workoutStream.update).not.toHaveBeenCalled()
   })

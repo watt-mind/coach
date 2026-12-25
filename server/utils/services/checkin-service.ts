@@ -2,7 +2,6 @@ import { formatAthleteIdentity } from '../athlete-identity'
 import { formatStressScore } from '../../../shared/training-load'
 import { describeEventDates, notEndedEventWhere } from '../event-schedule'
 import type { Prisma } from '@prisma/client'
-import { attachStreamsToWorkouts } from '../repositories/workoutStreamRepository'
 import { dailyCheckinRepository } from '../repositories/dailyCheckinRepository'
 import {
   formatUserDate,
@@ -296,13 +295,11 @@ export async function runGenerateDailyCheckin(
 
       wellnessRepository.getByDate(userId, today),
 
-      workoutRepository
-        .getForUser(userId, {
-          startDate: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000),
-          orderBy: { date: 'desc' },
-          includeDuplicates: false
-        })
-        .then((workouts) => attachStreamsToWorkouts(workouts, { baselineOnly: true })),
+      workoutRepository.getForUser(userId, {
+        startDate: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000),
+        orderBy: { date: 'desc' },
+        includeDuplicates: false
+      }),
 
       prisma.user.findUnique({
         where: { id: userId },

@@ -211,59 +211,77 @@ export async function calculateZoneDistribution(
       powerZones = (user?.powerZones as unknown as Zone[]) || DEFAULT_POWER_ZONES
   }
 
-  // Reads WorkoutStreamV2 with V1 fallback; new syncs only write V2.
-  const streamMap = await workoutStreamRepository.findManyByWorkoutIds(workoutIds, {
-    baselineOnly: true
-  })
-  const streams = Array.from(streamMap.values())
+  // Phase 1: read cached zone times only (tiny JSON blobs, no per-second arrays).
+  const cachedZoneMap = await workoutStreamRepository.findZoneTimesByWorkoutIds(workoutIds)
 
-  if (streams.length === 0) return {}
-
-  // Aggregate zone times
   const hrZoneTimes = new Array(hrZones.length).fill(0)
   const powerZoneTimes = new Array(powerZones.length).fill(0)
   let hasHrData = false
   let hasPowerData = false
 
-  for (const stream of streams) {
-    const s = stream as any
-    // Check for cached zone times first
-    if (s.hrZoneTimes && Array.isArray(s.hrZoneTimes) && (s.hrZoneTimes as number[]).length >= 5) {
+  const missingHrIds: string[] = []
+  const missingPowerIds: string[] = []
+
+  for (const workoutId of workoutIds) {
+    const cached = cachedZoneMap.get(workoutId)
+    if (
+      cached?.hrZoneTimes &&
+      Array.isArray(cached.hrZoneTimes) &&
+      cached.hrZoneTimes.length >= 5
+    ) {
       hasHrData = true
-      const cached = s.hrZoneTimes as number[]
-      // Use cached data up to the available buckets, matching current zone config length if possible
-      const limit = Math.min(cached.length, hrZones.length)
+      const hrCached = cached.hrZoneTimes as number[]
+      const limit = Math.min(hrCached.length, hrZones.length)
       for (let i = 0; i < limit; i++) {
-        if (cached[i]) hrZoneTimes[i] += cached[i]
+        if (hrCached[i]) hrZoneTimes[i] += hrCached[i]
       }
-    } else if (stream.heartrate && Array.isArray(stream.heartrate)) {
-      // Process HR zones from raw stream
-      hasHrData = true
-      calculateZoneSeconds(
-        stream.time,
-        stream.heartrate as number[],
-        hrZones,
-        isValidHeartRate
-      ).forEach((seconds, index) => (hrZoneTimes[index] += seconds))
+    } else {
+      missingHrIds.push(workoutId)
     }
 
-    // Process Power zones
     if (
-      s.powerZoneTimes &&
-      Array.isArray(s.powerZoneTimes) &&
-      (s.powerZoneTimes as number[]).length >= 5
+      cached?.powerZoneTimes &&
+      Array.isArray(cached.powerZoneTimes) &&
+      cached.powerZoneTimes.length >= 5
     ) {
       hasPowerData = true
-      const cached = s.powerZoneTimes as number[]
-      const limit = Math.min(cached.length, powerZones.length)
+      const powerCached = cached.powerZoneTimes as number[]
+      const limit = Math.min(powerCached.length, powerZones.length)
       for (let i = 0; i < limit; i++) {
-        if (cached[i]) powerZoneTimes[i] += cached[i]
+        if (powerCached[i]) powerZoneTimes[i] += powerCached[i]
       }
-    } else if (stream.watts && Array.isArray(stream.watts)) {
-      hasPowerData = true
-      calculateZoneSeconds(stream.time, stream.watts as number[], powerZones).forEach(
-        (seconds, index) => (powerZoneTimes[index] += seconds)
-      )
+    } else {
+      missingPowerIds.push(workoutId)
+    }
+  }
+
+  // Phase 2: only fetch raw time + heartrate/watts for workouts lacking cached zone times.
+  if (missingHrIds.length > 0 || missingPowerIds.length > 0) {
+    const missingHrSet = new Set(missingHrIds)
+    const missingPowerSet = new Set(missingPowerIds)
+    const fallbackIds = Array.from(new Set([...missingHrIds, ...missingPowerIds]))
+    const fallbackStreams = await workoutStreamRepository.findZoneFallbackSeriesByWorkoutIds(
+      fallbackIds,
+      {
+        heartrate: missingHrIds.length > 0,
+        watts: missingPowerIds.length > 0
+      }
+    )
+
+    for (const [workoutId, stream] of fallbackStreams) {
+      if (missingHrSet.has(workoutId) && stream.heartrate && Array.isArray(stream.heartrate)) {
+        hasHrData = true
+        calculateZoneSeconds(stream.time, stream.heartrate, hrZones, isValidHeartRate).forEach(
+          (seconds, index) => (hrZoneTimes[index] += seconds)
+        )
+      }
+
+      if (missingPowerSet.has(workoutId) && stream.watts && Array.isArray(stream.watts)) {
+        hasPowerData = true
+        calculateZoneSeconds(stream.time, stream.watts, powerZones).forEach(
+          (seconds, index) => (powerZoneTimes[index] += seconds)
+        )
+      }
     }
   }
 
