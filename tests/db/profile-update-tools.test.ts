@@ -130,6 +130,8 @@ it('keeps the pace zones of an unchanged pace, and renamed zones their names (CW
   await tools.update_sport_settings.execute!({ id, name: 'Running', thresholdPace: 4 }, call)
   expect(await stored()).toEqual(paceZones)
 
+  const renamed = calculatePaceZones(4).map((zone, i) => ({ ...zone, name: `Mine ${i}` }))
+  await prisma.sportSettings.update({ where: { id }, data: { paceZones: renamed } })
   await tools.update_sport_settings.execute!({ id, thresholdPace: 5 }, call)
   const moved = await stored()
   expect(moved.map(({ name }) => name)).toEqual(paceZones.map(({ name }) => name))
