@@ -153,4 +153,41 @@ describe('chatContextService', () => {
     expect(result.aiSettings).toBeDefined()
     expect(result.userProfile?.timezone).toBe('UTC')
   })
+
+  it('keeps written score explanations and nutrition day summary without dumping raw JSON blobs', async () => {
+    const { nutritionRepository } =
+      await import('../../../../../server/utils/repositories/nutritionRepository')
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      name: 'John Doe',
+      timezone: 'UTC',
+      aiPersona: 'Supportive',
+      nutritionTrackingEnabled: true,
+      currentFitnessScore: 8,
+      currentFitnessExplanation: 'Fitness is climbing steadily.',
+      currentFitnessExplanationJson: { huge_blob: 'should-not-appear' }
+    } as any)
+    vi.mocked(prisma.goal.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.trainingAvailability.findMany).mockResolvedValue([])
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValue([
+      {
+        date: new Date('2026-03-10T00:00:00.000Z'),
+        calories: 2400,
+        protein: 140,
+        carbs: 300,
+        fat: 70,
+        aiAnalysisJson: {
+          executive_summary: 'Well fueled for threshold block.',
+          sections: [{ title: 'Verbose Section', body: 'should-not-appear-raw' }]
+        }
+      }
+    ] as any)
+
+    const result = await buildAthleteContext(userId)
+
+    expect(result.context).toContain('Fitness is climbing steadily.')
+    expect(result.context).not.toContain('should-not-appear')
+    expect(result.context).toContain('Well fueled for threshold block.')
+    expect(result.context).not.toContain('should-not-appear-raw')
+  })
 })
