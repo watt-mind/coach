@@ -384,7 +384,7 @@
 
   const attribution =
     '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-  const primaryColor = chartColors.green
+  const primaryColor = computed(() => chartColors.green)
 
   const latLngs = computed(() => {
     if (!props.coordinates || !Array.isArray(props.coordinates)) return []

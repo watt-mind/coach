@@ -65,9 +65,7 @@
   })
 
   const chartColor = computed(() =>
-    props.type === 'workout'
-      ? theme.colors.value.get('blue', 500)
-      : theme.colors.value.get('green', 500)
+    props.type === 'workout' ? chartColors.blue : chartColors.green
   )
 
   const hasScores = computed(() => {

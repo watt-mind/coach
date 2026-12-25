@@ -31,7 +31,7 @@
 </template>
 
 <script setup lang="ts">
-  import { chartColors } from '~/utils/chart-colors'
+  import { chartColors, chartLineColor } from '~/utils/chart-colors'
   import { Line, Bar, Doughnut, Radar, Scatter, Bubble } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -97,6 +97,7 @@
   )
   const isStackedBar = computed(() => chartType.value === 'stackedBar')
   const isArea = computed(() => chartType.value === 'area')
+  const isLine = computed(() => chartType.value === 'line' || isArea.value)
   const isMixed = computed(() => chartType.value === 'mixed')
 
   const chartData = computed(() => {
@@ -105,7 +106,7 @@
       chartColors.blue, // blue
       chartColors.red, // red
       chartColors.green, // green
-      chartColors.amber, // amber
+      isLine.value ? chartLineColor('amber') : chartColors.amber,
       chartColors.purple, // purple
       chartColors.pink, // pink
       chartColors.cyan, // sky

@@ -53,7 +53,7 @@
         />
       </div>
       <p class="mt-3 flex items-center gap-1.5 text-xs font-medium text-muted">
-        <span class="size-2 rounded-full bg-data-amber" />{{ t('pmc_form') }}
+        <span class="size-2 rounded-full bg-line-amber" />{{ t('pmc_form') }}
       </p>
       <div class="relative h-24">
         <Line
@@ -345,8 +345,8 @@
   const loadData = computed(() => ({
     labels: labels.value,
     datasets: [
-      line('ctl', t.value('pmc_dataset_ctl'), theme.colors.value.get('blue', 500), 3),
-      line('atl', t.value('pmc_dataset_atl'), theme.colors.value.get('orange', 500), 1.5)
+      line('ctl', t.value('pmc_dataset_ctl'), chartColors.blue, 3),
+      line('atl', t.value('pmc_dataset_atl'), chartColors.orange, 1.5)
     ]
   }))
 
@@ -354,7 +354,7 @@
     labels: labels.value,
     datasets: [
       {
-        ...line('tsb', t.value('pmc_dataset_tsb'), theme.colors.value.get('amber', 400), 2),
+        ...line('tsb', t.value('pmc_dataset_tsb'), chartLineColor('amber'), 2),
         endLabel: (value: number) => `${value > 0 ? '+' : ''}${formatNumber(value)}`,
         endLabelColor: theme.colors.value.chartText
       }

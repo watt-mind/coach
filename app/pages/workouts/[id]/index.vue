@@ -853,7 +853,7 @@
   import { hasIntervalSection, hasZoneSection } from '~/utils/workout-sections'
   import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
-  import { chartColors } from '~/utils/chart-colors'
+  import { chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useNow } from '@vueuse/core'
   import { nextTick } from 'vue'
   import { useTranslate } from '@tolgee/vue'
@@ -1555,7 +1555,7 @@
       },
       velocity: { label: velocityLabel, color: chartColors.blue, unit: velocityUnit },
       heartrate: { label: t.value('detail_heart_rate'), color: chartColors.red, unit: 'bpm' },
-      cadence: { label: t.value('detail_cadence'), color: chartColors.amber, unit: 'rpm' },
+      cadence: { label: t.value('detail_cadence'), color: chartLineColor('amber'), unit: 'rpm' },
       watts: { label: t.value('metrics_avg_power'), color: chartColors.purple, unit: 'W' },
       altitude: {
         label: t.value('detail_altitude'),

@@ -110,7 +110,7 @@
 </template>
 
 <script setup lang="ts">
-  import { chartAlpha, chartColors } from '~/utils/chart-colors'
+  import { chartAlpha, chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import type { ChartMetric } from '#shared/workout-render-model'
   import type { PlannedBlock } from '~/utils/workout-execution'
@@ -230,7 +230,7 @@
       metrics.push({
         key: 'cadence',
         label: t.value('timeline_cadence'),
-        color: chartColors.amber,
+        color: chartLineColor('amber'),
         unit: 'rpm'
       })
     }

@@ -83,7 +83,7 @@
   })
 
   const METRIC_COLOR: Record<ChartMetric, ChartColor> = { power: 'purple', hr: 'red', pace: 'blue' }
-  const lineColor = (name: ChartColor) => chartLineColor(name, theme.isDark.value)
+  const lineColor = (name: ChartColor) => chartLineColor(name)
   const color = computed(() => lineColor(METRIC_COLOR[props.metric]))
 
   const metricLabel = computed(

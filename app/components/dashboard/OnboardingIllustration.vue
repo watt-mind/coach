@@ -114,23 +114,21 @@
 </template>
 
 <script setup lang="ts">
-  import { chartColors } from '~/utils/chart-colors'
-
   const flows = [
-    { d: 'M126 68C210 68 218 96 314 96', color: chartColors.orange },
-    { d: 'M196 146H314', color: chartColors.blue },
-    { d: 'M114 222C210 222 218 194 314 194', color: chartColors.purple }
+    { d: 'M126 68C210 68 218 96 314 96', color: 'var(--color-data-orange)' },
+    { d: 'M196 146H314', color: 'var(--color-data-blue)' },
+    { d: 'M114 222C210 222 218 194 314 194', color: 'var(--color-data-purple)' }
   ]
 
   /** One interval workout: warm-up, three efforts with easy riding between them, cool-down. */
   const bars = [
-    { x: 18, width: 26, height: 38, color: chartColors.blue },
-    { x: 47, width: 18, height: 96, color: chartColors.orange },
-    { x: 68, width: 10, height: 30, color: chartColors.green },
-    { x: 81, width: 18, height: 96, color: chartColors.orange },
-    { x: 102, width: 10, height: 30, color: chartColors.green },
-    { x: 115, width: 18, height: 96, color: chartColors.orange },
-    { x: 136, width: 34, height: 26, color: chartColors.blue }
+    { x: 18, width: 26, height: 38, color: 'var(--color-data-blue)' },
+    { x: 47, width: 18, height: 96, color: 'var(--color-data-orange)' },
+    { x: 68, width: 10, height: 30, color: 'var(--color-data-green)' },
+    { x: 81, width: 18, height: 96, color: 'var(--color-data-orange)' },
+    { x: 102, width: 10, height: 30, color: 'var(--color-data-green)' },
+    { x: 115, width: 18, height: 96, color: 'var(--color-data-orange)' },
+    { x: 136, width: 34, height: 26, color: 'var(--color-data-blue)' }
   ]
 </script>
 

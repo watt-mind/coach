@@ -1,3 +1,10 @@
+// The outline of a field is what shows where to type or choose, so it is stronger than a card's edge.
+const field = {
+  variants: {
+    variant: { outline: 'ring-(--ui-border-control)', subtle: 'ring-(--ui-border-control)' }
+  }
+}
+
 export default defineAppConfig({
   ui: {
     colors: {
@@ -263,6 +270,18 @@ export default defineAppConfig({
       }
     },
     // Fields fill their form field; main.css has the rule.
+    input: field,
+    textarea: field,
+    select: field,
+    selectMenu: field,
+    inputMenu: field,
+    inputNumber: field,
+    inputTags: field,
+    inputDate: field,
+    inputTime: field,
+    pinInput: field,
+    checkbox: { slots: { base: 'ring-(--ui-border-control)' } },
+    radioGroup: { slots: { base: 'ring-(--ui-border-control)' } },
     formField: { slots: { container: 'field-control' } },
     modal: {
       slots: {

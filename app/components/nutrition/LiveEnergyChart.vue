@@ -68,14 +68,14 @@
     HUNGER: '🍴'
   }
 
-  const categoryColors: Record<string, string> = {
+  const categoryColors = computed<Record<string, string>>(() => ({
     GI_DISTRESS: chartColors.orange, // Orange
     MUSCLE_PAIN: chartColors.red, // Red
     FATIGUE: chartColors.purple, // Purple
     CRAMPING: chartColors.red,
     DIZZINESS: chartColors.amber, // Yellow
     HUNGER: chartColors.blue // Blue
-  }
+  }))
 
   const chartData = computed(() => {
     const isKcal = props.viewMode === 'kcal'
@@ -178,7 +178,7 @@
             if (pTime === undefined) return false
             return Math.abs(eTime.getTime() - pTime) < (15 * 60000) / 2
           })
-          return event ? categoryColors[event.category] || chartColors.orange : 'transparent'
+          return event ? categoryColors.value[event.category] || chartColors.orange : 'transparent'
         },
         pointStyle: 'rectRounded',
         showLine: false

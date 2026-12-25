@@ -591,7 +591,7 @@
 </template>
 
 <script setup lang="ts">
-  import { chartColors } from '~/utils/chart-colors'
+  import { chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { decode } from '@googlemaps/polyline-codec'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
@@ -871,7 +871,7 @@
       altitude: { label: t.value('detail_altitude'), color: chartColors.green, unit: 'm' },
       watts: { label: t.value('detail_power'), color: chartColors.purple, unit: 'W' },
       velocity: { label: t.value('map_pace'), color: chartColors.blue, unit: '' }, // Pace is complex to add as suffix
-      cadence: { label: t.value('detail_cadence'), color: chartColors.amber, unit: ' rpm' },
+      cadence: { label: t.value('detail_cadence'), color: chartLineColor('amber'), unit: ' rpm' },
       temp: { label: t.value('map_temperature'), color: chartColors.cyan, unit: '°C' },
       grade: { label: t.value('detail_grade'), color: chartColors.cyan, unit: '%' },
       distance: { label: t.value('metrics_distance'), color: chartColors.indigo, unit: 'm' }
