@@ -4,6 +4,7 @@ const { tx, publish } = vi.hoisted(() => ({
   tx: {
     $queryRaw: vi.fn(),
     workout: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn(), count: vi.fn() },
+    planAdherence: { deleteMany: vi.fn() },
     plannedWorkout: { update: vi.fn() }
   },
   publish: vi.fn()

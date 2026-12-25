@@ -92,6 +92,17 @@ export async function allowAutoLinkForCopies(
   })
 }
 
+/** An adherence analysis compares with one plan: it goes when the activity gets another. */
+async function discardOtherAdherence(
+  db: Prisma.TransactionClient,
+  workoutId: string,
+  plannedWorkoutId: string
+) {
+  await db.planAdherence.deleteMany({
+    where: { workoutId, plannedWorkoutId: { not: plannedWorkoutId } }
+  })
+}
+
 export async function publishLinkEvents(
   userId: string,
   workoutId: string,
@@ -258,6 +269,7 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
         `Failed to link workout ${workout.id} to planned workout ${plannedWorkout.id}`
       )
     }
+    await discardOtherAdherence(tx, workout.id, plannedWorkout.id)
 
     return true
   })
@@ -288,6 +300,7 @@ export async function linkWorkoutToPairedPlannedWorkout(
       data: { plannedWorkoutId }
     })
     if (workoutUpdate.count !== 1) return false
+    await discardOtherAdherence(tx, workoutId, plannedWorkoutId)
 
     await tx.plannedWorkout.update({
       where: { id: plannedWorkoutId },
@@ -314,6 +327,7 @@ export async function linkWorkoutToPlannedWorkout(
     data: { plannedWorkoutId, autoLinkDisabledAt: null }
   })
   await allowAutoLinkForCopies(tx, workout.userId, workout)
+  await discardOtherAdherence(tx, workout.id, plannedWorkoutId)
   const plannedWorkout = await tx.plannedWorkout.update({
     where: { id: plannedWorkoutId },
     data: { completed: true, completionStatus: 'COMPLETED' }

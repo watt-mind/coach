@@ -43,7 +43,12 @@
   const analysis = computed(() => props.workout.aiAnalysisJson || null)
   const hasAnalysis = computed(() => Boolean(analysis.value || props.workout.aiAnalysis))
   const plan = computed(() => props.workout.plannedWorkout || null)
-  const adherence = computed(() => (plan.value && props.workout.planAdherence) || null)
+  const adherence = computed(() => {
+    const record = props.workout.planAdherence
+    if (!plan.value || !record) return null
+    // A comparison with an earlier plan says nothing about this one
+    return record.plannedWorkoutId && record.plannedWorkoutId !== plan.value.id ? null : record
+  })
   const score = computed<number | null>(() => adherence.value?.overallScore ?? null)
 
   const isQuotaSkipped = computed(

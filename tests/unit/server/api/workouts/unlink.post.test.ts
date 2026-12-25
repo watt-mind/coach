@@ -54,6 +54,7 @@ vi.mock('../../../../../server/utils/db', () => {
       })
     },
     personalBest: { updateMany: vi.fn() },
+    planAdherence: { deleteMany: vi.fn() },
     plannedWorkout: {
       findMany: vi.fn(async () => (db.planned.completed ? [] : [db.planned])),
       update: vi.fn(async ({ data }) => Object.assign(db.planned, data)),
@@ -136,6 +137,16 @@ describe('POST /api/workouts/[id]/unlink', () => {
     await unlink('a')
 
     expect(db.planned).toMatchObject({ completed: false, completionStatus: 'PENDING' })
+  })
+
+  it('drops the comparison with the plan', async () => {
+    db.workouts = [workout('a', 'plan-1')]
+
+    await unlink('a')
+
+    expect(prisma.planAdherence.deleteMany).toHaveBeenCalledWith({
+      where: { workoutId: 'a', plannedWorkoutId: 'plan-1' }
+    })
   })
 
   it('keeps the plan completed while another visible workout is linked', async () => {
