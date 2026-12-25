@@ -46,6 +46,12 @@ const SUMMARY_FIELDS = {
 const hasSamples = (series: unknown): series is unknown[] =>
   Array.isArray(series) && series.length > 0
 
+/** With a distance or speed that nothing measured, all of these are zero in every sample. */
+const NEEDS_VALUES = new Set(['distance', 'velocity', 'grade', 'moving'])
+
+const isRecorded = (name: string, series: unknown): series is unknown[] =>
+  hasSamples(series) && (!NEEDS_VALUES.has(name) || series.some((value) => Number(value)))
+
 /** The values of a stream at other times than those it was recorded at. */
 function resample(values: unknown[], recordedAt: number[], times: number[], isHeld: boolean) {
   const maxSec = maxSampleSec(recordedAt)
@@ -73,8 +79,8 @@ export function mergeRefreshedStreams<T extends Series & { time: number[] }>(
   const storedTimes = (stored.time as number[]).map((time) => time + storedOffsetSec)
   const kept = SERIES.filter(
     (name) =>
-      !hasSamples(next[name]) &&
-      hasSamples(stored[name]) &&
+      !isRecorded(name, next[name]) &&
+      isRecorded(name, stored[name]) &&
       (stored[name] as unknown[]).length === storedTimes.length
   )
   if (kept.length === 0) return unchanged
@@ -100,14 +106,17 @@ export function mergeRefreshedSummary<T extends object>(
   const merged = { ...update } as Record<string, unknown>
   for (const [stream, fields] of Object.entries(SUMMARY_FIELDS)) {
     for (const field of fields) {
-      if (hasSamples(nextStreams[stream])) merged[field] ??= null
-      else if (hasSamples(storedStreams?.[stream]) || !merged[field]) {
+      if (isRecorded(stream, nextStreams[stream])) merged[field] ??= null
+      else if (isRecorded(stream, storedStreams?.[stream]) || !merged[field]) {
         Reflect.deleteProperty(merged, field)
       }
     }
   }
+  if (!merged.distanceMeters && isRecorded('distance', nextStreams.distance)) {
+    merged.distanceMeters = nextStreams.distance.at(-1)
+  }
   // Zero stands for a value that the file does not hold.
-  for (const field of ['durationSec', 'calories']) {
+  for (const field of ['durationSec', 'calories', 'distanceMeters']) {
     if (!merged[field]) Reflect.deleteProperty(merged, field)
   }
   return merged as T

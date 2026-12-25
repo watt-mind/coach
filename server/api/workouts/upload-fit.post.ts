@@ -213,6 +213,14 @@ export default defineEventHandler(async (event) => {
       }
       const refreshedWorkoutId = refreshExisting ? existingWorkout?.id : undefined
 
+      // Sent again, so it is the athlete's latest file: the import goes by the time of arrival.
+      if (existing && !existing.workoutId) {
+        await prisma.fitFile.updateMany({
+          where: { id: existing.id, workoutId: null },
+          data: { createdAt: new Date() }
+        })
+      }
+
       if (existing && !refreshedWorkoutId) {
         let jobId: string | undefined
         if (existing.workoutId && stableExternalId) {

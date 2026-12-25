@@ -17,7 +17,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     workout: { findUnique: vi.fn(), updateMany: vi.fn() },
-    fitFile: { findFirst: vi.fn(), create: vi.fn() }
+    fitFile: { findFirst: vi.fn(), create: vi.fn(), updateMany: vi.fn() }
   }
 }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
@@ -95,6 +95,11 @@ describe('POST /api/workouts/upload-fit for a stored session', () => {
       results: { items: [{ state: 'queued', fitFileId: 'f2', workoutId: 'w1' }] }
     })
     expect(prisma.fitFile.create).not.toHaveBeenCalled()
+    // It counts as the latest file again
+    expect(prisma.fitFile.updateMany).toHaveBeenCalledWith({
+      where: { id: 'f2', workoutId: null },
+      data: { createdAt: expect.any(Date) }
+    })
     expect(dispatchTask).toHaveBeenCalledOnce()
   })
 

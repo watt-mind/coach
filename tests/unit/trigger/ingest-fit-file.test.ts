@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Prisma } from '@prisma/client'
 import { prisma } from '../../../server/utils/db'
 import { createUserNotification } from '../../../server/utils/notifications'
 import { parseFitFile } from '../../../server/utils/fit'
@@ -10,7 +11,8 @@ import { ingestFitFile } from '../../../trigger/ingest-fit-file'
 const db = vi.hoisted(() => ({
   files: [] as any[],
   workouts: [] as any[],
-  streams: new Map<string, any>()
+  streams: new Map<string, any>(),
+  locks: new Map<string, Promise<void>>()
 }))
 
 vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => ({
@@ -40,6 +42,18 @@ vi.mock('../../../server/utils/db', () => ({
     },
     $transaction: vi.fn((writes: Promise<unknown>[]) => Promise.all(writes))
   }
+}))
+vi.mock('../../../server/utils/shared-lock', () => ({
+  waitForSharedLock: vi.fn(async (key: string) => {
+    const before = db.locks.get(key) ?? Promise.resolve()
+    let release = () => {}
+    db.locks.set(
+      key,
+      before.then(() => new Promise<void>((resolve) => (release = resolve)))
+    )
+    await before
+    return async () => release()
+  })
 }))
 vi.mock('../../../server/utils/fit', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/fit')>()),
@@ -101,6 +115,7 @@ beforeEach(() => {
   db.files = [{ id: 'file-1', filename: 'race.fit', fileData: Buffer.from('x'), workoutId: null }]
   db.workouts = []
   db.streams.clear()
+  db.locks.clear()
 })
 
 describe('after a FIT import', () => {
@@ -197,6 +212,67 @@ describe('a refresh of a stored workout', () => {
       watts: streams.watts,
       latlng: streams.latlng
     })
+  })
+
+  it.each([
+    ['zero in the summary and in every sample', { total_distance: 0 }, { distance: 0 }],
+    ['zero in the summary only', { total_distance: 0 }, {}]
+  ])('keeps the stored distance when the new one is %s', async (_name, values, sample) => {
+    vi.mocked(parseFitFile).mockResolvedValue(
+      fit(
+        [session({ avg_heart_rate: 120, ...values })],
+        records(0, () => ({ heart_rate: 120, ...sample }))
+      )
+    )
+    await refresh()
+
+    expect(db.workouts).toMatchObject([{ averageHr: 120, distanceMeters: 90 }])
+    expect(db.streams.get('workout-1').distance).toEqual([0, 30, 60, 90])
+  })
+
+  it('drops the zone times of the replaced streams', async () => {
+    Object.assign(db.streams.get('workout-1'), { hrZoneTimes: [1], powerZoneTimes: [1] })
+    await refresh()
+    expect(vi.mocked(workoutStreamRepository.upsert).mock.calls[0]![1]).toMatchObject({
+      hrZoneTimes: Prisma.DbNull,
+      powerZoneTimes: Prisma.DbNull
+    })
+  })
+
+  it.each([
+    ['older first', ['file-1', 'file-2']],
+    ['newer first', ['file-2', 'file-1']]
+  ])('ends with the newest of two files imported side by side, %s', async (_name, order) => {
+    Object.assign(db.files[0], { createdAt: at(0) })
+    Object.assign(db.files[1], { createdAt: at(100) })
+    db.files.push({
+      id: 'file-2',
+      filename: 'a.fit',
+      fileData: Buffer.from('c'),
+      workoutId: null,
+      createdAt: at(200)
+    })
+    vi.mocked(parseFitFile).mockImplementation(async (data) => {
+      const heartRate = data.toString() === 'c' ? 150 : 120
+      return fit(
+        [session({ avg_heart_rate: heartRate })],
+        records(0, () => ({ heart_rate: heartRate }))
+      )
+    })
+
+    const results = await Promise.all(
+      order.map((fitFileId) => run({ fitFileId, externalId: 'health_1', refresh: true }))
+    )
+
+    expect(results).toMatchObject(Array(2).fill({ success: true, workoutId: 'workout-1' }))
+    expect(db.workouts).toMatchObject([{ averageHr: 150 }])
+    expect(db.streams.get('workout-1').heartrate).toEqual([150, 150, 150, 150])
+    expect(db.files).toMatchObject([{ id: 'file-2', workoutId: 'workout-1' }])
+  })
+
+  it('ends without an error when a newer file has replaced this one', async () => {
+    db.files.pop()
+    await expect(refresh()).resolves.toMatchObject({ success: false })
   })
 
   it.each([
