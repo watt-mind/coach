@@ -45,6 +45,7 @@
         :sport-settings="sportSettings"
         :preference="chartPreference"
         :allow-edit="allowEdit"
+        :saving="saving"
         @save="$emit('save', $event)"
       />
     </div>
@@ -79,6 +80,7 @@
     userFtp?: number
     sportSettings?: any
     generating?: boolean
+    saving?: boolean
     allowEdit?: boolean
     stepsTab?: 'view' | 'edit'
     isBlueprint?: boolean

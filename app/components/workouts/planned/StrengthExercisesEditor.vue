@@ -324,6 +324,7 @@
       >
       <UButton
         color="primary"
+        :loading="saving"
         @click="
           () => {
             void saveChanges()
@@ -906,6 +907,7 @@
     ownerScope?: 'athlete' | 'coach'
     initialDurationSec?: number | null
     initialTss?: number | null
+    saving?: boolean
     openStepTarget?: { blockIndex: number; stepIndex: number; requestId?: number } | null
   }>()
 

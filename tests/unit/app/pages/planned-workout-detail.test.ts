@@ -22,6 +22,7 @@ vi.mock('@tolgee/vue', async () => {
 // before mounting so we can simulate the page mounting (e.g. after a reload)
 // while a structure generation/adjustment run is already in flight.
 const activeRuns = ref<any[]>([])
+const completed: Record<string, (run: any) => Promise<void>> = {}
 
 mockNuxtImport('useRoute', () => () => ({ params: { id: 'workout-1' }, query: {} }))
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
@@ -39,7 +40,9 @@ mockNuxtImport('usePlannedWorkoutNeighbors', () => () => ({
 mockNuxtImport('useUserRuns', () => () => ({ refresh: vi.fn() }))
 mockNuxtImport('useUserRunsState', () => () => ({
   runs: activeRuns,
-  onTaskCompleted: vi.fn(),
+  onTaskCompleted: (task: string, handler: (run: any) => Promise<void>) => {
+    completed[task] = handler
+  },
   onTaskFailed: vi.fn()
 }))
 mockNuxtImport('useUpgradeModal', () => () => ({
@@ -264,6 +267,58 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
 
       await page.reloadChangedStructure()
       expect(page.structureText).toBe('- 10m 60%')
+    })
+
+    it('sends a double click on save only once', async () => {
+      respond({ [url]: () => structured(4), [`${url}/structure`]: () => ({}) })
+      const page = await mountState()
+      page.activeStepsTab = 'edit'
+
+      await Promise.all([page.handleSaveStructure([]), page.handleSaveStructure([])])
+
+      expect(patches()).toHaveLength(1)
+      expect(page.isSavingStructure).toBe(false)
+      await page.handleSaveStructure([])
+      expect(patches()).toHaveLength(2)
+    })
+
+    it('keeps open edits when messages are ready or the fueling strategy changes', async () => {
+      let revision = 4
+      respond({
+        [url]: () => structured(revision, `Revision ${revision}`),
+        [`/api/planned-workouts/${WORKOUT_ID}`]: () => ({})
+      })
+      const page = await mountState()
+      page.activeStepsTab = 'edit'
+      page.generatingMessages = true
+      fetchMock.mockClear()
+
+      await completed['generate-workout-messages']!({ tags: ['planned-workout:other'] })
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(page.generatingMessages).toBe(true)
+
+      revision = 5
+      await completed['generate-workout-messages']!({ tags: [`planned-workout:${WORKOUT_ID}`] })
+      expect(page.generatingMessages).toBe(false)
+      expect(page.workout.structureRevision).toBe(5)
+      expect(page.editedWorkout.structureRevision).toBe(4)
+
+      await page.updateFuelingStrategy('HIGH_CARB')
+      expect(page.editedWorkout.structureRevision).toBe(4)
+    })
+
+    it('keeps the shown workout when a background refresh fails', async () => {
+      respond({ [url]: () => structured(4) })
+      const page = await mountState()
+      respond({})
+
+      await page.fetchWorkout({ silent: true })
+      expect(page.workout.id).toBe(WORKOUT_ID)
+      expect(page.loadError).toBeNull()
+
+      await page.fetchWorkout()
+      expect(page.workout).toBeNull()
+      expect(page.loadError).not.toBeNull()
     })
 
     it('saves step edits against the revision they started from', async () => {

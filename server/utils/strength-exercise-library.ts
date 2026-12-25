@@ -706,12 +706,30 @@ const PRESCRIPTION_UNITS: Record<string, string> = {
   distance_miles: 'miles'
 }
 
+const LOAD_UNITS: Record<string, string> = {
+  weight_kg: 'kg',
+  weight_lb: 'lb',
+  weight_per_side_kg: 'kg/side',
+  weight_per_side_lb: 'lb/side'
+}
+
+const PLAIN_NUMBER = /^\d+(\.\d+)?(\s*-\s*\d+(\.\d+)?)?$/
+
+/** The editor saves a bare number and keeps its unit in the load mode. */
+function formatSetLoad(value: unknown, loadMode: unknown) {
+  const load = String(value ?? '').trim()
+  const unit = LOAD_UNITS[String(loadMode)]
+  return unit && PLAIN_NUMBER.test(load) ? `${load} ${unit}` : load
+}
+
 function formatSetAmount(value: unknown, prescriptionMode: string) {
   const amount = String(value ?? '').trim()
   if (!amount) return ''
   if (prescriptionMode === 'duration') {
-    // Durations are saved in seconds. Text such as "1 min" already has its unit.
-    return /^\d+(\s*-\s*\d+)?$/.test(amount) ? `${amount} s` : amount
+    // Durations are saved in seconds. Text such as "1 min" already has its unit, but "1m" would
+    // read as a distance.
+    if (PLAIN_NUMBER.test(amount)) return `${amount} s`
+    return amount.replace(/^(\d+)\s*m$/i, '$1 min')
   }
   if (prescriptionMode === 'reps_per_side') return `${amount}/side reps`
   return `${amount} ${PRESCRIPTION_UNITS[prescriptionMode] || 'reps'}`
@@ -730,7 +748,7 @@ function readExerciseSets(exercise: any) {
       })
   return rows.map((row) => ({
     amount: formatSetAmount(row?.value, mode),
-    load: String(row?.loadValue ?? '').trim(),
+    load: formatSetLoad(row?.loadValue, exercise?.loadMode),
     rest: String(row?.restOverride ?? '').trim()
   }))
 }
@@ -761,9 +779,10 @@ export function formatStrengthWorkoutText(structuredWorkout: any): string {
           if (details) lines.push(`  - Set ${index + 1}: ${details}`)
         })
       }
-      const rest = exercise.defaultRest || exercise.rest || (isUniform && first.rest)
+      const rest = (isUniform && first.rest) || exercise.defaultRest || exercise.rest
       if (rest) lines.push(`  - Rest: ${rest}`)
-      if (exercise.notes) lines.push(`  - Note: ${exercise.notes}`)
+      // One line, because only that line is read back as the note.
+      if (exercise.notes) lines.push(`  - Note: ${exercise.notes.replace(/\s*\n\s*/g, ' ')}`)
       return lines.join('\n')
     })
     .join('\n\n')
