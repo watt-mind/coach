@@ -545,13 +545,21 @@ class ChatTurnService {
     })
 
     if (existing) {
+      const metadata = getJsonObject(existing.metadata) || {}
+      // A turn that answers a denial can run other tools. Their results don't replace the denial.
+      const answers = (Array.isArray(metadata.toolResponse) ? metadata.toolResponse : []).filter(
+        (part: any) =>
+          part?.type === 'tool-approval-response' &&
+          !params.toolResponses.some(({ toolCallId }) => toolCallId === part.toolCallId)
+      )
+
       return await prisma.chatMessage.update({
         where: { id: existing.id },
         data: {
           content: '',
           metadata: {
-            ...((existing.metadata as any) || {}),
-            toolResponse: params.toolResponses
+            ...metadata,
+            toolResponse: [...answers, ...params.toolResponses]
           } as any
         }
       })
