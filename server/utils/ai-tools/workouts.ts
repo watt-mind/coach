@@ -19,7 +19,7 @@ import { metabolicService } from '../services/metabolicService'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { editWorkout } from '../services/workoutEditService'
 import { enqueueWorkoutAnalysis } from '../workout-analysis-enqueue'
-import { isAnalysisInProgress } from '../../../shared/analysis-status'
+import { isAnalysisInProgress, isAnalysisOutdated } from '../../../shared/analysis-status'
 import {
   getStressScore,
   getStressScoreFields,
@@ -454,7 +454,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
       let queueResult: Awaited<ReturnType<typeof enqueueWorkoutAnalysis>> | undefined
       const status = workout.aiAnalysisStatus
       const quotaSkipped = status === 'QUOTA_EXCEEDED'
-      const isOutdated = status === 'OUTDATED'
+      const isOutdated = isAnalysisOutdated(workout)
       // Edited during its first analysis, which was then dropped.
       const wasDropped = isOutdated && !aiAnalysis && !hasStructuredAnalysis
       const isInterrupted =
@@ -512,8 +512,11 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
           ? {
               analysis_queued: true,
               analysis_run_id: queueResult.runId,
+              ...(isOutdated && !wasDropped ? { outdated: true } : {}),
               message:
-                'Deep analysis was missing, so it has been queued. Summarize the available metrics now and tell the athlete to ask again shortly for the full breakdown.'
+                isOutdated && !wasDropped
+                  ? 'The workout was edited after this analysis, so it describes the old values. A new one has been queued. Say so, take the current numbers from get_workout_details, and tell the athlete to ask again shortly for the full breakdown.'
+                  : 'Deep analysis was missing, so it has been queued. Summarize the available metrics now and tell the athlete to ask again shortly for the full breakdown.'
             }
           : isOutdated && !queueResult
             ? {

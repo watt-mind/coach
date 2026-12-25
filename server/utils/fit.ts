@@ -1,6 +1,6 @@
 import FitParser from 'fit-file-parser'
 import { normalizeSnowSport } from './activity-mapping'
-import { sampleSeconds, type PowerReadings } from './power-metrics'
+import { MAX_COASTING_SEC, sampleSeconds, type PowerReadings } from './power-metrics'
 import {
   calculateLapSplits,
   calculatePaceVariability,
@@ -146,17 +146,23 @@ function measurePowerReadings(records: any[]): PowerReadings | null {
   const isMoving = (record: any) => (recordSpeed(record) ?? 0) > MOVING_THRESHOLD
   // Without any movement, as on a trainer, a speed of zero does not mean that the athlete stopped.
   const hasMovement = samples.some(isMoving)
-  return {
-    readingSec: sum((record) => record.power != null),
-    stoppedSec: sum(
-      (record) =>
-        hasMovement &&
-        record.power == null &&
-        recordSpeed(record) != null &&
-        !isMoving(record) &&
-        !record.cadence
-    )
+  const isStopped = (record: any) => hasMovement && recordSpeed(record) != null && !isMoving(record)
+
+  let stoppedSec = 0
+  let coastingSec = 0
+  let silentSec = 0
+  const endSilence = () => {
+    if (silentSec < MAX_COASTING_SEC) coastingSec += silentSec
+    silentSec = 0
   }
+  samples.forEach((record, i) => {
+    if (record.power != null) endSilence()
+    else if (record.cadence) return
+    else if (isStopped(record)) stoppedSec += seconds[i]!
+    else silentSec += seconds[i]!
+  })
+  endSilence()
+  return { readingSec: sum((record) => record.power != null), stoppedSec, coastingSec }
 }
 
 export function extractFitExtrasMeta(fitData: FitData) {

@@ -559,6 +559,31 @@ describe('workoutTools', () => {
       expect(dispatchTask).not.toHaveBeenCalled()
     })
 
+    it.each([
+      ['is waiting', 'PENDING'],
+      ['failed and is queued again', 'FAILED']
+    ])('says so too while a new analysis %s', async (_name, aiAnalysisStatus) => {
+      vi.mocked(prisma.workout.updateMany).mockResolvedValue({ count: 1 })
+      vi.mocked(dispatchTask).mockResolvedValue({ id: 'run-1' } as any)
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        date: new Date('2026-07-18T12:00:00Z'),
+        aiAnalysisJson: { executive_summary: 'Strong.', scores: { overall: 9 } },
+        aiAnalysisStatus,
+        updatedAt: new Date()
+      } as any)
+
+      const result = await tools.get_workout_analysis.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject({
+        outdated: true,
+        message: expect.stringContaining('old values')
+      })
+    })
+
     it('queues an analysis that an edit had stopped', async () => {
       vi.mocked(workoutRepository.getById).mockResolvedValue({
         id: 'w1',

@@ -87,7 +87,7 @@ export async function getBlockAllowance(
 
 /**
  * Makes a generation, logged as not counted, the one that takes the unit of its activation, unless
- * another block of the plan was generated before it since the activation began at `since`.
+ * another block of the plan has taken it since the activation began at `since`.
  */
 export async function takeActivationUnit(options: {
   userId: string
@@ -103,17 +103,17 @@ export async function takeActivationUnit(options: {
       where: { trainingPlanId },
       select: { id: true }
     })
-    const first = await tx.llmUsage.findFirst({
+    const taken = await tx.llmUsage.findFirst({
       where: {
         userId,
         ...GENERATED_BLOCK,
         entityId: { in: blocks.map((block) => block.id) },
+        counted: true,
         createdAt: { gte: since }
       },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: { id: true }
     })
-    if (first?.id !== usageId) return
+    if (taken) return
     await tx.llmUsage.update({ where: { id: usageId }, data: { counted: true } })
   })
 }

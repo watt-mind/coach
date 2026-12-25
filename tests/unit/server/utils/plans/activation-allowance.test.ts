@@ -6,6 +6,7 @@ import {
 
 const { usage, prisma } = vi.hoisted(() => {
   const usage: any[] = []
+  let lastTransaction: Promise<unknown> = Promise.resolve()
   const prisma: any = {
     trainingBlock: {
       findMany: async () => [
@@ -16,7 +17,12 @@ const { usage, prisma } = vi.hoisted(() => {
     weeklyTrainingPlan: { findFirst: async () => null },
     llmUsage: {
       findFirst: async ({ where }: any) =>
-        usage.find((row) => row.success && row.createdAt >= (where.createdAt?.gte ?? 0)) ?? null,
+        usage.find(
+          (row) =>
+            row.success &&
+            row.createdAt >= (where.createdAt?.gte ?? 0) &&
+            (where.counted === undefined || row.counted === where.counted)
+        ) ?? null,
       count: async ({ where }: any) =>
         usage.filter((row) => row.entityId === where.entityId && !row.counted).length,
       update: async ({ where, data }: any) =>
@@ -26,7 +32,8 @@ const { usage, prisma } = vi.hoisted(() => {
         )
     },
     $executeRaw: vi.fn(),
-    $transaction: async (run: any) => run(prisma)
+    // One after the other, as the lock makes them
+    $transaction: (run: any) => (lastTransaction = lastTransaction.then(() => run(prisma)))
   }
   return { usage, prisma }
 })
@@ -51,7 +58,7 @@ describe('the allowance of an activation', () => {
   it('is taken once, however many blocks are generated and in whatever order they finish', async () => {
     const [first, second, retry] = [log('block-2', 1), log('block-1', 2), log('block-1', 3)]
     await Promise.all([take(retry), take(second), take(first)])
-    expect(usage.filter((row) => row.counted).map((row) => row.id)).toEqual([first])
+    expect(usage.filter((row) => row.counted).map((row) => row.id)).toEqual([retry])
   })
 
   it('covers a failing block only so many times', async () => {

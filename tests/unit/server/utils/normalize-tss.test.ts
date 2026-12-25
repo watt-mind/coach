@@ -135,6 +135,9 @@ describe('normalizeTSS power load', () => {
     // A ride with long descents still goes by its power
     state.watts = watts.map((_, i) => (i % 3 === 0 ? 280 : 0))
     expect((await normalizeTSS('w-1', 'user-1', true)).source).toBe('calculated_power')
+    // Also one that mostly goes down: 12 minutes of pedalling in an hour, a little at a time
+    state.watts = watts.map((_, i) => (i % 300 < 60 ? 280 : 0))
+    expect((await normalizeTSS('w-1', 'user-1', true)).source).toBe('calculated_power')
   })
 
   it('uses the heart rate load of the source before TRIMP', async () => {
