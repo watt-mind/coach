@@ -147,6 +147,32 @@ describe('ingest-yazio empty days', () => {
     expect(mocks.save.mock.calls[0]![3]).toMatchObject({ calories: 400, carbs: 45 })
   })
 
+  it('saves an older day with an unknown product again only once the lookup succeeds', async () => {
+    vi.setSystemTime(new Date('2026-07-30T12:00:00Z'))
+    mocks.getByDate.mockResolvedValue({
+      lunch: [
+        {
+          id: 'y1',
+          product_id: 'p1',
+          source: 'yazio',
+          product_name: 'Unknown Product',
+          unresolved_product: true
+        }
+      ]
+    })
+    mocks.items.mockResolvedValue({
+      products: [{ id: 'y1', product_id: 'p1', daytime: 'lunch', amount: 1 }]
+    })
+    mocks.product.mockRejectedValue(new Error('unavailable'))
+
+    await run()
+    expect(mocks.save).not.toHaveBeenCalled()
+
+    mocks.product.mockResolvedValue({ name: 'Rice', nutrients: { 'energy.energy': 320 } })
+    await run()
+    expect(mocks.save).toHaveBeenCalledTimes(1)
+  })
+
   it("takes Yazio's day figures when a new product cannot be looked up", async () => {
     mocks.getByDate.mockResolvedValue({ lunch: [manual] })
     mocks.summary.mockResolvedValue({

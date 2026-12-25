@@ -16,6 +16,26 @@ export interface WellnessEventInput {
   repeatWindowMs?: number
 }
 
+/**
+ * The stored plans of the days within a symptom's 24 hours follow it. Pass the event as it was
+ * and as it is after a change; nothing happens unless one of them changes the fueling.
+ */
+export async function refreshFuelingAfterSymptom(
+  userId: string,
+  events: Array<{ timestamp: Date; category: JourneyEventCategory; severity: number }>
+) {
+  if (!events.some(changesFueling)) return
+
+  const timezone = await getUserTimezone(userId)
+  const days = events.flatMap(({ timestamp }) => {
+    const day = getUserLocalDate(timezone, timestamp)
+    const nextDay = new Date(day)
+    nextDay.setUTCDate(day.getUTCDate() + 1)
+    return [day, nextDay]
+  })
+  await refreshStoredFuelingPlans(userId, days, 'JourneyService')
+}
+
 export const journeyService = {
   /**
    * Records a wellness event and performs metabolic Root Cause Analysis (RCA).
@@ -92,13 +112,7 @@ export const journeyService = {
       })
     })
 
-    // The stored plans of the days within its 24 hours follow the symptom
-    if (changesFueling(event)) {
-      const day = getUserLocalDate(timezone, timestamp)
-      const nextDay = new Date(day)
-      nextDay.setUTCDate(day.getUTCDate() + 1)
-      await refreshStoredFuelingPlans(userId, [day, nextDay], 'JourneyService')
-    }
+    await refreshFuelingAfterSymptom(userId, [event])
 
     return {
       event,

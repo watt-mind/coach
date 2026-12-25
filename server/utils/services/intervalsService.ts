@@ -254,6 +254,8 @@ async function upsertIntervalsWellnessSnapshot(
     baselineRawReadiness: number[]
     /** The athlete's today as UTC midnight, like the wellness dates it is compared with. */
     localToday: Date
+    /** The newest recent weight of the records so far, for `applyLatestWeight`. */
+    latestWeight?: { value: number; date: Date }
   }
 ) {
   const wellnessDate = parseIntervalsWellnessDate(wellness?.id)
@@ -306,18 +308,27 @@ async function upsertIntervalsWellnessSnapshot(
   )
 
   const isRecent = new Date().getTime() - wellnessDate.getTime() < 7 * 24 * 60 * 60 * 1000
-  if (isRecent && normalizedWellness.weight) {
-    await athleteMetricsService.updateMetrics(
-      userId,
-      {
-        weight: normalizedWellness.weight,
-        date: wellnessDate
-      },
-      { weightUpdateSource: 'sync' }
-    )
+  if (
+    isRecent &&
+    normalizedWellness.weight &&
+    (!context.latestWeight || wellnessDate > context.latestWeight.date)
+  ) {
+    context.latestWeight = { value: normalizedWellness.weight, date: wellnessDate }
   }
 
   return isNew
+}
+
+/**
+ * Once per sync rather than per day: each weight change rebuilds the stored fueling plans.
+ */
+async function applyLatestWeight(userId: string, latest?: { value: number; date: Date }) {
+  if (!latest) return
+  await athleteMetricsService.updateMetrics(
+    userId,
+    { weight: latest.value, date: latest.date },
+    { weightUpdateSource: 'sync' }
+  )
 }
 
 async function upsertIntervalsFitnessSnapshot(
@@ -1071,6 +1082,12 @@ export const IntervalsService = {
         .filter((v) => typeof v === 'number')
     }
 
+    const context: Parameters<typeof upsertIntervalsWellnessSnapshot>[2] = {
+      readinessScale,
+      sleepScoreScale,
+      baselineRawReadiness,
+      localToday
+    }
     let totalUpsertedCount = 0
     let currentEnd = new Date(endDay)
     const totalChunks = calculateChunkCount(startDay, endDay, 365)
@@ -1125,12 +1142,7 @@ export const IntervalsService = {
       for (const wellness of sortedWellness) {
         await yieldTaskHeartbeat()
 
-        const isNew = await upsertIntervalsWellnessSnapshot(userId, wellness, {
-          readinessScale,
-          sleepScoreScale,
-          baselineRawReadiness,
-          localToday
-        })
+        const isNew = await upsertIntervalsWellnessSnapshot(userId, wellness, context)
 
         if (isNew) {
           chunkUpsertedCount++
@@ -1150,6 +1162,8 @@ export const IntervalsService = {
       if (effectiveStart <= startDay) break
     }
 
+    await applyLatestWeight(userId, context.latestWeight)
+
     return totalUpsertedCount
   },
 
@@ -1162,7 +1176,8 @@ export const IntervalsService = {
   ) {
     if (!Array.isArray(records) || records.length === 0) return 0
 
-    const context = await buildIntervalsWellnessContext(userId)
+    const context: Parameters<typeof upsertIntervalsWellnessSnapshot>[2] =
+      await buildIntervalsWellnessContext(userId)
     const sortedRecords = [...records].sort((a, b) =>
       String(a?.id || '').localeCompare(String(b?.id || ''))
     )
@@ -1180,6 +1195,8 @@ export const IntervalsService = {
 
       if (isNew) upsertedCount++
     }
+
+    await applyLatestWeight(userId, context.latestWeight)
 
     return upsertedCount
   },

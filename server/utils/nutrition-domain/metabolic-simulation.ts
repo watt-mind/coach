@@ -551,6 +551,13 @@ export function simulateEnergyDay(
   const actualMeals: any[] = []
   const mealTypes = ['breakfast', 'lunch', 'dinner', 'snacks']
 
+  // A water total set by hand already holds the drinks logged before it
+  const hasSetTotal = mealTypes.some(
+    (type) =>
+      Array.isArray(nutritionRecord[type]) &&
+      nutritionRecord[type].some((item: any) => item?.setsHydrationTotal)
+  )
+
   mealTypes.forEach((type) => {
     if (Array.isArray(nutritionRecord[type]) && nutritionRecord[type].length > 0) {
       nutritionRecord[type].forEach((item: any) => {
@@ -574,7 +581,8 @@ export function simulateEnergyDay(
             totalKcal:
               item.calories ||
               (item.carbs || 0) * 4 + (item.protein || 0) * 4 + (item.fat || 0) * 9,
-            totalFluid: item.fluidMl || item.waterMl || 0,
+            totalFluid:
+              hasSetTotal && item.coveredByHydrationTotal ? 0 : item.fluidMl || item.waterMl || 0,
             profile: item.absorptionType
               ? ABSORPTION_PROFILES[item.absorptionType as AbsorptionType] ||
                 getProfileForItem(item.name || item.product_name || '')

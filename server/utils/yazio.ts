@@ -465,6 +465,12 @@ export function hasUnresolvedYazioItems(nutrition: any): boolean {
   )
 }
 
+export function findUnresolvedYazioProductIds(nutrition: any): string[] {
+  return MEAL_KEYS.flatMap((mealKey) => asItemArray(nutrition?.[mealKey])).flatMap((item) =>
+    item?.unresolved_product && item.product_id ? [item.product_id] : []
+  )
+}
+
 export function findStoredYazioProduct(nutrition: any, productId: string): any {
   return MEAL_KEYS.flatMap((mealKey) => asItemArray(nutrition?.[mealKey])).find(
     (item) => item?.product_id === productId && item.product_nutrients
