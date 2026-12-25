@@ -417,3 +417,18 @@ describe('calculate-workout-stress', () => {
     }
   )
 })
+
+describe('an entered load of 0', () => {
+  beforeEach(() => {
+    db.workouts.length = 0
+    vi.clearAllMocks()
+  })
+
+  it('is not replaced by an estimate on a manual workout', async () => {
+    add('x', '2026-03-10', 0, { source: 'manual', durationSec: 3600 })
+
+    await calculateWorkoutStress('x', 'user-1')
+
+    expect(normalizeTSS).not.toHaveBeenCalled()
+  })
+})

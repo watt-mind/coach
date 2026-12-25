@@ -27,7 +27,7 @@ vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: { refreshFuelingPlanForWorkout: vi.fn() }
 }))
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
-  workoutRepository: { getById: vi.fn(), update: vi.fn() }
+  workoutRepository: { getById: vi.fn(), update: vi.fn(), markAnalysisOutdated: vi.fn() }
 }))
 
 const date = new Date('2026-03-10T08:00:00.000Z')
@@ -101,5 +101,33 @@ describe('remembering what the athlete corrected', () => {
     await patch({ tss: 80, trainingLoad: 80 })
 
     expect(saved().manuallyEditedFields).toEqual(['tss', 'trainingLoad'])
+  })
+})
+
+describe('analysis after a workout edit', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(false)
+    vi.mocked(workoutRepository.getById).mockResolvedValue({ ...workout } as any)
+    vi.mocked(workoutRepository.update).mockImplementation(
+      async (_id, data) => ({ ...workout, ...data }) as any
+    )
+    vi.mocked(workoutRepository.markAnalysisOutdated).mockResolvedValue(true)
+  })
+
+  it.each([{ durationSec: 2700 }, { type: 'Run' }, { tss: 0 }, { distanceMeters: 1000 }])(
+    'marks it outdated after %o',
+    async (body) => {
+      const result = await patch(body)
+
+      expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith('w')
+      expect(result.workout.aiAnalysisStatus).toBe('OUTDATED')
+    }
+  )
+
+  it('keeps it after a rename', async () => {
+    await patch({ title: 'Morning ride', description: 'Windy', calories: 600, tss: 50 })
+
+    expect(workoutRepository.markAnalysisOutdated).not.toHaveBeenCalled()
   })
 })

@@ -69,7 +69,8 @@ import {
 import {
   ATHLETE_AUTONOMY_PROMPT_BLOCK,
   attachRecommendationGuardrails,
-  buildCalendarSourceOfTruthPrompt
+  buildCalendarSourceOfTruthPrompt,
+  OPEN_PLANNED_WORKOUT_WHERE
 } from '../server/utils/recommendation-guardrails'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
@@ -318,12 +319,7 @@ export async function runRecommendTodayActivity(
         where: {
           userId,
           date: today,
-          completed: {
-            not: true
-          },
-          completedWorkouts: {
-            none: {}
-          }
+          ...OPEN_PLANNED_WORKOUT_WHERE
         },
         orderBy: { tss: 'desc' } // Prioritize hardest workout
       }),
@@ -381,12 +377,7 @@ export async function runRecommendTodayActivity(
       prisma.plannedWorkout.findMany({
         where: {
           userId,
-          completed: {
-            not: true
-          },
-          completedWorkouts: {
-            none: {}
-          },
+          ...OPEN_PLANNED_WORKOUT_WHERE,
           date: {
             gt: today,
             lte: new Date(today.getTime() + 14 * 24 * 60 * 60 * 1000)

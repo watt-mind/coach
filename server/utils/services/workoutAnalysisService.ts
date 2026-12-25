@@ -91,12 +91,14 @@ export async function runWorkoutAnalysis(
   logger.log('Starting workout analysis', { workoutId, source })
 
   try {
-    if (
-      isRetryAttempt(context) &&
-      !(await workoutRepository.updateAnalysis(workoutId, getStartableAnalysisStatuses(context), {
-        aiAnalysisStatus: 'PROCESSING'
-      }))
-    ) {
+    // A queued run is claimed before the workout is read: an edit from here on marks the row
+    // OUTDATED, and no later write of this run replaces that.
+    const claimed = await workoutRepository.updateAnalysis(
+      workoutId,
+      isRetryAttempt(context) ? getStartableAnalysisStatuses(context) : ['PENDING'],
+      { aiAnalysisStatus: 'PROCESSING' }
+    )
+    if (!claimed && isRetryAttempt(context)) {
       logger.log('Workout analysis was taken over by a newer run', { workoutId })
       return SUPERSEDED_RUN_RESULT
     }
@@ -210,7 +212,7 @@ export async function runWorkoutAnalysis(
       throw quotaError
     }
 
-    if (!isRetryAttempt(context)) {
+    if (!claimed) {
       await workoutRepository.updateStatus(workoutId, 'PROCESSING')
     }
 

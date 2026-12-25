@@ -151,6 +151,15 @@
     </div>
 
     <p
+      v-if="workout.aiAnalysisStatus === 'OUTDATED' && hasAnalysis && !analyzing"
+      class="mt-2 flex flex-wrap items-center gap-2 text-sm text-warning"
+    >
+      {{ t('verdict_outdated') }}
+      <UButton color="neutral" variant="outline" size="sm" @click="emit('analyze')">
+        {{ t('verdict_analyze_again') }}
+      </UButton>
+    </p>
+    <p
       v-if="statement"
       class="mt-1 max-w-prose whitespace-pre-wrap text-lg font-medium leading-relaxed text-highlighted lg:text-xl lg:leading-relaxed"
     >

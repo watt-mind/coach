@@ -44,9 +44,14 @@ export default defineEventHandler(async (event) => {
       userId,
       date: today,
       checkinId: checkin?.id, // Pass ID if it exists, otherwise task handles it
-      source: 'user'
+      source: 'user',
+      // Asked for again: the worker may replace an existing check-in.
+      ...(checkin ? { force: true } : {})
     },
     {
+      idempotencyKey,
+      // Short, so that generating again after a deleted check-in is not swallowed.
+      idempotencyKeyTTL: '30s',
       concurrencyKey: userId,
       tags: [`user:${userId}`]
     }

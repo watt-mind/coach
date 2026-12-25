@@ -139,6 +139,7 @@
   "data_analysis_not_started": "Non avviata",
   "data_analysis_processing": "In elaborazione",
   "data_analysis_pending": "In attesa",
+  "data_analysis_outdated": "Non aggiornata",
   "data_admin_stats_country_chart": "Grafico a torta degli utenti per paese",
   "data_admin_stats_checkins_chart": "Grafico a barre dei check-in giornalieri degli ultimi 30 giorni",
   "daily_checkin_title": "Check-in giornaliero con il coach",

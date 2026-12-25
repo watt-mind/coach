@@ -203,7 +203,9 @@ export const generateCustomReportTask = task({
         throw new AbortTaskRunError('Report not found')
       }
 
-      const startDate = report.dateRangeStart
+      // "Last N" reaches back as far as it has to; the stored range then follows the records.
+      const isCount = config.timeframeType === 'count' && Boolean(config.count)
+      let startDate = report.dateRangeStart
       const endDate = report.dateRangeEnd
 
       logger.log('Fetching data', { startDate, endDate, dataType: config.dataType })
@@ -229,38 +231,34 @@ export const generateCustomReportTask = task({
         // we should add filtering capabilities to the repository.
         // For now, I'll use getForUser and filter by type in memory if needed, assuming dataset isn't massive.
 
-        const options: any = {
-          startDate,
-          endDate,
-          orderBy: { date: 'desc' }
-        }
-
-        const maxWorkouts = config.timeframeType === 'count' ? config.count : undefined
         const filterByType = config.workoutTypes?.length > 0
-
-        if (maxWorkouts && !filterByType) {
-          options.limit = maxWorkouts
-        }
-
-        workouts = await workoutRepository.getForUser(userId, options)
-
-        if (filterByType) {
-          workouts = workouts.filter((w) => config.workoutTypes.includes(w.type))
-          if (maxWorkouts) workouts = workouts.slice(0, maxWorkouts)
-        }
+        workouts = await workoutRepository.getForUser(userId, {
+          startDate: isCount ? undefined : startDate,
+          endDate,
+          orderBy: { date: 'desc' },
+          where: filterByType ? { type: { in: config.workoutTypes } } : undefined,
+          limit: isCount ? config.count : undefined
+        })
       }
 
       if (config.dataType === 'nutrition' || config.dataType === 'both') {
         const options: any = {
           ...dayRange,
+          ...(isCount ? { startDate: undefined, limit: config.count } : {}),
           orderBy: { date: 'desc' }
         }
 
-        if (config.timeframeType === 'count' && config.count) {
-          options.limit = config.count
-        }
-
         nutrition = await nutritionRepository.getForUser(userId, options)
+      }
+
+      if (isCount) {
+        const oldest = [...workouts, ...nutrition]
+          .map((record) => new Date(record.date).getTime())
+          .sort((a, b) => a - b)[0]
+        if (oldest !== undefined) {
+          startDate = new Date(oldest)
+          dayRange.startDate = startDate
+        }
       }
 
       // Always fetch metrics for recovery context
@@ -312,6 +310,7 @@ export const generateCustomReportTask = task({
           where: { id: reportId },
           data: {
             status: 'COMPLETED',
+            ...(isCount ? { dateRangeStart: startDate } : {}),
             analysisJson: analysisJson as any,
             modelVersion: 'gemini-2.0-flash-thinking-exp-1219',
             // Store scores if available

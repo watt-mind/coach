@@ -68,6 +68,7 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', async () =
   return {
     workoutRepository: {
       getById: (id: string) => prisma.workout.findFirst({ where: { id } }),
+      markAnalysisOutdated: vi.fn(),
       update: (id: string, data: any) => prisma.workout.update({ where: { id }, data })
     }
   }

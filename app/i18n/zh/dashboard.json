@@ -139,6 +139,7 @@
   "data_analysis_not_started": "未开始",
   "data_analysis_processing": "处理中",
   "data_analysis_pending": "待处理",
+  "data_analysis_outdated": "已过时",
   "data_admin_stats_country_chart": "按国家/地区划分用户的饼图",
   "data_admin_stats_checkins_chart": "过去 30 天每日打卡的柱状图",
   "daily_checkin_title": "教练每日打卡",

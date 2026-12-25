@@ -257,3 +257,34 @@ describe('weekly zones of a skiing type (CW-1189)', () => {
     expect(JSON.stringify(await handler(event))).toContain('Ski easy')
   })
 })
+
+describe('weekly zones without every threshold', () => {
+  it('keeps heart rate zones when no power zones are configured', async () => {
+    mocks.user.mockResolvedValue({ ftp: null, lthr: null, maxHr: 190 })
+    mocks.defaults.mockResolvedValue(null)
+    mocks.workouts.mockResolvedValue([{ id: 'w', date: new Date('2026-11-11T09:00:00Z') }])
+
+    const response = await handler(event)
+
+    expect(response.zoneLabels.power).toEqual([])
+    expect(response.weeks.at(-1)!.hrZones.reduce((sum, hours) => sum + hours, 0)).toBeGreaterThan(0)
+  })
+
+  it('counts elapsed time of a stream sampled every 15 s', async () => {
+    mocks.workouts.mockResolvedValue([{ id: 'w', date: new Date('2026-11-11T09:00:00Z') }])
+    mocks.attach.mockImplementation(async () => [
+      {
+        date: new Date('2026-11-11T09:00:00Z'),
+        streams: {
+          time: Array.from({ length: 240 }, (_, i) => i * 15),
+          watts: Array(240).fill(100),
+          heartrate: []
+        }
+      }
+    ])
+
+    const response = await handler(event)
+
+    expect(response.weeks.at(-1)!.powerZones).toEqual([1])
+  })
+})

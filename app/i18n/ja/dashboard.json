@@ -139,6 +139,7 @@
   "data_analysis_not_started": "未開始",
   "data_analysis_processing": "処理中",
   "data_analysis_pending": "待機中",
+  "data_analysis_outdated": "要更新",
   "data_admin_stats_country_chart": "国別ユーザーの円グラフ",
   "data_admin_stats_checkins_chart": "過去30日間の毎日のチェックインの棒グラフ",
   "daily_checkin_title": "毎日のコーチチェックイン",

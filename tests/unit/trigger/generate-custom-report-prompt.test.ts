@@ -93,12 +93,7 @@ describe('custom report', () => {
       date: new Date('2026-07-20T10:00:00Z'),
       durationSec: 3600
     })
-    mocks.workouts.mockResolvedValue([
-      workout('swim-1', 'Swim'),
-      workout('run-1', 'Run'),
-      workout('run-2', 'Run'),
-      workout('run-3', 'Run')
-    ])
+    mocks.workouts.mockResolvedValue([workout('run-1', 'Run'), workout('run-2', 'Run')])
 
     const prompt = await run({
       dataType: 'workouts',
@@ -109,9 +104,12 @@ describe('custom report', () => {
       focusArea: 'performance'
     })
 
-    expect(mocks.workouts.mock.calls[0]?.[1].limit).toBeUndefined()
+    // The query picks them, however far back: no date floor to lose older ones.
+    expect(mocks.workouts.mock.calls[0]?.[1]).toMatchObject({
+      where: { type: { in: ['Run'] } },
+      limit: 2,
+      startDate: undefined
+    })
     expect(prompt).toContain('run-2')
-    expect(prompt).not.toContain('run-3')
-    expect(prompt).not.toContain('swim-1')
   })
 })

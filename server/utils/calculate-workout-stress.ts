@@ -241,12 +241,16 @@ async function ensureStressScore(
     date: Date
     tss: number | null
     trimp: number | null
+    source: string
     durationSec: number
     normalizedPower: number | null
   },
   userId: string
 ): Promise<void> {
   const workoutId = workout.id
+
+  // A 0 the athlete entered stays; elsewhere it means that the source had no data.
+  if (workout.source === 'manual' && workout.tss === 0) return
 
   // Calculate stress score
   // Not getStressScore: a training or heart rate load must not stop normalizeTSS from storing a TSS.
