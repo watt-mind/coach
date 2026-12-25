@@ -406,6 +406,30 @@ describe('nutrition chat tools', () => {
     expect(result.totals.water_ml).toBe(expected)
   })
 
+  it('drops the fluid of a drink that is replaced by food', async () => {
+    const tools = nutritionTools(userId, 'UTC', aiSettings)
+    let row: any = {
+      id: 'nutrition-1',
+      snacks: [{ id: 'item-1', name: 'Water', amount: 500, unit: 'ml', water_ml: 500 }]
+    }
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => row)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockImplementation(
+      async (_id: string, _at: Date, data: any) => (row = { ...row, ...data })
+    )
+
+    await (tools.patch_nutrition_items.execute as any)({
+      date: '2026-03-10',
+      meal_type: 'snacks',
+      updates: [
+        { item_id: 'item-1', replaced: true, name: 'Banana', amount: 120, unit: 'g', calories: 105 }
+      ]
+    })
+
+    expect(row.snacks[0]).toMatchObject({ name: 'Banana', amount: 120, unit: 'g' })
+
+    expect(row.snacks[0].fluidMl).toBe(0)
+  })
+
   it.each([
     ['a macro-only correction', { calories: 700 }, '2026-01-11T04:00:00Z'],
     ['a new HH:mm time', { logged_at: '19:30' }, '2026-01-11T03:30:00.000Z']

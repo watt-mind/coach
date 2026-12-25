@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyItemEdit } from '../../../../../server/utils/nutrition/items'
+import { applyItemEdit, pickChangedFields } from '../../../../../server/utils/nutrition/items'
 
 const rice = {
   id: 'a',
@@ -122,5 +122,42 @@ describe('applyItemEdit with a changed amount', () => {
     const oil = { name: 'Oil', amount: 10, unit: 'ml', calories: 88, water_ml: 0, noFluid: true }
 
     expect(applyItemEdit(oil, { amount: 20 })).toMatchObject({ calories: 176, fluidMl: 0 })
+  })
+})
+
+describe('food logged in the chat, edited by amount alone', () => {
+  const coffee = { name: 'Coffee', quantity: '1 cup', calories: 150 }
+
+  it('keeps the unit of the quantity text and scales', () => {
+    expect(applyItemEdit(coffee, { amount: 2 })).toMatchObject({
+      amount: 2,
+      unit: 'cup',
+      calories: 300
+    })
+  })
+
+  it('takes the amount the editor shows for the quantity text as unchanged', () => {
+    const shown = { ...coffee, amount: 1, unit: 'cup' }
+
+    expect(pickChangedFields(coffee, coffee, shown, { nutrientsMatchAmount: true })).toEqual({})
+    expect(
+      pickChangedFields(
+        coffee,
+        coffee,
+        { ...shown, amount: 2, calories: 300 },
+        { nutrientsMatchAmount: true }
+      )
+    ).toEqual({ amount: 2, calories: 300 })
+  })
+})
+
+describe('applyItemEdit with another food in place of a drink', () => {
+  it('keeps neither its fluid nor its portion', () => {
+    const water = { name: 'Water', amount: 500, unit: 'ml', water_ml: 500, fluidMl: 500 }
+
+    const banana = applyItemEdit(water, { name: 'Banana', calories: 105 }, { replaced: true })
+
+    expect(banana).not.toHaveProperty('amount')
+    expect(banana.fluidMl || 0).toBe(0)
   })
 })

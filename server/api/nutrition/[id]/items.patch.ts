@@ -29,10 +29,12 @@ function normalizeAbsorptionType(value: unknown) {
   return LEGACY_ABSORPTION_TYPE_MAP[normalized] || normalized
 }
 
-function coerceNumberOrZero(value: unknown) {
-  if (value == null || value === '') return 0
-  return value
+// A field that is left out stays left out: in an update it keeps its stored value
+function emptyAsZero(value: unknown) {
+  return value === null || value === '' ? 0 : value
 }
+
+const OptionalNumber = z.preprocess(emptyAsZero, z.coerce.number().optional())
 
 function foodValues(item: Record<string, any>) {
   const fields = ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar', 'amount', 'unit']
@@ -44,10 +46,10 @@ function foodValues(item: Record<string, any>) {
 const ItemSchema = z.object({
   id: z.preprocess((value) => (value === null ? undefined : value), z.string().optional()),
   name: z.string(),
-  calories: z.preprocess(coerceNumberOrZero, z.coerce.number()),
-  protein: z.preprocess(coerceNumberOrZero, z.coerce.number()),
-  carbs: z.preprocess(coerceNumberOrZero, z.coerce.number()),
-  fat: z.preprocess(coerceNumberOrZero, z.coerce.number()),
+  calories: OptionalNumber,
+  protein: OptionalNumber,
+  carbs: OptionalNumber,
+  fat: OptionalNumber,
   fiber: z.coerce.number().optional(),
   sugar: z.coerce.number().optional(),
   water_ml: z.coerce.number().optional(),
@@ -179,6 +181,10 @@ export default defineEventHandler(async (event) => {
     }
     updatedItems.push(
       normalizeFluidFields({
+        calories: 0,
+        protein: 0,
+        carbs: 0,
+        fat: 0,
         ...item,
         id: item.id || crypto.randomUUID(),
         source: 'manual'
