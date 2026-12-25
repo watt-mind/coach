@@ -277,7 +277,6 @@
   "detail_fact_group_adherence": "Cumplimiento",
   "detail_fact_group_confidence": "Fiabilidad",
   "detail_fact_group_detected": "Detectado",
-  "detail_fact_group_debug": "Metadatos de depuración",
   "detail_fact_group_lr": "Equilibrio I/D",
   "detail_fact_group_physiology": "Fisiología",
   "detail_fact_group_signals": "Señales de rendimiento",

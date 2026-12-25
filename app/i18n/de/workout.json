@@ -277,7 +277,6 @@
   "detail_fact_group_adherence": "Planeinhaltung",
   "detail_fact_group_confidence": "Verlässlichkeit",
   "detail_fact_group_detected": "Erkannt",
-  "detail_fact_group_debug": "Debug-Metadaten",
   "detail_fact_group_lr": "L/R-Balance",
   "detail_fact_group_physiology": "Physiologie",
   "detail_fact_group_signals": "Leistungssignale",

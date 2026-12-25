@@ -277,7 +277,6 @@
   "detail_fact_group_adherence": "执行度",
   "detail_fact_group_confidence": "可信度",
   "detail_fact_group_detected": "检测结果",
-  "detail_fact_group_debug": "调试元数据",
   "detail_fact_group_lr": "左右平衡",
   "detail_fact_group_physiology": "生理",
   "detail_fact_group_signals": "表现信号",

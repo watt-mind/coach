@@ -277,7 +277,6 @@
   "detail_fact_group_adherence": "遵守度",
   "detail_fact_group_confidence": "信頼度",
   "detail_fact_group_detected": "検出",
-  "detail_fact_group_debug": "デバッグ情報",
   "detail_fact_group_lr": "左右バランス",
   "detail_fact_group_physiology": "生理",
   "detail_fact_group_signals": "パフォーマンスシグナル",

@@ -277,7 +277,6 @@
   "detail_fact_group_adherence": "Соблюдение плана",
   "detail_fact_group_confidence": "Достоверность",
   "detail_fact_group_detected": "Обнаружено",
-  "detail_fact_group_debug": "Отладочные данные",
   "detail_fact_group_lr": "Баланс Л/П",
   "detail_fact_group_physiology": "Физиология",
   "detail_fact_group_signals": "Сигналы результативности",

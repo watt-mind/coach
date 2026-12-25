@@ -277,7 +277,6 @@
   "detail_fact_group_adherence": "Adherence",
   "detail_fact_group_confidence": "Confidence",
   "detail_fact_group_detected": "Detected",
-  "detail_fact_group_debug": "Debug meta",
   "detail_fact_group_lr": "L/R balance",
   "detail_fact_group_physiology": "Physiology",
   "detail_fact_group_signals": "Performance signals",

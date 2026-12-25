@@ -487,11 +487,6 @@
             value: analysisFacts.value.erg.powerControlMode
           }
         ]
-      },
-      {
-        key: 'debugMeta',
-        label: t.value('detail_fact_group_debug'),
-        entries: []
       }
     ]
   })
