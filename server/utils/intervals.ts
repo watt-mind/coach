@@ -1,6 +1,6 @@
 import type { Integration } from '@prisma/client'
 import { formatUserDate } from './date'
-import { roundToTwoDecimals } from './number'
+import { roundToTwoDecimals, roundOptionalInt } from './number'
 import { mergeWorkoutTags } from './workout-tags'
 
 import { WorkoutConverter } from './workout-converter'
@@ -9,7 +9,6 @@ import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/hea
 import {
   adaptStructuredWorkout,
   createZoneProfileSnapshot,
-  paceToMps,
   type ZoneProfileSnapshot
 } from '../../shared/structured-workout-contract'
 import {
@@ -814,9 +813,13 @@ export async function fetchIntervalsAthleteProfile(integration: Integration) {
       'power',
       currentFtp
     )
-    // Intervals profile pace-zone boundaries are speeds in metres/minute. Convert at
-    // this provider boundary; downstream code only receives canonical m/s values.
-    const currentPaceZones = convertIntervalsZones(s.pace_zones, s.pace_zone_names, 'pace')
+    // Intervals.icu pace_zones are percentages of threshold_pace (in m/s).
+    const currentPaceZones = convertIntervalsZones(
+      s.pace_zones,
+      s.pace_zone_names,
+      'pace',
+      currentThresholdPace
+    )
 
     // Extended Settings
     const warmupTime = s.warmup_time ? Math.round(s.warmup_time / 60) : null // convert seconds to minutes if needed, usually stored as seconds in Intervals? Docs say integer. Let's assume seconds if consistent with other duration fields, but user prompt said "Warmup / Cooldown time in minutes". Let's check typical usage. Intervals usually uses seconds for durations. If user sees "10" it might be minutes in UI but seconds in API? Let's check API docs or assume seconds and convert to minutes for our DB if our DB expects minutes.
@@ -1098,32 +1101,30 @@ export function normalizeIntervalsWorkout(activity: IntervalsActivity, userId: s
     title: activity.name || 'Unnamed Activity',
     description: activity.description || null,
     type: activity.type,
-    durationSec,
+    durationSec: roundOptionalInt(durationSec) ?? 0,
     distanceMeters: activity.distance || null,
     // Guard against broken upstream altitude metadata (e.g. min/max altitude = -500 sentinel).
-    elevationGain:
-      !hasInvalidElevationMetadata && metadataElevationGain !== null
-        ? Math.round(metadataElevationGain)
-        : null,
+    elevationGain: !hasInvalidElevationMetadata ? roundOptionalInt(metadataElevationGain) : null,
 
     // Power metrics
-    averageWatts: activity.icu_average_watts || activity.average_watts || null,
-    maxWatts:
+    averageWatts: roundOptionalInt(activity.icu_average_watts || activity.average_watts || null),
+    maxWatts: roundOptionalInt(
       activity.max_watts ||
-      activity.icu_pm_p_max ||
-      activity.icu_rolling_p_max ||
-      activity.p_max ||
-      null,
-    normalizedPower: activity.normalized_power || null,
-    weightedAvgWatts: activity.icu_weighted_avg_watts || null,
+        activity.icu_pm_p_max ||
+        activity.icu_rolling_p_max ||
+        activity.p_max ||
+        null
+    ),
+    normalizedPower: roundOptionalInt(activity.normalized_power || null),
+    weightedAvgWatts: roundOptionalInt(activity.icu_weighted_avg_watts || null),
 
     // Heart rate
-    averageHr: activity.average_heartrate ? Math.round(activity.average_heartrate) : null,
-    maxHr: activity.max_heartrate ? Math.round(activity.max_heartrate) : null,
+    averageHr: roundOptionalInt(activity.average_heartrate || null),
+    maxHr: roundOptionalInt(activity.max_heartrate || null),
 
     // Cadence
-    averageCadence: activity.average_cadence ? Math.round(activity.average_cadence) : null,
-    maxCadence: activity.max_cadence ? Math.round(activity.max_cadence) : null,
+    averageCadence: roundOptionalInt(activity.average_cadence || null),
+    maxCadence: roundOptionalInt(activity.max_cadence || null),
 
     // Speed
     averageSpeed: activity.average_speed || null,
@@ -1142,11 +1143,11 @@ export function normalizeIntervalsWorkout(activity: IntervalsActivity, userId: s
       return val ? Math.round(val * 10000) / 10000 : null
     })(),
 
-    kilojoules: activity.icu_joules ? Math.round(activity.icu_joules / 1000) : null,
-    trimp: readIntervalsLoad(activity, 'trimp') || null,
+    kilojoules: activity.icu_joules ? roundOptionalInt(activity.icu_joules / 1000) : null,
+    trimp: roundOptionalInt(readIntervalsLoad(activity, 'trimp') || null),
 
     // Performance metrics
-    ftp: activity.icu_ftp || null,
+    ftp: roundOptionalInt(activity.icu_ftp || null),
     variabilityIndex: activity.icu_variability_index || null,
     powerHrRatio: activity.icu_power_hr || null,
     efficiencyFactor: activity.icu_efficiency_factor || null,
@@ -1158,10 +1159,10 @@ export function normalizeIntervalsWorkout(activity: IntervalsActivity, userId: s
     atl: readIntervalsFitness(activity.icu_atl) || null,
 
     // Subjective metrics
-    rpe: activity.perceived_exertion || activity.icu_rpe || null,
-    sessionRpe: activity.session_rpe || null,
+    rpe: roundOptionalInt(activity.perceived_exertion || activity.icu_rpe || null),
+    sessionRpe: roundOptionalInt(activity.session_rpe || null),
     // Intervals uses 1 (Strong) to 5 (Weak). We standardize to 1 (Weak) to 5 (Strong).
-    feel: activity.feel ? 6 - activity.feel : null,
+    feel: activity.feel ? roundOptionalInt(6 - activity.feel) : null,
 
     // Environmental
     avgTemp: activity.average_temp || null,
@@ -1171,8 +1172,8 @@ export function normalizeIntervalsWorkout(activity: IntervalsActivity, userId: s
     lrBalance: activity.avg_lr_balance || null,
 
     // Energy & Time
-    calories: activity.calories || null,
-    elapsedTimeSec: activity.elapsed_time || null,
+    calories: roundOptionalInt(activity.calories || null),
+    elapsedTimeSec: roundOptionalInt(activity.elapsed_time || null),
 
     // Device & Metadata
     deviceName: activity.device_name || activity.deviceName || null,
@@ -2029,7 +2030,7 @@ function convertIntervalsZones(
   zones: number[] | null,
   names: string[] | null,
   type: 'hr' | 'power' | 'pace',
-  ftp?: number | null
+  threshold?: number | null
 ): Array<{ min: number; max: number; name: string }> | null {
   if (!zones || zones.length === 0) return null
 
@@ -2045,22 +2046,20 @@ function convertIntervalsZones(
 
     // Handle Power Percentages
     if (type === 'power') {
-      if (!ftp) return null // Cannot calculate power zones without FTP
+      if (!threshold) return null // Cannot calculate power zones without FTP
 
       // Calculate absolute watts from percentage
       // Intervals uses integer percentages (e.g. 55 for 55%)
-      max = Math.round((rawValue / 100) * ftp)
+      max = Math.round((rawValue / 100) * threshold)
 
       // If it's the last zone (often 999 or similar high number for "Max")
       // The calculation above will result in a very high watt number (e.g. 2000W+), which is fine.
     }
 
     if (type === 'pace') {
-      // Intervals.icu profile boundaries are metres/minute. Do not infer by magnitude:
-      // the provider contract is declared here and the returned value is canonical m/s.
-      const canonical = paceToMps(rawValue, 'm/min')
-      if (canonical === null) continue
-      max = canonical
+      if (!threshold || threshold <= 0) return null
+      // Intervals.icu pace_zones are percentages of threshold_pace (m/s).
+      max = Math.round((rawValue / 100) * threshold * 1000) / 1000
     }
 
     const name: string = (names && names[i]) || `Zone ${i + 1}`

@@ -1,6 +1,7 @@
 import { resolveWellnessDay } from './wellness-day'
 import type { Integration } from '@prisma/client'
 import { formatUserDate, getUserLocalDate } from './date'
+import { roundOptionalInt } from './number'
 import { IntegrationAuthError, IntegrationProviderError } from './integration-errors'
 import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
 import type { IngestionCounts, IngestionResult } from '../../trigger/types'
@@ -1107,6 +1108,11 @@ export function normalizeWithingsWorkout(workout: WithingsWorkout, userId: strin
     durationSec -= workout.data.algo_pause_duration
   }
 
+  const hasCalories = workout.data.calories != null || workout.data.manual_calories != null
+  const totalCalories = hasCalories
+    ? roundOptionalInt((workout.data.calories || 0) + (workout.data.manual_calories || 0))
+    : null
+
   return {
     userId,
     externalId: `withings-${workout.id}`,
@@ -1115,12 +1121,12 @@ export function normalizeWithingsWorkout(workout: WithingsWorkout, userId: strin
     title: `Withings ${type}`,
     description: `Imported from Withings. Category: ${workout.category}`,
     type,
-    durationSec,
-    distanceMeters: workout.data.distance,
-    elevationGain: workout.data.elevation,
-    calories: (workout.data.calories || 0) + (workout.data.manual_calories || 0),
-    averageHr: workout.data.hr_average,
-    maxHr: workout.data.hr_max,
+    durationSec: Math.max(0, roundOptionalInt(durationSec) ?? 0),
+    distanceMeters: workout.data.distance ?? null,
+    elevationGain: roundOptionalInt(workout.data.elevation),
+    calories: totalCalories,
+    averageHr: roundOptionalInt(workout.data.hr_average),
+    maxHr: roundOptionalInt(workout.data.hr_max),
     // Raw data
     rawJson: workout
   }

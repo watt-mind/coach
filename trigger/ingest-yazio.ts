@@ -9,7 +9,7 @@ import {
 import { shouldIngestNutrition } from '../server/utils/integration-settings'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { saveImportedNutritionDay } from '../server/utils/nutrition/import-save'
-import { getUserTimezone, getStartOfDayUTC } from '../server/utils/date'
+import { formatDateUTC, getStartOfDayUTC, getUserTimezone, toStoredDay } from '../server/utils/date'
 import {
   encryptLegacyYazioPassword,
   fetchYazioDailySummary,
@@ -111,19 +111,16 @@ export const ingestYazioTask = task({
       // Fail the whole sync here; errors of single dates below are skipped.
       getYazioPassword(integration)
 
-      // Parse dates
-      const start = new Date(startDate)
-      const end = new Date(endDate)
+      const timezone = await getUserTimezone(userId)
+      const start = toStoredDay(new Date(startDate), timezone)
+      const end = toStoredDay(new Date(endDate), timezone)
 
       // Generate date range
-      const dates = []
+      const dates: string[] = []
       const currentDate = new Date(start)
 
       while (currentDate <= end) {
-        const year = currentDate.getUTCFullYear()
-        const month = String(currentDate.getUTCMonth() + 1).padStart(2, '0')
-        const day = String(currentDate.getUTCDate()).padStart(2, '0')
-        dates.push(`${year}-${month}-${day}`)
+        dates.push(formatDateUTC(currentDate))
         currentDate.setUTCDate(currentDate.getUTCDate() + 1)
       }
 

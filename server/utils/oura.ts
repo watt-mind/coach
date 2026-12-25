@@ -3,6 +3,7 @@ import { IntegrationAuthError, IntegrationProviderError } from './integration-er
 import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
 import { excerptUpstreamBody } from './upstream-error'
 import { normalizeSnowSport } from './activity-mapping'
+import { roundOptionalInt } from './number'
 
 interface OuraTokenResponse {
   access_token: string
@@ -485,11 +486,13 @@ export function normalizeOuraWellness(
     date,
     hrv: avgHrv || null,
     hrvSdnn: null,
-    restingHr: restingHr ? Math.round(restingHr) : null,
-    avgSleepingHr: mainSleep?.average_heart_rate || null,
-    sleepSecs: sleepSecs || null,
+    restingHr: restingHr ? roundOptionalInt(restingHr) : null,
+    avgSleepingHr: mainSleep?.average_heart_rate
+      ? roundOptionalInt(mainSleep.average_heart_rate)
+      : null,
+    sleepSecs: sleepSecs ? roundOptionalInt(sleepSecs) : null,
     sleepHours,
-    sleepScore: sleepScore || null,
+    sleepScore: sleepScore ? roundOptionalInt(sleepScore) : null,
     sleepQuality: null,
     sleepDeepSecs,
     sleepRemSecs,

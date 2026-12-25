@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
-import { processStravaWebhookEvent } from '../../../../../server/utils/services/stravaService'
+import {
+  processStravaWebhookEvent,
+  runIngestStrava
+} from '../../../../../server/utils/services/stravaService'
 
 const state = vi.hoisted(() => ({
   rows: [] as any[],
@@ -11,12 +14,38 @@ const state = vi.hoisted(() => ({
 }))
 const strava = vi.hoisted(() => ({
   checkStravaActivity: vi.fn(),
-  checkStravaAuthorization: vi.fn()
+  checkStravaAuthorization: vi.fn(),
+  fetchStravaActivities: vi.fn(),
+  fetchStravaActivityDetails: vi.fn(),
+  normalizeStravaActivity: vi.fn((activity: any, userId: string) => ({
+    userId,
+    externalId: String(activity.id),
+    source: 'strava',
+    title: activity.name,
+    type: activity.sport_type || activity.type || 'Other',
+    date: new Date(activity.start_date),
+    durationSec: activity.moving_time,
+    distanceMeters: activity.distance || null,
+    elevationGain: activity.total_elevation_gain ? Math.round(activity.total_elevation_gain) : null,
+    elapsedTimeSec: activity.elapsed_time || null,
+    commute: Boolean(activity.commute),
+    isPrivate: Boolean(activity.private),
+    gearId: activity.gear_id || null
+  })),
+  normalizeStravaSportType: vi.fn(
+    (sportType?: string, type?: string) => sportType || type || 'Other'
+  )
 }))
+const workoutRepoMock = vi.hoisted(() => ({
+  getByExternalId: vi.fn(),
+  upsert: vi.fn()
+}))
+const integrationFindUnique = vi.hoisted(() => vi.fn())
 const updateIntegration = vi.hoisted(() => vi.fn())
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     workout: {
+      findMany: vi.fn(async () => []),
       findUnique: vi.fn(async ({ where: { userId_source_externalId: key } }: any) =>
         state.rows.find(
           (r) =>
@@ -25,6 +54,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       )
     },
     integration: {
+      findUnique: integrationFindUnique,
       findFirst: vi.fn(async () => ({ id: 'integration', userId: 'user' })),
       update: updateIntegration
     },
@@ -80,16 +110,20 @@ vi.mock('../../../../../server/utils/task-registry', () => ({ registerTaskHandle
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
 vi.mock('../../../../../server/utils/strava', () => strava)
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
-  workoutRepository: {}
+  workoutRepository: workoutRepoMock
 }))
 vi.mock('../../../../../server/utils/planned-workout-linking', () => ({
   completeLinkedPlan: vi.fn(),
+  linkWorkoutToMatchingPlannedWorkout: vi.fn(),
   resetPlanWithoutActivities: vi.fn()
 }))
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
+  calculateWorkoutStress: vi.fn(),
   recalculateStressAfterDate: vi.fn()
 }))
-vi.mock('../../../../../trigger/utils/strava-stream-ingestion', () => ({}))
+vi.mock('../../../../../trigger/utils/strava-stream-ingestion', () => ({
+  ingestStravaStreamsForWorkout: vi.fn()
+}))
 
 const copy = (id: string, fields: Record<string, any> = {}) => ({
   id,
@@ -338,5 +372,93 @@ describe('Strava webhook activity debounce', () => {
         }
       }
     )
+  })
+})
+
+describe('runIngestStrava summary change detection', () => {
+  const baseSummary = {
+    id: 555,
+    name: 'Morning Ride',
+    sport_type: 'Ride',
+    type: 'Ride',
+    start_date: '2026-07-01T08:00:00.000Z',
+    moving_time: 3600,
+    elapsed_time: 3700,
+    distance: 40000,
+    total_elevation_gain: 500,
+    commute: false,
+    private: false,
+    gear_id: 'b123'
+  }
+  const existingWorkout = {
+    id: 'w-555',
+    title: 'Morning Ride',
+    type: 'Ride',
+    date: new Date('2026-07-01T08:00:00.000Z'),
+    durationSec: 3600,
+    elapsedTimeSec: 3700,
+    distanceMeters: 40000,
+    elevationGain: 500,
+    commute: false,
+    isPrivate: false,
+    gearId: 'b123',
+    manuallyEditedFields: [],
+    updatedAt: new Date('2026-07-02T00:00:00.000Z')
+  }
+
+  beforeEach(() => {
+    integrationFindUnique.mockReset().mockResolvedValue({
+      id: 'int-strava',
+      userId: 'user-1',
+      provider: 'strava',
+      ingestWorkouts: true,
+      settings: {}
+    })
+    strava.fetchStravaActivities.mockReset()
+    strava.fetchStravaActivityDetails.mockReset()
+    workoutRepoMock.getByExternalId.mockReset()
+    workoutRepoMock.upsert.mockReset().mockResolvedValue({ isNew: false, record: { id: 'w-555' } })
+  })
+
+  it('skips detail fetch when summary fields are unchanged or only differ in manuallyEditedFields', async () => {
+    strava.fetchStravaActivities.mockResolvedValueOnce([{ ...baseSummary }])
+    workoutRepoMock.getByExternalId.mockResolvedValueOnce(existingWorkout)
+
+    await runIngestStrava({
+      userId: 'user-1',
+      startDate: '2026-07-01T00:00:00Z',
+      endDate: '2026-07-02T00:00:00Z'
+    })
+    expect(strava.fetchStravaActivityDetails).not.toHaveBeenCalled()
+
+    strava.fetchStravaActivities.mockResolvedValueOnce([{ ...baseSummary }])
+    workoutRepoMock.getByExternalId.mockResolvedValueOnce({
+      ...existingWorkout,
+      title: 'Athlete Hand-Edited Title',
+      manuallyEditedFields: ['title']
+    })
+
+    await runIngestStrava({
+      userId: 'user-1',
+      startDate: '2026-07-01T00:00:00Z',
+      endDate: '2026-07-02T00:00:00Z'
+    })
+    expect(strava.fetchStravaActivityDetails).not.toHaveBeenCalled()
+  })
+
+  it('fetches details and updates when an unedited Strava summary field changed', async () => {
+    const renamed = { ...baseSummary, name: 'Renamed on Strava', gear_id: 'b999' }
+    strava.fetchStravaActivities.mockResolvedValueOnce([renamed])
+    workoutRepoMock.getByExternalId.mockResolvedValueOnce(existingWorkout)
+    strava.fetchStravaActivityDetails.mockResolvedValueOnce(renamed)
+
+    await runIngestStrava({
+      userId: 'user-1',
+      startDate: '2026-07-01T00:00:00Z',
+      endDate: '2026-07-02T00:00:00Z'
+    })
+
+    expect(strava.fetchStravaActivityDetails).toHaveBeenCalledTimes(1)
+    expect(workoutRepoMock.upsert).toHaveBeenCalledTimes(1)
   })
 })

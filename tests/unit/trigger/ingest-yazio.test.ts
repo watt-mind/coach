@@ -19,6 +19,7 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
 }))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
+    user: { findUnique: vi.fn(async () => ({ timezone: 'UTC' })) },
     integration: { findUnique: vi.fn(async () => ({ id: 'int-1', settings: {} })) },
     yazioProductCache: { findUnique: vi.fn(async () => null), upsert: vi.fn() }
   }
@@ -214,5 +215,20 @@ describe('ingest-yazio empty days', () => {
     await run()
     expect(mocks.save).toHaveBeenCalledTimes(1)
     expect(mocks.save.mock.calls[0]![3]).toMatchObject({ calories: 210, waterMl: 500 })
+  })
+
+  it('includes today when startDate has a clock time and endDate is UTC midnight', async () => {
+    mocks.getByDate.mockResolvedValue(null)
+    await (ingestYazioTask as any).run({
+      userId: 'user-1',
+      startDate: '2026-07-19T14:35:00.000Z',
+      endDate: '2026-07-21T00:00:00.000Z'
+    })
+
+    expect(mocks.summary.mock.calls.map((c) => c[1])).toEqual([
+      '2026-07-19',
+      '2026-07-20',
+      '2026-07-21'
+    ])
   })
 })

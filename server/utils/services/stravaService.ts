@@ -9,8 +9,10 @@ import {
   checkStravaAuthorization,
   fetchStravaActivities,
   fetchStravaActivityDetails,
-  normalizeStravaActivity
+  normalizeStravaActivity,
+  normalizeStravaSportType
 } from '../strava'
+import { roundOptionalInt } from '../number'
 import { areConsecutiveSports } from './deduplicationService'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
@@ -19,6 +21,59 @@ import {
   linkWorkoutToMatchingPlannedWorkout,
   resetPlanWithoutActivities
 } from '../planned-workout-linking'
+
+function hasStravaSummaryChanged(existing: any, activity: any): boolean {
+  const edited = new Set<string>(existing.manuallyEditedFields || [])
+  const stravaUpdatedAt = activity.updated_at ? new Date(activity.updated_at) : null
+  if (
+    stravaUpdatedAt &&
+    !Number.isNaN(stravaUpdatedAt.getTime()) &&
+    existing.updatedAt &&
+    stravaUpdatedAt > existing.updatedAt
+  ) {
+    return true
+  }
+
+  if (!edited.has('title') && (existing.title ?? null) !== (activity.name ?? null)) return true
+  if (
+    !edited.has('type') &&
+    (existing.type ?? null) !== normalizeStravaSportType(activity.sport_type, activity.type)
+  ) {
+    return true
+  }
+  if (!edited.has('date')) {
+    const incomingDate = new Date(activity.start_date).getTime()
+    const storedDate = existing.date ? new Date(existing.date).getTime() : NaN
+    if (Number.isFinite(incomingDate) && incomingDate !== storedDate) return true
+  }
+  if (
+    !edited.has('durationSec') &&
+    (existing.durationSec ?? null) !== (roundOptionalInt(activity.moving_time) ?? 0)
+  ) {
+    return true
+  }
+  if (
+    !edited.has('distanceMeters') &&
+    (existing.distanceMeters ?? null) !== (activity.distance || null)
+  ) {
+    return true
+  }
+  if (
+    !edited.has('elevationGain') &&
+    (existing.elevationGain ?? null) !==
+      (activity.total_elevation_gain ? roundOptionalInt(activity.total_elevation_gain) : null)
+  ) {
+    return true
+  }
+
+  const incomingElapsed = activity.elapsed_time ? roundOptionalInt(activity.elapsed_time) : null
+  if ((existing.elapsedTimeSec ?? null) !== incomingElapsed) return true
+  if (Boolean(existing.commute) !== Boolean(activity.commute)) return true
+  if (Boolean(existing.isPrivate) !== Boolean(activity.private)) return true
+  if ((existing.gearId ?? null) !== (activity.gear_id || null)) return true
+
+  return false
+}
 
 function buildStravaStreamRepairTrigger(userId: string, workoutId: string, activityId: number) {
   return dispatchTask(
@@ -144,12 +199,7 @@ export async function runIngestStrava(payload: {
         String(activity.id)
       )
 
-      const stravaUpdatedAt = new Date(activity.updated_at || activity.start_date)
-      if (
-        existingStrava &&
-        existingStrava.updatedAt &&
-        existingStrava.updatedAt >= stravaUpdatedAt
-      ) {
+      if (existingStrava && !hasStravaSummaryChanged(existingStrava, activity)) {
         workoutsSkipped++
         continue
       }
