@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { calculateEnergyTimeline } from '../../../../../server/utils/nutrition-domain/metabolic-simulation'
+import {
+  calculateEnergyTimeline,
+  calculateGlycogenState
+} from '../../../../../server/utils/nutrition-domain/metabolic-simulation'
 import { summariseIntakeConfidence } from '../../../../../server/utils/nutrition/intake-confidence'
 
 const TIMEZONE = 'UTC'
@@ -150,5 +153,105 @@ describe('meal markers on the chart', () => {
   it('leaves points without a meal marker unlabelled', () => {
     const quiet = run().find((p) => !p.eventType)
     expect(quiet?.eventProvenance).toBeUndefined()
+  })
+})
+
+describe('planned rows that are not exercise', () => {
+  it.each([
+    { type: 'Note', durationSec: 0 },
+    { type: 'Note', durationSec: null },
+    { type: null, category: 'Note' },
+    { type: 'Ride', durationSec: 0 }
+  ])('changes nothing for %o', (row) => {
+    const note = { title: 'Pack', date: new Date(`${DATE}T00:00:00Z`), startTime: '09:00', ...row }
+    expect(run({}, [note])).toEqual(run())
+  })
+})
+
+describe('day totals without items', () => {
+  const kcal = (points: any[]) => points.at(-1).kcalBalance
+  const carbs = (points: any[]) => points.at(-1).carbBalance
+  // Food in the only way that leaves nothing to assume, so the difference is what was credited
+  const oats = { name: 'Rice', carbs: 60, calories: 240, logged_at: `${DATE}T07:00:00Z` }
+  const names = (points: any[]) => points.map((p) => p.event).filter(Boolean)
+
+  it('uses the recorded amount instead of assumed meals', () => {
+    const points = run({ calories: 2400, carbs: 300 })
+    const more = run({ calories: 2800, carbs: 400 })
+
+    expect(names(points).every((name) => name.includes('Logged total'))).toBe(true)
+    expect(points[0]!.intakeProvenance).toBe('logged')
+    expect(carbs(more) - carbs(points)).toBeGreaterThan(60)
+    expect(kcal(more)).toBeGreaterThan(kcal(points))
+  })
+
+  it('counts items and the rest of the total once', () => {
+    const scalar = run({ calories: 1200, carbs: 150 })
+    const mixed = run({ calories: 1200, carbs: 150, breakfast: [oats] })
+
+    expect(Math.abs(kcal(mixed) - kcal(scalar))).toBeLessThan(30)
+    expect(Math.abs(carbs(mixed) - carbs(scalar))).toBeLessThan(10)
+  })
+
+  it('changes nothing when the items make up the total', () => {
+    expect(run({ calories: 240, carbs: 60, breakfast: [oats] })).toEqual(run({ breakfast: [oats] }))
+  })
+
+  it('keeps the meals still to come today', () => {
+    const now = new Date(`${DATE}T10:00:00Z`)
+    const points = run({ calories: 400, carbs: 60 }, [], now)
+
+    expect(names(points)).toEqual([
+      'Logged total (estimated time)',
+      'Planned Lunch',
+      'Planned Dinner'
+    ])
+  })
+
+  it('credits the total in the breakdown when water was logged too', () => {
+    const water = { name: 'Water', entryType: 'HYDRATION', carbs: 0, fluidMl: 250 }
+    const state = (record: object) =>
+      calculateGlycogenState({ date: DATE, ...record }, [], settings, TIMEZONE, PAST_NOW).breakdown
+        .replenishment.actualCarbs
+
+    expect(state({ carbs: 300, snacks: [water] })).toBe(300)
+    expect(state({ carbs: 300 })).toBe(300)
+  })
+})
+
+describe('water before a ride', () => {
+  const window = (type: string, time: string, targetCarbs: number) => ({
+    type,
+    startTime: `${DATE}T${time}:00Z`,
+    targetCarbs
+  })
+  const fuelingPlan = {
+    windows: [window('PRE_WORKOUT', '07:00', 80), window('INTRA_WORKOUT', '09:00', 120)]
+  }
+  const at = new Date(`${DATE}T08:30:00Z`)
+  const drink = (extra: object) => ({
+    name: 'Water',
+    fluidMl: 500,
+    calories: 0,
+    carbs: 0,
+    logged_at: at.toISOString(),
+    ...extra
+  })
+  const meals = (record: object) =>
+    run({ fuelingPlan, ...record }, [], at)
+      .map((p) => p.event)
+      .filter((name) => name?.includes('WORKOUT'))
+
+  it.each([
+    ['a hydration entry', { snacks: [drink({ entryType: 'HYDRATION' })] }],
+    ['a coffee entry', { snacks: [drink({ entryType: 'HYDRATION', calories: 5 })] }],
+    ['water with breakfast', { breakfast: [drink({})] }]
+  ])('keeps the carbohydrate of the ride after %s', (_label, record) => {
+    expect(meals(record)).toEqual(['Assumed PRE_WORKOUT', 'Planned INTRA_WORKOUT'])
+    expect(run(record)[0]!.intakeProvenance).toBe('assumed')
+  })
+
+  it('still lets food stand for the meal', () => {
+    expect(meals({ snacks: [drink({ name: 'Bar', carbs: 40, calories: 200 })] })).toEqual([])
   })
 })

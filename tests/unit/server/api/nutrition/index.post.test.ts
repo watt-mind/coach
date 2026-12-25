@@ -363,7 +363,7 @@ describe('POST /api/nutrition meal bucketing', () => {
     })
   })
 
-  it('derives omitted totals from the items on a day that has them', async () => {
+  it('keeps omitted totals on a day whose items cover only a part of them', async () => {
     vi.mocked(nutritionRepository.getByDate).mockResolvedValue({
       ...macros,
       fiber: 30,
@@ -374,8 +374,31 @@ describe('POST /api/nutrition meal bucketing', () => {
       async (_u, _d, _s, data) => data as any
     )
     const data = await post({ protein: 12 })
-    expect(data).toMatchObject({ calories: 300, carbs: 40, protein: 12, fat: 0, fiber: 0 })
-    expect(data.waterMl).toBeLessThan(9999)
+    expect(data).toMatchObject({ ...macros, protein: 12, fiber: 30, waterMl: 9999 })
+  })
+
+  it('keeps the food of the day on a water upload after a glass of water was logged', async () => {
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue({
+      ...macros,
+      waterMl: 250,
+      snacks: [{ id: 'w', name: 'Water', entryType: 'HYDRATION', water_ml: 250, calories: 0 }]
+    } as any)
+    vi.mocked(nutritionRepository.saveWithVersionCheck).mockImplementation(
+      async (_u, _d, _s, data) => data as any
+    )
+    await expect(post({ waterMl: 1500 })).resolves.toMatchObject({ ...macros, waterMl: 1500 })
+  })
+
+  it('derives omitted totals from the items when an upload replaces items', async () => {
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue({
+      ...macros,
+      lunch: [{ id: 'old', calories: 300, carbs: 40 }]
+    } as any)
+    vi.mocked(nutritionRepository.saveWithVersionCheck).mockImplementation(
+      async (_u, _d, _s, data) => data as any
+    )
+    const data = await post({ items: [{ ...item('Oats', '07:00'), meal: 'BREAKFAST' }] })
+    expect(data).toMatchObject({ calories: 400, carbs: 60, protein: 0 })
   })
 })
 

@@ -97,7 +97,7 @@
 
                     <!-- Drag Handle (Top Edge) -->
                     <div
-                      v-if="allowEdit"
+                      v-if="canDrag(step)"
                       class="absolute left-0 w-full h-4 -translate-y-1/2 cursor-ns-resize z-30 flex items-center justify-center group/handle"
                       :style="{ bottom: getHandleBottom(step) }"
                       @mousedown.stop="handleHandleMouseDown($event, step)"
@@ -291,7 +291,7 @@
         <!-- Editor Tab -->
         <div v-else-if="activeStepsTab === 'edit'">
           <WorkoutStepsEditor
-            :steps="getStructuredWorkoutPayload(workout)?.steps || []"
+            :steps="previewSteps || getStructuredWorkoutPayload(workout)?.steps || []"
             :user-ftp="userFtp"
             :sport-settings="sportSettings"
             :preference="chartPreference"
@@ -343,6 +343,9 @@
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
+  import { getStepRepeats } from '~/utils/workout-analytics'
+  import { moveTargetTop, targetTop } from '~/utils/workout-step-draft'
+  import { isZoneTarget } from '~/utils/workout-target-share'
   import { stepTypeRepeatsName } from '~/utils/step-type-label'
   import { formatCompactDuration } from '~/utils/duration'
   import { ZONE_COLORS } from '~/utils/zone-colors'
@@ -390,6 +393,10 @@
   const dragStartStep = ref<any>(null)
   const dragStartY = ref(0)
   const dragStartIntensity = ref(0)
+  /** From the share of the threshold the chart draws to the unit the step is written in. */
+  const dragFactor = ref(1)
+  // The scale stands still during a drag, or the bar would move away from the pointer.
+  const dragScale = ref(1)
   const DEBUG_PREFIX = '[WorkoutRunChart]'
 
   function debugLog(event: string, payload?: Record<string, any>) {
@@ -482,24 +489,26 @@
   function getPreferredRenderTarget(step: any) {
     if (!step) return null
 
-    const orderedTargets =
+    const orderedMetrics =
       chartPreference.value === 'hr'
-        ? [step.heartRate, step.pace, step.power]
+        ? (['heartRate', 'pace', 'power'] as const)
         : chartPreference.value === 'pace'
-          ? [step.pace, step.heartRate, step.power]
-          : [step.power, step.heartRate, step.pace]
+          ? (['pace', 'heartRate', 'power'] as const)
+          : (['power', 'heartRate', 'pace'] as const)
+    const metric = orderedMetrics.find(
+      (key) => step[key] && (typeof step[key].value === 'number' || step[key].range)
+    )
+    return metric ? toChartTarget(step[metric], metric) : null
+  }
 
-    const target =
-      orderedTargets.find(
-        (target) => target && (typeof target.value === 'number' || target.range)
-      ) || null
-
-    // Pace-zone targets are indexes (Z1..Z7), while chart geometry requires
-    // threshold-relative intensity. Keep the raw target for labels, but use
-    // the normalized target for all chart math.
-    return chartPreference.value === 'pace'
-      ? normalizeMetricTarget(target, 'pace') || target
-      : target
+  /** The target as a share of the threshold, which is what the axis and the bars show. */
+  function toChartTarget(target: any, metric: 'power' | 'heartRate' | 'pace') {
+    if (metric === 'power') return target
+    if (metric === 'heartRate') return { ramp: target.ramp, ...normalizeMetricTarget(target, 'hr') }
+    if (!(Number(effectiveSportSettings.value?.thresholdPace) > 0)) {
+      return normalizeMetricTarget(target, 'pace') || target
+    }
+    return { ramp: target.ramp, ...getRelativePaceTarget(target) }
   }
 
   function getHandleBottom(step: any) {
@@ -512,8 +521,29 @@
     debugLog('bar:mousedown', getSelectedStepDebugSnapshot(step.uid) || { uid: step.uid })
   }
 
+  /** The target a drag changes, with its upper end as a share of the threshold and as written. */
+  function getDragTarget(step: any) {
+    const preferred = getPreferredMetricKey()
+    for (const metric of [preferred, 'heartRate', 'pace', 'power'] as const) {
+      const target = step?.[metric]
+      const written = targetTop(target)
+      if (!(written > 0)) continue
+      const share = targetTop(toChartTarget(normalizeTarget(target), metric))
+      if (share > 0) return { metric, written, share }
+    }
+    return null
+  }
+
+  /** A zone is a whole number and minutes per km run the other way, so neither can be dragged. */
+  function canDrag(step: any) {
+    if (!props.allowEdit) return false
+    const drag = getDragTarget(step)
+    const target = drag && step[drag.metric]
+    return !target || !(isZoneTarget(target) || String(target.units).includes('/km'))
+  }
+
   function handleHandleMouseDown(event: MouseEvent, step: any) {
-    if (!props.allowEdit) return
+    if (!canDrag(step)) return
 
     // Auto-switch to edit mode if not already there
     if (activeStepsTab.value !== 'edit') {
@@ -524,7 +554,10 @@
     selectedStepUid.value = step.uid
     dragStartStep.value = step
     dragStartY.value = event.clientY
-    dragStartIntensity.value = getStepIntensity(step)
+    dragScale.value = chartMaxPower.value
+    const target = getDragTarget(step)
+    dragStartIntensity.value = target ? target.share : getStepIntensity(step)
+    dragFactor.value = target ? target.written / target.share : 1
     debugLog('drag:start', {
       clientY: event.clientY,
       startIntensity: dragStartIntensity.value,
@@ -541,12 +574,9 @@
     const chartEl = (event.currentTarget as HTMLElement).closest('.relative.min-w-0')
     if (!chartEl) return
 
-    const rect = chartEl.getBoundingClientRect()
-    const relativeY = event.clientY - rect.top
-    const height = rect.height
-
-    // Calculate new intensity based on mouse position relative to chart
-    const newIntensity = Math.max(0.1, (1 - relativeY / height) * chartMaxPower.value)
+    const { height } = chartEl.getBoundingClientRect()
+    const change = ((dragStartY.value - event.clientY) / height) * dragScale.value
+    const newIntensity = Math.max(0.1, dragStartIntensity.value + change)
     const beforeSnapshot = getSelectedStepDebugSnapshot(dragStartStep.value.uid)
 
     // Ensure we are working on the current session steps
@@ -562,7 +592,6 @@
       previewSteps.value = [...sourceSteps!]
       debugLog('drag:move', {
         clientY: event.clientY,
-        relativeY,
         chartHeight: height,
         newIntensity,
         beforeSnapshot,
@@ -571,7 +600,6 @@
     } else {
       debugLog('drag:move-missed-step', {
         clientY: event.clientY,
-        relativeY,
         chartHeight: height,
         newIntensity,
         targetUid: dragStartStep.value.uid
@@ -598,25 +626,17 @@
     let found = false
     for (const step of steps) {
       if (step.uid === uid) {
-        // Use chartPreference to ensure we update the correct metric
-        const metric = getPreferredMetricKey()
-        let target = step[metric]
-        const beforeTarget = cloneDebugValue(target)
+        const metric = getDragTarget(step)?.metric ?? getPreferredMetricKey()
+        const beforeTarget = cloneDebugValue(step[metric])
 
-        if (!target) {
-          // If the preferred metric object doesn't exist, create it
+        if (!targetTop(step[metric])) {
           const unit = metric === 'power' ? '%' : metric === 'heartRate' ? 'LTHR' : 'Pace'
           step[metric] = { units: unit }
-          target = step[metric]
         }
 
-        if (target.range) {
-          const diff = newValue - target.range.end
-          target.range.start = Math.max(0, target.range.start + diff)
-          target.range.end = newValue
-        } else {
-          target.value = newValue
-        }
+        const factor = dragFactor.value
+        // Watts, bpm and percentages are whole numbers.
+        moveTargetTop(step[metric], factor > 10 ? Math.round(newValue * factor) : newValue * factor)
         debugLog('step:updateIntensity', {
           uid,
           metric,
@@ -640,7 +660,11 @@
     return found
   }
 
+  /** The draft the chart and the editor share, from the first edit until editing ends. */
   const previewSteps = ref<any[] | null>(null)
+  watch(activeStepsTab, (tab) => {
+    if (tab !== 'edit') previewSteps.value = null
+  })
 
   const absUnit = computed(() => {
     if (chartPreference.value === 'hr') return 'bpm'
@@ -1162,22 +1186,22 @@
       const children = Array.isArray(step.steps) ? step.steps : []
       const hasChildren = children.length > 0
 
+      const reps = getStepRepeats(step)
       if (hasChildren) {
-        const repsRaw = Number(step.reps ?? step.repeat ?? step.intervals)
-        const reps = repsRaw > 1 ? repsRaw : 1
         for (let i = 0; i < reps; i++) {
           flattened.push(...flattenWorkoutSteps(children, depth + 1))
         }
         return
       }
 
-      flattened.push({
+      const flat = {
         ...step,
         _depth: depth,
         heartRate: normalizeTarget(step.heartRate) || step.heartRate,
         power: normalizeTarget(step.power) || step.power,
         pace: normalizeTarget(step.pace) || step.pace
-      })
+      }
+      for (let i = 0; i < reps; i++) flattened.push(flat)
     })
 
     return flattened

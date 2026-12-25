@@ -1052,7 +1052,7 @@
       ) || 1
     )
     manualTssInput.value =
-      Number.isFinite(Number(props.initialTss)) && Number(props.initialTss) > 0
+      props.initialTss != null && Number.isFinite(Number(props.initialTss))
         ? String(Math.round(Number(props.initialTss)))
         : ''
   }

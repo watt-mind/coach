@@ -296,7 +296,7 @@
               :is="getWorkoutComponent(workout.type)"
               v-if="workout.structuredWorkout"
               v-model:steps-tab="activeStepsTab"
-              :workout="workout"
+              :workout="editedWorkout || workout"
               :user-ftp="userFtp"
               :sport-settings="sportSettings"
               :generating="generating"
@@ -1107,7 +1107,8 @@
         <UTextarea
           v-model="structureText"
           :aria-label="t('detail_structure_title')"
-          placeholder="- Warmup 10m 50%\n- 4x\n  - 1m 100%\n  - 1m 50%\n- Cooldown 5m 40%"
+          :placeholder="STRUCTURE_TEXT_EXAMPLE"
+          :disabled="isLoadingStructureText"
           :rows="12"
           autofocus
           class="font-mono text-sm"
@@ -1127,6 +1128,7 @@
           <UButton
             color="primary"
             :loading="isSavingStructure"
+            :disabled="isLoadingStructureText || !structureText.trim()"
             @click="
               () => {
                 void saveStructure()
@@ -1135,6 +1137,36 @@
             >{{ t('detail_save_structure') }}</UButton
           >
         </div>
+      </div>
+    </template>
+  </UModal>
+
+  <UModal
+    v-model:open="showStructureChangedModal"
+    :title="t('detail_structure_changed_title')"
+    :description="t('detail_structure_changed_desc')"
+  >
+    <template #footer>
+      <div class="flex w-full justify-end gap-2">
+        <UButton
+          color="neutral"
+          variant="outline"
+          @click="
+            () => {
+              showStructureChangedModal = false
+            }
+          "
+          >{{ t('detail_structure_changed_keep') }}</UButton
+        >
+        <UButton
+          color="primary"
+          @click="
+            () => {
+              void reloadChangedStructure()
+            }
+          "
+          >{{ t('detail_structure_changed_reload') }}</UButton
+        >
       </div>
     </template>
   </UModal>
@@ -1261,6 +1293,11 @@
   const showPublishModal = ref(false)
   const showFullDescription = ref(false)
   const activeStepsTab = ref<'view' | 'edit'>('view')
+  /**
+   * The workout as it was when its editor opened. A refresh in the background must not replace the
+   * athlete's edits, and the save has to name the revision those edits started from.
+   */
+  const editedWorkout = shallowRef<any>(null)
   const adjustForm = reactive({
     durationMinutes: 60,
     intensity: 'moderate',
@@ -1644,7 +1681,13 @@
 
   const showStructureModal = ref(false)
   const showGenerationWarningModal = ref(false)
+  const STRUCTURE_TEXT_EXAMPLE =
+    '- Warmup 10m 50%\n\n4x\n  - 1m 100%\n  - 1m 50%\n\n- Cooldown 5m 40%'
   const structureText = ref('')
+  const structureTextRevision = ref<number>()
+  const isLoadingStructureText = ref(false)
+  let structureTextRequest = 0
+  const showStructureChangedModal = ref(false)
   const isSavingStructure = ref(false)
   const loadingViewPreview = ref(false)
   const intervalsPreviewText = ref('')
@@ -2370,23 +2413,46 @@
     }
   }
 
+  /** Asks what to do with edits of an outdated structure. False for any other error. */
+  function askAboutChangedStructure(error: any) {
+    if (error?.data?.data?.code !== 'structure_changed') return false
+    showStructureChangedModal.value = true
+    return true
+  }
+
+  async function reloadChangedStructure() {
+    showStructureChangedModal.value = false
+    if (showStructureModal.value) {
+      await Promise.all([fetchWorkout({ silent: true }), editStructure()])
+    } else {
+      await fetchWorkout()
+    }
+  }
+
   async function editStructure() {
     if (!workout.value) return
+    const request = ++structureTextRequest
     structureText.value = ''
+    structureTextRevision.value = undefined
+    isLoadingStructureText.value = true
     showStructureModal.value = true
     try {
       const response = (await ($fetch as any)(
         `/api/workouts/planned/${workout.value.id}/intervals-preview`
-      )) as { intervalsDescription: string }
+      )) as { intervalsDescription: string; structureRevision?: number }
+      if (request !== structureTextRequest) return
       structureText.value = response?.intervalsDescription || ''
+      structureTextRevision.value = response?.structureRevision
+      isLoadingStructureText.value = false
     } catch (error: any) {
+      if (request !== structureTextRequest) return
+      // An empty editor would replace the structure that could not be shown.
+      showStructureModal.value = false
       toast.add({
         title: t.value('detail_toast_preview_failed'),
         description: serverError(error) || t.value('detail_toast_preview_failed_desc'),
         color: 'error'
       })
-      // Fallback to the existing structured text if preview fails
-      structureText.value = ''
     }
   }
 
@@ -2396,7 +2462,7 @@
     try {
       await ($fetch as any)(`/api/workouts/planned/${workout.value.id}/structure`, {
         method: 'PATCH',
-        body: { text: structureText.value }
+        body: { text: structureText.value, structureRevision: structureTextRevision.value }
       })
       toast.add({
         title: t.value('detail_toast_structure_updated'),
@@ -2407,6 +2473,7 @@
       // Refresh workout data
       await Promise.all([fetchWorkout(), fetchIntegrationStatus()])
     } catch (error: any) {
+      if (askAboutChangedStructure(error)) return
       toast.add({
         title: t.value('detail_toast_update_failed'),
         description: serverError(error) || t.value('detail_toast_structure_update_failed'),
@@ -2417,6 +2484,14 @@
     }
   }
 
+  watch(
+    activeStepsTab,
+    (tab) => {
+      editedWorkout.value = tab === 'edit' ? workout.value : null
+    },
+    { flush: 'sync' }
+  )
+
   async function handleSaveStructure(payload: any) {
     if (!workout.value?.id) return
     isSavingStructure.value = true
@@ -2424,7 +2499,10 @@
       const isStrength = ['Gym', 'WeightTraining'].includes(String(workout.value?.type || ''))
       await ($fetch as any)(`/api/workouts/planned/${workout.value.id}/structure`, {
         method: 'PATCH',
-        body: isStrength ? payload : { steps: payload }
+        body: {
+          ...(isStrength ? payload : { steps: payload }),
+          structureRevision: (editedWorkout.value || workout.value).structureRevision
+        }
       })
       toast.add({
         title: t.value('detail_toast_structure_updated'),
@@ -2434,6 +2512,7 @@
       activeStepsTab.value = 'view'
       await fetchWorkout()
     } catch (error: any) {
+      if (askAboutChangedStructure(error)) return
       toast.add({
         title: t.value('detail_toast_save_failed'),
         description: serverError(error) || t.value('detail_toast_save_failed_desc'),
@@ -2474,6 +2553,8 @@
     try {
       const data: any = await ($fetch as any)(`/api/workouts/planned/${route.params.id}`)
       workout.value = data.workout
+      // The page was cleared for this load, so the editor starts again from the new workout.
+      if (!options.silent && editedWorkout.value) editedWorkout.value = data.workout
       userFtp.value = data.userFtp
       llmUsageId.value = data.llmUsageId
       initialFeedback.value = data.initialFeedback
@@ -3042,6 +3123,8 @@
     () => route.params.id,
     (newId, oldId) => {
       if (!newId || newId === oldId) return
+      activeStepsTab.value = 'view'
+      showStructureModal.value = false
       stopStructurePolling()
       generating.value = false
       adjusting.value = false

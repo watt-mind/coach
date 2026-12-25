@@ -236,10 +236,11 @@ export const WhoopService = {
           if (value !== current) changes[field] = { old: current, new: value }
         }
 
-        // A night that gets its earlier values back belongs to the device that sent them.
-        const restored = changes.sleepSecs?.new || changes.sleepHours?.new
-        const nightSource =
-          restored && sleepSource(history.filter((entry: any) => entry?.source !== 'whoop'))
+        // A night WHOOP owned goes back to whoever had it, also when no duration changes.
+        const ownedNight = sleepSource(history) === 'whoop'
+        const previousOwner = ownedNight
+          ? sleepSource(history.filter((entry: any) => entry?.source !== 'whoop'))
+          : null
 
         const update: Prisma.WellnessUpdateInput = {
           ...(Object.fromEntries(
@@ -256,14 +257,14 @@ export const WhoopService = {
             ...update,
             // Always later than the value read, which wellnessRepository's guard compares.
             updatedAt: new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1)),
-            ...(Object.keys(changes).length > 0 && {
+            ...((ownedNight || Object.keys(changes).length > 0) && {
               history: [
                 ...history,
                 {
                   timestamp: new Date().toISOString(),
                   source: 'whoop',
                   changes,
-                  ...(nightSource ? { sleepSource: nightSource } : {})
+                  ...(ownedNight ? { sleepSource: previousOwner } : {})
                 }
               ] as Prisma.InputJsonArray
             }),

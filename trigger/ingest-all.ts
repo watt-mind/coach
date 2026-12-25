@@ -327,11 +327,13 @@ export const ingestAllTask = task({
     logger.log('='.repeat(60))
 
     // CHAIN: Deduplicate Workouts (Autonomously)
+    let deduplicationPending = false
     if (successCount > 0) {
       console.log('[DEBUG] Triggering Workout Deduplication chain...')
       logger.log('🔄 Chaining: Triggering Workout Deduplication...')
       try {
         const triggered = await triggerWorkoutDeduplicationIfEnabled(userId)
+        deduplicationPending = triggered
         if (triggered) {
           logger.log('✅ Triggered deduplicate-workouts')
         } else {
@@ -342,8 +344,9 @@ export const ingestAllTask = task({
       }
     }
 
-    // Run independently of deduplication and include existing 30-day backlog.
-    if (successCount > 0) {
+    // Includes the existing 30-day backlog. Deduplication runs this scan itself when it is done, so
+    // that no copy it is about to hide gets analyzed.
+    if (successCount > 0 && !deduplicationPending) {
       try {
         const analysis = await enqueueAutomaticWorkoutAnalysesForUser(userId)
         logger.log('🤖 Automatic workout analysis enqueue complete', analysis)
@@ -395,7 +398,7 @@ export const ingestAllTask = task({
             },
             {
               concurrencyKey: userId,
-              tags: [`user:${userId}`]
+              tags: [`user:${userId}`, `report:${report.id}`]
             }
           )
           profileTriggered = true
@@ -473,7 +476,13 @@ export const ingestAllTask = task({
             logger.log('🤖 [Auto-Analyze] Wellness updated: Triggering daily recommendation...')
 
             const recommendationDate = new Date()
-            const recommendationDateKey = recommendationDate.toISOString().slice(0, 10)
+            // The athlete's calendar day, as the task itself uses it
+            const recommendationDateKey = getUserLocalDate(
+              await getUserTimezone(userId),
+              recommendationDate
+            )
+              .toISOString()
+              .slice(0, 10)
 
             await dispatchTask(
               'recommend-today-activity',

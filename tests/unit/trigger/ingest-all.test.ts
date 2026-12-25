@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { dispatchTaskAndWait } from '../../../server/utils/task-dispatcher'
+import { dispatchTask, dispatchTaskAndWait } from '../../../server/utils/task-dispatcher'
 import { ingestAllTask } from '../../../trigger/ingest-all'
+import { enqueueAutomaticWorkoutAnalysesForUser } from '../../../server/utils/workout-analysis-enqueue'
+import { getUserAiSettings } from '../../../server/utils/ai-user-settings'
 
 const h = vi.hoisted(() => ({
   integrations: vi.fn(),
@@ -24,6 +26,10 @@ vi.mock('../../../server/utils/trigger-workout-deduplication', () => ({
 }))
 vi.mock('../../../server/utils/workout-analysis-enqueue', () => ({
   enqueueAutomaticWorkoutAnalysesForUser: vi.fn()
+}))
+vi.mock('../../../server/utils/ai-user-settings', () => ({ getUserAiSettings: vi.fn() }))
+vi.mock('../../../server/utils/repositories/auditLogRepository', () => ({
+  auditLogRepository: { log: vi.fn() }
 }))
 vi.mock('../../../server/utils/task-dispatcher', () => ({
   dispatchTask: vi.fn(),
@@ -55,6 +61,8 @@ describe('ingest-all', () => {
     }))
   })
 
+  afterEach(() => vi.useRealTimers())
+
   it('succeeds when every provider was synced', async () => {
     expect(await run()).toMatchObject({ success: true, successCount: 2, failedCount: 0 })
   })
@@ -75,6 +83,31 @@ describe('ingest-all', () => {
       { provider: 'polar', status: 'success', data: outputs['ingest-polar'] }
     ])
     expect(h.deduplicate).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the analysis scan to a pending deduplication', async () => {
+    h.deduplicate.mockResolvedValueOnce(true)
+    await run()
+    expect(enqueueAutomaticWorkoutAnalysesForUser).not.toHaveBeenCalled()
+
+    h.deduplicate.mockResolvedValueOnce(false)
+    await run()
+    expect(enqueueAutomaticWorkoutAnalysesForUser).toHaveBeenCalledOnce()
+  })
+
+  it("keys the automatic recommendation by the athlete's calendar day", async () => {
+    // 07:00 on 25 December in Auckland, still 24 December in UTC
+    vi.useFakeTimers({ now: new Date('2026-12-24T18:00:00Z'), toFake: ['Date'] })
+    vi.mocked(getUserAiSettings).mockResolvedValue({ aiAutoAnalyzeReadiness: true } as any)
+    outputs['ingest-oura'] = { success: true, counts: { wellness: 1 } }
+
+    await run()
+
+    expect(dispatchTask).toHaveBeenCalledWith(
+      'recommend-today-activity',
+      expect.anything(),
+      expect.objectContaining({ id: 'recommend-today-activity:user-1:2026-12-25' })
+    )
   })
 })
 

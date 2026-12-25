@@ -1834,20 +1834,22 @@
   function onMobileActivityDragMove(event: TouchEvent) {
     if (!mobileDraggingActivity.value || !event.touches.length) return
 
-    const touch = event.touches[0]
-    if (!touch) return
+    // Outside every day there is no target, so letting go there moves nothing.
+    mobileDragTargetDateKey.value = getMobileDayKeyAt(event.touches[0])
+  }
 
+  function getMobileDayKeyAt(touch: Touch | undefined): string | null {
+    if (!touch) return null
     const dayElement = document
       .elementFromPoint(touch.clientX, touch.clientY)
       ?.closest('[data-mobile-day-key]') as HTMLElement | null
-
-    if (!dayElement?.dataset.mobileDayKey) return
-    mobileDragTargetDateKey.value = dayElement.dataset.mobileDayKey
+    return dayElement?.dataset.mobileDayKey ?? null
   }
 
-  async function onMobileActivityDragEnd() {
+  async function onMobileActivityDragEnd(event: TouchEvent) {
     const drag = mobileDraggingActivity.value
-    const targetDateKey = mobileDragTargetDateKey.value
+    // The finger may have moved on after the last move event.
+    const targetDateKey = getMobileDayKeyAt(event.changedTouches[0])
 
     mobileDraggingActivity.value = null
     mobileDragTargetDateKey.value = null
@@ -1980,7 +1982,8 @@
 
   function openLibraryFromDay() {
     showDayPanel.value = false
-    if (!isWorkoutDrawerVisible.value) toggleWorkoutDrawerFromHeader()
+    isWorkoutDrawerVisible.value = true
+    isWorkoutDrawerOpen.value = true
   }
 
   function openWellnessModal(date: Date) {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildWorkoutAnalysisFactsV2,
+  buildDetectedIntervalCandidate,
   getActualIntervalsForAnalysis,
   getPlannedWorkIntervalsForAnalysis
 } from '../../../../server/utils/workout-analysis-facts'
@@ -262,5 +263,215 @@ describe('interval sessions with more than their main set (CW-1298)', () => {
     )
     // Tempo after the main set
     expect(count(repeat(5, step(180, 115), easy), repeat(3, step(1200, 78), easy))).toBe(8)
+  })
+})
+
+describe('pauses, short efforts and skipped intervals (CW-1329)', () => {
+  const minutes = (rest: number) => [
+    step(120, 40),
+    repeat(2, step(60, 120), step(rest, 40)),
+    step(60, 120),
+    step(120, 40)
+  ]
+  const steady = (parts: Array<[seconds: number, watts: number]>) => ride(parts, 0)
+  const detect = (workout: any, steps: any[]) =>
+    buildDetectedIntervalCandidate(workout, { structuredWorkout: { steps } }, REFS).intervals
+  const work = (workout: any, steps: any[]) =>
+    detect(workout, steps)
+      .filter(({ type }) => type === 'WORK')
+      .map(({ start_index, end_index, avg_power }) => [
+        start_index,
+        end_index,
+        Math.round(avg_power!)
+      ])
+  const pauseAt = (workout: any, second: number, seconds: number) => {
+    workout.streams.time = workout.streams.time.map((t: number) => (t < second ? t : t + seconds))
+    return workout
+  }
+
+  it('finds the same intervals with and without a recording pause', () => {
+    const parts: Array<[number, number]> = [
+      [120, 120],
+      [60, 360],
+      [60, 120],
+      [60, 360],
+      [60, 120],
+      [60, 360],
+      [120, 120]
+    ]
+    const expected = [
+      [120, 179, 360],
+      [240, 299, 360],
+      [360, 419, 360]
+    ]
+    expect(work(steady(parts), minutes(60))).toEqual(expected)
+    for (const second of [60, 240, 270]) {
+      const paused = pauseAt(steady(parts), second, 900)
+      const intervals = detect(paused, minutes(60))
+      expect(work(paused, minutes(60))).toEqual(expected)
+      expect(intervals.map(({ duration }) => duration)).toEqual([119, 59, 59, 59, 59, 59, 119])
+      expect(analyze(paused, minutes(60)).adherence.workIntervalHitRate).toBe(100)
+    }
+  })
+
+  it('still finds the efforts when the recording was paused for each recovery', () => {
+    const workout = steady([[900, 150], ...times(6, [180, 345]), [900, 150]])
+    let shift = 0
+    workout.streams.time = workout.streams.time.map((t) => {
+      if (t > 900 && t <= 1980 && t % 180 === 0) shift += 90
+      return t + shift
+    })
+    const result = analyze(workout, [
+      step(900, 50),
+      repeat(6, step(180, 115), step(90, 50)),
+      step(900, 50)
+    ])
+    expect(result.watts).toEqual([345, 345, 345, 345, 345, 345])
+    expect(result.adherence.workIntervalHitRate).toBe(100)
+  })
+
+  it.each([10, 15, 20, 25])('finds sprints of %i seconds exactly', (seconds) => {
+    const steps = [step(900, 50), repeat(6, step(seconds, 140), step(120, 45)), step(900, 50)]
+    // Once as planned, once started a little late with longer recoveries
+    for (const [warmup, rest] of [
+      [900, 120],
+      [960, 125]
+    ] as const) {
+      const workout = steady([[warmup, 150], ...times(6, [seconds, 420], [rest, 130]), [900, 150]])
+      const expected = Array.from({ length: 6 }, (_, index) => {
+        const start = warmup + index * (seconds + rest)
+        return [start, start + seconds - 1, 420]
+      })
+      expect(work(workout, steps)).toEqual(expected)
+      expect(analyze(workout, steps).adherence).toMatchObject({
+        workIntervalHitRate: 100,
+        structureMatched: true
+      })
+    }
+  })
+
+  it('leaves out an interval that was skipped, and counts it as missed', () => {
+    for (const easy of [120, 180]) {
+      const workout = steady([
+        [120, 120],
+        [60, 360],
+        [easy, 120],
+        [60, 360],
+        [120, 120]
+      ])
+      expect(work(workout, minutes(60))).toEqual([
+        [120, 179, 360],
+        [180 + easy, 239 + easy, 360]
+      ])
+      // Every second of the recording still belongs to one step
+      const intervals = detect(workout, minutes(60))
+      intervals.slice(1).forEach(({ start_index }, index) => {
+        expect(start_index).toBe(intervals[index]!.end_index + 1)
+      })
+      expect(analyze(workout, minutes(60)).adherence).toMatchObject({
+        workIntervalHitRate: 66.7,
+        structureMatched: true,
+        executionClassification: 'shortened'
+      })
+    }
+  })
+
+  it('compares the intervals after a skipped one with their own targets', () => {
+    const steps = [
+      step(900, 50),
+      step(300, 90),
+      step(200, 50),
+      step(300, 100),
+      step(200, 50),
+      step(300, 110),
+      step(900, 50)
+    ]
+    const workout = steady([
+      [900, 150],
+      [300, 270],
+      [600, 150],
+      [300, 330],
+      [900, 150]
+    ])
+    expect(work(workout, steps)).toEqual([
+      [900, 1199, 270],
+      [1800, 2099, 330]
+    ])
+    expect(analyze(workout, steps).adherence).toMatchObject({
+      workIntervalHitRate: 66.7,
+      targetUndershootPct: null
+    })
+  })
+
+  it('moves no effort into a recovery when the steps before it have other lengths', () => {
+    const steps = [
+      step(600, 50),
+      step(300, 90),
+      step(120, 50),
+      step(180, 105),
+      step(180, 50),
+      step(60, 120),
+      step(240, 50),
+      step(480, 95),
+      step(600, 45)
+    ]
+    const workout = steady([
+      [600, 150],
+      [300, 270],
+      [300, 150],
+      [60, 360],
+      [240, 150],
+      [480, 285],
+      [600, 135]
+    ])
+    expect(work(workout, steps)).toEqual([
+      [600, 899, 270],
+      [1200, 1259, 360],
+      [1500, 1979, 285]
+    ])
+  })
+
+  it('keeps an interval that was done weaker or shorter than planned', () => {
+    const steps = [step(900, 50), repeat(4, step(600, 100), step(300, 50)), step(900, 50)]
+    const third: Array<Array<[number, number]>> = [
+      [[600, 240]],
+      [[600, 180]],
+      [
+        [300, 300],
+        [300, 150]
+      ],
+      [
+        [60, 300],
+        [540, 150]
+      ]
+    ]
+    for (const parts of third) {
+      const workout = ride([
+        [900, 150],
+        ...times(2, [600, 300], [300, 150]),
+        ...parts,
+        [300, 150],
+        [600, 300],
+        [1200, 150]
+      ])
+      expect(work(workout, steps)).toHaveLength(4)
+      expect(analyze(workout, steps).adherence.workIntervalHitRate).toBe(75)
+    }
+  })
+
+  it.each([
+    ['Ride', 'watts'],
+    ['Run', 'velocity'],
+    ['Swim', 'velocity']
+  ])('uses the heart rate of a %s when %s has only zeros', (type, stream) => {
+    const time = Array.from({ length: 600 }, (_, index) => index)
+    const heartrate = time.map((t) => (t >= 200 && t < 400 ? 170 : 105))
+    const { metric, intervals } = buildDetectedIntervalCandidate(
+      { type, streams: { time, heartrate, [stream]: time.map(() => 0) } },
+      undefined,
+      REFS
+    )
+    expect(metric).toBe('heartrate')
+    expect(intervals.map((interval) => interval.type)).toEqual(['WARMUP', 'WORK', 'COOLDOWN'])
   })
 })

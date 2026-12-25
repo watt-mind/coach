@@ -17,3 +17,11 @@ describe('activity load in the list and table (CW-1221)', () => {
     expect(page).not.toMatch(/(activity|row\.original)\.tss \|\|/)
   })
 })
+
+describe('adding a workout from the library in the day panel (CW-1332)', () => {
+  it('opens a drawer that is hidden or collapsed', () => {
+    const openLibrary = page.match(/function openLibraryFromDay\(\) \{[^}]*\}/)?.[0]
+    expect(openLibrary).toContain('isWorkoutDrawerVisible.value = true')
+    expect(openLibrary).toContain('isWorkoutDrawerOpen.value = true')
+  })
+})

@@ -838,6 +838,7 @@
   "store_workout_failed_desc": "Nem sikerült elkészíteni az edzést.",
   "store_plan_updated": "A terv frissült",
   "store_plan_updated_desc": "Az edzés az ajánlás szerint módosult.",
+  "store_plan_updated_no_steps_desc": "Az edzés módosult, de a lépéseit nem sikerült létrehozni. Az edzés oldalán létrehozhatod őket.",
   "store_accept_failed_desc": "Nem sikerült elfogadni az ajánlást.",
   "data_status_none": "Nincs adat",
   "data_status_current": "Naprakész",
@@ -892,5 +893,6 @@
   "today_ready_strained": "A szokásosnál gyengébb regeneráció",
   "today_ready_unknown": "Mára még nincs mérés",
   "today_also": "Ma még",
-  "today_see_result": "Megnézem, hogy sikerült"
+  "today_see_result": "Megnézem, hogy sikerült",
+  "today_skipped": "Kihagyva"
 }

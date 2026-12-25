@@ -1,5 +1,6 @@
 import { prisma as globalPrisma } from '../db'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
+import { findThresholdTarget } from '../threshold-target'
 import { findPeakEfforts } from '../interval-detection'
 import { createUserNotification } from '../notifications'
 import { queueThresholdUpdateEmail } from '../workout-insight-email'
@@ -902,15 +903,31 @@ export const thresholdDetectionService = {
       }
     }
 
-    // Check if an active recommendation for this metric already exists to avoid spamming
-    const existing = await prisma.recommendation.findFirst({
+    // Update the active recommendation for the same metric and target to avoid spamming
+    const active = await prisma.recommendation.findMany({
       where: {
         userId,
         metric,
         status: 'ACTIVE',
         sourceType: 'workout'
-      }
+      },
+      orderBy: { generatedAt: 'desc' }
     })
+    let existing: any = null
+    if (active.length > 0) {
+      const targetKey = async (recorded: any) => {
+        const target = await findThresholdTarget(userId, metric, recorded, prisma)
+        if (target.isMissing) return null
+        return target.isOwnThreshold ? target.sportProfile.id : 'general'
+      }
+      const key = await targetKey({ workoutId, sportName, sportProfileId })
+      for (const candidate of active) {
+        if (key !== null && (await targetKey(candidate.history)) === key) {
+          existing = candidate
+          break
+        }
+      }
+    }
 
     if (existing) {
       // Update existing recommendation

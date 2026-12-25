@@ -46,6 +46,8 @@ export async function enqueueWorkoutAnalysis(input: {
       id: input.workoutId,
       userId: input.userId,
       aiAnalysisStatus: input.currentStatus,
+      // Deduplication may have hidden it since it was picked
+      ...(input.source === 'AUTOMATIC' ? { isDuplicate: false } : {}),
       // Of two restarts of an interrupted analysis, only the first still finds this time.
       ...(isInterrupted ? { updatedAt: input.updatedAt! } : {})
     },

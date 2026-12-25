@@ -261,9 +261,9 @@ export default defineEventHandler(async (event) => {
         : recalculateNutritionTotals(finalData)
     mergedTotals.calories = Math.round(mergedTotals.calories)
 
-    // A day without items has nothing to derive from, so its stored totals are kept.
-    const hasItems = Object.values<any[]>(finalMeals).some((meal) => meal.length > 0)
-    const baseTotals: Record<string, any> = !hasItems && existing ? existing : mergedTotals
+    // Without new items the food of the day stays as it is, and so do its stored totals, which can
+    // hold more than the items.
+    const baseTotals: Record<string, any> = items.length === 0 && existing ? existing : mergedTotals
 
     // Explicit values override the totals of the merged day.
     for (const key of ['calories', 'carbs', 'protein', 'fat', 'waterMl'] as const) {

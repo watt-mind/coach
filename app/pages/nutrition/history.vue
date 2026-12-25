@@ -465,13 +465,13 @@
                       <span v-else class="text-muted">-</span>
                     </td>
                     <td class="px-4 py-4 whitespace-nowrap text-sm text-toned">
-                      {{ nutrition.protein ? formatNumber(nutrition.protein) + ' g' : '-' }}
+                      {{ formatMacro(nutrition, 'protein') }}
                     </td>
                     <td class="px-4 py-4 whitespace-nowrap text-sm text-toned">
-                      {{ nutrition.carbs ? formatNumber(nutrition.carbs) + ' g' : '-' }}
+                      {{ formatMacro(nutrition, 'carbs') }}
                     </td>
                     <td class="px-4 py-4 whitespace-nowrap text-sm text-toned">
-                      {{ nutrition.fat ? formatNumber(nutrition.fat) + ' g' : '-' }}
+                      {{ formatMacro(nutrition, 'fat') }}
                     </td>
                     <td class="px-4 py-4 whitespace-nowrap text-sm text-toned">
                       {{
@@ -569,6 +569,7 @@
 </template>
 
 <script setup lang="ts">
+  import { knownIntake } from '~~/shared/nutrition-intake'
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import {
@@ -866,6 +867,11 @@
     })
   }
 
+  function formatMacro(day: any, field: 'protein' | 'carbs' | 'fat') {
+    const value = knownIntake(day, field)
+    return value === null ? '-' : `${formatNumber(value)} g`
+  }
+
   function getScoreBadgeClass(score: number) {
     const baseClass = 'px-2 py-1 rounded text-xs font-semibold'
     if (score >= 8) return `${baseClass} bg-success/10 text-success`
@@ -1082,8 +1088,10 @@
   })
 
   const macroDistributionData = computed(() => {
-    const withMacros = allNutrition.value.filter((n) => n.protein && n.carbs && n.fat)
-    if (withMacros.length === 0) {
+    const known = (field: 'protein' | 'carbs' | 'fat') =>
+      allNutrition.value.map((n) => knownIntake(n, field)).filter((value) => value !== null)
+    const macros = [known('protein'), known('carbs'), known('fat')]
+    if (macros.every((values) => values.length === 0)) {
       return {
         labels: [
           t.value('history_table_protein'),
@@ -1099,10 +1107,6 @@
       }
     }
 
-    const avgProtein = withMacros.reduce((sum, n) => sum + n.protein, 0) / withMacros.length
-    const avgCarbs = withMacros.reduce((sum, n) => sum + n.carbs, 0) / withMacros.length
-    const avgFat = withMacros.reduce((sum, n) => sum + n.fat, 0) / withMacros.length
-
     return {
       labels: [
         t.value('history_table_protein'),
@@ -1111,7 +1115,9 @@
       ],
       datasets: [
         {
-          data: [Math.round(avgProtein), Math.round(avgCarbs), Math.round(avgFat)],
+          data: macros.map((values) =>
+            Math.round(values.reduce((sum, value) => sum + value, 0) / (values.length || 1))
+          ),
           backgroundColor: [chartColors.blue, chartColors.amber, chartColors.green],
           borderWidth: 0
         }

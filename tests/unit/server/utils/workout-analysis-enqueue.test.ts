@@ -44,7 +44,8 @@ describe('workout analysis enqueue', () => {
       where: {
         id: 'workout-1',
         userId: 'user-1',
-        aiAnalysisStatus: 'NOT_STARTED'
+        aiAnalysisStatus: 'NOT_STARTED',
+        isDuplicate: false
       },
       data: { aiAnalysisStatus: 'PENDING' }
     })

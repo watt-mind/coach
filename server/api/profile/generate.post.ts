@@ -71,7 +71,7 @@ export default defineEventHandler(async (event) => {
     },
     {
       concurrencyKey: userId,
-      tags: [`user:${userId}`]
+      tags: [`user:${userId}`, `report:${report.id}`]
     }
   )
 

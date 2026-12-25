@@ -62,6 +62,23 @@ describe('useRecommendationStore Pinia Store', () => {
     expect(tasks.toast).toHaveBeenCalledWith(expect.objectContaining({ color: 'error' }))
   })
 
+  it('says so when the steps of an accepted workout could not be created (CW-1327)', async () => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn().mockResolvedValue({ success: true, structureGeneration: 'failed' })
+    )
+    tasks.toast = vi.fn()
+
+    await useRecommendationStore().acceptRecommendation('rec-1')
+
+    expect(tasks.toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        color: 'warning',
+        description: 'store_plan_updated_no_steps_desc'
+      })
+    )
+  })
+
   it('fetches today workouts successfully and sorts by time', async () => {
     const mockWorkouts = [
       { id: 'w2', startTime: '14:00', title: 'Afternoon Run' },

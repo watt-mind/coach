@@ -696,3 +696,75 @@ export function normalizeStructuredStrengthWorkout(structuredWorkout: any) {
     exercises: flattenStrengthBlocksToExercises(blocks)
   }
 }
+
+const PRESCRIPTION_UNITS: Record<string, string> = {
+  reps: 'reps',
+  distance_meters: 'm',
+  distance_km: 'km',
+  distance_ft: 'ft',
+  distance_yd: 'yd',
+  distance_miles: 'miles'
+}
+
+function formatSetAmount(value: unknown, prescriptionMode: string) {
+  const amount = String(value ?? '').trim()
+  if (!amount) return ''
+  if (prescriptionMode === 'duration') {
+    // Durations are saved in seconds. Text such as "1 min" already has its unit.
+    return /^\d+(\s*-\s*\d+)?$/.test(amount) ? `${amount} s` : amount
+  }
+  if (prescriptionMode === 'reps_per_side') return `${amount}/side reps`
+  return `${amount} ${PRESCRIPTION_UNITS[prescriptionMode] || 'reps'}`
+}
+
+function readExerciseSets(exercise: any) {
+  const mode =
+    [exercise?.prescriptionMode, exercise?.prescriptionType].find((value) =>
+      STRENGTH_PRESCRIPTION_MODES.has(value)
+    ) || inferLegacyPrescriptionMode(exercise)
+  const rows: any[] = exercise?.setRows?.length
+    ? exercise.setRows
+    : normalizeStrengthSetRows([], normalizePositiveInt(exercise?.sets), {
+        value: inferLegacyValue(exercise, mode) || normalizeValue(exercise?.value),
+        loadValue: normalizeValue(exercise?.weight)
+      })
+  return rows.map((row) => ({
+    amount: formatSetAmount(row?.value, mode),
+    load: String(row?.loadValue ?? '').trim(),
+    rest: String(row?.restOverride ?? '').trim()
+  }))
+}
+
+/** The exercises of a strength workout as text for Intervals.icu, which has no fields for them. */
+export function formatStrengthWorkoutText(structuredWorkout: any): string {
+  // Blocks hold every set. The flat exercises only have a summary of them.
+  const blockSteps = (structuredWorkout?.blocks || []).flatMap((block: any) => block?.steps || [])
+  const exercises: any[] = blockSteps.length ? blockSteps : structuredWorkout?.exercises || []
+
+  return exercises
+    .map((exercise) => {
+      const lines = [`- **${exercise.name}**`]
+      const sets = readExerciseSets(exercise)
+      const first = sets[0]!
+      const isUniform = sets.every(
+        (set) => set.amount === first.amount && set.load === first.load && set.rest === first.rest
+      )
+      if (isUniform) {
+        const amount = first.amount ? ` x ${first.amount}` : ''
+        lines.push(`  - ${sets.length} sets${amount}${first.load ? ` @ ${first.load}` : ''}`)
+      } else {
+        lines.push(`  - ${sets.length} sets`)
+        sets.forEach((set, index) => {
+          const details = [set.amount, set.load, set.rest && `rest ${set.rest}`]
+            .filter(Boolean)
+            .join(', ')
+          if (details) lines.push(`  - Set ${index + 1}: ${details}`)
+        })
+      }
+      const rest = exercise.defaultRest || exercise.rest || (isUniform && first.rest)
+      if (rest) lines.push(`  - Rest: ${rest}`)
+      if (exercise.notes) lines.push(`  - Note: ${exercise.notes}`)
+      return lines.join('\n')
+    })
+    .join('\n\n')
+}

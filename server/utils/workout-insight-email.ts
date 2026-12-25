@@ -1,4 +1,5 @@
 import { getStressScore, getStressScoreUnit, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
+import { readWorkoutEnergy } from '../../shared/workout-energy'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 import { prisma } from './db'
 import { queueEmail } from './email-service'
@@ -80,6 +81,10 @@ export function buildWorkoutReceivedActivityFingerprint(input: {
   ].join('|')
 }
 
+function getOldestEmailedWorkoutDate(now = new Date()) {
+  return new Date(now.getTime() - WORKOUT_RECEIVED_LOOKBACK_HOURS * 60 * 60 * 1000)
+}
+
 export function evaluateWorkoutReceivedEligibility(input: {
   durationSec: number
   workoutDate: Date
@@ -89,11 +94,7 @@ export function evaluateWorkoutReceivedEligibility(input: {
     return { eligible: false as const, reason: 'duration_below_10_minutes' as const }
   }
 
-  const now = input.now || new Date()
-  const oldestAllowedDate = new Date(
-    now.getTime() - WORKOUT_RECEIVED_LOOKBACK_HOURS * 60 * 60 * 1000
-  )
-  if (input.workoutDate < oldestAllowedDate) {
+  if (input.workoutDate < getOldestEmailedWorkoutDate(input.now)) {
     return { eligible: false as const, reason: 'workout_older_than_24_hours' as const }
   }
 
@@ -695,6 +696,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     select: {
       id: true,
       userId: true,
+      isDuplicate: true,
       title: true,
       date: true,
       type: true,
@@ -708,6 +710,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       averageWatts: true,
       normalizedPower: true,
       ...WORKOUT_LOAD_SELECT,
+      source: true,
       kilojoules: true,
       calories: true,
       overallScore: true,
@@ -720,6 +723,15 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
   if (!workoutRecord) {
     logWorkoutInsightSkip({ ...logContext, reason: 'workout_not_found' })
     return { queued: false, reason: 'workout_not_found' }
+  }
+
+  if (workoutRecord.isDuplicate) {
+    logWorkoutInsightSkip({
+      ...logContext,
+      userId: workoutRecord.userId,
+      reason: 'duplicate_workout'
+    })
+    return { queued: false, reason: 'duplicate_workout' }
   }
 
   const streamMap = await workoutStreamRepository.findManyByWorkoutIds([workoutRecord.id], {
@@ -931,8 +943,8 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     averageWatts: workout.averageWatts || undefined,
     normalizedPower: workout.normalizedPower || undefined,
     tss: emailTss,
-    kilojoules: workout.kilojoules || undefined,
-    calories: workout.calories || undefined,
+    kilojoules: readWorkoutEnergy(workout).kilojoules || undefined,
+    calories: readWorkoutEnergy(workout).calories || undefined,
     tss7d: tss7d > 0 ? Math.round(tss7d) : undefined,
     weeklyTssBaseline28d,
     loadContextLabel,
@@ -1041,6 +1053,17 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     })
 
     return { queued: true, templateKey: 'WorkoutReceived' }
+  }
+
+  // Analysing the backlog must not use up the cooldown that a current workout needs
+  if (workout.date < getOldestEmailedWorkoutDate()) {
+    logWorkoutInsightSkip({
+      ...logContext,
+      userId: workout.userId,
+      workoutDate: workout.date.toISOString(),
+      reason: 'workout_older_than_24_hours'
+    })
+    return { queued: false, reason: 'workout_older_than_24_hours' }
   }
 
   if (!user.aiAutoAnalyzeWorkouts) {

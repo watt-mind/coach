@@ -435,6 +435,13 @@
   onTaskFailed('ingest-intervals', handleIngestTaskFailed)
   onTaskFailed('ingest-strava', handleIngestTaskFailed)
 
+  // The first profile or recommendation is what completes setup, and only a new status shows it
+  async function refreshSetupProgress() {
+    if (!activationComplete.value) await refreshOnboardingStatus()
+  }
+  onTaskCompleted('generate-athlete-profile', refreshSetupProgress)
+  onTaskCompleted('recommend-today-activity', refreshSetupProgress)
+
   const showWelcome = useLocalStorage('dashboard-welcome-banner', true)
 
   const upcomingWorkouts = ref<any[]>([])

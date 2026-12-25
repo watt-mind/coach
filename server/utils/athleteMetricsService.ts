@@ -3,9 +3,11 @@ import { prisma } from './db'
 import { athleteEditedFields } from './wellness-edits'
 import { userRepository } from './repositories/userRepository'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
+import { findThresholdTarget } from './threshold-target'
 import { calculatePowerZones, calculateHrZones, calculatePaceZones } from './zones'
 import { resolveZonesForUpdate } from './sport-zone-update'
 import { roundToTwoDecimals } from './number'
+import { getGoalLiveMetric } from './goal-current-value'
 import { metabolicService } from './services/metabolicService'
 import { getUserLocalDate, getUserTimezone } from './date'
 import { isNutritionTrackingEnabled } from './nutrition/feature'
@@ -26,24 +28,14 @@ function hasCalculatedPaceZones(profile: { paceZones?: unknown; thresholdPace?: 
   )
 }
 
-/** The profiles a threshold recommendation is about, and whether it leaves the general values. */
-async function findThresholdTarget(userId: string, metric: string, workoutId: unknown) {
-  const workout =
-    typeof workoutId === 'string'
-      ? await prisma.workout.findUnique({ where: { id: workoutId }, select: { type: true } })
-      : null
-  const defaultProfile = await sportSettingsRepository.getDefault(userId)
-  const sportProfile = workout?.type
-    ? await sportSettingsRepository.getForActivityType(userId, workout.type)
-    : null
+/** A threshold recommendation that must not be applied; the message is for the athlete. */
+export class ThresholdConflictError extends Error {}
 
-  // The general FTP and LTHR are for cycling. A run or swim with its own profile leaves them.
-  const isOwnThreshold =
-    ['FTP', 'LTHR'].includes(metric) &&
-    !!sportProfile &&
-    sportProfile.id !== defaultProfile?.id &&
-    !/ride/i.test(workout?.type ?? '')
-  return { defaultProfile, sportProfile, isOwnThreshold }
+const THRESHOLD_FIELDS: Record<string, 'ftp' | 'lthr' | 'maxHr' | 'thresholdPace'> = {
+  FTP: 'ftp',
+  LTHR: 'lthr',
+  MAX_HR: 'maxHr',
+  THRESHOLD_PACE: 'thresholdPace'
 }
 
 export const athleteMetricsService = {
@@ -348,7 +340,9 @@ export const athleteMetricsService = {
         // There is no general pace, so a pace always belongs to one profile.
         const isGeneral = !profile || (profile.isDefault && metric !== 'THRESHOLD_PACE')
         const matches = isGeneral
-          ? !(await findThresholdTarget(userId, metric, target?.workoutId)).isOwnThreshold
+          ? await findThresholdTarget(userId, metric, target).then(
+              (found) => !found.isOwnThreshold && !found.isMissing
+            )
           : target?.sportProfileId && profile.id
             ? target.sportProfileId === profile.id
             : sportName
@@ -374,13 +368,18 @@ export const athleteMetricsService = {
    * Threshold recommendations are generated from workouts, but the user action
    * that marks them complete is what should promote the detected value into
    * active profile settings.
+   * Throws a ThresholdConflictError when the value changed since the detection.
    */
-  async applyThresholdRecommendation(recommendation: {
-    userId: string
-    sourceType: string
-    metric: string
-    history?: unknown
-  }) {
+  async applyThresholdRecommendation(
+    recommendation: {
+      userId: string
+      sourceType: string
+      metric: string
+      status?: string
+      history?: unknown
+    },
+    client: Prisma.TransactionClient = prisma
+  ) {
     if (recommendation.sourceType !== 'workout') return false
 
     const metric = recommendation.metric
@@ -388,16 +387,18 @@ export const athleteMetricsService = {
 
     const history = recommendation.history as
       | {
+          oldValue?: unknown
           newValue?: unknown
           workoutId?: unknown
           sportName?: unknown
+          sportProfileId?: unknown
         }
       | null
       | undefined
     const newValue = Number(history?.newValue)
     if (!Number.isFinite(newValue) || newValue <= 0) return false
 
-    const user = await prisma.user.findUnique({
+    const user = await client.user.findUnique({
       where: { id: recommendation.userId },
       select: { id: true, ftp: true, lthr: true, maxHr: true }
     })
@@ -423,14 +424,44 @@ export const athleteMetricsService = {
     }
 
     const profilesToUpdate = new Map<string, any>()
-    const { defaultProfile, sportProfile, isOwnThreshold } = await findThresholdTarget(
+    const { defaultProfile, sportProfile, isOwnThreshold, isMissing } = await findThresholdTarget(
       recommendation.userId,
       metric,
-      history?.workoutId
+      history,
+      client
     )
+    if (isMissing) {
+      throw new ThresholdConflictError(
+        'The sport profile of this recommendation no longer exists, so nothing was changed.'
+      )
+    }
+
+    // The value the detection compared with, in the unit of the recommendation.
+    const field = THRESHOLD_FIELDS[metric]!
+    const isPace = field === 'thresholdPace'
+    const stored =
+      (sportProfile ?? defaultProfile)?.[field] || (isPace || isOwnThreshold ? null : user[field])
+    const current = stored ? (isPace ? 1000 / stored : stored) : null
+    const isSame = (a: number, b: number) => Math.abs(a - b) < 0.5
+
+    if (current !== null && isSame(current, newValue)) return true
+
+    // Without a recorded old value: a detection only ever improves on the value of its time.
+    const isUnchanged =
+      current === null ||
+      (typeof history?.oldValue === 'number'
+        ? isSame(current, history.oldValue)
+        : isPace
+          ? current > newValue
+          : current < newValue)
+    if (recommendation.status === 'COMPLETED' || !isUnchanged) {
+      throw new ThresholdConflictError(
+        'This threshold has changed since the recommendation was created, so your current value was kept.'
+      )
+    }
 
     if (!isOwnThreshold && Object.keys(userUpdateData).length > 0) {
-      await prisma.user.update({
+      await client.user.update({
         where: { id: recommendation.userId },
         data: userUpdateData
       })
@@ -438,16 +469,6 @@ export const athleteMetricsService = {
 
     if (defaultProfile && !isOwnThreshold) profilesToUpdate.set(defaultProfile.id, defaultProfile)
     if (sportProfile) profilesToUpdate.set(sportProfile.id, sportProfile)
-
-    if (typeof history?.sportName === 'string' && history.sportName.trim()) {
-      const sportProfiles = await prisma.sportSettings.findMany({
-        where: {
-          userId: recommendation.userId,
-          name: history.sportName.trim()
-        }
-      })
-      for (const profile of sportProfiles) profilesToUpdate.set(profile.id, profile)
-    }
 
     for (const profile of profilesToUpdate.values()) {
       // Calculated zones follow the new threshold; custom zones are kept. HR zones depend on
@@ -466,14 +487,14 @@ export const athleteMetricsService = {
         data.paceZones = calculatePaceZones(data.thresholdPace)
       }
 
-      await prisma.sportSettings.update({
+      await client.sportSettings.update({
         where: { id: profile.id },
         data
       })
     }
 
     if (metric === 'FTP' && !isOwnThreshold) {
-      await this.syncGoalProgress(recommendation.userId, { ftp: Math.round(newValue) })
+      await this.syncGoalProgress(recommendation.userId, { ftp: Math.round(newValue) }, client)
     }
 
     return true
@@ -487,9 +508,10 @@ export const athleteMetricsService = {
     metrics: {
       ftp?: number | null
       weight?: number | null
-    }
+    },
+    client: Prisma.TransactionClient = prisma
   ) {
-    const activeGoals = await prisma.goal.findMany({
+    const activeGoals = await client.goal.findMany({
       where: {
         userId,
         status: 'ACTIVE'
@@ -499,26 +521,20 @@ export const athleteMetricsService = {
     for (const goal of activeGoals) {
       const updateData: any = {}
 
+      const liveMetric = getGoalLiveMetric(goal)
+
       // Update Weight Goals
-      if (
-        (goal.metric === 'weight_kg' || goal.type === 'BODY_COMPOSITION') &&
-        metrics.weight !== undefined &&
-        metrics.weight !== null
-      ) {
+      if (liveMetric === 'weight' && metrics.weight !== undefined && metrics.weight !== null) {
         updateData.currentValue = roundToTwoDecimals(metrics.weight)
       }
 
       // Update FTP Goals
-      if (
-        (goal.metric === 'FTP (Watts)' || goal.title?.toLowerCase().includes('ftp')) &&
-        metrics.ftp !== undefined &&
-        metrics.ftp !== null
-      ) {
+      if (liveMetric === 'ftp' && metrics.ftp !== undefined && metrics.ftp !== null) {
         updateData.currentValue = metrics.ftp
       }
 
       if (Object.keys(updateData).length > 0) {
-        await prisma.goal.update({
+        await client.goal.update({
           where: { id: goal.id },
           data: updateData
         })

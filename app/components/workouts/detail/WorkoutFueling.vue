@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { readWorkoutEnergy } from '~~/shared/workout-energy'
 
   const props = defineProps<{
     workout: any
@@ -16,7 +17,7 @@
   const stomachFeel = ref<number | null>(props.workout.customMetrics?.stomachFeel ?? null)
 
   const energy = computed(() => {
-    const used = Number(props.workout.kilojoules) || 0
+    const used = Number(readWorkoutEnergy(props.workout).kilojoules) || 0
     const planned = props.plannedKilojoules
     if (!used || !planned) return null
     const scale = Math.max(used, planned) * 1.15

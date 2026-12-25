@@ -852,6 +852,7 @@
   "store_workout_failed_desc": "Das Workout konnte nicht erstellt werden.",
   "store_plan_updated": "Plan aktualisiert",
   "store_plan_updated_desc": "Das Workout wurde wie empfohlen angepasst.",
+  "store_plan_updated_no_steps_desc": "Das Workout wurde angepasst, aber die Schritte konnten nicht erstellt werden. Erstelle sie auf der Workout-Seite.",
   "store_accept_failed_desc": "Die Empfehlung konnte nicht übernommen werden.",
   "data_status_none": "Keine Daten",
   "data_status_current": "Aktuell",
@@ -892,5 +893,6 @@
   "today_ready_strained": "Erholung unter üblich",
   "today_ready_unknown": "Noch keine Werte von heute",
   "today_also": "Außerdem heute",
-  "today_see_result": "Ergebnis ansehen"
+  "today_see_result": "Ergebnis ansehen",
+  "today_skipped": "Übersprungen"
 }

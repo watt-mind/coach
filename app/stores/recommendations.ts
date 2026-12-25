@@ -195,13 +195,18 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     if (!id) return
 
     try {
-      await ($fetch as any)(`/api/recommendations/${id}/accept`, { method: 'POST' })
+      const result = await ($fetch as any)(`/api/recommendations/${id}/accept`, {
+        method: 'POST'
+      })
+      const stepsFailed = result?.structureGeneration === 'failed'
 
       toast.add({
         title: t('store_plan_updated'),
-        description: t('store_plan_updated_desc'),
-        color: 'success',
-        icon: 'i-ph-check-circle-bold'
+        description: t(
+          stepsFailed ? 'store_plan_updated_no_steps_desc' : 'store_plan_updated_desc'
+        ),
+        color: stepsFailed ? 'warning' : 'success',
+        icon: stepsFailed ? 'i-ph-warning-circle-bold' : 'i-ph-check-circle-bold'
       })
 
       // Refresh both recommendation and workout

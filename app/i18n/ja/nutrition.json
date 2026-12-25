@@ -606,6 +606,7 @@
   "grocery_week_hint": "「週」は表示中のプラン週（{start} – {end}）が対象です。",
   "grocery_forward_hint": "ほかの期間は今日から始まります。表示中のプラン週は「週」を選んでください。",
   "grocery_rows_note": "一覧には予定の食事の材料のみを含み、目標値やおすすめ候補は含みません。",
+  "grocery_excluded_meals": "この一覧に含まれていません：次の予定の食事には、現在除外している食品が含まれています。プランで別の食事に変更してください。",
   "tasks": "タスク",
   "event_fallback": "イベント",
   "logged_manually": "手動で記録",

@@ -221,4 +221,86 @@ describe('PATCH /api/workouts/planned/:id/structure', () => {
       workoutType: 'Ride'
     })
   })
+
+  describe('a workout that already has a structure', () => {
+    const strength = {
+      exercises: [{ name: 'Squat', sets: 2, reps: '5', rest: '2m', prescriptionType: 'reps' }]
+    }
+    const stored = (overrides: Record<string, unknown> = {}) =>
+      vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+        id: 'workout-1',
+        userId: 'user-1',
+        type: 'Ride',
+        durationSec: 600,
+        tss: 7,
+        syncStatus: 'LOCAL_ONLY',
+        structureRevision: 4,
+        structuredWorkout: { steps: [{ type: 'Active', durationSeconds: 600 }] },
+        user: { ftp: 250 },
+        ...overrides
+      } as any)
+    const patch = async (body: Record<string, unknown>) =>
+      (await getHandler())({ params: { id: 'workout-1' }, body } as any)
+    const written = () => vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.calls[0]![0]
+
+    it.each([
+      ['nothing', '', 'No steps were found'],
+      ['text without steps', 'easy ride', 'No steps were found'],
+      ['a repeat without steps', '- 4x\n- 1m 100%', 'needs its steps'],
+      ['a nested repeat without steps', '2x\n  - 1m 90%\n  3x', 'needs its steps']
+    ])('is not replaced by %s', async (_name, text, message) => {
+      stored()
+      await expect(patch({ text })).rejects.toMatchObject({
+        statusCode: 400,
+        message: expect.stringContaining(message)
+      })
+      expect(writeCanonicalPlannedWorkoutStructure).not.toHaveBeenCalled()
+    })
+
+    it('is not replaced by an edit of an older revision', async () => {
+      stored()
+      await expect(patch({ text: '- 20m 80%', structureRevision: 3 })).rejects.toMatchObject({
+        statusCode: 409
+      })
+      expect(writeCanonicalPlannedWorkoutStructure).not.toHaveBeenCalled()
+    })
+
+    it('is not replaced when it changes during the save', async () => {
+      stored()
+      vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({ stale: true } as any)
+      await expect(patch({ text: '- 20m 80%', structureRevision: 4 })).rejects.toMatchObject({
+        statusCode: 409
+      })
+      expect(written().expectedStructureRevision).toBe(4)
+      expect(syncManualPlannedWorkoutStructureToIntervalsIfSynced).not.toHaveBeenCalled()
+    })
+
+    it('is saved for clients that send no revision', async () => {
+      stored()
+      await expect(patch({ text: '- 20m 80%' })).resolves.toMatchObject({ success: true })
+      expect(written().expectedStructureRevision).toBeUndefined()
+    })
+
+    it.each([
+      ['an entered load', 40, 75, { tss: 75 }],
+      ['an entered zero', 40, 0, { tss: 0 }],
+      ['the load the athlete entered before', 75, 75, { tss: 75 }],
+      ['no load when the field is empty', 40, undefined, {}],
+      // Two sets of five and their rests are 290 s, which is 3 TSS.
+      ['no load when the field shows the calculated one', 3, 3, {}]
+    ])('keeps %s', async (_name, tss, sent, expected) => {
+      stored({ type: 'WeightTraining', tss, structuredWorkout: strength })
+      await patch({ blocks: strengthBlocksPayload, durationSec: 3600, tss: sent })
+
+      const { tss: saved } = written().extra as any
+      expect(saved === undefined ? {} : { tss: saved }).toEqual(expected)
+    })
+
+    it('rejects a load that is no number', async () => {
+      stored({ type: 'WeightTraining' })
+      await expect(patch({ blocks: strengthBlocksPayload, tss: -5 })).rejects.toMatchObject({
+        statusCode: 400
+      })
+    })
+  })
 })

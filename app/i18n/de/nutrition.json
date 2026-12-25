@@ -606,6 +606,7 @@
   "grocery_week_hint": "Der Zeitraum „Woche“ umfasst die angezeigte Planwoche ({start} – {end}).",
   "grocery_forward_hint": "Die anderen Zeiträume beginnen heute. Wähle „Woche“ für die angezeigte Planwoche.",
   "grocery_rows_note": "Die Liste enthält nur Zutaten aus geplanten Mahlzeiten, keine bloßen Ziele oder Empfehlungsvorschläge.",
+  "grocery_excluded_meals": "Nicht auf dieser Liste: Diese geplanten Mahlzeiten nennen ein Lebensmittel, das du inzwischen ausschließt. Ersetze sie in deinem Plan.",
   "tasks": "Aufgaben",
   "event_fallback": "Ereignis",
   "logged_manually": "Manuell erfasst",

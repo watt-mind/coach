@@ -211,3 +211,20 @@ describe('nutritionDatabaseService', () => {
     })
   })
 })
+
+describe('sodium units', () => {
+  const sodium = (item: object) =>
+    calculatePortionNutrients(normalizeFoodItem({ name: 'Soup', ...item }), 50).sodium_mg
+
+  it.each([
+    ['salt alone', { nutriments: { salt_100g: 1 } }, 200],
+    ['sodium_100g in grams', { nutriments: { salt_100g: 1, sodium_100g: 0.4 } }, 200],
+    ['sodium in grams', { nutriments: { sodium: 0.4 } }, 200],
+    ['flat Open Food Facts fields', { salt_100g: 1, sodium: 0.4 }, 200],
+    ['a stated unit', { nutrients: { sodium: 0.4, sodium_unit: 'g' } }, 200],
+    ['milligrams first', { nutriments: { sodium_100g: 0.4, sodium_mg: 400 } }, 200],
+    ['plain sodium in milligrams', { nutrients: { sodium: 400 } }, 200]
+  ])('reads %s', (_label, item, expected) => {
+    expect(sodium(item)).toBe(expected)
+  })
+})

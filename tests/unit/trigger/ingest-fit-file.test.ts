@@ -113,6 +113,30 @@ describe('after a FIT import', () => {
   })
 })
 
+describe('a FIT session without calories or ascent', () => {
+  const update = async (session: Record<string, unknown>) => {
+    vi.mocked(parseFitFile).mockResolvedValue(
+      fit([{ start_time: at(0), sport: 'cycling', ...session }], [])
+    )
+    db.workouts = [
+      { id: 'summary', source: 'wahoo', externalId: '123', calories: 640, elevationGain: 210 }
+    ]
+    await run({ source: 'wahoo', externalId: '123', rawJson: { id: 123, workout_type_id: 0 } })
+    return db.workouts[0]
+  }
+
+  it('keeps what the Wahoo summary reported', async () => {
+    await expect(update({})).resolves.toMatchObject({ calories: 640, elevationGain: 210 })
+  })
+
+  it('stores a stated zero', async () => {
+    await expect(update({ total_calories: 0, total_ascent: 0 })).resolves.toMatchObject({
+      calories: 0,
+      elevationGain: 0
+    })
+  })
+})
+
 describe('another file for a stored workout', () => {
   const ingest = async (refresh?: boolean) => {
     db.files = [

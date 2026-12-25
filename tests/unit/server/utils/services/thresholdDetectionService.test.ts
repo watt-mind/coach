@@ -22,7 +22,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       createMany: vi.fn()
     },
     recommendation: {
-      findFirst: vi.fn(),
+      findMany: vi.fn(),
       create: vi.fn(),
       update: vi.fn()
     }
@@ -31,7 +31,9 @@ vi.mock('../../../../../server/utils/db', () => ({
 
 vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
   sportSettingsRepository: {
-    getForActivityType: vi.fn()
+    getForActivityType: vi.fn(),
+    getDefault: vi.fn(),
+    getByUserId: vi.fn()
   }
 }))
 
@@ -150,7 +152,7 @@ function loggedMetrics(): unknown[] {
 describe('thresholdDetectionService', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(prisma.recommendation.findFirst).mockResolvedValue(null as any)
+    vi.mocked(prisma.recommendation.findMany).mockResolvedValue([])
     vi.mocked(prisma.recommendation.create).mockResolvedValue({ id: 'rec-1' } as any)
     vi.mocked(prisma.metricHistory.create).mockResolvedValue({ id: 'mh-1' } as any)
     vi.mocked(prisma.metricHistory.createMany).mockResolvedValue({ count: 0 } as any)
@@ -1395,6 +1397,56 @@ describe('thresholdDetectionService', () => {
         metric: 'THRESHOLD_PACE',
         description: expect.stringContaining('6:42/mi')
       })
+    })
+  })
+
+  describe('createThresholdRecommendation with one already open', () => {
+    const profiles = [
+      { id: 'default', name: 'Default', isDefault: true, types: [] },
+      { id: 'ride', name: 'Ride', types: ['Ride', 'VirtualRide'] },
+      { id: 'run', name: 'Run', types: ['Run'] }
+    ]
+    const open = {
+      ride: { id: 'rec-ride', history: { sportProfileId: 'ride', sportName: 'Ride' } },
+      run: { id: 'rec-run', history: { sportProfileId: 'run', sportName: 'Run' } },
+      // Stored before the profile id was recorded
+      oldRun: { id: 'rec-old-run', history: { sportName: 'Run' } }
+    }
+
+    it.each([
+      ['a run next to an open ride', 'LTHR', 'run', [open.ride], null],
+      ['a ride next to an open run', 'LTHR', 'ride', [open.run], null],
+      ['a second run', 'LTHR', 'run', [open.ride, open.run], 'rec-run'],
+      ['a run after an older one without a profile id', 'FTP', 'run', [open.oldRun], 'rec-old-run'],
+      ['the general value from another profile', 'FTP', 'default', [open.ride], 'rec-ride'],
+      ['the maximum heart rate, which all sports share', 'MAX_HR', 'run', [open.ride], 'rec-ride']
+    ] as const)('handles %s (CW-1327)', async (_case, metric, profileId, active, updatedId) => {
+      vi.mocked(prisma.recommendation.findMany).mockResolvedValue([...active] as any)
+      vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue(profiles[0] as any)
+      vi.mocked(sportSettingsRepository.getByUserId).mockResolvedValue(profiles as any)
+
+      await thresholdDetectionService.createThresholdRecommendation(
+        'user-1',
+        'workout-1',
+        metric,
+        160,
+        172,
+        180,
+        profiles.find((profile) => profile.id === profileId)!.name,
+        new Date('2026-03-01T06:00:00Z'),
+        undefined,
+        true,
+        undefined,
+        profileId
+      )
+
+      if (updatedId) {
+        expect(prisma.recommendation.create).not.toHaveBeenCalled()
+        expect(vi.mocked(prisma.recommendation.update).mock.calls[0]![0].where.id).toBe(updatedId)
+      } else {
+        expect(prisma.recommendation.update).not.toHaveBeenCalled()
+        expect(prisma.recommendation.create).toHaveBeenCalledTimes(1)
+      }
     })
   })
 

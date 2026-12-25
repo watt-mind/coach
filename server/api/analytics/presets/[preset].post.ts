@@ -21,12 +21,7 @@ import {
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { attachStreamsToWorkouts } from '../../../utils/repositories/workoutStreamRepository'
 import { calculateBestPowers } from '../../../utils/analytics/best-power'
-import {
-  isCalendarRange,
-  rangeDays,
-  timestampRange,
-  usableTimezone
-} from '../../../utils/analytics/local-days'
+import { rangeDays, timestampRange, usableTimezone } from '../../../utils/analytics/local-days'
 import { getUserLocalDate } from '../../../utils/date'
 import { calculateTSB, correctWellnessLoads } from '../../../utils/training-stress'
 import { sampleCoverageSeconds } from '../../../utils/interval-detection'
@@ -525,10 +520,9 @@ async function buildComplianceChart(
   if (mode === 'prior-block-vs-current-block') {
     const buckets = buildWeeklyBuckets(range.first, range.last)
     const spanMs = endDate.getTime() - startDate.getTime()
-    // Calendar ranges stay whole days, so the prior block ends right before this one.
-    const gapMs = isCalendarRange(startDate, endDate) ? 1 : DAY_MS
-    const previousStartDate = new Date(startDate.getTime() - spanMs - gapMs)
-    const previousEndDate = new Date(startDate.getTime() - gapMs)
+    // The prior block ends right before this one. Calendar ranges stay whole days this way.
+    const previousStartDate = new Date(startDate.getTime() - spanMs - 1)
+    const previousEndDate = new Date(startDate.getTime() - 1)
 
     const [currentRecords, previousRecords] = await Promise.all([
       prisma.workout.findMany({
