@@ -1,9 +1,12 @@
+import { assertQuotaAllowed } from '../../utils/quotas/http'
+import { AI_FEATURE_QUOTA_MESSAGE } from '../../utils/quotas/messages'
 import { z } from 'zod/v3'
-import { generateObject } from 'ai'
+import { generateObject, type LanguageModelUsage } from 'ai'
 import { createGeminiProvider } from '../../utils/gemini-provider'
 import { requireAuth } from '../../utils/auth-guard'
 
-import { resolveModelId } from '../../utils/ai-config'
+import { calculateLlmCost, resolveModelId } from '../../utils/ai-config'
+import { prisma } from '../../utils/db'
 import { getUserNutritionSettings } from '../../utils/nutrition/settings'
 
 function toStringArray(value: unknown): string[] {
@@ -64,6 +67,30 @@ const nutritionEstimateSchema = z.object({
     .describe('Individual food items or components detected on the plate')
 })
 
+async function logEstimateUsage(userId: string, model: string, usage?: LanguageModelUsage) {
+  const promptTokens = usage?.inputTokens || 0
+  const completionTokens = usage?.outputTokens || 0
+  try {
+    await prisma.llmUsage.create({
+      data: {
+        userId,
+        provider: 'gemini',
+        model,
+        modelType: 'flash',
+        operation: 'nutrition_photo_estimate',
+        promptTokens,
+        completionTokens,
+        totalTokens: promptTokens + completionTokens,
+        estimatedCost: calculateLlmCost(model, promptTokens, completionTokens),
+        success: true
+      }
+    })
+  } catch (error) {
+    // The estimate is already there, so it is still returned.
+    console.error('[estimate-photo] Failed to log LLM usage:', error)
+  }
+}
+
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['nutrition:read', 'chat:write'])
 
@@ -88,6 +115,8 @@ export default defineEventHandler(async (event) => {
       message: 'Invalid imageBase64 payload.'
     })
   }
+
+  await assertQuotaAllowed(user.id, 'nutrition_photo_estimate', AI_FEATURE_QUOTA_MESSAGE, event)
 
   try {
     let promptText =
@@ -144,6 +173,8 @@ export default defineEventHandler(async (event) => {
         }
       ]
     })
+
+    await logEstimateUsage(user.id, modelId, result.usage)
 
     return {
       success: true,

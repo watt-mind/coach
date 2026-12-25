@@ -186,8 +186,6 @@
   "dashboard_empty_phase_description": "Cette phase n'est pas encore préparée. Voulez-vous que l'IA conçoive la structure hebdomadaire ?",
   "dashboard_overview": "Aperçu",
   "dashboard_pro_feature": "Fonction Pro",
-  "dashboard_push_forward": "Décaler le programme d'un jour",
-  "dashboard_push_forward_hint": "Décale d'un jour toutes les séances à venir.",
   "dashboard_publish_intervals": "Publier sur Intervals.icu",
   "dashboard_published": "Publié",
   "dashboard_plan_with_ai": "Planifier avec l'IA",

@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <header class="px-1 sm:px-0">
+    <header>
       <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
         {{ t('dev_header') }}
       </h1>
@@ -176,6 +176,7 @@
             icon="i-ph-plus-bold"
             size="sm"
             class="font-semibold"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 isCreateModalOpen = true
@@ -187,7 +188,11 @@
         </div>
       </template>
 
-      <div v-if="loading" class="space-y-4">
+      <p v-if="coachingStore.isCoachingMode" class="text-sm text-warning">
+        {{ t('dev_keys_coaching_mode') }}
+      </p>
+
+      <div v-else-if="loading" class="space-y-4">
         <USkeleton v-for="i in 3" :key="i" class="h-12 w-full" />
       </div>
 
@@ -515,6 +520,6 @@
   }
 
   onMounted(() => {
-    fetchKeys()
+    if (!coachingStore.isCoachingMode) fetchKeys()
   })
 </script>

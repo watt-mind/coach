@@ -4,7 +4,7 @@ import { sportSettingsRepository } from '../../utils/repositories/sportSettingsR
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
-import { formatDateUTC, getEndOfDayUTC, getUserLocalDate, getUserTimezone } from '../../utils/date'
+import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../../utils/date'
 import { bodyMetricResolver } from '../../utils/services/bodyMetricResolver'
 import { normalizeStressScore } from '../../utils/wellness'
 
@@ -16,7 +16,8 @@ export default defineEventHandler(async (event) => {
     const sportSettings = await sportSettingsRepository.getByUserId(user.id)
     const defaultProfile = sportSettings.find((s: any) => s.isDefault)
     const timezone = await getUserTimezone(user.id)
-    const latestAllowedDate = getEndOfDayUTC(timezone, new Date())
+    // Wellness and daily metrics are calendar days: nothing after the athlete's today.
+    const latestAllowedDate = getUserLocalDate(timezone)
 
     const [
       wellness,

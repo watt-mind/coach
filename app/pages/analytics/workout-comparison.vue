@@ -419,7 +419,7 @@
       title: workout.title,
       type: workout.type || null,
       date: workout.date || null,
-      athleteName: workout.user?.name || workout.user?.email || 'Athlete'
+      athleteName: workout.user?.name || 'Athlete'
     })
   }
 
@@ -1025,7 +1025,7 @@
                           </UBadge>
                         </div>
                         <div class="mt-1 truncate text-xs text-muted">
-                          {{ workout.user?.name || workout.user?.email || t('athlete') }} ·
+                          {{ workout.user?.name || t('athlete') }} ·
                           {{ formatDateLabel(workout.date) }}
                         </div>
                         <div class="mt-2 flex flex-wrap gap-2 text-2xs text-muted">

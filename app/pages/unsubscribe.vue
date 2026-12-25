@@ -56,7 +56,7 @@
 
 <template>
   <div class="text-center">
-    <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+    <h1 class="public-title-small">
       {{ t('unsubscribe_heading') }}
     </h1>
 
@@ -72,7 +72,13 @@
       <UIcon name="i-ph-check-circle-bold" class="mt-6 size-10 text-success" />
       <p class="mt-3 font-medium text-highlighted">{{ message }}</p>
       <p class="mt-2 text-sm text-muted">{{ t('unsubscribe_update_later') }}</p>
-      <UButton to="/dashboard" color="neutral" variant="outline" size="xl" class="mt-6 min-h-11">
+      <UButton
+        to="/dashboard"
+        color="neutral"
+        variant="outline"
+        size="xl"
+        class="public-action mt-6"
+      >
         {{ t('unsubscribe_dashboard') }}
       </UButton>
     </div>
@@ -81,7 +87,7 @@
       <UIcon name="i-ph-warning-circle-bold" class="mt-6 size-10 text-error" />
       <p class="mt-3 font-medium text-highlighted">{{ t('unsubscribe_failed') }}</p>
       <p class="mt-2 text-sm text-muted">{{ message }}</p>
-      <UButton to="/login" color="primary" size="xl" class="mt-6 min-h-11">
+      <UButton to="/login" color="primary" size="xl" class="public-action mt-6">
         {{ t('unsubscribe_login') }}
       </UButton>
     </div>

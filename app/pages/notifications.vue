@@ -50,8 +50,8 @@
   <UDashboardPanel id="notifications">
     <template #header>
       <UDashboardNavbar
-        :ui="{ title: 'hidden!' }"
         :title="tr('navbar_notifications', 'Notifications')"
+        :ui="{ title: 'hidden!' }"
       >
         <template #leading>
           <UDashboardSidebarCollapse />
@@ -93,7 +93,7 @@
     </template>
 
     <template #body>
-      <div class="mx-auto w-full max-w-4xl space-y-4">
+      <div class="w-full max-w-4xl mx-auto space-y-3 sm:space-y-4">
         <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
           {{ tr('navbar_notifications', 'Notifications') }}
         </h1>
@@ -105,6 +105,7 @@
           icon="i-ph-warning-circle-bold"
           :title="error"
           :description="tr('notifications_load_error_desc', 'Notifications could not be loaded.')"
+          class="mb-4 mx-4 sm:mx-0"
         >
           <template #actions>
             <UButton

@@ -1,3 +1,5 @@
+import { assertQuotaAllowed } from '../../utils/quotas/http'
+import { AI_FEATURE_QUOTA_MESSAGE } from '../../utils/quotas/messages'
 import { prisma } from '../../utils/db'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
@@ -83,6 +85,9 @@ export default defineEventHandler(async (event) => {
   if (!targetDate) {
     throw createError({ statusCode: 400, message: 'Goal must have a target date' })
   }
+
+  // Before the drafts are deleted: without a new plan they have to stay.
+  await assertQuotaAllowed(userId, 'plan_structure', AI_FEATURE_QUOTA_MESSAGE, event)
 
   // 0. Clean up any existing DRAFT plans for this user
   // This prevents multiple overlapping draft plans from cluttering the calendar

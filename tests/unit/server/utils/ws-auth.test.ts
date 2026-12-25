@@ -70,6 +70,15 @@ describe('ws-auth', () => {
     expect(wsAuthHasScopes([], ['chat:write'])).toBe(false)
   })
 
+  it('keeps the app that asked for the token', () => {
+    const token = generateWsToken('user-123', ['chat:read'], undefined, 'app-1')
+    expect(verifyWsToken(token)).toEqual({
+      userId: 'user-123',
+      scopes: ['chat:read'],
+      appId: 'app-1'
+    })
+  })
+
   it('keeps the signed-in account of a view-as token', () => {
     const token = generateWsToken('user-123', null, 'coach-1')
     expect(verifyWsToken(token)).toEqual({ userId: 'user-123', scopes: null, actorId: 'coach-1' })

@@ -1,14 +1,23 @@
 import { publishRealtimeEvent } from './realtime-bus'
 import { logRealtimeEvent } from './realtime-logger'
 import { wsAuthHasScopes } from './ws-auth'
+import { requiredScopesForWsEvent } from './ws-event-scopes'
 
 /** Sent when an account is deactivated; every peer of that user is then disconnected. */
 export const ACCOUNT_DEACTIVATED_EVENT = 'account_deactivated'
+
+/** Sent when earlier access to an account ends; every peer of that user is then disconnected. */
+export const ACCESS_RESET_EVENT = 'access_reset'
+
+/** Sent with an `appId` when a user revokes an app; the app's peers are then disconnected. */
+export const APP_ACCESS_REVOKED_EVENT = 'app_access_revoked'
 
 export type PeerContext = {
   userId?: string
   /** Signed-in account when it is viewing as `userId`. */
   actorId?: string
+  /** App whose OAuth token opened the socket. */
+  appId?: string
   /** `null` = unrestricted (session / API key). */
   scopes?: string[] | null
   /** Pending `authenticate` request, so later messages wait for its result. */
@@ -70,22 +79,24 @@ export function admitPeer(peer: any): PeerContext | undefined {
 }
 
 /** Forgets who a peer belongs to and closes its socket. */
-export function disconnectPeer(peer: any) {
+export function disconnectPeer(peer: any, reason = 'Account unavailable') {
   forgetPeer(peer)
-  closePeer(peer, 'Account unavailable')
+  closePeer(peer, reason)
+}
+
+function isTarget(ctx: PeerContext, userId: string, data: any): boolean {
+  // These also close the sockets this account opened while viewing as someone else.
+  const endsAllAccess =
+    data?.type === ACCOUNT_DEACTIVATED_EVENT || data?.type === ACCESS_RESET_EVENT
+  if (endsAllAccess && ctx.actorId === userId) return true
+  if (ctx.userId !== userId) return false
+  return data?.type !== APP_ACCESS_REVOKED_EVENT || (!!ctx.appId && ctx.appId === data.appId)
 }
 
 function peerCanReceive(ctx: PeerContext, data: any): boolean {
-  const type = typeof data?.type === 'string' ? data.type : ''
-  // Chat realtime is privileged — require chat:read (same as REST chat GETs).
-  if (type.startsWith('chat_')) {
-    return wsAuthHasScopes(ctx.scopes, ['chat:read'])
-  }
-  // Match notification REST GET permissions on direct and bus delivery.
-  if (type === 'notification_new') {
-    return wsAuthHasScopes(ctx.scopes, ['profile:read'])
-  }
-  return true
+  if (ctx.scopes === null) return true
+  const requiredScopes = requiredScopesForWsEvent(data)
+  return requiredScopes !== null && wsAuthHasScopes(ctx.scopes, requiredScopes)
 }
 
 export function sendToUserLocal(userId: string, data: any) {
@@ -93,10 +104,7 @@ export function sendToUserLocal(userId: string, data: any) {
   let deliveredCount = 0
 
   for (const [peer, ctx] of peerContext.entries()) {
-    // Deactivation also closes the sockets this account opened while viewing as someone else.
-    const isTarget =
-      ctx.userId === userId || (data?.type === ACCOUNT_DEACTIVATED_EVENT && ctx.actorId === userId)
-    if (isTarget && peerCanReceive(ctx, data)) {
+    if (isTarget(ctx, userId, data) && peerCanReceive(ctx, data)) {
       try {
         peer.send(message)
         deliveredCount += 1
@@ -104,6 +112,9 @@ export function sendToUserLocal(userId: string, data: any) {
         console.error(`Failed to send WS message to user ${userId}:`, e)
       }
       if (data?.type === ACCOUNT_DEACTIVATED_EVENT) disconnectPeer(peer)
+      if (data?.type === ACCESS_RESET_EVENT || data?.type === APP_ACCESS_REVOKED_EVENT) {
+        disconnectPeer(peer, 'Access revoked')
+      }
     }
   }
 

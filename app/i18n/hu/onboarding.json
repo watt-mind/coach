@@ -29,7 +29,7 @@
     "title": "Üdvözlünk az edzés jövőjében!",
     "validation_hint": "A folytatáshoz mindkét kötelező hozzájárulási jelölőnégyzetet be kell jelölnöd."
   },
-  "step_import_data_desc": "A Coach Watts importálja a legutóbbi előzményeidet",
+  "step_import_data_desc": "A legutóbbi edzéseid és regenerációs adataid",
   "step_import_data_title": "Edzésadatok importálása",
   "google_signup_title": "Csatlakoztasd az edzésadataidat",
   "google_signup_desc": "Hozd át az edzéseidet és a regenerációs adataidat a Garminból, a Stravából, a Wahooból, a Polarból, az Intervals.icu-ból vagy más szolgáltatásból. Kezdésnek egy is elég.",

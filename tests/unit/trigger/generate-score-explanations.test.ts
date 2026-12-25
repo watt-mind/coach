@@ -33,6 +33,7 @@ vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
 }))
 vi.mock('../../../server/utils/gemini', () => ({ generateStructuredAnalysis: vi.fn() }))
 vi.mock('../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
+vi.mock('../../../server/utils/quotas/engine', () => ({ checkQuota: vi.fn() }))
 vi.mock('../../../server/utils/date', () => ({
   getUserTimezone: vi.fn().mockResolvedValue('UTC'),
   getStartOfDaysAgoUTC: () => new Date('2026-12-01'),
@@ -88,6 +89,20 @@ describe('generate-score-explanations (CW-850)', () => {
     expect(generateStructuredAnalysis).toHaveBeenCalledTimes(16)
     const ids = vi.mocked(dispatchTask).mock.calls.map(([, , options]) => options?.id)
     expect(ids).toEqual(['score-explanations:run-1', 'score-explanations:run-1'])
+  })
+
+  it('takes one unit for a run, however many batches it generates (CW-1246)', async () => {
+    vi.mocked(generateStructuredAnalysis).mockImplementation(
+      async (_prompt, _schema, _model, tracking) => {
+        await tracking?.onUsageLogged?.('usage-1')
+        return {}
+      }
+    )
+
+    await run()
+
+    const counted = vi.mocked(generateStructuredAnalysis).mock.calls.map((call) => call[3]?.counted)
+    expect(counted).toEqual([true, ...Array(7).fill(false)])
   })
 
   it('has time for all eight AI calls', () => {

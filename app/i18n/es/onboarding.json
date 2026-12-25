@@ -29,7 +29,7 @@
     "title": "Te damos la bienvenida al futuro del entrenamiento",
     "validation_hint": "Debes marcar las dos casillas de consentimiento obligatorio antes de continuar."
   },
-  "step_import_data_desc": "Coach Watts está importando tu historial reciente",
+  "step_import_data_desc": "Tus entrenamientos y datos de recuperación recientes",
   "step_import_data_title": "Importar datos de entrenamiento",
   "google_signup_title": "Conecta tus datos de entrenamiento",
   "google_signup_desc": "Trae tus entrenamientos y tu recuperación desde Garmin, Strava, Wahoo, Polar, Intervals.icu y otros. Con un servicio basta para empezar.",

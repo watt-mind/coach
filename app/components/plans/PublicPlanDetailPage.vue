@@ -7,7 +7,7 @@
         <template v-else-if="!plan">
           <h1 class="public-title">{{ t('public_plan_not_found') }}</h1>
           <p class="public-lead mt-4">{{ t('public_plan_removed') }}</p>
-          <UButton to="/training-plans" size="lg" class="mt-6 min-h-11">{{
+          <UButton to="/training-plans" size="lg" class="public-action mt-6">{{
             t('public_browse_all_plans')
           }}</UButton>
         </template>
@@ -39,7 +39,7 @@
               v-if="plan.fullAccess"
               :to="startPath"
               size="lg"
-              class="min-h-12 shrink-0 justify-center px-6 text-base font-semibold"
+              class="public-action shrink-0"
               >{{ session ? t('public_open_library') : t('public_start_free') }}</UButton
             >
             <p class="max-w-[62ch] text-muted">

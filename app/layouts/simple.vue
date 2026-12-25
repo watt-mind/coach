@@ -20,7 +20,7 @@
     </header>
     <main class="flex flex-1 flex-col justify-center px-4 py-10 sm:px-6">
       <div
-        class="mx-auto w-full max-w-[480px] rounded-xl border border-default bg-default px-5 py-8 sm:px-10"
+        class="mx-auto w-full max-w-[480px] rounded-xl border border-default bg-default px-5 py-8 sm:p-8"
       >
         <slot />
       </div>

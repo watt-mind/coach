@@ -5,11 +5,13 @@ import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import type { SubscriptionTier } from '@prisma/client'
+import { getActivePromotionalGrant } from '../../server/utils/partner-campaigns'
 import {
   QUOTA_REGISTRY,
   quotaUsageOperations,
   type QuotaOperation
 } from '../../server/utils/quotas/registry'
+import { isTrialActive, resolveEffectiveTier } from '../../shared/effective-tier'
 import { getStartOfDayUTC, getEndOfDayUTC } from '../../server/utils/date'
 
 const quotaCommand = new Command('quota')
@@ -42,6 +44,8 @@ const quotaCommand = new Command('quota')
           id: true,
           email: true,
           subscriptionTier: true,
+          subscriptionStatus: true,
+          subscriptionPeriodEnd: true,
           trialEndsAt: true,
           timezone: true
         }
@@ -54,15 +58,22 @@ const quotaCommand = new Command('quota')
 
       console.log(chalk.bold(`\nUser: ${chalk.cyan(user.email)} (ID: ${user.id})`))
       console.log(`Tier: ${chalk.green(user.subscriptionTier)}`)
+      const grant = await getActivePromotionalGrant(user.id, undefined, prisma)
+      const effectiveTier = resolveEffectiveTier({ ...user, promotionalGrantTier: grant?.tier })
+      console.log(`Effective Tier: ${chalk.green(effectiveTier)}`)
       if (user.trialEndsAt) {
-        const isTrialActive = new Date(user.trialEndsAt) > new Date()
-        console.log(
-          `Trial Ends: ${user.trialEndsAt.toISOString()} (${isTrialActive ? chalk.green('ACTIVE') : chalk.red('EXPIRED')})`
-        )
+        const trialState = isTrialActive(user)
+          ? chalk.green('ACTIVE')
+          : user.trialEndsAt > new Date()
+            ? chalk.yellow('REPLACED BY PLAN')
+            : chalk.red('EXPIRED')
+        console.log(`Trial Ends: ${user.trialEndsAt.toISOString()} (${trialState})`)
       }
 
       console.log(chalk.bold('\nQuota Status:'))
-      const quotas = (await getQuotaSummaryForUser(prisma, user)).filter((q) => q !== null)
+      const quotas = (await getQuotaSummaryForUser(prisma, user, effectiveTier)).filter(
+        (q) => q !== null
+      )
 
       if (quotas.length === 0) {
         console.log(chalk.yellow('No active quotas found for this user.'))
@@ -157,14 +168,10 @@ async function getQuotaSummaryForUser(
   prisma: PrismaClient,
   user: {
     id: string
-    subscriptionTier: SubscriptionTier
-    trialEndsAt: Date | null
     timezone: string | null
-  }
+  },
+  effectiveTier: SubscriptionTier
 ) {
-  const isTrialActive = user.trialEndsAt && new Date(user.trialEndsAt) > new Date()
-  const effectiveTier: SubscriptionTier =
-    user.subscriptionTier === 'FREE' && isTrialActive ? 'SUPPORTER' : user.subscriptionTier
   const operations = Object.keys(QUOTA_REGISTRY[effectiveTier]) as QuotaOperation[]
 
   return Promise.all(
