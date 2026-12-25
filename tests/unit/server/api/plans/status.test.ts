@@ -29,6 +29,17 @@ describe('GET /api/plans/status', () => {
     const handler = (await import('../../../../../server/api/plans/status.get')).default as any
     await expect(handler({})).resolves.toMatchObject(expected)
   })
+
+  it('reports a run that ended without a result as failed', async () => {
+    const output = { success: false, reason: 'QUOTA_EXCEEDED' }
+    vi.mocked(getTaskRun).mockResolvedValue({
+      status: 'COMPLETED',
+      tags: ['user:user-1'],
+      output
+    } as any)
+    const handler = (await import('../../../../../server/api/plans/status.get')).default as any
+    await expect(handler({})).resolves.toMatchObject({ completed: true, failed: true, output })
+  })
 })
 
 describe('GET /api/workouts/generate-status', () => {

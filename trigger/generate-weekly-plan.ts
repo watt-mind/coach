@@ -1050,57 +1050,20 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     dates: workoutsToCreate.map((w: { date: Date }) => w.date)
   })
 
-  // Determine the TrainingWeek ID to link to
-  let targetTrainingWeekId: string | undefined = trainingWeekId
-  let targetTrainingWeekRange:
-    | {
-        start: Date
-        end: Date
-      }
-    | undefined
-
-  // A week that was asked for is the only one these workouts may go to
-  if (targetTrainingWeekId) {
-    const verifiedWeek = await prisma.trainingWeek.findUnique({
-      where: { id: targetTrainingWeekId }
-    })
-    if (!verifiedWeek) {
-      logger.warn('The planned week was deleted during generation, skipping persistence', {
-        trainingWeekId
+  // A week that was asked for is the only one these workouts may go to. Otherwise the week of the
+  // active plan that covers the days takes them, if there is one.
+  const targetTrainingWeekId: string | undefined =
+    trainingWeekId ??
+    (
+      await prisma.trainingWeek.findFirst({
+        where: {
+          block: { plan: { userId, status: 'ACTIVE' } },
+          startDate: { lte: calendarStart },
+          endDate: { gte: calendarEnd }
+        },
+        select: { id: true }
       })
-      return PLAN_ENDED_RESULT
-    }
-    targetTrainingWeekRange = {
-      start: getStartOfLocalDateUTC(timezone, verifiedWeek.startDate.toISOString().slice(0, 10)),
-      end: getEndOfLocalDateUTC(timezone, verifiedWeek.endDate.toISOString().slice(0, 10))
-    }
-    logger.log('Using explicitly passed TrainingWeek ID', { trainingWeekId })
-  } else {
-    // Find the TrainingWeek ID to link these workouts to, if possible
-    const trainingWeek = await prisma.trainingWeek.findFirst({
-      where: {
-        block: {
-          plan: {
-            userId: userId,
-            status: 'ACTIVE'
-          }
-        },
-        startDate: {
-          lte: calendarStart
-        },
-        endDate: {
-          gte: calendarEnd
-        }
-      }
-    })
-    if (trainingWeek) {
-      targetTrainingWeekId = trainingWeek.id
-      targetTrainingWeekRange = {
-        start: getStartOfLocalDateUTC(timezone, trainingWeek.startDate.toISOString().slice(0, 10)),
-        end: getEndOfLocalDateUTC(timezone, trainingWeek.endDate.toISOString().slice(0, 10))
-      }
-    }
-  }
+    )?.id
 
   if (workoutsToCreate.length === 0) {
     logger.warn('No workouts to create found in plan - keeping existing workouts')
@@ -1108,12 +1071,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   }
 
   let linkAnchors = false
-  if (
-    targetTrainingWeekId &&
-    targetTrainingWeekRange &&
-    alignedWeekStart >= targetTrainingWeekRange.start &&
-    alignedWeekEndUTC <= targetTrainingWeekRange.end
-  ) {
+  if (targetTrainingWeekId) {
     logger.log('Linking generated workouts to TrainingWeek', {
       trainingWeekId: targetTrainingWeekId
     })
@@ -1123,12 +1081,6 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
 
     // Link Anchored Workouts to this week as well
     linkAnchors = anchoredWorkouts.some((w) => anchorWorkoutIds?.includes(w.id))
-  } else {
-    logger.warn('TrainingWeek range mismatch or missing - leaving generated workouts unlinked', {
-      weekStart: alignedWeekStart.toISOString(),
-      weekEnd: alignedWeekEndUTC.toISOString(),
-      trainingWeekId: targetTrainingWeekId || null
-    })
   }
 
   const scope = buildWorkoutCleanupQuery({
@@ -1141,81 +1093,104 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   })
 
   // Replace the old schedule, the new one and its plan record together, or not at all.
-  const saved = await prisma.$transaction(async (tx) => {
-    // Runs for the same athlete take turns here, so that a later one replaces the earlier
-    // schedule instead of adding to it. NO KEY leaves inserts that reference the user free.
-    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
+  const saved = await prisma.$transaction(
+    async (tx) => {
+      // Runs for the same athlete take turns here, so that a later one replaces the earlier
+      // schedule instead of adding to it. NO KEY leaves inserts that reference the user free.
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
 
-    // The lock makes a plan that is being ended right now wait for this save, or the reverse.
-    if (targetTrainingWeekId) {
-      const [plan] = await tx.$queryRaw<Array<{ status: string; isTemplate?: boolean }>>`
+      // The lock makes a plan that is being ended right now wait for this save, or the reverse.
+      if (targetTrainingWeekId) {
+        const [plan] = await tx.$queryRaw<Array<{ status: string; isTemplate?: boolean }>>`
         SELECT plan."status", plan."isTemplate" FROM "TrainingPlan" plan
         JOIN "TrainingBlock" block ON block."trainingPlanId" = plan."id"
         JOIN "TrainingWeek" week ON week."blockId" = block."id"
         WHERE week."id" = ${targetTrainingWeekId} FOR SHARE OF plan`
-      if (!plan || hasPlanEnded(plan.status)) return PLAN_ENDED_RESULT
-      if (isPreviewOnlyPlan(plan) !== isPreview) return PLAN_CHANGED_RESULT
-      if (isPreview) {
-        return {
-          preview: await saveDraftWeekPreview(tx, planData, targetTrainingWeekId, workoutsToCreate)
+        if (!plan || hasPlanEnded(plan.status)) return PLAN_ENDED_RESULT
+        if (isPreviewOnlyPlan(plan) !== isPreview) return PLAN_CHANGED_RESULT
+        // The workouts were made for the days that the week had. Read after the lock, which makes a
+        // change of the plan's dates wait for this save, or the reverse.
+        await tx.$queryRaw`SELECT "id" FROM "TrainingWeek" WHERE "id" = ${targetTrainingWeekId} FOR SHARE`
+        const week = await tx.trainingWeek.findUnique({
+          where: { id: targetTrainingWeekId },
+          select: { startDate: true, endDate: true }
+        })
+        if (!week) return PLAN_ENDED_RESULT
+        if (
+          formatDateUTC(week.startDate) > formatDateUTC(calendarStart) ||
+          formatDateUTC(week.endDate) < formatDateUTC(calendarEnd)
+        ) {
+          return PLAN_CHANGED_RESULT
+        }
+        if (isPreview) {
+          return {
+            preview: await saveDraftWeekPreview(
+              tx,
+              planData,
+              targetTrainingWeekId,
+              workoutsToCreate
+            )
+          }
         }
       }
-    }
 
-    // Read again: the plan may have been deleted, or created by another run, in the meantime.
-    const existingPlan = await tx.weeklyTrainingPlan.findFirst({
-      where: planOfThisWeek,
-      orderBy: { weekStartDate: 'desc' },
-      select: { id: true }
-    })
-    const savedPlan = existingPlan
-      ? await tx.weeklyTrainingPlan.update({
-          where: { id: existingPlan.id },
-          data: { ...planData, updatedAt: new Date() }
-        })
-      : await tx.weeklyTrainingPlan.create({ data: planData })
-
-    // Unlink User-Managed Workouts (preserve them)
-    await tx.plannedWorkout.updateMany({
-      where: { ...scope, managedBy: 'USER' },
-      data: { trainingWeekId: null }
-    })
-    // Remember our own workouts, to remove their published copies afterwards.
-    const candidates = await tx.plannedWorkout.findMany({
-      where: { ...scope, managedBy: 'COACH_WATTS' },
-      select: {
-        id: true,
-        externalId: true,
-        publishTargets: PUBLISHED_EVENT_TARGETS
-      }
-    })
-    const deleted = await tx.plannedWorkout.deleteMany({
-      where: { ...scope, managedBy: { not: 'USER' } }
-    })
-    // A workout the athlete took over in the meantime survives the delete.
-    const survivors = candidates.length
-      ? await tx.plannedWorkout.findMany({
-          where: { id: { in: candidates.map((w) => w.id) } },
-          select: { id: true }
-        })
-      : []
-    // A publish can record the event only on its target, which the delete cascades away.
-    const replaced = candidates
-      .filter((w) => !survivors.some((s) => s.id === w.id))
-      .map((w) => ({
-        id: w.id,
-        externalId: getPublishedEventId({ ...w, managedBy: 'COACH_WATTS' }) ?? w.externalId
-      }))
-    if (linkAnchors) {
-      await tx.plannedWorkout.updateMany({
-        where: { id: { in: anchorWorkoutIds }, userId },
-        data: { trainingWeekId: targetTrainingWeekId }
+      // Read again: the plan may have been deleted, or created by another run, in the meantime.
+      const existingPlan = await tx.weeklyTrainingPlan.findFirst({
+        where: planOfThisWeek,
+        orderBy: { weekStartDate: 'desc' },
+        select: { id: true }
       })
-    }
-    // Use createMany but we need to match the type exactly.
-    const created = await tx.plannedWorkout.createMany({ data: workoutsToCreate as any })
-    return { savedPlan, replaced, deleted, created }
-  })
+      const savedPlan = existingPlan
+        ? await tx.weeklyTrainingPlan.update({
+            where: { id: existingPlan.id },
+            data: { ...planData, updatedAt: new Date() }
+          })
+        : await tx.weeklyTrainingPlan.create({ data: planData })
+
+      // Unlink User-Managed Workouts (preserve them)
+      await tx.plannedWorkout.updateMany({
+        where: { ...scope, managedBy: 'USER' },
+        data: { trainingWeekId: null }
+      })
+      // Remember our own workouts, to remove their published copies afterwards.
+      const candidates = await tx.plannedWorkout.findMany({
+        where: { ...scope, managedBy: 'COACH_WATTS' },
+        select: {
+          id: true,
+          externalId: true,
+          publishTargets: PUBLISHED_EVENT_TARGETS
+        }
+      })
+      const deleted = await tx.plannedWorkout.deleteMany({
+        where: { ...scope, managedBy: { not: 'USER' } }
+      })
+      // A workout the athlete took over in the meantime survives the delete.
+      const survivors = candidates.length
+        ? await tx.plannedWorkout.findMany({
+            where: { id: { in: candidates.map((w) => w.id) } },
+            select: { id: true }
+          })
+        : []
+      // A publish can record the event only on its target, which the delete cascades away.
+      const replaced = candidates
+        .filter((w) => !survivors.some((s) => s.id === w.id))
+        .map((w) => ({
+          id: w.id,
+          externalId: getPublishedEventId({ ...w, managedBy: 'COACH_WATTS' }) ?? w.externalId
+        }))
+      if (linkAnchors) {
+        await tx.plannedWorkout.updateMany({
+          where: { id: { in: anchorWorkoutIds }, userId },
+          data: { trainingWeekId: targetTrainingWeekId }
+        })
+      }
+      // Use createMany but we need to match the type exactly.
+      const created = await tx.plannedWorkout.createMany({ data: workoutsToCreate as any })
+      return { savedPlan, replaced, deleted, created }
+    },
+    // Creating or ending a plan can hold the lock for a while.
+    { maxWait: 10_000, timeout: 60_000 }
+  )
   if ('skipped' in saved) {
     logger.warn('The plan ended or changed during generation, skipping persistence', {
       trainingWeekId: targetTrainingWeekId,

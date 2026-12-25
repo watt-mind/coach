@@ -294,6 +294,7 @@ export default defineEventHandler(async (event) => {
     )
 
   const jobIds: string[] = []
+  const failedBlockIds: string[] = []
   let anchorLinks: Array<{ id: string; trainingWeekId: string | null }> = []
   try {
     // Unlink anchored workouts
@@ -329,6 +330,7 @@ export default defineEventHandler(async (event) => {
       jobIds.push((await dispatchBlock(i)).id)
     } catch (error) {
       // The plan is under way; this block can be generated from the plan page.
+      failedBlockIds.push(plan.blocks[i]!.id)
       console.error(`Failed to queue generation for block ${plan.blocks[i]!.id}:`, error)
     }
   }
@@ -355,6 +357,7 @@ export default defineEventHandler(async (event) => {
   return {
     success: true,
     // One job per block, in their order. A block that could not be queued has none.
-    ...(jobIds.length > 0 ? { jobId: jobIds[0], jobIds } : {})
+    ...(jobIds.length > 0 ? { jobId: jobIds[0], jobIds } : {}),
+    failedBlockIds
   }
 })

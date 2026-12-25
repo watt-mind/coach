@@ -101,7 +101,8 @@ describe('plan activation generation quota', () => {
     await expect(activate({ body: {} })).resolves.toEqual({
       success: true,
       jobId: 'run-1',
-      jobIds: ['run-1', 'run-2']
+      jobIds: ['run-1', 'run-2'],
+      failedBlockIds: []
     })
   })
 
@@ -109,7 +110,8 @@ describe('plan activation generation quota', () => {
     await expect(activate({ body: {} })).resolves.toEqual({
       success: true,
       jobId: 'run',
-      jobIds: ['run', 'run']
+      jobIds: ['run', 'run'],
+      failedBlockIds: []
     })
 
     expect(dispatchTask.mock.calls.map((call) => call[1].countsTowardQuota)).toEqual([true, false])
@@ -131,7 +133,8 @@ describe('plan activation generation quota', () => {
     await expect(activate({ body: {} })).resolves.toEqual({
       success: true,
       jobId: 'run',
-      jobIds: ['run', 'run']
+      jobIds: ['run', 'run'],
+      failedBlockIds: []
     })
     expect(dispatchTask.mock.calls.map((call) => call[1].countsTowardQuota)).toEqual([false, false])
   })
@@ -159,7 +162,8 @@ describe('plan activation generation quota', () => {
     await expect(activate({ body: {} })).resolves.toEqual({
       success: true,
       jobId: 'run',
-      jobIds: ['run']
+      jobIds: ['run'],
+      failedBlockIds: ['block-2']
     })
     expect(repo.archiveAllExcept).toHaveBeenCalled()
   })
@@ -178,7 +182,8 @@ describe('plan activation generation quota', () => {
     await expect(activate({ body: {} })).resolves.toEqual({
       success: true,
       jobId: 'run',
-      jobIds: ['run', 'run']
+      jobIds: ['run', 'run'],
+      failedBlockIds: []
     })
 
     expect(dispatchTask).toHaveBeenCalledTimes(2)
@@ -191,7 +196,8 @@ describe('plan activation generation quota', () => {
     await expect(activate({ body: {} })).resolves.toEqual({
       success: true,
       jobId: 'run',
-      jobIds: ['run', 'run']
+      jobIds: ['run', 'run'],
+      failedBlockIds: []
     })
     expect(prisma.$queryRaw).toHaveBeenCalledOnce()
     expect(repo.archiveAllExcept).not.toHaveBeenCalled()

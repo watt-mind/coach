@@ -11,20 +11,7 @@ export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['plan:write'])
   const userId = user.id
 
-  // Check Quota
-  try {
-    await checkQuota(userId, 'weekly_plan_generation')
-  } catch (error: any) {
-    if (error.statusCode === 429) {
-      throw createError({
-        statusCode: 429,
-        message: error.message || 'Quota exceeded for weekly plan generation.'
-      })
-    }
-    throw error
-  }
-
-  const { blockId, weekId, instructions, anchorWorkoutIds } = await readBody(event)
+  const { blockId, weekId, instructions, anchorWorkoutIds, preview } = await readBody(event)
 
   if (!blockId || !weekId) {
     throw createError({ statusCode: 400, message: 'Block ID and Week ID are required' })
@@ -57,6 +44,24 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Week not found' })
   }
 
+  const isPreview = isPreviewOnlyPlan(block.plan)
+  if (preview === true && !isPreview) {
+    throw createError({ statusCode: 409, message: 'This plan is no longer a draft.' })
+  }
+
+  // Check Quota
+  try {
+    await checkQuota(userId, 'weekly_plan_generation')
+  } catch (error: any) {
+    if (error.statusCode === 429) {
+      throw createError({
+        statusCode: 429,
+        message: error.message || 'Quota exceeded for weekly plan generation.'
+      })
+    }
+    throw error
+  }
+
   const handle = await dispatchTask(
     'generate-weekly-plan',
     {
@@ -66,7 +71,7 @@ export default defineEventHandler(async (event) => {
       userInstructions: instructions, // Pass the new instructions
       trainingWeekId: week.id, // Pass the specific training week ID to link to
       planId: block.plan.id,
-      preview: isPreviewOnlyPlan(block.plan),
+      preview: isPreview,
       anchorWorkoutIds // Pass anchors
     },
     {
