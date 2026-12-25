@@ -343,5 +343,27 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
       await page.reloadChangedStructure()
       expect(page.editedWorkout.structureRevision).toBe(5)
     })
+
+    it('clears the main loading state before slow nutrition and fueling requests settle', async () => {
+      let resolveFueling!: (value: unknown) => void
+      const fuelingPending = new Promise((resolve) => {
+        resolveFueling = resolve
+      })
+
+      respond({
+        [url]: () => structured(1),
+        '/api/profile/nutrition': () => fuelingPending,
+        [`${url}/fueling`]: () => fuelingPending,
+        '/api/nutrition/yyyy-MM-dd': () => fuelingPending
+      })
+
+      const page = await mountState()
+
+      expect(page.loading).toBe(false)
+      expect(page.workout?.id).toBe(WORKOUT_ID)
+
+      resolveFueling({ settings: { carbTarget: 60 }, fuelingPlan: { windows: [] } })
+      await flushPromises()
+    })
   })
 })
