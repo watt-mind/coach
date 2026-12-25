@@ -1071,15 +1071,28 @@ export const nutritionPlanService = {
     if (!plan) {
       return {
         items: [],
+        excludedMeals: [],
         totals: { ingredients: 0, meals: 0 }
       }
     }
 
-    const eligibleMeals = (plan.meals || []).filter((meal: any) => {
+    const mealsWithIngredients = (plan.meals || []).filter((meal: any) => {
       const status = String(meal.status || '').toUpperCase()
       if (status === 'SKIPPED' || status === 'REPLACED') return false
       return Array.isArray(meal.mealJson?.ingredients) && meal.mealJson.ingredients.length > 0
     })
+
+    // getPlanForRange marks the meals that name a food the athlete excludes today
+    const eligibleMeals = mealsWithIngredients.filter(
+      (meal: any) => !meal.mealJson.namesExcludedFood
+    )
+    const excludedMeals = mealsWithIngredients
+      .filter((meal: any) => meal.mealJson.namesExcludedFood)
+      .map((meal: any) => ({
+        mealId: meal.id,
+        date: toDateKey(meal.date),
+        title: meal.mealJson.title || 'Meal'
+      }))
 
     const grouped = new Map<string, any>()
 
@@ -1131,6 +1144,8 @@ export const nutritionPlanService = {
 
     return {
       items,
+      /** Left out of `items`, because they name a food the athlete now excludes. */
+      excludedMeals,
       totals: {
         ingredients: items.length,
         meals: eligibleMeals.length

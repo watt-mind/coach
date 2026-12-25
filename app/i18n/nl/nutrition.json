@@ -606,6 +606,7 @@
   "grocery_week_hint": "De periode Week beslaat de planweek die je bekijkt ({start} – {end}).",
   "grocery_forward_hint": "De andere periodes beginnen vandaag. Kies Week voor de planweek die je bekijkt.",
   "grocery_rows_note": "De lijst bevat alleen ingrediënten van geplande maaltijden, geen losse doelen of suggesties.",
+  "grocery_excluded_meals": "Niet op deze lijst: deze geplande maaltijden noemen een voedingsmiddel dat je nu uitsluit. Vervang ze in je plan.",
   "tasks": "Taken",
   "event_fallback": "Gebeurtenis",
   "logged_manually": "Handmatig gelogd",

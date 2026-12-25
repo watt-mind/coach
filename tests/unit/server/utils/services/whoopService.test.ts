@@ -5,6 +5,7 @@ import {
   recalculateStressAfterDate
 } from '../../../../../server/utils/calculate-workout-stress'
 import { WhoopService } from '../../../../../server/utils/services/whoopService'
+import { sleepSource } from '../../../../../server/utils/wellness-edits'
 import { normalizeTSS } from '../../../../../server/utils/normalize-tss'
 import { fetchWhoopWorkout, normalizeWhoopWorkout } from '../../../../../server/utils/whoop'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
@@ -141,6 +142,33 @@ describe('Whoop recovery deletion', () => {
 
     expect(data.sleepSecs).toBe(25200)
     expect(data.history.at(-1)).toMatchObject({ source: 'whoop', sleepSource: 'oura' })
+  })
+
+  it('releases a night WHOOP owned without changing its duration', async () => {
+    const data = await removeFrom({
+      sleepSecs: 28800,
+      sleepScore: 80,
+      history: [
+        { source: 'intervals', changes: 'created' },
+        { source: 'whoop', sleepSource: 'whoop', changes: { sleepScore: { old: null, new: 80 } } }
+      ]
+    })
+
+    expect(data.sleepScore).toBeNull()
+    expect(sleepSource(data.history)).toBe('intervals')
+  })
+
+  it('leaves no owner when only the athlete had recorded the night', async () => {
+    const data = await removeFrom({
+      sleepSecs: 28800,
+      sleepScore: 80,
+      history: [
+        { source: 'manual_edit', changes: { sleepSecs: { old: null, new: 28800 } } },
+        { source: 'whoop', changes: { sleepScore: { old: null, new: 80 } } }
+      ]
+    })
+
+    expect(sleepSource(data.history)).toBeNull()
   })
 
   it('brings back sleep stages that WHOOP cleared', async () => {

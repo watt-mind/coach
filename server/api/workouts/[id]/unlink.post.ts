@@ -2,6 +2,7 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
+import { resetPlanWithoutActivities } from '../../../utils/planned-workout-linking'
 
 defineRouteMeta({
   openAPI: {
@@ -62,10 +63,14 @@ export default defineEventHandler(async (event) => {
     return { success: true }
   }
 
-  const plannedWorkoutId = workout.plannedWorkoutId
-
   try {
     await prisma.$transaction(async (tx) => {
+      // The link may have changed since the check above
+      const current = await tx.workout.findFirst({ where: { id: workoutId, userId } })
+      const plannedWorkoutId = current?.plannedWorkoutId
+      if (!plannedWorkoutId) return
+      const { duplicateOf } = current
+
       // Unlink the workout and keep automatic matching from linking it again
       const autoLinkDisabledAt = new Date()
       await tx.workout.update({
@@ -81,9 +86,7 @@ export default defineEventHandler(async (event) => {
         userId,
         OR: [
           { duplicateOf: workoutId },
-          ...(workout.duplicateOf
-            ? [{ id: workout.duplicateOf }, { duplicateOf: workout.duplicateOf }]
-            : [])
+          ...(duplicateOf ? [{ id: duplicateOf }, { duplicateOf }] : [])
         ],
         id: { not: workoutId }
       }
@@ -98,26 +101,7 @@ export default defineEventHandler(async (event) => {
         where: { workoutId, plannedWorkoutId }
       })
 
-      // Update planned workout status back to pending
-      // But first check if ANY OTHER workout is linked to it (unlikely but possible in schema)
-      const otherLinkedWorkouts = await tx.workout.count({
-        where: {
-          plannedWorkoutId: plannedWorkoutId,
-          id: { not: workoutId },
-          // Merged-away duplicates keep their link but must not count as completions.
-          isDuplicate: false
-        }
-      })
-
-      if (otherLinkedWorkouts === 0) {
-        await tx.plannedWorkout.update({
-          where: { id: plannedWorkoutId },
-          data: {
-            completed: false,
-            completionStatus: 'PENDING'
-          }
-        })
-      }
+      await resetPlanWithoutActivities(tx, plannedWorkoutId)
     })
 
     // REACTIVE: Trigger fueling plan update for the workout date

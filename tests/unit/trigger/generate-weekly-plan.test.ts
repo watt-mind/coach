@@ -265,15 +265,13 @@ describe('generateWeeklyPlan task', () => {
           ...user,
           timezone: 'America/Los_Angeles'
         } as any)
-        vi.mocked(prisma.trainingWeek.findFirst).mockResolvedValue(
-          discover
-            ? ({
-                ...trainingWeek,
-                startDate: new Date('2026-11-09'),
-                endDate: new Date('2026-11-15')
-              } as any)
-            : null
-        )
+        const discovered = {
+          ...trainingWeek,
+          startDate: new Date('2026-11-09'),
+          endDate: new Date('2026-11-15')
+        } as any
+        vi.mocked(prisma.trainingWeek.findFirst).mockResolvedValue(discover ? discovered : null)
+        vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue(discovered)
         vi.mocked(generateStructuredAnalysis).mockResolvedValue({
           days: [day('2026-11-09', 30), day('2026-11-15', 30)],
           weekSummary: 'Standalone',
@@ -740,6 +738,29 @@ describe('generateWeeklyPlan task', () => {
       await expect(
         runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
       ).resolves.toMatchObject({ success: false, skipped: true })
+      expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+      expect(prisma.plannedWorkout.createMany).not.toHaveBeenCalled()
+      expect(prisma.weeklyTrainingPlan.create).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['moved', '2026-03-23', '2026-03-29'],
+      ['was shortened', '2026-03-16', '2026-03-20']
+    ])('replaces nothing when the week %s during generation', async (_name, start, end) => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      vi.mocked(generateStructuredAnalysis).mockImplementation((async () => {
+        vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue({
+          ...trainingWeek,
+          startDate: new Date(start),
+          endDate: new Date(end)
+        } as any)
+        return { days: compliantDays }
+      }) as any)
+
+      await expect(
+        runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+      ).resolves.toMatchObject({ success: false, reason: 'PLAN_CHANGED' })
+      expect(prisma.plannedWorkout.updateMany).not.toHaveBeenCalled()
       expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
       expect(prisma.plannedWorkout.createMany).not.toHaveBeenCalled()
       expect(prisma.weeklyTrainingPlan.create).not.toHaveBeenCalled()

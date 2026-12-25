@@ -41,3 +41,22 @@ it.each([
   }
   wrapper.unmount()
 })
+
+it.each([
+  ['only the notes', 70.2, undefined],
+  ['the value', 71, 71]
+])('sends what was edited when changing %s', async (_, shown, expected) => {
+  const fetch = vi.fn().mockResolvedValue({ items: [] })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(MeasurementsSettings, { shallow: true })
+  const vm = wrapper.vm as any
+  vm.openEditModal({ id: 'm1', metricKey: 'weight', unit: 'kg', value: 70.24, notes: '' })
+  vm.editValue = shown
+  vm.editNotes = 'after breakfast'
+  await vm.saveEdit()
+
+  const patch = fetch.mock.calls.find((call: any[]) => call[1]?.method === 'PATCH')?.[1].body
+  expect(patch.value).toBe(expected)
+  expect(patch.notes).toBe('after breakfast')
+  wrapper.unmount()
+})

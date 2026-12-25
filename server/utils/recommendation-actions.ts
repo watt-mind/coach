@@ -1,3 +1,4 @@
+import type { PlannedWorkout } from '@prisma/client'
 import { prisma } from './db'
 import { getDefaultWorkoutStartTime, resolveNewWorkoutStartTime } from './default-start-time'
 import {
@@ -9,13 +10,16 @@ import { buildStructureClearFields } from './planned-workout-structure-sync'
 import { supersedeActiveStructureGenerationRuns } from './structure-generation-run'
 import {
   OPEN_PLANNED_WORKOUT_WHERE,
+  TARGET_WORKOUT_CHANGED_MESSAGE,
   validateRecommendationAcceptanceTarget
 } from './recommendation-guardrails'
 import { enqueuePlannedWorkoutStructureGeneration } from './planned-workout-structure-trigger'
 import { recommendationRepository } from './repositories/recommendationRepository'
 import { activityRecommendationRepository } from './repositories/activityRecommendationRepository'
-import { athleteMetricsService } from './athleteMetricsService'
+import { athleteMetricsService, ThresholdConflictError } from './athleteMetricsService'
 import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
+
+class WorkoutChangedError extends Error {}
 
 export async function acceptActivityRecommendation(userId: string, recommendationId: string) {
   const recommendation = await prisma.activityRecommendation.findUnique({
@@ -26,7 +30,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   })
 
   if (!recommendation || recommendation.userId !== userId) {
-    return { error: 'Recommendation not found' }
+    return { error: 'Recommendation not found', code: 'not_found' }
   }
 
   if (recommendation.userAccepted) {
@@ -54,17 +58,18 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
       : null)
 
   const newDescription = `${modifications.description || ''}${modifications.zone_adjustments ? `\n\nZone Adjustments: ${modifications.zone_adjustments}` : ''}`
-  const type =
+  // Without a new sport the session keeps its own; advice to rest replaces it.
+  const type: string | null =
     modifications.new_type === 'Gym'
       ? 'WeightTraining'
-      : modifications.new_type || targetWorkout?.type || 'Ride'
+      : modifications.new_type ||
+        (recommendation.recommendation === 'rest' ? 'Rest' : (targetWorkout?.type ?? null))
   const title =
     modifications.new_title?.trim() ||
     (type === 'Rest' ? 'Rest Day' : targetWorkout?.title || 'Updated Workout')
-  const durationSec =
-    modifications.new_duration_min !== undefined && modifications.new_duration_min !== null
-      ? Math.round(modifications.new_duration_min * 60)
-      : undefined
+  // A rest day without numbers must not keep the length and load of the old session.
+  const newDurationMin = modifications.new_duration_min ?? (type === 'Rest' ? 0 : undefined)
+  const durationSec = newDurationMin === undefined ? undefined : Math.round(newDurationMin * 60)
 
   const activeWorkoutCountForDate = await prisma.plannedWorkout.count({
     where: {
@@ -91,50 +96,84 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
     }
   }
 
-  let targetPlannedWorkoutId = targetWorkout?.id || recommendation.plannedWorkoutId
-  const nextSyncStatus = (syncStatus: string | null | undefined) =>
-    syncStatus === 'LOCAL_ONLY' ? 'LOCAL_ONLY' : 'PENDING'
-
-  let updatedWorkout
-
-  if (targetPlannedWorkoutId) {
-    if (type === 'Rest') await supersedeActiveStructureGenerationRuns(targetPlannedWorkoutId)
-    updatedWorkout = await prisma.plannedWorkout.update({
-      where: { id: targetPlannedWorkoutId },
-      data: {
-        title,
-        type,
-        durationSec,
-        tss: modifications.new_tss,
-        description: newDescription,
-        modifiedLocally: true,
-        syncStatus: nextSyncStatus(targetWorkout?.syncStatus),
-        syncError: null,
-        ...(type === 'Rest' ? buildStructureClearFields() : {})
-      }
-    })
-  } else {
-    updatedWorkout = await prisma.plannedWorkout.create({
-      data: {
-        userId,
-        externalId: `recommendation-${recommendationId}`,
-        date: recommendation.date,
-        startTime: resolveNewWorkoutStartTime(null, type, await getDefaultWorkoutStartTime(userId)),
-        title,
-        description: newDescription,
-        type,
-        durationSec,
-        tss: modifications.new_tss,
-        completed: false,
-        modifiedLocally: true,
-        syncStatus: 'LOCAL_ONLY',
-        syncError: null,
-        rawJson: {},
-        managedBy: 'COACH_WATTS'
-      }
-    })
-    targetPlannedWorkoutId = updatedWorkout.id
+  if (!targetWorkout && !type) {
+    return {
+      error: 'This recommendation does not name a sport, so no workout could be created.',
+      code: 'conflict'
+    }
   }
+
+  const changes = {
+    title,
+    durationSec,
+    tss: type === 'Rest' ? (modifications.new_tss ?? 0) : modifications.new_tss,
+    description: newDescription,
+    modifiedLocally: true,
+    syncError: null
+  }
+  const startTime = targetWorkout
+    ? null
+    : resolveNewWorkoutStartTime(null, type, await getDefaultWorkoutStartTime(userId))
+
+  // Only the request that claims the recommendation changes the workout and starts the work after it.
+  let updatedWorkout: PlannedWorkout | null
+  try {
+    updatedWorkout = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.activityRecommendation.updateMany({
+        where: {
+          id: recommendationId,
+          userId,
+          OR: [{ userAccepted: null }, { userAccepted: false }]
+        },
+        data: { userAccepted: true, status: 'COMPLETED' }
+      })
+      if (claimed.count === 0) return null
+
+      let workout: PlannedWorkout
+      if (targetWorkout) {
+        // Runs before the workout, the lock order of the structure generation: otherwise a deadlock.
+        await supersedeActiveStructureGenerationRuns(targetWorkout.id, tx)
+        const [updated] = await tx.plannedWorkout.updateManyAndReturn({
+          where: { id: targetWorkout.id, userId, updatedAt: targetWorkout.updatedAt },
+          data: {
+            ...changes,
+            type,
+            syncStatus: targetWorkout.syncStatus === 'LOCAL_ONLY' ? 'LOCAL_ONLY' : 'PENDING',
+            // The old steps belong to the old session, also when no new ones can be generated.
+            ...buildStructureClearFields()
+          }
+        })
+        if (!updated) throw new WorkoutChangedError()
+        workout = updated
+      } else {
+        workout = await tx.plannedWorkout.create({
+          data: {
+            ...changes,
+            type,
+            userId,
+            externalId: `recommendation-${recommendationId}`,
+            date: recommendation.date,
+            startTime,
+            completed: false,
+            syncStatus: 'LOCAL_ONLY',
+            rawJson: {},
+            managedBy: 'COACH_WATTS'
+          }
+        })
+      }
+
+      await tx.activityRecommendation.update({
+        where: { id: recommendationId },
+        data: { plannedWorkoutId: workout.id }
+      })
+      return workout
+    })
+  } catch (error) {
+    if (!(error instanceof WorkoutChangedError)) throw error
+    return { error: TARGET_WORKOUT_CHANGED_MESSAGE, code: 'conflict' }
+  }
+  if (!updatedWorkout) return { error: 'Recommendation already accepted' }
+  const targetPlannedWorkoutId = updatedWorkout.id
 
   const requiresStructure = updatedWorkout.type !== 'Rest'
   const isLocal =
@@ -161,23 +200,28 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
       })) || updatedWorkout
   }
 
+  // The generation task is responsible for syncing the final structure to Intervals.
   let structureGenerationRunId: string | undefined
+  let structureGeneration: 'queued' | 'failed' | undefined
 
   if (requiresStructure) {
     const queued = await enqueuePlannedWorkoutStructureGeneration({
       userId,
-      plannedWorkoutId: targetPlannedWorkoutId!,
+      plannedWorkoutId: targetPlannedWorkoutId,
       source: 'recommendation'
     })
-    if (queued.status !== 'queued') {
+    structureGeneration = queued.status
+    if (queued.status === 'queued') {
+      structureGenerationRunId = queued.generationRunId
+    } else {
       console.error(
         'Failed to trigger structure generation after recommendation accept:',
         queued.error
       )
-    } else if (queued.status === 'queued') {
-      structureGenerationRunId = queued.generationRunId
     }
-  } else if (!isLocal) {
+  }
+  if (structureGeneration !== 'queued' && !isLocal) {
+    // Without pending steps nothing else would bring the change to Intervals.
     await syncPlannedWorkoutToIntervals(
       'UPDATE',
       {
@@ -195,15 +239,6 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
     )
   }
 
-  await prisma.activityRecommendation.update({
-    where: { id: recommendationId },
-    data: {
-      userAccepted: true,
-      plannedWorkoutId: targetPlannedWorkoutId,
-      status: 'COMPLETED'
-    }
-  })
-
   await refreshStoredFuelingPlans(
     userId,
     [recommendation.date, updatedWorkout.date],
@@ -212,10 +247,14 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
 
   return {
     success: true,
-    message: 'Recommendation accepted and workout updated',
+    message:
+      structureGeneration === 'failed'
+        ? 'Workout updated, but its steps could not be created. Generate them on the workout page.'
+        : 'Recommendation accepted and workout updated',
     source: 'activity_recommendation' as const,
     planned_workout_id: targetPlannedWorkoutId,
-    generation_run_id: structureGenerationRunId
+    generation_run_id: structureGenerationRunId,
+    ...(structureGeneration ? { structureGeneration } : {})
   }
 }
 
@@ -254,15 +293,32 @@ export async function dismissRecommendation(
   }
 }
 
+/** Marks a recommendation as done and applies its detected threshold, both or neither. */
 export async function completeProfileRecommendation(userId: string, recommendationId: string) {
-  const rec = await recommendationRepository.findById(recommendationId, userId)
-  if (!rec) return { error: 'Recommendation not found' }
+  try {
+    const found = await prisma.$transaction(async (tx) => {
+      // The locks keep a detection or a change by the athlete from coming between check and write.
+      await tx.$queryRaw`SELECT "id" FROM "Recommendation" WHERE "id" = ${recommendationId} AND "userId" = ${userId} FOR UPDATE`
+      const rec = await tx.recommendation.findUnique({ where: { id: recommendationId, userId } })
+      if (!rec) return false
 
-  await athleteMetricsService.applyThresholdRecommendation(rec)
-  await recommendationRepository.update(recommendationId, userId, {
-    status: 'COMPLETED',
-    completedAt: new Date()
-  })
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
+      await tx.$queryRaw`SELECT "id" FROM "SportSettings" WHERE "userId" = ${userId} ORDER BY "id" FOR UPDATE`
+      await athleteMetricsService.applyThresholdRecommendation(rec, tx)
+
+      if (rec.status !== 'COMPLETED') {
+        await tx.recommendation.update({
+          where: { id: recommendationId, userId },
+          data: { status: 'COMPLETED', completedAt: new Date() }
+        })
+      }
+      return true
+    })
+    if (!found) return { error: 'Recommendation not found', code: 'not_found' }
+  } catch (error) {
+    if (!(error instanceof ThresholdConflictError)) throw error
+    return { error: error.message, code: 'conflict' }
+  }
 
   return {
     success: true,

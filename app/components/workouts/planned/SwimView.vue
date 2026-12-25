@@ -48,6 +48,7 @@
       <div v-else-if="activeTab === 'edit'">
         <WorkoutStepsEditor
           :steps="workout.structuredWorkout?.steps || []"
+          :saving="saving"
           @save="$emit('save', $event)"
           @cancel="activeTab = 'view'"
         />
@@ -67,6 +68,7 @@
   const props = defineProps<{
     workout: any
     generating?: boolean
+    saving?: boolean
     allowEdit?: boolean
     stepsTab?: 'view' | 'edit'
     isBlueprint?: boolean

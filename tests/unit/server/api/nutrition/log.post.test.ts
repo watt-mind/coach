@@ -113,6 +113,23 @@ describe('POST /api/nutrition/:id/log', () => {
     expect(generateStructuredAnalysis).not.toHaveBeenCalled()
   })
 
+  it('reports a saved drink as saved when the fueling plan cannot be read', async () => {
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+      items: [{ name: 'Water', calories: 0, entryType: 'HYDRATION', waterMl: 500 }]
+    } as any)
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null as any)
+    vi.mocked(nutritionRepository.create).mockResolvedValue({ id: 'n1' } as any)
+    vi.mocked(metabolicService.calculateFuelingPlanForDate).mockRejectedValueOnce(
+      new Error('database unavailable')
+    )
+    const handler = await getHandler()
+
+    await expect(
+      handler({ params: { id: '2026-07-21' }, body: { query: '500 ml water' } } as any)
+    ).resolves.toMatchObject({ success: true, hydration: [{ fluidMl: 500, intraWorkout: null }] })
+    expect(nutritionRepository.create).toHaveBeenCalledTimes(1)
+  })
+
   it('merges the meal-array change and recalculated totals into a single version-checked write', async () => {
     const existing = {
       id: 'n1',

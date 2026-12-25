@@ -72,8 +72,8 @@ export const WorkoutParser = {
       if (!currentStackItem) continue
       const currentContainer = currentStackItem.steps
 
-      // Detect Repeats: "4x" or "4 x"
-      const repeatMatch = trimmedLine.match(/^(\d+)\s*x$/i)
+      // Detect Repeats: "4x", "4 x" or "- 4x"
+      const repeatMatch = trimmedLine.match(/^(?:-\s*)?(\d+)\s*x$/i)
       if (repeatMatch) {
         const reps = parseInt(repeatMatch[1] || '1', 10)
         const newGroup: ParsedWorkoutStep = {

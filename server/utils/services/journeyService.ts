@@ -52,8 +52,7 @@ export const journeyService = {
 
     // 1. Get Metabolic Snapshot at the time of the event
     // We fetch the metabolic state for the day to get accurate starting points
-    const dateUtc = new Date(timestamp)
-    dateUtc.setUTCHours(0, 0, 0, 0)
+    const dateUtc = getUserLocalDate(timezone, timestamp)
 
     const state = await metabolicService.getMetabolicStateForDate(userId, dateUtc)
     const { points } = await metabolicService.getDailyTimeline(

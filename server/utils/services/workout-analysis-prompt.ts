@@ -9,6 +9,7 @@
  */
 import { formatAthleteIdentity, type AthleteIdentity } from '../athlete-identity'
 import { getStressScore, getStressScoreUnit } from '../../../shared/training-load'
+import { readWorkoutEnergy } from '../../../shared/workout-energy'
 import { formatUserDate } from '../date'
 import {
   formatPromptWeight,
@@ -470,8 +471,9 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
     data.load_unit = getStressScoreUnit(workout)
   }
   if (workout.intensity) data.intensity = workout.intensity
-  if (workout.kilojoules) data.kilojoules = workout.kilojoules
-  if (workout.calories) data.calories = workout.calories
+  const energy = readWorkoutEnergy(workout)
+  if (energy.kilojoules) data.kilojoules = energy.kilojoules
+  if (energy.calories) data.calories = energy.calories
 
   // Performance metrics
   if (workout.variabilityIndex) data.variability_index = workout.variabilityIndex

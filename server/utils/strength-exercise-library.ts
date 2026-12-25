@@ -696,3 +696,94 @@ export function normalizeStructuredStrengthWorkout(structuredWorkout: any) {
     exercises: flattenStrengthBlocksToExercises(blocks)
   }
 }
+
+const PRESCRIPTION_UNITS: Record<string, string> = {
+  reps: 'reps',
+  distance_meters: 'm',
+  distance_km: 'km',
+  distance_ft: 'ft',
+  distance_yd: 'yd',
+  distance_miles: 'miles'
+}
+
+const LOAD_UNITS: Record<string, string> = {
+  weight_kg: 'kg',
+  weight_lb: 'lb',
+  weight_per_side_kg: 'kg/side',
+  weight_per_side_lb: 'lb/side'
+}
+
+const PLAIN_NUMBER = /^\d+(\.\d+)?(\s*-\s*\d+(\.\d+)?)?$/
+
+/** The editor saves a bare number and keeps its unit in the load mode. */
+function formatSetLoad(value: unknown, loadMode: unknown) {
+  const load = String(value ?? '').trim()
+  const unit = LOAD_UNITS[String(loadMode)]
+  return unit && PLAIN_NUMBER.test(load) ? `${load} ${unit}` : load
+}
+
+function formatSetAmount(value: unknown, prescriptionMode: string) {
+  const amount = String(value ?? '').trim()
+  if (!amount) return ''
+  if (prescriptionMode === 'duration') {
+    // Durations are saved in seconds. Text such as "1 min" already has its unit, but "1m" would
+    // read as a distance.
+    if (PLAIN_NUMBER.test(amount)) return `${amount} s`
+    return amount.replace(/^(\d+)\s*m$/i, '$1 min')
+  }
+  if (prescriptionMode === 'reps_per_side') return `${amount}/side reps`
+  return `${amount} ${PRESCRIPTION_UNITS[prescriptionMode] || 'reps'}`
+}
+
+function readExerciseSets(exercise: any) {
+  const mode =
+    [exercise?.prescriptionMode, exercise?.prescriptionType].find((value) =>
+      STRENGTH_PRESCRIPTION_MODES.has(value)
+    ) || inferLegacyPrescriptionMode(exercise)
+  const rows: any[] = exercise?.setRows?.length
+    ? exercise.setRows
+    : normalizeStrengthSetRows([], normalizePositiveInt(exercise?.sets), {
+        value: inferLegacyValue(exercise, mode) || normalizeValue(exercise?.value),
+        loadValue: normalizeValue(exercise?.weight)
+      })
+  return rows.map((row) => ({
+    amount: formatSetAmount(row?.value, mode),
+    load: formatSetLoad(row?.loadValue, exercise?.loadMode),
+    rest: String(row?.restOverride ?? '').trim()
+  }))
+}
+
+/** The exercises of a strength workout as text for Intervals.icu, which has no fields for them. */
+export function formatStrengthWorkoutText(structuredWorkout: any): string {
+  // Blocks hold every set. The flat exercises only have a summary of them.
+  const blockSteps = (structuredWorkout?.blocks || []).flatMap((block: any) => block?.steps || [])
+  const exercises: any[] = blockSteps.length ? blockSteps : structuredWorkout?.exercises || []
+
+  return exercises
+    .map((exercise) => {
+      const lines = [`- **${exercise.name}**`]
+      const sets = readExerciseSets(exercise)
+      const first = sets[0]!
+      const isUniform = sets.every(
+        (set) => set.amount === first.amount && set.load === first.load && set.rest === first.rest
+      )
+      if (isUniform) {
+        const amount = first.amount ? ` x ${first.amount}` : ''
+        lines.push(`  - ${sets.length} sets${amount}${first.load ? ` @ ${first.load}` : ''}`)
+      } else {
+        lines.push(`  - ${sets.length} sets`)
+        sets.forEach((set, index) => {
+          const details = [set.amount, set.load, set.rest && `rest ${set.rest}`]
+            .filter(Boolean)
+            .join(', ')
+          if (details) lines.push(`  - Set ${index + 1}: ${details}`)
+        })
+      }
+      const rest = (isUniform && first.rest) || exercise.defaultRest || exercise.rest
+      if (rest) lines.push(`  - Rest: ${rest}`)
+      // One line, because only that line is read back as the note.
+      if (exercise.notes) lines.push(`  - Note: ${exercise.notes.replace(/\s*\n\s*/g, ' ')}`)
+      return lines.join('\n')
+    })
+    .join('\n\n')
+}

@@ -803,32 +803,37 @@
     // refresh will be triggered automatically by watch
   }
 
-  // Poll for updates if profile is processing
+  // Poll for updates while the profile is queued or being generated
+  const isGenerating = (status?: string) =>
+    ['PENDING', 'QUEUED', 'PROCESSING'].includes(status ?? '')
+
   const startPolling = () => {
-    if (profile.value?.status === 'PROCESSING') {
-      poll(
-        async () => {
-          await refresh()
-          return profile.value
-        },
-        (data: any) => data?.status !== 'PROCESSING',
-        {
-          interval: 5000
-        }
-      )
-    }
+    poll(
+      async () => {
+        await refresh()
+        return profile.value
+      },
+      (data: any) => !isGenerating(data?.status),
+      {
+        interval: 5000,
+        // As long as the generation task may run
+        maxAttempts: 120
+      }
+    )
   }
 
-  // Watch for profile status changes to trigger polling
+  // On the way into generating only, so that a queued profile that starts has one poll
   watch(
-    () => profile.value?.status,
-    (newStatus) => {
-      if (newStatus === 'PROCESSING') {
-        startPolling()
-      }
+    () => isGenerating(profile.value?.status),
+    (generating) => {
+      if (generating) startPolling()
     },
     { immediate: true }
   )
+
+  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
+  onTaskCompleted('generate-athlete-profile', () => refresh())
+  onTaskFailed('generate-athlete-profile', () => refresh(), { statuses: ['FAILED', 'CANCELED'] })
 
   const statusColor = computed(() => {
     if (!profile.value) return 'neutral'

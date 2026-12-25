@@ -606,6 +606,7 @@
   "grocery_week_hint": "La période Semaine couvre la semaine de plan affichée ({start} – {end}).",
   "grocery_forward_hint": "Les autres périodes commencent aujourd’hui. Choisissez Semaine pour la semaine affichée.",
   "grocery_rows_note": "La liste ne contient que les ingrédients des repas prévus, pas les objectifs ni les suggestions.",
+  "grocery_excluded_meals": "Absents de cette liste : ces repas prévus mentionnent un aliment que vous excluez désormais. Remplacez-les dans votre plan.",
   "tasks": "Tâches",
   "event_fallback": "Événement",
   "logged_manually": "Saisi manuellement",

@@ -114,7 +114,10 @@ function sleepDuration(values: Record<string, any>): number | null {
 /** The source of the stored night, or null when no device recorded one. */
 export function sleepSource(history: unknown): string | null {
   const entries: any[] = Array.isArray(history) ? history : []
-  for (const entry of [...entries].reverse()) {
+  // A null marker: the night's owner went away and nobody took over.
+  const released = entries.findLastIndex((entry) => entry?.sleepSource === null)
+  const since = entries.slice(released + 1)
+  for (const entry of [...since].reverse()) {
     if (entry?.sleepSource) return entry.sleepSource
     const isCreated = entry?.changes === 'created'
     const duration = entry?.changes?.sleepSecs ?? entry?.changes?.sleepHours
@@ -123,12 +126,12 @@ export function sleepSource(history: unknown): string | null {
     if (isCreated || duration.old == null) break
   }
   // The athlete entered the duration, so the details tell which device was worn.
-  const details = entries.findLast(
+  const details = since.findLast(
     (entry) => !isAthleteEntry(entry) && SLEEP_DETAILS.some((field) => entry?.changes?.[field])
   )
   if (details) return details.source
   // Sleep without any history is an old import.
-  return entries.some(isAthleteEntry) ? null : 'unknown'
+  return released >= 0 || entries.some(isAthleteEntry) ? null : 'unknown'
 }
 
 /**

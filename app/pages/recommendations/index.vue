@@ -361,11 +361,11 @@
 
   // Fetch History (Completed/Dismissed)
   const {
-    data: allHistory,
+    data: historyRecs,
     pending: historyPending,
     refresh: refreshHistory
   } = await useFetch('/api/recommendations', {
-    query: { status: 'ALL', category: selectedCategory },
+    query: { status: 'CLOSED', category: selectedCategory },
     lazy: true,
     key: 'history-recs',
     watch: [selectedCategory]
@@ -410,10 +410,7 @@
     )
   )
 
-  const sortedHistoryRecs = computed(() => {
-    const history = allHistory.value?.filter((r: any) => r.status !== 'ACTIVE') || []
-    return sortRecommendations(history)
-  })
+  const sortedHistoryRecs = computed(() => sortRecommendations(historyRecs.value))
 
   async function refreshAll() {
     await Promise.all([refreshPinned(), refreshActive(), refreshHistory(), refreshCategories()])
@@ -453,7 +450,11 @@
       toast.add({ title: action, color: 'success' })
       await refreshAll()
     } catch (e) {
-      toast.add({ title: t.value('page_toast_status_error'), color: 'error' })
+      toast.add({
+        title: t.value('page_toast_status_error'),
+        description: serverError(e),
+        color: 'error'
+      })
     }
   }
 </script>

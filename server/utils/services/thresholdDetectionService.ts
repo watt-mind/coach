@@ -1,5 +1,6 @@
 import { prisma as globalPrisma } from '../db'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
+import { findThresholdTarget } from '../threshold-target'
 import { findPeakEfforts } from '../interval-detection'
 import { createUserNotification } from '../notifications'
 import { queueThresholdUpdateEmail } from '../workout-insight-email'
@@ -902,35 +903,58 @@ export const thresholdDetectionService = {
       }
     }
 
-    // Check if an active recommendation for this metric already exists to avoid spamming
-    const existing = await prisma.recommendation.findFirst({
+    // Update the active recommendation for the same metric and target to avoid spamming
+    const active = await prisma.recommendation.findMany({
       where: {
         userId,
         metric,
         status: 'ACTIVE',
         sourceType: 'workout'
-      }
+      },
+      orderBy: { generatedAt: 'desc' }
     })
-
-    if (existing) {
-      // Update existing recommendation
-      await prisma.recommendation.update({
-        where: { id: existing.id },
-        data: {
-          title,
-          description,
-          generatedAt: new Date(),
-          history: {
-            oldValue,
-            newValue,
-            workoutId,
-            sportName,
-            sportProfileId,
-            workoutDate
-          }
+    let existing: any = null
+    if (active.length > 0) {
+      const targetKey = async (recorded: any) => {
+        const target = await findThresholdTarget(userId, metric, recorded, prisma)
+        if (target.isMissing) return null
+        // The peak of a ride says nothing about the higher maximum of a run.
+        const isPerProfile =
+          target.isOwnThreshold ||
+          (metric === 'MAX_HR' &&
+            target.sportProfile &&
+            target.sportProfile.id !== target.defaultProfile?.id)
+        return isPerProfile ? target.sportProfile.id : 'general'
+      }
+      const key = await targetKey({ workoutId, sportName, sportProfileId })
+      for (const candidate of active) {
+        if (key !== null && (await targetKey(candidate.history)) === key) {
+          existing = candidate
+          break
         }
-      })
-    } else {
+      }
+    }
+
+    // The athlete may complete or dismiss it in the meantime; then the new value needs its own.
+    const updated = existing
+      ? await prisma.recommendation.updateMany({
+          where: { id: existing.id, status: 'ACTIVE' },
+          data: {
+            title,
+            description,
+            generatedAt: new Date(),
+            history: {
+              oldValue,
+              newValue,
+              workoutId,
+              sportName,
+              sportProfileId,
+              workoutDate
+            }
+          }
+        })
+      : null
+    if (!updated?.count) {
       // Create new
       await prisma.recommendation.create({
         data: {

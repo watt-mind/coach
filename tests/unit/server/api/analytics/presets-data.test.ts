@@ -78,6 +78,19 @@ describe('analytics presets data', () => {
     mocks.runSettings.mockResolvedValue({ thresholdPace: 3 })
   })
 
+  it('leaves no gap between a rolling block and the one before it', async () => {
+    await run(
+      'compliance',
+      { mode: 'prior-block-vs-current-block' },
+      { startDate: '2026-11-01T12:00:00.000Z', endDate: '2026-12-01T12:00:00.000Z' }
+    )
+
+    const [current, previous] = mocks.workouts.mock.calls.map(
+      (call) => call[0].where.OR?.[0].date ?? call[0].where.date
+    )
+    expect(current.gte.getTime() - previous.lte.getTime()).toBe(1)
+  })
+
   it('counts a recording pause as time, and takes no best from an average', async () => {
     mocks.workouts.mockResolvedValue([
       workout('paused'),
