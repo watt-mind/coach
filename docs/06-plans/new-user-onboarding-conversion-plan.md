@@ -390,6 +390,13 @@ Replace the static checklist with a persisted state machine:
 
 Render the state from server data. Do not call a user onboarded merely because an integration row exists. Keep a compact “Finish setup” card on the real dashboard until first value is viewed, and allow the user to resume after OAuth, refresh, or another device.
 
+Rules in place since December 2026 (`server/utils/onboarding-status.ts`, `server/utils/first-insight.ts`, `server/utils/deferred-provider-ingest.ts`):
+
+- Only logged food or water counts as nutrition data. A nightly job adds an empty nutrition day for everyone, which used to end the setup on the second day.
+- Every service starts its first import in its connect callback. Garmin sends its history by itself.
+- The first athlete profile starts when the athlete opens Today and there is a workout from the last 30 days, whatever the source was. `insightState` says how far it is, and the setup card claims an analysis only while one runs.
+- Whoever connects their first service returns to Today, not to the app settings.
+
 Why: users need a reliable sense of progress, and the business needs a shared, queryable definition of activation.
 
 ### P0 — Design the shortest path by signup method
