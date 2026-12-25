@@ -2348,7 +2348,7 @@
     const w = workout.value
     if (!w) return []
     const form = calculateForm(w)
-    const load = formatNumber(getStressScore(w))
+    const load = Math.round(getStressScore(w))
     return [
       {
         key: 'Fitness (CTL)',
