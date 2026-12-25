@@ -1,0 +1,110 @@
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
+import { workoutStreamRepository } from '../../../../../server/utils/repositories/workoutStreamRepository'
+
+const { prismaMock, workoutRepositoryMock } = vi.hoisted(() => {
+  const prismaObj = {
+    workout: {
+      findFirst: vi.fn()
+    },
+    llmUsage: {
+      findFirst: vi.fn()
+    },
+    user: {
+      findUnique: vi.fn()
+    }
+  }
+  const workoutRepoObj = {
+    getById: vi.fn()
+  }
+  vi.stubGlobal('defineEventHandler', (fn: unknown) => fn)
+  vi.stubGlobal('defineRouteMeta', () => {})
+  vi.stubGlobal('getQuery', () => ({}))
+  vi.stubGlobal('getRouterParam', () => 'workout-1')
+  vi.stubGlobal('createError', (err: any) => {
+    const error = new Error(err.message)
+    ;(error as any).statusCode = err.statusCode
+    return error
+  })
+  vi.stubGlobal('prisma', prismaObj)
+  vi.stubGlobal('workoutRepository', workoutRepoObj)
+  return { prismaMock: prismaObj, workoutRepositoryMock: workoutRepoObj }
+})
+
+vi.mock('../../../../../server/utils/auth-guard', () => ({
+  requireAuth: vi.fn().mockResolvedValue({
+    id: 'user-1',
+    weight: 72,
+    weightUnits: 'Kilograms',
+    distanceUnits: 'Kilometers',
+    language: 'en'
+  })
+}))
+
+vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: {
+    getForActivityType: vi.fn()
+  }
+}))
+
+vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
+  workoutStreamRepository: {
+    findByWorkoutId: vi.fn()
+  }
+}))
+
+vi.mock('../../../../../server/utils/workout-analysis-facts', () => ({
+  buildWorkoutAnalysisFacts: vi.fn().mockReturnValue({ v1: true }),
+  buildWorkoutAnalysisFactsV2: vi.fn().mockReturnValue({ v2: true })
+}))
+
+describe('GET /api/workouts/[id]', () => {
+  afterAll(() => {
+    vi.unstubAllGlobals()
+  })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('parallelizes post-workout lookups and reuses user profile fields from requireAuth', async () => {
+    const workoutDate = new Date('2026-12-20T09:00:00.000Z')
+    workoutRepositoryMock.getById.mockResolvedValue({
+      id: 'workout-1',
+      userId: 'user-1',
+      type: 'Ride',
+      date: workoutDate,
+      personalBests: [],
+      plannedWorkout: null,
+      autoLinkDisabledAt: null
+    })
+    prismaMock.llmUsage.findFirst.mockResolvedValue({
+      id: 'llm-1',
+      feedback: 'THUMBS_UP',
+      feedbackText: 'Good'
+    })
+    prismaMock.workout.findFirst
+      .mockResolvedValueOnce({ id: 'workout-prev' })
+      .mockResolvedValueOnce({ id: 'workout-next' })
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({ ftp: 280 } as any)
+    vi.mocked(workoutStreamRepository.findByWorkoutId).mockResolvedValue({
+      workoutId: 'workout-1',
+      lapSplits: []
+    } as any)
+
+    const handler = (await import('../../../../../server/api/workouts/[id].get')).default as any
+    const result = await handler({})
+
+    expect(prismaMock.user.findUnique).not.toHaveBeenCalled()
+    expect(result).toMatchObject({
+      id: 'workout-1',
+      llmUsageId: 'llm-1',
+      feedback: 'THUMBS_UP',
+      feedbackText: 'Good',
+      prevWorkoutId: 'workout-prev',
+      nextWorkoutId: 'workout-next',
+      analysisFacts: { v1: true },
+      analysisFactsV2: { v2: true }
+    })
+  })
+})
