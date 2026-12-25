@@ -1,5 +1,6 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { markHandSetLoad } from '../../../utils/template-load'
 import { z } from 'zod/v3'
 import {
   annotateLibraryOwner,
@@ -98,7 +99,8 @@ export default defineEventHandler(async (event) => {
         durationSec: sourceData.durationSec || 0,
         tss: sourceData.tss,
         workIntensity: sourceData.workIntensity,
-        structuredWorkout: sourceData.structuredWorkout,
+        // The mark is about the load of the template that the session was scheduled from.
+        structuredWorkout: markHandSetLoad(sourceData.structuredWorkout, false),
         tags: tags || []
       },
       include: {

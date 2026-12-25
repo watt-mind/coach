@@ -791,6 +791,11 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
       expect((await schedule(90, hour({ value: 0.8, units: '%' }), 0.8)).tss).toBe(90)
     })
 
+    it('keeps a TSS marked as entered by hand, whatever the steps come to', async () => {
+      const steps = { ...hour({ value: 200, units: 'W' }), isLoadHandSet: true }
+      expect((await schedule(64, steps, 0.8)).tss).toBe(64)
+    })
+
     it('calculates a TSS again that came from thresholds nobody has any more', async () => {
       // 200 W was 44 TSS at an FTP of 300; now the athlete has 200 and the coach 250.
       expect((await schedule(44, hour({ value: 200, units: 'W' }), 0.67)).tss).toBe(100)

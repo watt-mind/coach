@@ -20,8 +20,8 @@ vi.mock('../../../../../../server/utils/repositories/sportSettingsRepository', (
 const handler = (await import('../../../../../../server/api/library/workouts/[id].patch'))
   .default as any
 
-const ride = (durationSeconds: number) => ({
-  steps: [{ type: 'Active', name: 'Steady', durationSeconds, power: { value: 0.8, units: '%' } }]
+const ride = (durationSeconds: number, value = 0.8) => ({
+  steps: [{ type: 'Active', name: 'Steady', durationSeconds, power: { value, units: '%' } }]
 })
 
 /** Saves an hour at 80% FTP, which comes to 64 TSS, and returns what was written. */
@@ -84,6 +84,42 @@ describe('the load of a library session after an edit', () => {
     const emptied = await save(90, { structuredWorkout: { exercises }, tss: null })
     expect(emptied.tss).toBeGreaterThan(0)
     expect(emptied.tss).not.toBe(90)
+  })
+
+  it('stays next to the new intensity when other steps come to the same load', async () => {
+    const written = await save(90, { structuredWorkout: ride(2400, 0.98) })
+    expect(written).toMatchObject({ tss: 90, workIntensity: 0.98 })
+  })
+
+  it('stays through every later edit once it was entered by hand', async () => {
+    let stored: any = {
+      id: 'template-1',
+      userId: 'user-1',
+      type: 'Ride',
+      tss: 64,
+      workIntensity: 0.8,
+      structuredWorkout: ride(3600)
+    }
+    const edit = async (body: Record<string, unknown>) => {
+      h.findFirst.mockResolvedValue(stored)
+      h.update.mockClear()
+      await handler({ body })
+      const written = Object.entries(h.update.mock.calls[0]![0].data)
+      stored = {
+        ...stored,
+        ...Object.fromEntries(written.filter(([, value]) => value !== undefined))
+      }
+      return stored.tss
+    }
+
+    expect(await edit({ tss: 90 })).toBe(90)
+    // An hour at 95% comes to 90 TSS itself, so the numbers no longer tell who chose it.
+    expect(await edit({ structuredWorkout: ride(3600, 0.95) })).toBe(90)
+    expect(await edit({ structuredWorkout: ride(1800) })).toBe(90)
+    expect(await edit({ title: 'Renamed' })).toBe(90)
+    // An emptied load is calculated again, and so is the next one.
+    expect(await edit({ structuredWorkout: ride(3600), tss: null })).not.toBe(90)
+    expect(await edit({ structuredWorkout: ride(1800) })).toBe(32)
   })
 
   it('is left alone when the steps come to the same load', async () => {
