@@ -685,7 +685,7 @@ describe('deduplicationService.mergeDuplicateGroup energy', () => {
 
 describe('deduplicationService.mergeDuplicateGroup and the comparison with the plan', () => {
   const discarded = () => vi.mocked(prisma.planAdherence.deleteMany).mock.calls
-  const merge = async (winner: object, copy: object, duplicateHasStreams = false) => {
+  const merge = async (winner: object, copy: Record<string, unknown>, duplicateHasStreams = false) => {
     vi.mocked(prisma.planAdherence.deleteMany).mockClear()
     const { tx } = installTransactionDouble({ liveWorkoutIds: ['a', 'b'], duplicateHasStreams })
     const group = buildGroup('a', 'b', copy)
