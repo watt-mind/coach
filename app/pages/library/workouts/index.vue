@@ -20,7 +20,7 @@
 
     <template #body>
       <div class="space-y-6">
-        <div class="flex flex-col justify-between gap-4 px-1 md:flex-row md:items-center sm:px-0">
+        <div class="flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div>
             <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ $t({ key: 'navigation_library_workouts', ns: 'common' }) }}
@@ -35,7 +35,7 @@
                 :aria-pressed="librarySource === option.value"
                 :color="librarySource === option.value ? 'primary' : 'neutral'"
                 :variant="librarySource === option.value ? 'soft' : 'ghost'"
-                class="shrink-0 rounded-xl px-3"
+                class="shrink-0 px-3"
                 @click="
                   () => {
                     librarySource = option.value
@@ -169,7 +169,7 @@
                   :aria-pressed="selectedDuration === range.value"
                   :color="selectedDuration === range.value ? 'primary' : 'neutral'"
                   :variant="selectedDuration === range.value ? 'soft' : 'ghost'"
-                  class="text-xs font-semibold px-2"
+                  class="px-2"
                   @click="
                     () => {
                       selectedDuration = range.value

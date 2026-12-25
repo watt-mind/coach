@@ -156,7 +156,6 @@
               icon="i-ph-link-break-bold"
               :loading="isUnlinking"
               :title="t('quick_unlink_from_plan')"
-              class="font-semibold text-2xs"
               @click="
                 () => {
                   void unlinkWorkout()
@@ -333,7 +332,7 @@
           <UButton
             color="neutral"
             variant="outline"
-            class="font-semibold text-xs px-5 py-2.5"
+            class="px-5 py-2.5"
             @click="
               () => {
                 void closeModal()
@@ -345,7 +344,7 @@
           <UButton
             color="primary"
             variant="solid"
-            class="font-semibold text-xs px-8 py-2.5"
+            class="px-8 py-2.5"
             @click="
               () => {
                 void viewFullWorkout()

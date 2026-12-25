@@ -39,7 +39,7 @@
         <UButton
           color="primary"
           variant="solid"
-          class="font-semibold px-6"
+          class="px-6"
           :loading="loading"
           icon="i-ph-arrows-clockwise-bold"
           @click="

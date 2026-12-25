@@ -42,7 +42,7 @@
     const container = toolbarRef.value
     if (!container) return
     const activeButton = container.querySelector<HTMLElement>('[data-active-tab="true"]')
-    activeButton?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+    activeButton?.scrollIntoView({ inline: 'center', block: 'nearest' })
     updateScrollHint()
   }
 

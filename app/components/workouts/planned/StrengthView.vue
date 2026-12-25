@@ -7,9 +7,7 @@
         : 'bg-default border-x-0 border border-default shadow-sm rounded-none  sm:rounded-xl'
     ]"
   >
-    <div
-      class="mb-4 flex flex-col gap-3 px-1 sm:px-0 sm:flex-row sm:items-center sm:justify-between"
-    >
+    <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <h2 class="text-base font-semibold text-highlighted">{{ t('strength_title') }}</h2>
       <WorkoutStructureActions
         :editing="activeTab === 'edit'"

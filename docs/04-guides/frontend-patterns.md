@@ -33,6 +33,7 @@ Change a value there, not in a page.
 - Three weights: 400, `font-medium`, `font-semibold`. No `uppercase`, wide `tracking-*`, `italic`.
 - The title stands in the body, at the top left of the content, on every page that a menu leads to and on reading pages. It stands in the bar at the top only where the page is a tool that needs the whole height (calendar, map, chat, chart builder, plan architect) or a short step with a way back (connecting a service).
 - Pages with a row of tabs (settings, profile) show the name of the open tab as their title and don't center their content, so that the title stays where it is from tab to tab.
+- A title starts at the same edge as the cards below it, also on phones: no `px-1` of its own.
 - A page has one title. Add a line under it only when it tells the reader something, such as a date.
 - Stored values without a translation go through `enumLabel()`: `IN_PROGRESS` becomes `In progress`.
 - Dates go through `useFormat()`, which follows the interface language.
@@ -54,7 +55,7 @@ Change a value there, not in a page.
 
 ### Colour
 
-- Green (`primary`) is for the main action, the selected item and links. One solid button per area; other buttons are `color="neutral" variant="outline"` or `ghost`.
+- Green (`primary`) is for the main action, the selected item and links. One solid button per area; other buttons are `color="neutral" variant="outline"` or `ghost`. Weight, text size and corners of a button come from the theme: choose a `size`, add no `font-*`, `text-*` or `rounded-*` (a round button with only an icon may use `rounded-full`).
 - `success`, `warning` and `error` say good, watch out and bad. Numbers and icons without such a meaning stay `text-highlighted` and `text-muted`.
 - Data (charts, zones, sports) uses `data-*` classes such as `bg-data-blue`, or `chartColors.blue` in scripts. Fills under lines use `chartAlpha('blue', 0.22)`.
 - Zones have one set of colours, `ZONE_COLORS` in `app/utils/zone-colors.ts`.
