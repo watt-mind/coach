@@ -16,6 +16,13 @@ vi.mock('../../../../../server/utils/repositories/activityRecommendationReposito
   }
 }))
 
+const { completeProfile } = vi.hoisted(() => ({ completeProfile: vi.fn() }))
+vi.mock('../../../../../server/utils/recommendation-actions', () => ({
+  acceptActivityRecommendation: vi.fn(),
+  completeProfileRecommendation: completeProfile,
+  dismissRecommendation: vi.fn()
+}))
+
 describe('recommendationTools', () => {
   const userId = 'user-123'
   const timezone = 'UTC'
@@ -25,6 +32,17 @@ describe('recommendationTools', () => {
     vi.clearAllMocks()
     vi.mocked(activityRecommendationRepository.findToday).mockResolvedValue(null)
     vi.mocked(recommendationRepository.list).mockResolvedValue([])
+  })
+
+  it('completes the version of a profile recommendation that was shown (CW-1338)', async () => {
+    const generatedAt = '2026-08-10T10:00:00.123Z'
+
+    await tools.accept_recommendation.execute!(
+      { recommendation_id: 'rec-1', source: 'profile', generated_at: generatedAt },
+      { toolCallId: 'tool-1', messages: [], context: {} } as any
+    )
+
+    expect(completeProfile).toHaveBeenCalledWith(userId, 'rec-1', generatedAt)
   })
 
   it('makes workout recommendations explicit that they are not scheduled or synced', async () => {

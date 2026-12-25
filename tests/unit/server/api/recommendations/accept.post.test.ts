@@ -44,6 +44,7 @@ vi.mock('../../../../../server/utils/db', () => {
       findFirst: vi.fn(),
       create: vi.fn(),
       updateManyAndReturn: vi.fn(),
+      updateMany: vi.fn(),
       findUnique: vi.fn()
     },
     workoutStructureGenerationRun: { updateMany: vi.fn() },

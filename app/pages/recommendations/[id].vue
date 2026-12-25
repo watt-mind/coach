@@ -473,11 +473,14 @@
 
       await $fetch<any, string & {}>(`/api/recommendations/${recId}`, {
         method: 'PATCH',
-        body: { status }
+        body: {
+          status,
+          ...(status === 'COMPLETED' ? { generatedAt: rec.value.generatedAt } : {})
+        }
       })
 
       toast.add({ title: t.value('detail_toast_status_updated'), color: 'success' })
-    } catch (e) {
+    } catch (e: any) {
       // Revert on error
       rec.value.status = oldStatus
       toast.add({
@@ -485,6 +488,7 @@
         description: serverError(e),
         color: 'error'
       })
+      if ((e?.statusCode ?? e?.status) === 409) await refresh()
     }
   }
 </script>

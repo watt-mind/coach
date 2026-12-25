@@ -163,6 +163,36 @@ describe('Recommendation completion (CW-1327)', () => {
     )
     expect((wrapper.vm as any).rec.status).toBe('ACTIVE')
   })
+
+  it('sends the displayed version and shows the new one when it changed (CW-1338)', async () => {
+    setActivePinia(createPinia())
+    const message = 'This recommendation was updated'
+    const fetchMock: any = vi.fn(async (_url: string, options?: { method?: string }) => {
+      if (options?.method === 'PATCH') {
+        throw Object.assign(new Error('409'), { statusCode: 409, data: { message } })
+      }
+      return recResponse.value
+    })
+    fetchMock.raw = vi.fn().mockResolvedValue({ _data: null })
+    vi.stubGlobal('$fetch', fetchMock)
+    routeId.value = 'rec-updated'
+    recResponse.value = buildRec()
+    const wrapper = await mountPage()
+    recResponse.value = buildRec({
+      title: 'Newer value',
+      generatedAt: '2026-08-11T00:00:00.000Z'
+    })
+
+    await (wrapper.vm as any).updateStatus('COMPLETED')
+    await flushPromises()
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/recommendations/rec-updated', {
+      method: 'PATCH',
+      body: { status: 'COMPLETED', generatedAt: '2026-08-10T00:00:00.000Z' }
+    })
+    expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({ description: message }))
+    expect(wrapper.text()).toContain('Newer value')
+  })
 })
 
 describe('Recommendation guide polling (CW-1245)', () => {

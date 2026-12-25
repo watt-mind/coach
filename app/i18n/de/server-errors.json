@@ -165,6 +165,7 @@
   "recommendation_accepted": "Die Empfehlung wurde bereits angenommen.",
   "recommendation_no_changes": "Keine vorgeschlagenen Änderungen gefunden.",
   "recommendation_threshold_changed": "Dieser Schwellenwert hat sich seit der Empfehlung geändert, daher bleibt dein aktueller Wert erhalten.",
+  "recommendation_updated": "Diese Empfehlung wurde aktualisiert, nachdem du sie geöffnet hast. Sieh dir die neue Version an, bevor du sie als erledigt markierst.",
   "recommendation_profile_gone": "Das Sportprofil zu dieser Empfehlung gibt es nicht mehr, daher wurde nichts geändert.",
   "recommendation_sport_missing": "Diese Empfehlung nennt keine Sportart, daher konnte kein Workout erstellt werden.",
   "metric_key_taken": "Eine Kennzahl mit diesem Schlüssel gibt es hier bereits.",
