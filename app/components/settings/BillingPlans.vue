@@ -492,7 +492,7 @@
         priceId,
         direction,
         saysChargedNow(pendingNotice.value),
-        dueToday.value?.prorationDate
+        dueToday.value
       )
       if (success) {
         showConfirmModal.value = false

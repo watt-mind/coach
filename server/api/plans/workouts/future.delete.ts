@@ -9,7 +9,11 @@ import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { refreshStoredFuelingPlans } from '../../../utils/nutrition/refresh-stored-fueling'
 import { PUBLISHED_EVENT_TARGETS } from '../../../utils/published-event'
-import { removePublishedEventsNow } from '../../../utils/published-event-removal'
+import {
+  COMPLETION_FIELDS,
+  isCompletedPlannedWorkout,
+  removePublishedEventsNow
+} from '../../../utils/published-event-removal'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -32,27 +36,41 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  // 1. Delete LOCAL CoachWatts workouts
-  // We only delete workouts explicitly managed by CoachWatts
-  const localWorkouts = await prisma.plannedWorkout.findMany({
+  const futureWorkouts = await prisma.plannedWorkout.findMany({
     where: {
       userId,
       date: {
         gt: today
-      },
-      managedBy: 'COACH_WATTS'
+      }
     },
-    include: { publishTargets: PUBLISHED_EVENT_TARGETS }
+    include: {
+      publishTargets: PUBLISHED_EVENT_TARGETS,
+      completedWorkouts: COMPLETION_FIELDS.completedWorkouts
+    }
   })
+  // Completed ones stay with their activity, also when they are dated after today.
+  const completedWorkouts = futureWorkouts.filter(isCompletedPlannedWorkout)
+  const completedEventIds = new Set(
+    completedWorkouts.flatMap((workout) => [
+      workout.externalId,
+      ...workout.publishTargets.map((target) => target.externalId)
+    ])
+  )
+
+  // 1. Delete LOCAL CoachWatts workouts
+  // We only delete workouts explicitly managed by CoachWatts
+  const localWorkouts = futureWorkouts.filter(
+    (workout) => workout.managedBy === 'COACH_WATTS' && !completedWorkouts.includes(workout)
+  )
 
   let pendingCount = 0
-  let keptIds: string[] = []
+  const keptIds = completedWorkouts.map((workout) => workout.id)
 
   if (localWorkouts.length > 0 && integration) {
     // Process remote deletions for local records
     const removal = await removePublishedEventsNow(userId, integration, localWorkouts)
     pendingCount = removal.pendingCount
-    keptIds = removal.keptIds
+    keptIds.push(...removal.keptIds)
   }
 
   // Delete from local DB
@@ -86,7 +104,7 @@ export default defineEventHandler(async (event) => {
 
       // Identify events created by CoachWatts via description tag
       const cwEvents = remoteEvents.filter(
-        (e) => e.description && e.description.includes('[CoachWatts]')
+        (e) => e.description?.includes('[CoachWatts]') && !completedEventIds.has(String(e.id))
       )
 
       if (cwEvents.length > 0) {

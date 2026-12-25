@@ -57,7 +57,12 @@ export default defineEventHandler(async (event): Promise<PlanChangePreview | nul
     })
     if (hasOtherLines || invoice.lines.has_more) return null
 
-    return { amount: invoice.amount_due / 100, currency: invoice.currency, prorationDate }
+    return {
+      amount: invoice.amount_due / 100,
+      currency: invoice.currency,
+      prorationDate,
+      currentPriceId: item.price.id
+    }
   } catch (error) {
     // The dialog then explains the charge without the amount.
     console.error('[stripe] Failed to preview a plan change', error)

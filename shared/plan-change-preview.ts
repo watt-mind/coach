@@ -5,4 +5,6 @@ export type PlanChangePreview = {
   currency: string
   /** Pass it to `change-plan`, so that the change is calculated for the same moment. */
   prorationDate: number
+  /** The price the change starts from. Pass it to `change-plan` too. */
+  currentPriceId: string
 }

@@ -71,7 +71,7 @@ it('goes by the plan at Stripe when the stored one is behind (CW-1259)', async (
   await vm.executePlanChange(vm.planToChangeTo)
   config.stripeProMonthlyPriceId = stripeProMonthlyPriceId
 
-  expect(changePlan).toHaveBeenCalledWith('price_pro', 'upgrade', true, undefined)
+  expect(changePlan).toHaveBeenCalledWith('price_pro', 'upgrade', true, null)
   expect(refresh).toHaveBeenCalledOnce()
 })
 
@@ -110,12 +110,18 @@ it('names the exact charge and changes the plan for the same moment (CW-1286)', 
   const wrapper = await select('pro', 'SUPPORTER', 'monthly')
   const vm = wrapper.vm as any
   expect(vm.isDueTodayLoading).toBe(true)
-  answer({ amount: 4.35, currency: 'usd', prorationDate: 1_800_000_000 })
+  const shown = {
+    amount: 4.35,
+    currency: 'usd',
+    prorationDate: 1_800_000_000,
+    currentPriceId: 'price_supporter'
+  }
+  answer(shown)
   await vi.waitFor(() => expect(wrapper.text()).toContain('modal.due_today $4.35'))
 
   await vm.executePlanChange(vm.planToChangeTo)
   config.stripeProMonthlyPriceId = stripeProMonthlyPriceId
-  expect(changePlan).toHaveBeenLastCalledWith('price_pro', 'upgrade', true, 1_800_000_000)
+  expect(changePlan).toHaveBeenLastCalledWith('price_pro', 'upgrade', true, shown)
   state.tier = null
 })
 
@@ -181,7 +187,7 @@ describe('confirming a plan change (CW-1223)', () => {
         .trigger('click')
       Object.assign(config, { stripeProMonthlyPriceId, stripeProAnnualPriceId })
 
-      expect(changePlan).toHaveBeenCalledExactlyOnceWith(...call, undefined)
+      expect(changePlan).toHaveBeenCalledExactlyOnceWith(...call, null)
     }
   )
 

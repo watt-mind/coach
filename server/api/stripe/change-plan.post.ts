@@ -15,7 +15,9 @@ const changePlanSchema = z.object({
   // The athlete confirmed a text that says the change is charged now.
   chargeNowConfirmed: z.boolean().optional().default(false),
   // From `change-plan-preview`: the moment the confirmed amount was calculated for.
-  prorationDate: z.number().int().optional()
+  prorationDate: z.number().int().optional(),
+  // From there too: the price that amount was calculated from.
+  currentPriceId: z.string().optional()
 })
 
 /** How long a previewed amount stays valid. */
@@ -39,7 +41,8 @@ export default defineEventHandler(async (event) => {
 
   // Validate request body
   const body = await readBody(event)
-  const { priceId, chargeNowConfirmed, prorationDate } = changePlanSchema.parse(body)
+  const { priceId, chargeNowConfirmed, prorationDate, currentPriceId } =
+    changePlanSchema.parse(body)
   const config = useRuntimeConfig()
   const targetPrice = assertPublishedStripePrice(priceId, config.public)
 
@@ -137,13 +140,16 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // The athlete confirmed an exact amount. It no longer holds when the plan was renewed meanwhile.
+  // The athlete confirmed an exact amount. It no longer holds when the plan was renewed or
+  // changed meanwhile.
   const confirmedDate = proration_behavior === 'always_invoice' ? prorationDate : undefined
   const now = Math.floor(Date.now() / 1000)
   if (
-    confirmedDate !== undefined &&
-    (confirmedDate > now ||
-      confirmedDate < Math.max(now - MAX_PREVIEW_AGE_S, subscriptionItem.current_period_start ?? 0))
+    (currentPriceId !== undefined && currentPriceId !== subscriptionItem.price.id) ||
+    (confirmedDate !== undefined &&
+      (confirmedDate > now ||
+        confirmedDate <
+          Math.max(now - MAX_PREVIEW_AGE_S, subscriptionItem.current_period_start ?? 0)))
   ) {
     throw createError({
       statusCode: 409,
