@@ -4,6 +4,7 @@ import {
   type WorkoutLoad
 } from '../../../../shared/training-load'
 import { z } from 'zod'
+import type { ChartColor } from '#shared/colors/chart-color'
 import { createError, defineEventHandler, getRouterParam, readBody } from 'h3'
 import { getServerSession } from '../../../utils/session'
 import {
@@ -42,7 +43,15 @@ const MAX_RANGE_DAYS = 20 * 366
 // Presets may look back further than the requested range (ACWR needs 28 extra days).
 const MAX_BUCKETS = MAX_RANGE_DAYS + 60
 
-const CHART_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#f97316']
+const CHART_COLORS = [
+  'blue',
+  'green',
+  'amber',
+  'red',
+  'purple',
+  'cyan',
+  'orange'
+] as const satisfies readonly ChartColor[]
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -196,7 +205,7 @@ function buildSingleSeriesChart(
   labels: string[],
   label: string,
   data: (number | null)[],
-  color = CHART_COLORS[0]
+  color: ChartColor = CHART_COLORS[0]
 ) {
   return {
     labels,
@@ -219,7 +228,7 @@ function addAverageDataset(
           datasets.length
       )
     ),
-    color: '#f59e0b',
+    color: CHART_COLORS[2],
     type: 'line' as const
   }
 }
@@ -1223,7 +1232,7 @@ async function buildTeamComparisonChart(
         {
           label: 'Team Average',
           data: rows.map(() => teamAverage),
-          color: '#f59e0b',
+          color: CHART_COLORS[2],
           type: 'line' as const
         }
       ]
