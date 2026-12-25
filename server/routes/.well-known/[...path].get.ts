@@ -1,3 +1,4 @@
+import { buildAndroidAssetLinks, buildAppleAppSiteAssociation } from '../../utils/mobile-app-links'
 import {
   buildCoachWattsOAuthMetadata,
   buildCoachWattsProtectedResourceMetadata
@@ -20,6 +21,13 @@ export default defineEventHandler((event) => {
 
   if (pathParam === 'oauth-authorization-server') {
     return buildCoachWattsOAuthMetadata(siteUrl, metadataOptions)
+  }
+
+  if (pathParam === 'apple-app-site-association') return buildAppleAppSiteAssociation()
+
+  if (pathParam === 'assetlinks.json') {
+    const links = buildAndroidAssetLinks(config.androidAppCertFingerprints)
+    if (links) return links
   }
 
   throw createError({ statusCode: 404, message: 'Not found' })

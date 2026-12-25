@@ -39,7 +39,7 @@
         :cover-url="coverImage?.url"
         :cover-alt="coverImage?.alt || settings.displayName"
       >
-        <UButton v-if="coachJoinUrl" :to="coachJoinUrl" size="xl" class="mt-8 min-h-12 px-6">
+        <UButton v-if="coachJoinUrl" :to="coachJoinUrl" size="xl" class="mt-8 public-action">
           {{ t('pp_work_with_me') }}
         </UButton>
       </PublicPageHero>
@@ -68,7 +68,7 @@
               color="neutral"
               variant="outline"
               size="xl"
-              class="mt-6 min-h-12 px-5"
+              class="mt-6 public-action"
             >
               {{ t('pp_start_conversation') }}
             </UButton>
@@ -313,7 +313,7 @@
           :title="section.headline || t('footer_title')"
           :intro="section.intro || ownerHint('pp_footer_coach_intro')"
         >
-          <UButton v-if="coachJoinUrl" :to="coachJoinUrl" size="xl" class="min-h-12 px-6">
+          <UButton v-if="coachJoinUrl" :to="coachJoinUrl" size="xl" class="public-action">
             {{ section.content?.buttonLabel || t('pp_work_with_me') }}
           </UButton>
         </PublicClosingBand>
@@ -380,7 +380,7 @@
               color="neutral"
               variant="outline"
               size="xl"
-              class="min-h-12 max-w-full px-5"
+              class="public-action max-w-full"
             >
               {{ link.label }}
             </UButton>

@@ -18,11 +18,9 @@
       <h2>{{ t(isLongRide ? 'closing_title_long' : 'closing_title_full') }}</h2>
       <LandingMorningSignals morning="fresh" class="mt-5" />
       <div class="mt-8 flex flex-wrap items-center gap-x-8 gap-y-4.5">
-        <UButton
-          to="/join"
-          class="min-h-14 justify-center rounded-xl px-7.5 text-lg font-semibold max-lg:w-full"
-          >{{ t('start_free') }}</UButton
-        >
+        <UButton to="/join" class="public-action-large max-lg:w-full">{{
+          t('start_free')
+        }}</UButton>
         <p class="text-[clamp(18px,1.5vw,21px)] text-toned">{{ t('closing_text') }}</p>
       </div>
     </div>

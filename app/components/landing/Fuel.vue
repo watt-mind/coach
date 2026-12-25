@@ -219,7 +219,7 @@
     font-weight: 600;
     cursor: pointer;
     border: 1.5px solid var(--ui-text-muted);
-    border-radius: 10px;
+    border-radius: 8px;
   }
   .compare label:has(:checked) {
     color: var(--ui-bg);

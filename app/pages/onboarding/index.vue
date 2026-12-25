@@ -1,10 +1,10 @@
 <template>
   <div>
-    <div class="mb-10 text-center">
-      <h1 class="text-2xl font-semibold tracking-tight text-highlighted mb-3">
+    <div class="mb-8 text-center">
+      <h1 class="public-title-small mb-3">
         {{ consentTitle }}
       </h1>
-      <p class="max-w-sm mx-auto text-sm text-muted">
+      <p class="mx-auto max-w-sm text-muted">
         {{ consentSubtitle }}
       </p>
     </div>
@@ -13,8 +13,8 @@
       <div class="space-y-4">
         <div
           data-mouse-shortcut
-          class="rounded-xl border-2 p-4 transition-all duration-200 cursor-pointer"
-          :class="acceptedTerms ? 'border-primary bg-primary/10' : 'border-default'"
+          class="cursor-pointer rounded-xl border p-4 transition-colors"
+          :class="acceptedTerms ? 'border-primary bg-primary/10' : 'border-accented'"
           @click="acceptedTerms = !acceptedTerms"
         >
           <UCheckbox
@@ -33,7 +33,7 @@
             <a
               href="/terms"
               target="_blank"
-              class="text-primary font-semibold underline decoration-dotted decoration-primary/50 underline-offset-4"
+              class="font-medium text-primary underline underline-offset-4"
               @click.stop
               @keydown.enter.stop
               @keydown.space.stop
@@ -43,7 +43,7 @@
             <a
               href="/privacy"
               target="_blank"
-              class="text-primary font-semibold underline decoration-dotted decoration-primary/50 underline-offset-4"
+              class="font-medium text-primary underline underline-offset-4"
               @click.stop
               @keydown.enter.stop
               @keydown.space.stop
@@ -53,8 +53,8 @@
 
         <div
           data-mouse-shortcut
-          class="rounded-xl border-2 p-4 transition-all duration-200 cursor-pointer"
-          :class="acceptedHealth ? 'border-primary bg-primary/10' : 'border-default'"
+          class="cursor-pointer rounded-xl border p-4 transition-colors"
+          :class="acceptedHealth ? 'border-primary bg-primary/10' : 'border-accented'"
           @click="acceptedHealth = !acceptedHealth"
         >
           <UCheckbox
@@ -88,7 +88,7 @@
         :variant="isValid ? 'solid' : 'soft'"
         :disabled="!isValid"
         :loading="loading"
-        class="transition-all py-4 font-semibold rounded-xl"
+        class="public-action"
       >
         {{ isValid ? consentSubmitReady : consentSubmitDisabled }}
       </UButton>

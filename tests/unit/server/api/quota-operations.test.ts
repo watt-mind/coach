@@ -11,6 +11,9 @@ const { checkQuota, dispatchTask } = vi.hoisted(() => ({
   dispatchTask: vi.fn(async () => ({ id: 'run-1' }))
 }))
 
+// Score explanations use the auto-imported client
+vi.stubGlobal('prisma', { user: { findUnique: vi.fn(async () => ({ id: 'user-1' })) } })
+
 vi.mock('../../../../server/utils/quotas/engine', () => ({ checkQuota }))
 vi.mock('../../../../server/utils/task-dispatcher', () => ({ dispatchTask }))
 vi.mock('../../../../server/utils/task-run-events', () => ({
@@ -26,7 +29,9 @@ vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn(async () => ({ id: 'user-1', timezone: 'UTC' })) },
     workout: { findFirst: vi.fn(async () => ({ id: 'w1', plannedWorkoutId: 'p1' })) },
-    report: { create: vi.fn(async () => ({ id: 'report-1' })), update: vi.fn() }
+    report: { create: vi.fn(async () => ({ id: 'report-1' })), update: vi.fn() },
+    goal: { findUnique: vi.fn(async () => ({ userId: 'user-1', events: [], targetDate: 1 })) },
+    plannedWorkout: { findFirst: vi.fn(async () => ({ id: 'w1' })) }
   }
 }))
 
@@ -35,7 +40,14 @@ const handlers: Record<string, () => Promise<{ default: any }>> = {
   recommendations: () => import('../../../../server/api/recommendations/generate.post'),
   reports: () => import('../../../../server/api/reports/generate.post'),
   transcribe: () => import('../../../../server/api/chat/transcribe.post'),
-  tts: () => import('../../../../server/api/chat/tts.post')
+  tts: () => import('../../../../server/api/chat/tts.post'),
+  scores: () => import('../../../../server/api/scores/generate-explanations.post'),
+  nutritionTrends: () => import('../../../../server/api/scores/nutrition-trends-explanation.post'),
+  workoutTrends: () => import('../../../../server/api/scores/workout-trends-explanation.post'),
+  photo: () => import('../../../../server/api/nutrition/estimate-photo.post'),
+  plan: () => import('../../../../server/api/plans/initialize.post'),
+  guide: () => import('../../../../server/api/recommendations/[id]/guide.post'),
+  messages: () => import('../../../../server/api/workouts/planned/[id]/messages.post')
 }
 
 async function deniedOperation(name: string, denied: string, body: any = {}) {
@@ -65,7 +77,14 @@ describe('endpoints check the allowance that their usage counts towards (CW-1242
     ['reports', 'unified_report_generation', { type: 'WEEKLY_ANALYSIS' }],
     ['transcribe', 'chat_transcription', {}],
     ['transcribe', 'chat', {}],
-    ['tts', 'chat_tts', { text: 'Hello' }]
+    ['tts', 'chat_tts', { text: 'Hello' }],
+    ['scores', 'score_explanations', {}],
+    ['nutritionTrends', 'trend_explanation', { summary: {} }],
+    ['workoutTrends', 'trend_explanation', { summary: {} }],
+    ['photo', 'nutrition_photo_estimate', { imageBase64: 'aGVsbG8=' }],
+    ['plan', 'plan_structure', { goalId: 'g1', startDate: '2026-12-28' }],
+    ['guide', 'generate_implementation_guide', {}],
+    ['messages', 'generate_workout_messages', {}]
   ])('%s: %s', async (name, operation, body) => {
     const error = await deniedOperation(name, operation, body)
 

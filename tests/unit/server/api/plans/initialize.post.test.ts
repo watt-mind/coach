@@ -18,6 +18,7 @@ vi.mock('../../../../../server/utils/db', () => ({
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn().mockResolvedValue({ id: 'user-1' })
 }))
+vi.mock('../../../../../server/utils/quotas/http', () => ({ assertQuotaAllowed: vi.fn() }))
 vi.mock('../../../../../server/utils/gemini', () => ({ generateStructuredAnalysis: h.generate }))
 vi.mock('../../../../../server/utils/repositories/trainingPlanRepository', () => ({
   trainingPlanRepository: { create: h.createPlan }

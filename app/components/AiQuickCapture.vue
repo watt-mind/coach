@@ -2,15 +2,10 @@
   <aside
     :aria-label="$t({ key: 'quick_capture', ns: 'a11y' })"
     :inert="!isVisible"
-    class="fixed z-40 max-sm:hidden transition-[width,opacity,transform,bottom,border-radius] ease-[cubic-bezier(0.4,0,0.2,1)] flex flex-col items-end max-w-2xl"
+    class="fixed bottom-4 right-2 z-40 max-xl:hidden transition-[width,opacity,transform,bottom,border-radius] ease-[cubic-bezier(0.4,0,0.2,1)] flex flex-col items-end max-w-2xl"
     :class="[
       !isVisible ? 'opacity-0 translate-y-10 pointer-events-none' : 'opacity-100 translate-y-0',
-      shouldBeWide
-        ? 'w-[calc(100%-2rem)] sm:w-full duration-700 delay-0'
-        : 'w-11 duration-700 delay-300',
-      isMobile && (isExpanded || isFocused)
-        ? 'bottom-0 right-0 w-full max-w-full px-0'
-        : 'right-2 bottom-4'
+      shouldBeWide ? 'w-full duration-700 delay-0' : 'w-11 duration-700 delay-300'
     ]"
     @mouseenter="onMouseEnter"
     @mouseleave="onMouseLeave"
@@ -26,9 +21,7 @@
     >
       <div
         v-if="isExpanded"
-        class="w-full mb-4 bg-default border border-default overflow-hidden flex flex-col ring-1 ring-black/5 dark:ring-white/10 origin-bottom transition-[max-height,border-radius] duration-500"
-        :class="[isMobile ? 'mb-0 rounded-t-xl border-b-0' : 'rounded-xl']"
-        :style="{ maxHeight: chatMaxHeight }"
+        class="w-full max-h-[60vh] mb-4 rounded-xl bg-default border border-default overflow-hidden flex flex-col ring-1 ring-black/5 dark:ring-white/10 origin-bottom transition-[max-height,border-radius] duration-500"
       >
         <!-- Header -->
         <div
@@ -119,13 +112,8 @@
 
     <!-- Animated Pill / Input Container -->
     <div
-      class="w-full bg-default backdrop-blur-xl border border-default p-1.5 shadow-lg transition-all duration-700 ease-[cubic-bezier(0.4,0,0.2,1)] relative group overflow-hidden h-11"
-      :class="[
-        shouldBeWide ? '' : 'cursor-pointer hover:bg-default',
-        isMobile && (isExpanded || isFocused)
-          ? 'rounded-none border-x-0 border-b-0'
-          : 'rounded-full'
-      ]"
+      class="w-full bg-default backdrop-blur-xl border border-default p-1.5 shadow-lg transition-all duration-700 ease-[cubic-bezier(0.4,0,0.2,1)] relative group overflow-hidden h-11 rounded-full"
+      :class="shouldBeWide ? '' : 'cursor-pointer hover:bg-default'"
     >
       <!-- Expanded Input View -->
       <div
@@ -223,28 +211,8 @@
   import { useTranslate } from '@tolgee/vue'
   import { Chat } from '@ai-sdk/vue'
   import { DefaultChatTransport } from 'ai'
-  import { useBreakpoints, breakpointsTailwind, useEventListener } from '@vueuse/core'
 
   const { t } = useTranslate('common')
-  const breakpoints = useBreakpoints(breakpointsTailwind)
-  const isMobile = breakpoints.smaller('sm')
-
-  const viewportHeight = ref(
-    typeof window !== 'undefined' ? window.visualViewport?.height || window.innerHeight : 0
-  )
-
-  if (import.meta.client && typeof window !== 'undefined' && window.visualViewport) {
-    useEventListener(window.visualViewport, 'resize', () => {
-      viewportHeight.value = window.visualViewport?.height || window.innerHeight
-    })
-  }
-
-  const chatMaxHeight = computed(() => {
-    if (!isMobile.value) return '60vh'
-    // On mobile, leave some space for the input and status bar
-    const height = (viewportHeight.value || (import.meta.client ? window.innerHeight : 800)) - 100
-    return `${height}px`
-  })
 
   const input = ref('')
   const isVisible = ref(false)

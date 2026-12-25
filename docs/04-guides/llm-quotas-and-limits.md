@@ -19,7 +19,7 @@ Unlike systems that reset on the 1st of the month, Coach Watts uses **Rolling Wi
 
 Defined in the registry for each operation/tier:
 
-- `MEASURE`: Usage is calculated and displayed. If a user exceeds the limit, the operation still proceeds. `/api/profile/quotas` leaves these allowances out. Voice notes, read aloud, recommendation updates and AI food logging are measured.
+- `MEASURE`: Usage is calculated and displayed. If a user exceeds the limit, the operation still proceeds. `/api/profile/quotas` leaves these allowances out. Voice notes, read aloud, recommendation updates, AI food logging, meal photos, score and trend explanations, plan previews, recommendation guides and workout messages are measured.
 - `STRICT`: If the user exceeds the limit, the system throws a `429 Too Many Requests` error and prevents the AI call.
 
 ## 3. Architecture

@@ -35,7 +35,7 @@
       size="xl"
       color="neutral"
       variant="outline"
-      class="min-h-13 rounded-xl text-base font-semibold"
+      class="public-action"
       :loading="props.pending === provider"
       :disabled="props.pending !== null"
       @click="

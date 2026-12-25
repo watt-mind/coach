@@ -33,6 +33,18 @@ describe('ChatMessageContent', () => {
     expect(wrapper.find('.message-part').exists()).toBe(false)
   })
 
+  it('reports the address of an image that does not load (CW-1250)', async () => {
+    const url = 'https://example.com/expired.png'
+    const wrapper = mount(ChatMessageContent, {
+      props: {
+        message: { id: 'm', role: 'user', parts: [{ type: 'file', mediaType: 'image/png', url }] }
+      },
+      global: { stubs: { UIcon: true } }
+    })
+    await wrapper.find('img').trigger('error')
+    expect(wrapper.emitted('image-error')).toEqual([[url]])
+  })
+
   describe('pending approval followed by later messages (CW-1074)', () => {
     const draft = {
       id: 'draft',

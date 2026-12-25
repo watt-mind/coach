@@ -33,6 +33,7 @@ startPage.noCommitmentBullets.forEach((bullet, index) =>
 
 // Earlier wordings that coaches still have saved. Add the old text here when a default changes.
 const FORMER_DEFAULT_TEXTS: Record<string, string> = {
+  default_coach_start_step_account_title: 'Create your account or log in',
   default_coach_start_step_request_description:
     'Answer the short intake questions so the coach understands your goals and context.',
   default_coach_start_step_account_description:

@@ -1096,17 +1096,14 @@ describe('executeChatTurn approval continuation', () => {
     expect(chatTurnService.tryStartExecution).not.toHaveBeenCalled()
   })
 
-  it('reports why an approved change was not made', async () => {
+  it('tells the model why an approved change was not made', async () => {
     prismaMock.chatMessage.findFirst.mockResolvedValue(null)
     executeToolMock.mockResolvedValue({ success: false, error: 'Planned workout not found.' })
 
-    await expect(executeChatTurn('turn-2', 'run-1')).resolves.toMatchObject({ success: true })
+    await expect(executeChatTurn('turn-2', 'run-1')).rejects.toThrow('model reached')
 
-    const answers = vi
-      .mocked(chatTurnService.updateAssistantDraft)
-      .mock.calls.map(([draft]) => draft.content)
-    expect(answers.at(-1)).toBe(
-      "I couldn't complete delete planned workout: Planned workout not found."
+    expect(JSON.stringify(streamTextMock.mock.calls[0]?.[0].messages)).toContain(
+      'Planned workout not found.'
     )
   })
 

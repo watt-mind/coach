@@ -30,7 +30,7 @@
         <UButton
           :to="buildPublicPlanPath(plan)"
           size="xl"
-          class="min-h-12 shrink-0 self-start px-6"
+          class="public-action self-start shrink-0"
         >
           {{ t('pp_view_full_plan') }}
         </UButton>

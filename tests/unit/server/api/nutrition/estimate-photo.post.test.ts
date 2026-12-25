@@ -16,6 +16,7 @@ vi.stubGlobal('readBody', async () => body)
 
 vi.mock('ai', () => ({ generateObject: vi.fn() }))
 vi.mock('@ai-sdk/google', () => ({ createGoogle: () => () => 'model' }))
+vi.mock('../../../../../server/utils/quotas/http', () => ({ assertQuotaAllowed: vi.fn() }))
 vi.mock('../../../../../server/utils/auth-guard', () => ({ requireAuth: vi.fn() }))
 vi.mock('../../../../../server/utils/ai-config', () => ({ resolveModelId: (id: string) => id }))
 vi.mock('../../../../../server/utils/nutrition/settings', () => ({

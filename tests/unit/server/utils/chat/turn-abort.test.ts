@@ -18,6 +18,7 @@ const h = vi.hoisted(() => {
     toolResponses: [] as any[],
     sent: [] as any[],
     maxSteps: 5,
+    messages: undefined as any[] | undefined,
     summary: vi.fn()
   }
 })
@@ -50,7 +51,9 @@ vi.mock('../../../../../server/utils/services/chatTurnService', () => {
       mergeTurnMetadata: (_turn: any, metadata: any) => metadata,
       getRequestSnapshot: () => ({
         content: 'Hello',
-        messages: [{ id: 'm1', role: 'user', parts: [{ type: 'text', text: 'Hello' }] }]
+        messages: h.messages ?? [
+          { id: 'm1', role: 'user', parts: [{ type: 'text', text: 'Hello' }] }
+        ]
       }),
       tryStartExecution: async () => true,
       recordEvent: async () => ({}),
@@ -300,6 +303,7 @@ describe('a chat turn that stops after a tool step (CW-1173)', () => {
     h.usage = []
     h.earlyUsage = []
     h.tools = {}
+    h.messages = undefined
     addTool('get_planned_workouts')
     addTool('update_planned_workout')
   })
@@ -445,6 +449,127 @@ describe('a chat turn that stops after a tool step (CW-1173)', () => {
 
     expect(h.executions).toEqual([])
     expect(h.statuses.at(-1)!.status).toBe('FAILED')
+  })
+
+  describe('after the athlete approved a change (CW-1232)', () => {
+    beforeEach(() => {
+      h.messages = [
+        { id: 'm1', role: 'user', parts: [{ type: 'text', text: 'Move my ride' }] },
+        {
+          id: 'm2',
+          role: 'assistant',
+          parts: [
+            {
+              type: 'tool-update_planned_workout',
+              toolCallId: 'call-1',
+              input: {},
+              approval: { id: 'call-1' },
+              state: 'approval-requested'
+            }
+          ]
+        },
+        {
+          id: 'm3',
+          role: 'tool',
+          parts: [
+            {
+              type: 'tool-approval-response',
+              toolCallId: 'call-1',
+              approvalId: 'call-1',
+              approved: true
+            }
+          ]
+        }
+      ]
+    })
+    const refuseChange = () =>
+      addTool('update_planned_workout', {
+        execute: async () => ({ error: 'Nothing was saved: units are missing.' })
+      })
+
+    it('confirms a saved change without asking the model', async () => {
+      h.model = scriptedModel()
+
+      await expect(executeChatTurn('turn-1', 'run-1')).resolves.toMatchObject({ success: true })
+      expect(h.model.doStreamCalls).toHaveLength(0)
+      expect(h.drafts.at(-1)!.content).toBe('update_planned_workout done.')
+    })
+
+    it('lets the model answer a refused change', async () => {
+      refuseChange()
+      h.model = scriptedModel(answer('Which unit do you mean?'))
+
+      await expect(executeChatTurn('turn-1', 'run-1')).resolves.toMatchObject({ success: true })
+      expect(JSON.stringify(h.model.doStreamCalls[0].prompt)).toContain('units are missing')
+      expect(h.drafts.at(-1)!.content).toBe('Which unit do you mean?')
+    })
+
+    it('lets the model ask for approval of a corrected change', async () => {
+      refuseChange()
+      h.tools.update_planned_workout.needsApproval = true
+      const execute = vi.spyOn(h.tools.update_planned_workout, 'execute')
+      h.model = scriptedModel(callTool('update_planned_workout'))
+
+      await expect(executeChatTurn('turn-1', 'run-1')).resolves.toMatchObject({ success: true })
+      expect(execute).toHaveBeenCalledTimes(1)
+      expect(JSON.stringify(h.drafts.at(-1)!.metadata)).toContain('call-update_planned_workout')
+    })
+
+    it('tells the model about the refusal of the second change of one message', async () => {
+      refuseChange()
+      const [user, proposal, approval] = h.messages!
+      const call = { ...proposal.parts[0], toolCallId: 'call-0', approval: { id: 'call-0' } }
+      h.messages = [
+        user,
+        { ...proposal, parts: [call, ...proposal.parts] },
+        {
+          id: 'm2a',
+          role: 'tool',
+          parts: [
+            {
+              type: 'tool-result',
+              toolCallId: 'call-0',
+              toolName: 'update_planned_workout',
+              result: { success: true }
+            }
+          ]
+        },
+        { id: 'm2b', role: 'assistant', parts: [{ type: 'text', text: 'First one saved.' }] },
+        approval
+      ]
+      h.model = scriptedModel(answer('The second one needs a unit.'))
+
+      await expect(executeChatTurn('turn-1', 'run-1')).resolves.toMatchObject({ success: true })
+      const prompt = h.model.doStreamCalls[0].prompt
+      expect(prompt.map(({ role }: any) => role).slice(-4)).toEqual([
+        'assistant',
+        'tool',
+        'assistant',
+        'tool'
+      ])
+      expect(JSON.stringify(prompt.at(-1))).toContain('units are missing')
+      expect(JSON.stringify(prompt).match(/"tool-call","toolCallId":"call-1"/g)).toHaveLength(1)
+    })
+
+    it.each([
+      ['says nothing', [[finish('stop')], [finish('stop')]]],
+      ['only reads', [callTool('get_planned_workouts'), [finish('stop')], [finish('stop')]]]
+    ])('shows the reason when the model %s', async (_name, steps) => {
+      refuseChange()
+      h.model = scriptedModel(...steps)
+
+      await expect(executeChatTurn('turn-1', 'run-1')).resolves.toMatchObject({ success: true })
+      expect(h.drafts.at(-1)!.content).toContain('units are missing')
+    })
+
+    it('keeps the reason when the provider fails', async () => {
+      refuseChange()
+      h.model = scriptedModel(refusal, refusal)
+
+      await expect(executeChatTurn('turn-1', 'run-1')).rejects.toThrow('provider unavailable')
+      expect(h.statuses.at(-1)!.status).toBe('FAILED')
+      expect(h.drafts.at(-1)!.content).toContain('units are missing')
+    })
   })
 
   it('says that a change may be saved when it was still running', async () => {

@@ -86,6 +86,18 @@ describe('publicRichText', () => {
     expect(others).toHaveLength(0)
   })
 
+  it('writes the alternative text of an image without Markdown (CW-1250)', () => {
+    const body = parse(
+      renderSafeMarkdown('![A **bold** `view` & "sea"](https://example.com/a.png)')
+    )
+    expect(body.querySelector('img')?.getAttribute('alt')).toBe('A bold view & "sea"')
+  })
+
+  it('shows a text that is too long to parse as it was typed (CW-1250)', () => {
+    expect(renderSafeMarkdown('**a** '.repeat(1000))).toContain('<strong>')
+    expect(renderSafeMarkdown('**<a** '.repeat(10_000))).toMatch(/^\*\*&lt;a\*\* /)
+  })
+
   it('shows a text that is nested too deep as it was typed', () => {
     expect(renderSafeMarkdown(null)).toBe('')
     expect(renderSafeMarkdown('>'.repeat(20_000))).toContain('&gt;&gt;')

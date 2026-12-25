@@ -166,24 +166,6 @@
             <p class="text-2xs text-muted text-center px-4">
               {{ t('dashboard_recalculate_hint') }}
             </p>
-
-            <UButton
-              block
-              variant="outline"
-              color="neutral"
-              icon="i-ph-arrow-circle-right-bold"
-              :loading="adapting === 'PUSH_FORWARD'"
-              @click="
-                () => {
-                  void adaptPlan('PUSH_FORWARD')
-                }
-              "
-            >
-              {{ t('dashboard_push_forward') }}
-            </UButton>
-            <p class="text-2xs text-muted text-center px-4">
-              {{ t('dashboard_push_forward_hint') }}
-            </p>
           </div>
 
           <PlanSettingsForm

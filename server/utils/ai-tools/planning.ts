@@ -261,8 +261,10 @@ const buildStepTargetSchema = (units: string) =>
   z
     .preprocess(
       (value) => {
-        const target = readTarget(value)
-        if (!target) return value
+        const read = readTarget(value)
+        if (!read) return value
+        // The numbers lose their "%" here, and `labelTargetUnits` has to know that they had one
+        const target = { ...read.target, hadPercentSign: read.hasPercentSign || null }
         return Object.fromEntries(Object.entries(target).filter(([, field]) => field != null))
       },
       z
