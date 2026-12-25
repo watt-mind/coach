@@ -100,7 +100,6 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-semibold"
               @click="
                 () => {
                   showSelectModal = true
@@ -118,7 +117,7 @@
     <template #body>
       <div class="space-y-6">
         <!-- Dashboard Branding -->
-        <div class="px-1 sm:px-0">
+        <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('list_title', 'Reports') }}
           </h1>

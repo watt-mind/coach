@@ -296,7 +296,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold"
               :aria-label="tr('issues_detail_edit_aria', 'Edit issue')"
               @click="
                 () => {
@@ -424,7 +423,7 @@
                       variant="subtle"
                       :color="uids.includes(userId) ? 'primary' : 'neutral'"
                       size="xs"
-                      class="px-1.5 py-0.5 h-6 min-w-8 rounded-full text-2xs"
+                      class="px-1.5 py-0.5 h-6 min-w-8 rounded-full"
                       @click="
                         () => {
                           toggleIssueReaction(String(emoji))
@@ -592,7 +591,7 @@
                             color="neutral"
                             size="xs"
                             :loading="acknowledgingCommentId === comment.id"
-                            class="text-xs px-1 h-auto font-semibold"
+                            class="px-1 h-auto"
                             @click="
                               () => {
                                 void acknowledgeComment(comment.id)
@@ -612,7 +611,7 @@
                               variant="subtle"
                               :color="uids.includes(userId) ? 'primary' : 'neutral'"
                               size="xs"
-                              class="px-1.5 py-0.5 h-6 min-w-8 rounded-full text-2xs"
+                              class="px-1.5 py-0.5 h-6 min-w-8 rounded-full"
                               @click="
                                 () => {
                                   toggleReaction(comment.id, String(emoji))

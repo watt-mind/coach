@@ -14,7 +14,7 @@
           variant="subtle"
           size="xs"
           trailing-icon="i-ph-info-bold"
-          class="shrink-0 whitespace-nowrap font-semibold"
+          class="shrink-0 whitespace-nowrap"
           @click="showStatusModal = true"
         >
           {{ statusLabel }}

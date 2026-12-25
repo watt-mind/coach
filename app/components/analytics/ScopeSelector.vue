@@ -145,7 +145,7 @@
       color="neutral"
       variant="outline"
       size="sm"
-      class="h-9 min-w-[180px] px-3 font-semibold"
+      class="h-9 min-w-[180px] px-3"
       :icon="triggerIcon"
       v-bind="attrs"
     >

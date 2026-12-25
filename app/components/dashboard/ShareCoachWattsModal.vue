@@ -91,7 +91,6 @@
             :label="t('share_modal_claim_button')"
             color="primary"
             variant="solid"
-            class="font-semibold rounded-xl"
             :disabled="!hasShareIntent || claimingReward"
             :loading="claimingReward"
             @click="
