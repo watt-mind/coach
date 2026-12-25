@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { profileTools } from '../../../../../server/utils/ai-tools/profile'
 import { calculatePaceZones } from '../../../../../server/utils/zones'
+import { buildPaceZonesFromThreshold } from '../../../../../shared/sport-zones'
 import { userRepository } from '../../../../../server/utils/repositories/userRepository'
 
 // Mock the repository
@@ -248,6 +249,24 @@ describe('profileTools', () => {
       const [moved, custom] = sportSettings.upsertSettings.mock.calls.map(([, [saved]]) => saved)
       expect(moved.paceZones).toEqual(calculatePaceZones(4.5))
       expect(custom).not.toHaveProperty('paceZones')
+    })
+
+    it('moves pace zones calculated on the settings page, and keeps edited ones (CW-1344)', async () => {
+      const zones = buildPaceZonesFromThreshold(4)
+      const edited = zones.map((zone, i) => (i === 2 ? { ...zone, max: zone.max + 0.02 } : zone))
+      const renamed = zones.map((zone, i) => (i === 0 ? { ...zone, name: 'Mine' } : zone))
+      sportSettings.getByUserId.mockResolvedValue([
+        { id: 'run', thresholdPace: 4, paceZones: renamed },
+        { id: 'edited', thresholdPace: 4, paceZones: edited }
+      ])
+
+      await run({ id: 'run', thresholdPace: 4.5 })
+      await run({ id: 'edited', thresholdPace: 4.5 })
+
+      const [moved, kept] = sportSettings.upsertSettings.mock.calls.map(([, [saved]]) => saved)
+      const [first, ...others] = buildPaceZonesFromThreshold(4.5)
+      expect(moved.paceZones).toEqual([{ ...first, name: 'Mine' }, ...others])
+      expect(kept).not.toHaveProperty('paceZones')
     })
   })
 })

@@ -14,6 +14,8 @@ vi.stubGlobal('prisma', prisma)
 const patchProfile = (await import('../../server/api/profile/index.patch')).default as any
 const { profileTools } = await import('../../server/utils/ai-tools/profile')
 
+const { sportSettingsRepository } =
+  await import('../../server/utils/repositories/sportSettingsRepository')
 const { calculatePaceZones } = await import('../../server/utils/zones')
 
 const ids = ['profile-settings', 'profile-chat']
@@ -132,4 +134,52 @@ it('keeps the pace zones of an unchanged pace, and renamed zones their names (CW
   const moved = await stored()
   expect(moved.map(({ name }) => name)).toEqual(paceZones.map(({ name }) => name))
   expect(moved[0].max).toBe(4)
+})
+
+it('keeps the heart rates and FTP of the user and the Default profile the same (CW-1344)', async () => {
+  const [settingsUser, chatUser] = ids as [string, string]
+  const call = { toolCallId: '1', messages: [], context: {} } as any
+  const select = { ftp: true, lthr: true, maxHr: true, restingHr: true }
+  const both = async (userId: string) => [
+    await prisma.user.findUniqueOrThrow({ where: { id: userId }, select }),
+    await prisma.sportSettings.findFirstOrThrow({ where: { userId, isDefault: true }, select })
+  ]
+  const first = { ftp: 250, lthr: 165, maxHr: 188, restingHr: 52 }
+  const second = { ftp: 260, lthr: 168, maxHr: 190, restingHr: 50 }
+  const tools = profileTools(chatUser, 'UTC', { aiRequireToolApproval: false } as any)
+  const defaultOf = (userId: string) =>
+    prisma.sportSettings.findFirstOrThrow({ where: { userId, isDefault: true } })
+
+  await patchProfile({ userId: settingsUser, body: first })
+  await tools.update_user_profile.execute!(first, call)
+  expect(await both(settingsUser)).toEqual([first, first])
+  expect(await both(chatUser)).toEqual([first, first])
+
+  const { id } = await defaultOf(chatUser)
+  await tools.update_sport_settings.execute!({ id, name: 'Everything' }, call)
+  expect(await both(chatUser)).toEqual([first, first])
+
+  await tools.update_sport_settings.execute!({ id, ...second }, call)
+  await patchProfile({
+    userId: settingsUser,
+    body: { sportSettings: [{ id: (await defaultOf(settingsUser)).id, types: [], ...second }] }
+  })
+  expect(await both(chatUser)).toEqual([second, second])
+  expect(await both(settingsUser)).toEqual([second, second])
+})
+
+it('does not bring back an older value that the Default profile still has (CW-1344)', async () => {
+  const userId = ids[1]!
+  const { id } = await sportSettingsRepository.getDefault(userId)
+  await prisma.sportSettings.update({ where: { id }, data: { restingHr: 60 } })
+  await prisma.user.update({ where: { id: userId }, data: { restingHr: 52 } })
+
+  // The Settings form sends every value of the profile
+  await patchProfile({
+    userId,
+    body: { sportSettings: [{ id, types: [], name: 'Everything', restingHr: 60, lthr: 165 }] }
+  })
+
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } })
+  expect(user).toMatchObject({ restingHr: 52, lthr: 165 })
 })

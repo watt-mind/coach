@@ -1667,7 +1667,11 @@
 
 <script setup lang="ts">
   import { isImplausibleThresholdPace } from '#shared/threshold-pace-plausibility'
-  import { buildHrZonesFromThreshold, buildPowerZonesFromFtp } from '#shared/sport-zones'
+  import {
+    buildHrZonesFromThreshold,
+    buildPaceZonesFromThreshold,
+    buildPowerZonesFromFtp
+  } from '#shared/sport-zones'
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
   import { getWorkoutIcon, WORKOUT_ICONS } from '~/utils/activity-types'
@@ -1855,15 +1859,6 @@
   const POWER_TARGET_FORMATS = ['percentFtp', 'zone', 'watts']
   const PACE_TARGET_FORMATS = ['percentPace', 'zone', 'absolutePace']
   const CADENCE_TARGET_FORMATS = ['none', 'rpm', 'rpmRange']
-  const PACE_ZONE_PCT = [0.78, 0.88, 0.95, 1.02, 1.08, 1.15]
-  const PACE_ZONE_NAMES = [
-    'Z1 Easy',
-    'Z2 Endurance',
-    'Z3 Tempo',
-    'Z4 Threshold',
-    'Z5 VO2',
-    'Z6 Fast'
-  ]
   const PACE_DISPLAY_UNITS = [
     { label: 'min/km', value: 'PER_KM' },
     { label: 'min/mi', value: 'PER_MILE' },
@@ -2226,17 +2221,6 @@
     const formatted = formatThresholdPaceForInput(form.thresholdPace, unit)
     if (mode === 'add') addThresholdPaceInput.value = formatted
     else editThresholdPaceInput.value = formatted
-  }
-
-  function buildPaceZonesFromThreshold(thresholdPace: number) {
-    return PACE_ZONE_PCT.map((pct, i) => {
-      const prevPct = i === 0 ? 0.6 : (PACE_ZONE_PCT[i - 1] ?? 0.6)
-      return {
-        name: PACE_ZONE_NAMES[i],
-        min: Number((thresholdPace * prevPct).toFixed(2)),
-        max: Number((thresholdPace * pct).toFixed(2))
-      }
-    })
   }
 
   function recalculateZones(type: 'power' | 'hr' | 'pace', mode: 'add' | 'edit') {

@@ -1,5 +1,14 @@
-import { buildHrZonesFromThreshold, buildPowerZonesFromFtp } from '../../shared/sport-zones'
-import { calculateHrZones, calculatePowerZones, calculateProfileHrZones } from './zones'
+import {
+  buildHrZonesFromThreshold,
+  buildPaceZonesFromThreshold,
+  buildPowerZonesFromFtp
+} from '../../shared/sport-zones'
+import {
+  calculateHrZones,
+  calculatePaceZones,
+  calculatePowerZones,
+  calculateProfileHrZones
+} from './zones'
 
 const sameZones = (a: any, b: any) =>
   Array.isArray(a) &&
@@ -19,6 +28,13 @@ const HR_ZONE_MODELS: ZoneModel[] = [
   // The max HR model, stored for profiles without a threshold heart rate
   ({ lthr, maxHr }) => calculateHrZones(lthr ?? null, maxHr ?? null),
   ({ lthr, maxHr }) => (lthr || maxHr ? buildHrZonesFromThreshold(lthr, maxHr) : [])
+]
+
+/** In m/s; the tolerance is how far stored bounds may be from the calculated ones. */
+const PACE_ZONE_MODELS: { build: (pace: number) => ZoneList; tolerance: number }[] = [
+  { build: calculatePaceZones, tolerance: 0.05 },
+  // The sport settings page stores exactly what it calculates
+  { build: buildPaceZonesFromThreshold, tolerance: 0.006 }
 ]
 
 /** The model that calculated the stored zones, or undefined for a custom set. */
@@ -68,4 +84,32 @@ export function resolveZonesForUpdate(existing: any, setting: any) {
       changed('lthr') || changed('maxHr')
     )
   }
+}
+
+/**
+ * The pace zones of a profile for a new pace in m/s, in the model that calculated them and with the
+ * names the athlete gave them. Undefined for custom zones, which are kept.
+ */
+export function movePaceZones(
+  profile: { paceZones?: unknown; thresholdPace?: number | null },
+  newPace: number
+) {
+  const stored: any[] = Array.isArray(profile.paceZones) ? profile.paceZones : []
+  const model =
+    stored.length === 0
+      ? PACE_ZONE_MODELS[0]
+      : PACE_ZONE_MODELS.find(({ build, tolerance }) => {
+          const calculated = profile.thresholdPace ? build(profile.thresholdPace) : []
+          return (
+            stored.length === calculated.length &&
+            stored.every(
+              (zone, i) =>
+                Math.abs(Number(zone?.min) - calculated[i]!.min) < tolerance &&
+                Math.abs(Number(zone?.max) - calculated[i]!.max) < tolerance
+            )
+          )
+        })
+  return model
+    ?.build(newPace)
+    .map((zone, i) => ({ ...zone, name: (stored[i]?.name as string | undefined) ?? zone.name }))
 }
