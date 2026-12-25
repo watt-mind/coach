@@ -132,7 +132,6 @@
   "history_empty": "Aucun repas enregistré. Ajoutez des aliments ici ou connectez une application comme Yazio pour importer vos repas.",
   "history_no_match": "Aucun jour ne correspond à ces filtres.",
   "history_connect": "Connecter une application",
-  "history_fetch_error_title": "Erreur",
   "history_fetch_error_desc": "Échec du chargement des données nutritionnelles",
   "history_analysis_complete_title": "Analyse terminée",
   "history_analysis_complete_desc": "Les données nutritionnelles ont été analysées.",

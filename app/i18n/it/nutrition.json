@@ -132,7 +132,6 @@
   "history_empty": "Nessun pasto registrato. Registra il cibo qui o collega un’app come Yazio per importare i pasti.",
   "history_no_match": "Nessun giorno corrisponde a questi filtri.",
   "history_connect": "Collega un’app",
-  "history_fetch_error_title": "Errore",
   "history_fetch_error_desc": "Impossibile caricare i dati nutrizionali",
   "history_analysis_complete_title": "Analisi completata",
   "history_analysis_complete_desc": "I dati nutrizionali sono stati analizzati.",

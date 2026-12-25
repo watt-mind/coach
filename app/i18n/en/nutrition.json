@@ -132,7 +132,6 @@
   "history_empty": "No meals logged yet. Log food here, or connect an app such as Yazio to bring your meals in.",
   "history_no_match": "No days match these filters.",
   "history_connect": "Connect an app",
-  "history_fetch_error_title": "Error",
   "history_fetch_error_desc": "Failed to load nutrition data",
   "history_analysis_complete_title": "Analysis complete",
   "history_analysis_complete_desc": "Nutrition data has been analyzed.",

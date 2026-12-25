@@ -36,6 +36,11 @@ defineRouteMeta({
                     }
                   }
                 },
+                symptomAlert: {
+                  type: 'string',
+                  nullable: true,
+                  enum: ['gi_distress', 'fatigue']
+                },
                 summary: { type: 'string' }
               }
             }

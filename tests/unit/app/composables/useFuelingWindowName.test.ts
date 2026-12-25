@@ -21,6 +21,11 @@ describe('useFuelingWindowName', () => {
     expect(windowName({ type: 'DAILY_BASE', windowKey: 'DAILY_BASE:lunch' })).toBe('Lunch')
   })
 
+  it('names windows whose type is the stored key of a meal', () => {
+    expect(windowName({ type: 'DAILY_BASE:lunch' })).toBe('Lunch')
+    expect(windowName({ type: 'PRE_WORKOUT#1' })).toBe(windowName({ type: 'PRE_WORKOUT' }))
+  })
+
   it('keeps the place in training next to the meal', () => {
     const name = windowName({ type: 'PRE_WORKOUT', meals: ['Breakfast'] })
     expect(name).toMatch(/pre/i)

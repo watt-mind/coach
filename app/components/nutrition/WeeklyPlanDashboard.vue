@@ -97,7 +97,7 @@
     </template>
 
     <div
-      v-if="!planLoaded"
+      v-if="!planLoaded && !loadError"
       class="space-y-3 border-t border-default p-4 sm:p-5"
       data-testid="plan-loading"
     >
@@ -105,7 +105,7 @@
     </div>
 
     <div
-      v-if="planLoaded && !loadError && hasPlan"
+      v-if="planLoaded && hasPlan"
       class="grid grid-cols-2 gap-3 border-t border-default px-4 py-3 sm:grid-cols-4 sm:px-5"
     >
       <div>
@@ -166,13 +166,13 @@
     </div>
 
     <p
-      v-if="planLoaded && !loadError && !hasPlan"
+      v-if="planLoaded && !hasPlan"
       class="border-t border-default px-4 py-4 text-sm text-muted sm:px-5"
     >
       {{ t('week_empty') }}
     </p>
 
-    <div v-if="planLoaded && !loadError" class="overflow-x-auto">
+    <div v-if="planLoaded" class="overflow-x-auto">
       <table class="w-full border-collapse text-left max-sm:block">
         <thead class="max-sm:sr-only">
           <tr class="border-b border-default bg-muted">
@@ -741,7 +741,10 @@
     return 1
   }
 
+  let latestFetch = 0
+
   async function fetchPlan() {
+    const fetchId = ++latestFetch
     loading.value = true
     loadError.value = false
     try {
@@ -759,6 +762,9 @@
           }
         })
       ])
+
+      // The athlete may have moved on to another week.
+      if (fetchId !== latestFetch) return
 
       plan.value = planData
 
@@ -779,12 +785,13 @@
         {}
       )
       workoutsByDate.value = mappedWorkouts
+      planLoaded.value = true
     } catch (e) {
+      if (fetchId !== latestFetch) return
       console.error('Failed to fetch weekly nutrition dashboard data:', e)
       loadError.value = true
     } finally {
-      loading.value = false
-      planLoaded.value = true
+      if (fetchId === latestFetch) loading.value = false
     }
   }
 
@@ -1065,8 +1072,9 @@
 
   function formatWindowLabel(window: FuelWindow) {
     // A stored day can disagree with itself: the slot is the athlete's own word, the label a guess.
-    if (window.type === 'DAILY_BASE') {
-      return windowName({ ...window, slotName: window.slotName || window.label })
+    if (window.type.startsWith('DAILY_BASE')) {
+      const label = window.label?.startsWith('DAILY_BASE') ? undefined : window.label
+      return windowName({ ...window, slotName: window.slotName || label })
     }
     const meals = window.slotName ? [window.slotName] : undefined
     return windowName({ ...window, meals }, { withWorkout: false })

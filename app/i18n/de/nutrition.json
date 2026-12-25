@@ -132,7 +132,6 @@
   "history_empty": "Noch keine Mahlzeiten eingetragen. Trage hier Essen ein oder verbinde eine App wie Yazio, um deine Mahlzeiten zu übernehmen.",
   "history_no_match": "Keine Tage passen zu diesen Filtern.",
   "history_connect": "App verbinden",
-  "history_fetch_error_title": "Fehler",
   "history_fetch_error_desc": "Ernährungsdaten konnten nicht geladen werden",
   "history_analysis_complete_title": "Analyse abgeschlossen",
   "history_analysis_complete_desc": "Die Ernährungsdaten wurden analysiert.",

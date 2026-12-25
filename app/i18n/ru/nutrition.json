@@ -132,7 +132,6 @@
   "history_empty": "Приёмы пищи пока не записаны. Добавьте еду здесь или подключите приложение, например Yazio, чтобы перенести их.",
   "history_no_match": "Нет дней, подходящих под эти фильтры.",
   "history_connect": "Подключить приложение",
-  "history_fetch_error_title": "Ошибка",
   "history_fetch_error_desc": "Не удалось загрузить данные о питании",
   "history_analysis_complete_title": "Анализ завершён",
   "history_analysis_complete_desc": "Данные о питании проанализированы.",

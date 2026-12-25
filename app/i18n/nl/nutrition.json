@@ -132,7 +132,6 @@
   "history_empty": "Nog geen maaltijden gelogd. Log hier voeding of koppel een app zoals Yazio om je maaltijden over te nemen.",
   "history_no_match": "Geen dagen gevonden met deze filters.",
   "history_connect": "App koppelen",
-  "history_fetch_error_title": "Fout",
   "history_fetch_error_desc": "Voedingsgegevens laden mislukt",
   "history_analysis_complete_title": "Analyse voltooid",
   "history_analysis_complete_desc": "De voedingsgegevens zijn geanalyseerd.",

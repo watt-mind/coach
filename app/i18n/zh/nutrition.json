@@ -132,7 +132,6 @@
   "history_empty": "还没有饮食记录。在这里记录食物，或连接 Yazio 等应用导入你的餐食。",
   "history_no_match": "没有符合筛选条件的日期。",
   "history_connect": "连接应用",
-  "history_fetch_error_title": "错误",
   "history_fetch_error_desc": "营养数据加载失败",
   "history_analysis_complete_title": "分析完成",
   "history_analysis_complete_desc": "营养数据已分析。",

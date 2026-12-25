@@ -467,7 +467,6 @@
     hrvSdnn: '',
     restingHr: '',
     avgSleepingHr: '',
-    sleepSecs: '',
     sleepHours: '',
     sleepScore: '',
     sleepQuality: '',
@@ -509,7 +508,6 @@
       state.hrvSdnn = numberOrEmpty(props.wellness.hrvSdnn)
       state.restingHr = numberOrEmpty(props.wellness.restingHr)
       state.avgSleepingHr = numberOrEmpty(props.wellness.avgSleepingHr)
-      state.sleepSecs = numberOrEmpty(props.wellness.sleepSecs)
       state.sleepHours = numberOrEmpty(props.wellness.sleepHours)
       state.sleepScore = numberOrEmpty(props.wellness.sleepScore)
       state.sleepQuality = numberOrEmpty(props.wellness.sleepQuality)

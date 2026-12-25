@@ -72,7 +72,23 @@
           {{ $t({ key: 'navigation_search_nutrition_history', ns: 'common' }) }}
         </h1>
 
-        <UCard v-if="isEmpty">
+        <UAlert
+          v-if="loadFailed"
+          color="error"
+          variant="soft"
+          icon="i-ph-warning-circle-bold"
+          :title="t('history_fetch_error_desc')"
+          :actions="[
+            {
+              label: t('history_retry'),
+              color: 'neutral',
+              variant: 'outline',
+              onClick: () => void fetchNutrition()
+            }
+          ]"
+        />
+
+        <UCard v-else-if="isEmpty">
           <p class="text-base text-default">{{ t('history_empty') }}</p>
           <div class="mt-3 flex flex-wrap gap-2">
             <UButton color="primary" to="/nutrition">{{ t('log_food') }}</UButton>
@@ -749,8 +765,11 @@
   ])
 
   // Fetch all nutrition data
+  const loadFailed = ref(false)
+
   async function fetchNutrition() {
     loading.value = true
+    loadFailed.value = false
     try {
       const now = new Date()
       const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
@@ -765,11 +784,7 @@
       allNutrition.value = response.nutrition || []
     } catch (error) {
       console.error('Error fetching nutrition:', error)
-      toast.add({
-        title: t.value('history_fetch_error_title'),
-        description: t.value('history_fetch_error_desc'),
-        color: 'error'
-      })
+      loadFailed.value = true
     } finally {
       loading.value = false
     }

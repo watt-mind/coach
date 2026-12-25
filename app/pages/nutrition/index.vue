@@ -784,7 +784,12 @@
     if (!days.length) return ''
     const count = days.filter((day) => day.state >= 2).length
     const alert = strategy.value.symptomAlert
-    return [t.value('week_overview', { count }), alert && t.value(`week_overview_${alert}`)]
+    // A fatigue alert raises the targets, so "no extra carbs" would contradict it.
+    const hasDays = count > 0 || alert !== 'fatigue'
+    return [
+      hasDays && t.value('week_overview', { count }),
+      alert && t.value(`week_overview_${alert}`)
+    ]
       .filter(Boolean)
       .join(' ')
   })

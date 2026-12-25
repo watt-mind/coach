@@ -132,7 +132,6 @@
   "history_empty": "Még nincs naplózott étkezés. Naplózz itt ételt, vagy csatlakoztass egy alkalmazást, például a Yaziót, hogy áthozd az étkezéseidet.",
   "history_no_match": "Egyetlen nap sem felel meg ezeknek a szűrőknek.",
   "history_connect": "Alkalmazás csatlakoztatása",
-  "history_fetch_error_title": "Hiba",
   "history_fetch_error_desc": "Nem sikerült betölteni a táplálkozási adatokat",
   "history_analysis_complete_title": "Az elemzés elkészült",
   "history_analysis_complete_desc": "A táplálkozási adatok elemzése elkészült.",

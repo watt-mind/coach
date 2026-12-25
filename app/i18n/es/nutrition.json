@@ -132,7 +132,6 @@
   "history_empty": "Aún no hay comidas registradas. Registra alimentos aquí o conecta una app como Yazio para importar tus comidas.",
   "history_no_match": "Ningún día coincide con estos filtros.",
   "history_connect": "Conectar una app",
-  "history_fetch_error_title": "Error",
   "history_fetch_error_desc": "No se han podido cargar los datos de nutrición",
   "history_analysis_complete_title": "Análisis completado",
   "history_analysis_complete_desc": "Se han analizado los datos de nutrición.",
