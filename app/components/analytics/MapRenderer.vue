@@ -86,6 +86,8 @@
 
 <script setup lang="ts">
   import { chartColors } from '~/utils/chart-colors'
+  import { LCircleMarker, LMap, LPolyline, LTileLayer } from '~/utils/leaflet-components'
+  import { mergeColoredSegments } from '~/utils/map-segments'
   import { useTranslate } from '@tolgee/vue'
   import { shallowRef } from 'vue'
   import { useAnalyticsBus } from '~/composables/useAnalyticsBus'
@@ -171,7 +173,7 @@
       })
     }
 
-    return segments
+    return mergeColoredSegments(segments)
   })
 
   const { tileUrl } = useMapTiles()
@@ -224,7 +226,7 @@
     stopScrub.off()
   })
 
-  watch(() => baseRoutePoints.value, fitBounds, { deep: true })
+  watch(baseRoutePoints, fitBounds)
 </script>
 
 <style scoped>

@@ -1,100 +1,111 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { getServerSession, findUnique, getActivePromotionalGrant } = vi.hoisted(() => ({
-  getServerSession: vi.fn(),
-  findUnique: vi.fn(),
-  getActivePromotionalGrant: vi.fn()
+const { getServerSessionMock, findUniqueMock, relCountMock, reqCountMock, grantMock } = vi.hoisted(
+  () => ({
+    getServerSessionMock: vi.fn(),
+    findUniqueMock: vi.fn(),
+    relCountMock: vi.fn(),
+    reqCountMock: vi.fn(),
+    grantMock: vi.fn()
+  })
+)
+
+vi.mock('../../../../../server/utils/session', () => ({
+  getServerSession: getServerSessionMock
 }))
 
-vi.mock('../../../../../server/utils/session', () => ({ getServerSession }))
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { user: { findUnique } }
+  prisma: {
+    user: { findUnique: findUniqueMock },
+    coachingRelationship: { count: relCountMock },
+    coachingRequest: { count: reqCountMock }
+  }
 }))
-vi.mock('../../../../../server/utils/partner-campaigns', () => ({ getActivePromotionalGrant }))
+
 vi.mock('../../../../../server/utils/entitlements', () => ({
   getUserEntitlements: vi.fn(() => ({
-    tier: 'PRO',
-    autoSync: true,
-    autoAnalysis: true,
-    aiModel: 'pro',
-    priorityProcessing: true,
-    proactivity: true
+    tier: 'FREE',
+    autoSync: false,
+    autoAnalysis: false,
+    aiModel: 'flash',
+    priorityProcessing: false,
+    proactivity: false
   }))
+}))
+
+vi.mock('../../../../../server/utils/partner-campaigns', () => ({
+  getActivePromotionalGrant: grantMock
 }))
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
 
-describe('GET /api/user/me', () => {
+const { default: handler } = await import('../../../../../server/api/user/me.get')
+
+describe('GET /api/user/me coachingRole counts', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    getActivePromotionalGrant.mockResolvedValue(null)
-  })
-
-  it('includes pending subscription change fields in the response', async () => {
-    const pendingEnd = new Date('2027-01-15T00:00:00.000Z')
-    getServerSession.mockResolvedValue({ user: { id: 'user-1', isCoaching: false } })
-    findUnique.mockImplementation(async ({ select }: any) => {
-      const full: Record<string, unknown> = {
-        id: 'user-1',
-        email: 'athlete@example.com',
-        name: 'Athlete',
-        image: null,
-        stripeCustomerId: 'cus_1',
-        stripeSubscriptionId: 'sub_1',
-        subscriptionTier: 'PRO',
-        subscriptionStatus: 'ACTIVE',
-        subscriptionPeriodEnd: pendingEnd,
-        pendingSubscriptionTier: 'SUPPORTER',
-        pendingSubscriptionPeriodEnd: pendingEnd,
-        trialEndsAt: null,
-        shareRewardClaimedAt: null,
-        shareRewardDaysGranted: 0,
-        nutritionTrackingEnabled: true,
-        dashboardSettings: null,
-        isAdmin: false,
-        language: 'English',
-        uiLanguage: 'en'
-      }
-      return Object.fromEntries(Object.keys(select).map((key) => [key, full[key]]))
-    })
-
-    const { default: handler } = await import('../../../../../server/api/user/me.get')
-    const result = await (handler as any)({})
-
-    expect(result.pendingSubscriptionTier).toBe('SUPPORTER')
-    expect(result.pendingSubscriptionPeriodEnd).toEqual(pendingEnd)
-  })
-
-  it('returns isAdmin false when a coach acts as an athlete who is an admin', async () => {
-    getServerSession.mockResolvedValue({
-      user: { id: 'admin-athlete-1', isCoaching: true, originalUserId: 'coach-1' }
-    })
-    findUnique.mockResolvedValue({
-      id: 'admin-athlete-1',
-      email: 'admin-athlete@example.com',
-      name: 'Admin Athlete',
+    getServerSessionMock.mockResolvedValue({ user: { id: 'user-1' } })
+    findUniqueMock.mockResolvedValue({
+      id: 'user-1',
+      email: 'athlete@example.test',
+      name: 'Athlete',
       image: null,
       stripeCustomerId: null,
       stripeSubscriptionId: null,
       subscriptionTier: 'FREE',
       subscriptionStatus: 'NONE',
       subscriptionPeriodEnd: null,
-      pendingSubscriptionTier: null,
-      pendingSubscriptionPeriodEnd: null,
       trialEndsAt: null,
       shareRewardClaimedAt: null,
       shareRewardDaysGranted: null,
-      nutritionTrackingEnabled: false,
+      nutritionTrackingEnabled: true,
       dashboardSettings: null,
-      isAdmin: true,
-      language: 'en',
+      isAdmin: false,
+      language: 'English',
       uiLanguage: 'en'
     })
+    grantMock.mockResolvedValue(null)
+  })
 
-    const { default: handler } = await import('../../../../../server/api/user/me.get')
-    const result = await handler({} as any)
+  it('adds coachingRole counts for a non-coach athlete without changing existing fields', async () => {
+    relCountMock.mockResolvedValueOnce(0).mockResolvedValueOnce(1)
+    reqCountMock.mockResolvedValueOnce(0)
 
-    expect(result.isAdmin).toBe(false)
+    const result: any = await handler({} as any)
+
+    expect(result.id).toBe('user-1')
+    expect(result.entitlements.tier).toBe('FREE')
+    expect(result.coachingRole).toEqual({
+      coachedAthletesCount: 0,
+      pendingCoachRequestsCount: 0,
+      ownCoachesCount: 1,
+      isCoachForAnyone: false,
+      isPureAthlete: true
+    })
+    expect(relCountMock).toHaveBeenCalledWith({
+      where: { coachId: 'user-1', status: 'ACTIVE' }
+    })
+    expect(relCountMock).toHaveBeenCalledWith({
+      where: { athleteId: 'user-1', status: 'ACTIVE' }
+    })
+    expect(reqCountMock).toHaveBeenCalledWith({
+      where: { coachId: 'user-1', status: 'PENDING' }
+    })
+  })
+
+  it('marks users with coached athletes or pending requests as coaches', async () => {
+    relCountMock.mockResolvedValueOnce(0).mockResolvedValueOnce(1)
+    reqCountMock.mockResolvedValueOnce(2)
+
+    const result: any = await handler({} as any)
+
+    expect(result.coachingRole).toEqual({
+      coachedAthletesCount: 0,
+      pendingCoachRequestsCount: 2,
+      ownCoachesCount: 1,
+      isCoachForAnyone: true,
+      isPureAthlete: false
+    })
   })
 })

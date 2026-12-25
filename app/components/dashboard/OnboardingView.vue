@@ -31,6 +31,10 @@
                     <img
                       :src="provider.logo"
                       alt=""
+                      width="40"
+                      height="40"
+                      loading="lazy"
+                      decoding="async"
                       :class="provider.padded ? 'size-7 object-contain' : 'size-full object-cover'"
                     />
                   </span>
@@ -191,7 +195,7 @@
         id: 'garmin',
         label: 'Garmin',
         description: t.value('garmin_description'),
-        logo: '/images/logos/Garmin_Connect_app_1024x1024.png',
+        logo: '/images/logos/garmin_connect_128.png',
         path: authorizePath('garmin'),
         external: true
       },

@@ -29,6 +29,7 @@ vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => ({
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
+    workout: { findMany: vi.fn(async () => []) },
     fitFile: {
       findUnique: vi.fn(
         async ({ where }: any) => db.files.find((file) => matches(file, where)) ?? null

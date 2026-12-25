@@ -45,16 +45,31 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const activePromotionalGrant = await getActivePromotionalGrant(userId)
+  const [activePromotionalGrant, coachedAthletesCount, pendingCoachRequestsCount, ownCoachesCount] =
+    await Promise.all([
+      getActivePromotionalGrant(userId),
+      prisma.coachingRelationship.count({ where: { coachId: userId, status: 'ACTIVE' } }),
+      prisma.coachingRequest.count({ where: { coachId: userId, status: 'PENDING' } }),
+      prisma.coachingRelationship.count({ where: { athleteId: userId, status: 'ACTIVE' } })
+    ])
   const entitlements = getUserEntitlements({
     ...user,
     promotionalGrantTier: activePromotionalGrant?.tier ?? null
   })
+  const isCoachForAnyone = coachedAthletesCount > 0 || pendingCoachRequestsCount > 0
+  const isPureAthlete = ownCoachesCount > 0 && !isCoachForAnyone
 
   return {
     ...user,
     isAdmin: session.user.isCoaching ? false : user.isAdmin,
     entitlements,
+    coachingRole: {
+      coachedAthletesCount,
+      pendingCoachRequestsCount,
+      ownCoachesCount,
+      isCoachForAnyone,
+      isPureAthlete
+    },
     activePromotionalGrant: activePromotionalGrant
       ? {
           tier: activePromotionalGrant.tier,
