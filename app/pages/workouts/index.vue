@@ -28,7 +28,6 @@
               variant="outline"
               size="sm"
               icon="i-ph-sparkle-bold"
-              class="font-semibold"
               @click="
                 () => {
                   void analyzeAllWorkouts()
@@ -44,7 +43,6 @@
               variant="solid"
               icon="i-ph-sparkle-bold"
               size="sm"
-              class="font-semibold"
               @click="
                 () => {
                   void generateExplanations()
@@ -77,7 +75,7 @@
     <template #body>
       <div class="relative space-y-4 sm:space-y-6">
         <!-- Dashboard Branding -->
-        <div class="px-1 sm:px-0">
+        <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('index_title') }}
           </h1>
@@ -467,6 +465,7 @@
 </template>
 
 <script setup lang="ts">
+  import { getStressScore } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
@@ -1251,7 +1250,7 @@
   }
 
   function workloadScore(workout: any): number {
-    return Number(workout.trainingLoad ?? workout.tss ?? 0) || 0
+    return getStressScore(workout)
   }
 
   function percentile(values: number[], p: number): number {

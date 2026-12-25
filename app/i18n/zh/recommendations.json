@@ -74,5 +74,7 @@
   "card_generated": "生成于 {date}",
   "card_mark_done": "标记完成",
   "card_restore": "恢复为进行中",
-  "card_view_details": "查看详情和历史"
+  "card_view_details": "查看详情和历史",
+  "source_nutrition": "营养",
+  "source_workout": "训练"
 }

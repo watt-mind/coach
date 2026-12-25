@@ -415,7 +415,6 @@
             variant="solid"
             icon="i-ph-plus-bold"
             size="sm"
-            class="font-semibold"
             @click="
               () => {
                 void openNewGoal()
@@ -432,10 +431,7 @@
     <template #body>
       <div class="space-y-4 sm:space-y-6">
         <!-- Page Header -->
-        <div
-          v-if="!showWizard"
-          class="flex flex-wrap items-center justify-between gap-3 px-1 sm:px-0"
-        >
+        <div v-if="!showWizard" class="flex flex-wrap items-center justify-between gap-3">
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('page_title') }}
           </h1>
@@ -445,7 +441,6 @@
               variant="outline"
               icon="i-ph-sparkle-bold"
               size="sm"
-              class="font-semibold"
               :loading="suggestionsLoading"
               @click="
                 () => {
@@ -461,7 +456,6 @@
               variant="outline"
               icon="i-ph-seal-check-bold"
               size="sm"
-              class="font-semibold"
               :loading="reviewLoading"
               @click="
                 () => {

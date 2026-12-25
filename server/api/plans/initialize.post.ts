@@ -16,6 +16,10 @@ import {
 import { eventLastDay } from '../../../shared/event-dates'
 import { describeEventDates, multiDayEventGuidance } from '../../utils/event-schedule'
 import { getRampBaseMinutes } from '../../utils/plans/recent-volume'
+import {
+  processQueuedRemovals,
+  removeGeneratedPlannedWorkouts
+} from '../../utils/planned-workout-service'
 
 const initializePlanSchema = z.object({
   goalId: z.string(),
@@ -100,23 +104,25 @@ export default defineEventHandler(async (event) => {
   if (existingDrafts.length > 0) {
     const draftIds = existingDrafts.map((d) => d.id)
 
-    // Delete AI-managed workouts for these drafts
-    await prisma.plannedWorkout.deleteMany({
-      where: {
+    const queuedRemovals = await prisma.$transaction(async (tx) => {
+      // Delete AI-managed workouts for these drafts
+      const weeks = await tx.trainingWeek.findMany({
+        where: { block: { trainingPlanId: { in: draftIds } } },
+        select: { id: true }
+      })
+      const queued = await removeGeneratedPlannedWorkouts(
+        tx,
         userId,
-        trainingWeek: {
-          block: {
-            trainingPlanId: { in: draftIds }
-          }
-        },
-        managedBy: 'COACH_WATTS'
-      }
-    })
+        weeks.map((week) => week.id)
+      )
 
-    // Delete the plans themselves (cascades to blocks/weeks)
-    await prisma.trainingPlan.deleteMany({
-      where: { id: { in: draftIds } }
+      // Delete the plans themselves (cascades to blocks/weeks)
+      await tx.trainingPlan.deleteMany({
+        where: { id: { in: draftIds } }
+      })
+      return queued
     })
+    await processQueuedRemovals(queuedRemovals)
   }
 
   // 2. Calculate Timeline

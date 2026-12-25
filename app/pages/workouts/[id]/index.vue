@@ -903,6 +903,7 @@
 </template>
 
 <script setup lang="ts">
+  import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useNow } from '@vueuse/core'
@@ -2316,10 +2317,7 @@
 
   function hasTrainingMetrics(workout: any) {
     if (!workout) return false
-    return (
-      (workout.tss !== null || workout.trainingLoad !== null) &&
-      (workout.ctl !== null || workout.atl !== null)
-    )
+    return getStressScore(workout) > 0 && (workout.ctl !== null || workout.atl !== null)
   }
 
   const averageSpeedText = computed(() => {
@@ -2346,9 +2344,9 @@
         value: distanceValue(w.distanceMeters),
         unit: distanceUnit.value
       },
-      (w.tss || w.trainingLoad) && {
-        label: t.value('detail_tss_load'),
-        value: Math.round(w.tss || w.trainingLoad)
+      getStressScore(w) > 0 && {
+        label: getStressScoreUnit(w) === 'TRIMP' ? 'TRIMP' : t.value('detail_tss_load'),
+        value: Math.round(getStressScore(w))
       },
       isPaceSport.value && speedNumber,
       w.averageWatts && { label: t.value('metrics_avg_power'), value: w.averageWatts, unit: 'W' },
@@ -2390,7 +2388,7 @@
     const w = workout.value
     if (!w) return []
     const form = calculateForm(w)
-    const load = Math.round(w.tss || w.trainingLoad || 0)
+    const load = Math.round(getStressScore(w))
     return [
       {
         key: 'Fitness (CTL)',

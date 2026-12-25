@@ -156,6 +156,7 @@
               @add-ai="openAiModal"
               @edit="editItem"
             />
+            <USkeleton v-else-if="loading" class="h-64 w-full" />
             <p v-else class="text-sm text-muted">{{ t('timeline_empty') }}</p>
           </section>
 

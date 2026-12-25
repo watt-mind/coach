@@ -68,7 +68,7 @@
         </p>
       </div>
       <UButton
-        v-if="!showsChart"
+        v-if="!showsChart && !loading"
         color="neutral"
         variant="outline"
         size="sm"
@@ -77,7 +77,7 @@
       >
         {{ t('fuel_level_show_estimate') }}
       </UButton>
-      <div v-else class="flex shrink-0 items-center gap-1">
+      <div v-else-if="!loading" class="flex shrink-0 items-center gap-1">
         <UTabs v-model="range" :items="ranges" :content="false" size="xs" class="w-auto" />
         <UButton
           :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"

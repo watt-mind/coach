@@ -5,10 +5,8 @@
     class="flex flex-col h-full transition-all duration-200 cursor-pointer hover:ring-2 hover:ring-primary/25"
     :class="[recommendation.isPinned ? 'ring-primary/60' : '']"
     :ui="{
-      ...mobileListCardUi,
-      header: 'py-3 px-4',
-      body: 'flex-1 py-3 px-4',
-      footer: 'h-12 flex items-center shrink-0 border-t border-default px-4'
+      body: 'flex-1 pt-3 sm:pt-3',
+      footer: 'border-t border-default py-2 sm:py-2'
     }"
     @click="
       () => {
@@ -18,7 +16,7 @@
   >
     <template #header>
       <div class="flex justify-between items-center">
-        <div class="flex items-center gap-2.5">
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
           <UBadge
             :color="priorityColor"
             variant="subtle"
@@ -31,7 +29,7 @@
             {{ topicLabel }}
           </UBadge>
         </div>
-        <div class="flex items-center gap-1" @click.stop>
+        <div class="flex shrink-0 items-center gap-1" @click.stop>
           <UTooltip :text="t(recommendation.isPinned ? 'card_unpin' : 'card_pin_to_focus')">
             <UButton
               :aria-label="t(recommendation.isPinned ? 'card_unpin' : 'card_pin_to_focus')"
@@ -147,7 +145,6 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { renderSafeInlineMarkdown } from '~/utils/publicRichText'
-  import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
   const { t } = useTranslate('recommendations')
   const { t: tGoals } = useTranslate('goals')
@@ -183,11 +180,8 @@
     }
   }
 
-  const topicLabel = computed(() => {
-    const { sourceType, metric } = props.recommendation
-    const parts = [...new Set([sourceType, metric].filter(Boolean))] as string[]
-    return parts.map(metricLabel).join(' / ')
-  })
+  const { recommendationTopic } = useRecommendationTopic()
+  const topicLabel = computed(() => recommendationTopic(props.recommendation))
 
   const priorityColor = computed(() => {
     switch (props.recommendation.priority) {

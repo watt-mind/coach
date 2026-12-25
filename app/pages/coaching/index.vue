@@ -18,7 +18,7 @@
     <template #body>
       <div class="space-y-4 sm:space-y-6">
         <!-- 1. Header & Utility Bar -->
-        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 px-1 sm:px-0">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div>
             <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ $t({ key: 'navigation_coaching', ns: 'common' }) }}
@@ -33,7 +33,7 @@
               icon="i-ph-user-plus-bold"
               :label="tr('index_add_athlete', 'Add Athlete')"
               size="sm"
-              class="font-semibold whitespace-nowrap"
+              class="whitespace-nowrap"
               to="/coaching/athletes"
             />
             <UButton
@@ -42,7 +42,7 @@
               icon="i-ph-books-bold"
               :label="tr('index_workouts', 'Workouts')"
               size="sm"
-              class="font-semibold whitespace-nowrap"
+              class="whitespace-nowrap"
               to="/library/workouts"
             />
             <UButton
@@ -51,7 +51,7 @@
               icon="i-ph-barbell-bold"
               :label="tr('index_exercises', 'Exercises')"
               size="sm"
-              class="font-semibold whitespace-nowrap"
+              class="whitespace-nowrap"
               to="/library/exercises"
             />
             <UButton
@@ -60,7 +60,7 @@
               icon="i-ph-scroll-bold"
               :label="tr('index_plans', 'Plans')"
               size="sm"
-              class="font-semibold whitespace-nowrap"
+              class="whitespace-nowrap"
               to="/library/plans"
             />
           </div>

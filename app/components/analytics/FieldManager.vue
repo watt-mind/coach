@@ -101,7 +101,6 @@
         icon="i-ph-plus-bold"
         size="xs"
         :label="t('fields_define_new')"
-        class="font-semibold"
         @click="
           () => {
             isCreateModalOpen = true

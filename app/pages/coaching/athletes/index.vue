@@ -15,7 +15,6 @@
               variant="solid"
               icon="i-ph-user-plus-bold"
               size="sm"
-              class="font-semibold"
               @click="
                 () => {
                   void openInviteModal('email')
@@ -31,7 +30,7 @@
 
     <template #body>
       <div class="space-y-6">
-        <div class="px-1 sm:px-0">
+        <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ tr('athletes_title', 'My Athletes') }}
           </h1>
@@ -41,7 +40,7 @@
              of the page so a coach scanning for "anything wrong" cannot scroll past one. A failure
              must never be rendered as an empty list — missing a real connection request costs a
              client, and a roster that failed to load must not read as "you have no athletes". -->
-        <div v-if="listError || requestsError || invitesError" class="px-1 sm:px-0 space-y-3">
+        <div v-if="listError || requestsError || invitesError" class="space-y-3">
           <UAlert
             v-if="listError"
             color="error"
@@ -61,7 +60,6 @@
                 variant="outline"
                 size="xs"
                 icon="i-ph-arrows-clockwise-bold"
-                class="font-semibold"
                 :loading="retryingList || loading"
                 :label="tr('athletes_list_error_retry', 'Retry')"
                 @click="
@@ -92,7 +90,6 @@
                 variant="outline"
                 size="xs"
                 icon="i-ph-arrows-clockwise-bold"
-                class="font-semibold"
                 :loading="retryingRequests || loading"
                 :label="tr('athletes_requests_error_retry', 'Retry')"
                 @click="
@@ -123,7 +120,6 @@
                 variant="outline"
                 size="xs"
                 icon="i-ph-arrows-clockwise-bold"
-                class="font-semibold"
                 :loading="retryingInvites || loading"
                 :label="tr('athletes_invites_error_retry', 'Retry')"
                 @click="

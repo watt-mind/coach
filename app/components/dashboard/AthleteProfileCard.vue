@@ -61,10 +61,7 @@
     </template>
 
     <!-- Loading skeleton -->
-    <div
-      v-if="userStore?.loading && !userStore?.profile"
-      class="space-y-4 animate-pulse flex-grow px-1 sm:px-0"
-    >
+    <div v-if="userStore?.loading && !userStore?.profile" class="space-y-4 animate-pulse flex-grow">
       <div>
         <div class="h-4 bg-accented rounded w-32 mb-2" />
         <div class="text-xs text-muted">{{ t('athlete_profile_loading') }}</div>

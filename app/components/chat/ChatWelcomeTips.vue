@@ -9,9 +9,7 @@
     </p>
 
     <div class="grid gap-4 max-w-sm w-full text-left">
-      <div
-        class="flex items-start gap-3 p-4 rounded-xl bg-default border border-default hover:border-primary/25 transition-colors"
-      >
+      <div class="flex items-start gap-3 p-4 rounded-xl bg-default border border-default">
         <UIcon name="i-ph-chat-circle-dots-bold" class="size-5 shrink-0 text-muted" />
         <div>
           <span class="font-semibold text-highlighted block text-sm mb-0.5">{{
@@ -21,9 +19,7 @@
         </div>
       </div>
 
-      <div
-        class="flex items-start gap-3 p-4 rounded-xl bg-default border border-default hover:border-primary/25 transition-colors"
-      >
+      <div class="flex items-start gap-3 p-4 rounded-xl bg-default border border-default">
         <UIcon name="i-ph-target-bold" class="size-5 shrink-0 text-muted" />
         <div>
           <span class="font-semibold text-highlighted block text-sm mb-0.5">{{

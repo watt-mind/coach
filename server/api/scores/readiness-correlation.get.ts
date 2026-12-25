@@ -1,3 +1,4 @@
+import { getStressScore } from '../../../shared/training-load'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { getServerSession } from '../../utils/session'
@@ -115,10 +116,11 @@ export default defineEventHandler(async (event) => {
     // If not available, maybe HRV or Sleep Score
     const recovery = metric?.recoveryScore ?? metric?.sleepScore ?? null
 
-    if (recovery !== null && workout.tss) {
+    const load = getStressScore(workout)
+    if (recovery !== null && load) {
       points.push({
         x: recovery, // Recovery Score (0-100)
-        y: workout.tss, // Performance (TSS) - could also be IF or Power
+        y: load, // Performance (TSS) - could also be IF or Power
         date: workout.date,
         type: workout.type,
         title: workout.title

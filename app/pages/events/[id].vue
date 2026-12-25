@@ -24,7 +24,6 @@
                 color="neutral"
                 variant="outline"
                 size="sm"
-                class="font-semibold"
                 @click="
                   () => {
                     void openEditModal()
@@ -70,7 +69,7 @@
           </div>
 
           <div v-else-if="event" class="space-y-4 sm:space-y-6">
-            <header class="flex items-start justify-between gap-4 px-1 sm:px-0">
+            <header class="flex items-start justify-between gap-4">
               <div class="min-w-0">
                 <h1 class="text-2xl font-semibold tracking-tight text-highlighted wrap-break-word">
                   {{ event.title }}

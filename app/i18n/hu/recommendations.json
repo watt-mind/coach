@@ -74,5 +74,7 @@
   "card_generated": "Létrehozva: {date}",
   "card_mark_done": "Megjelölés készként",
   "card_restore": "Visszaállítás aktívra",
-  "card_view_details": "Részletek és előzmények"
+  "card_view_details": "Részletek és előzmények",
+  "source_nutrition": "Táplálkozás",
+  "source_workout": "Edzés"
 }

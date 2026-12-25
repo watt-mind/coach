@@ -199,7 +199,6 @@
               color="neutral"
               variant="ghost"
               icon="i-ph-arrows-clockwise-bold"
-              class="font-semibold text-xs"
               :loading="generating"
               @click="
                 () => {
@@ -340,7 +339,7 @@
           <UButton
             color="primary"
             block
-            class="font-semibold text-xs py-2.5"
+            class="py-2.5"
             :loading="loading"
             @click="
               () => {
@@ -356,7 +355,7 @@
             color="neutral"
             variant="outline"
             block
-            class="font-semibold text-xs py-2.5"
+            class="py-2.5"
             :loading="loading"
             @click="
               () => {
@@ -462,7 +461,7 @@
                     <span v-if="workout.distanceMeters">{{
                       distanceText(workout.distanceMeters)
                     }}</span>
-                    <span v-if="workout.tss">{{ Math.round(workout.tss) }} TSS</span>
+                    <span v-if="formatStressScore(workout)">{{ formatStressScore(workout) }}</span>
                   </div>
                 </div>
                 <div v-if="selectedWorkoutId === workout.id" class="ml-2">
@@ -843,6 +842,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatStressScore } from '~~/shared/training-load'
   import { useTranslate } from '@tolgee/vue'
 
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
