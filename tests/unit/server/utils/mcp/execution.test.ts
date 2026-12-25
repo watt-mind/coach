@@ -14,23 +14,16 @@ const { keys, db } = vi.hoisted(() => {
         const { appId, tokenId, toolName, idempotencyKey } = data
         const id = { appId, tokenId, toolName, idempotencyKey }
         if (find({ appId_tokenId_toolName_idempotencyKey: id })) throw new Error('unique')
-        keys.push({ ...data })
+        keys.push({ id: `key-row-${keys.length}`, ...data })
       }),
       findUnique: vi.fn(async ({ where }: any) => find(where) ?? null),
       update: vi.fn(async ({ where, data }: any) => Object.assign(find(where), data)),
-      deleteMany: vi.fn(async ({ where }: any) => {
-        const before = keys.length
-        for (let i = keys.length - 1; i >= 0; i -= 1) {
-          const row = keys[i]
-          const matchesId =
-            row.appId === where.appId &&
-            row.tokenId === where.tokenId &&
-            row.toolName === where.toolName &&
-            row.idempotencyKey === where.idempotencyKey
-          const matchesExp = !where.expiresAt?.lte || new Date(row.expiresAt) <= where.expiresAt.lte
-          if (matchesId && matchesExp) keys.splice(i, 1)
-        }
-        return { count: before - keys.length }
+      updateMany: vi.fn(async ({ where, data }: any) => {
+        const rows = keys.filter(
+          (row) => row.id === where.id && row.expiresAt <= where.expiresAt.lte
+        )
+        rows.forEach((row) => Object.assign(row, data))
+        return { count: rows.length }
       })
     },
     mcpToolExecution: { create: vi.fn(async () => ({ id: 'audit-1' })), update: vi.fn() },
@@ -125,5 +118,17 @@ describe('MCP retries with an idempotency key', () => {
     const second = await call({}, 'token-3')
     expect(second.structuredContent).toEqual({ workout_id: 'workout-new' })
     expect(execute).toHaveBeenCalledTimes(2)
+  })
+
+  it('runs the tool once when two requests find the same expired key', async () => {
+    execute.mockResolvedValueOnce({ workout_id: 'workout-old' })
+    await call()
+    keys[0].expiresAt = new Date(Date.now() - 1000)
+
+    execute.mockResolvedValue({ workout_id: 'workout-new' })
+    const results = await Promise.allSettled([call(), call()])
+
+    expect(execute).toHaveBeenCalledTimes(2)
+    expect(results.filter(({ status }) => status === 'rejected')).toHaveLength(1)
   })
 })

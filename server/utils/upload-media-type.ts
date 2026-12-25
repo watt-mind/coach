@@ -34,7 +34,13 @@ function readAscii(buf: Buffer, start: number, end: number): string {
 }
 
 function detectIsoBmffType(buf: Buffer): DetectedUploadMediaType | null {
-  if (buf.length < 12 || readAscii(buf, 4, 8) !== 'ftyp') return null
+  if (buf.length < 12) return null
+  const boxType = readAscii(buf, 4, 8)
+  // Older QuickTime files start without the box that names their format.
+  if (['moov', 'mdat', 'wide'].includes(boxType)) {
+    return { mediaType: 'video/quicktime', extension: 'mov' }
+  }
+  if (boxType !== 'ftyp') return null
 
   const boxSize = Math.min(buf.length, buf.readUInt32BE(0))
   const brands = new Set<string>()
@@ -55,24 +61,9 @@ function detectIsoBmffType(buf: Buffer): DetectedUploadMediaType | null {
   if (brands.has('qt  ')) {
     return { mediaType: 'video/quicktime', extension: 'mov' }
   }
-  for (const b of [
-    'isom',
-    'iso2',
-    'iso5',
-    'iso6',
-    'mp41',
-    'mp42',
-    'avc1',
-    'M4V ',
-    'M4A ',
-    'f4v ',
-    '3gp4',
-    '3gp5',
-    '3gp6',
-    '3g2a'
-  ]) {
-    if (brands.has(b)) return { mediaType: 'video/mp4', extension: 'mp4' }
-  }
+  const isMp4 = (brand: string) =>
+    /^(iso[m\d]|mp4\d|avc1|hvc1|hev1|dash|MSNV|M4[VA] |f4v |3g[p2].)$/.test(brand)
+  if ([...brands].some(isMp4)) return { mediaType: 'video/mp4', extension: 'mp4' }
 
   return null
 }

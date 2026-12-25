@@ -28,16 +28,8 @@ function isAllowedHttpUrl(value: string, allowedLegacyUrls?: ReadonlySet<string>
   return isSafeHttpUrl(trimmed) || Boolean(allowedLegacyUrls?.has(trimmed))
 }
 
+/** Editors send an emptied field as a blank string, which clears the link. */
 function buildClearableLinkUrlSchema(allowedLegacyUrls?: ReadonlySet<string>) {
-  return z
-    .string()
-    .refine((value) => !value.trim() || isAllowedLinkUrl(value, allowedLegacyUrls), 'Invalid url')
-    .transform((value) => (value.trim() ? value : null))
-    .nullable()
-    .optional()
-}
-
-function buildOptionalLinkUrlSchema(allowedLegacyUrls?: ReadonlySet<string>) {
   return z
     .string()
     .refine((value) => !value.trim() || isAllowedLinkUrl(value, allowedLegacyUrls), 'Invalid url')
@@ -156,9 +148,6 @@ function parseOrThrow<T>(schema: z.ZodSchema<T>, input: unknown, fallback: strin
   return result.data
 }
 
-/** Editors send an emptied field as a blank string, which clears the link. */
-const clearableUrlSchema = buildClearableLinkUrlSchema()
-
 function buildPublicSocialLinkSchema(allowedLegacyUrls?: ReadonlySet<string>) {
   return z.object({
     label: z.string().trim().min(1).max(60),
@@ -177,10 +166,6 @@ function buildPublicMediaItemSchema(allowedLegacyUrls?: ReadonlySet<string>) {
     order: z.number().int().min(0)
   })
 }
-
-const publicSocialLinkSchema = buildPublicSocialLinkSchema()
-
-const publicMediaItemSchema = buildPublicMediaItemSchema()
 
 const coachSectionSchema = z.object({
   id: z.string().min(1).max(120),
@@ -276,12 +261,10 @@ function buildCoachStartOfferSchema(allowedLegacyUrls?: ReadonlySet<string>) {
     summary: z.string().max(300).nullable().optional(),
     features: z.array(z.string().trim().min(1).max(140)).max(8).default([]),
     ctaLabel: z.string().max(80).nullable().optional(),
-    ctaUrl: buildOptionalLinkUrlSchema(allowedLegacyUrls),
+    ctaUrl: buildClearableLinkUrlSchema(allowedLegacyUrls),
     highlighted: z.boolean().optional()
   })
 }
-
-const coachStartOfferSchema = buildCoachStartOfferSchema()
 
 const featuredPlanConfigSchema = z.object({
   planId: z.string().trim().min(1).max(191),

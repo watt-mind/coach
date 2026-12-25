@@ -27,6 +27,10 @@ type EnsureStripeCustomerOptions = {
   createIfMissing?: boolean
 }
 
+async function isExistingUser(id: string) {
+  return Boolean(await prisma.user.findUnique({ where: { id }, select: { id: true } }))
+}
+
 /**
  * Customers that can be linked to the user, best first. The Stripe account is shared with other
  * applications, so a customer counts only with one of our plans, our user id, or nothing at all
@@ -55,15 +59,22 @@ async function listCandidateCustomersByEmail(email: string, userId: string) {
         }
 
         const metadata = customer.metadata ?? {}
+        const hasRecoverableSubscription = plans.some((subscription) =>
+          ['active', 'trialing', 'past_due', 'incomplete', 'unpaid'].includes(subscription.status)
+        )
+        const otherUserId =
+          metadata.userId && metadata.userId !== userId ? metadata.userId : undefined
+        // What a deleted account left behind stays with it, unless it is still being charged:
+        // then the plan has to come back to the person who pays for it.
         const belongsToOtherAccount =
-          Boolean(metadata.userId && metadata.userId !== userId) ||
-          Boolean(metadata.coachWattsDeletedUserId)
+          otherUserId && (await isExistingUser(otherUserId))
+            ? true
+            : Boolean(otherUserId || metadata.coachWattsDeletedUserId) &&
+              !hasRecoverableSubscription
         const isBlank = subscriptions.data.length === 0 && Object.keys(metadata).length === 0
         return {
           customer,
-          hasRecoverableSubscription: plans.some((subscription) =>
-            ['active', 'trialing', 'past_due', 'incomplete', 'unpaid'].includes(subscription.status)
-          ),
+          hasRecoverableSubscription,
           isOurs:
             !belongsToOtherAccount && (plans.length > 0 || metadata.userId === userId || isBlank)
         }

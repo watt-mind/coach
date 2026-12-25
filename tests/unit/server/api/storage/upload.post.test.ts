@@ -95,4 +95,15 @@ describe('POST /api/storage/upload', () => {
     const webpResult = await handler({ context: { authType: 'session' } })
     expect(webpResult.filename).toMatch(/\.webp$/)
   })
+
+  it.each([
+    ['iso4', 'mp4', 'ftypiso4\0\0\0\0hvc1'],
+    ['3gp7', 'mp4', 'ftyp3gp7\0\0\0\0'],
+    ['QuickTime without ftyp', 'mov', 'wide\0\0\0\0mdat']
+  ])('accepts phone videos: %s', async (_, extension, content) => {
+    const data = Buffer.from(`\0\0\0\x14${content}`, 'latin1')
+    multipartParts = [{ name: 'file', filename: 'clip', type: 'video/mp4', data }]
+    const result = await handler({ context: { authType: 'session' } })
+    expect(result.filename).toMatch(new RegExp(`\\.${extension}$`))
+  })
 })

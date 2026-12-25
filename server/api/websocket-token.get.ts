@@ -23,8 +23,6 @@ export default defineEventHandler(async (event) => {
   const isCoaching =
     event.context.authType === 'session' && Boolean(event.context.session?.user?.isCoaching)
 
-  const token = isCoaching
-    ? generateWsToken(user.id, scopes, actorId, appId, true)
-    : generateWsToken(user.id, scopes, actorId, appId)
+  const token = generateWsToken(user.id, scopes, actorId, appId, isCoaching)
   return { token }
 })

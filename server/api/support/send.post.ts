@@ -22,20 +22,6 @@ const supportPayloadSchema = z.object({
   name: z.string().trim().max(120).optional().nullable()
 })
 
-function getSupportClientIp(event: any): string {
-  const forwarded =
-    typeof getHeader === 'function' && event?.node?.req
-      ? getHeader(event, 'x-forwarded-for')
-      : event?.headers?.['x-forwarded-for']
-  if (typeof forwarded === 'string' && forwarded.trim()) {
-    return forwarded.split(',')[0]?.trim() || 'unknown'
-  }
-  if (typeof getRequestIP === 'function' && event?.node?.req) {
-    return getRequestIP(event, { xForwardedFor: true }) || 'unknown'
-  }
-  return getRateLimitKeyFromEvent(event || {})
-}
-
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   const session = await getServerSession(event)
@@ -78,7 +64,10 @@ export default defineEventHandler(async (event) => {
 
   const { subject, message, email: userEmail, name: userName } = parsed.data
 
-  const rateLimitKey = userId ? `user:${userId}` : `ip:${getSupportClientIp(event)}`
+  const clientIp = getRateLimitKeyFromEvent({
+    headers: { 'x-forwarded-for': getHeader(event, 'x-forwarded-for') }
+  })
+  const rateLimitKey = userId ? `user:${userId}` : `ip:${clientIp}`
   const rateLimit = checkRateLimit('support-send', rateLimitKey, SUPPORT_RATE_LIMIT)
   if (!rateLimit.allowed) {
     throw createError({

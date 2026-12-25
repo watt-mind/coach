@@ -229,4 +229,38 @@ describe('ensureStripeCustomerForUser', () => {
     expect(stripe.customers.create).toHaveBeenCalledTimes(1)
     expect(db.users[1]!.stripeCustomerId).toBe('cus_created')
   })
+
+  it.each([
+    ['whose account is gone', { userId: 'user_gone' }, 'cus_paying'],
+    ['of a deleted account', { coachWattsDeletedUserId: 'user_gone' }, 'cus_paying'],
+    ['of another account', { userId: 'user_existing' }, 'cus_created']
+  ])(
+    'gives a plan that is still charged back to its payer: customer %s',
+    async (_, metadata, expected) => {
+      const row = {
+        email: 'other@example.com',
+        stripeCustomerId: null,
+        stripeSubscriptionId: null,
+        ...free
+      }
+      const newUser = { ...row, id: 'user_2', email: 'athlete@example.com' }
+      db.users.splice(0, db.users.length, { ...row, id: 'user_existing' } as any, newUser as any)
+      vi.mocked(stripe.customers.list).mockResolvedValue({
+        data: [{ id: 'cus_paying', created: 5, metadata }]
+      } as any)
+      vi.mocked(stripe.subscriptions.list).mockResolvedValue({
+        data: [
+          {
+            id: 'sub_live',
+            status: 'active',
+            items: { data: [{ price: { id: 'price_1', product: 'prod_TzxE2GeR4Tvs0b' } }] }
+          }
+        ]
+      } as any)
+
+      await expect(ensureStripeCustomerForUser(newUser)).resolves.toMatchObject({
+        customerId: expected
+      })
+    }
+  )
 })

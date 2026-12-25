@@ -6,6 +6,7 @@ vi.stubGlobal('createError', (err: any) => {
   ;(error as any).statusCode = err.statusCode
   return error
 })
+vi.stubGlobal('getHeader', (event: any, name: string) => event.headers?.[name])
 vi.stubGlobal('readBody', async (event: any) => event.body)
 
 const getServerSession = vi.fn()
