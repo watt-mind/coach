@@ -1,0 +1,85 @@
+import { Chart as ChartJS, Legend, Tooltip, defaults, type Plugin } from 'chart.js'
+import { watch } from 'vue'
+import { currentDateLocale } from '~/utils/date-locale'
+import { chartDescriptionPlugin } from '~/utils/chart-description'
+import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
+
+export * from 'vue-chartjs'
+
+let baseInitialized = false
+let nuxtBindingsInitialized = false
+
+function ensureNuxtChartBindings() {
+  if (nuxtBindingsInitialized || typeof window === 'undefined') return
+
+  const nuxtApp = typeof tryUseNuxtApp === 'function' ? tryUseNuxtApp() : null
+  if (!nuxtApp) return
+
+  nuxtBindingsInitialized = true
+
+  nuxtApp.runWithContext(() => {
+    const tolgee = () => (nuxtApp as any).$tolgee
+    if (tolgee()) {
+      ChartJS.register(
+        chartDescriptionPlugin(
+          (key, params) => tolgee().t({ key, ns: 'a11y', params }),
+          () => tolgee().getLanguage() ?? 'en'
+        )
+      )
+
+      const setLocale = () => {
+        defaults.locale = currentDateLocale().code
+      }
+      setLocale()
+      tolgee().on('language', setLocale)
+    }
+
+    if (typeof useTheme === 'function') {
+      const { isDark, colors } = useTheme()
+      watch(
+        isDark,
+        () => {
+          defaults.color = colors.value.chartText
+          defaults.borderColor = colors.value.chartGrid
+        },
+        { immediate: true }
+      )
+    }
+  })
+}
+
+const lazyNuxtChartSetupPlugin: Plugin = {
+  id: 'coach-watts-nuxt-chart-setup',
+  beforeInit() {
+    ensureNuxtChartBindings()
+  }
+}
+
+export function ensureChartJsInitialized() {
+  if (typeof window === 'undefined') return
+
+  if (!baseInitialized) {
+    baseInitialized = true
+    ensureChartJsAnnotationDefaults()
+    ChartJS.register(Legend, Tooltip, lazyNuxtChartSetupPlugin)
+
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      defaults.animation = false
+    }
+
+    defaults.font.family = "'Inter Variable', system-ui, sans-serif"
+    defaults.font.size = 12
+    defaults.plugins.legend.labels.usePointStyle = true
+    defaults.plugins.legend.labels.pointStyle = 'circle'
+    defaults.plugins.legend.labels.boxWidth = 6
+    defaults.plugins.legend.labels.boxHeight = 6
+    defaults.plugins.legend.labels.padding = 14
+    defaults.plugins.tooltip.cornerRadius = 8
+    defaults.plugins.tooltip.padding = 10
+  }
+
+  ensureNuxtChartBindings()
+}
+
+// Initializes lazily when the first chart module is loaded on the client.
+ensureChartJsInitialized()

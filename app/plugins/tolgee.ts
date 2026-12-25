@@ -2,49 +2,9 @@ import { Tolgee, LanguageDetector, LanguageStorage } from '@tolgee/web'
 import { FormatIcu } from '@tolgee/format-icu'
 import { VueTolgee } from '@tolgee/vue'
 
-import { LAZY_LOCALES, loadLocaleMessages } from '../locale-messages'
-import { setDateLanguageSource } from '~/utils/date-locale'
-import enCommon from '../i18n/en/common.json'
-import enDashboard from '../i18n/en/dashboard.json'
-import enActivities from '../i18n/en/activities.json'
-import enLibrary from '../i18n/en/library.json'
-import enPlannedWorkout from '../i18n/en/planned-workout.json'
-import enWorkout from '../i18n/en/workout.json'
-import enProfile from '../i18n/en/profile.json'
-import enLanding from '../i18n/en/landing.json'
-import enNutrition from '../i18n/en/nutrition.json'
-import enArchitecture from '../i18n/en/architecture.json'
-import enGoals from '../i18n/en/goals.json'
-import enEvents from '../i18n/en/events.json'
-import enPricing from '../i18n/en/pricing.json'
-import enAuth from '../i18n/en/auth.json'
-import enSupport from '../i18n/en/support.json'
-import enChangelog from '../i18n/en/changelog.json'
-import enPartners from '../i18n/en/partners.json'
-import enWorksWith from '../i18n/en/works-with.json'
-import enLegend from '../i18n/en/legend.json'
-import enOnboarding from '../i18n/en/onboarding.json'
-import enTestDynamic from '../i18n/en/test-dynamic.json'
-import enWorkoutTooltips from '../i18n/en/workout-tooltips.json'
-import enChat from '../i18n/en/chat.json'
-import enPerformance from '../i18n/en/performance.json'
-import enFitness from '../i18n/en/fitness.json'
-import enSettings from '../i18n/en/settings.json'
-import enIntegrations from '../i18n/en/integrations.json'
-import enCookies from '../i18n/en/cookies.json'
-import enCoaching from '../i18n/en/coaching.json'
-import enReport from '../i18n/en/report.json'
-import enAdminStats from '../i18n/en/admin-stats.json'
-import enQuotas from '../i18n/en/quotas.json'
-import enDeveloper from '../i18n/en/developer.json'
-import enServerErrors from '../i18n/en/server-errors.json'
-
-import enA11y from '../i18n/en/a11y.json'
-import enPublicCoach from '../i18n/en/public-coach.json'
-import enPlans from '../i18n/en/plans.json'
-import enShare from '../i18n/en/share.json'
-import enRecommendations from '../i18n/en/recommendations.json'
-import enAnalytics from '../i18n/en/analytics.json'
+import { ALL_LOCALES, I18N_NAMESPACES, loadLocaleMessages } from '../locale-messages'
+import { loadDateLocale, setDateLanguageSource } from '~/utils/date-locale'
+import { loadUiLocale } from '~/composables/useInterfaceLanguage'
 
 import {
   AI_LANGUAGE_TO_UI_LOCALE,
@@ -79,57 +39,23 @@ const LANGUAGE_MAP: Record<string, string> = {
   Korean: 'ko'
 }
 
-const ENGLISH_MESSAGES = {
-  'en:common': enCommon,
-  'en:a11y': enA11y,
-  'en:public-coach': enPublicCoach,
-  'en:plans': enPlans,
-  'en:share': enShare,
-  'en:recommendations': enRecommendations,
-  'en:analytics': enAnalytics,
-  'en:dashboard': enDashboard,
-  'en:activities': enActivities,
-  'en:library': enLibrary,
-  'en:planned-workout': enPlannedWorkout,
-  'en:workout': enWorkout,
-  'en:profile': enProfile,
-  'en:landing': enLanding,
-  'en:nutrition': enNutrition,
-  'en:architecture': enArchitecture,
-  'en:goals': enGoals,
-  'en:events': enEvents,
-  'en:pricing': enPricing,
-  'en:auth': enAuth,
-  'en:support': enSupport,
-  'en:changelog': enChangelog,
-  'en:partners': enPartners,
-  'en:works-with': enWorksWith,
-  'en:legend': enLegend,
-  'en:onboarding': enOnboarding,
-  'en:test-dynamic': enTestDynamic,
-  'en:workout-tooltips': enWorkoutTooltips,
-  'en:chat': enChat,
-  'en:performance': enPerformance,
-  'en:fitness': enFitness,
-  'en:settings': enSettings,
-  'en:integrations': enIntegrations,
-  'en:coaching': enCoaching,
-  'en:cookies': enCookies,
-  'en:report': enReport,
-  'en:admin-stats': enAdminStats,
-  'en:quotas': enQuotas,
-  'en:developer': enDeveloper,
-  'en:server-errors': enServerErrors
+/** Loads a language's messages, date-fns locale, and Nuxt UI locale together. */
+async function loadLanguageBundle(locale: string) {
+  const [messages] = await Promise.all([
+    loadLocaleMessages(locale),
+    loadDateLocale(locale),
+    loadUiLocale(locale)
+  ])
+  return messages
 }
 
 /** Lets Tolgee wait for the messages of the current page before it switches language. */
 function lazyMessages() {
-  const namespaces = Object.keys(ENGLISH_MESSAGES).map((key) => key.replace(/^en:/, ''))
   return Object.fromEntries(
-    LAZY_LOCALES.flatMap((locale) =>
-      namespaces.map((ns) => {
+    ALL_LOCALES.flatMap((locale) =>
+      I18N_NAMESPACES.map((ns) => {
         const key = `${locale}:${ns}`
-        return [key, async () => (await loadLocaleMessages(locale))[key] ?? {}]
+        return [key, async () => (await loadLanguageBundle(locale))[key] ?? {}]
       })
     )
   )
@@ -185,20 +111,18 @@ export default defineNuxtPlugin(async (nuxtApp) => {
     initialLanguage = sessionUiLang
   }
 
-  // Loaded before the first render, so server and client render the same language.
-  const initialMessages = await loadLocaleMessages(initialLanguage)
+  // Loaded before the first render, so server and client render the same language
+  // and each visitor downloads only their own locale chunk (missing keys are filled
+  // from English at build time).
+  let initialMessages = await loadLanguageBundle(initialLanguage)
+  if (Object.keys(initialMessages).length === 0 && initialLanguage !== 'en') {
+    initialLanguage = 'en'
+    initialMessages = await loadLanguageBundle('en')
+  }
 
   const tolgee = builder.init({
     language: initialLanguage,
-    // English is the source of truth: any key missing from the active locale's
-    // static data resolves against `en` instead of rendering the raw key.
-    // Without this, a Hungarian visitor sees the literal identifier
-    // (`upload_title`) wherever a translation has not landed yet.
-    // See docs/04-guides/localization.md, "Missing Translations and the
-    // English Fallback" (CW-524).
-    fallbackLanguage: 'en',
     staticData: {
-      ...ENGLISH_MESSAGES,
       ...lazyMessages(),
       ...initialMessages
     }
@@ -211,9 +135,11 @@ export default defineNuxtPlugin(async (nuxtApp) => {
     setDateLanguageSource(() => language.value)
 
     // A switch waits only for the messages in use; add the rest too, so pages opened later
-    // don't show English first.
+    // don't show raw keys.
     tolgee.on('pendingLanguage', ({ value: locale }) => {
-      void loadLocaleMessages(locale).then((messages) => tolgee.addStaticData(messages))
+      void loadLanguageBundle(locale).then((messages) => {
+        if (Object.keys(messages).length > 0) tolgee.addStaticData(messages)
+      })
     })
 
     // Only once hydration has finished: running Tolgee or applying the profile

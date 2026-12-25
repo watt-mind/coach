@@ -34,11 +34,11 @@ Each filename is the **namespace**. One namespace per page or feature area.
 
 The Tolgee instance is initialized in a Nuxt plugin. It handles:
 
-1. **Static Data**: English is part of the app. Every other language is one file that is loaded only when it is used (`app/locale-messages/`), before the first render.
+1. **Static Data**: Every language (including English) is loaded lazily as its own chunk (`app/locale-messages/`), before the first render. At build time, `coach-i18n-fallback` in `nuxt.config.ts` merges any missing English keys or English-only namespaces (`admin-stats`) into each non-English locale chunk, so each visitor downloads only their own language.
 2. **Language Detection**: Using `@tolgee/web`'s `LanguageDetector` and `LanguageStorage`.
-3. **Fallback Language**: `fallbackLanguage: 'en'` — see [§6](#6-missing-translations-and-the-english-fallback).
+3. **English Fallback**: Missing translations are filled from English at build time — see [§6](#6-missing-translations-and-the-english-fallback).
 
-> **Critical**: Every **English** namespace JSON file must be imported and added to `ENGLISH_MESSAGES` in this plugin. A missing one shows raw keys in every locale — the English fallback has nothing to resolve against. Files of other languages are picked up on their own; a missing one falls back to English ([§6](#6-missing-translations-and-the-english-fallback)), which is degraded but not broken.
+> **Critical**: Every **English** namespace JSON file must be listed in `I18N_NAMESPACES` (`app/locale-messages/namespaces.ts`). Files of all languages are picked up via `import.meta.glob` and merged with English fallbacks at build time ([§6](#6-missing-translations-and-the-english-fallback)).
 
 ### Adding a New Language
 
@@ -88,19 +88,11 @@ Key naming convention: `section_element` (flat, underscored). No nesting. Match 
 </template>
 ```
 
-### Step 3 — Register the namespace in the plugin
+### Step 3 — Register the namespace
 
-In `app/plugins/tolgee.ts`, import the English file and add it to `ENGLISH_MESSAGES`:
+Add the namespace name to `I18N_NAMESPACES` in `app/locale-messages/namespaces.ts`.
 
-```ts
-import enPricing from '../i18n/en/pricing.json'
-
-const ENGLISH_MESSAGES = {
-  'en:pricing': enPricing
-}
-```
-
-Files of the other languages need no registration.
+Files of all languages are discovered automatically and merged with English fallbacks at build time.
 
 ### Step 4 — Translate
 
