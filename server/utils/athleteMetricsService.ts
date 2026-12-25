@@ -53,7 +53,7 @@ export const athleteMetricsService = {
         where: { userId_date: { userId, date: day } },
         select: { weight: true, history: true }
       })
-      if (athleteEditedFields(stored?.history).has('weight')) {
+      if (athleteEditedFields(stored?.history, stored).has('weight')) {
         metrics = { ...metrics, weight: stored?.weight ?? undefined }
       }
     }

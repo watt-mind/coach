@@ -24,6 +24,7 @@ import {
   workoutStreamRepository
 } from '../repositories/workoutStreamRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
+import { PROVIDER_RAW_KEYS } from '../wellness-edits'
 import { eventRepository } from '../repositories/eventRepository'
 import { calendarNoteRepository } from '../repositories/calendarNoteRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
@@ -237,7 +238,14 @@ async function isNutritionOnlyWellnessChange(userId: string, record: any) {
   const imported = existing?.rawJson as Record<string, any> | null | undefined
   if (!imported) return false
 
-  const ignored = ['updated', 'kcalConsumed', 'carbohydrates', 'protein', 'fatTotal']
+  const ignored = [
+    'updated',
+    'kcalConsumed',
+    'carbohydrates',
+    'protein',
+    'fatTotal',
+    ...PROVIDER_RAW_KEYS
+  ]
   const relevant = (source: Record<string, any>) =>
     Object.fromEntries(
       Object.entries(source).filter(([key, value]) => value != null && !ignored.includes(key))

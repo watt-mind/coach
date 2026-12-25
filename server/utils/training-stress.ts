@@ -232,7 +232,7 @@ export async function correctStoredLoads(
     })
   const entered = new Map<number, Partial<Loads>>(
     edits.map(({ date, ctl, atl, history }) => {
-      const fields = athleteEditedFields(history)
+      const fields = athleteEditedFields(history, { ctl, atl })
       return [
         getUserLocalDate('UTC', date).getTime(),
         { ...(fields.has('ctl') && { ctl }), ...(fields.has('atl') && { atl }) }
