@@ -525,7 +525,7 @@
 
   const showRecommendations = ref(false)
   const recommendationContext = ref({
-    date: format(new Date(), 'yyyy-MM-dd'),
+    date: today.value,
     targetCarbs: 0,
     targetProtein: 0,
     targetKcal: 0,
@@ -537,7 +537,7 @@
     dayPlannedCarbs: 0,
     currentAssignedCarbs: 0
   })
-  const baseDate = ref(new Date())
+  const baseDate = ref(parseISO(today.value))
   const weekStartDate = computed(() =>
     format(startOfWeek(baseDate.value, { weekStartsOn: 1 }), 'yyyy-MM-dd')
   )
@@ -631,8 +631,8 @@
     }
 
     return {
-      startDate: format(addDays(new Date(), -1), 'yyyy-MM-dd'),
-      endDate: format(addDays(new Date(), 3), 'yyyy-MM-dd')
+      startDate: format(addDays(parseISO(today.value), -1), 'yyyy-MM-dd'),
+      endDate: format(addDays(parseISO(today.value), 3), 'yyyy-MM-dd')
     }
   }
 
@@ -747,7 +747,7 @@
     // If we have targetCarbs and windowType, it's a recommendation request
     if ((context.carbs || context.targetCarbs) && (context.basedOnWindowType || context.type)) {
       recommendationContext.value = {
-        date: context.date || format(new Date(), 'yyyy-MM-dd'),
+        date: context.date || today.value,
         targetCarbs: context.carbs || context.targetCarbs,
         targetProtein: context.protein || context.targetProtein || 0,
         targetKcal: context.kcal || context.targetKcal || 0,
@@ -786,7 +786,7 @@
       window.dateKey ||
       (typeof window.startTime === 'string' && window.startTime.length >= 10
         ? window.startTime.slice(0, 10)
-        : format(new Date(), 'yyyy-MM-dd'))
+        : today.value)
 
     recommendationContext.value = {
       date: dateFromWindow,
