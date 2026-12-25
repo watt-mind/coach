@@ -36,6 +36,24 @@ const start = (hasNewWellness: boolean) => {
   vi.setSystemTime(Date.now() + 60_000)
   return renewRecommendationAfterSync(userId, 'UTC', hasNewWellness)
 }
+/** Two syncs that both read the last run before either of them logs its own. */
+const startTwice = () => {
+  let waiting = 0
+  let release = () => {}
+  const bothRead = new Promise<void>((resolve) => (release = resolve))
+  const wait = async () => {
+    if (++waiting === 2) release()
+    await bothRead
+    return false
+  }
+  vi.mocked(isTaskRunningForUser).mockImplementationOnce(wait).mockImplementationOnce(wait)
+  return Promise.all([start(true), start(true)])
+}
+/** The athlete asks for advice, later than the last sync. */
+const ask = async () => {
+  vi.setSystemTime(Date.now() + 60_000)
+  await logManualRecommendation(userId, today)
+}
 const sync = async (hasNewWellness = true) => {
   const renewal = await start(hasNewWellness)
   if (renewal === 'started') await advise()
@@ -99,7 +117,7 @@ describe("renewing today's recommendation after a sync (CW-1349)", () => {
   })
 
   it('uses one job for two syncs at the same time', async () => {
-    await Promise.all([sync(), sync()])
+    await startTwice()
     expect(new Set(jobIds()).size).toBe(1)
   })
 
@@ -213,7 +231,7 @@ describe("renewing today's recommendation after a sync (CW-1349)", () => {
     })
     for (const hrv of [40, 50, 60]) {
       await setHrv(hrv)
-      await logManualRecommendation(userId, today)
+      await ask()
       await setHrv(hrv + 5)
       expect(await sync()).toBe('started')
     }
@@ -224,7 +242,7 @@ describe("renewing today's recommendation after a sync (CW-1349)", () => {
   it('keeps the advice that the athlete asked for until there is new data', async () => {
     await sync()
     await setHrv(45)
-    await logManualRecommendation(userId, today)
+    await ask()
     await advise()
     expect(await sync()).toBe('current')
     await setHrv(55)
@@ -378,11 +396,11 @@ describe('what the athlete accepted (CW-1353)', () => {
 
 describe('runs and days (CW-1353)', () => {
   it('counts the job that two syncs started together once', async () => {
-    await Promise.all([start(true), start(true)])
+    await startTwice()
     await advise()
     for (const hrv of [40, 50, 60]) {
       await setHrv(hrv)
-      expect(await Promise.all([start(true), start(true)])).toEqual(['started', 'started'])
+      expect(await startTwice()).toEqual(['started', 'started'])
       await advise()
     }
     expect(new Set(jobIds()).size).toBe(4)

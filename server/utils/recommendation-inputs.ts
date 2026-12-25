@@ -319,7 +319,7 @@ export async function findTodaysRecommendationRun(userId: string, today: Date) {
       action: AUTO_RUN_ACTION,
       metadata: { path: ['day'], equals: today.toISOString().slice(0, 10) }
     },
-    orderBy: { createdAt: 'asc' },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     select: { id: true, createdAt: true, metadata: true }
   })
   // Syncs at the same time each log the one job that they started.

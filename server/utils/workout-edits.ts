@@ -53,7 +53,7 @@ export function hasEditedTss(workout: {
 /** The stored values that `keepManualEdits` needs to keep the session-RPE load in step. */
 export const EFFORT_SELECT = { rpe: true, durationSec: true } as const
 
-type StoredEffort = { rpe?: number | null; durationSec?: number }
+type StoredEffort = { rpe?: number | null; durationSec?: number; sessionRpe?: number | null }
 
 /** An import's update without the values the athlete corrected on the stored workout. */
 export function keepManualEdits<T extends object>(
