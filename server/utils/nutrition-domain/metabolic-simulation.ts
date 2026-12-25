@@ -96,6 +96,11 @@ const MEAL_LOG_WINDOW_MS = 2 * 60 * 60 * 1000
 /** Differences between a day total and its items below this are rounding, not food. */
 const MIN_UNITEMIZED_KCAL = 20
 const MIN_UNITEMIZED_CARBS_G = 5
+/**
+ * Next to logged items, a surplus this large a share of what the open meals are planned to hold
+ * stands for those meals.
+ */
+const MIN_TOTAL_SHARE_OF_OPEN_MEALS = 1 / 3
 
 const MEAL_COLUMNS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 
@@ -748,6 +753,38 @@ export function simulateEnergyDay(
   const openSlots: any[] = []
   const passedSlots: any[] = []
 
+  /** The plan's meal for a slot with nothing logged, less what is already counted for it. */
+  const addPlannedMeal = (cand: any, hasPassed: boolean, isExpected: boolean, takenCarbs = 0) => {
+    // A slot that has not arrived yet is a projection of the plan. A slot that has passed with
+    // nothing logged is an assumption that the plan was followed.
+    //
+    // It used to be neither: past unlogged slots contributed no intake at all, which modelled the
+    // athlete as having fasted. Against production that emptied the tank on half of all training
+    // days, because barely one day in a hundred carries logged food. An assumption stated as an
+    // assumption is far more useful than a starvation curve presented as fact.
+    const isProjected = isFutureDay || !hasPassed
+    const provenance: MealProvenance = isProjected ? 'projected' : 'assumed'
+
+    // Projected slots carry the plan as recommended; assumed slots are scaled to the day's
+    // expenditure so an unlogged day neither fills nor empties the tank.
+    const assumedScale = isExpected ? Math.max(1, assumedIntakeScale) : assumedIntakeScale
+    const mealCarbs = Math.max(
+      0,
+      (isProjected ? cand.targetCarbs : cand.targetCarbs * assumedScale) - takenCarbs
+    )
+
+    finalMeals.push({
+      time: cand.time,
+      name: `${isProjected ? 'Planned' : 'Assumed'} ${cand.name}`,
+      totalCarbs: mealCarbs,
+      totalKcal: mealCarbs * 4,
+      totalFluid: (cand.targetFluid || 0) * (isProjected ? 1 : assumedScale),
+      profile: cand.profile,
+      isSynthetic: true,
+      provenance
+    })
+  }
+
   sortedCandidates.forEach((cand: any) => {
     const windowStartTime = cand.time
     const hasPassed = windowStartTime < now
@@ -806,33 +843,7 @@ export function simulateEnergyDay(
       return
     }
 
-    if (!hasRealLog && !hasBetterSynthetic) {
-      // A slot that has not arrived yet is a projection of the plan. A slot that has passed with
-      // nothing logged is an assumption that the plan was followed.
-      //
-      // It used to be neither: past unlogged slots contributed no intake at all, which modelled the
-      // athlete as having fasted. Against production that emptied the tank on half of all training
-      // days, because barely one day in a hundred carries logged food. An assumption stated as an
-      // assumption is far more useful than a starvation curve presented as fact.
-      const isProjected = isFutureDay || !hasPassed
-      const provenance: MealProvenance = isProjected ? 'projected' : 'assumed'
-
-      // Projected slots carry the plan as recommended; assumed slots are scaled to the day's
-      // expenditure so an unlogged day neither fills nor empties the tank.
-      const assumedScale = isExpected ? Math.max(1, assumedIntakeScale) : assumedIntakeScale
-      const mealCarbs = isProjected ? cand.targetCarbs : cand.targetCarbs * assumedScale
-
-      finalMeals.push({
-        time: windowStartTime,
-        name: `${isProjected ? 'Planned' : 'Assumed'} ${cand.name}`,
-        totalCarbs: mealCarbs,
-        totalKcal: mealCarbs * 4,
-        totalFluid: (cand.targetFluid || 0) * (isProjected ? 1 : assumedScale),
-        profile: cand.profile,
-        isSynthetic: true,
-        provenance
-      })
-    }
+    if (!hasRealLog && !hasBetterSynthetic) addPlannedMeal(cand, hasPassed, isExpected)
   })
 
   if (hasUnitemizedIntake) {
@@ -847,6 +858,16 @@ export function simulateEnergyDay(
     const totalCarbs = hasMacros
       ? unitemizedCarbs
       : Math.min(slotCarbs * assumedIntakeScale || Infinity, totalKcal / 8)
+
+    // Slightly more than the logged items is not the rest of the day, so the open meals are still
+    // assumed, with the surplus as a part of them
+    const hasFoodItems = actualMeals.some((m) => !m.isHydrationEntry && !m.isEmptyDrink)
+    const surplusCarbs = hasMacros ? unitemizedCarbs : totalKcal / 8
+    if (hasFoodItems && surplusCarbs < slotCarbs * MIN_TOTAL_SHARE_OF_OPEN_MEALS) {
+      openSlots.forEach((slot) =>
+        addPlannedMeal(slot, slot.time < now, false, totalCarbs * (slot.targetCarbs / slotCarbs))
+      )
+    }
 
     // The amount is known and only the time is estimated
     const addShare = (time: Date, share: number, profile: any) =>

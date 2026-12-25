@@ -198,6 +198,7 @@ export function normalizeFoodItem(item: any): FoodItem {
   const sugar = findVal(['sugar_g', 'sugar', 'sugars', 'sugars_100g', 'sugar_100g'])
 
   // Open Food Facts states sodium in grams, also in the plain `sodium` next to its `_100g` fields.
+  // 100 g of food holds at most 100 g of it, so a larger number is in milligrams.
   const findSodiumMg = (): number | undefined => {
     const milligrams = findVal(['sodium_mg', 'sodium_mg_100g'])
     if (milligrams !== undefined) return milligrams
@@ -208,10 +209,12 @@ export function normalizeFoodItem(item: any): FoodItem {
 
       const value = getNutrientVal(src, ['sodium'])
       if (value !== undefined) {
+        const unit = String(src.sodium_unit ?? '').toLowerCase()
         const inGrams =
-          src === item.nutriments ||
-          Object.keys(src).some((key) => key.endsWith('_100g')) ||
-          String(src.sodium_unit ?? '').toLowerCase() === 'g'
+          unit === 'g' ||
+          (unit !== 'mg' &&
+            value <= 100 &&
+            (src === item.nutriments || Object.keys(src).some((key) => key.endsWith('_100g'))))
         return inGrams ? Math.round(value * 1000) : value
       }
     }
