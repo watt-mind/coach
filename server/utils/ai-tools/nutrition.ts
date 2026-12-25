@@ -368,6 +368,8 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         .optional()
         .describe('ISO timestamp or time string (HH:mm) when the fluid was consumed')
     }),
+    // SET removes the drinks logged so far.
+    needsApproval: async (input) => input?.mode === 'SET' && aiSettings.aiRequireToolApproval,
     execute: async ({ date, volume_ml, mode, logged_at }) => {
       const parsedDate = parseToolDateInput('date', date, { date, volume_ml, mode, logged_at })
       if ('error' in parsedDate) return parsedDate.error

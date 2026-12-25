@@ -8,6 +8,7 @@ import {
   type ChatToolExecutionContext
 } from './turns'
 import { toPrismaNullableJsonValue } from '../prisma-json'
+import { formatErrorForLog } from '../errorFormatter'
 
 type ToolLike = {
   execute?: (args: any, options: any) => Promise<any> | any
@@ -24,11 +25,51 @@ export function getToolResultError(result: any): string | null {
   return reason?.trim() || 'Tool execution failed'
 }
 
+const RECORD_ATTEMPTS = 3
+
+/**
+ * Records how a tool ended. The change itself is already made, so a failure here must not look like
+ * a failed tool. The execution then stays STARTED, which blocks a repeat of the turn.
+ */
+async function recordOutcome(executionKey: { turnId: string; toolCallId: string }, data: any) {
+  for (let attempt = 1; attempt <= RECORD_ATTEMPTS; attempt += 1) {
+    try {
+      await prisma.chatTurnToolExecution.update({
+        where: { turnId_toolCallId: executionKey },
+        data
+      })
+      return
+    } catch (error) {
+      if (attempt < RECORD_ATTEMPTS) continue
+      console.error('[ChatTool] Recording the outcome of a tool failed:', {
+        ...executionKey,
+        error: formatErrorForLog(error)
+      })
+    }
+  }
+}
+
+async function recordToolEvent(turnId: string, type: string, data: Record<string, unknown>) {
+  try {
+    await prisma.chatTurnEvent.create({ data: { turnId, type, data: data as any } })
+  } catch (error) {
+    console.error('[ChatTool] Recording a tool event failed:', {
+      turnId,
+      type,
+      error: formatErrorForLog(error)
+    })
+  }
+}
+
 export function wrapChatToolsForExecution(
   tools: Record<string, ToolLike>,
   fallbackContext?: Partial<ChatToolExecutionContext>
 ) {
   const wrapped: Record<string, ToolLike> = {}
+  // The model can ask for the same change twice in one step, and the SDK runs those calls together.
+  const runningChanges = new Map<string, Promise<unknown>>()
+  // Changes made here, also when recording them failed.
+  const madeChanges = new Map<string, any>()
 
   for (const [toolName, toolDef] of Object.entries(tools)) {
     if (typeof toolDef?.execute !== 'function') {
@@ -36,209 +77,198 @@ export function wrapChatToolsForExecution(
       continue
     }
 
-    wrapped[toolName] = {
-      ...toolDef,
-      execute: async (args: any, options: any) => {
-        const runtimeContext = (options?.context || {}) as Partial<ChatToolExecutionContext>
-        const context = {
-          ...fallbackContext,
-          ...runtimeContext
-        } as Partial<ChatToolExecutionContext>
+    const isMutating = isMutatingChatTool(toolName)
 
-        if (!context.turnId || !context.lineageId) {
-          return await toolDef.execute?.(args, options)
-        }
+    const execute = async (args: any, options: any) => {
+      const runtimeContext = (options?.context || {}) as Partial<ChatToolExecutionContext>
+      const context = {
+        ...fallbackContext,
+        ...runtimeContext
+      } as Partial<ChatToolExecutionContext>
 
-        const argsHash = hashToolArgs(args)
-        const idempotencyKey = buildToolIdempotencyKey(context.lineageId, toolName, argsHash)
+      if (!context.turnId || !context.lineageId) {
+        return await toolDef.execute?.(args, options)
+      }
 
-        const existingSameCall = await prisma.chatTurnToolExecution
-          .findUnique({
-            where: {
-              turnId_toolCallId: {
-                turnId: context.turnId,
-                toolCallId: options.toolCallId
-              }
-            }
-          })
-          .catch(() => null)
+      const argsHash = hashToolArgs(args)
+      const idempotencyKey = buildToolIdempotencyKey(context.lineageId, toolName, argsHash)
 
-        if (
-          existingSameCall?.status === CHAT_TOOL_EXECUTION_STATUS.COMPLETED &&
-          !getToolResultError(existingSameCall.result)
-        ) {
-          return existingSameCall.result
-        }
-
-        if (isMutatingChatTool(toolName)) {
-          const completedExecutions = await prisma.chatTurnToolExecution.findMany({
-            where: {
-              lineageId: context.lineageId,
-              toolName,
-              argsHash,
-              status: CHAT_TOOL_EXECUTION_STATUS.COMPLETED
-            },
-            orderBy: { createdAt: 'asc' }
-          })
-          // Rows written before failures were recorded as FAILED can still hold an error result.
-          const completedExecution = completedExecutions.find(
-            (execution) => !getToolResultError(execution.result)
-          )
-
-          if (completedExecution) {
-            await prisma.chatTurnToolExecution.upsert({
-              where: {
-                turnId_toolCallId: {
-                  turnId: context.turnId,
-                  toolCallId: options.toolCallId
-                }
-              },
-              update: {
-                status: CHAT_TOOL_EXECUTION_STATUS.COMPLETED,
-                result: toPrismaNullableJsonValue(completedExecution.result),
-                error: null,
-                metadata: {
-                  cachedResult: true,
-                  cachedFromExecutionId: completedExecution.id
-                } as any
-              },
-              create: {
-                turnId: context.turnId,
-                lineageId: context.lineageId,
-                toolCallId: options.toolCallId,
-                toolName,
-                argsHash,
-                idempotencyKey,
-                status: CHAT_TOOL_EXECUTION_STATUS.COMPLETED,
-                result: toPrismaNullableJsonValue(completedExecution.result),
-                metadata: {
-                  cachedResult: true,
-                  cachedFromExecutionId: completedExecution.id
-                } as any
-              }
-            })
-
-            await prisma.chatTurnEvent.create({
-              data: {
-                turnId: context.turnId,
-                type: CHAT_TURN_EVENT_TYPE.TOOL_CALL_COMPLETED,
-                data: {
-                  toolCallId: options.toolCallId,
-                  toolName,
-                  cachedResult: true
-                } as any
-              }
-            })
-
-            return completedExecution.result
-          }
-        }
-
-        await prisma.chatTurnToolExecution.upsert({
+      const existingSameCall = await prisma.chatTurnToolExecution
+        .findUnique({
           where: {
             turnId_toolCallId: {
               turnId: context.turnId,
               toolCallId: options.toolCallId
             }
-          },
-          update: {
-            toolName,
-            argsHash,
-            idempotencyKey,
-            status: CHAT_TOOL_EXECUTION_STATUS.STARTED,
-            error: null,
-            metadata: {
-              args: toPrismaNullableJsonValue(args)
-            } as any
-          },
-          create: {
-            turnId: context.turnId,
+          }
+        })
+        .catch(() => null)
+
+      if (
+        existingSameCall?.status === CHAT_TOOL_EXECUTION_STATUS.COMPLETED &&
+        !getToolResultError(existingSameCall.result)
+      ) {
+        return existingSameCall.result
+      }
+
+      if (isMutating) {
+        const completedExecutions = await prisma.chatTurnToolExecution.findMany({
+          where: {
             lineageId: context.lineageId,
-            toolCallId: options.toolCallId,
             toolName,
             argsHash,
-            idempotencyKey,
-            status: CHAT_TOOL_EXECUTION_STATUS.STARTED,
-            metadata: {
-              args: toPrismaNullableJsonValue(args)
-            } as any
-          }
+            status: CHAT_TOOL_EXECUTION_STATUS.COMPLETED
+          },
+          orderBy: { createdAt: 'asc' }
         })
+        // Rows written before failures were recorded as FAILED can still hold an error result.
+        const completedExecution = completedExecutions.find(
+          (execution) => !getToolResultError(execution.result)
+        )
 
-        await prisma.chatTurnEvent.create({
-          data: {
-            turnId: context.turnId,
-            type: CHAT_TURN_EVENT_TYPE.TOOL_CALL_STARTED,
-            data: {
+        if (completedExecution) {
+          await prisma.chatTurnToolExecution.upsert({
+            where: {
+              turnId_toolCallId: {
+                turnId: context.turnId,
+                toolCallId: options.toolCallId
+              }
+            },
+            update: {
+              status: CHAT_TOOL_EXECUTION_STATUS.COMPLETED,
+              result: toPrismaNullableJsonValue(completedExecution.result),
+              error: null,
+              metadata: {
+                cachedResult: true,
+                cachedFromExecutionId: completedExecution.id
+              } as any
+            },
+            create: {
+              turnId: context.turnId,
+              lineageId: context.lineageId,
               toolCallId: options.toolCallId,
-              toolName
-            } as any
+              toolName,
+              argsHash,
+              idempotencyKey,
+              status: CHAT_TOOL_EXECUTION_STATUS.COMPLETED,
+              result: toPrismaNullableJsonValue(completedExecution.result),
+              metadata: {
+                cachedResult: true,
+                cachedFromExecutionId: completedExecution.id
+              } as any
+            }
+          })
+
+          await prisma.chatTurnEvent.create({
+            data: {
+              turnId: context.turnId,
+              type: CHAT_TURN_EVENT_TYPE.TOOL_CALL_COMPLETED,
+              data: {
+                toolCallId: options.toolCallId,
+                toolName,
+                cachedResult: true
+              } as any
+            }
+          })
+
+          return completedExecution.result
+        }
+
+        if (madeChanges.has(idempotencyKey)) return madeChanges.get(idempotencyKey)
+      }
+
+      await prisma.chatTurnToolExecution.upsert({
+        where: {
+          turnId_toolCallId: {
+            turnId: context.turnId,
+            toolCallId: options.toolCallId
           }
-        })
+        },
+        update: {
+          toolName,
+          argsHash,
+          idempotencyKey,
+          status: CHAT_TOOL_EXECUTION_STATUS.STARTED,
+          error: null,
+          metadata: {
+            args: toPrismaNullableJsonValue(args)
+          } as any
+        },
+        create: {
+          turnId: context.turnId,
+          lineageId: context.lineageId,
+          toolCallId: options.toolCallId,
+          toolName,
+          argsHash,
+          idempotencyKey,
+          status: CHAT_TOOL_EXECUTION_STATUS.STARTED,
+          metadata: {
+            args: toPrismaNullableJsonValue(args)
+          } as any
+        }
+      })
 
+      const { turnId } = context
+      const call = { toolCallId: options.toolCallId, toolName }
+      const recordFailure = async (error: string, result?: unknown) => {
+        await recordOutcome(
+          { turnId, toolCallId: options.toolCallId },
+          {
+            status: CHAT_TOOL_EXECUTION_STATUS.FAILED,
+            error,
+            ...(result === undefined ? {} : { result: toPrismaNullableJsonValue(result) })
+          }
+        )
+        await recordToolEvent(turnId, CHAT_TURN_EVENT_TYPE.TOOL_CALL_FAILED, { ...call, error })
+      }
+
+      await recordToolEvent(turnId, CHAT_TURN_EVENT_TYPE.TOOL_CALL_STARTED, call)
+
+      let result: any
+      try {
+        result = await toolDef.execute?.(args, options)
+      } catch (error: any) {
+        await recordFailure(error?.message || 'Tool execution failed')
+        throw error
+      }
+
+      const resultError = getToolResultError(result)
+      if (resultError) {
+        await recordFailure(resultError, result)
+        return result
+      }
+
+      if (isMutating) madeChanges.set(idempotencyKey, result)
+      await recordOutcome(
+        { turnId, toolCallId: options.toolCallId },
+        {
+          status: CHAT_TOOL_EXECUTION_STATUS.COMPLETED,
+          result: toPrismaNullableJsonValue(result),
+          error: null
+        }
+      )
+      await recordToolEvent(turnId, CHAT_TURN_EVENT_TYPE.TOOL_CALL_COMPLETED, call)
+      return result
+    }
+
+    wrapped[toolName] = {
+      ...toolDef,
+      execute: async (args: any, options: any) => {
+        if (!isMutating) return await execute(args, options)
+
+        const key = `${toolName}:${hashToolArgs(args)}`
+        const previous = runningChanges.get(key)
+        const current = previous
+          ? previous.then(
+              () => execute(args, options),
+              () => execute(args, options)
+            )
+          : execute(args, options)
+        runningChanges.set(key, current)
         try {
-          const result = await toolDef.execute?.(args, options)
-          const jsonResult = toPrismaNullableJsonValue(result)
-          const resultError = getToolResultError(result)
-
-          await prisma.chatTurnToolExecution.update({
-            where: {
-              turnId_toolCallId: {
-                turnId: context.turnId,
-                toolCallId: options.toolCallId
-              }
-            },
-            data: {
-              status: resultError
-                ? CHAT_TOOL_EXECUTION_STATUS.FAILED
-                : CHAT_TOOL_EXECUTION_STATUS.COMPLETED,
-              result: jsonResult,
-              error: resultError
-            }
-          })
-
-          await prisma.chatTurnEvent.create({
-            data: {
-              turnId: context.turnId,
-              type: resultError
-                ? CHAT_TURN_EVENT_TYPE.TOOL_CALL_FAILED
-                : CHAT_TURN_EVENT_TYPE.TOOL_CALL_COMPLETED,
-              data: {
-                toolCallId: options.toolCallId,
-                toolName,
-                ...(resultError ? { error: resultError } : {})
-              } as any
-            }
-          })
-
-          return result
-        } catch (error: any) {
-          await prisma.chatTurnToolExecution.update({
-            where: {
-              turnId_toolCallId: {
-                turnId: context.turnId,
-                toolCallId: options.toolCallId
-              }
-            },
-            data: {
-              status: CHAT_TOOL_EXECUTION_STATUS.FAILED,
-              error: error?.message || 'Tool execution failed'
-            }
-          })
-
-          await prisma.chatTurnEvent.create({
-            data: {
-              turnId: context.turnId,
-              type: CHAT_TURN_EVENT_TYPE.TOOL_CALL_FAILED,
-              data: {
-                toolCallId: options.toolCallId,
-                toolName,
-                error: error?.message || 'Tool execution failed'
-              } as any
-            }
-          })
-
-          throw error
+          return await current
+        } finally {
+          if (runningChanges.get(key) === current) runningChanges.delete(key)
         }
       }
     }

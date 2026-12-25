@@ -13,8 +13,32 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: prismaMock
 }))
 
-const { buildCanonicalApprovalResponse, denyCancelledApproval } =
-  await import('../../../../../server/utils/chat/approval-continuation')
+const {
+  buildCanonicalApprovalResponse,
+  denyCancelledApproval,
+  findExistingApprovalResponseMessage
+} = await import('../../../../../server/utils/chat/approval-continuation')
+
+describe('findExistingApprovalResponseMessage', () => {
+  const stored = (part: any) =>
+    prismaMock.chatMessage.findMany.mockResolvedValue([
+      { id: 'tool-1', turnId: 'turn-2', metadata: { toolResponse: [part] } }
+    ])
+  const find = () => findExistingApprovalResponseMessage('room-1', 'call-1')
+
+  it('recognizes an approved action after its result replaced the approval', async () => {
+    stored({ type: 'tool-result', toolCallId: 'call-1', result: { success: true } })
+    await expect(find()).resolves.toMatchObject({ id: 'tool-1' })
+  })
+
+  it.each([
+    { type: 'tool-result', toolCallId: 'call-1', result: { error: 'Date is taken' } },
+    { type: 'tool-result', toolCallId: 'call-2', result: { success: true } }
+  ])('lets the athlete approve after %j', async (part) => {
+    stored(part)
+    await expect(find()).resolves.toBeNull()
+  })
+})
 
 describe('buildCanonicalApprovalResponse', () => {
   beforeEach(() => {

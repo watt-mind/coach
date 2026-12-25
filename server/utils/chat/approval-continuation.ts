@@ -1,4 +1,5 @@
 import { prisma } from '../db'
+import { getToolResultError } from './tool-execution'
 import { CHAT_TURN_STATUS } from './turns'
 
 const CANCELLED_DRAFT_MESSAGE =
@@ -23,6 +24,16 @@ function approvalResponseMatchesId(part: any, approvalId: string) {
   return part.toolCallId === approvalId || part.approvalId === approvalId
 }
 
+/** The result of an approved action replaces its approval. A refused action can be approved again. */
+function answersApproval(part: any, approvalId: string) {
+  if (approvalResponseMatchesId(part, approvalId)) return true
+  return (
+    part?.type === 'tool-result' &&
+    part.toolCallId === approvalId &&
+    !getToolResultError(part.result)
+  )
+}
+
 export async function findExistingApprovalResponseMessage(roomId: string, approvalId: string) {
   const messages = await prisma.chatMessage.findMany({
     where: {
@@ -42,7 +53,7 @@ export async function findExistingApprovalResponseMessage(roomId: string, approv
     const toolResponse = (message.metadata as any)?.toolResponse
     if (!Array.isArray(toolResponse)) continue
 
-    if (toolResponse.some((part: any) => approvalResponseMatchesId(part, approvalId))) {
+    if (toolResponse.some((part: any) => answersApproval(part, approvalId))) {
       return message
     }
   }

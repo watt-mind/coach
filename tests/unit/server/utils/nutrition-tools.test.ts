@@ -543,6 +543,21 @@ describe('meal-plan SDK approval boundary (CW-848)', () => {
   })
 })
 
+describe('log_hydration_intake approval', () => {
+  it.each([
+    ['SET', true, true],
+    ['ADD', true, false],
+    ['SET', false, false]
+  ])('mode %s with the approval setting %s asks: %s', async (mode, setting, asks) => {
+    const tools = nutritionTools('user-123', 'America/Chicago', {
+      aiRequireToolApproval: setting
+    } as any)
+    const input = { date: '2026-03-10', volume_ml: 500, mode }
+    const needsApproval = tools.log_hydration_intake.needsApproval as any
+    await expect(needsApproval(input, {})).resolves.toBe(asks)
+  })
+})
+
 describe('log_hydration_intake SET', () => {
   const date = '2026-03-10'
   const aiSettings = { aiRequireToolApproval: false } as any

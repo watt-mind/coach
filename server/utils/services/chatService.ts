@@ -102,7 +102,10 @@ export class ChatService {
 
       return message
     } catch (err: any) {
-      if (err.code === 'P2002') return null // Duplicate ignored
+      // A parallel request saved the same message first.
+      if (err.code === 'P2002' && data.id) {
+        return await prisma.chatMessage.findUnique({ where: { id: data.id } })
+      }
       throw err
     }
   }

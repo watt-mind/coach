@@ -7,6 +7,7 @@ import { attachTurnSkillSelections } from '../chat/turn-skill-selection'
 import { resolveSavedChange } from '../chat/uncertain-changes'
 import { getJsonObject, toPrismaInputJsonValue } from '../prisma-json'
 import {
+  ACTIVE_CHAT_TURN_STATUSES,
   CHAT_TURN_EVENT_TYPE,
   CHAT_TURN_HEARTBEAT_TIMEOUT_MS,
   CHAT_TURN_TIMEOUT_REASON,
@@ -28,6 +29,17 @@ type PersistedRequestSnapshot = {
     actorUserId?: string
     isCoaching?: boolean
   }
+}
+
+type NewTurn = {
+  roomId: string
+  userId: string
+  userMessageId: string
+  request: PersistedRequestSnapshot
+  lineageId?: string
+  retryOfTurnId?: string
+  /** The approval that the turn carries out. */
+  approvalId?: string
 }
 
 function getDeploymentIdentity() {
@@ -79,44 +91,74 @@ class ChatTurnService {
     }
   }
 
-  async createTurn(params: {
-    roomId: string
-    userId: string
-    userMessageId: string
-    request: PersistedRequestSnapshot
-    lineageId?: string
-    retryOfTurnId?: string
-  }) {
+  async createTurn(params: NewTurn) {
+    return await prisma.$transaction((tx) => this.insertTurn(tx, params))
+  }
+
+  /**
+   * Creates the turn of an incoming message, or returns the one that a parallel request already
+   * created for the same message or the same approval.
+   */
+  async createTurnOnce(params: NewTurn) {
+    const { roomId, userMessageId, approvalId } = params
+    const lockKey = `chat-turn:${roomId}:${approvalId || userMessageId}`
+
     return await prisma.$transaction(async (tx) => {
-      const turn = await tx.chatTurn.create({
-        data: {
-          roomId: params.roomId,
-          userId: params.userId,
-          userMessageId: params.userMessageId,
-          status: CHAT_TURN_STATUS.QUEUED,
-          lineageId: params.lineageId || 'pending',
-          retryOfTurnId: params.retryOfTurnId,
-          startedAt: null,
-          finishedAt: null,
-          lastHeartbeatAt: new Date(),
-          metadata: {
-            request: params.request
-          } as any
-        }
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`
+
+      const existing = await tx.chatTurn.findFirst({
+        where: {
+          roomId,
+          OR: [
+            { userMessageId },
+            ...(approvalId
+              ? [
+                  {
+                    status: { in: ACTIVE_CHAT_TURN_STATUSES },
+                    metadata: { path: ['approvalId'], equals: approvalId }
+                  }
+                ]
+              : [])
+          ]
+        },
+        orderBy: { createdAt: 'desc' }
       })
+      if (existing) return { turn: existing, created: false }
 
-      const lineageId = params.lineageId || turn.id
+      return { turn: await this.insertTurn(tx, params), created: true }
+    })
+  }
 
-      await tx.chatTurn.update({
-        where: { id: turn.id },
-        data: { lineageId }
-      })
-
-      return {
-        ...turn,
-        lineageId
+  private async insertTurn(tx: Prisma.TransactionClient, params: NewTurn) {
+    const turn = await tx.chatTurn.create({
+      data: {
+        roomId: params.roomId,
+        userId: params.userId,
+        userMessageId: params.userMessageId,
+        status: CHAT_TURN_STATUS.QUEUED,
+        lineageId: params.lineageId || 'pending',
+        retryOfTurnId: params.retryOfTurnId,
+        startedAt: null,
+        finishedAt: null,
+        lastHeartbeatAt: new Date(),
+        metadata: {
+          request: params.request,
+          ...(params.approvalId ? { approvalId: params.approvalId } : {})
+        } as any
       }
     })
+
+    const lineageId = params.lineageId || turn.id
+
+    await tx.chatTurn.update({
+      where: { id: turn.id },
+      data: { lineageId }
+    })
+
+    return {
+      ...turn,
+      lineageId
+    }
   }
 
   async enqueueTurn(turnId: string, userId: string) {
