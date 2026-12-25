@@ -55,6 +55,13 @@ const MEASURED_WELLNESS = {
   ]
 }
 
+/**
+ * Opening the settings page stores a row with the defaults, and this email used to be on by default.
+ * Only a save moves the consent date away from the creation date.
+ */
+const isChosenByAthlete = (preference: { createdAt: Date; consentUpdatedAt: Date }) =>
+  preference.consentUpdatedAt.getTime() - preference.createdAt.getTime() > 1000
+
 async function findDueAthletes(now: Date) {
   const recently = { gte: new Date(now.getTime() - ACTIVE_DAYS * DAY_MS) }
   const preferences = await prisma.emailPreference.findMany({
@@ -72,6 +79,8 @@ async function findDueAthletes(now: Date) {
       }
     },
     select: {
+      createdAt: true,
+      consentUpdatedAt: true,
       dailyCoachTime: true,
       dailyCoachDays: true,
       user: {
@@ -87,24 +96,26 @@ async function findDueAthletes(now: Date) {
     }
   })
 
-  return preferences.flatMap(({ user, dailyCoachTime, dailyCoachDays }) => {
-    const timezone = user.timezone || 'UTC'
-    try {
-      const isTime = isWithinPreferredEmailTime({
-        timezone,
-        preferredTime: dailyCoachTime || DEFAULT_TIME,
-        now,
-        leadMinutes: LEAD_MINUTES
-      })
-      if (!isTime) return []
-      const today = getUserLocalDate(timezone, now)
-      if (!dailyCoachDays.includes(formatDateUTC(today, 'EEEE').toUpperCase())) return []
-      return [{ ...user, today, day: formatDateUTC(today, 'yyyy-MM-dd') }]
-    } catch (error) {
-      logger.warn('Skipping daily email: unusable timezone', { userId: user.id, timezone, error })
-      return []
-    }
-  })
+  return preferences
+    .filter(isChosenByAthlete)
+    .flatMap(({ user, dailyCoachTime, dailyCoachDays }) => {
+      const timezone = user.timezone || 'UTC'
+      try {
+        const isTime = isWithinPreferredEmailTime({
+          timezone,
+          preferredTime: dailyCoachTime || DEFAULT_TIME,
+          now,
+          leadMinutes: LEAD_MINUTES
+        })
+        if (!isTime) return []
+        const today = getUserLocalDate(timezone, now)
+        if (!dailyCoachDays.includes(formatDateUTC(today, 'EEEE').toUpperCase())) return []
+        return [{ ...user, today, day: formatDateUTC(today, 'yyyy-MM-dd') }]
+      } catch (error) {
+        logger.warn('Skipping daily email: unusable timezone', { userId: user.id, timezone, error })
+        return []
+      }
+    })
 }
 
 type DueAthlete = Awaited<ReturnType<typeof findDueAthletes>>[number]

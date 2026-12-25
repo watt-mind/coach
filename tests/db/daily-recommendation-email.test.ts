@@ -44,6 +44,8 @@ async function athlete(
           dailyCoach: true,
           dailyCoachTime: '07:00',
           dailyCoachDays: ALL_DAYS,
+          createdAt: new Date('2026-06-01T10:00:00Z'),
+          consentUpdatedAt: new Date('2026-06-01T10:05:00Z'),
           ...preference
         }
       },
@@ -122,6 +124,9 @@ describe('who gets the daily email (CW-1337)', () => {
   it('leaves out everyone who did not ask for it, is gone or has stopped training', async () => {
     await athlete('active')
     await athlete('off', { preference: { dailyCoach: false } })
+    await athlete('never-saved', {
+      preference: { consentUpdatedAt: new Date('2026-06-01T10:00:00.004Z') }
+    })
     await athlete('unsubscribed', { preference: { globalUnsubscribe: true } })
     await athlete('other-day', { preference: { dailyCoachDays: ['TUESDAY'] } })
     await athlete('later', { preference: { dailyCoachTime: '09:00' } })
