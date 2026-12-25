@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { checkQuota } from '../../../../server/utils/quotas/engine'
 import { chatService } from '../../../../server/utils/services/chatService'
 import { sendTelegramMessage } from '../../../../server/utils/telegram'
+import { prisma } from '../../../../server/utils/db'
 import webhook from '../../../../server/api/integrations/telegram/webhook.post'
 
 const generateText = vi.hoisted(() => {
@@ -38,14 +39,19 @@ vi.mock('../../../../server/utils/db', () => ({
       findFirst: vi.fn(async () => ({ id: 'room-1', messages: [{ createdAt: new Date() }] }))
     },
     chatMessage: { findMany: vi.fn(async () => []) },
-    webhookLog: { create: vi.fn() }
+    webhookLog: {
+      create: vi.fn(async ({ data }: any) => data),
+      update: vi.fn(),
+      deleteMany: vi.fn(async () => ({ count: 1 }))
+    }
   }
 }))
 
-const send = (text: string) =>
+let updateId = 100
+const send = (text: string, id = ++updateId) =>
   (webhook as any)({
     headers: { 'x-telegram-bot-api-secret-token': 'test-secret' },
-    body: { message: { text, chat: { id: 12345 } } }
+    body: { update_id: id, message: { text, chat: { id: 12345 } } }
   })
 
 const quotaError = (data: object) =>
@@ -90,5 +96,58 @@ describe('POST /api/integrations/telegram/webhook chat limit (CW-1100)', () => {
   it('keeps commands available at the limit', async () => {
     vi.mocked(checkQuota).mockRejectedValue(quotaError({}))
     await expect(send('/help')).resolves.toEqual({ status: 'help' })
+  })
+})
+
+describe('POST /api/integrations/telegram/webhook repeated deliveries', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    process.env.TELEGRAM_WEBHOOK_SECRET = 'test-secret'
+    vi.mocked(checkQuota).mockResolvedValue({ allowed: true } as any)
+    generateText.mockResolvedValue({ text: 'Rest today.', toolCalls: [], toolResults: [] })
+    const taken = new Set<string>()
+    vi.mocked(prisma.webhookLog.create).mockImplementation((async ({ data }: any) => {
+      if (taken.has(data.id)) throw Object.assign(new Error('Unique'), { code: 'P2002' })
+      taken.add(data.id)
+      return data
+    }) as any)
+    vi.mocked(prisma.webhookLog.deleteMany).mockImplementation((async ({ where }: any) => {
+      taken.delete(where.id)
+      return { count: 1 }
+    }) as any)
+  })
+
+  it('answers an update once, however often it is delivered', async () => {
+    const results = await Promise.all([send('log 500 ml', 7), send('log 500 ml', 7)])
+    results.push(await send('log 500 ml', 7))
+
+    expect(results.map((result: any) => result.status).sort()).toEqual([
+      'duplicate',
+      'duplicate',
+      'processed'
+    ])
+    expect(chatService.saveUserMessage).toHaveBeenCalledTimes(1)
+    expect(generateText).toHaveBeenCalledTimes(1)
+    expect(sendTelegramMessage).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes a delivery again when the first one failed before anything was answered', async () => {
+    vi.mocked(prisma.integration.findFirst).mockRejectedValueOnce(new Error('database is away'))
+
+    await expect(send('hi', 8)).rejects.toThrow('database is away')
+    await expect(send('hi', 8)).resolves.toEqual({ status: 'processed' })
+  })
+
+  it('logs a failed answer and gives the tools the room of the chat', async () => {
+    generateText.mockRejectedValue(new Error('model is away'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await expect(send('hi', 9)).resolves.toEqual({ status: 'processed' })
+
+    expect(chatService.prepareAI).toHaveBeenCalledWith('user-1', 'room-1')
+    expect(prisma.webhookLog.update).toHaveBeenCalledWith({
+      where: { id: 'telegram-update-9' },
+      data: expect.objectContaining({ status: 'FAILED', error: 'model is away' })
+    })
   })
 })

@@ -4,6 +4,8 @@
   import ChatMessageContent from '~/components/chat/ChatMessageContent.vue'
   import ChatWelcomeTips from '~/components/chat/ChatWelcomeTips.vue'
   import {
+    showFailedTurns,
+    isNearBottom,
     shouldHideAssistantBubble,
     shouldShowAssistantStatusRow
   } from '~/utils/chat-message-state'
@@ -167,7 +169,7 @@
 
   // Filter out tool messages (responses) as they are internal state or handled via UI
   const filteredMessages = computed(() => {
-    return props.messages.filter((m) => m.role !== 'tool')
+    return showFailedTurns(props.messages).filter((m) => m.role !== 'tool')
   })
   const latestSpeakableAssistantMessage = computed(() => {
     for (let index = filteredMessages.value.length - 1; index >= 0; index -= 1) {
@@ -263,6 +265,22 @@
       }))
     })
   )
+  // Someone who scrolled up is reading: new text must not pull them down.
+  let followsBottom = true
+  let lastScrollTop = 0
+  const handleScroll = () => {
+    const list = messageListRef.value
+    if (!list) return
+    if (isNearBottom(list)) followsBottom = true
+    else if (list.scrollTop < lastScrollTop) followsBottom = false
+    lastScrollTop = list.scrollTop
+  }
+  const latestUserMessageId = computed(
+    () => filteredMessages.value.findLast((message: any) => message?.role === 'user')?.id
+  )
+  watch(latestUserMessageId, () => {
+    followsBottom = true
+  })
   const scrollToBottom = async (behavior: ScrollBehavior = 'smooth') => {
     await nextTick()
     await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)))
@@ -724,6 +742,7 @@
   onBeforeUnmount(() => {
     if (!import.meta.client) return
     listActive = false
+    heightObserver?.disconnect()
     touchMediaQuery?.removeEventListener('change', updateTouchMode)
     document.removeEventListener('pointerdown', handleDocumentPointerDown, { capture: true })
     if (saveTtsSettingsTimeout) {
@@ -784,7 +803,31 @@
         return
       }
 
-      await scrollToBottom('smooth')
+      if (followsBottom) await scrollToBottom('smooth')
+    },
+    { flush: 'post' }
+  )
+
+  // An opened chat starts at its end. Its messages get their full height only after they are shown.
+  const SETTLING_MS = 3000
+  let openedAt = 0
+  let heightObserver: ResizeObserver | null = null
+  watch(
+    [() => props.loading, bottomAnchorRef],
+    ([loading, anchor], [wasLoading]) => {
+      if (wasLoading && !loading) {
+        openedAt = Date.now()
+        followsBottom = true
+      }
+      heightObserver?.disconnect()
+      const content = anchor?.previousElementSibling
+      if (loading || !content) return
+      heightObserver ??= new ResizeObserver(() => {
+        const list = messageListRef.value
+        if (!list || !followsBottom || Date.now() - openedAt > SETTLING_MS) return
+        list.scrollTop = list.scrollHeight
+      })
+      heightObserver.observe(content)
     },
     { flush: 'post' }
   )
@@ -828,7 +871,7 @@
 </script>
 
 <template>
-  <div ref="messageListRef" class="flex-1 overflow-y-auto">
+  <div ref="messageListRef" class="flex-1 overflow-y-auto" @scroll.passive="handleScroll">
     <div class="sr-only" aria-live="polite">{{ answerAnnouncement }}</div>
     <UContainer class="h-full max-w-[47.5rem]">
       <div v-if="loading" class="space-y-6 py-8">

@@ -3,6 +3,7 @@ import { prisma } from '../server/utils/db'
 import { assertGeminiText, createGeminiProvider } from '../server/utils/gemini-provider'
 import { generateText } from 'ai'
 import { calculateLlmCost } from '../server/utils/ai-config'
+import { ACTIVE_CHAT_TURN_STATUSES } from '../server/utils/chat/turns'
 import { extractMemoryCandidatesFromConversation } from '../server/utils/chat/memory-extraction'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { userMemoryService } from '../server/utils/services/userMemoryService'
@@ -35,7 +36,7 @@ export const summarizeChatTask = task({
     const lastId = metadata.lastSummarizedMessageId
 
     // 1. Fetch NEW messages for the room (after the last summarized one)
-    const messages = await prisma.chatMessage.findMany({
+    const newMessages = await prisma.chatMessage.findMany({
       where: {
         roomId,
         ...(lastId
@@ -54,6 +55,16 @@ export const summarizeChatTask = task({
       orderBy: { createdAt: 'asc' },
       take: 50 // Process next chunk
     })
+
+    // An answer that is still being written waits for the next run, with everything after it.
+    const openTurns = await prisma.chatTurn.findMany({
+      where: { roomId, status: { in: ACTIVE_CHAT_TURN_STATUSES } },
+      select: { id: true, userMessageId: true }
+    })
+    const firstUnsettled = newMessages.findIndex((message) =>
+      openTurns.some((turn) => turn.id === message.turnId || turn.userMessageId === message.id)
+    )
+    const messages = firstUnsettled === -1 ? newMessages : newMessages.slice(0, firstUnsettled)
 
     const hasGeneratedTitle = Boolean(metadata.titleGeneratedAt)
     const shouldRename =
@@ -246,7 +257,8 @@ export const summarizeChatTask = task({
       })
       if (!room) return false
 
-      // An edit rewrites a user message and discards everything after it.
+      // An edit rewrites a user message and discards everything after it. A retried or resumed turn
+      // rewrites its answer.
       const current = await tx.chatMessage.findMany({
         where: { id: { in: messages.map((m) => m.id) } },
         select: { id: true, content: true }
@@ -255,11 +267,7 @@ export const summarizeChatTask = task({
       const nextMetadata = { ...((room.metadata as any) || {}) }
       const changed =
         nextMetadata.lastSummarizedMessageId !== lastId ||
-        messages.some(
-          (m) =>
-            !currentContent.has(m.id) ||
-            (m.senderId !== 'ai_agent' && currentContent.get(m.id) !== m.content)
-        )
+        messages.some((m) => currentContent.get(m.id) !== m.content)
       if (changed) return false
 
       const lastMsg = messages[messages.length - 1]

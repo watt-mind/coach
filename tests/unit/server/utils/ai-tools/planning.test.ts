@@ -12,6 +12,7 @@ import { metabolicService } from '../../../../../server/utils/services/metabolic
 import { planService } from '../../../../../server/utils/services/planService'
 import { writeCanonicalPlannedWorkoutStructure } from '../../../../../server/utils/canonical-planned-workout-write'
 import { hasActiveStructureGenerationRun } from '../../../../../server/utils/structure-generation-run'
+import { autoUploadPlannedWorkoutToIntervalsIfEnabled } from '../../../../../server/utils/intervals-sync'
 import {
   buildPlannedWorkoutOperationalContext,
   syncManualPlannedWorkoutStructureToIntervalsIfSynced
@@ -97,6 +98,14 @@ vi.mock('../../../../../server/utils/services/metabolicService', () => ({
 
 vi.mock('../../../../../server/utils/canonical-planned-workout-write', () => ({
   writeCanonicalPlannedWorkoutStructure: vi.fn()
+}))
+
+vi.mock('../../../../../server/utils/intervals-sync', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  autoUploadPlannedWorkoutToIntervalsIfEnabled: vi.fn(async () => ({
+    attempted: false,
+    synced: false
+  }))
 }))
 
 vi.mock('../../../../../server/utils/structure-generation-run', () => ({
@@ -776,6 +785,53 @@ describe('planningTools', () => {
       })
       expect(writeCanonicalPlannedWorkoutStructure).not.toHaveBeenCalled()
       expect(sportSettingsRepository.getForActivityType).not.toHaveBeenCalled()
+    })
+
+    it('puts named steps in the place of a first generation and publishes them', async () => {
+      const workout = {
+        id: 'pw-new',
+        syncStatus: 'LOCAL_ONLY',
+        type: 'Ride',
+        durationSec: 3600,
+        structuredWorkout: null,
+        user: { ftp: 250, lthr: null, maxHr: null }
+      }
+      const published = { ...workout, externalId: 'event-1', syncStatus: 'SYNCED' }
+      vi.mocked(plannedWorkoutRepository.getById)
+        .mockResolvedValueOnce(workout as any)
+        .mockResolvedValueOnce(published as any)
+      vi.mocked(hasActiveStructureGenerationRun).mockResolvedValue(true)
+      vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({ workout } as any)
+      vi.mocked(autoUploadPlannedWorkoutToIntervalsIfEnabled).mockResolvedValue({
+        attempted: true,
+        synced: true
+      })
+
+      const result: any = await tools.set_planned_workout_structure.execute(
+        {
+          workout_id: 'pw-new',
+          structured_workout: {
+            steps: [
+              {
+                reps: 5,
+                steps: [
+                  { type: 'Active', durationSeconds: 180, power: { value: 110, units: '%' } },
+                  { type: 'Rest', durationSeconds: 180, power: { value: 50, units: '%' } }
+                ]
+              }
+            ]
+          }
+        } as any,
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result.success).toBe(true)
+      const { structure } = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock
+        .lastCall![0] as any
+      expect(structure.steps[0]).toMatchObject({ reps: 5 })
+      expect(syncManualPlannedWorkoutStructureToIntervalsIfSynced).toHaveBeenCalledWith(
+        expect.objectContaining({ priorSyncStatus: 'SYNCED', updatedWorkout: published })
+      )
     })
   })
 

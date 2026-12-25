@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { analysisTools } from '../../../../../server/utils/ai-tools/analysis'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import type { AiSettings } from '../../../../../server/utils/ai-user-settings'
@@ -119,7 +119,69 @@ describe('analysisTools', () => {
   })
 
   describe('forecast_training_load', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-03-03T12:00:00Z'))
+    })
+    afterEach(() => vi.useRealTimers())
+
+    describe('with the real projection', () => {
+      const forecast = (input: any): Promise<any> =>
+        tools.forecast_training_load.execute!(input, {
+          toolCallId: '1',
+          messages: [],
+          context: {}
+        }) as any
+      const plan = (date: string, tss: number) => ({ date: new Date(date), tss, type: 'Ride' })
+
+      beforeEach(async () => {
+        const actual = await vi.importActual<any>('../../../../../server/utils/training-stress')
+        vi.mocked(calculateProjectedPMC).mockImplementation(actual.calculateProjectedPMC)
+        vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 50, atl: 50 })
+        vi.mocked(prisma.workout.findMany).mockResolvedValue([])
+        const calendar = [plan('2026-03-01', 300), plan('2026-03-04', 200), plan('2026-03-10', 80)]
+        vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
+          calendar.filter((w) => w.date >= where.date.gte && w.date <= where.date.lte)) as any)
+        vi.mocked(prisma.user.findUnique).mockResolvedValue(null)
+        vi.mocked(prisma.workout.findFirst).mockResolvedValue(null)
+      })
+
+      it('counts the training between today and a later start', async () => {
+        const whole = await forecast({ start_date: '2026-03-03', end_date: '2026-03-12' })
+        const later = await forecast({ start_date: '2026-03-08', end_date: '2026-03-12' })
+
+        expect(later.predictions[0].date).toBe('2026-03-08')
+        expect(later.predictions).toEqual(whole.predictions.slice(5))
+      })
+
+      it('counts no missed plan when the range lies in the past', async () => {
+        const past = await forecast({ start_date: '2026-02-27', end_date: '2026-03-02' })
+
+        expect(prisma.plannedWorkout.findMany).not.toHaveBeenCalled()
+        expect(past.predictions).toHaveLength(4)
+        expect(past.predictions[3].atl).toBeLessThan(50)
+      })
+
+      it('uses the calendar only before the first given workout', async () => {
+        const given = [{ date: '2026-03-10', tss: 100 }]
+        const range = { start_date: '2026-03-08', end_date: '2026-03-12' }
+        const result = await forecast({ ...range, planned_workouts: given })
+
+        expect(prisma.plannedWorkout.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              date: { gte: new Date('2026-03-03'), lte: new Date('2026-03-07') }
+            })
+          })
+        )
+        const workloads = vi.mocked(calculateProjectedPMC).mock.lastCall![4]
+        expect(workloads.map((w) => w.tss)).toEqual([200, 100])
+        expect(result.predictions).toHaveLength(5)
+      })
+    })
+
     it('should forecast from provided planned workouts and include metric forecasts', async () => {
+      vi.setSystemTime(new Date('2026-03-20T12:00:00Z'))
       vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 35, atl: 40 })
       vi.mocked(calculateProjectedPMC).mockReturnValue([
         { date: new Date('2026-03-20T00:00:00Z'), ctl: 35.8, atl: 41.3, tsb: -5.5, tss: 70 },

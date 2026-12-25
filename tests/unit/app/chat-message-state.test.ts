@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  showFailedTurns,
   areMessageListsEquivalent,
   hasVisibleAssistantArtifacts,
   shouldHideAssistantBubble,
@@ -73,5 +74,53 @@ describe('areMessageListsEquivalent', () => {
   it('tells apart messages whose file address changed', () => {
     expect(areMessageListsEquivalent(messages('a?s=1'), messages('a?s=1'))).toBe(true)
     expect(areMessageListsEquivalent(messages('a?s=1'), messages('a?s=2'))).toBe(false)
+  })
+})
+
+describe('turns that failed before they had an answer', () => {
+  const question = (metadata: object, id = 'q1') => ({
+    id,
+    role: 'user',
+    createdAt: new Date('2026-01-01T10:00:00Z'),
+    metadata: { turnId: 't1', turnStatus: 'FAILED', turnFailureReason: 'No quota', ...metadata }
+  })
+
+  it.each(['user', 'tool'])('shows the failure after a %s message', (role) => {
+    const [first, failure, ...rest] = showFailedTurns([{ ...question({}), role }])
+
+    expect(first.id).toBe('q1')
+    expect(failure.metadata).toMatchObject({ turnId: 't1', turnFailureReason: 'No quota' })
+    expect(shouldShowAssistantStatusRow(failure)).toBe(true)
+    expect(shouldHideAssistantBubble(failure)).toBe(true)
+    expect(rest).toEqual([])
+    // The message list shows only messages with parts.
+    expect(failure.parts).toHaveLength(1)
+  })
+
+  it('shows one failure for a turn with several messages', () => {
+    const messages = [question({}), { ...question({}, 'q2'), role: 'tool' }]
+    expect(showFailedTurns(messages)).toHaveLength(3)
+  })
+
+  it('keeps the failure of an empty answer in the list', () => {
+    const answer = {
+      ...question({ hiddenBecauseEmptyFailure: true }),
+      role: 'assistant',
+      parts: []
+    }
+    const [shown] = showFailedTurns([answer])
+    expect(shown.parts).toHaveLength(1)
+    expect(shouldHideAssistantBubble(shown)).toBe(true)
+  })
+
+  it.each([
+    ['is still running', [question({ turnStatus: 'RUNNING' })]],
+    ['has an answer', [question({}), { id: 'a1', role: 'assistant', metadata: { turnId: 't1' } }]],
+    [
+      'was retried',
+      [question({}), question({ turnId: 't2', turnStatus: 'QUEUED', retriedFromMessageId: 'q1' })]
+    ]
+  ])('adds nothing for a turn that %s', (_name, messages) => {
+    expect(showFailedTurns(messages)).toEqual(messages)
   })
 })

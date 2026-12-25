@@ -32,6 +32,27 @@ function buildQuotaReply(data: {
   return lines.join('\n\n')
 }
 
+/**
+ * Telegram sends an update again when the reply is late. The first delivery inserts its log row and
+ * the primary key refuses the others. Returns null for an update that was already taken.
+ */
+async function claimUpdate(updateId: number | undefined, text: string) {
+  try {
+    const log = await prisma.webhookLog.create({
+      data: {
+        id: updateId === undefined ? undefined : `telegram-update-${updateId}`,
+        provider: 'telegram',
+        eventType: text.startsWith('/') ? 'command' : 'message',
+        status: 'PENDING'
+      }
+    })
+    return log.id
+  } catch (error: any) {
+    if (error?.code === 'P2002') return null
+    throw error
+  }
+}
+
 export default defineEventHandler(async (event) => {
   const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET
   if (!expectedSecret) {
@@ -44,11 +65,41 @@ export default defineEventHandler(async (event) => {
 
   const body = await readBody(event)
   const message = body.message
-  let webhookStatus = 'PROCESSED'
-  let webhookError: string | null = null
 
   if (!message || !message.text) return { status: 'ignored' }
 
+  const logId = await claimUpdate(body.update_id, message.text)
+  if (!logId) return { status: 'duplicate' }
+
+  let result: { status: string; error?: string }
+  try {
+    result = await answerMessage(message)
+  } catch (error) {
+    // Nothing was answered: the next delivery may try again.
+    await prisma.webhookLog.deleteMany({ where: { id: logId } }).catch(() => null)
+    throw error
+  }
+
+  const processed = result.status === 'processed'
+  try {
+    await prisma.webhookLog.update({
+      where: { id: logId },
+      data: {
+        payload: processed ? (body as any) : undefined,
+        status: result.error ? 'FAILED' : 'PROCESSED',
+        message: processed ? undefined : result.status,
+        error: result.error,
+        processedAt: new Date()
+      }
+    })
+  } catch (e) {
+    console.error('Failed to log webhook', e)
+  }
+
+  return { status: result.status }
+})
+
+async function answerMessage(message: any): Promise<{ status: string; error?: string }> {
   const chatId = message.chat.id.toString()
   const text = message.text
 
@@ -250,7 +301,10 @@ export default defineEventHandler(async (event) => {
   // Prepare AI
   try {
     const startTime = Date.now()
-    const { google, modelName, tools, systemInstruction } = await chatService.prepareAI(userId)
+    const { google, modelName, tools, systemInstruction } = await chatService.prepareAI(
+      userId,
+      roomId
+    )
 
     // Build History (Last 20 messages)
     const history = await prisma.chatMessage.findMany({
@@ -373,31 +427,15 @@ export default defineEventHandler(async (event) => {
     await sendTelegramMessage(chatId, responseText)
   } catch (error: any) {
     console.error('[Telegram] Chat Error:', error)
-    webhookStatus = 'FAILED'
-    webhookError = error?.message || String(error)
+    let failure = error?.message || String(error)
 
     try {
       await sendTelegramMessage(chatId, 'I blew a gasket. 💥 Try again in a bit.')
     } catch (deliveryError: any) {
-      webhookError = `${webhookError} | delivery failed: ${deliveryError?.message || String(deliveryError)}`
+      failure = `${failure} | delivery failed: ${deliveryError?.message || String(deliveryError)}`
     }
-  }
-
-  // Log Webhook
-  try {
-    await prisma.webhookLog.create({
-      data: {
-        provider: 'telegram',
-        eventType: text.startsWith('/') ? 'command' : 'message',
-        payload: body as any,
-        status: webhookStatus,
-        error: webhookError,
-        processedAt: new Date()
-      }
-    })
-  } catch (e) {
-    console.error('Failed to log webhook', e)
+    return { status: 'processed', error: failure }
   }
 
   return { status: 'processed' }
-})
+}

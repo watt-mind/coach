@@ -601,6 +601,36 @@ describe('log_hydration_intake SET', () => {
     expect(result.message).toContain('1000ml')
   })
 
+  // CDT, UTC-5
+  it.each([
+    ['2026-03-11T02:00:00Z', '2026-03-11T02:00:00.000Z'],
+    ['2026-03-10T21:00:00-05:00', '2026-03-11T02:00:00.000Z'],
+    ['2026-03-10T21:00:00', '2026-03-11T02:00:00.000Z'],
+    ['2026-03-10 21:00', '2026-03-11T02:00:00.000Z'],
+    ['21:00', '2026-03-11T02:00:00.000Z'],
+    // Another day than the one it is logged for: only the time counts.
+    ['2026-03-12T21:00:00-05:00', '2026-03-11T02:00:00.000Z']
+  ])('stores a meal and a drink from %s at that moment', async (logged_at, expected) => {
+    await logMeal('dinner', { name: 'Rice', calories: 300, logged_at })
+    await run(tools().log_hydration_intake, { date, volume_ml: 300, mode: 'ADD', logged_at })
+
+    expect(row.dinner[0].logged_at).toBe(expected)
+    expect(row.snacks[0].logged_at).toBe(expected)
+  })
+
+  it.each([
+    [-250, 'ADD'],
+    [0, 'ADD'],
+    [-250, 'SET'],
+    [Number.NaN, 'SET']
+  ] as const)('refuses an amount of %s with %s and keeps the drinks', async (volume, mode) => {
+    await hydrate(500, 'ADD')
+    const before = structuredClone(row)
+
+    await expect(hydrate(volume, mode)).resolves.toMatchObject({ success: false })
+    expect(row).toEqual(before)
+  })
+
   it('keeps day totals that a sync stored without items (CW-1270)', async () => {
     Object.assign(row, { calories: 1800, protein: 90, waterMl: 1500 })
 
