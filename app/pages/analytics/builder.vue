@@ -307,7 +307,7 @@
             <div class="border-t border-default" />
 
             <div>
-              <div class="flex items-center justify-between mb-4">
+              <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <h2 class="text-base font-semibold text-highlighted">
                   {{ t('builder_metrics') }}
                 </h2>

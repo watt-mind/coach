@@ -96,7 +96,7 @@
             <h3 class="text-sm font-semibold text-highlighted">
               {{ t('score_recommendations') }}
             </h3>
-            <div class="grid gap-3">
+            <div class="grid gap-4">
               <div
                 v-for="(rec, idx) in analysisData.recommendations"
                 :key="idx"
@@ -166,10 +166,12 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { getAnalysisStatusClass } from '~/utils/analysis-status'
 
   const { t } = useTranslate('performance')
+  const { enumLabel } = useEnumLabel()
 
   interface AnalysisData {
     executive_summary?: string
@@ -238,10 +240,7 @@
   // Status helpers
   const getStatusLabel = (status: string) => {
     if (!status) return t.value('score_unknown')
-    return status
-      .split('_')
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ')
+    return enumLabel(status)
   }
 
   // Priority helpers

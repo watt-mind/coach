@@ -3,10 +3,12 @@
   import { getAnalysisStatusColor } from '~/utils/analysis-status'
   import { analysisTextHtml, plainAnalysisText } from '~/utils/analysis-text'
   import { upperFirst } from '~/utils/enum-label'
+  import { useEnumLabel } from '~/composables/useEnumLabel'
 
   const props = defineProps<{ analysis: any }>()
 
   const { t } = useTranslate('workout')
+  const { enumLabel } = useEnumLabel()
 
   const lists = computed(() =>
     [
@@ -40,7 +42,7 @@
         <div class="flex items-center gap-2">
           <h3 class="text-sm font-semibold text-highlighted">{{ section.title }}</h3>
           <UBadge :color="getAnalysisStatusColor(section.status)" variant="subtle" size="sm">
-            {{ upperFirst(section.status_label || section.status || '') }}
+            {{ enumLabel(section.status) || upperFirst(section.status_label || '') }}
           </UBadge>
         </div>
         <ul class="mt-2 space-y-1.5">
@@ -70,7 +72,7 @@
               variant="subtle"
               size="sm"
             >
-              {{ upperFirst(item.priority) }}
+              {{ enumLabel(item.priority) }}
             </UBadge>
           </div>
           <p class="mt-0.5 max-w-prose whitespace-pre-wrap text-sm leading-relaxed text-toned">

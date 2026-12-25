@@ -91,7 +91,14 @@
 
   const theme = useTheme()
   const { units: distanceUnits } = useDistanceUnits()
-  const axisTitle = (unit: string) => localizeChartValue(0, unit, distanceUnits.value).unit
+  // Internal names of values without a unit; the legend already names what is shown.
+  const UNITLESS = ['load', 'score', 'duration', 'sessions']
+  const axisTitle = (unit = '') =>
+    UNITLESS.includes(unit)
+      ? ''
+      : unit === 'tss'
+        ? 'TSS'
+        : localizeChartValue(0, unit, distanceUnits.value).unit
   const isZoomLoaded = ref(false)
   const chartRef = ref<any>(null)
 
@@ -377,7 +384,7 @@
                 },
                 title: {
                   display:
-                    Boolean(props.axisUnits.x) &&
+                    Boolean(axisTitle(props.axisUnits.x)) &&
                     (isScatter || isHorizontal || props.config.scales?.x?.type === 'linear'),
                   text: axisTitle(props.axisUnits.x)
                 },
@@ -404,7 +411,7 @@
                       : formatAxisTick(value, props.axisUnits.y)
                 },
                 title: {
-                  display: Boolean(props.axisUnits.y) && !isHorizontal,
+                  display: Boolean(axisTitle(props.axisUnits.y)) && !isHorizontal,
                   text: axisTitle(props.axisUnits.y)
                 },
                 border: { display: false }
@@ -421,7 +428,7 @@
                           formatAxisTick(value, props.axisUnits.y1 || props.axisUnits.y)
                       },
                       title: {
-                        display: Boolean(props.axisUnits.y1),
+                        display: Boolean(axisTitle(props.axisUnits.y1)),
                         text: axisTitle(props.axisUnits.y1)
                       },
                       border: { display: false }
