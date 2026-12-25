@@ -99,6 +99,17 @@ export function findRecoveryWindowIndex(
   return nearest.index
 }
 
+/** Mechanical work of a workout in kJ, or null when nothing recorded its power. */
+export function getWorkKj(workout: {
+  kilojoules?: number | null
+  averageWatts?: number | null
+  durationSec?: number | null
+}): number | null {
+  if (workout.kilojoules != null) return workout.kilojoules
+  if (!workout.averageWatts || !workout.durationSec) return null
+  return (workout.averageWatts * workout.durationSec) / 1000
+}
+
 export const adjustFuelingPostWorkoutTask = task({
   id: 'adjust-fueling-post-workout',
   run: async (payload: { workoutId: string; userId: string }) => {
@@ -122,7 +133,11 @@ export const adjustFuelingPostWorkoutTask = task({
     }
 
     const planned = workout.plannedWorkout
-    const actualKj = workout.kilojoules || 0
+    const actualKj = getWorkKj(workout)
+    if (actualKj === null) {
+      console.log(`Work of workout ${workoutId} is unknown without power. Skipping delta check.`)
+      return
+    }
 
     const user = await prisma.user.findUnique({
       where: { id: userId },

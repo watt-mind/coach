@@ -35,14 +35,15 @@ export async function editWorkout(
   edit: WorkoutEdit,
   extra: Record<string, any> = {}
 ) {
+  // The TSS wins over the training load, so a load that comes alone has to replace both.
+  if (typeof edit.trainingLoad === 'number' && edit.tss === undefined) {
+    edit = { ...edit, tss: edit.trainingLoad }
+  }
+
   const updateData: any = { ...extra }
   for (const [field, value] of Object.entries(edit)) {
     if (value !== undefined) updateData[field] = value
   }
-
-  // A stored TSS of 0 would hide the training load that was just entered.
-  if (edit.trainingLoad && edit.tss === undefined && workout.tss === 0)
-    updateData.tss = edit.trainingLoad
 
   let storedEdits: string[] = workout.manuallyEditedFields ?? []
   const isLoadCleared =

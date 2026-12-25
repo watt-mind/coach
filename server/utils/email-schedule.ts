@@ -42,8 +42,6 @@ export function isWithinPreferredEmailTime({
   if (preferredMinutes === null) return true
 
   const currentMinutes = getTimeInZoneMinutes(now, timezone)
-  const delta = Math.abs(currentMinutes - preferredMinutes)
-  const wrappedDelta = Math.min(delta, 1440 - delta)
-
-  return wrappedDelta <= windowMinutes
+  // Not wrapped at midnight: 00:20 is not close to 23:30 of the same day
+  return Math.abs(currentMinutes - preferredMinutes) <= windowMinutes
 }

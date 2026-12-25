@@ -58,7 +58,12 @@ export const wellnessPatchSchema = z.object({
   customMetrics: z.record(z.string(), z.any()).optional()
 })
 
-export async function handleWellnessPatch(event: H3Event) {
+const MAX_WRITE_ATTEMPTS = 5
+
+export async function handleWellnessPatch(
+  event: H3Event,
+  attempt = 1
+): Promise<{ success: boolean; wellness: any }> {
   const user = await requireAuth(event, ['health:write'])
   const param = getRouterParam(event, 'wellnessId') || getRouterParam(event, 'id')
 
@@ -220,7 +225,8 @@ export async function handleWellnessPatch(event: H3Event) {
   try {
     const updated = await prisma.$transaction(async (tx) => {
       const updated = await tx.wellness.update({
-        where: { id: wellness.id },
+        // An import may have written since the read above; its history must not get lost.
+        where: { id: wellness.id, updatedAt: wellness.updatedAt },
         data: {
           ...updateData,
           ...analysisReset,
@@ -267,6 +273,10 @@ export async function handleWellnessPatch(event: H3Event) {
         statusCode: 409,
         message: 'A wellness record already exists for that date.'
       })
+    }
+
+    if ((error as { code?: string }).code === 'P2025' && attempt < MAX_WRITE_ATTEMPTS) {
+      return handleWellnessPatch(event, attempt + 1)
     }
 
     console.error('Error updating wellness record:', error)

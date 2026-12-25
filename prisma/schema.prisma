@@ -2411,7 +2411,7 @@ model EmailPreference {
   billing           Boolean                @default(true) // usually required/limited toggle UX
   productUpdates    Boolean                @default(true)
   retentionNudges   Boolean                @default(true)
-  dailyCoach        Boolean                @default(true)
+  dailyCoach        Boolean                @default(false)
   dailyCoachTime    String?                @default("07:00") // 24h format HH:mm
   dailyCoachDays    String[]               @default(["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"])
   marketing         Boolean                @default(false)

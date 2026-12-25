@@ -151,6 +151,74 @@ describe('recommendationTools', () => {
     )
   })
 
+  describe('with a planned ride', () => {
+    const recommend = async (
+      rec: Record<string, unknown>,
+      args: { bike_access?: boolean } = {}
+    ) => {
+      vi.mocked(activityRecommendationRepository.findToday).mockResolvedValue({
+        id: 'act-rec-5',
+        confidence: 0.7,
+        reasoning: 'Fatigue detected.',
+        status: 'COMPLETED',
+        plannedWorkout: {
+          id: 'pw-1',
+          title: 'Threshold ride',
+          type: 'Ride',
+          durationSec: 3600,
+          tss: 80,
+          description: 'Hard.'
+        },
+        ...rec
+      } as any)
+      return (await tools.recommend_workout.execute!(
+        { day_of_week: 4, ...args },
+        { toolCallId: 'tool-1', messages: [], context: {} }
+      )) as any
+    }
+    const run = {
+      suggested_modifications: { new_title: 'Recovery run', new_type: 'Run', new_tss: 25 }
+    }
+
+    it('offers the run that replaces it to an athlete without a bike', async () => {
+      const result = await recommend(
+        { recommendation: 'modify', analysisJson: run },
+        { bike_access: false }
+      )
+
+      expect(result.recommendation).toMatchObject({
+        title: 'Recovery run',
+        type: 'Run',
+        tss: 25,
+        duration_minutes: 60,
+        planned_workout_id: 'pw-1',
+        replaces: 'Threshold ride'
+      })
+      expect(result.next_action).toContain('accept_recommendation')
+    })
+
+    it('offers a rest day without a bike', async () => {
+      const { recommendation, next_action } = await recommend(
+        { recommendation: 'rest', analysisJson: {} },
+        { bike_access: false }
+      )
+
+      // There is nothing to accept without suggested modifications.
+      expect(next_action).toContain('delete_planned_workout')
+
+      expect(recommendation).toMatchObject({ type: 'Rest', duration_minutes: undefined })
+    })
+
+    it.each([
+      { recommendation: 'proceed', analysisJson: run },
+      { recommendation: 'modify', analysisJson: null },
+      { recommendation: 'modify', analysisJson: run, userAccepted: true }
+    ])('keeps the planned workout for %o', async (rec) => {
+      expect((await recommend(rec)).recommendation.title).toBe('Threshold ride')
+      expect((await recommend(rec, { bike_access: false })).error).toContain('needs a bike')
+    })
+  })
+
   it('maps a Gym suggestion to the WeightTraining sport type instead of defaulting to Ride', async () => {
     vi.mocked(activityRecommendationRepository.findToday).mockResolvedValue({
       id: 'act-rec-4',

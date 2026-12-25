@@ -93,6 +93,11 @@ export default defineEventHandler(async (event) => {
       })
       await tx.workout.updateMany({ where: copies, data: { autoLinkDisabledAt } })
 
+      // The comparison with the plan goes with the link
+      await tx.planAdherence.deleteMany({
+        where: { workoutId, plannedWorkoutId }
+      })
+
       // Update planned workout status back to pending
       // But first check if ANY OTHER workout is linked to it (unlikely but possible in schema)
       const otherLinkedWorkouts = await tx.workout.count({

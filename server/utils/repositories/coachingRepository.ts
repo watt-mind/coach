@@ -4,7 +4,7 @@ import { notEndedEventWhere, startOfUtcToday } from '../event-schedule'
 import { prisma } from '../db'
 import { athleteMetricsService } from '../athleteMetricsService'
 import { sportSettingsRepository } from './sportSettingsRepository'
-import { correctWellnessLoads, getCurrentFitnessSummary } from '../training-stress'
+import { applySummaryDay, correctWellnessLoads, getCurrentFitnessSummary } from '../training-stress'
 import {
   generateInviteCode,
   isUniqueConstraintError,
@@ -266,7 +266,7 @@ export const coachingRepository = {
                 recentPlanned > 0 ? Math.round((completedPlanned / recentPlanned) * 100) : null,
               completedCount: completedPlanned,
               plannedCount: recentPlanned,
-              wellnessHistory // For sparkline
+              wellnessHistory: applySummaryDay(wellnessHistory, performanceSummary) // For sparkline
             }
           }
         }
@@ -406,7 +406,7 @@ export const coachingRepository = {
 
     return {
       ...athlete,
-      wellness,
+      wellness: applySummaryDay(wellness, performanceSummary),
       performanceSummary: {
         currentCTL: performanceSummary.ctl,
         currentATL: performanceSummary.atl,

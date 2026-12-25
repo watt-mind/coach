@@ -210,7 +210,7 @@ describe('POST /api/recommendations/[id]/accept', () => {
 
     expect(prisma.plannedWorkout.findFirst).toHaveBeenCalledWith({
       where: { id: 'planned-1', userId: 'user-1' },
-      include: { completedWorkouts: true }
+      include: { completedWorkouts: { where: { isDuplicate: false } } }
     })
     expect(prisma.plannedWorkout.update).toHaveBeenCalledWith({
       where: { id: 'planned-1' },

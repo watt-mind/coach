@@ -677,7 +677,7 @@ Return valid JSON matching the schema provided.`
               OR: [
                 { completed: true },
                 { completionStatus: 'COMPLETED' },
-                { completedWorkouts: { some: {} } },
+                { completedWorkouts: { some: { isDuplicate: false } } },
                 { date: { lt: userLocalToday } }
               ]
             },
@@ -692,7 +692,7 @@ Return valid JSON matching the schema provided.`
             AND: [
               { OR: [{ completed: false }, { completed: null }] },
               { completionStatus: { not: 'COMPLETED' } },
-              { completedWorkouts: { none: {} } },
+              { completedWorkouts: { none: { isDuplicate: false } } },
               { date: { gte: userLocalToday } }
             ]
           }

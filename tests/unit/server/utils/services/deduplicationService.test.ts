@@ -61,6 +61,12 @@ describe('deduplicationService.areDuplicates', () => {
       ).toBe(true)
     })
 
+    it('never match each other in a file of Wahoo', () => {
+      const parts = [session(1, 'Ride', 0, 25), session(2, 'Ride', 3, 25)]
+      const [first, second] = parts.map((part) => ({ ...part, source: 'wahoo' }))
+      expect(deduplicationService.areDuplicates(first, second)).toBe(false)
+    })
+
     const permutations = (items: any[]): any[][] =>
       items.length < 2
         ? [items]
@@ -530,7 +536,11 @@ function createTransactionDouble(liveWorkoutIds: string[]) {
         return { count: 1 }
       })
     },
-    workout: { update: workoutUpdate, findUnique: vi.fn(async (_args: any) => null as any) }
+    workout: {
+      findMany: vi.fn(async () => [] as any[]),
+      update: workoutUpdate,
+      findUnique: vi.fn(async (_args: any) => null as any)
+    }
   }
 
   return { live, tx, workoutUpdate }
@@ -591,6 +601,27 @@ function buildGroup(
     toDelete: [duplicateId]
   }
 }
+
+describe('deduplicationService.mergeDuplicateGroup with two planned workouts', () => {
+  it.each([
+    [false, ['planned-other']],
+    [true, []]
+  ])('plans the one of a copy again (hidden before: %s)', async (isDuplicate, expected) => {
+    const { tx } = installTransactionDouble({ liveWorkoutIds: ['garmin', 'strava'] })
+    const update = vi.fn()
+    Object.assign(tx, {
+      $queryRaw: vi.fn(async () => []),
+      plannedWorkout: { update },
+      workout: { ...tx.workout, count: vi.fn(async () => 0) }
+    })
+
+    await deduplicationService.mergeDuplicateGroup(
+      buildGroup('garmin', 'strava', { plannedWorkoutId: 'planned-other', isDuplicate })
+    )
+
+    expect(update.mock.calls.map(([args]) => args.where.id)).toEqual(expected)
+  })
+})
 
 describe('deduplicationService.mergeDuplicateGroup concurrent deletion', () => {
   beforeEach(() => {

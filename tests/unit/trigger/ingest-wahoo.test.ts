@@ -103,7 +103,7 @@ vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     integration: { findUnique: vi.fn(), update: vi.fn() },
-    workout: { findFirst: vi.fn() },
+    workout: { findFirst: vi.fn(), findUnique: vi.fn() },
     fitFile: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() }
   }
 }))
@@ -225,6 +225,17 @@ describe('Wahoo FIT ownership', () => {
     })
     expect(dispatchTask).toHaveBeenCalledTimes(2)
     expectDispatch()
+  })
+
+  it('drops nulls and an unknown sport from a summary update', async () => {
+    vi.mocked(fetch).mockResolvedValue({ ok: false, statusText: 'Unavailable' } as Response)
+    const summary = { externalId: '42', type: 'Other', tss: null }
+    vi.mocked(normalizeWahooWorkout).mockReturnValue(summary as any)
+    vi.mocked(workoutRepository.upsert).mockResolvedValue({ record: { id: 'w' } } as any)
+
+    await (ingestWahooTask as any).run(payload)
+
+    expect(vi.mocked(workoutRepository.upsert).mock.calls[0]![4]).toEqual({ externalId: '42' })
   })
 
   it('falls back to summary ingestion when the FIT download fails', async () => {

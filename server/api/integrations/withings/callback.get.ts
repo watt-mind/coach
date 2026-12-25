@@ -117,7 +117,6 @@ export default defineEventHandler(async (event) => {
           refreshToken: refresh_token,
           externalUserId: userid.toString(),
           expiresAt,
-          lastSyncAt: new Date(),
           syncStatus: 'SUCCESS'
         }
       })
@@ -132,7 +131,6 @@ export default defineEventHandler(async (event) => {
           externalUserId: userid.toString(),
           expiresAt,
           syncStatus: 'SUCCESS',
-          lastSyncAt: new Date(),
           ingestWorkouts: true
         }
       })
