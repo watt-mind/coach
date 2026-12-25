@@ -252,4 +252,21 @@ describe('Withings ingest', () => {
     expect([...mocks.rows.keys()]).toEqual(['2026-01-12T00:00:00.000Z'])
     expect(day('2026-01-12').weight).toBe(71)
   })
+
+  it('does not swallow IntegrationAuthError thrown while fetching sleep', async () => {
+    const { fetchWithingsSleep } = await import('../../../server/utils/withings')
+    const { IntegrationAuthError } = await import('../../../server/utils/integration-errors')
+    vi.mocked(fetchWithingsSleep).mockRejectedValueOnce(
+      new IntegrationAuthError({
+        provider: 'withings',
+        integrationId: 'int-1',
+        statusCode: 401,
+        message: 'Withings authorization expired'
+      })
+    )
+
+    const result = await run()
+    expect(result.success).toBe(false)
+    expect(result.message).toContain('Withings authorization expired')
+  })
 })
