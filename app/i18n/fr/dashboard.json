@@ -883,5 +883,6 @@
   "checkin_loading_recovery": "Analyse de votre récupération…",
   "checkin_loading_training": "Analyse de vos dernières séances…",
   "checkin_loading_events": "Consultation de vos prochains événements…",
-  "checkin_loading_questions": "Préparation de vos questions…"
+  "checkin_loading_questions": "Préparation de vos questions…",
+  "activity_nutrition": "Nutrition"
 }

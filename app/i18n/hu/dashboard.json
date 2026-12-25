@@ -883,5 +883,6 @@
   "checkin_loading_recovery": "A regenerációd ellenőrzése…",
   "checkin_loading_training": "A legutóbbi edzéseid áttekintése…",
   "checkin_loading_events": "A következő eseményeid áttekintése…",
-  "checkin_loading_questions": "A kérdéseid előkészítése…"
+  "checkin_loading_questions": "A kérdéseid előkészítése…",
+  "activity_nutrition": "Táplálkozás"
 }

@@ -269,7 +269,7 @@
                     {{ data.restingHr ? data.restingHr + ' bpm' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ data.sleepHours ? data.sleepHours + ' hrs' : '-' }}
+                    {{ data.sleepHours ? `${formatNumber(data.sleepHours, 1)} h` : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span v-if="data.sleepScore" :class="getSleepScoreClass(data.sleepScore)">

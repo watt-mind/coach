@@ -883,5 +883,6 @@
   "checkin_loading_recovery": "Проверяем ваше восстановление…",
   "checkin_loading_training": "Смотрим ваши последние тренировки…",
   "checkin_loading_events": "Смотрим ваши ближайшие события…",
-  "checkin_loading_questions": "Готовим ваши вопросы…"
+  "checkin_loading_questions": "Готовим ваши вопросы…",
+  "activity_nutrition": "Питание"
 }

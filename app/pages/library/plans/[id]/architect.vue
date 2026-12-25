@@ -1042,7 +1042,7 @@
       value: formatStrategy(draftPlan.value?.strategy)
     },
     { label: t.value('architect_target_time'), value: formatMinutes(totalTargetMinutes.value) },
-    { label: t.value('architect_target_load'), value: `${totalTargetTss.value} TSS` }
+    { label: t.value('architect_target_load'), value: `${formatNumber(totalTargetTss.value)} TSS` }
   ])
 
   const utilityPanelStats = computed(() => {

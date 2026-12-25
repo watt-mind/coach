@@ -883,5 +883,6 @@
   "checkin_loading_recovery": "回復の状態を確認しています…",
   "checkin_loading_training": "最近のトレーニングを確認しています…",
   "checkin_loading_events": "今後のイベントを確認しています…",
-  "checkin_loading_questions": "質問を準備しています…"
+  "checkin_loading_questions": "質問を準備しています…",
+  "activity_nutrition": "栄養"
 }
