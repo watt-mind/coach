@@ -79,7 +79,7 @@ describe('the load of a library session after an edit', () => {
   it('is calculated from the exercises again when it was emptied', async () => {
     const exercises = [{ name: 'Squat', sets: 3, reps: 10 }]
     const kept = await save(90, { structuredWorkout: { exercises } })
-    expect(kept.tss).toBeUndefined()
+    expect(kept.tss).toBe(90)
     h.update.mockClear()
     const emptied = await save(90, { structuredWorkout: { exercises }, tss: null })
     expect(emptied.tss).toBeGreaterThan(0)
