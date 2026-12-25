@@ -1079,6 +1079,37 @@ export function createKeyedLimiter(
   }
 }
 
+/**
+ * Resolves the scheduled run time of a BullMQ JobScheduler job.
+ *
+ * BullMQ sets `job.timestamp` to when the delayed job was created (the previous
+ * occurrence, e.g. one hour earlier for an hourly cron), while `job.opts.prevMillis`
+ * holds the actual scheduled execution time (`nextMillis`), and survives retries.
+ */
+export function resolveScheduledJobTimestamp(
+  job: Pick<Job, 'timestamp' | 'delay' | 'processedOn' | 'opts'>
+): Date {
+  const prevMillis = (job.opts as { prevMillis?: number } | undefined)?.prevMillis
+  if (typeof prevMillis === 'number' && Number.isFinite(prevMillis) && prevMillis > 0) {
+    return new Date(prevMillis)
+  }
+  const delay =
+    typeof job.opts?.delay === 'number' && job.opts.delay > 0
+      ? job.opts.delay
+      : typeof job.delay === 'number' && job.delay > 0
+        ? job.delay
+        : 0
+  if (typeof job.timestamp === 'number' && Number.isFinite(job.timestamp) && delay > 0) {
+    return new Date(job.timestamp + delay)
+  }
+  if (typeof job.processedOn === 'number' && Number.isFinite(job.processedOn)) {
+    return new Date(job.processedOn)
+  }
+  return new Date(
+    typeof job.timestamp === 'number' && Number.isFinite(job.timestamp) ? job.timestamp : Date.now()
+  )
+}
+
 export async function processMainTaskJob(
   job: Job,
   runWithConcurrencyKey: <T>(
@@ -1095,7 +1126,7 @@ export async function processMainTaskJob(
     ? {
         scheduleId: scheduled.scheduleId,
         type: 'DECLARATIVE',
-        timestamp: new Date(job.timestamp),
+        timestamp: resolveScheduledJobTimestamp(job),
         timezone: scheduled.timezone || 'UTC',
         upcoming: []
       }

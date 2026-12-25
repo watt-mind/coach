@@ -22,6 +22,7 @@ import {
   queueGarminAdminRetry,
   registerScheduledTasks,
   releaseClaimedWebhookLog,
+  resolveScheduledJobTimestamp,
   STALE_WEBHOOK_MIN_AGE_MS,
   WEBHOOK_CLAIM_ESCALATION_THRESHOLD,
   WEBHOOK_ENQUEUE_TIMEOUT_MS,
@@ -1315,5 +1316,68 @@ describe('Webhook poll scheduler and burst draining (Finding 3)', () => {
     expect(poll).toHaveBeenCalledTimes(5)
 
     scheduler.stop()
+  })
+})
+
+describe('Scheduled job timestamp resolution', () => {
+  const handler = vi.fn()
+  registerTaskHandler('test-scheduled-timestamp', handler)
+
+  const runNow = (_key: string | undefined, _limit: number, work: () => Promise<any>) => work()
+
+  beforeEach(() => {
+    handler.mockReset().mockResolvedValue({ ok: true })
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('passes BullMQ scheduled execution time (prevMillis) instead of job creation time', async () => {
+    const createdAt = Date.parse('2026-04-01T08:05:00.000Z')
+    const scheduledFor = Date.parse('2026-04-01T09:05:00.000Z')
+    const job = {
+      id: 'sched-1',
+      name: 'test-scheduled-timestamp',
+      timestamp: createdAt,
+      delay: 3_600_000,
+      processedOn: scheduledFor + 120,
+      attemptsMade: 0,
+      opts: { attempts: 3, delay: 3_600_000, prevMillis: scheduledFor },
+      data: {
+        schedule: { scheduleId: 'task-schedule:poll-ultrahuman', timezone: 'UTC' },
+        options: { tags: ['system:schedule'] }
+      }
+    } as unknown as Job
+
+    await processMainTaskJob(job, runNow)
+
+    expect(handler).toHaveBeenCalledTimes(1)
+    const receivedPayload = handler.mock.calls[0]![0]
+    expect(receivedPayload.timestamp).toEqual(new Date('2026-04-01T09:05:00.000Z'))
+  })
+
+  it('falls back to timestamp + delay or processedOn when prevMillis is absent', () => {
+    const createdAt = Date.parse('2026-04-01T08:05:00.000Z')
+    const scheduledFor = Date.parse('2026-04-01T09:05:00.000Z')
+
+    expect(
+      resolveScheduledJobTimestamp({
+        timestamp: createdAt,
+        delay: 3_600_000,
+        processedOn: undefined,
+        opts: {}
+      })
+    ).toEqual(new Date(scheduledFor))
+
+    expect(
+      resolveScheduledJobTimestamp({
+        timestamp: createdAt,
+        delay: 0,
+        processedOn: scheduledFor + 50,
+        opts: {}
+      })
+    ).toEqual(new Date(scheduledFor + 50))
   })
 })
