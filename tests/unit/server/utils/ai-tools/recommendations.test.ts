@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { recommendationTools } from '../../../../../server/utils/ai-tools/recommendations'
 import { recommendationRepository } from '../../../../../server/utils/repositories/recommendationRepository'
 import { activityRecommendationRepository } from '../../../../../server/utils/repositories/activityRecommendationRepository'
@@ -233,20 +233,88 @@ describe('recommendationTools', () => {
       expect(result).toEqual({ count: 2, recommendations: mockRecs })
     })
 
-    it('should filter by priority manually', async () => {
-      const mockRecs = [
-        { id: 'rec1', priority: 'HIGH' },
-        { id: 'rec2', priority: 'LOW' }
-      ]
-      vi.mocked(recommendationRepository.list).mockResolvedValue(mockRecs as any)
+    it('leaves the priority to the query, so the limit applies to matching ones', async () => {
+      vi.mocked(recommendationRepository.list).mockResolvedValue([{ id: 'rec1' }] as any)
 
       const result: any = await tools.list_pending_recommendations.execute(
-        { status: 'ACTIVE', priority: 'HIGH' } as any,
+        { status: 'ACTIVE', priority: 'high', limit: 1 } as any,
         { toolCallId: '1', messages: [], context: {} }
       )
 
-      expect(result.recommendations).toHaveLength(1)
-      expect(result.recommendations[0].priority).toBe('HIGH')
+      expect(recommendationRepository.list).toHaveBeenCalledWith(userId, {
+        status: 'ACTIVE',
+        priority: 'high',
+        limit: 1
+      })
+      expect(result.count).toBe(1)
+    })
+  })
+
+  describe('the day and the limits the user names', () => {
+    const recommend = (args: any): Promise<any> =>
+      tools.recommend_workout.execute!(args, {
+        toolCallId: '1',
+        messages: [],
+        context: {}
+      }) as any
+    const daily = (type: string) => ({
+      id: 'act-1',
+      recommendation: 'proceed',
+      confidence: 0.9,
+      reasoning: 'Ready.',
+      status: 'COMPLETED',
+      analysisJson: null,
+      plannedWorkout: { id: 'pw-1', title: 'Hills', type, durationSec: 3600, tss: 60 }
+    })
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+      // A Wednesday
+      vi.setSystemTime(new Date('2026-03-11T09:00:00Z'))
+      vi.mocked(activityRecommendationRepository.findToday).mockImplementation((async (
+        _userId: string,
+        date: Date
+      ) => (date.toISOString().startsWith('2026-03-11') ? daily('Ride') : null)) as any)
+    })
+    afterEach(() => vi.useRealTimers())
+
+    it("does not offer today's ride for tomorrow", async () => {
+      expect((await recommend({ day_of_week: 3 })).recommendation.title).toBe('Hills')
+
+      const tomorrow = await recommend({ day_of_week: 4, bike_access: false, indoor_only: true })
+      expect(tomorrow).toMatchObject({ success: false })
+      expect(tomorrow.recommendation).toBeUndefined()
+      expect(activityRecommendationRepository.findToday).toHaveBeenLastCalledWith(
+        userId,
+        new Date('2026-03-12T00:00:00Z')
+      )
+    })
+
+    it('says that general advice is not made for the day', async () => {
+      vi.mocked(recommendationRepository.list).mockResolvedValue([
+        { id: 'rec-1', title: 'Raise your cadence' }
+      ] as any)
+
+      const result = await recommend({ day_of_week: 2 })
+      expect(result.recommendation.source).toBe('profile_recommendation')
+      expect(result.note).toContain('no workout recommendation for 2026-03-17')
+    })
+
+    it.each([
+      ['Ride', { bike_access: false }, 'needs a bike'],
+      ['WeightTraining', { gym_access: false }, 'needs a gym'],
+      ['GravelRide', { indoor_only: true }, 'outdoor workout']
+    ])('says that a %s does not fit %j', async (type, limits, reason) => {
+      vi.mocked(activityRecommendationRepository.findToday).mockResolvedValue(daily(type) as any)
+
+      const result = await recommend({ day_of_week: 3, ...limits })
+      expect(result).toMatchObject({ success: false, error: expect.stringContaining(reason) })
+    })
+
+    it('keeps a ride that can be done on a trainer', async () => {
+      const result = await recommend({ day_of_week: 3, indoor_only: true })
+      expect(result.recommendation.title).toBe('Hills')
+      expect(result.note).toContain('indoors')
     })
   })
 })

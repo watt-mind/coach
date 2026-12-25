@@ -244,4 +244,49 @@ describe('journeyTools', () => {
       expect(await (tool as any).needsApproval()).toBe(required)
     }
   })
+
+  describe('times without an offset', () => {
+    const tools = journeyTools(userId, 'America/Los_Angeles', {
+      aiRequireToolApproval: false
+    } as any)
+    const options = { toolCallId: '1', messages: [], context: {} }
+    const record = (timestamp: string) =>
+      tools.record_wellness_event.execute!(
+        { timestamp, event_type: 'SYMPTOM', category: 'FATIGUE', severity: 5 } as any,
+        options
+      )
+
+    beforeEach(() => {
+      vi.mocked(journeyService.recordEvent).mockResolvedValue({ event: { id: 'e1' } } as any)
+      vi.mocked(prisma.athleteJourneyEvent.findUnique).mockResolvedValue({
+        id: 'e1',
+        timestamp: new Date('2026-07-15T18:00:00Z')
+      } as any)
+      vi.mocked(prisma.athleteJourneyEvent.update).mockResolvedValue({ id: 'e1' } as any)
+    })
+
+    it.each([
+      ['2026-07-15T09:00:00', '2026-07-15T16:00:00.000Z'],
+      ['2026-07-15 09:00', '2026-07-15T16:00:00.000Z'],
+      ['2026-07-15', '2026-07-15T19:00:00.000Z'],
+      ['2026-07-15T09:00:00+02:00', '2026-07-15T07:00:00.000Z']
+    ])('reads %s in the time zone of the athlete', async (value, expected) => {
+      await record(value)
+      expect(vi.mocked(journeyService.recordEvent).mock.lastCall![0].timestamp).toEqual(
+        new Date(expected)
+      )
+
+      await tools.update_wellness_event.execute!({ id: 'e1', timestamp: value }, options)
+      expect(vi.mocked(prisma.athleteJourneyEvent.update).mock.lastCall![0].data.timestamp).toEqual(
+        new Date(expected)
+      )
+    })
+
+    it('saves nothing for a time it cannot read', async () => {
+      await expect(record('this morning')).resolves.toMatchObject({
+        error: expect.stringContaining('not a time')
+      })
+      expect(journeyService.recordEvent).not.toHaveBeenCalled()
+    })
+  })
 })

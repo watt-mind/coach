@@ -54,6 +54,58 @@ export function shouldShowAssistantStatusRow(message: any) {
   return TERMINAL_FAILURE_STATUSES.has(String(metadata.turnStatus || ''))
 }
 
+// The message list leaves out messages without parts, and with them the row about their failure.
+const BLANK_PARTS = [{ type: 'text', text: '' }]
+
+/**
+ * Makes every failed turn visible, so the athlete sees the reason and can retry. A turn that failed
+ * before it had an answer gets a stand-in for it, unless its message was retried already.
+ */
+export function showFailedTurns(messages: any[]) {
+  const answeredTurnIds = new Set(
+    messages
+      .filter((message) => message?.role === 'assistant')
+      .map((message) => message.metadata?.turnId)
+  )
+  const retriedIds = new Set(messages.map((message) => message?.metadata?.retriedFromMessageId))
+
+  return messages.flatMap((message) => {
+    if (shouldShowAssistantStatusRow(message) && !message.parts?.length) {
+      return [{ ...message, parts: BLANK_PARTS }]
+    }
+    const { turnId, turnStatus, turnFailureReason } = message?.metadata || {}
+    if (
+      !turnId ||
+      message.role === 'assistant' ||
+      !TERMINAL_FAILURE_STATUSES.has(turnStatus) ||
+      answeredTurnIds.has(turnId) ||
+      retriedIds.has(message.id)
+    ) {
+      return [message]
+    }
+    answeredTurnIds.add(turnId)
+    return [
+      message,
+      {
+        id: `failure-${turnId}`,
+        role: 'assistant',
+        content: '',
+        parts: BLANK_PARTS,
+        createdAt: message.createdAt,
+        metadata: { turnId, turnStatus, turnFailureReason, hideUntilContent: true }
+      }
+    ]
+  })
+}
+
+/** Whether a scrolled list shows its end, give or take a few lines. */
+export function isNearBottom(
+  element: { scrollTop: number; scrollHeight: number; clientHeight: number },
+  threshold = 100
+) {
+  return element.scrollHeight - element.scrollTop - element.clientHeight <= threshold
+}
+
 const toolStates = (message: any) =>
   (Array.isArray(message?.parts) ? message.parts : [])
     .filter((part: any) => part?.toolCallId || part?.approvalId)

@@ -549,7 +549,7 @@
   }
   const returnToComposer = (message: QueuedOutgoingMessage) => {
     chatInputRef.value?.restoreAttachments(message.attachments)
-    input.value = [input.value, message.text].filter((text) => text.trim()).join('\n\n')
+    input.value = [message.text, input.value].filter((text) => text.trim()).join('\n\n')
   }
   // In another room the message stays queued, and returns to the composer once that room is open.
   const isReturnedToComposer = (message: QueuedOutgoingMessage, error: any) =>
@@ -773,10 +773,6 @@
   const uiChatStatus = computed(() =>
     hasActiveChatTurn(chat.messages as any[]) || awaitingTurnStart.value ? 'streaming' : 'ready'
   )
-  const composerStatus = computed(() => {
-    if (queuedMessageCount.value > 0) return 'submitted'
-    return uiChatStatus.value
-  })
 
   // Form submission handler
   const onSubmit = async (
@@ -815,6 +811,9 @@
       trackChatSessionStart(currentRoomId.value)
     }
 
+    // From here on the message field belongs to the next message.
+    if (input.value === submittedText) input.value = ''
+
     const outgoingMessage: QueuedOutgoingMessage = {
       id: crypto.randomUUID(),
       roomId: currentRoomId.value,
@@ -829,7 +828,6 @@
       queuedMessageCount.value
     ) {
       enqueueOutgoingMessage(outgoingMessage)
-      input.value = ''
       void processQueuedMessagesForRoom(outgoingMessage.roomId, { retryFailed: true })
     } else {
       awaitingTurnStart.value = true
@@ -848,9 +846,7 @@
             attachments
           }),
         isRefused: (error) => isReturnedToComposer(outgoingMessage, error),
-        sent: () => {
-          if (outgoingMessage.roomId === currentRoomId.value) input.value = ''
-        },
+        sent: () => {},
         failed: (error) => {
           // The direct-send path bypassed the durable outgoing queue entirely, so a
           // transient failure here used to just restore the composer text and leave
@@ -860,7 +856,6 @@
           // (rather than generating a new one) means a retry can't duplicate a
           // message that actually landed server-side before the client saw the error.
           if (outgoingMessage.roomId === currentRoomId.value) awaitingTurnStart.value = false
-          if (outgoingMessage.roomId === currentRoomId.value) input.value = ''
           if (isReturnedToComposer(outgoingMessage, error)) returnToComposer(outgoingMessage)
           else scheduleFailedRetry(outgoingMessage.roomId)
           if (isChatQuotaError(error)) return
@@ -1394,10 +1389,13 @@
       messagesLoadError.value = null
     } catch (err: any) {
       console.error('Failed to load messages:', err)
-      messagesLoadError.value = errorText(err) || t.value('error_load_messages')
+      // The failure of a room that was left, or of a refresh behind a shown chat, hides nothing.
+      if (roomId === currentRoomId.value && (!silent || chat.messages.length === 0)) {
+        messagesLoadError.value = errorText(err) || t.value('error_load_messages')
+      }
     } finally {
       loadMessagesInFlight[roomId] = false
-      if (!silent) {
+      if (roomId === currentRoomId.value) {
         loadingMessages.value = false
       }
       // If a refresh was requested while we were loading, run one more time
@@ -2381,7 +2379,6 @@
           <ChatInput
             ref="chatInputRef"
             v-model="input"
-            :status="composerStatus"
             :error="chat.error"
             :disabled="isCurrentRoomReadOnly"
             :queued-count="queuedMessageCount"

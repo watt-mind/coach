@@ -67,6 +67,7 @@ const structureEditWorkoutSelect = {
   description: true,
   syncStatus: true,
   structuredWorkout: true,
+  structureRevision: true,
   type: true,
   durationSec: true,
   lastGenerationSettingsSnapshot: true,
@@ -875,7 +876,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
 
   set_planned_workout_structure: tool({
     description:
-      'Replace the full planned workout structure directly. Use this only when you already know the complete desired structure. For small/localized edits, prefer patch_planned_workout_structure instead of replacing everything. Zone targets are preserved from the existing workout by default; set rebase_zones=true only when you intentionally want current sport settings applied.',
+      'Replace the full planned workout structure directly. Use this when you know the complete desired structure, for example because the user named the steps. For small/localized edits, prefer patch_planned_workout_structure instead of replacing everything. Zone targets are preserved from the existing workout by default; set rebase_zones=true only when you intentionally want current sport settings applied.',
     inputSchema: z.object({
       workout_id: z.string().describe('The ID of the planned workout'),
       structured_workout: structuredWorkoutSchema,
@@ -899,7 +900,10 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       if (misplacedError) return { success: false, error: misplacedError }
       const unitsError = labelTargetUnits(structured_workout)
       if (unitsError) return { success: false, error: unitsError }
-      if (await hasActiveStructureGenerationRun(workout_id)) {
+      // Named steps win over a first generation, which the write below ends. Once a structure exists,
+      // the job may be publishing it or adjusting it as asked.
+      const replacesGeneration = await hasActiveStructureGenerationRun(workout_id)
+      if (replacesGeneration && hasRenderableStructure(existing.structuredWorkout)) {
         return {
           success: false,
           structure_job_in_flight: true,
@@ -945,27 +949,65 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         }
       }
 
-      const write = await writeCanonicalPlannedWorkoutStructure({
-        plannedWorkoutId: workout_id,
-        source: 'MANUAL_EDIT',
-        structure: canonical,
-        zoneProfileSnapshot: canonical.zoneProfileSnapshot,
-        syncStatus: existing.syncStatus,
-        refs,
-        fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
-        preservePlannedDuration: existing.durationSec
+      const write = await prisma.$transaction(async (tx) => {
+        if (replacesGeneration) {
+          // Takes the workout from the job in one step. Whoever saved first wins, so only one of
+          // the two publishes it. A refused structure rolls this back, and the job goes on.
+          const { count } = await tx.plannedWorkout.updateMany({
+            where: { id: workout_id, userId, structureRevision: existing.structureRevision },
+            data: { generationRevision: { increment: 1 } }
+          })
+          if (count === 0) return null
+        }
+
+        return writeCanonicalPlannedWorkoutStructure({
+          plannedWorkoutId: workout_id,
+          source: 'MANUAL_EDIT',
+          structure: canonical,
+          zoneProfileSnapshot: canonical.zoneProfileSnapshot,
+          syncStatus: existing.syncStatus,
+          refs,
+          fallbackOrder: targetPolicy.fallbackOrder as Array<
+            'power' | 'heartRate' | 'pace' | 'rpe'
+          >,
+          preservePlannedDuration: existing.durationSec,
+          tx
+        })
       })
-      const updated = write.workout!
+      if (!write) {
+        return {
+          success: false,
+          structure_job_in_flight: true,
+          error: structureGenerationInFlightError
+        }
+      }
+      let updated = write.workout!
       await takeOverPlannedWorkout(userId, workout_id)
+      let priorSyncStatus = existing.syncStatus
+      if (replacesGeneration && priorSyncStatus === 'LOCAL_ONLY') {
+        // The generation that ended here would have published the new workout.
+        const upload = await autoUploadPlannedWorkoutToIntervalsIfEnabled(updated)
+        if (upload.attempted) {
+          priorSyncStatus = upload.synced ? 'SYNCED' : 'PENDING'
+          updated = ((await plannedWorkoutRepository.getById(workout_id, userId)) as any) || updated
+        }
+      }
       const sync = await syncManualPlannedWorkoutStructureToIntervalsIfSynced({
         userId,
         plannedWorkoutId: workout_id,
-        priorSyncStatus: existing.syncStatus,
+        priorSyncStatus,
         updatedWorkout: updated,
         canonical,
         sportSettings,
         liveUserFtp: existing.user?.ftp
       })
+      if (priorSyncStatus === 'SYNCED' && existing.syncStatus !== 'SYNCED' && !sync.synced) {
+        // The event exists, but without its steps.
+        await prisma.plannedWorkout.updateMany({
+          where: { id: workout_id, userId },
+          data: { syncStatus: 'PENDING' }
+        })
+      }
 
       return {
         success: true,
@@ -1128,7 +1170,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         .optional()
         .default(true)
         .describe(
-          'Set to false to skip structured interval generation (e.g. for rest days, holidays, or simple unstructured events)'
+          'Set to false when the user named the steps or intervals: save exactly those with set_planned_workout_structure afterwards. Also set it to false for rest days, holidays, or simple unstructured events. Otherwise the steps are chosen automatically.'
         ),
       targeting_override: targetingOverrideSchema.describe(
         'Optional per-workout targeting override for this generation only (does not change profile defaults).'

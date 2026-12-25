@@ -20,6 +20,8 @@ const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in Y
 const roundToOne = (value: number) => Math.round(value * 10) / 10
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
+const addUtcDays = (date: Date, days: number) => new Date(date.getTime() + days * 86_400_000)
+
 const estimateTssFromWorkoutType = (durationMinutes: number, type?: string | null) => {
   const normalizedType = (type || '').toLowerCase()
   const hourlyTss =
@@ -161,69 +163,72 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
 
       const startDate = new Date(`${start_date}T00:00:00Z`)
       const endDate = new Date(`${end_date}T00:00:00Z`)
-      const initial = await getInitialPMCValues(userId, startDate)
       const todayDate = getUserLocalDate(timezone)
+      // The training between today and a later start shapes the form at that start.
+      const simulationStart = startDate < todayDate ? startDate : todayDate
+      const initial = await getInitialPMCValues(userId, simulationStart)
       const historicalEndDate = endDate < todayDate ? endDate : todayDate
-      const hasHistoricalWindow = startDate <= historicalEndDate
 
       // Workout.date is a genuine DateTime timestamp (unlike PlannedWorkout.date's
       // @db.Date calendar column below), so the historical query must use the
       // athlete's local-day boundaries rather than the raw UTC-midnight anchors
       // used for calendar-day bookkeeping (startDate/endDate/historicalEndDate).
-      const historicalQueryStart = getStartOfLocalDateUTC(timezone, start_date)
+      const historicalQueryStart = getStartOfLocalDateUTC(timezone, formatDateUTC(simulationStart))
       const historicalQueryEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(historicalEndDate))
 
-      const completedWorkloads = hasHistoricalWindow
-        ? (
-            await prisma.workout.findMany({
-              where: {
-                userId,
-                isDuplicate: false,
-                date: { gte: historicalQueryStart, lte: historicalQueryEnd }
-              },
-              select: {
-                date: true,
-                tss: true,
-                trainingLoad: true,
-                hrLoad: true,
-                trimp: true,
-                durationSec: true,
-                type: true
-              },
-              orderBy: { date: 'asc' }
-            })
-          ).map((workout) => ({
-            date: getUserLocalDate(timezone, workout.date),
-            tss: resolveWorkoutTss(workout)
-          }))
-        : []
+      const completedWorkloads = (
+        await prisma.workout.findMany({
+          where: {
+            userId,
+            isDuplicate: false,
+            date: { gte: historicalQueryStart, lte: historicalQueryEnd }
+          },
+          select: {
+            date: true,
+            tss: true,
+            trainingLoad: true,
+            hrLoad: true,
+            trimp: true,
+            durationSec: true,
+            type: true
+          },
+          orderBy: { date: 'asc' }
+        })
+      ).map((workout) => ({
+        date: getUserLocalDate(timezone, workout.date),
+        tss: resolveWorkoutTss(workout)
+      }))
 
-      const futureProjectionStartDate = historicalEndDate
-      const hasFutureWindow = futureProjectionStartDate <= endDate
+      const givenWorkloads = (planned_workouts || [])
+        .map((workout) => ({
+          date: new Date(`${workout.date}T00:00:00Z`),
+          tss:
+            workout.tss ??
+            (workout.duration_minutes
+              ? estimateTssFromWorkoutType(workout.duration_minutes, workout.type)
+              : 0)
+        }))
+        .filter((workout) => workout.date >= todayDate && workout.date <= endDate)
 
-      const projectedFutureWorkloads = hasFutureWindow
-        ? planned_workouts?.length
-          ? planned_workouts
-              .map((workout) => {
-                const resolvedTss =
-                  workout.tss ??
-                  (workout.duration_minutes
-                    ? estimateTssFromWorkoutType(workout.duration_minutes, workout.type)
-                    : 0)
+      // Given workouts replace the calendar from the requested start, or from their own first day.
+      const calendarEnd = planned_workouts?.length
+        ? addUtcDays(
+            givenWorkloads.reduce(
+              (first, workout) => (workout.date < first ? workout.date : first),
+              startDate
+            ),
+            -1
+          )
+        : endDate
 
-                return {
-                  date: new Date(`${workout.date}T00:00:00Z`),
-                  tss: resolvedTss
-                }
-              })
-              .filter(
-                (workout) => workout.date >= futureProjectionStartDate && workout.date <= endDate
-              )
-          : (
+      // A plan in the past was either done, and counted above, or missed.
+      const calendarWorkloads =
+        todayDate <= calendarEnd
+          ? (
               await prisma.plannedWorkout.findMany({
                 where: {
                   userId,
-                  date: { gte: futureProjectionStartDate, lte: endDate },
+                  date: { gte: todayDate, lte: calendarEnd },
                   completionStatus: { not: 'COMPLETED' },
                   completed: { not: true }
                 },
@@ -239,17 +244,13 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
               date: workout.date,
               tss: resolveWorkoutTss(workout)
             }))
-        : []
+          : []
 
-      const workloadsForProjection = [...completedWorkloads, ...projectedFutureWorkloads]
-
-      const projected = calculateProjectedPMC(
-        startDate,
-        endDate,
-        initial.ctl,
-        initial.atl,
-        workloadsForProjection
-      )
+      const projected = calculateProjectedPMC(simulationStart, endDate, initial.ctl, initial.atl, [
+        ...completedWorkloads,
+        ...calendarWorkloads,
+        ...givenWorkloads
+      ]).filter((day) => day.date >= startDate)
 
       if (projected.length === 0) {
         return {
