@@ -1122,13 +1122,13 @@
 
   watch(
     () => [workout.value?.id, workout.value?.tags],
-    ([id], [previousId, previousTags] = []) => {
+    ([id], previous) => {
       // Tags the athlete typed and has not saved stay when the workout is loaded again
       const hasDraft = !isSameTagList(
         normalizedLocalTagDraft.value,
-        splitWorkoutTags(previousTags as string[] | undefined).local
+        splitWorkoutTags(previous?.[1] as string[] | undefined).local
       )
-      if (id !== previousId || (!hasDraft && !savingTags.value)) syncLocalTagDraft()
+      if (id !== previous?.[0] || (!hasDraft && !savingTags.value)) syncLocalTagDraft()
     },
     // At once, so that a save still counts as running when its answer sets the tags
     { immediate: true, flush: 'sync' }
