@@ -1363,5 +1363,14 @@
   "interval_type": "種類",
   "detail_copy_failed": "リンクをコピーできませんでした。選択して手動でコピーしてください。",
   "map_no_laps": "この記録にラップはありません",
-  "pacing_no_recording": "この記録には時間ごとの距離がないため、ペース配分を表示できません。"
+  "pacing_no_recording": "この記録には時間ごとの距離がないため、ペース配分を表示できません。",
+  "result_as_planned": "予定どおりに完了",
+  "result_shorter": "予定より短め",
+  "result_longer": "予定より長め",
+  "result_easier": "予定より楽め",
+  "result_harder": "予定よりきつめ",
+  "result_planned": "予定 {value}",
+  "result_target": "目標 {value}",
+  "result_intervals": "{count, plural, other {インターバル#本}}",
+  "result_match": "一致度{percent}%"
 }

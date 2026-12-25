@@ -106,6 +106,58 @@ export function matchIntervalTargets(blocks: PlannedBlock[], intervalCount: numb
   return mainSet.length === intervalCount ? mainSet : []
 }
 
+export interface WorkIntervalRow {
+  number: number
+  /** Seconds. */
+  duration: number
+  /** Watts, bpm or m/s, depending on the metric. */
+  average: number
+  heartRate: number
+  target?: number
+}
+
+const AVERAGE_FIELD = { power: 'avg_power', hr: 'avg_heartrate', pace: 'avg_pace' }
+
+/** The recorded work intervals, each with its target when the plan says which one it was. */
+export function getWorkIntervalRows(
+  intervals: any[],
+  blocks: PlannedBlock[],
+  metric: ChartMetric
+): WorkIntervalRow[] {
+  const work = intervals.filter(({ type }) => type === 'WORK')
+  const targets = matchIntervalTargets(blocks, work.length)
+  return work
+    .map((interval, index) => ({
+      number: index + 1,
+      duration: Number(interval.duration),
+      average: Number(interval[AVERAGE_FIELD[metric]]) || 0,
+      heartRate: Number(interval.avg_heartrate) || 0,
+      target: targets[index]
+    }))
+    .filter(({ average }) => average > 0)
+}
+
+/**
+ * The average of a set of intervals against its target. Intervals with different targets have no
+ * common average that says something, so they give null.
+ */
+export function summarizeIntervalSet(
+  rows: WorkIntervalRow[]
+): { count: number; average: number; target: number } | null {
+  if (!rows.length || rows.some(({ target }) => !target)) return null
+  const targets = rows.map(({ target }) => target!)
+  if (Math.min(...targets) < Math.max(...targets) * SAME_SET_RATIO) return null
+
+  const weigh = (value: (row: WorkIntervalRow) => number) =>
+    rows.reduce((sum, row) => sum + value(row) * row.duration, 0) /
+    rows.reduce((sum, { duration }) => sum + duration, 0)
+  return {
+    count: rows.length,
+    average: weigh(({ average }) => average),
+    target: weigh(({ target }) => target!)
+  }
+}
+
 /** The metric that shows best whether the workout went as planned. */
 export function getExecutionMetric(
   streams: Partial<Record<'watts' | 'heartrate' | 'velocity', unknown>> | null | undefined,

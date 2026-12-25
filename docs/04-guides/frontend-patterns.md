@@ -165,6 +165,16 @@ Every dialog has the same frame, drawn by Nuxt UI. `tests/unit/app/member-area-s
 - One value out of two to four: `URadioGroup` or tabs; out of more: `USelect`. On or off, effective at once: `USwitch`. On or off, saved with a form: `UCheckbox`.
 - Every option has a label in the reader's language. Stored values such as `BASE` or `fit_file` never reach the page.
 
+## Calendars and Lists
+
+- A calendar shows the sessions. A day has the sport, duration, title and load of each workout, and its race or goal. Everything else about the day (recovery, nutrition, personal bests, notes, zones) is one click away in the opened day, `CalendarDayPanel`. An athlete can switch some of it on for the month in the calendar settings; a new extra is off by default (`app/utils/calendar-settings.ts`).
+- Done is a filled sport icon on a quiet surface with a check, planned a light icon in an outline. Missed and skipped are written out. No legend: an entry that needs one is not clear enough.
+- Texts of an entry (duration, distance, load, status) come from `useCalendarActivity()`, in that order, on every screen size.
+- A result stands next to what was planned: "1.2 / 8.3 h", or "Shorter than planned" with "planned 1h 15m" in muted text. Before anything is done, the plan is the number, not a zero. A week without training shows no numbers.
+- A panel that opens a dialog stands before that dialog in the template, or the dialog opens underneath it.
+- What can be dragged can also be done from a menu or a dialog.
+- One list per kind of thing. Mine, favorites, public and past are tabs of that list, kept in the address (`?view=past`), not pages of their own. A card has the name, one line of facts and one button for the usual next step; everything else is in its menu.
+
 ## Icons
 
 - **One set:** Phosphor in its bold weight, `i-ph-<name>-bold`. The filled weight (`-fill`) means "active", as in the menu, or a rating star that is set. Don't add icons from Lucide, Tabler or Heroicons. Those packages stay installed only because stored notifications can still name them.
