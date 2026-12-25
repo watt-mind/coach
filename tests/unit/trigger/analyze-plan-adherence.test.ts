@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../server/utils/db'
 import { checkQuota } from '../../../server/utils/quotas/engine'
+import { attachStreamToWorkout } from '../../../server/utils/repositories/workoutStreamRepository'
 import { adherenceSchema, analyzePlanAdherenceTask } from '../../../trigger/analyze-plan-adherence'
 
 const { generate, usageFindFirst } = vi.hoisted(() => ({
@@ -10,6 +11,7 @@ const { generate, usageFindFirst } = vi.hoisted(() => ({
 
 vi.mock('@trigger.dev/sdk/v3', () => ({
   task: (definition: any) => definition,
+  AbortTaskRunError: class extends Error {},
   logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() }
 }))
 vi.mock('../../../trigger/init', () => ({}))
@@ -19,7 +21,8 @@ vi.mock('../../../server/utils/db', () => ({
   prisma: {
     llmUsage: { findFirst: usageFindFirst },
     workout: {
-      findUnique: vi.fn().mockResolvedValue({ userId: 'u1', user: {}, plannedWorkoutId: 'p1' })
+      findUnique: vi.fn().mockResolvedValue({ userId: 'u1', user: {}, plannedWorkoutId: 'p1' }),
+      count: vi.fn().mockResolvedValue(0)
     },
     plannedWorkout: { findUnique: vi.fn().mockResolvedValue({ title: 'Easy' }) },
     planAdherence: {
@@ -154,5 +157,29 @@ describe('plan adherence of an activity that is corrected during the analysis', 
     const lastRead = vi.mocked(prisma.workout.findUnique).mock.invocationCallOrder.at(-1)!
     const claimed = vi.mocked(prisma.planAdherence.upsert).mock.invocationCallOrder[0]!
     expect(lastRead).toBeGreaterThan(claimed)
+  })
+
+  it('does not end as completed when a correction discarded its record', async () => {
+    vi.clearAllMocks()
+    generate.mockResolvedValue({ summary: 'old values' })
+    vi.mocked(prisma.planAdherence.updateMany).mockResolvedValue({ count: 0 })
+    vi.mocked(prisma.workout.count).mockResolvedValueOnce(1)
+
+    await expect(run()).rejects.toThrow('changed during the analysis')
+  })
+
+  it('marks its record as failed when the activity cannot be read', async () => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.planAdherence.upsert).mockResolvedValue({ id: 'record-1' } as any)
+    vi.mocked(attachStreamToWorkout).mockRejectedValueOnce(new Error('Database is down'))
+
+    await expect(run()).rejects.toThrow('Database is down')
+
+    expect(prisma.planAdherence.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: 'record-1' }),
+        data: expect.objectContaining({ analysisStatus: 'FAILED' })
+      })
+    )
   })
 })

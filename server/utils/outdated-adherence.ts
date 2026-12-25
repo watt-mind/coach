@@ -1,7 +1,7 @@
 import type { Workout } from '@prisma/client'
 import { prisma } from './db'
 
-const MEASURED_FIELDS = [
+export const MEASURED_FIELDS = [
   'durationSec',
   'distanceMeters',
   'averageWatts',

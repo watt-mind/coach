@@ -276,25 +276,25 @@ export const analyzePlanAdherenceTask = task({
     // only writes to its own, so it cannot bring back a result for the old values.
     const recordId = record.id
 
-    // Read after the record exists, so that a correction is either read here or deletes the record.
-    const workoutRecord = await prisma.workout.findUnique({
-      where: { id: workoutId },
-      include: {
-        user: {
-          select: { ftp: true, aiPersona: true, language: true, name: true, nickname: true }
-        }
-      }
-    })
-    if (!workoutRecord) throw new AbortTaskRunError('Workout or Plan not found')
-    const workout = await attachStreamToWorkout(workoutRecord)
-
-    // Fetch Sport Specific Settings
-    const sportSettings = await sportSettingsRepository.getForActivityType(
-      workout.userId,
-      workout.type || ''
-    )
-
     try {
+      // Read after the record exists, so that a correction is either read here or deletes the record.
+      const workoutRecord = await prisma.workout.findUnique({
+        where: { id: workoutId },
+        include: {
+          user: {
+            select: { ftp: true, aiPersona: true, language: true, name: true, nickname: true }
+          }
+        }
+      })
+      if (!workoutRecord) throw new AbortTaskRunError('Workout or Plan not found')
+      const workout = await attachStreamToWorkout(workoutRecord)
+
+      // Fetch Sport Specific Settings
+      const sportSettings = await sportSettingsRepository.getForActivityType(
+        workout.userId,
+        workout.type || ''
+      )
+
       // A run takes one unit, also when it is retried after the model has answered.
       const isQuotaCounted = await hasRetriedRunUsage({
         userId: workout.userId,
@@ -374,6 +374,16 @@ export const analyzePlanAdherenceTask = task({
             }
           }
         })
+        // Nothing else will write a result, so the run must not end as completed. No retry either:
+        // the athlete may have deleted the analyses.
+        const isDiscarded = await prisma.workout.count({
+          where: { id: workoutId, plannedWorkoutId, planAdherence: { is: null } }
+        })
+        if (isDiscarded) {
+          throw new AbortTaskRunError(
+            'The activity changed during the analysis. Start the comparison again.'
+          )
+        }
         logger.log('Plan adherence analysis was taken over by a newer run', { workoutId })
         return SUPERSEDED_RUN_RESULT
       }
