@@ -99,6 +99,22 @@ describe('setup of a new athlete', () => {
     })
   })
 
+  it('reports a failed import only when no further attempt is queued', async () => {
+    withIntegration({ provider: 'oura', syncStatus: 'FAILED' })
+    expect((await resolveOnboardingStatus('user-1')).importState).toBe('importing')
+
+    vi.mocked(isProviderActivelySyncing).mockResolvedValueOnce(false)
+    expect((await resolveOnboardingStatus('user-1')).importState).toBe('failed')
+  })
+
+  it('does not hold back the first insight for a service that is over its limit', async () => {
+    withIntegration({ provider: 'withings', syncStatus: 'RATE_LIMITED' })
+    expect((await resolveOnboardingStatus('user-1')).isImporting).toBe(true)
+
+    vi.mocked(workoutRepository.count).mockResolvedValue(3)
+    expect((await resolveOnboardingStatus('user-1')).insightState).toBe('available')
+  })
+
   it('waits for the history that Garmin sends by itself, but not for hours', async () => {
     const garmin = (minutesAgo: number, errorMessage: string | null = null) =>
       withIntegration({

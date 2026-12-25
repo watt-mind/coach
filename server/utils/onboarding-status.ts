@@ -226,11 +226,14 @@ export async function resolveOnboardingStatus(
   const hasPrimaryGoal = Boolean(primaryGoal)
   const hasActivePlan = Boolean(activePlan)
 
-  // A service that is over its limit has put its import off, and the job is still in the queue.
+  // During the setup, a failed import may be about to run again. One that is over the limit of the
+  // service has been put off, by up to hours, so workouts from elsewhere don't wait for it.
+  const pendingStatuses = activationComplete
+    ? ['SYNCING']
+    : ['SYNCING', 'FAILED', ...(workoutCount > 0 ? [] : ['RATE_LIMITED'])]
   const syncing = user.integrations.filter(
     ({ provider, syncStatus }) =>
-      DATA_PROVIDERS.has(provider) &&
-      (syncStatus === 'SYNCING' || (!activationComplete && syncStatus === 'RATE_LIMITED'))
+      DATA_PROVIDERS.has(provider) && pendingStatuses.includes(syncStatus ?? '')
   )
   // A job that was lost leaves its status behind, and setup would wait for it forever.
   const [isJobRunning, otherImportRunning] = activationComplete
@@ -244,7 +247,11 @@ export async function resolveOnboardingStatus(
   const lost = syncing.filter((_, index) => !isJobRunning[index])
 
   const failedProviders = user.integrations
-    .filter((integration) => integration.syncStatus === 'FAILED' || lost.includes(integration))
+    .filter(
+      (integration) =>
+        lost.includes(integration) ||
+        (integration.syncStatus === 'FAILED' && !syncing.includes(integration))
+    )
     .map((integration) => integration.provider)
 
   const importingProviders = user.integrations

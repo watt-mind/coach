@@ -2,6 +2,11 @@ import type { OnboardingStatus } from '#shared/onboarding-status'
 
 const CONNECT_LATER_KEY = 'cw-onboarding-connect-later'
 
+/** The next athlete on this browser, or a restarted setup, starts with the setup page again. */
+export function forgetConnectLater() {
+  if (import.meta.client) document.cookie = `${CONNECT_LATER_KEY}=; path=/; max-age=0`
+}
+
 export function useOnboardingStatus() {
   const status = useState<OnboardingStatus | null>('onboarding-status', () => null)
   const isLoading = useState('onboarding-status-loading', () => false)
