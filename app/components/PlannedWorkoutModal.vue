@@ -872,7 +872,7 @@
 
   const { units, distanceText, distanceValue, distanceUnit } = useDistanceUnits()
 
-  const { formatDate, formatDateUTC } = useFormat()
+  const { formatDate, formatDateUTC, getUserDateFromLocal } = useFormat()
   const toast = useToast()
 
   const props = withDefaults(
@@ -1221,13 +1221,20 @@
         ? distanceInputToKm(parseFloat(manualWorkout.value.distanceKm), units.value)! * 1000
         : null
 
+      // Planned dates are calendar days. With a planned start time, send that moment; without one,
+      // send the day so the server applies the user's timezone.
+      const day = formatDateUTC(props.plannedWorkout.date, 'yyyy-MM-dd')
+      const startTime = props.plannedWorkout.startTime
+      const date = /^\d{2}:\d{2}$/.test(startTime || '')
+        ? getUserDateFromLocal(day, `${startTime}:00`).toISOString()
+        : day
+
       await $fetch<any, string & {}>('/api/workouts/manual', {
         method: 'POST',
         body: {
           title: manualWorkout.value.title,
           type: props.plannedWorkout.type || 'Activity',
-          // Planned dates are calendar days; send the day so the server applies the user's timezone.
-          date: formatDateUTC(props.plannedWorkout.date, 'yyyy-MM-dd'),
+          date,
           durationSec,
           distanceMeters,
           tss: String(manualWorkout.value.tss ?? '') ? Number(manualWorkout.value.tss) : null,

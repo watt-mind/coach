@@ -2672,6 +2672,59 @@ describe('archetype classification robustness (CW-396)', () => {
     }
   })
 
+  const archetypeOf = (overrides: Record<string, unknown>, plannedWorkout?: unknown) =>
+    buildWorkoutAnalysisFactsV2({
+      workout: makeWorkout({
+        durationSec: 3600,
+        intensity: 0.55,
+        variabilityIndex: 1.02,
+        ...overrides
+      }),
+      plannedWorkout
+    }).guardrails.archetype.primaryArchetype
+
+  it('does not read preparation for a race as the race', () => {
+    for (const title of [
+      'Easy run before race day',
+      'Race preparation endurance ride',
+      'Race pace intervals',
+      'Marathon training run',
+      'Préparation marathon',
+      'Marathon-Vorbereitung'
+    ]) {
+      expect(archetypeOf({ title }), title).not.toBe('race')
+    }
+    expect(
+      archetypeOf({ title: 'Morning ride', description: "Easy spin before Sunday's race." })
+    ).not.toBe('race')
+  })
+
+  it('still recognizes races by their wording in other languages', () => {
+    for (const title of [
+      'Berlin Marathon',
+      'Maratona di Roma',
+      'Wettkampf',
+      'Wedstrijd',
+      'Versenynap: verseny',
+      'Марафон',
+      '東京マラソン',
+      '北京马拉松'
+    ]) {
+      expect(archetypeOf({ title }), title).toBe('race')
+    }
+    expect(archetypeOf({ title: 'City Marathon', description: 'All the training paid off.' })).toBe(
+      'race'
+    )
+  })
+
+  it('recognizes a race that the plan or the provider marked as one', () => {
+    expect(archetypeOf({ title: 'Sunday' }, { category: 'RACE_A' })).toBe('race')
+    expect(archetypeOf({ title: 'Sunday', rawJson: { sub_type: 'RACE' } })).toBe('race')
+    expect(archetypeOf({ title: 'Sunday', source: 'strava', rawJson: { workout_type: 11 } })).toBe(
+      'race'
+    )
+  })
+
   it('classifies a pace-targeted threshold run plan as threshold (refs plumbing regression)', () => {
     // Guards the CW-384 / CW-402 refs plumbing: with a real threshold pace the
     // planned steps carry an intensity factor, so the threshold arm can fire.

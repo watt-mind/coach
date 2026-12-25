@@ -389,4 +389,47 @@ describe('EventGoalWizard', () => {
       })
     })
   })
+
+  describe('deadline and phase of an event goal', () => {
+    const stubs = { UButton: true, UIcon: true, UFormField: true, UInput: true, USelect: true }
+    const aRace = { id: 'a', title: 'A race', date: '2026-10-25' }
+    const bRace = { id: 'b', title: 'B race', date: '2026-09-20' }
+
+    async function create() {
+      fetchMock.mockResolvedValue([aRace, bRace])
+      const vm = mount(EventGoalWizard, { global: { stubs } }).vm as any
+      vm.selectType('EVENT')
+      await flushPromises()
+      return vm
+    }
+
+    it('takes the deadline from the latest selected event, not the last selection', async () => {
+      const vm = await create()
+      vm.toggleUserEvent(aRace)
+      vm.toggleUserEvent(bRace)
+      expect(vm.form.targetDate).toBe('2026-10-25')
+
+      vm.toggleUserEvent(aRace)
+      expect(vm.form.targetDate).toBe('2026-09-20')
+    })
+
+    it('keeps a typed deadline when the selection changes', async () => {
+      const vm = await create()
+      vm.toggleUserEvent(bRace)
+      vm.form.targetDate = '2026-11-01'
+      vm.toggleUserEvent(aRace)
+
+      expect(vm.form.targetDate).toBe('2026-11-01')
+    })
+
+    it('saves no phase preference that nobody chose', async () => {
+      const vm = await create()
+      vm.toggleUserEvent(aRace)
+      await vm.saveGoal()
+
+      const sent = fetchMock.mock.calls.find((call) => call[1]?.method === 'POST')![1].body
+      expect(sent.aiContext).not.toContain('Phase Preference')
+      expect(sent.phase).toBeUndefined()
+    })
+  })
 })

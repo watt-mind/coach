@@ -6,7 +6,7 @@ import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { discardPlanAdherence } from '../outdated-adherence'
 import { normalizeTSS } from '../normalize-tss'
 import { changedWorkoutFields } from '../workout-edits'
-import { getStressScore } from '../../../shared/training-load'
+import { getSessionRpe, getStressScore } from '../../../shared/training-load'
 import { metabolicService } from './metabolicService'
 import { pbDetectionService, sportCategory } from './pbDetectionService'
 
@@ -46,6 +46,13 @@ export async function editWorkout(
     if (value !== undefined) updateData[field] = value
   }
 
+  // Session-RPE load follows an edit of either value. Without one, a provider's value stays.
+  const durationSec = edit.durationSec ?? workout.durationSec
+  if (extra.rpe !== undefined || durationSec !== workout.durationSec) {
+    const effort = extra.rpe ?? workout.rpe
+    if (effort || !(durationSec > 0)) updateData.sessionRpe = getSessionRpe(effort, durationSec)
+  }
+
   let storedEdits: string[] = workout.manuallyEditedFields ?? []
   const isLoadCleared =
     (edit.tss === null && !edit.trainingLoad) ||
@@ -63,7 +70,7 @@ export async function editWorkout(
   const editedFields = [
     ...changedWorkoutFields(workout, edit),
     ...SUBJECTIVE_FIELDS.filter(
-      (field) => extra[field] !== undefined && extra[field] !== workout[field]
+      (field) => updateData[field] !== undefined && updateData[field] !== workout[field]
     )
   ]
   if (editedFields.length > 0 || isLoadCleared) {

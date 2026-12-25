@@ -2959,10 +2959,36 @@ function medianOf(values: Array<number | null | undefined>): number | null {
  * actually frame the session as the event itself remain.
  */
 const RACE_TITLE_PATTERN =
-  /\b(?:races?|racing|criteriums?|triathlons?|marathons?|event day|goal event|target event|a[- ]event)\b/
+  /(?<![\p{L}\p{N}])(?:races?|racing|criteriums?|triathlons?|marathons?|event day|goal event|target event|a[- ]event|wettkampf|wedstrijd|compétition|competición|competizione|gara|marat[oó]n|maratona|triatl[oó]n|verseny|гонка|соревнования|марафон|триатлон)(?![\p{L}\p{N}])|レース|マラソン|比赛|比賽|马拉松/u
 
-function detectRaceContext(titleContext: string): boolean {
-  return RACE_TITLE_PATTERN.test(titleContext)
+/** Words that make a session with a race word preparation for one, or its aftermath. */
+const RACE_PREPARATION_PATTERN =
+  /(?<![\p{L}\p{N}])(?:before|after|until|towards?|ahead of|pre|post|prep|preparation|preparing|simulation|rehearsal|practice|training|recovery|openers|race[- ](?:pace|specific|week)|marathon[- ](?:pace|block)|vorbereitung|simulación|préparation|avant|après|récupération|preparación|antes|después|recuperación|preparazione|prima d(?:i|ella|el)|dopo|recupero|allenamento|entrenamiento|entraînement|voorbereiding|herstel|felkészülés|előtt|után|подготовка|перед|после|тренировка)(?![\p{L}\p{N}])|準備|練習|レース前|レース後|备战|赛前|赛后|训练|恢复/u
+
+const RACE_CATEGORIES = ['EVENT', 'RACE_A', 'RACE_B', 'RACE_C']
+/** Strava's `workout_type` of a run and of a ride marked as a race. */
+const STRAVA_RACE_TYPES = [1, 11]
+
+function detectRaceContext(workout: any, plannedWorkout: any): boolean {
+  // What the athlete or the provider marked as a race needs no wording.
+  const raw = workout?.rawJson
+  if (
+    RACE_CATEGORIES.includes(plannedWorkout?.category) ||
+    /\brace\b/i.test(`${plannedWorkout?.type || ''} ${workout?.type || ''}`) ||
+    raw?.sub_type === 'RACE' ||
+    raw?.race === true ||
+    (workout?.source === 'strava' && STRAVA_RACE_TYPES.includes(raw?.workout_type))
+  ) {
+    return true
+  }
+
+  // Sentence by sentence, so that a remark elsewhere does not unmake a race.
+  return [workout?.title, ...String(workout?.description || '').split(/[.!?\n。！？]+/)].some(
+    (part) => {
+      const text = String(part || '').toLowerCase()
+      return RACE_TITLE_PATTERN.test(text) && !RACE_PREPARATION_PATTERN.test(text)
+    }
+  )
 }
 
 function classifyArchetype(params: {
@@ -2988,7 +3014,6 @@ function classifyArchetype(params: {
     refs
   } = params
   const rationale: string[] = []
-  const titleContext = `${workout?.title || ''} ${workout?.description || ''}`.toLowerCase()
   const virtualContext =
     `${workout?.source || ''} ${workout?.type || ''} ${workout?.deviceName || ''} ${workout?.title || ''} ${workout?.description || ''}`.toLowerCase()
   const plannedSteps = flattenPlannedSteps(
@@ -3004,7 +3029,7 @@ function classifyArchetype(params: {
   const vi = Number(workout?.variabilityIndex || 0)
   // null means there was no power or threshold to calculate it from, not an easy session
   const intensity = positiveOrNull(workout?.intensity)
-  const isRace = detectRaceContext(titleContext)
+  const isRace = detectRaceContext(workout, plannedWorkout)
 
   // Evidence for the "repeated reps" vo2 arm (CW-396). The arm used to fire on
   // `intervalCount >= 6` alone, which is a count with no reference to how hard
@@ -3039,7 +3064,7 @@ function classifyArchetype(params: {
   if (family === 'strength') primaryArchetype = 'strength'
   else if (isRace) {
     primaryArchetype = 'race'
-    rationale.push('Workout title or description indicates an event/race context.')
+    rationale.push('Workout details indicate an event/race context.')
   } else if (plannedVo2Target || repeatedHardReps || repeatedShortReps) {
     primaryArchetype = 'vo2'
     // Say which evidence actually fired; the old unconditional "Repeated hard

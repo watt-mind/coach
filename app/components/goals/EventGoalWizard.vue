@@ -627,7 +627,7 @@
     elevation: undefined as number | undefined,
     expectedDuration: undefined as number | undefined,
     terrain: 'Rolling',
-    phase: 'BASE',
+    phase: '',
     metric: '',
     eventId: undefined as string | undefined,
     eventIds: [] as string[],
@@ -837,7 +837,13 @@
     }
   }
 
+  function latestEventDay() {
+    return selectedEvents.value.map(eventLastDay).sort().at(-1)
+  }
+
   function toggleUserEvent(event: any) {
+    // A deadline that was typed in stays; one taken from the events follows the selection.
+    const followsEvents = !form.targetDate || form.targetDate === latestEventDay()
     const index = form.eventIds.indexOf(event.id)
     if (index === -1) {
       form.eventIds.push(event.id)
@@ -861,7 +867,7 @@
         }
 
         form.eventDate = new Date(primaryEvent.date).toISOString().split('T')[0]
-        form.targetDate = eventLastDay(primaryEvent) // Initialize goal deadline with event date
+        if (followsEvents) form.targetDate = latestEventDay()
         form.description = props.prefill?.description || primaryEvent.description || ''
         form.eventId = primaryEvent.id // Keep for compat
 
@@ -913,7 +919,9 @@
     saving.value = true
 
     // Construct AI Context
-    let aiContext = `Type: ${selectedType.value}. Goal: ${form.title}. Phase Preference: ${form.phase}.`
+    let aiContext = `Type: ${selectedType.value}. Goal: ${form.title}.`
+    // BASE used to be saved without being chosen, so it is not a preference.
+    if (form.phase && form.phase !== 'BASE') aiContext += ` Phase Preference: ${form.phase}.`
     if (selectedType.value === 'EVENT') {
       if (form.eventType) aiContext += ` Race Type: ${form.eventType}.`
       aiContext += ` Distance: ${form.distance}km. Elevation: ${form.elevation}m. Terrain: ${form.terrain}. Expected Duration: ${form.expectedDuration}h.`
@@ -940,7 +948,7 @@
         selectedType.value === 'BODY_COMPOSITION'
           ? (isEditMode.value && form.metric) || 'weight_kg'
           : form.metric || undefined,
-      phase: form.phase,
+      phase: form.phase || undefined,
       targetDate: form.targetDate
         ? getUserDateFromLocal(form.targetDate, '23:59:59').toISOString()
         : // null clears a saved deadline; a missing one is left out
@@ -1035,7 +1043,7 @@
       form.elevation = props.goal.elevation
       form.expectedDuration = props.goal.duration
       form.terrain = props.goal.terrain || 'Rolling'
-      form.phase = props.goal.phase || 'BASE'
+      form.phase = props.goal.phase || ''
       form.metric = props.goal.metric || ''
       form.eventId = props.goal.eventId
       form.eventIds =
