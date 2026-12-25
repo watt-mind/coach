@@ -588,6 +588,7 @@
 
   const { errorText } = useServerMessage()
   const { showQuotaPaywall } = useQuotaPaywall()
+  const { formatDateUTC, getUserLocalDate } = useFormat()
 
   ChartJS.register(
     CategoryScale,
@@ -773,10 +774,7 @@
     loading.value = true
     loadFailed.value = false
     try {
-      const now = new Date()
-      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-        now.getDate()
-      ).padStart(2, '0')}`
+      const today = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
       const response: any = await $fetch<any, string & {}>('/api/nutrition', {
         query: {
           limit: 3650,

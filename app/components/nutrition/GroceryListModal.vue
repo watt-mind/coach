@@ -58,7 +58,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { addDays, format } from 'date-fns'
+  import { addDays, format, parseISO } from 'date-fns'
 
   const props = defineProps<{
     /** The plan week shown on the page, for the "Week" range. */
@@ -71,6 +71,7 @@
   const { t } = useTranslate('nutrition')
   const { serverError } = useServerMessage()
   const { formatLocalizedDate } = useLocalizedDate()
+  const { formatDateUTC, getUserLocalDate } = useFormat()
   const toast = useToast()
 
   const shortDay = (day: string) =>
@@ -96,14 +97,15 @@
     if (groceryRange.value === 'week') {
       return { start: props.weekStart, end: props.weekEnd }
     }
-    const start = format(new Date(), 'yyyy-MM-dd')
+    const start = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
+    const daysLater = (days: number) => format(addDays(parseISO(start), days), 'yyyy-MM-dd')
     if (groceryRange.value === '24h') {
       return { start, end: start }
     }
     if (groceryRange.value === '7d') {
-      return { start, end: format(addDays(new Date(), 6), 'yyyy-MM-dd') }
+      return { start, end: daysLater(6) }
     }
-    return { start, end: format(addDays(new Date(), 1), 'yyyy-MM-dd') }
+    return { start, end: daysLater(1) }
   }
 
   async function loadGroceryList() {

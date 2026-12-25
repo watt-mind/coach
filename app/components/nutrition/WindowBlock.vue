@@ -207,7 +207,7 @@
   import { computed, ref, useAttrs } from 'vue'
   import { fuelingSuggestionKey } from '~/utils/nutrition-suggestions'
   import { groupWindowItemsByMeal } from '~/utils/nutrition-meal-groups'
-  import { loggedCarbs, loggedItems, plannedCarbs } from '~/utils/nutrition-timeline'
+  import { loggedCarbs, loggedItems, parseItemTime, plannedCarbs } from '~/utils/nutrition-timeline'
 
   const { t } = useTranslate('nutrition')
 
@@ -416,7 +416,7 @@
   }
 
   function getItemTime(item: any) {
-    const { getUserDateFromLocal } = useFormat()
+    const { getUserDateFromLocal, timezone } = useFormat()
     const timeVal = item.logged_at || item.date || item._heuristic_time
     if (!timeVal) return null
 
@@ -426,9 +426,7 @@
       const dateStr = (item.date || new Date().toISOString()).split('T')[0]
       date = getUserDateFromLocal(dateStr, `${timeVal}:00`)
     } else {
-      // Handle YYYY-MM-DD HH:mm:ss by replacing space with T
-      const normalized = typeof timeVal === 'string' ? timeVal.replace(' ', 'T') : timeVal
-      date = new Date(normalized)
+      date = parseItemTime(timeVal, timezone.value)
     }
 
     if (isNaN(date.getTime())) return null

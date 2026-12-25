@@ -1,6 +1,15 @@
 import { addMinutes } from 'date-fns'
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
 
+// A time without an offset, as Yazio sends it, is the athlete's local time
+const LOCAL_DATETIME_RE = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/
+
+export function parseItemTime(value: string | Date, timezone: string): Date {
+  if (typeof value !== 'string') return new Date(value)
+  const normalized = value.replace(' ', 'T')
+  return LOCAL_DATETIME_RE.test(value) ? fromZonedTime(normalized, timezone) : new Date(normalized)
+}
+
 export type WindowType =
   'PRE_WORKOUT' | 'INTRA_WORKOUT' | 'POST_WORKOUT' | 'TRANSITION' | 'DAILY_BASE' | 'WORKOUT_EVENT'
 
@@ -478,8 +487,7 @@ export function mapNutritionToTimeline(
         if (typeof timeVal === 'string' && /^\d{2}:\d{2}$/.test(timeVal)) {
           itemTime = fromZonedTime(`${dateStr}T${timeVal}:00`, options.timezone)
         } else {
-          const normalized = typeof timeVal === 'string' ? timeVal.replace(' ', 'T') : timeVal
-          itemTime = new Date(normalized)
+          itemTime = parseItemTime(timeVal, options.timezone)
         }
       } catch (e) {
         // ignore error

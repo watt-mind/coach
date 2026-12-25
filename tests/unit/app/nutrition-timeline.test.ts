@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { mapNutritionToTimeline } from '../../../app/utils/nutrition-timeline'
+import { mapNutritionToTimeline, parseItemTime } from '../../../app/utils/nutrition-timeline'
 import { buildDayFuelingPlan } from '../../../server/utils/nutrition-domain/day-plan'
 
 describe('Nutrition Timeline Utility', () => {
@@ -130,5 +130,16 @@ describe('Nutrition Timeline Utility', () => {
 
     const planned = timeline.filter((w) => w.type !== 'DAILY_BASE')
     expect(planned.map((w) => w.type)).toEqual(['PRE_WORKOUT', 'WORKOUT_EVENT', 'POST_WORKOUT'])
+  })
+})
+
+describe('parseItemTime', () => {
+  it("reads a time without an offset in the athlete's timezone", () => {
+    expect(parseItemTime('2026-12-24 08:00:00', 'Asia/Tokyo').toISOString()).toBe(
+      '2026-12-23T23:00:00.000Z'
+    )
+    expect(parseItemTime('2026-12-24T08:00:00+01:00', 'Asia/Tokyo').toISOString()).toBe(
+      '2026-12-24T07:00:00.000Z'
+    )
   })
 })

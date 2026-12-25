@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { fetchFitbitFoodLog, getByDate } = vi.hoisted(() => ({
+const { fetchFitbitFoodLog, getByDate, hasStoredFitbitData, saveDay } = vi.hoisted(() => ({
+  hasStoredFitbitData: vi.fn(() => false),
+  saveDay: vi.fn(),
   fetchFitbitFoodLog: vi.fn(async (_integration: unknown, _date: string) => null),
   getByDate: vi.fn(async () => ({ calories: 100, hrv: 50 }))
 }))
@@ -49,8 +51,12 @@ vi.mock('../../../server/utils/fitbit', () => ({
   fetchFitbitSpO2Summary: vi.fn(),
   fetchFitbitBreathingRateSummary: vi.fn(),
   normalizeFitbitWellness: () => null,
-  normalizeFitbitNutrition: () => null,
-  mergeFitbitNutritionWithExisting: vi.fn()
+  normalizeFitbitNutrition: (...args: unknown[]) => ({ date: new Date(`${args[4]}T00:00:00Z`) }),
+  mergeFitbitNutritionWithExisting: vi.fn(),
+  hasStoredFitbitData
+}))
+vi.mock('../../../server/utils/nutrition/import-save', () => ({
+  saveImportedNutritionDay: saveDay
 }))
 
 describe('Fitbit days to sync', () => {
@@ -76,5 +82,22 @@ describe('Fitbit days to sync', () => {
       '2026-07-21',
       '2026-07-20'
     ])
+  })
+
+  it('merges an empty day only when Fitbit data is stored for it', async () => {
+    const { ingestFitbitTask } = await import('../../../trigger/ingest-fitbit')
+    const run = () =>
+      (ingestFitbitTask as any).run({
+        userId: 'u1',
+        startDate: '2026-07-21T12:00:00Z',
+        endDate: '2026-07-21T12:00:00Z'
+      })
+
+    await run()
+    expect(saveDay).not.toHaveBeenCalled()
+
+    hasStoredFitbitData.mockReturnValue(true)
+    await run()
+    expect(saveDay).toHaveBeenCalledWith('u1', new Date('2026-07-21T00:00:00Z'), expect.anything())
   })
 })

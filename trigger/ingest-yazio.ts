@@ -8,19 +8,45 @@ import {
 } from '../server/utils/integration-sync-status'
 import { shouldIngestNutrition } from '../server/utils/integration-settings'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
-import { applyCanonicalNutritionTargets } from '../server/utils/nutrition/canonical-targets'
+import { saveImportedNutritionDay } from '../server/utils/nutrition/import-save'
 import { getUserTimezone, getStartOfDayUTC } from '../server/utils/date'
 import {
   encryptLegacyYazioPassword,
   fetchYazioDailySummary,
   fetchYazioConsumedItems,
   fetchYazioProductDetails,
+  findStoredYazioProduct,
   getYazioPassword,
-  hasStoredYazioItems,
+  hasStoredYazioData,
+  hasUnresolvedYazioItems,
   mergeYazioNutritionWithExisting,
   normalizeYazioData
 } from '../server/utils/yazio'
 import type { IngestionResult } from './types'
+
+/** An expired cache entry, or the product as an earlier sync stored it on this day. */
+async function findKnownYazioProduct(userId: string, date: Date, productId: string) {
+  const cached = await prisma.yazioProductCache.findUnique({ where: { productId } })
+  if (cached?.nutrients) {
+    return {
+      product_name: cached.name,
+      product_brand: cached.brand,
+      product_nutrients: cached.nutrients
+    }
+  }
+
+  const stored = findStoredYazioProduct(
+    await nutritionRepository.getByDate(userId, date),
+    productId
+  )
+  return stored
+    ? {
+        product_name: stored.product_name,
+        product_brand: stored.product_brand,
+        product_nutrients: stored.product_nutrients
+      }
+    : null
+}
 
 export const ingestYazioTask = task({
   id: 'ingest-yazio',
@@ -110,6 +136,7 @@ export const ingestYazioTask = task({
       let upsertedCount = 0
       let skippedCount = 0
       let errorCount = 0
+      let lastError = ''
       let cachedCount = 0
       let dbCacheHits = 0
       let apiFetches = 0
@@ -155,13 +182,13 @@ export const ingestYazioTask = task({
           const daysDiff = Math.floor((today.getTime() - dateObj.getTime()) / (1000 * 60 * 60 * 24))
           const isRecentDate = daysDiff <= 2 // Today, yesterday, or 2 days ago
 
-          // An empty recent day is still merged when Yazio items are stored for it, so that food
-          // deleted in Yazio disappears here too.
+          // An empty recent day is still merged when Yazio data is stored for it, so that food and
+          // water deleted in Yazio disappear here too.
           if (totalItems === 0 && !hasHydrationOnlyData) {
             const stored = isRecentDate
               ? await nutritionRepository.getByDate(userId, dateObj)
               : null
-            if (!hasStoredYazioItems(stored)) {
+            if (!hasStoredYazioData(stored)) {
               skippedCount++
               logger.log(`[${date}] ⊘ Skipping - no food or hydration logged`)
               continue
@@ -175,7 +202,11 @@ export const ingestYazioTask = task({
             // Skip if record exists and already has product names (check first meal item)
             if (existing && existing.breakfast) {
               const firstItem = Array.isArray(existing.breakfast) ? existing.breakfast[0] : null
-              if (firstItem && (firstItem as any).product_name) {
+              if (
+                firstItem &&
+                (firstItem as any).product_name &&
+                !hasUnresolvedYazioItems(existing)
+              ) {
                 cachedCount++
                 logger.log(`[${date}] ✓ Already has product names - skipping (older date)`)
                 continue
@@ -224,6 +255,7 @@ export const ingestYazioTask = task({
                       `[${date}] Fetching product ${index + 1}/${items.products.length}: ${item.product_id}`
                     )
                     productDetails = await fetchYazioProductDetails(integration, item.product_id)
+                    if (!productDetails) throw new Error('Yazio returned no product')
 
                     // Cache in database with 1 year TTL
                     const expiresAt = new Date()
@@ -233,17 +265,17 @@ export const ingestYazioTask = task({
                       where: { productId: item.product_id },
                       create: {
                         productId: item.product_id,
-                        name: productDetails?.name || 'Unknown Product',
-                        brand: productDetails?.brand,
-                        baseUnit: productDetails?.base_unit,
-                        nutrients: productDetails?.nutrients,
+                        name: productDetails.name || 'Unknown Product',
+                        brand: productDetails.brand,
+                        baseUnit: productDetails.base_unit,
+                        nutrients: productDetails.nutrients,
                         expiresAt
                       },
                       update: {
-                        name: productDetails?.name || 'Unknown Product',
-                        brand: productDetails?.brand,
-                        baseUnit: productDetails?.base_unit,
-                        nutrients: productDetails?.nutrients,
+                        name: productDetails.name || 'Unknown Product',
+                        brand: productDetails.brand,
+                        baseUnit: productDetails.base_unit,
+                        nutrients: productDetails.nutrients,
                         expiresAt,
                         fetchedAt: new Date()
                       }
@@ -262,9 +294,11 @@ export const ingestYazioTask = task({
                   logger.error(`[${date}] ✗ Failed to fetch product ${item.product_id}:`, {
                     error: error instanceof Error ? error.message : String(error)
                   })
+                  // What was known about the product before beats importing it as empty
+                  const known = await findKnownYazioProduct(userId, dateObj, item.product_id)
                   return {
                     ...item,
-                    product_name: 'Unknown Product'
+                    ...(known || { product_name: 'Unknown Product', unresolved_product: true })
                   }
                 }
               })
@@ -290,61 +324,16 @@ export const ingestYazioTask = task({
           // Log what we're about to save
           logger.log(`[${date}] 💾 Saving to database...`)
 
-          const existingNutrition = await nutritionRepository.getByDate(userId, nutrition.date)
-          const canonicalExisting = existingNutrition
-            ? applyCanonicalNutritionTargets(existingNutrition as any)
-            : null
-          const mergedNutrition = mergeYazioNutritionWithExisting(nutrition, existingNutrition)
-
-          // Upsert to database
-          // When updating, clear AI analysis since the underlying data has changed
-          const result = await nutritionRepository.upsert(
-            userId,
-            mergedNutrition.date,
-            mergedNutrition as any,
-            {
-              ...mergedNutrition,
-              caloriesGoal: canonicalExisting?.fuelingPlan
-                ? canonicalExisting.caloriesGoal
-                : mergedNutrition.caloriesGoal,
-              carbsGoal: canonicalExisting?.fuelingPlan
-                ? canonicalExisting.carbsGoal
-                : mergedNutrition.carbsGoal,
-              proteinGoal: canonicalExisting?.fuelingPlan
-                ? canonicalExisting.proteinGoal
-                : mergedNutrition.proteinGoal,
-              fatGoal: canonicalExisting?.fuelingPlan
-                ? canonicalExisting.fatGoal
-                : mergedNutrition.fatGoal,
-              fuelingPlan: canonicalExisting?.fuelingPlan ?? undefined,
-              sourcePrecedence: canonicalExisting?.fuelingPlan
-                ? canonicalExisting.sourcePrecedence
-                : mergedNutrition.sourcePrecedence,
-              // Clear AI analysis fields since nutrition data has changed
-              aiAnalysis: null,
-              aiAnalysisJson: null,
-              aiAnalysisStatus: 'NOT_STARTED',
-              aiAnalyzedAt: null,
-              // Clear scores
-              overallScore: null,
-              macroBalanceScore: null,
-              qualityScore: null,
-              adherenceScore: null,
-              hydrationScore: null,
-              // Clear score explanations
-              nutritionalBalanceExplanation: null,
-              calorieAdherenceExplanation: null,
-              macroDistributionExplanation: null,
-              hydrationStatusExplanation: null,
-              timingOptimizationExplanation: null
-            } as any
+          const saved = await saveImportedNutritionDay(userId, nutrition.date, (existing) =>
+            mergeYazioNutritionWithExisting(nutrition, existing)
           )
 
           upsertedCount++
-          logger.log(`[${date}] ✅ Synced successfully (ID: ${result.record.id})`)
+          logger.log(`[${date}] ✅ Synced successfully (ID: ${saved.id})`)
           logger.log('')
         } catch (error: any) {
           errorCount++
+          lastError = error?.message || String(error)
           logger.error(`[${date}] ❌ ERROR:`, { error: error?.message || String(error) })
           logger.error(`[${date}] Stack:`, { stack: error instanceof Error ? error.stack : 'N/A' })
           logger.log('')
@@ -375,11 +364,16 @@ export const ingestYazioTask = task({
         }
       }
 
-      // Update sync status
+      if (errorCount > 0 && errorCount === dates.length) {
+        throw new Error(`Yazio sync failed for every day: ${lastError}`)
+      }
+
+      // Update sync status. The last successful sync stays put while some days are missing.
       await writeSyncStatus(integration.id, {
         syncStatus: 'SUCCESS',
-        lastSyncAt: new Date(),
-        errorMessage: null
+        ...(errorCount > 0
+          ? { errorMessage: `${errorCount} of ${dates.length} days failed to sync: ${lastError}` }
+          : { lastSyncAt: new Date(), errorMessage: null })
       })
 
       return {

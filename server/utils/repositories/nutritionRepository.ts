@@ -4,6 +4,43 @@ import { Prisma } from '@prisma/client'
 /** Sentinel returned by `updateWithVersionCheck` when the row changed since it was read. */
 export const CONCURRENT_UPDATE_CONFLICT = Symbol('CONCURRENT_UPDATE_CONFLICT')
 
+const INTAKE_FIELDS = [
+  'breakfast',
+  'lunch',
+  'dinner',
+  'snacks',
+  'calories',
+  'protein',
+  'carbs',
+  'fat',
+  'fiber',
+  'sugar',
+  'waterMl'
+] as const
+
+/** An analysis and its scores describe the intake they were made from. */
+const CLEARED_ANALYSIS = {
+  aiAnalysis: null,
+  aiAnalysisJson: Prisma.DbNull,
+  aiAnalysisStatus: 'NOT_STARTED',
+  aiAnalyzedAt: null,
+  overallScore: null,
+  macroBalanceScore: null,
+  qualityScore: null,
+  adherenceScore: null,
+  hydrationScore: null,
+  nutritionalBalanceExplanation: null,
+  calorieAdherenceExplanation: null,
+  macroDistributionExplanation: null,
+  hydrationStatusExplanation: null,
+  timingOptimizationExplanation: null
+}
+
+const clearStaleAnalysis = <T extends object>(data: T) =>
+  INTAKE_FIELDS.some((field) => (data as Record<string, unknown>)[field] !== undefined)
+    ? { ...data, ...CLEARED_ANALYSIS }
+    : data
+
 export const nutritionRepository = {
   /**
    * Get nutrition entries for a user
@@ -186,7 +223,7 @@ export const nutritionRepository = {
         return tx.nutrition.update({
           where: { id, updatedAt: expectedUpdatedAt },
           data: {
-            ...data,
+            ...clearStaleAnalysis(data),
             // Prisma @updatedAt may equal the snapshot within the same millisecond.
             // Advance in the guarded statement, even if the clock moved backwards.
             updatedAt: new Date(Math.max(Date.now(), expectedUpdatedAt.getTime() + 1))
@@ -207,7 +244,7 @@ export const nutritionRepository = {
     date: Date,
     snapshot: { id: string; updatedAt: Date } | null,
     data: Prisma.NutritionUncheckedUpdateInput,
-    source: string
+    source?: string | null
   ) {
     try {
       if (!snapshot) {
@@ -224,7 +261,7 @@ export const nutritionRepository = {
       return await prisma.nutrition.update({
         where: { id: snapshot.id, userId, date, updatedAt: snapshot.updatedAt },
         data: {
-          ...data,
+          ...clearStaleAnalysis(data),
           sourcePrecedence: source,
           // Ensure a successful upload invalidates its snapshot even within one millisecond.
           updatedAt: new Date(Math.max(Date.now(), snapshot.updatedAt.getTime() + 1))

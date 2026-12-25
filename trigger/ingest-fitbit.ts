@@ -8,6 +8,7 @@ import {
 } from '../server/utils/integration-sync-status'
 import { shouldIngestNutrition } from '../server/utils/integration-settings'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
+import { saveImportedNutritionDay } from '../server/utils/nutrition/import-save'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { getUserTimezone, getUserLocalDate, toStoredDay } from '../server/utils/date'
 import {
@@ -22,6 +23,7 @@ import {
   fetchFitbitSpO2Summary,
   fetchFitbitWaterLog,
   fetchFitbitWeightLog,
+  hasStoredFitbitData,
   mergeFitbitNutritionWithExisting,
   normalizeFitbitNutrition,
   normalizeFitbitWellness
@@ -311,8 +313,12 @@ export const ingestFitbitTask = task({
           const calories = foodLog?.summary?.calories || 0
           const water = waterLog?.summary?.water || 0
 
+          // An empty day is still merged when Fitbit data is stored for it, so that food and water
+          // deleted in Fitbit disappear here too.
           const hasNutritionData =
-            shouldFetchNutrition && !(foodsCount === 0 && calories === 0 && water === 0)
+            shouldFetchNutrition &&
+            (!(foodsCount === 0 && calories === 0 && water === 0) ||
+              hasStoredFitbitData(await nutritionRepository.getByDate(userId, dateObj)))
 
           const wellness = normalizeFitbitWellness(
             sleepLog,
@@ -341,35 +347,10 @@ export const ingestFitbitTask = task({
               timezone
             })
 
-            const existingDay = await nutritionRepository.getByDate(userId, nutrition.date)
-            const mergedNutrition = mergeFitbitNutritionWithExisting(nutrition, existingDay)
-
-            const result = await nutritionRepository.upsert(
-              userId,
-              mergedNutrition.date,
-              mergedNutrition as any,
-              {
-                ...mergedNutrition,
-                aiAnalysis: null,
-                aiAnalysisJson: null,
-                aiAnalysisStatus: 'NOT_STARTED',
-                aiAnalyzedAt: null,
-                overallScore: null,
-                macroBalanceScore: null,
-                qualityScore: null,
-                adherenceScore: null,
-                hydrationScore: null,
-                nutritionalBalanceExplanation: null,
-                calorieAdherenceExplanation: null,
-                macroDistributionExplanation: null,
-                hydrationStatusExplanation: null,
-                timingOptimizationExplanation: null
-              } as any
+            await saveImportedNutritionDay(userId, nutrition.date, (existing) =>
+              mergeFitbitNutritionWithExisting(nutrition, existing)
             )
-
-            if (result) {
-              nutritionUpsertedCount++
-            }
+            nutritionUpsertedCount++
           }
 
           if (wellness) {

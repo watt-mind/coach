@@ -2,6 +2,7 @@ import { z } from 'zod/v3'
 import { requireCoachAccessToAthlete } from '../../../../utils/coaching-auth'
 import { getUserTimezone, getUserLocalDate, formatDateUTC } from '../../../../utils/date'
 import { getUserNutritionSettings } from '../../../../utils/nutrition/settings'
+import { isNutritionTrackingEnabled } from '../../../../utils/nutrition/feature'
 import { metabolicService } from '../../../../utils/services/metabolicService'
 
 defineRouteMeta({
@@ -34,6 +35,16 @@ export default defineEventHandler(async (event) => {
   await requireCoachAccessToAthlete(event, athleteId)
 
   const timezone = await getUserTimezone(athleteId)
+  if (!(await isNutritionTrackingEnabled(athleteId))) {
+    return {
+      athleteId,
+      timezone,
+      nutritionTrackingEnabled: false,
+      targets: null,
+      upcomingFuelingPlan: []
+    }
+  }
+
   const today = getUserLocalDate(timezone)
   const settings = await getUserNutritionSettings(athleteId)
 
@@ -61,6 +72,7 @@ export default defineEventHandler(async (event) => {
   return {
     athleteId,
     timezone,
+    nutritionTrackingEnabled: true,
     // Fueling strategy/targets only - intentionally excludes logged meals, hydration debt,
     // and symptom history since those are more sensitive, log-derived athlete data.
     targets: {
@@ -73,7 +85,7 @@ export default defineEventHandler(async (event) => {
       },
       currentCarbMaxPerHour: settings.currentCarbMax,
       ultimateCarbGoalPerHour: settings.ultimateCarbGoal,
-      sodiumTargetMgPerHour: settings.sodiumTarget,
+      sodiumTargetMgPerLiter: settings.sodiumTarget,
       proteinPerKg: settings.baseProteinPerKg,
       fatPerKg: settings.baseFatPerKg,
       preWorkoutWindowMinutes: settings.preWorkoutWindow,

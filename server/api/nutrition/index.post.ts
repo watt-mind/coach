@@ -7,7 +7,12 @@ import {
 import { metabolicService } from '../../utils/services/metabolicService'
 import { nutritionPlanService } from '../../utils/services/nutritionPlanService'
 import { getUserNutritionSettings } from '../../utils/nutrition/settings'
-import { getUserTimezone, parseIsoDateOrTimestamp } from '../../utils/date'
+import {
+  getUserTimezone,
+  parseDateTimeInTimezone,
+  parseIsoDateOrTimestamp,
+  toStoredDay
+} from '../../utils/date'
 import { recalculateNutritionTotals } from '../../utils/nutrition/totals'
 import { pickMealScheduledTime } from '../../utils/nutrition/meal-pattern'
 
@@ -140,14 +145,12 @@ export default defineEventHandler(async (event) => {
   const userId = user.id
 
   // 3. Setup date and timezone
-  const parsedDate = parseIsoDateOrTimestamp(date)
-  if (!parsedDate) {
+  if (!parseIsoDateOrTimestamp(date)) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid date' })
   }
-  const targetDate = new Date(
-    Date.UTC(parsedDate.getUTCFullYear(), parsedDate.getUTCMonth(), parsedDate.getUTCDate())
-  )
   const timezone = await getUserTimezone(userId)
+  // A date, or UTC midnight, names the day. Any other time counts for the athlete's local day.
+  const targetDate = toStoredDay(parseDateTimeInTimezone(date, timezone)!, timezone)
   const settings = await getUserNutritionSettings(userId)
 
   // 4. Categorize items into DB buckets (breakfast, lunch, dinner, snacks)

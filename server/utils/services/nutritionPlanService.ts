@@ -1,3 +1,4 @@
+import { isHydrationLikeItem } from '../nutrition/totals'
 import { addDays, endOfDay, format, startOfWeek } from 'date-fns'
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { prisma } from '../db'
@@ -865,6 +866,11 @@ export const nutritionPlanService = {
         if (!item?.id || usedIds.has(item.id)) return false
         if (!(item.at instanceof Date) || Number.isNaN(item.at.getTime())) return false
         if (item.at < start || item.at > end) return false
+        // Plain water is not a meal. A drink with nutrients in it can be one.
+        const hasNutrients = ['calories', 'carbs', 'protein', 'fat'].some(
+          (key) => Number(item[key]) > 0
+        )
+        if (!hasNutrients && isHydrationLikeItem(item)) return false
 
         if (!dailyBaseSlot) return true
 
