@@ -1,4 +1,5 @@
 import { requireAuth } from '../../utils/auth-guard'
+import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
 import { oauthRepository } from '../../utils/repositories/oauthRepository'
 import { toSafeLinkUrl } from '../../../shared/safe-url'
 
@@ -45,6 +46,7 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
   const { id: userId } = await requireAuth(event, undefined, { allowOAuth: false })
+  rejectWhileActingAsAthlete(event.context.session)
 
   const consents = await oauthRepository.listConsents(userId)
   return consents.map((consent: any) => ({

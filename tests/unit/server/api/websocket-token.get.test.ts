@@ -45,6 +45,12 @@ describe('websocket token OAuth policy', () => {
     expect(generateWsToken).toHaveBeenCalledWith('user-1', null, 'coach-1', undefined)
   })
 
+  it('marks coaching act-as tokens so coaching access can be rechecked', async () => {
+    const session = { user: { id: 'user-1', originalUserId: 'coach-1', isCoaching: true } }
+    await handler({ context: { authType: 'session', session } } as any)
+    expect(generateWsToken).toHaveBeenCalledWith('user-1', null, 'coach-1', undefined, true)
+  })
+
   it('does not mint a token when authentication fails', async () => {
     requireAuth.mockRejectedValue({ statusCode: 401 })
     await expect(handler({ context: {} } as any)).rejects.toMatchObject({ statusCode: 401 })

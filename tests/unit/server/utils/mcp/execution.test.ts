@@ -17,7 +17,21 @@ const { keys, db } = vi.hoisted(() => {
         keys.push({ ...data })
       }),
       findUnique: vi.fn(async ({ where }: any) => find(where) ?? null),
-      update: vi.fn(async ({ where, data }: any) => Object.assign(find(where), data))
+      update: vi.fn(async ({ where, data }: any) => Object.assign(find(where), data)),
+      deleteMany: vi.fn(async ({ where }: any) => {
+        const before = keys.length
+        for (let i = keys.length - 1; i >= 0; i -= 1) {
+          const row = keys[i]
+          const matchesId =
+            row.appId === where.appId &&
+            row.tokenId === where.tokenId &&
+            row.toolName === where.toolName &&
+            row.idempotencyKey === where.idempotencyKey
+          const matchesExp = !where.expiresAt?.lte || new Date(row.expiresAt) <= where.expiresAt.lte
+          if (matchesId && matchesExp) keys.splice(i, 1)
+        }
+        return { count: before - keys.length }
+      })
     },
     mcpToolExecution: { create: vi.fn(async () => ({ id: 'audit-1' })), update: vi.fn() },
     user: { findUnique: vi.fn(async () => ({ id: 'user-1', timezone: 'UTC' })) }
@@ -97,5 +111,19 @@ describe('MCP retries with an idempotency key', () => {
 
     for (let i = 0; i < 119; i += 1) await call({}, 'token-2')
     await expect(call({}, 'token-2')).rejects.toMatchObject({ code: 'rate_limit_exceeded' })
+  })
+
+  it('allows reusing an idempotency key after its expiration time passes', async () => {
+    execute.mockResolvedValueOnce({ workout_id: 'workout-old' })
+    const first = await call({}, 'token-3')
+    expect(first.structuredContent).toEqual({ workout_id: 'workout-old' })
+
+    // Simulate expiration of the stored idempotency row
+    keys[0].expiresAt = new Date(Date.now() - 1000)
+
+    execute.mockResolvedValueOnce({ workout_id: 'workout-new' })
+    const second = await call({}, 'token-3')
+    expect(second.structuredContent).toEqual({ workout_id: 'workout-new' })
+    expect(execute).toHaveBeenCalledTimes(2)
   })
 })

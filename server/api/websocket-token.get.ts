@@ -20,7 +20,11 @@ export default defineEventHandler(async (event) => {
   // A coach or admin viewing as someone else: the socket also depends on their own account.
   const actorId =
     event.context.authType === 'session' ? event.context.session?.user?.originalUserId : undefined
+  const isCoaching =
+    event.context.authType === 'session' && Boolean(event.context.session?.user?.isCoaching)
 
-  const token = generateWsToken(user.id, scopes, actorId, appId)
+  const token = isCoaching
+    ? generateWsToken(user.id, scopes, actorId, appId, true)
+    : generateWsToken(user.id, scopes, actorId, appId)
   return { token }
 })

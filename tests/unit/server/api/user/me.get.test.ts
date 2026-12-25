@@ -65,4 +65,36 @@ describe('GET /api/user/me', () => {
     expect(result.pendingSubscriptionTier).toBe('SUPPORTER')
     expect(result.pendingSubscriptionPeriodEnd).toEqual(pendingEnd)
   })
+
+  it('returns isAdmin false when a coach acts as an athlete who is an admin', async () => {
+    getServerSession.mockResolvedValue({
+      user: { id: 'admin-athlete-1', isCoaching: true, originalUserId: 'coach-1' }
+    })
+    findUnique.mockResolvedValue({
+      id: 'admin-athlete-1',
+      email: 'admin-athlete@example.com',
+      name: 'Admin Athlete',
+      image: null,
+      stripeCustomerId: null,
+      stripeSubscriptionId: null,
+      subscriptionTier: 'FREE',
+      subscriptionStatus: 'NONE',
+      subscriptionPeriodEnd: null,
+      pendingSubscriptionTier: null,
+      pendingSubscriptionPeriodEnd: null,
+      trialEndsAt: null,
+      shareRewardClaimedAt: null,
+      shareRewardDaysGranted: null,
+      nutritionTrackingEnabled: false,
+      dashboardSettings: null,
+      isAdmin: true,
+      language: 'en',
+      uiLanguage: 'en'
+    })
+
+    const { default: handler } = await import('../../../../../server/api/user/me.get')
+    const result = await handler({} as any)
+
+    expect(result.isAdmin).toBe(false)
+  })
 })

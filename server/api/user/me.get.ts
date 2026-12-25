@@ -53,6 +53,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...user,
+    isAdmin: session.user.isCoaching ? false : user.isAdmin,
     entitlements,
     activePromotionalGrant: activePromotionalGrant
       ? {

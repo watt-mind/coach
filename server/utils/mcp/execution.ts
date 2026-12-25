@@ -92,6 +92,32 @@ async function reserveIdempotencyKey(params: {
     if (!existing) {
       throw new McpClientError('Idempotency conflict', 'idempotency_conflict')
     }
+    const now = new Date()
+    if (existing.expiresAt && new Date(existing.expiresAt) <= now) {
+      const removed = await prisma.mcpIdempotencyKey.deleteMany({
+        where: {
+          appId: params.appId,
+          tokenId: params.tokenId,
+          toolName: params.toolName,
+          idempotencyKey: params.idempotencyKey,
+          expiresAt: { lte: now }
+        }
+      })
+      if (removed.count > 0) {
+        await prisma.mcpIdempotencyKey.create({
+          data: {
+            appId: params.appId,
+            tokenId: params.tokenId,
+            toolName: params.toolName,
+            idempotencyKey: params.idempotencyKey,
+            status: 'in_progress',
+            expiresAt
+          }
+        })
+        return null
+      }
+      throw new McpClientError('Idempotency conflict', 'idempotency_conflict')
+    }
     if (existing.status === 'completed' && existing.responseHash) {
       try {
         return JSON.parse(existing.responseHash)
