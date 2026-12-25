@@ -195,12 +195,72 @@ export const teamRepository = {
     })
   },
 
+  async updateMemberRoleSafely(teamId: string, userId: string, role: TeamRole) {
+    return await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Team" WHERE "id" = ${teamId} FOR NO KEY UPDATE`
+
+      const target = await (tx as any).teamMember.findUnique({
+        where: { teamId_userId: { teamId, userId } }
+      })
+      if (!target || target.status !== 'ACTIVE') {
+        return { ok: false as const, reason: 'NOT_FOUND' as const }
+      }
+
+      if (target.role === 'OWNER' && role !== 'OWNER') {
+        const ownerCount = await (tx as any).teamMember.count({
+          where: { teamId, role: 'OWNER', status: 'ACTIVE' }
+        })
+        if (ownerCount <= 1) {
+          return { ok: false as const, reason: 'LAST_OWNER' as const }
+        }
+      }
+
+      const membership = await (tx as any).teamMember.update({
+        where: { teamId_userId: { teamId, userId } },
+        data: { role }
+      })
+
+      return { ok: true as const, membership }
+    })
+  },
+
   async removeTeamMember(teamId: string, userId: string) {
     const [, member] = await prisma.$transaction([
       prisma.athleteGroupMember.deleteMany({ where: { athleteId: userId, group: { teamId } } }),
       prisma.teamMember.delete({ where: { teamId_userId: { teamId, userId } } })
     ])
     return member
+  },
+
+  async removeTeamMemberSafely(teamId: string, userId: string) {
+    return await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Team" WHERE "id" = ${teamId} FOR NO KEY UPDATE`
+
+      const target = await (tx as any).teamMember.findUnique({
+        where: { teamId_userId: { teamId, userId } }
+      })
+      if (!target || target.status !== 'ACTIVE') {
+        return { ok: false as const, reason: 'NOT_FOUND' as const }
+      }
+
+      if (target.role === 'OWNER') {
+        const ownerCount = await (tx as any).teamMember.count({
+          where: { teamId, role: 'OWNER', status: 'ACTIVE' }
+        })
+        if (ownerCount <= 1) {
+          return { ok: false as const, reason: 'LAST_OWNER' as const }
+        }
+      }
+
+      await (tx as any).athleteGroupMember.deleteMany({
+        where: { athleteId: userId, group: { teamId } }
+      })
+      const member = await (tx as any).teamMember.delete({
+        where: { teamId_userId: { teamId, userId } }
+      })
+
+      return { ok: true as const, member }
+    })
   },
 
   /**

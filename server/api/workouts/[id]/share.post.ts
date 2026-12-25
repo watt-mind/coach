@@ -1,7 +1,7 @@
-import { z } from 'zod'
-import { v4 as uuidv4 } from 'uuid'
 import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
+
+const DEFAULT_SHARE_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000
 
 defineRouteMeta({
   openAPI: {
@@ -77,20 +77,40 @@ export default defineEventHandler(async (event) => {
   }
 
   if (action === 'generate') {
-    // Generate or return existing token
-    if (workout.shareToken) {
-      return { token: workout.shareToken }
+    const now = new Date()
+    let shareToken = await prisma.shareToken.findFirst({
+      where: {
+        userId,
+        resourceType: 'WORKOUT',
+        resourceId: workoutId,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }]
+      },
+      orderBy: { createdAt: 'desc' }
+    })
+
+    if (!shareToken) {
+      shareToken = await prisma.shareToken.create({
+        data: {
+          userId,
+          resourceType: 'WORKOUT',
+          resourceId: workoutId,
+          accessMode: 'PREVIEW',
+          expiresAt: new Date(now.getTime() + DEFAULT_SHARE_EXPIRY_MS)
+        }
+      })
     }
 
-    const token = uuidv4()
-    const updated = await prisma.workout.update({
-      where: { id: workoutId },
-      data: { shareToken: token }
-    })
-    return { token: updated.shareToken }
+    return { token: shareToken.token }
   }
 
   if (action === 'revoke') {
+    await prisma.shareToken.deleteMany({
+      where: {
+        userId,
+        resourceType: 'WORKOUT',
+        resourceId: workoutId
+      }
+    })
     await prisma.workout.update({
       where: { id: workoutId },
       data: { shareToken: null }

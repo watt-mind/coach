@@ -485,6 +485,12 @@ export const coachingRepository = {
       })
 
       if (removed.count > 0) {
+        await (tx as any).athleteGroupMember.deleteMany({
+          where: {
+            athleteId,
+            group: { coachId, teamId: null }
+          }
+        })
         await withdrawPendingConsent(tx, coachId, athleteId, relationship?.createdAt ?? new Date())
       }
 
@@ -696,21 +702,27 @@ export const coachingRepository = {
       }
     })
 
+    const activeCoaches = athlete.coaches.map((rel: any) => ({
+      id: rel.coach.id,
+      name: rel.coach.name,
+      email: rel.coach.email
+    }))
+    const resolvedSnapshot = {
+      name: athlete.name,
+      email: athlete.email,
+      image: athlete.image,
+      ...(athleteSnapshot || {}),
+      activeCoaches: Array.isArray(athleteSnapshot?.activeCoaches)
+        ? athleteSnapshot.activeCoaches
+        : activeCoaches
+    }
+
     if (existingPending) {
       return await (prisma as any).coachingRequest.update({
         where: { id: existingPending.id },
         data: {
           answers,
-          athleteSnapshot: athleteSnapshot || {
-            name: athlete.name,
-            email: athlete.email,
-            image: athlete.image,
-            activeCoaches: athlete.coaches.map((rel: any) => ({
-              id: rel.coach.id,
-              name: rel.coach.name,
-              email: rel.coach.email
-            }))
-          }
+          athleteSnapshot: resolvedSnapshot
         }
       })
     }
@@ -722,16 +734,7 @@ export const coachingRepository = {
         status: 'PENDING',
         source: 'coachStartPage',
         answers,
-        athleteSnapshot: athleteSnapshot || {
-          name: athlete.name,
-          email: athlete.email,
-          image: athlete.image,
-          activeCoaches: athlete.coaches.map((rel: any) => ({
-            id: rel.coach.id,
-            name: rel.coach.name,
-            email: rel.coach.email
-          }))
-        }
+        athleteSnapshot: resolvedSnapshot
       }
     })
   },
@@ -1053,6 +1056,33 @@ export const coachingRepository = {
     }
 
     return await prisma.$transaction(async (tx) => {
+      // Claim the invite atomically inside the transaction before creating the relationship.
+      const claimed = invite.email
+        ? await tx.$executeRaw(
+            Prisma.sql`
+              UPDATE "CoachAthleteInvite"
+              SET "status" = 'ACCEPTED',
+                  "acceptedBy" = ${athleteId},
+                  "updatedAt" = NOW()
+              WHERE "id" = ${invite.id}
+                AND "status" = 'PENDING'
+                AND "expiresAt" > NOW()
+            `
+          )
+        : await tx.$executeRaw(
+            Prisma.sql`
+              UPDATE "CoachAthleteInvite"
+              SET "updatedAt" = NOW()
+              WHERE "id" = ${invite.id}
+                AND "status" = 'PENDING'
+                AND "expiresAt" > NOW()
+            `
+          )
+
+      if (claimed === 0) {
+        throw new Error('Invalid or expired invite code')
+      }
+
       await closePendingCoachingRequests(tx, invite.coachId, athleteId, 'APPROVED')
 
       const relationship = await (tx as any).coachingRelationship.upsert({
@@ -1069,26 +1099,6 @@ export const coachingRepository = {
           status: 'ACTIVE'
         }
       })
-
-      if (invite.email) {
-        await tx.$executeRaw(
-          Prisma.sql`
-            UPDATE "CoachAthleteInvite"
-            SET "status" = 'ACCEPTED',
-                "acceptedBy" = ${athleteId},
-                "updatedAt" = NOW()
-            WHERE "id" = ${invite.id}
-          `
-        )
-      } else {
-        await tx.$executeRaw(
-          Prisma.sql`
-            UPDATE "CoachAthleteInvite"
-            SET "updatedAt" = NOW()
-            WHERE "id" = ${invite.id}
-          `
-        )
-      }
 
       return relationship
     })

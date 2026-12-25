@@ -152,6 +152,8 @@ export default defineEventHandler(async (event) => {
     (plan) => !featuredPlans.some((featured) => featured.id === plan.id)
   )
 
+  const { startPage: _startPage, joinPage: _joinPage, ...publicProfile } = profile
+
   return {
     ownerId: user.id,
     author: {
@@ -159,7 +161,7 @@ export default defineEventHandler(async (event) => {
       name: user.name
     },
     profile: {
-      ...profile,
+      ...publicProfile,
       // Section content is stored beside the sections, so hidden sections need it removed too.
       // The cover image belongs to the hero, which is always visible.
       settings: {
