@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { coachingRepository } from '../../../../../server/utils/repositories/coachingRepository'
 
@@ -18,8 +18,14 @@ vi.mock('../../../../../server/utils/db', () => {
         findMany: async () => [{ athlete }],
         findFirst: async () => ({ athlete })
       },
-      plannedWorkout: { count: async () => 0 },
-      wellness: { findMany: async () => athlete.wellness }
+      plannedWorkout: { count: async () => 0, groupBy: async () => [], findMany: async () => [] },
+      event: { findMany: async () => [] },
+      activityRecommendation: { findMany: async () => [] },
+      workout: { findMany: async () => [] },
+      wellness: {
+        groupBy: async () => [],
+        findMany: async () => athlete.wellness.map((day) => ({ userId: 'athlete-1', ...day }))
+      }
     }
   }
 })
@@ -41,13 +47,19 @@ vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () =
   sportSettingsRepository: { getDefault: async () => null }
 }))
 
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date('2026-12-24T12:00:00Z') })
+})
+afterEach(() => vi.useRealTimers())
+
 it("gives coaches the athlete's corrected fitness trend", async () => {
   const { correctWellnessLoads } = await import('../../../../../server/utils/training-stress')
 
   const [listed] = await coachingRepository.getAthletesForCoach('coach-1')
   const detail = await coachingRepository.getEnrichedAthleteForCoach('coach-1', 'athlete-1')
 
-  expect(correctWellnessLoads).toHaveBeenCalledWith('athlete-1', raw)
+  expect(correctWellnessLoads).toHaveBeenNthCalledWith(1, 'athlete-1', raw, expect.anything())
+  expect(correctWellnessLoads).toHaveBeenNthCalledWith(2, 'athlete-1', raw)
   expect(listed!.athlete.stats.wellnessHistory).toEqual(shown)
   expect(detail!.wellness).toEqual(shown)
 })
