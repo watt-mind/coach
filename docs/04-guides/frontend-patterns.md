@@ -35,7 +35,10 @@ Change a value there, not in a page.
 - Pages with a row of tabs (settings, profile) show the name of the open tab as their title and don't center their content, so that the title stays where it is from tab to tab.
 - A page has one title. Add a line under it only when it tells the reader something, such as a date.
 - Stored values without a translation go through `enumLabel()`: `IN_PROGRESS` becomes `In progress`.
-- Dates go through `useFormat()`, which follows the interface language.
+- Dates go through `useFormat()`, which follows the interface language. Numbers with decimals or thousands go through `formatNumber(value, digits)`: 7.8 in English, 7,8 in German. `toFixed()` is for charts, styles and requests only.
+- A unit has a space before it: `48 g`, `2.1 L`, `7.8 h`, `320 kcal`. Only `%` in English and `°` stand close.
+- A change is named by what it means, not by its direction: `useTrend` says "Better" when resting heart rate falls.
+- Jobs, states and ids of the system never show. `backgroundTaskLabel()` names what a job does, `backgroundTaskStatusKey()` its state.
 
 ### Order of a page
 
@@ -171,9 +174,9 @@ Every dialog has the same frame, drawn by Nuxt UI. `tests/unit/app/member-area-s
 
 ## Empty, Loading and Failed
 
-- **Empty:** one sentence on what will be here and one button that gets it there. No row of zeros and no chart without data.
+- **Empty:** one sentence on what will be here and one button that gets it there. No row of zeros and no chart without data. A page with nothing to show has one card with that sentence and at most two buttons, instead of its empty charts.
 - **Loading:** `USkeleton` in the shape of the content; a spinning `circle-notch` only inside a button or a line.
-- **Failed:** what did not work, in plain words, and a way to try again. Never the raw error.
+- **Failed:** what did not work, in plain words, and a way to try again. Never the raw error, and never the text for an empty page.
 - Too little data for a verdict is said as such, not shown as a warning.
 
 ## Services and Their Data
