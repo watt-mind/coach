@@ -101,10 +101,14 @@ export default defineEventHandler(async (event) => {
       : 'adjusted'
   const displayMode = requestedDisplayMode || savedDisplayMode
 
+  // This mode promises the values of Intervals.icu, so ours must not correct them.
+  const exactProviderLoads = displayMode === 'intervals'
+
   // Get current fitness summary first to determine the true end date
   const summary = await getCurrentFitnessSummary(userId, undefined, {
     adjustForTodayUncompletedPlannedTSS: displayMode === 'adjusted',
-    timezone
+    timezone,
+    exactProviderLoads
   })
 
   // Default end date is today (User Local Time @ UTC Midnight)
@@ -137,7 +141,9 @@ export default defineEventHandler(async (event) => {
   startDate.setUTCHours(0, 0, 0, 0) // Start from beginning of the start day (UTC)
 
   // Get initial CTL/ATL values from before the date range
-  const initialValues = await getInitialPMCValues(userId, startDate)
+  const initialValues = await getInitialPMCValues(userId, startDate, undefined, {
+    exactProviderLoads
+  })
 
   // Calculate PMC for date range
   const metrics = await calculatePMCForDateRange(
@@ -147,7 +153,7 @@ export default defineEventHandler(async (event) => {
     initialValues.ctl,
     initialValues.atl,
     undefined,
-    { timezone }
+    { timezone, exactProviderLoads }
   )
 
   // In adjusted mode the summary leaves out what is still planned for today, and so must the chart.

@@ -5,7 +5,16 @@
 
 import { getStressScore } from '../../shared/training-load'
 import { prisma } from './db'
-import { calculateCTL, calculateATL, getLoadTimezone, startOfLoadDay } from './training-stress'
+import {
+  calculateCTL,
+  calculateATL,
+  correctLoads,
+  correctStoredLoads,
+  getLoadTimezone,
+  LOAD_HISTORY_DAYS,
+  readIntervalsLoads,
+  startOfLoadDay
+} from './training-stress'
 import { getUserLocalDate } from './date'
 import { userRepository } from './repositories/userRepository'
 import { normalizeTSS } from './normalize-tss'
@@ -42,7 +51,7 @@ function loadDay(date: Date, timezone: string): number {
  * and store each day's values on all of its non-duplicate workouts.
  *
  * Loads advance once per calendar day of the athlete from the summed TSS; days without workouts decay.
- * Raw Intervals loads replace the calculated values of their day.
+ * Raw Intervals loads replace the calculated values of their day, corrected as in the chart.
  */
 async function updateDailyLoads(
   userId: string,
@@ -74,12 +83,13 @@ async function updateDailyLoads(
       const baselineDay = baseline && loadDay(baseline.date, timezone)
 
       // Start at the baseline day: workouts after it that have no loads yet still count.
+      // The days before it are the history that stored loads are checked against.
       const workouts = await tx.workout.findMany({
         where: {
           userId,
           isDuplicate: false,
           date: {
-            ...(baselineDay !== null && { gte: startOf(baselineDay) }),
+            ...(baselineDay !== null && { gte: startOf(baselineDay - LOAD_HISTORY_DAYS * DAY_MS) }),
             ...(lastDay !== undefined && { lt: startOf(lastDay + DAY_MS) })
           }
         },
@@ -97,20 +107,10 @@ async function updateDailyLoads(
         }
       })
 
-      // Only the two loads: the full payloads of a long history are large.
-      const intervalsIds = workouts.filter((w) => w.source === 'intervals').map((w) => w.id)
-      const rawLoads = intervalsIds.length
-        ? await tx.$queryRaw<{ id: string; ctl: number; atl: number }[]>`
-            SELECT "id",
-              ("rawJson"->>'icu_ctl')::float8 AS "ctl",
-              ("rawJson"->>'icu_atl')::float8 AS "atl"
-            FROM "Workout"
-            WHERE "id" = ANY(${intervalsIds})
-              AND jsonb_typeof("rawJson"->'icu_ctl') = 'number'
-              AND jsonb_typeof("rawJson"->'icu_atl') = 'number'
-          `
-        : []
-      const intervalsLoads = new Map(rawLoads.map(({ id, ctl, atl }) => [id, { ctl, atl }]))
+      const intervalsLoads = await readIntervalsLoads(
+        tx,
+        workouts.filter((w) => baselineDay === null || loadDay(w.date, timezone) >= baselineDay)
+      )
 
       const workoutsByDay = new Map<number, typeof workouts>()
       for (const workout of workouts) {
@@ -119,6 +119,23 @@ async function updateDailyLoads(
         if (sameDay) sameDay.push(workout)
         else workoutsByDay.set(day, [workout])
       }
+
+      const dailyTSS = new Map<number, number>()
+      const storedLoads = new Map<number, { ctl: number; atl: number }>()
+      if (baselineDay !== null) {
+        storedLoads.set(baselineDay, { ctl: baseline!.ctl!, atl: baseline!.atl! })
+      }
+      for (const [day, dayWorkouts] of workoutsByDay) {
+        dailyTSS.set(
+          day,
+          dayWorkouts.reduce((sum, workout) => sum + getStressScore(workout), 0)
+        )
+        const intervalsLoad = dayWorkouts
+          .map((workout) => intervalsLoads.get(workout.id))
+          .findLast((load) => load)
+        if (intervalsLoad) storedLoads.set(day, intervalsLoad)
+      }
+      const knownLoads = await correctStoredLoads(userId, tx, storedLoads, dailyTSS)
 
       let ctl = 0
       let atl = 0
@@ -139,22 +156,11 @@ async function updateDailyLoads(
       let workoutCount = 0
 
       for (const [day, dayWorkouts] of workoutsByDay) {
-        const intervalsLoad = dayWorkouts
-          .map((workout) => intervalsLoads.get(workout.id))
-          .findLast((load) => load)
+        if (baselineDay !== null && day < baselineDay) continue
 
-        if (day === baselineDay) {
-          ctl = intervalsLoad?.ctl ?? baseline!.ctl!
-          atl = intervalsLoad?.atl ?? baseline!.atl!
-          previousDay = day
-          continue
-        }
-
-        advanceTo(
-          day,
-          dayWorkouts.reduce((sum, workout) => sum + getStressScore(workout), 0)
-        )
-        if (intervalsLoad) ({ ctl, atl } = intervalsLoad)
+        advanceTo(day, dailyTSS.get(day)!)
+        const known = knownLoads.get(day)
+        if (known) ({ ctl, atl } = known)
 
         if (day < firstDay) continue
 
@@ -229,7 +235,7 @@ export async function calculateWorkoutStress(
   }
 
   // Duplicates do not count towards the day, but still show its loads.
-  const loads = intervalsLoad ?? { ctl, atl }
+  const loads = intervalsLoad ? correctLoads(intervalsLoad, { ctl, atl }) : { ctl, atl }
   await prisma.workout.update({ where: { id: workoutId }, data: loads })
   return loads
 }
