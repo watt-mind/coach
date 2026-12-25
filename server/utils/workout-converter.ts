@@ -598,15 +598,17 @@ export const WorkoutConverter = {
         customTargetValueHigh = target.high
       }
 
-      const length = prescribedStepLength(step)
-      const byDistance = length.type === 'distance'
+      const length = prescribedStepLength(step, workout.type)
 
       fitWriter.writeMessage('workout_step', {
         message_index: { value: index },
         wkt_step_name: step.name ? step.name.substring(0, 15) : undefined,
-        duration_type: byDistance ? 'distance' : 'time',
+        duration_type: length.type,
         // Raw FIT units: centimetres for distance, milliseconds for time.
-        duration_value: Math.round(length.value * (byDistance ? 100 : 1000)),
+        duration_value:
+          length.type === 'open'
+            ? undefined
+            : Math.round(length.value * (length.type === 'distance' ? 100 : 1000)),
         target_type: targetType,
         custom_target_value_low: customTargetValueLow,
         custom_target_value_high: customTargetValueHigh,
@@ -1344,6 +1346,11 @@ export const WorkoutConverter = {
           workout.keepPrimaryTarget && chosenTargets[String(step.primaryTarget)]
             ? String(step.primaryTarget)
             : null
+        if (chosenMetric === 'power') {
+          // Derived from the power, so they say nothing the athlete chose.
+          if (!rawHeartRate) heartRate = null
+          if (!rawPace) pace = null
+        }
         const primaryExportMetric = chosenMetric || normalizedPolicy.primaryMetric
         const missingPrimaryTarget =
           (primaryExportMetric === 'power' && !power) ||
@@ -1374,8 +1381,9 @@ export const WorkoutConverter = {
           : metricPriority
         const shouldExportSinglePrimaryMetric =
           normalizedPolicy.strictPrimary || !normalizedPolicy.allowMixedTargetsPerStep
+        // A run by heart rate also shows its pace, unless the athlete chose another metric.
         const prefersRunDualMetricExport =
-          isRun && metricPriority[0] === 'hr' && metricPriority[1] === 'pace'
+          isRun && metrics[0] === 'hr' && metricPriority[0] === 'hr' && metricPriority[1] === 'pace'
         const suppressPowerForRunDualMetric =
           prefersRunDualMetricExport && Boolean(heartRate || pace)
         const maxMetricsToExport = prefersRunDualMetricExport

@@ -363,6 +363,20 @@ describe('WorkoutStepsEditor length and metric', () => {
     expect((await save(wrapper))[0].distance).toBeFalsy()
   })
 
+  it('keeps the distance when the time is only emptied, or something else is edited', async () => {
+    const wrapper = mountEditor({
+      steps: [step('Kilometre', { durationSeconds: 271, distance: 1000 })]
+    })
+    const inputs = wrapper.findAll('input')
+    await inputs
+      .find((i) => (i.element as HTMLInputElement).value === 'Kilometre')!
+      .setValue('Fast')
+    expect((await save(wrapper))[0]).toMatchObject({ distance: 1000, durationSeconds: 271 })
+
+    await inputs.find((i) => (i.element as HTMLInputElement).value === '4.52')!.setValue('')
+    expect((await save(wrapper))[0].distance).toBe(1000)
+  })
+
   it('opens in the metric the steps name, over the preference', () => {
     const wrapper = mountEditor({
       preference: 'hr',

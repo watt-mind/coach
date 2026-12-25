@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { serializeCanonicalForProvider } from '../../../../server/utils/canonical-workout-serializer'
+import { WorkoutConverter } from '../../../../server/utils/workout-converter'
 import { buildGarminTrainingPayload } from '../../../../server/utils/garmin-push'
 import { normalizeStructuredWorkoutForPersistence } from '../../../../server/utils/structured-workout-persistence'
 import { resolveWorkoutTargeting } from '../../../../trigger/utils/workout-targeting'
@@ -134,6 +135,16 @@ describe('a metric chosen by hand', () => {
     expect(text).not.toMatch(/LTHR| HR/)
   })
 
+  it('sends the power a run was switched to, not values derived from it, to Intervals', () => {
+    const run = {
+      ...before[0],
+      distance: undefined,
+      power: { value: 0.7, units: '%' },
+      primaryTarget: 'power'
+    }
+    expect(send('intervals', 'Run', save('Run', [run], before))).toMatch(/^- \S+ 68-72%$/)
+  })
+
   it('leaves AI steps to the profile policy, and edits without a switch unchanged', () => {
     const { targetPolicy, targetFormatPolicy } = resolveWorkoutTargeting(settings)
     const generated = normalizeStructuredWorkoutForPersistence(
@@ -178,6 +189,29 @@ describe('a metric chosen by hand', () => {
   })
 })
 
+describe('length of a step with a time and a distance', () => {
+  const lengths = (type: string, step: Record<string, unknown>) => {
+    const steps = [{ reps: 2, steps: [{ type: 'Active', rpe: 5, name: 'Step', ...step }] }]
+    messages.length = 0
+    WorkoutConverter.toFIT({ title: 'Length', description: '', type, steps } as any)
+    const fit = fitSteps()[1]
+    const garmin = garminSteps(buildGarminTrainingPayload({ title: 'Length', type, steps }))[0]
+      .steps[0]
+    return [fit.duration_type, fit.duration_value, garmin.durationType, garmin.durationValue]
+  }
+
+  it.each([
+    ['an estimated distance', 'Run', 600, 1873, ['time', 600000, 'TIME', 600]],
+    ['a round distance', 'Run', 600, 1850, ['distance', 185000, 'DISTANCE', 1850]],
+    ['a mile', 'Run', 420, 1609, ['distance', 160900, 'DISTANCE', 1609]],
+    ['an estimated time', 'Run', 271, 1013, ['distance', 101300, 'DISTANCE', 1013]],
+    ['pool lengths', 'Swim', 90, 75, ['distance', 7500, 'DISTANCE', 75]],
+    ['no length', 'Run', undefined, undefined, ['open', undefined, 'OPEN', undefined]]
+  ])('is the same in FIT and Garmin for %s', (_name, type, durationSeconds, distance, expected) => {
+    expect(lengths(type, { durationSeconds, distance })).toEqual(expected)
+  })
+})
+
 describe('zone targets sent to Garmin', () => {
   const step = (target: Record<string, unknown>) =>
     garminSteps(
@@ -196,6 +230,19 @@ describe('zone targets sent to Garmin', () => {
     expect(
       step({ power: { range: { start: 2, end: 3 }, units: 'power_zone' } }).targetValueHigh
     ).toBe(229)
+  })
+
+  it('sends a descending ramp from low to high', () => {
+    const range = { start: 0.7, end: 0.4 }
+    expect(step({ type: 'Cooldown', power: { range, units: '%', ramp: true } })).toMatchObject({
+      targetValueLow: 100,
+      targetValueHigh: 175
+    })
+  })
+
+  it('leaves out a zone that is unknown', () => {
+    expect(step({ power: { value: 7, units: 'power_zone' } }).targetType).toBe('OPEN')
+    expect(step({ pace: { value: 0, units: 'pace_zone' } }).targetType).toBe('OPEN')
   })
 
   it('resolves pace zones to speeds', () => {

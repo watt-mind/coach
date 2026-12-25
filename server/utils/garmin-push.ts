@@ -166,7 +166,11 @@ function collectMetricCandidates(
       const low = convert(Number(target.range.start) || 0, target.units, thresholds)
       const high = convert(Number(target.range.end) || 0, target.units, thresholds)
       if (low !== null && high !== null) {
-        candidates.push({ kind, targetValueLow: low, targetValueHigh: high })
+        candidates.push({
+          kind,
+          targetValueLow: Math.min(low, high),
+          targetValueHigh: Math.max(low, high)
+        })
       }
     } else if (typeof target?.value === 'number') {
       const value = convert(target.value, target.units, thresholds)
@@ -186,10 +190,12 @@ function collectMetricCandidates(
   if (isZoneUnits(pace?.units)) {
     pushZone('PACE', pace)
   } else if (pace?.range) {
+    const start = Number(pace.range.start) || 0
+    const end = Number(pace.range.end) || 0
     candidates.push({
       kind: 'PACE',
-      targetValueLow: Number(pace.range.start) || 0,
-      targetValueHigh: Number(pace.range.end) || 0
+      targetValueLow: Math.min(start, end),
+      targetValueHigh: Math.max(start, end)
     })
   } else if (typeof pace?.value === 'number') {
     candidates.push({ kind: 'PACE', targetValue: pace.value })
@@ -304,7 +310,7 @@ function buildWorkoutStep(
   sport: string,
   thresholds: GarminTargetThresholds
 ): Record<string, unknown> {
-  const length = prescribedStepLength(step)
+  const length = prescribedStepLength(step, sport)
   const durationType = length.type.toUpperCase()
   const durationValue = length.value
   const targets = getTargets(step, sport, thresholds)

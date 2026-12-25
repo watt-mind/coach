@@ -324,12 +324,26 @@ export function hasKnownStepDurations(
   return steps.length > 0 && steps.every(isKnown)
 }
 
+/** Speed of a run step without a pace, from its effort as a share of the threshold pace. */
+function assumedRunSpeedMps(
+  step: any,
+  refs: { ftp: number; lthr: number; maxHr: number; thresholdPace: number }
+): number | null {
+  if (!(refs.thresholdPace > 0)) return null
+  const share =
+    toIntensityFactorFromTarget(step?.heartRate, 'heartRate', refs) ??
+    toIntensityFactorFromTarget(step?.power, 'power', refs)
+  if (share !== null) return Math.max(0.5, Math.min(1.3, share)) * refs.thresholdPace
+  return step?.type === 'Rest' ? null : defaultRunSpeedFromIntent(step?.intent, refs.thresholdPace)
+}
+
 export function estimateStepDistanceMeters(
   step: any,
   context: {
     refs: { ftp: number; lthr: number; maxHr: number; thresholdPace: number }
     fallbackOrder: StepMetric[]
     workoutType?: string | null
+    assumeSpeed?: boolean
   }
 ): number {
   const explicitDistance = Number(step?.distance || 0)
@@ -341,7 +355,9 @@ export function estimateStepDistanceMeters(
   const durationSec = Number(step?.durationSeconds || step?.duration || 0)
   if (durationSec <= 0) return 0
 
-  const speedMps = inferStepSpeedMps(step, context.refs, context.fallbackOrder)
+  const speedMps =
+    inferStepSpeedMps(step, context.refs, context.fallbackOrder) ||
+    (context.assumeSpeed ? assumedRunSpeedMps(step, context.refs) : null)
   if (!(speedMps && speedMps > 0)) return 0
   return Math.round(durationSec * speedMps)
 }
@@ -620,6 +636,8 @@ export function computeStructuredWorkoutMetrics(
     refs: { ftp: number; lthr: number; maxHr: number; thresholdPace: number }
     fallbackOrder: StepMetric[]
     workoutType?: string | null
+    /** Gives run steps without a pace a distance estimated from their effort. */
+    assumeSpeed?: boolean
   }
 ) {
   const walk = (
