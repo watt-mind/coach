@@ -1,6 +1,6 @@
 import type { Integration } from '@prisma/client'
-import { prisma } from './db'
 import { IntegrationAuthError, IntegrationProviderError } from './integration-errors'
+import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
 import { excerptUpstreamBody } from './upstream-error'
 import { normalizeSnowSport } from './activity-mapping'
 
@@ -67,7 +67,6 @@ interface OuraTokenErrorPayload {
 }
 
 const OURA_TOKEN_REFRESH_BUFFER_MS = 5 * 60 * 1000
-const OURA_TOKEN_TRANSACTION_TIMEOUT_MS = 20_000
 const OURA_RECONNECT_MESSAGE = 'Oura authorization expired or was revoked. Please reconnect Oura.'
 
 const OURA_UNRECOVERABLE_REFRESH_ERRORS = new Set([
@@ -131,130 +130,88 @@ export async function refreshOuraToken(integration: Integration): Promise<Integr
     throw new Error('OURA credentials not configured')
   }
 
-  const result = await prisma.$transaction(
-    async (transaction) => {
-      await transaction.$queryRaw`SELECT "id" FROM "Integration" WHERE "id" = ${integration.id} FOR UPDATE`
+  let scopeRefreshed = false
 
-      const latest = await transaction.integration.findUnique({
-        where: { id: integration.id }
+  const updated = await refreshRotatingToken(integration, async (latest, signal) => {
+    if (latest.syncStatus === 'FAILED' && latest.errorMessage === OURA_RECONNECT_MESSAGE) {
+      throwOuraAuthRevoked(latest.id, 400)
+    }
+
+    if (!latest.refreshToken) {
+      throw new IntegrationAuthError({
+        provider: 'oura',
+        integrationId: latest.id,
+        code: 'AUTH_MISSING',
+        message: 'No refresh token available for Oura integration'
       })
-      if (!latest) {
-        throw new Error('Oura integration no longer exists')
+    }
+
+    console.log('Refreshing Oura token for integration:', latest.id)
+
+    const response = await fetch('https://api.ouraring.com/oauth/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: latest.refreshToken,
+        client_id: clientId,
+        client_secret: clientSecret
+      }).toString(),
+      signal
+    })
+
+    if (!response.ok) {
+      const errorText = await response.text()
+      const payload = parseOuraTokenErrorPayload(errorText)
+      const errorCode = extractOuraRefreshErrorCode(payload)
+
+      // Log diagnostics without request/response secrets (tokens never appear here).
+      console.error('Oura token refresh failed:', {
+        integrationId: latest.id,
+        status: response.status,
+        error: errorCode ? excerptUpstreamBody(errorCode) : undefined,
+        errorDescription:
+          typeof payload.error_description === 'string'
+            ? excerptUpstreamBody(payload.error_description)
+            : undefined
+      })
+
+      if (isUnrecoverableOuraRefreshFailure(response.status, payload)) {
+        throwOuraAuthRevoked(latest.id, response.status)
       }
 
-      // A caller that waited for the lock must reuse credentials written by the winner.
-      if (
-        latest.accessToken !== integration.accessToken ||
-        latest.refreshToken !== integration.refreshToken
-      ) {
-        return { integration: latest }
-      }
-
-      if (latest.syncStatus === 'FAILED' && latest.errorMessage === OURA_RECONNECT_MESSAGE) {
-        return { authRevoked: true as const, statusCode: 400 }
-      }
-
-      if (!latest.refreshToken) {
-        throw new IntegrationAuthError({
+      if (response.status >= 500) {
+        throw new IntegrationProviderError({
           provider: 'oura',
-          integrationId: integration.id,
-          code: 'AUTH_MISSING',
-          message: 'No refresh token available for Oura integration'
+          integrationId: latest.id,
+          statusCode: response.status,
+          message: `Oura token refresh unavailable: ${response.status} ${response.statusText}`
         })
       }
 
-      console.log('Refreshing Oura token for integration:', integration.id)
+      throw new Error(`Failed to refresh Oura token: ${response.status} ${response.statusText}`)
+    }
 
-      const response = await fetch('https://api.ouraring.com/oauth/token', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded'
-        },
-        body: new URLSearchParams({
-          grant_type: 'refresh_token',
-          refresh_token: latest.refreshToken,
-          client_id: clientId,
-          client_secret: clientSecret
-        }).toString()
-      })
+    const tokenData: OuraTokenResponse = await response.json()
+    scopeRefreshed = true
+    return {
+      accessToken: tokenData.access_token,
+      refreshToken: tokenData.refresh_token,
+      expiresAt: new Date(Date.now() + tokenData.expires_in * 1000),
+      ...(tokenData.scope ? { scope: tokenData.scope } : {})
+    }
+  })
 
-      if (!response.ok) {
-        const errorText = await response.text()
-        const payload = parseOuraTokenErrorPayload(errorText)
-        const errorCode = extractOuraRefreshErrorCode(payload)
-
-        // Log diagnostics without request/response secrets (tokens never appear here).
-        console.error('Oura token refresh failed:', {
-          integrationId: integration.id,
-          status: response.status,
-          error: errorCode ? excerptUpstreamBody(errorCode) : undefined,
-          errorDescription:
-            typeof payload.error_description === 'string'
-              ? excerptUpstreamBody(payload.error_description)
-              : undefined
-        })
-
-        if (isUnrecoverableOuraRefreshFailure(response.status, payload)) {
-          try {
-            await transaction.integration.update({
-              where: { id: integration.id },
-              data: {
-                syncStatus: 'FAILED',
-                errorMessage: OURA_RECONNECT_MESSAGE
-              }
-            })
-          } catch (updateError) {
-            console.error('[Oura] Failed to mark integration as reconnect required', {
-              integrationId: integration.id,
-              updateError
-            })
-          }
-
-          // Commit FAILED status before surfacing the auth error to callers.
-          return { authRevoked: true as const, statusCode: response.status }
-        }
-
-        if (response.status >= 500) {
-          throw new IntegrationProviderError({
-            provider: 'oura',
-            integrationId: integration.id,
-            statusCode: response.status,
-            message: `Oura token refresh unavailable: ${response.status} ${response.statusText}`
-          })
-        }
-
-        throw new Error(`Failed to refresh Oura token: ${response.status} ${response.statusText}`)
-      }
-
-      const tokenData: OuraTokenResponse = await response.json()
-      const expiresAt = new Date(Date.now() + tokenData.expires_in * 1000)
-
-      const updated = await transaction.integration.update({
-        where: { id: integration.id },
-        data: {
-          accessToken: tokenData.access_token,
-          refreshToken: tokenData.refresh_token,
-          expiresAt,
-          ...(tokenData.scope ? { scope: tokenData.scope } : {})
-        }
-      })
-      return { integration: updated, scopeRefreshed: true as const }
-    },
-    { maxWait: OURA_TOKEN_TRANSACTION_TIMEOUT_MS, timeout: OURA_TOKEN_TRANSACTION_TIMEOUT_MS }
-  )
-
-  if ('authRevoked' in result) {
-    throwOuraAuthRevoked(integration.id, result.statusCode)
-  }
-
-  if ('scopeRefreshed' in result) {
+  if (scopeRefreshed) {
     // Token scopes may have changed; allow optional endpoints to be retried.
     for (const endpoint of OPTIONAL_SCOPE_ENDPOINTS) {
       unauthorizedEndpointsByIntegration.delete(unauthorizedEndpointKey(integration.id, endpoint))
     }
   }
 
-  return result.integration
+  return updated
 }
 
 /**
@@ -275,16 +232,7 @@ function isTokenExpired(integration: Integration): boolean {
  * Re-reads the DB first so parallel webhook fetchers can reuse a just-rotated token.
  */
 export async function ensureValidOuraToken(integration: Integration): Promise<Integration> {
-  const latest = await prisma.integration.findUnique({
-    where: { id: integration.id }
-  })
-  if (!latest) return integration
-
-  if (isTokenExpired(latest)) {
-    console.log('Oura token expired or expiring soon, refreshing...')
-    return await refreshOuraToken(latest)
-  }
-  return latest
+  return ensureCurrentToken(integration, isTokenExpired, refreshOuraToken)
 }
 
 async function ensureValidToken(integration: Integration): Promise<Integration> {

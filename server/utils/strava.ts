@@ -5,6 +5,7 @@ import {
   IntegrationProviderError,
   isIntegrationAuthError
 } from './integration-errors'
+import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
 import { excerptUpstreamBody } from './upstream-error'
 
 interface StravaTokenResponse {
@@ -25,10 +26,6 @@ interface StravaTokenResponse {
  * Refreshes an expired Strava access token using the refresh token
  */
 export async function refreshStravaToken(integration: Integration): Promise<Integration> {
-  if (!integration.refreshToken) {
-    throw new Error('No refresh token available for Strava integration')
-  }
-
   const clientId = process.env.STRAVA_CLIENT_ID
   const clientSecret = process.env.STRAVA_CLIENT_SECRET
 
@@ -36,60 +33,59 @@ export async function refreshStravaToken(integration: Integration): Promise<Inte
     throw new Error('Strava credentials not configured')
   }
 
-  console.log('Refreshing Strava token for integration:', integration.id)
+  return refreshRotatingToken(integration, async ({ id: integrationId, refreshToken }, signal) => {
+    if (!refreshToken) {
+      throw new Error('No refresh token available for Strava integration')
+    }
 
-  const response = await fetch('https://www.strava.com/oauth/token', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      client_id: clientId,
-      client_secret: clientSecret,
-      grant_type: 'refresh_token',
-      refresh_token: integration.refreshToken
+    console.log('Refreshing Strava token for integration:', integrationId)
+
+    const response = await fetch('https://www.strava.com/oauth/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        client_id: clientId,
+        client_secret: clientSecret,
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken
+      }),
+      signal
     })
-  })
 
-  if (!response.ok) {
-    const errorText = await response.text()
-    console.error('Strava token refresh failed:', excerptUpstreamBody(errorText))
+    if (!response.ok) {
+      const errorText = await response.text()
+      console.error('Strava token refresh failed:', excerptUpstreamBody(errorText))
 
-    if (response.status === 400 || response.status === 401) {
-      throw new IntegrationAuthError({
-        provider: 'strava',
-        integrationId: integration.id,
-        statusCode: response.status,
-        message: 'Strava authorization expired or was revoked. Please reconnect Strava.'
-      })
+      if (response.status === 400 || response.status === 401) {
+        throw new IntegrationAuthError({
+          provider: 'strava',
+          integrationId,
+          statusCode: response.status,
+          message: 'Strava authorization expired or was revoked. Please reconnect Strava.'
+        })
+      }
+
+      if (response.status >= 500) {
+        throw new IntegrationProviderError({
+          provider: 'strava',
+          integrationId,
+          statusCode: response.status,
+          message: `Strava token refresh unavailable (Status ${response.status})`
+        })
+      }
+
+      throw new Error(`Failed to refresh Strava token: ${response.status} ${response.statusText}`)
     }
 
-    if (response.status >= 500) {
-      throw new IntegrationProviderError({
-        provider: 'strava',
-        integrationId: integration.id,
-        statusCode: response.status,
-        message: `Strava token refresh unavailable (Status ${response.status})`
-      })
-    }
-
-    throw new Error(`Failed to refresh Strava token: ${response.status} ${response.statusText}`)
-  }
-
-  const tokenData: StravaTokenResponse = await response.json()
-  const expiresAt = new Date(tokenData.expires_at * 1000) // Strava returns unix timestamp in seconds
-
-  // Update the integration in the database
-  const updatedIntegration = await prisma.integration.update({
-    where: { id: integration.id },
-    data: {
+    const tokenData: StravaTokenResponse = await response.json()
+    return {
       accessToken: tokenData.access_token,
       refreshToken: tokenData.refresh_token,
-      expiresAt
+      expiresAt: new Date(tokenData.expires_at * 1000) // Strava returns unix timestamp in seconds
     }
   })
-
-  return updatedIntegration
 }
 
 /** Tells a rejected token apart from rejected app credentials, which leave the grant in place. */
@@ -152,11 +148,7 @@ function isTokenExpired(integration: Integration): boolean {
  * Ensures the integration has a valid access token, refreshing if necessary
  */
 async function ensureValidToken(integration: Integration): Promise<Integration> {
-  if (isTokenExpired(integration)) {
-    console.log('Strava token expired or expiring soon, refreshing...')
-    return await refreshStravaToken(integration)
-  }
-  return integration
+  return ensureCurrentToken(integration, isTokenExpired, refreshStravaToken)
 }
 
 interface StravaActivity {

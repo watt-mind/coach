@@ -1,8 +1,8 @@
 import { resolveWellnessDay } from './wellness-day'
 import type { Integration } from '@prisma/client'
-import { prisma } from './db'
 import { formatUserDate, getUserLocalDate } from './date'
 import { IntegrationAuthError, IntegrationProviderError } from './integration-errors'
+import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
 import type { IngestionCounts, IngestionResult } from '../../trigger/types'
 
 interface WithingsTokenResponse {
@@ -216,7 +216,10 @@ async function withingsFetch(url: string, init?: RequestInit): Promise<Response>
     }
   }
 
-  return await fetch(url, { ...init, signal: AbortSignal.timeout(WITHINGS_REQUEST_TIMEOUT_MS) })
+  return await fetch(url, {
+    ...init,
+    signal: init?.signal ?? AbortSignal.timeout(WITHINGS_REQUEST_TIMEOUT_MS)
+  })
 }
 
 /**
@@ -438,19 +441,19 @@ export function throwIfWithingsRateLimited(
   })
 }
 
+function syncIntegrationCredentials(target: Integration, source: Integration) {
+  if (target === source) return
+  Object.assign(target, {
+    accessToken: source.accessToken,
+    refreshToken: source.refreshToken,
+    expiresAt: source.expiresAt
+  })
+}
+
 /**
  * Refreshes an expired Withings access token using the refresh token
  */
 export async function refreshWithingsToken(integration: Integration): Promise<Integration> {
-  if (!integration.refreshToken) {
-    throw new IntegrationAuthError({
-      provider: 'withings',
-      integrationId: integration.id,
-      code: 'AUTH_MISSING',
-      message: 'No refresh token available for Withings integration'
-    })
-  }
-
   const clientId = process.env.WITHINGS_CLIENT_ID
   const clientSecret = process.env.WITHINGS_CLIENT_SECRET
 
@@ -458,80 +461,89 @@ export async function refreshWithingsToken(integration: Integration): Promise<In
     throw new Error('Withings credentials not configured')
   }
 
-  console.log('Refreshing Withings token for integration:', integration.id)
+  const updatedIntegration = await refreshRotatingToken(
+    integration,
+    async ({ id: integrationId, refreshToken }, signal) => {
+      if (!refreshToken) {
+        throw new IntegrationAuthError({
+          provider: 'withings',
+          integrationId,
+          code: 'AUTH_MISSING',
+          message: 'No refresh token available for Withings integration'
+        })
+      }
 
-  const response = await withingsFetch('https://wbsapi.withings.net/v2/oauth2', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded'
-    },
-    body: new URLSearchParams({
-      action: 'requesttoken',
-      grant_type: 'refresh_token',
-      refresh_token: integration.refreshToken,
-      client_id: clientId,
-      client_secret: clientSecret
-    }).toString()
-  })
+      console.log('Refreshing Withings token for integration:', integrationId)
 
-  const data = await response.json()
+      const response = await withingsFetch('https://wbsapi.withings.net/v2/oauth2', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: new URLSearchParams({
+          action: 'requesttoken',
+          grant_type: 'refresh_token',
+          refresh_token: refreshToken,
+          client_id: clientId,
+          client_secret: clientSecret
+        }).toString(),
+        signal
+      })
 
-  if (data.status !== 0) {
-    console.error('Withings token refresh failed:', { status: data.status })
-
-    // CW-334: 601 used to be bundled in with 401 below, which marked a perfectly healthy
-    // integration FAILED and told the user to reconnect Withings — for a rate limit. It is
-    // backpressure, not a revoked grant; defer like every other 601.
-    throwIfWithingsRateLimited(data.status, integration.id, response.headers)
-
-    if (data.status === 401) {
-      await prisma.integration.update({
-        where: { id: integration.id },
-        data: {
-          syncStatus: 'FAILED',
-          errorMessage: `Refresh token revoked or invalid (Status ${data.status})`
+      if (response.ok === false) {
+        if (response.status >= 500) {
+          throw new IntegrationProviderError({
+            provider: 'withings',
+            integrationId,
+            statusCode: response.status,
+            message: `Withings token refresh unavailable (HTTP ${response.status})`
+          })
         }
-      })
+        throw new Error(`Failed to refresh Withings token: HTTP ${response.status}`)
+      }
 
-      throw new IntegrationAuthError({
-        provider: 'withings',
-        integrationId: integration.id,
-        statusCode: data.status,
-        message: 'Withings authorization expired or was revoked. Please reconnect Withings.'
-      })
+      const data = await response.json()
+
+      if (data.status !== 0) {
+        console.error('Withings token refresh failed:', { status: data.status })
+
+        // CW-334: 601 used to be bundled in with 401 below, which marked a perfectly healthy
+        // integration FAILED and told the user to reconnect Withings — for a rate limit. It is
+        // backpressure, not a revoked grant; defer like every other 601.
+        throwIfWithingsRateLimited(data.status, integrationId, response.headers)
+
+        if (data.status === 401) {
+          throw new IntegrationAuthError({
+            provider: 'withings',
+            integrationId,
+            statusCode: data.status,
+            message: 'Withings authorization expired or was revoked. Please reconnect Withings.'
+          })
+        }
+
+        if (data.status === 503 || data.status >= 500) {
+          throw new IntegrationProviderError({
+            provider: 'withings',
+            integrationId,
+            statusCode: data.status,
+            message: `Withings token refresh unavailable (Status ${data.status})`
+          })
+        }
+
+        throw new Error(`Failed to refresh Withings token: Status ${data.status}`)
+      }
+
+      const tokenData: WithingsTokenResponse = data.body
+      return {
+        accessToken: tokenData.access_token,
+        refreshToken: tokenData.refresh_token,
+        expiresAt: new Date(Date.now() + tokenData.expires_in * 1000)
+      }
     }
-
-    if (data.status === 503 || data.status >= 500) {
-      throw new IntegrationProviderError({
-        provider: 'withings',
-        integrationId: integration.id,
-        statusCode: data.status,
-        message: `Withings token refresh unavailable (Status ${data.status})`
-      })
-    }
-
-    throw new Error(`Failed to refresh Withings token: Status ${data.status}`)
-  }
-
-  const tokenData: WithingsTokenResponse = data.body
-  const expiresAt = new Date(Date.now() + tokenData.expires_in * 1000)
-
-  // Update the integration in the database
-  const updatedIntegration = await prisma.integration.update({
-    where: { id: integration.id },
-    data: {
-      accessToken: tokenData.access_token,
-      refreshToken: tokenData.refresh_token,
-      expiresAt
-    }
-  })
+  )
 
   // Keep sequential callers sharing the same integration object in sync with the rotated tokens.
-  Object.assign(integration, {
-    accessToken: updatedIntegration.accessToken,
-    refreshToken: updatedIntegration.refreshToken,
-    expiresAt: updatedIntegration.expiresAt
-  })
+  syncIntegrationCredentials(integration, updatedIntegration)
 
   return updatedIntegration
 }
@@ -553,11 +565,9 @@ function isTokenExpired(integration: Integration): boolean {
  * Ensures the integration has a valid access token, refreshing if necessary
  */
 async function ensureValidToken(integration: Integration): Promise<Integration> {
-  if (isTokenExpired(integration)) {
-    console.log('Withings token expired or expiring soon, refreshing...')
-    return await refreshWithingsToken(integration)
-  }
-  return integration
+  const current = await ensureCurrentToken(integration, isTokenExpired, refreshWithingsToken)
+  syncIntegrationCredentials(integration, current)
+  return current
 }
 
 /**
@@ -605,6 +615,7 @@ export async function fetchWithingsMeasures(
       if (data.status === 401) {
         console.log('[Withings] Token invalid (401), attempting refresh...')
         validIntegration = await refreshWithingsToken(validIntegration)
+        syncIntegrationCredentials(integration, validIntegration)
         // Retry with new token
         url.searchParams.set('access_token', validIntegration.accessToken)
         const retryResponse = await withingsFetch(url.toString())
@@ -676,6 +687,7 @@ export async function fetchWithingsActivities(
     if (data.status === 401) {
       console.log('[Withings] Token invalid (401), attempting refresh...')
       const refreshedIntegration = await refreshWithingsToken(validIntegration)
+      syncIntegrationCredentials(integration, refreshedIntegration)
       // Retry with new token
       url.searchParams.set('access_token', refreshedIntegration.accessToken)
       const retryResponse = await withingsFetch(url.toString())
@@ -964,6 +976,7 @@ export async function fetchWithingsWorkouts(
 
       if (data.status === 401) {
         validIntegration = await refreshWithingsToken(validIntegration)
+        syncIntegrationCredentials(integration, validIntegration)
         url.searchParams.set('access_token', validIntegration.accessToken)
         const retryResponse = await withingsFetch(url.toString())
         data = await retryResponse.json()
@@ -1025,6 +1038,7 @@ export async function fetchWithingsIntraday(
 
     if (data.status === 401) {
       const refreshedIntegration = await refreshWithingsToken(validIntegration)
+      syncIntegrationCredentials(integration, refreshedIntegration)
       url.searchParams.set('access_token', refreshedIntegration.accessToken)
       const retryResponse = await withingsFetch(url.toString())
       const retryData: any = await retryResponse.json()
@@ -1204,6 +1218,7 @@ export async function fetchWithingsSleep(
 
       if (data.status === 401) {
         validIntegration = await refreshWithingsToken(validIntegration)
+        syncIntegrationCredentials(integration, validIntegration)
         url.searchParams.set('access_token', validIntegration.accessToken)
         const retryResponse = await withingsFetch(url.toString())
         data = await retryResponse.json()

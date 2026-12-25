@@ -2,14 +2,32 @@ import type { Integration } from '@prisma/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../server/utils/db'
 import {
+  IntegrationAuthError,
+  IntegrationProviderError
+} from '../../../../server/utils/integration-errors'
+import {
   fetchFitbitFoodGoals,
   fetchFitbitFoodLog,
   fetchFitbitWaterLog,
   fetchFitbitSleepLog
 } from '../../../../server/utils/fitbit'
 
+const mockDb = vi.hoisted(() => ({
+  row: null as Integration | null,
+  findUnique: vi.fn(),
+  update: vi.fn(),
+  queryRaw: vi.fn(),
+  transaction: vi.fn()
+}))
+
 vi.mock('../../../../server/utils/db', () => ({
-  prisma: { integration: { update: vi.fn() } }
+  prisma: {
+    $transaction: mockDb.transaction,
+    integration: {
+      findUnique: mockDb.findUnique,
+      update: mockDb.update
+    }
+  }
 }))
 
 const now = new Date('2026-11-11T12:00:00Z')
@@ -25,14 +43,18 @@ const token = {
 const json = (body: unknown = {}, status = 200) => new Response(JSON.stringify(body), { status })
 
 function integration(minutes = 60): Integration {
-  return {
+  const row = {
     id: 'test-integration',
     accessToken: 'test-access-old',
     refreshToken: 'test-refresh-old',
     expiresAt: new Date(now.getTime() + minutes * 60_000),
     scope: 'nutrition',
-    externalUserId: 'test-old-user'
+    externalUserId: 'test-old-user',
+    syncStatus: 'SUCCESS',
+    errorMessage: null
   } as Integration
+  mockDb.row = { ...row }
+  return row
 }
 
 async function sequentialCalls(shared: Integration) {
@@ -53,13 +75,28 @@ describe('Fitbit credential propagation through endpoint helpers', () => {
     vi.stubEnv('FITBIT_CLIENT_SECRET', 'test-secret')
     vi.stubGlobal('fetch', fetchMock)
     fetchMock.mockReset().mockImplementation(async () => json())
-    update.mockReset().mockImplementation(
-      (async ({ data }: any) =>
-        ({
-          ...integration(),
-          ...data
-        }) as Integration) as any
+    mockDb.row = null
+    mockDb.findUnique
+      .mockReset()
+      .mockImplementation(async () => (mockDb.row ? { ...mockDb.row } : null))
+    mockDb.queryRaw.mockReset().mockResolvedValue([])
+    mockDb.transaction.mockReset().mockImplementation(async (callback: (tx: unknown) => unknown) =>
+      callback({
+        $queryRaw: mockDb.queryRaw,
+        integration: {
+          findUnique: mockDb.findUnique,
+          update: mockDb.update
+        }
+      })
     )
+    update.mockReset().mockImplementation((async ({ data }: any) => {
+      const next = {
+        ...(mockDb.row ?? integration()),
+        ...data
+      } as Integration
+      mockDb.row = { ...next }
+      return next
+    }) as any)
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
 
@@ -154,12 +191,13 @@ describe('Fitbit credential propagation through endpoint helpers', () => {
     expect(shared.accessToken).toBe(token.access_token)
   })
 
-  it.each(['provider', 'network', 'malformed', 'persistence'])(
+  it.each(['auth', 'outage', 'network', 'malformed', 'persistence'])(
     'does not corrupt credentials after %s failure',
     async (failure) => {
       const shared = integration(-1)
       const original = { ...shared }
-      if (failure === 'provider') fetchMock.mockResolvedValueOnce(json({}, 400))
+      if (failure === 'auth') fetchMock.mockResolvedValueOnce(json({}, 400))
+      if (failure === 'outage') fetchMock.mockResolvedValueOnce(json({}, 503))
       if (failure === 'network') fetchMock.mockRejectedValueOnce(new Error('offline'))
       if (failure === 'malformed')
         fetchMock.mockResolvedValueOnce(json({ access_token: 'incomplete' }))
@@ -167,10 +205,23 @@ describe('Fitbit credential propagation through endpoint helpers', () => {
         fetchMock.mockResolvedValueOnce(json(token))
         update.mockRejectedValueOnce(new Error('database unavailable'))
       }
-      await expect(fetchFitbitFoodGoals(shared)).rejects.toThrow()
+      const error = await fetchFitbitFoodGoals(shared).catch((err) => err)
+      expect(error).toBeInstanceOf(Error)
+      if (failure === 'auth') expect(error).toBeInstanceOf(IntegrationAuthError)
+      if (failure === 'outage') expect(error).toBeInstanceOf(IntegrationProviderError)
       expect(shared).toEqual(original)
       expect(fetchMock).toHaveBeenCalledTimes(1)
-      expect(update).toHaveBeenCalledTimes(failure === 'persistence' ? 1 : 0)
+      if (failure === 'auth') {
+        expect(update).toHaveBeenCalledExactlyOnceWith({
+          where: { id: shared.id },
+          data: {
+            syncStatus: 'FAILED',
+            errorMessage: 'Fitbit authorization expired or was revoked. Please reconnect Fitbit.'
+          }
+        })
+      } else {
+        expect(update).toHaveBeenCalledTimes(failure === 'persistence' ? 1 : 0)
+      }
     }
   )
 
@@ -178,9 +229,15 @@ describe('Fitbit credential propagation through endpoint helpers', () => {
     const shared = integration()
     const original = { ...shared }
     fetchMock.mockResolvedValueOnce(json({}, 401)).mockResolvedValueOnce(json({}, 400))
-    await expect(fetchFitbitFoodGoals(shared)).rejects.toThrow('Failed to refresh Fitbit token')
+    await expect(fetchFitbitFoodGoals(shared)).rejects.toBeInstanceOf(IntegrationAuthError)
     expect(shared).toEqual(original)
     expect(fetchMock).toHaveBeenCalledTimes(2)
-    expect(update).not.toHaveBeenCalled()
+    expect(update).toHaveBeenCalledExactlyOnceWith({
+      where: { id: shared.id },
+      data: {
+        syncStatus: 'FAILED',
+        errorMessage: 'Fitbit authorization expired or was revoked. Please reconnect Fitbit.'
+      }
+    })
   })
 })

@@ -1,8 +1,9 @@
 import type { Integration } from '@prisma/client'
-import { prisma } from './db'
 import { fromZonedTime } from 'date-fns-tz'
 import { pickMealScheduledTime } from './nutrition/meal-pattern'
 import { mergeSyncedWaterMl, recalculateNutritionTotals } from './nutrition/totals'
+import { IntegrationAuthError, IntegrationProviderError } from './integration-errors'
+import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
 import { excerptUpstreamBody } from './upstream-error'
 
 const FITBIT_API_BASE = 'https://api.fitbit.com'
@@ -222,14 +223,21 @@ function encodeBasicAuth(clientId: string, clientSecret: string) {
   return Buffer.from(creds).toString('base64')
 }
 
+function syncIntegrationCredentials(target: Integration, source: Integration) {
+  if (target === source) return
+  Object.assign(target, {
+    accessToken: source.accessToken,
+    refreshToken: source.refreshToken,
+    expiresAt: source.expiresAt,
+    scope: source.scope,
+    externalUserId: source.externalUserId
+  })
+}
+
 /**
  * Refreshes an expired Fitbit access token using the refresh token
  */
 export async function refreshFitbitToken(integration: Integration): Promise<Integration> {
-  if (!integration.refreshToken) {
-    throw new Error('No refresh token available for Fitbit integration')
-  }
-
   const clientId = process.env.FITBIT_CLIENT_ID
   const clientSecret = process.env.FITBIT_CLIENT_SECRET
 
@@ -237,52 +245,81 @@ export async function refreshFitbitToken(integration: Integration): Promise<Inte
     throw new Error('Fitbit credentials not configured')
   }
 
-  const response = await fetch(`${FITBIT_API_BASE}/oauth2/token`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Basic ${encodeBasicAuth(clientId, clientSecret)}`,
-      'Content-Type': 'application/x-www-form-urlencoded'
-    },
-    body: new URLSearchParams({
-      grant_type: 'refresh_token',
-      refresh_token: integration.refreshToken
-    }).toString()
-  })
+  const updatedIntegration = await refreshRotatingToken(
+    integration,
+    async ({ id: integrationId, refreshToken }, signal) => {
+      if (!refreshToken) {
+        throw new IntegrationAuthError({
+          provider: 'fitbit',
+          integrationId,
+          code: 'AUTH_MISSING',
+          message: 'No refresh token available for Fitbit integration'
+        })
+      }
 
-  if (!response.ok) {
-    throw new Error(`Failed to refresh Fitbit token: ${response.status} ${response.statusText}`)
-  }
+      const response = await fetch(`${FITBIT_API_BASE}/oauth2/token`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${encodeBasicAuth(clientId, clientSecret)}`,
+          'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: new URLSearchParams({
+          grant_type: 'refresh_token',
+          refresh_token: refreshToken
+        }).toString(),
+        signal
+      })
 
-  const tokenData: FitbitTokenResponse = await response.json()
-  if (
-    !tokenData.access_token ||
-    !tokenData.refresh_token ||
-    !Number.isFinite(tokenData.expires_in) ||
-    tokenData.expires_in <= 0
-  ) {
-    throw new Error('Invalid Fitbit token refresh response')
-  }
-  const expiresAt = new Date(Date.now() + tokenData.expires_in * 1000)
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => '')
+        console.error('Fitbit token refresh failed:', excerptUpstreamBody(errorText))
 
-  const updatedIntegration = await prisma.integration.update({
-    where: { id: integration.id },
-    data: {
-      accessToken: tokenData.access_token,
-      refreshToken: tokenData.refresh_token,
-      expiresAt,
-      scope: tokenData.scope,
-      externalUserId: tokenData.user_id
+        if (
+          (response.status === 400 || response.status === 401) &&
+          !/invalid_client/i.test(errorText)
+        ) {
+          throw new IntegrationAuthError({
+            provider: 'fitbit',
+            integrationId,
+            statusCode: response.status,
+            message: 'Fitbit authorization expired or was revoked. Please reconnect Fitbit.'
+          })
+        }
+
+        if (response.status >= 500) {
+          throw new IntegrationProviderError({
+            provider: 'fitbit',
+            integrationId,
+            statusCode: response.status,
+            message: `Fitbit token refresh unavailable: ${response.status} ${response.statusText}`
+          })
+        }
+
+        throw new Error(`Failed to refresh Fitbit token: ${response.status} ${response.statusText}`)
+      }
+
+      const tokenData: FitbitTokenResponse = await response.json()
+      if (
+        !tokenData.access_token ||
+        !tokenData.refresh_token ||
+        !Number.isFinite(tokenData.expires_in) ||
+        tokenData.expires_in <= 0
+      ) {
+        throw new Error('Invalid Fitbit token refresh response')
+      }
+
+      return {
+        accessToken: tokenData.access_token,
+        refreshToken: tokenData.refresh_token,
+        expiresAt: new Date(Date.now() + tokenData.expires_in * 1000),
+        scope: tokenData.scope,
+        externalUserId: tokenData.user_id
+      }
     }
-  })
+  )
 
   // Publish credentials only after persistence succeeds, keeping sequential callers in sync.
-  Object.assign(integration, {
-    accessToken: updatedIntegration.accessToken,
-    refreshToken: updatedIntegration.refreshToken,
-    expiresAt: updatedIntegration.expiresAt,
-    scope: updatedIntegration.scope,
-    externalUserId: updatedIntegration.externalUserId
-  })
+  syncIntegrationCredentials(integration, updatedIntegration)
   return integration
 }
 
@@ -294,10 +331,9 @@ function isTokenExpired(integration: Integration): boolean {
 }
 
 async function ensureValidToken(integration: Integration): Promise<Integration> {
-  if (isTokenExpired(integration)) {
-    return await refreshFitbitToken(integration)
-  }
-  return integration
+  const current = await ensureCurrentToken(integration, isTokenExpired, refreshFitbitToken)
+  syncIntegrationCredentials(integration, current)
+  return current
 }
 
 async function fetchWithRetry(
@@ -373,6 +409,7 @@ async function fitbitGet<T>(integration: Integration, path: string): Promise<T> 
 
     if (response.status === 401) {
       const refreshed = await refreshFitbitToken(validIntegration)
+      syncIntegrationCredentials(integration, refreshed)
       const retry = await fetchWithRetry(`${FITBIT_API_BASE}${path}`, {
         headers: {
           Authorization: `Bearer ${refreshed.accessToken}`,
