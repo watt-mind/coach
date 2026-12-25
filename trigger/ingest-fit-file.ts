@@ -14,6 +14,7 @@ import {
   splitFitSessions
 } from '../server/utils/fit'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
+import { triggerWorkoutDeduplicationIfEnabled } from '../server/utils/trigger-workout-deduplication'
 import { createUserNotification } from '../server/utils/notifications'
 import {
   calculateLapSplits,
@@ -246,6 +247,12 @@ export async function runIngestFitFile(payload: {
       }
 
       firstWorkoutId = upsertedWorkout.id
+    }
+
+    try {
+      await triggerWorkoutDeduplicationIfEnabled(userId)
+    } catch (error) {
+      logger.error('Failed to trigger workout deduplication', { error, userId })
     }
 
     return {
