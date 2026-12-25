@@ -293,7 +293,7 @@ async function upsertIntervalsWellnessSnapshot(
     }
   }
 
-  const { record, isNew } = await wellnessRepository.upsert(
+  const { record, isChanged } = await wellnessRepository.upsert(
     userId,
     wellnessDate,
     normalizedWellness,
@@ -327,7 +327,7 @@ async function upsertIntervalsWellnessSnapshot(
     context.latestWeight = { value: normalizedWellness.weight, date: wellnessDate }
   }
 
-  return isNew
+  return isChanged
 }
 
 /**
@@ -1180,16 +1180,16 @@ export const IntervalsService = {
       for (const wellness of sortedWellness) {
         await yieldTaskHeartbeat()
 
-        const isNew = await upsertIntervalsWellnessSnapshot(userId, wellness, context)
+        const isChanged = await upsertIntervalsWellnessSnapshot(userId, wellness, context)
 
-        if (isNew) {
+        if (isChanged) {
           chunkUpsertedCount++
         }
       }
 
       totalUpsertedCount += chunkUpsertedCount
       console.log(
-        `[Intervals Sync] Wellness chunk ${chunkIndex}/${totalChunks} complete. New entries: ${chunkUpsertedCount}. Total new entries: ${totalUpsertedCount}`
+        `[Intervals Sync] Wellness chunk ${chunkIndex}/${totalChunks} complete. New or changed entries: ${chunkUpsertedCount}. Total: ${totalUpsertedCount}`
       )
 
       // Move to the day before currentStart
