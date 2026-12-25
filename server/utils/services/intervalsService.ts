@@ -66,6 +66,8 @@ import { bodyMeasurementService } from './bodyMeasurementService'
 import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adherence'
 import { keepManualEdits } from '../workout-edits'
 import { mergeWorkoutTags } from '../workout-tags'
+import { WorkoutConverter } from '../workout-converter'
+import { formatStrengthWorkoutText } from '../strength-exercise-library'
 import {
   adaptStructuredWorkout,
   createZoneProfileSnapshot
@@ -133,25 +135,39 @@ const IMPORTED_PLAN_SELECT = {
   structureHash: true,
   remoteStructureHash: true,
   syncConflict: true,
+  syncStatus: true,
+  lastSyncedAt: true,
+  completed: true,
   rawJson: true
 } satisfies Prisma.PlannedWorkoutSelect
 
-/** The exercises of a gym session when Intervals.icu, which only has them as text, sends none. */
+/**
+ * Intervals.icu only has the exercises of a gym session as text, without its blocks and videos, or
+ * not at all. As long as that text says the same, the import gets the stored session.
+ */
 function keepLocalExercises(existingRecord: any, normalizedPlanned: any, sportSettings: any) {
   const stored = existingRecord?.structuredWorkout
-  if (!stored?.exercises?.length || normalizedPlanned.structuredWorkout?.exercises?.length) return
+  if (!stored?.exercises?.length) return
+  const incoming = normalizedPlanned.structuredWorkout
+  if (incoming?.exercises?.length) {
+    const published = WorkoutConverter.parseIntervalsGymDescription(
+      formatStrengthWorkoutText(stored)
+    )
+    if (!isDeepStrictEqual(published, incoming.exercises)) return
+  } else if (incoming?.steps?.length) {
+    incoming.exercises = stored.exercises
+    if (stored.blocks) incoming.blocks = stored.blocks
+    if (stored.coachInstructions) incoming.coachInstructions ??= stored.coachInstructions
+    return
+  }
 
   // Canonical like every other import, so that the next one recognizes it as the same.
-  const structure: any = (normalizedPlanned.structuredWorkout ||= adaptStructuredWorkout(
-    { steps: [] },
-    {
+  normalizedPlanned.structuredWorkout = {
+    ...adaptStructuredWorkout(stored, {
       source: 'INTERVALS_IMPORT',
       zoneProfileSnapshot: createZoneProfileSnapshot(sportSettings || {})
-    }
-  ))
-  structure.exercises = stored.exercises
-  if (stored.coachInstructions && !structure.coachInstructions) {
-    structure.coachInstructions = stored.coachInstructions
+    }),
+    ...(stored.coachInstructions ? { coachInstructions: stored.coachInstructions } : {})
   }
 }
 
@@ -245,7 +261,7 @@ function parseIntervalsWellnessDate(recordId: unknown): Date | null {
   return new Date(Date.UTC(rawDate.getUTCFullYear(), rawDate.getUTCMonth(), rawDate.getUTCDate()))
 }
 
-async function buildIntervalsWellnessContext(userId: string) {
+async function buildIntervalsWellnessContext(userId: string, records: any[]) {
   const integration = await prisma.integration.findUnique({
     where: {
       userId_provider: {
@@ -263,7 +279,13 @@ async function buildIntervalsWellnessContext(userId: string) {
   const localToday = getUserLocalDate(timezone)
 
   let baselineRawReadiness: number[] = []
-  if (needsReadinessHistory(readinessScale)) {
+  // Without a choice, only a small value is unclear.
+  const isUnclear = ({ readiness }: any) =>
+    typeof readiness === 'number' && (Boolean(readinessScale) || (readiness > 0 && readiness <= 10))
+  if (
+    needsReadinessHistory(readinessScale) &&
+    records.some((record) => record && isUnclear(record))
+  ) {
     const recentWellness = await wellnessRepository.getForUser(userId, {
       limit: 60,
       orderBy: { date: 'desc' },
@@ -1277,7 +1299,7 @@ export const IntervalsService = {
     if (!Array.isArray(records) || records.length === 0) return 0
 
     const context: Parameters<typeof upsertIntervalsWellnessSnapshot>[2] =
-      await buildIntervalsWellnessContext(userId)
+      await buildIntervalsWellnessContext(userId, records)
     const sortedRecords = [...records].sort((a, b) =>
       String(a?.id || '').localeCompare(String(b?.id || ''))
     )

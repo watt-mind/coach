@@ -9,7 +9,10 @@ import { IntervalsService } from '../../../../../server/utils/services/intervals
 
 import { calendarNoteRepository } from '../../../../../server/utils/repositories/calendarNoteRepository'
 import { eventRepository } from '../../../../../server/utils/repositories/eventRepository'
-import { isCanonicalStructuredWorkout } from '../../../../../shared/structured-workout-contract'
+import {
+  adaptStructuredWorkout,
+  isCanonicalStructuredWorkout
+} from '../../../../../shared/structured-workout-contract'
 import { persistIntervalsPlannedWorkoutImport } from '../../../../../server/utils/canonical-planned-workout-write'
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -195,6 +198,45 @@ describe('calendar reconciliation with skipExisting', () => {
     })
     expect(isCanonicalStructuredWorkout(normalizedPlanned.structuredWorkout)).toBe(true)
   })
+
+  it.each([
+    ['says the same', '- **Squat**\n  - 2 sets x 8 reps @ 60kg\n\n[CoachWatts]', true],
+    ['was changed', '- **Squat**\n  - 5 sets x 5 reps @ 80kg', false]
+  ])(
+    'keeps blocks and videos of a gym session if its text %s',
+    async (_name, description, kept) => {
+      const actual = await vi.importActual<typeof import('../../../../../server/utils/intervals')>(
+        '../../../../../server/utils/intervals'
+      )
+      vi.mocked(normalizeIntervalsPlannedWorkout).mockImplementation(
+        actual.normalizeIntervalsPlannedWorkout
+      )
+      const setRow = { value: '8', loadValue: '60kg' }
+      const structuredWorkout = adaptStructuredWorkout(
+        {
+          steps: [],
+          exercises: [{ name: 'Squat', sets: 2, reps: '8', weight: '60kg', videoUrl: 'video' }],
+          blocks: [{ steps: [{ name: 'Squat', setRows: [setRow, setRow] }] }]
+        },
+        { source: 'AI_GENERATION' }
+      )
+      vi.mocked(fetchIntervalsPlannedWorkouts).mockResolvedValue([
+        { id: 1, name: 'Gym', category: 'WORKOUT', type: 'WeightTraining', description }
+      ] as any)
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+        { externalId: '1', structuredWorkout }
+      ] as any)
+      vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([])
+      vi.mocked(prisma.event.findMany).mockResolvedValue([])
+
+      await IntervalsService.syncPlannedWorkouts(userId, start, end)
+
+      const [, { normalizedPlanned }] = vi.mocked(persistIntervalsPlannedWorkoutImport).mock
+        .calls[0]!
+      if (kept) expect(normalizedPlanned.structuredWorkout).toEqual(structuredWorkout)
+      else expect(normalizedPlanned.structuredWorkout.exercises[0].sets).toBe(5)
+    }
+  )
 
   it.each([
     { skipExisting: true, withNew: true },

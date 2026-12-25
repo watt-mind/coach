@@ -244,6 +244,19 @@ export function shouldAcceptRemoteStructure(
     return { accept: false, reason: 'same_hash' as const }
   }
 
+  // An edit made here is no conflict while the event is still the one the last import saw. After a
+  // publication the event should have changed, so the old one says nothing.
+  if (
+    local.modifiedLocally &&
+    remoteHash &&
+    remoteHash === local.remoteStructureHash &&
+    local.lastRemoteStructureSeenAt &&
+    (!local.lastStructurePublishedAt ||
+      local.lastRemoteStructureSeenAt >= local.lastStructurePublishedAt)
+  ) {
+    return { accept: false, reason: 'remote_unchanged' as const }
+  }
+
   const plannedDurationSec = Number(local.durationSec || 0)
   const localDurationSec = getStructuredWorkoutStepDurationSec(local.structuredWorkout)
   const remoteDurationSec = getStructuredWorkoutStepDurationSec(remoteStructuredWorkout)
@@ -258,18 +271,7 @@ export function shouldAcceptRemoteStructure(
   }
 
   if (local.modifiedLocally) {
-    // An edit made here is no conflict while the event is still the one the last import saw. After
-    // a publication the event should have changed, so the old one says nothing.
-    const isRemoteUnchanged =
-      remoteHash &&
-      remoteHash === local.remoteStructureHash &&
-      local.lastRemoteStructureSeenAt &&
-      (!local.lastStructurePublishedAt ||
-        local.lastRemoteStructureSeenAt >= local.lastStructurePublishedAt)
-    return {
-      accept: false,
-      reason: isRemoteUnchanged ? ('remote_unchanged' as const) : ('local_modified' as const)
-    }
+    return { accept: false, reason: 'local_modified' as const }
   }
 
   if (

@@ -34,17 +34,17 @@ const client: any = {
   }
 }
 
-async function sync(event: any) {
+async function sync(event: any, settings: any = sportSettings) {
   const normalizedPlanned = normalizeIntervalsPlannedWorkout(
     structuredClone(event),
     'user-1',
-    createZoneProfileSnapshot(sportSettings)
+    createZoneProfileSnapshot(settings)
   )
   await persistIntervalsPlannedWorkoutImport(client, {
     userId: 'user-1',
     existingRecord: row,
     normalizedPlanned,
-    sportSettings,
+    sportSettings: settings,
     seenAt: new Date(Date.UTC(2026, 11, 1) + ++clock * 60_000)
   })
 }
@@ -281,4 +281,91 @@ describe('an accepted rest day', () => {
     expect(row.type).toBe((fields as any).type ?? 'Other')
     expect(row.durationSec).toBeGreaterThan(0)
   })
+})
+
+describe('edits that wait for publication', () => {
+  /** An edit whose publication has not succeeded yet. */
+  const pending = (fields: any) => save({ ...fields, modifiedLocally: true, syncStatus: 'PENDING' })
+  const day = (date: number) => new Date(Date.UTC(2026, 11, date))
+
+  it('keeps the new day, title and owner of a session until Intervals.icu has them', async () => {
+    const event = ride({ description: 'Easy\n\n[CoachWatts]', workout_doc: {} })
+    await sync(event)
+    const edits = { date: day(5), startTime: '18:00', title: 'Mine', description: 'New', tss: 55 }
+    pending({ ...edits, managedBy: 'USER' })
+    await sync(event)
+    await sync(event)
+    expect(row).toMatchObject({ ...edits, managedBy: 'USER' })
+  })
+
+  it('takes only what changed in Intervals.icu', async () => {
+    await sync(ride())
+    pending({ date: day(5) })
+    await sync(ride({ name: 'Renamed' }))
+    expect(row).toMatchObject({ date: day(5), title: 'Renamed', syncConflict: false })
+    await sync(ride({ name: 'Renamed', start_date_local: '2026-12-08T06:00:00' }))
+    expect(row.date).toEqual(day(8))
+  })
+
+  it('keeps an accepted recommendation whose steps are still being generated', async () => {
+    await sync(ride())
+    const accepted = { type: 'Run', title: 'Easy run', durationSec: 2400, tss: 25 }
+    pending({ ...accepted, ...buildStructureClearFields() })
+    await sync(ride())
+    expect(row).toMatchObject({ ...accepted, structuredWorkout: null, modifiedLocally: true })
+  })
+
+  it('keeps generated steps without a total time that the old steps would match', async () => {
+    await sync(ride())
+    const generated = { steps: [{ type: 'Active', distance: 8000 }] }
+    edit(generated, 'AI')
+    await sync(ride())
+    expect(row).toMatchObject({ structuredWorkout: generated, syncConflict: false })
+  })
+
+  it('keeps a second edit when the last import is older than the first publication', async () => {
+    await sync(ride())
+    save({ lastSyncedAt: new Date(Date.UTC(2026, 11, 1) + ++clock * 60_000) })
+    pending({ date: day(6) })
+    await sync(ride({ start_date_local: '2026-12-05T06:00:00' }))
+    expect(row.date).toEqual(day(6))
+  })
+
+  it('takes the event again once the edit is published', async () => {
+    await sync(ride())
+    pending({ date: day(5) })
+    save({ syncStatus: 'SYNCED' })
+    await sync(ride({ start_date_local: '2026-12-09T06:00:00' }))
+    expect(row.date).toEqual(day(9))
+  })
+})
+
+describe('an unchanged event', () => {
+  it('does not rewrite the plan of a completed session with new thresholds', async () => {
+    await sync(ride())
+    save({ completed: true })
+    const before = snapshot()
+    await sync(ride(), { ...sportSettings, powerZones: [{ min: 0, max: 200, name: 'Z1' }] })
+    expect(snapshot()).toEqual(before)
+  })
+
+  it('leaves a rest day alone when an answer lacks a field', async () => {
+    await sync(ride())
+    save({ type: 'Rest', durationSec: 0, modifiedLocally: true, ...buildStructureClearFields() })
+    await sync(ride({ description: undefined }))
+    expect(row).toMatchObject({ type: 'Rest', durationSec: 0 })
+  })
+})
+
+it('takes a new duration and load of a session whose steps stay the same', async () => {
+  const gym = (fields: any = {}) =>
+    ride({
+      type: 'WeightTraining',
+      description: '- **Squat**\n  - 3 sets x 8 reps',
+      workout_doc: null,
+      ...fields
+    })
+  await sync(gym())
+  await sync(gym({ moving_time: 2700, icu_training_load: 30 }))
+  expect(row).toMatchObject({ durationSec: 2700, tss: 30 })
 })

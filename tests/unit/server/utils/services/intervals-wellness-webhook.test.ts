@@ -73,6 +73,20 @@ describe('Intervals.icu wellness webhook (CW-1188)', () => {
   })
 
   it.each([
+    [undefined, 0],
+    [71, 0],
+    [9, 1]
+  ])('reads the history of a readiness of %s only when it is unclear', async (readiness, reads) => {
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+      { rawJson: { readiness: 71 } }
+    ] as any)
+    await ingest({ ...imported, restingHR: 48, readiness })
+    expect(wellnessRepository.getForUser).toHaveBeenCalledTimes(reads)
+    const [, , saved] = vi.mocked(wellnessRepository.upsert).mock.calls[0]!
+    expect(saved.readiness).toBe(readiness ? Math.round(readiness / 10) : null)
+  })
+
+  it.each([
     ['another value changed', { ...imported, kcalConsumed: 2100, restingHR: 48 }],
     ['a value was removed', { ...imported, restingHR: null }]
   ])('imports the day when %s', async (_name, record) => {

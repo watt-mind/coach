@@ -184,26 +184,74 @@ export function buildLegacyAdapterWriteData(options: {
   })
 }
 
-function stripDerivedMetricsForLocalConflict(updateData: Record<string, unknown>) {
-  delete updateData.durationSec
-  delete updateData.distanceMeters
-  delete updateData.tss
-  delete updateData.workIntensity
-}
-
 type RemoteEvent = Record<string, any> | null | undefined
 
-const eventDuration = (event: RemoteEvent) => event?.duration ?? event?.moving_time ?? null
+const EVENT_VALUES = {
+  start: (event: RemoteEvent) => event?.start_date_local,
+  name: (event: RemoteEvent) => event?.name,
+  type: (event: RemoteEvent) => event?.type,
+  category: (event: RemoteEvent) => event?.category,
+  description: (event: RemoteEvent) => event?.description,
+  duration: (event: RemoteEvent) => event?.duration ?? event?.moving_time,
+  distance: (event: RemoteEvent) => event?.distance ?? event?.icu_distance,
+  load: (event: RemoteEvent) => event?.tss ?? event?.icu_training_load,
+  intensity: (event: RemoteEvent) => event?.icu_intensity
+}
+type EventValue = keyof typeof EVENT_VALUES
+
+/** The columns that each value of an event is saved in. */
+const COLUMNS_OF_VALUE: Record<EventValue, string[]> = {
+  start: ['date', 'startTime'],
+  name: ['title'],
+  type: ['type'],
+  category: ['category'],
+  description: ['description', 'managedBy'],
+  duration: ['durationSec'],
+  distance: ['distanceMeters'],
+  load: ['tss'],
+  intensity: ['workIntensity']
+}
+
+/** Whether a value is as the last import saw it. One that the answer leaves out proves no change. */
+function isSameValue(previous: RemoteEvent, event: RemoteEvent, value: EventValue) {
+  const read = EVENT_VALUES[value]
+  return read(event) === undefined || (read(previous) ?? null) === (read(event) ?? null)
+}
 
 /** Whether an event is as the last import saw it. Its steps follow from its description. */
 function isSameEvent(previous: RemoteEvent, event: RemoteEvent) {
   if (!previous?.id || !event) return false
-  return (
-    eventDuration(previous) === eventDuration(event) &&
-    ['name', 'type', 'category', 'description', 'start_date_local'].every(
-      (field) => (previous[field] ?? null) === (event[field] ?? null)
-    )
-  )
+  const values: EventValue[] = ['start', 'name', 'type', 'category', 'description', 'duration']
+  return values.every((value) => isSameValue(previous, event, value))
+}
+
+/**
+ * Leaves out what is not new in Intervals.icu where the version here must stay: an edit that
+ * Intervals.icu does not have yet, and the plan of a completed session.
+ */
+function withoutKnownValues(existing: any, normalized: Record<string, any>) {
+  const isUnpublished =
+    existing.modifiedLocally && existing.syncStatus && existing.syncStatus !== 'SYNCED'
+  const isCompletedPlan =
+    existing.completed && hasStructuredWorkoutContent(existing.structuredWorkout)
+  if (!isUnpublished && !isCompletedPlan) return normalized
+
+  const previous: RemoteEvent = existing.rawJson
+  // A publication after the last import changed the event too, so a difference proves nothing.
+  const isComparable =
+    Boolean(previous?.id) &&
+    !(existing.lastSyncedAt && existing.lastSyncedAt > (existing.lastRemoteStructureSeenAt ?? 0))
+  if (!isComparable && !isUnpublished) return normalized
+  const isKnown = (value: EventValue) =>
+    !isComparable || isSameValue(previous, normalized.rawJson, value)
+
+  const changes = { ...normalized }
+  for (const value of Object.keys(COLUMNS_OF_VALUE) as EventValue[]) {
+    if (isKnown(value))
+      COLUMNS_OF_VALUE[value].forEach((column) => Reflect.deleteProperty(changes, column))
+  }
+  if (isKnown('description') && isKnown('duration')) delete changes.structuredWorkout
+  return changes
 }
 
 /**
@@ -223,7 +271,7 @@ function keepRestDay(existing: any, normalized: Record<string, any>, seenAt: Dat
   const isOwnDuration =
     !duration ||
     duration === existing.durationSec ||
-    duration === Math.round(eventDuration(existing.rawJson) ?? 0)
+    duration === Math.round(EVENT_VALUES.duration(existing.rawJson) ?? 0)
   const isOwnDescription =
     cleanIntervalsDescription(event?.description || '') ===
     cleanIntervalsDescription(existing.description || '')
@@ -275,6 +323,19 @@ function areImportedStepsRemoved(existing: any, normalized: Record<string, any>)
   )
 }
 
+/**
+ * Keeps the numbers of a session whose steps stay: an import calculated them from the steps, or the
+ * athlete entered them. For an untouched session, a number that is new in the event counts more.
+ */
+function keepNumbers(updateData: Record<string, any>, existing: any, isUntouched: boolean) {
+  const previous: RemoteEvent = existing.rawJson
+  for (const value of ['duration', 'distance', 'load', 'intensity'] as const) {
+    const column = COLUMNS_OF_VALUE[value][0]!
+    const isNew = isUntouched && previous?.id && !isSameValue(previous, updateData.rawJson, value)
+    if (!isNew || updateData[column] == null) Reflect.deleteProperty(updateData, column)
+  }
+}
+
 /** The canonical write of an accepted import. Without steps the numbers of the event count. */
 function acceptedImportFields(
   options: Parameters<typeof buildRemoteImportAcceptedWriteData>[0],
@@ -297,22 +358,22 @@ export function buildIntervalsImportPersistenceFields(options: {
   sportSettings: any
   seenAt: Date
 }) {
-  const { normalizedPlanned, sportSettings, seenAt } = options
-  let { existingRecord } = options
-  const newStruct = normalizedPlanned.structuredWorkout
+  const { sportSettings, seenAt } = options
+  let { existingRecord, normalizedPlanned } = options
 
   if (existingRecord) {
     const restDay = keepRestDay(existingRecord, normalizedPlanned, seenAt)
+    const isRestReplaced =
+      !restDay && existingRecord.type === 'Rest' && normalizedPlanned.type !== 'Rest'
+    // A session has replaced the rest day, so nothing of the rest day is left to protect.
+    if (isRestReplaced) existingRecord = { ...existingRecord, modifiedLocally: false }
+    normalizedPlanned = restDay ?? withoutKnownValues(existingRecord, normalizedPlanned)
     // Linking a recording completes a workout, and only unlinking it opens the workout again.
-    const incoming: Record<string, any> = restDay ?? normalizedPlanned
-    const { completed: _completed, ...updateData } = incoming
+    const { completed: _completed, ...updateData } = normalizedPlanned
     if (restDay) return updateData
-    if (existingRecord.type === 'Rest' && normalizedPlanned.type !== 'Rest') {
-      // A session has replaced the rest day, so nothing of the rest day is left to protect.
-      existingRecord = { ...existingRecord, modifiedLocally: false }
-      updateData.modifiedLocally = false
-    }
+    if (isRestReplaced) updateData.modifiedLocally = false
 
+    const newStruct = normalizedPlanned.structuredWorkout
     const remoteHasSteps = hasStructuredWorkoutContent(newStruct)
     if (remoteHasSteps || (newStruct && existingRecord.modifiedLocally)) {
       const remoteMerge = buildRemoteStructureMergeFields(existingRecord, newStruct, seenAt)
@@ -332,15 +393,18 @@ export function buildIntervalsImportPersistenceFields(options: {
         if (!('structuredWorkout' in remoteMerge.fields)) {
           delete updateData.structuredWorkout
         }
-        // Also with the same steps: the import that brought them calculated these numbers, and the
-        // athlete may have changed them since.
-        stripDerivedMetricsForLocalConflict(updateData)
+        keepNumbers(
+          updateData,
+          existingRecord,
+          remoteMerge.decision.reason === 'same_hash' && !existingRecord.modifiedLocally
+        )
         Object.assign(updateData, remoteMerge.fields)
       }
     } else {
       delete updateData.structuredWorkout
       updateData.lastRemoteStructureSeenAt = seenAt
       if (
+        'structuredWorkout' in normalizedPlanned &&
         hasStructuredWorkoutContent(existingRecord.structuredWorkout) &&
         areImportedStepsRemoved(existingRecord, normalizedPlanned)
       ) {
@@ -361,6 +425,7 @@ export function buildIntervalsImportPersistenceFields(options: {
     return updateData
   }
 
+  const newStruct = normalizedPlanned.structuredWorkout
   const createData: Record<string, any> = { ...normalizedPlanned }
   if (newStruct && typeof newStruct === 'object') {
     const accepted = acceptedImportFields(
