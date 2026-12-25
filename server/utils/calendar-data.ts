@@ -223,9 +223,10 @@ export async function getCalendarDataForUser(
         structuredWorkout: true
       }
     }),
+    // Notes are stored on calendar days or with a time, so both kinds of bounds count.
     calendarNoteRepository.getForUser(userId, {
-      startDate: rangeStart,
-      endDate: rangeEnd,
+      startDate: goalWindow.gte,
+      endDate: goalWindow.lte,
       orderBy: { startDate: 'asc' }
     }),
     includeGoals

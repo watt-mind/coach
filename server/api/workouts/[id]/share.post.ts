@@ -1,5 +1,4 @@
 import { getServerSession } from '../../../utils/session'
-import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 
 const DEFAULT_SHARE_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000
 
@@ -56,7 +55,6 @@ export default defineEventHandler(async (event) => {
   if (!session?.user) {
     throw createError({ statusCode: 401, message: 'Unauthorized' })
   }
-  rejectWhileActingAsAthlete(session)
 
   const workoutId = getRouterParam(event, 'id')
   const { action } = await readBody(event)

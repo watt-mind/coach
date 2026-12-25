@@ -98,7 +98,11 @@ describe('GET /api/library/plans/[id]/architect readability', () => {
         {
           id: 'b1',
           weeks: [
-            { id: 'w1', weekNumber: 1, workouts: [] },
+            {
+              id: 'w1',
+              weekNumber: 1,
+              workouts: [{ id: 'wo1', title: 'Easy', userId: 'author-1', date: '1970-01-01' }]
+            },
             { id: 'w2', weekNumber: 2, workouts: [] }
           ]
         }
@@ -115,5 +119,7 @@ describe('GET /api/library/plans/[id]/architect readability', () => {
     expect(result.folderId).toBeNull()
     expect(result.goalId).toBeNull()
     expect(result.blocks[0].weeks.map((w: any) => w.id)).toEqual(['w1'])
+    expect(result.blocks[0].weeks[0].workouts[0]).toMatchObject({ title: 'Easy' })
+    expect(result.blocks[0].weeks[0].workouts[0]).not.toHaveProperty('userId')
   })
 })

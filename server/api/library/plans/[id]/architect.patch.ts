@@ -5,6 +5,7 @@ import {
   getLibraryAccessContext,
   getReadableLibraryOwnerIds
 } from '../../../../utils/library-access'
+import { templateWorkoutDate } from '../../../../utils/plans/template-dates'
 import { z } from 'zod/v3'
 import { adaptStructuredWorkout } from '../../../../../shared/structured-workout-contract'
 import { buildTemplateStructureWriteData } from '../../../../utils/canonical-planned-workout-write'
@@ -74,23 +75,14 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: validation.error.message })
   }
 
-  const plan = context.isCoaching
-    ? await (prisma as any).trainingPlan.findFirst({
-        where: { id, userId: { in: ownerIds } },
-        include: {
-          blocks: {
-            include: { weeks: { include: { workouts: true } } }
-          }
-        }
-      })
-    : await (prisma as any).trainingPlan.findUnique({
-        where: { id, userId: session.user.id },
-        include: {
-          blocks: {
-            include: { weeks: { include: { workouts: true } } }
-          }
-        }
-      })
+  const plan = await (prisma as any).trainingPlan.findFirst({
+    where: { id, userId: { in: ownerIds } },
+    include: {
+      blocks: {
+        include: { weeks: { include: { workouts: true } } }
+      }
+    }
+  })
 
   if (!plan) throw createError({ statusCode: 404, message: 'Plan not found' })
   const planOwnerId = plan.userId || session.user.id
@@ -362,7 +354,7 @@ export default defineEventHandler(async (event) => {
             })
           } else {
             const workoutDate = isActivePlan
-              ? addUtcDays(weekStartDate, woData.dayIndex)
+              ? templateWorkoutDate(weekStartDate, woData.dayIndex)
               : new Date(woData.dayIndex * DAY_MS)
             const newWorkout = await tx.plannedWorkout.create({
               data: {

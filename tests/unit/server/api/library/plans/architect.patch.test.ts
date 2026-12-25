@@ -22,7 +22,7 @@ vi.mock('../../../../../../server/utils/session', () => ({
 vi.mock('../../../../../../server/utils/db', () => ({
   prisma: {
     trainingPlan: {
-      findUnique: vi.fn(),
+      findFirst: vi.fn(),
       update: vi.fn()
     },
     trainingBlock: {
@@ -125,7 +125,7 @@ describe('PATCH /api/library/plans/:id/architect IDOR', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'attacker-1' } } as any)
-    vi.mocked(prisma.trainingPlan.findUnique).mockResolvedValue(attackerPlan as any)
+    vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue(attackerPlan as any)
     vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
   })
 
@@ -318,7 +318,7 @@ describe('PATCH /api/library/plans/:id/architect library session uses', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'coach-1' } } as any)
-    vi.mocked(prisma.trainingPlan.findUnique).mockResolvedValue(attackerPlan as any)
+    vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue(attackerPlan as any)
     vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
     vi.mocked(prisma.plannedWorkout.create).mockResolvedValue({ id: 'workout-new' } as any)
   })
@@ -382,7 +382,7 @@ describe('PATCH /api/library/plans/:id/architect moves and removals', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'coach-1' } } as any)
-    vi.mocked(prisma.trainingPlan.findUnique).mockResolvedValue(plan as any)
+    vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue(plan as any)
     vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
   })
 
@@ -490,7 +490,7 @@ describe('PATCH /api/library/plans/:id/architect moves and removals', () => {
   })
 
   it('keeps the workouts of a removed week when the plan is active', async () => {
-    vi.mocked(prisma.trainingPlan.findUnique).mockResolvedValue({
+    vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue({
       ...plan,
       isTemplate: false
     } as any)
@@ -558,7 +558,7 @@ describe('PATCH /api/library/plans/:id/architect clearing structure', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'coach-1' } } as any)
-    vi.mocked(prisma.trainingPlan.findUnique).mockResolvedValue(plan as any)
+    vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue(plan as any)
     vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
   })
 
@@ -616,11 +616,11 @@ describe('PATCH /api/library/plans/:id/architect dates for active plans vs templ
   })
 
   it('assigns real calendar dates to new blocks, weeks and workouts on active plans', async () => {
-    vi.mocked(prisma.trainingPlan.findUnique).mockResolvedValue({
+    vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue({
       id: 'plan-active',
       userId: 'coach-1',
       isTemplate: false,
-      startDate: new Date('2026-06-01T00:00:00.000Z'),
+      startDate: new Date('2026-06-03T00:00:00.000Z'),
       blocks: []
     } as any)
 
@@ -655,15 +655,15 @@ describe('PATCH /api/library/plans/:id/architect dates for active plans vs templ
     expect(prisma.trainingBlock.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          startDate: new Date('2026-06-01T00:00:00.000Z')
+          startDate: new Date('2026-06-03T00:00:00.000Z')
         })
       })
     )
     expect(prisma.trainingWeek.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          startDate: new Date('2026-06-08T00:00:00.000Z'),
-          endDate: new Date('2026-06-14T00:00:00.000Z')
+          startDate: new Date('2026-06-10T00:00:00.000Z'),
+          endDate: new Date('2026-06-16T00:00:00.000Z')
         })
       })
     )
@@ -677,7 +677,7 @@ describe('PATCH /api/library/plans/:id/architect dates for active plans vs templ
   })
 
   it('keeps 1970 placeholder dates for template plans', async () => {
-    vi.mocked(prisma.trainingPlan.findUnique).mockResolvedValue({
+    vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue({
       id: 'plan-template',
       userId: 'coach-1',
       isTemplate: true,

@@ -6,7 +6,8 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     coachingRelationship: { findFirst: vi.fn() },
     plannedWorkout: { count: vi.fn() },
-    activityRecommendation: { findMany: vi.fn() }
+    activityRecommendation: { findMany: vi.fn() },
+    wellness: { groupBy: vi.fn(async () => []), findMany: vi.fn(async () => []) }
   }
 }))
 vi.mock('../../../../../server/utils/training-stress', () => ({

@@ -302,4 +302,18 @@ describe('GET /api/calendar threshold milestones', () => {
     expect(activity).toMatchObject({ id: 'w-late', dateKey: '2026-07-16' })
     expect(result.daySummaries['2026-07-16']).toMatchObject({ completedCount: 1 })
   })
+
+  it('asks for notes from the start of the first calendar day, also west of UTC', async () => {
+    const handler = await getHandler()
+    vi.mocked(getStartOfLocalDateUTC).mockImplementation(
+      (_tz: string, dateStr: string) => new Date(`${dateStr}T05:00:00.000Z`)
+    )
+
+    await handler({
+      query: { startDate: '2026-07-16T00:00:00Z', endDate: '2026-07-19T00:00:00Z' }
+    } as any)
+
+    const { startDate } = vi.mocked(calendarNoteRepository.getForUser).mock.calls[0]![1] as any
+    expect(startDate).toEqual(new Date('2026-07-16T00:00:00.000Z'))
+  })
 })

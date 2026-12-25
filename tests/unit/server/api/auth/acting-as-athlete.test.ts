@@ -98,7 +98,6 @@ const ACCOUNT_ROUTES = [
   'profile/public/coach/join.get.ts',
   'profile/public/coach/join.patch.ts',
   'public/coaches/[slug]/start/request.post.ts',
-  'workouts/[id]/share.post.ts',
   'plans/workouts/future.delete.ts',
   'plans/workouts/past.delete.ts',
   'plans/workouts/orphaned.delete.ts',

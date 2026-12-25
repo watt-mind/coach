@@ -56,21 +56,6 @@ vi.mock('../../../../../server/utils/repositories/oauthRepository', () => ({
     getAccessToken: vi.fn()
   }
 }))
-vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
-  workoutRepository: {
-    getById: () => stop()
-  }
-}))
-vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
-  nutritionRepository: {
-    getById: () => stop()
-  }
-}))
-vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () => ({
-  plannedWorkoutRepository: {
-    getById: () => stop()
-  }
-}))
 vi.mock('../../../../../server/utils/auth-api-key', () => ({ validateApiKey: vi.fn() }))
 vi.mock('../../../../../server/utils/audit', () => ({ logAction: vi.fn() }))
 vi.mock('../../../../../server/utils/invite-redemption-rate-limit', () => ({
@@ -197,11 +182,6 @@ const routes = [
     'DELETE /api/mobile/devices',
     () => import(`${api}/mobile/devices.delete`),
     { body: { token: 'ExponentPushToken[x]' } }
-  ],
-  [
-    'POST /api/share/generate',
-    () => import(`${api}/share/generate.post`),
-    { body: { resourceType: 'WORKOUT', resourceId: 'workout-1' } }
   ]
 ] as const
 

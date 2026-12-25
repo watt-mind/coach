@@ -4,6 +4,7 @@ import {
   getLibraryAccessContext,
   getReadableLibraryOwnerIds
 } from '../../../../utils/library-access'
+import { sanitizeSharedPlanWorkout } from '../../../../utils/share-response'
 import { isPlanFullyPublic } from '../../../../../shared/public-plans'
 
 export default defineEventHandler(async (event) => {
@@ -28,7 +29,11 @@ export default defineEventHandler(async (event) => {
       id,
       OR: [
         { userId: { in: ownerIds } },
-        { isTemplate: true, visibility: 'PUBLIC' },
+        {
+          isTemplate: true,
+          visibility: 'PUBLIC',
+          accessState: { in: ['FREE', 'RESTRICTED'] }
+        },
         ...(teamIds.length > 0
           ? [{ isTemplate: true, visibility: 'TEAM', teamId: { in: teamIds } }]
           : [])
@@ -95,6 +100,9 @@ export default defineEventHandler(async (event) => {
         }
       }
       globalWeekCounter++
+      if (!isOwned && !isTeamShared) {
+        week.workouts = week.workouts.map((workout: any) => sanitizeSharedPlanWorkout(workout))
+      }
     }
   }
 

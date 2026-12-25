@@ -1,5 +1,4 @@
 import { requireAuth } from '../../utils/auth-guard'
-import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { plannedWorkoutRepository } from '../../utils/repositories/plannedWorkoutRepository'
@@ -90,7 +89,6 @@ export default defineEventHandler(async (event) => {
   }
 
   const user = await requireAuth(event, [requiredScope])
-  rejectWhileActingAsAthlete(event.context?.session)
   const userId = user.id
 
   // Verify resource existence and ownership

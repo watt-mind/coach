@@ -212,7 +212,7 @@ describe('GET /api/library/plans?type=favorites', () => {
       ownerScope: 'coach',
       ownerUserId: 'coach-1',
       isFavorite: true,
-      isEditable: true
+      isEditable: false
     })
     expect(result.find((row: any) => row.id === 'plan-athlete')).toMatchObject({
       ownerScope: 'athlete',

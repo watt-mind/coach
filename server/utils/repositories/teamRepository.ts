@@ -181,19 +181,6 @@ export const teamRepository = {
     })
   },
 
-  async countActiveMembersWithRole(teamId: string, role: TeamRole) {
-    return await (prisma as any).teamMember.count({
-      where: { teamId, role, status: 'ACTIVE' }
-    })
-  },
-
-  async updateMemberRole(teamId: string, userId: string, role: TeamRole) {
-    return await (prisma as any).teamMember.update({
-      where: { teamId_userId: { teamId, userId } },
-      data: { role }
-    })
-  },
-
   async updateMemberRoleSafely(teamId: string, userId: string, role: TeamRole) {
     return await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "Team" WHERE "id" = ${teamId} FOR NO KEY UPDATE`
@@ -221,14 +208,6 @@ export const teamRepository = {
 
       return { ok: true as const, membership }
     })
-  },
-
-  async removeTeamMember(teamId: string, userId: string) {
-    const [, member] = await prisma.$transaction([
-      prisma.athleteGroupMember.deleteMany({ where: { athleteId: userId, group: { teamId } } }),
-      prisma.teamMember.delete({ where: { teamId_userId: { teamId, userId } } })
-    ])
-    return member
   },
 
   async removeTeamMemberSafely(teamId: string, userId: string) {

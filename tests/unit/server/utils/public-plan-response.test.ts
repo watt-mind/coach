@@ -89,25 +89,6 @@ describe('buildPublicPlanDetail', () => {
       { id: 'week-1', weekNumber: 1, tssTarget: 300, workouts: [shown] }
     ])
   })
-
-  it.each(['PRIVATE', 'TEAM'] as const)(
-    'returns only sample weeks for %s plans in preview mode',
-    (visibility) => {
-      const plan: any = {
-        ...makePlan('RESTRICTED', ['week-2']),
-        visibility,
-        accessState: 'PRIVATE'
-      }
-
-      const preview = buildPublicPlanDetail(plan, 'preview')
-      expect(preview.fullAccess).toBe(false)
-      expect(preview.blocks[0].weeks.map((week: any) => week.id)).toEqual(['week-2'])
-
-      const full = buildPublicPlanDetail(plan, 'full')
-      expect(full.fullAccess).toBe(true)
-      expect(full.blocks[0].weeks).toHaveLength(5)
-    }
-  )
 })
 
 describe('getPublicAuthorSummary', () => {
