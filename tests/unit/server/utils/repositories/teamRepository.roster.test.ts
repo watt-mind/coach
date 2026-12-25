@@ -7,7 +7,7 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: { teamMember: { findMany: vi.fn() } }
 }))
 vi.mock('../../../../../server/utils/repositories/coachingRepository', () => ({
-  coachingRepository: { checkRelationship: vi.fn(), getEnrichedAthleteForCoach: vi.fn() }
+  coachingRepository: { getAthletesForCoach: vi.fn() }
 }))
 
 const privateFields = {
@@ -38,7 +38,7 @@ const membership = (id: string, visibility = 'COACHES_ONLY') => ({
 describe('teamRepository.getTeamRoster privacy', () => {
   beforeEach(() => {
     vi.resetAllMocks()
-    vi.mocked(coachingRepository.checkRelationship).mockResolvedValue(false)
+    vi.mocked(coachingRepository.getAthletesForCoach).mockResolvedValue([])
   })
 
   it('removes private data throughout serialized masked entries while preserving mixed roster behavior', async () => {
@@ -79,19 +79,16 @@ describe('teamRepository.getTeamRoster privacy', () => {
       }
     })
     expect(result[1].athlete).not.toHaveProperty('email')
-    expect(coachingRepository.checkRelationship).toHaveBeenCalledExactlyOnceWith(
-      'viewer',
-      'visible'
-    )
-    expect(coachingRepository.getEnrichedAthleteForCoach).not.toHaveBeenCalled()
+    expect(JSON.stringify(result[1])).not.toContain('sentinel')
   })
 
   it('returns the enriched athlete for a direct coach without the joined user', async () => {
     const member = membership('hidden')
     vi.mocked(prisma.teamMember.findMany).mockResolvedValue([member] as any)
-    vi.mocked(coachingRepository.checkRelationship).mockResolvedValue(true)
     const enriched = { id: 'hidden', stats: { adherence7d: 90 } }
-    vi.mocked(coachingRepository.getEnrichedAthleteForCoach).mockResolvedValue(enriched as any)
+    vi.mocked(coachingRepository.getAthletesForCoach).mockResolvedValue([
+      { athlete: enriched }
+    ] as any)
     const [result] = await teamRepository.getTeamRoster('team', {
       maskSensitiveData: false,
       viewingCoachId: 'coach'
@@ -102,24 +99,17 @@ describe('teamRepository.getTeamRoster privacy', () => {
       canViewDetails: true,
       athlete: { ...enriched, canViewDetails: true }
     })
-    expect(coachingRepository.getEnrichedAthleteForCoach).toHaveBeenCalledWith('coach', 'hidden')
+    expect(coachingRepository.getAthletesForCoach).toHaveBeenCalledExactlyOnceWith('coach', [
+      'hidden'
+    ])
   })
 
-  it('gives staff the email but no private fields, with and without direct coaching', async () => {
+  it('gives staff the email but no private fields without direct coaching', async () => {
     const member = membership('hidden')
     vi.mocked(prisma.teamMember.findMany).mockResolvedValue([member] as any)
     const [staffView] = await teamRepository.getTeamRoster('team', { viewingCoachId: 'coach' })
     expect(staffView).not.toHaveProperty('user')
     expect(staffView.athlete.email).toBe(privateFields.email)
-    vi.mocked(coachingRepository.checkRelationship).mockResolvedValue(true)
-    vi.mocked(coachingRepository.getEnrichedAthleteForCoach).mockResolvedValue(null)
-    const [result] = await teamRepository.getTeamRoster('team', { viewingCoachId: 'coach' })
-    expect(result).not.toHaveProperty('user')
-    expect(result.canViewDetails).toBe(true)
-    expect(result.athlete).toMatchObject({
-      id: 'hidden',
-      email: privateFields.email,
-      canViewDetails: true
-    })
+    expect(staffView.canViewDetails).toBe(false)
   })
 })
