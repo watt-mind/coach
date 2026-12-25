@@ -622,7 +622,12 @@ class ChatTurnService {
       where: {
         userMessageId
       },
-      orderBy: { createdAt: 'desc' }
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        status: true,
+        userMessageId: true
+      }
     })
   }
 
