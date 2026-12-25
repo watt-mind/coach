@@ -8,6 +8,7 @@ import {
   syncPlannedWorkoutToIntervals
 } from './intervals-sync'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
+import { hasNoDuration } from './planned-workout-kind'
 import { athleteTakeoverFields } from './planned-workout-takeover'
 import { dispatchTask } from './task-dispatcher'
 import { NOT_COMPLETED } from './plan-logic'
@@ -190,8 +191,8 @@ export async function createPlannedWorkoutForUser(
     description: body.description || '',
     type: body.type || 'Ride',
     category: body.category,
-    // A rest day lasts no time; anything else without a duration counts as an hour.
-    durationSec: body.type === 'Rest' && body.durationSec === 0 ? 0 : body.durationSec || 3600,
+    // A rest day or a note lasts no time; anything else without a duration counts as an hour.
+    durationSec: hasNoDuration(body) && body.durationSec === 0 ? 0 : body.durationSec || 3600,
     tss: body.tss,
     workIntensity: body.workIntensity,
     fuelingStrategy: body.fuelingStrategy || 'STANDARD',
@@ -495,8 +496,13 @@ export async function updatePlannedWorkoutForUser(userId: string, workoutId: str
     body.structuredWorkout !== undefined ||
     body.startTime !== undefined
 
+  // A moved workout changes the targets of the day it left as well as the day it landed on.
+  const leftDate =
+    forcedDate && existing.date && new Date(existing.date).getTime() !== forcedDate.getTime()
+
   const updated = (await plannedWorkoutRepository.update(workoutId, userId, {
     ...(forcedDate && { date: forcedDate }),
+    ...(leftDate && reopenIfSkipped(existing)),
     ...(body.title && { title: body.title }),
     ...(body.description !== undefined && { description: body.description }),
     ...(body.type && { type: body.type }),
@@ -514,9 +520,6 @@ export async function updatePlannedWorkoutForUser(userId: string, workoutId: str
   })) as any
 
   const newDate = forcedDate || updated.date
-  // A moved workout changes the targets of the day it left as well as the day it landed on.
-  const leftDate =
-    forcedDate && existing.date && new Date(existing.date).getTime() !== forcedDate.getTime()
   await refreshFueling(userId, leftDate ? [newDate, existing.date] : [newDate], 'Update')
 
   const isLocal = existing.syncStatus === 'LOCAL_ONLY' || !isIntervalsEventId(existing.externalId)
@@ -614,6 +617,11 @@ export async function deletePlannedWorkoutForUser(userId: string, workoutId: str
   }
 }
 
+/** Moving a skipped workout to another day plans it again. */
+function reopenIfSkipped(workout: { completionStatus?: string | null }) {
+  return workout.completionStatus === 'SKIPPED' ? { completionStatus: 'PENDING' as const } : {}
+}
+
 export async function movePlannedWorkoutForUser(
   userId: string,
   workoutId: string,
@@ -632,7 +640,7 @@ export async function movePlannedWorkoutForUser(
 
   const targetDate = normalizePlannedWorkoutDate(targetDateInput)
   // Only the workout the athlete chose swaps places; without one, this is a plain move.
-  let swappedWorkout: typeof sourceWorkout = null
+  let swappedWorkout: typeof sourceWorkout | null = null
   if (targetWorkoutId && targetWorkoutId !== workoutId) {
     swappedWorkout = await prisma.plannedWorkout.findUnique({
       where: { id: targetWorkoutId },
@@ -662,13 +670,13 @@ export async function movePlannedWorkoutForUser(
     if (swappedWorkout) {
       await tx.plannedWorkout.update({
         where: { id: swappedWorkout.id },
-        data: { date: sourceWorkout.date }
+        data: { date: sourceWorkout.date, ...(dateChanged && reopenIfSkipped(swappedWorkout)) }
       })
     }
 
     await tx.plannedWorkout.update({
       where: { id: workoutId },
-      data: { date: targetDate }
+      data: { date: targetDate, ...(dateChanged && reopenIfSkipped(sourceWorkout)) }
     })
 
     if (!dateChanged) return []

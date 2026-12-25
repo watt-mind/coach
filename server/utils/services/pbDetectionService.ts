@@ -329,26 +329,23 @@ export const pbDetectionService = {
     recordHistory = true
   ): Promise<boolean> {
     const prisma = prismaOverride || globalPrisma
-    const existing = await prisma.personalBest.findUnique({
-      where: {
-        userId_type: {
-          userId,
-          type: candidate.type
-        }
-      }
-    })
+    const check = async (db: any) => {
+      const existing = await db.personalBest.findUnique({
+        where: { userId_type: { userId, type: candidate.type } }
+      })
+      return { existing, ...this.compareWithRecord(candidate, workoutId, date, existing) }
+    }
 
-    const isValueImprovement = !existing || isBetter(candidate, existing.value)
+    // Most candidates change nothing, so only the others wait for the lock.
+    if (!(await check(prisma)).changesRecord) return false
 
-    // The same effort in an older workout: the record dates from then, imports run in any order
-    const isEarlierTie = !!existing && candidate.value === existing.value && date < existing.date
+    return await prisma.$transaction(async (tx: any) => {
+      // Imports run side by side: without the lock, a slower one could replace a better record.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`personal-bests:${userId}`}))`
+      const { existing, isValueImprovement, changesRecord } = await check(tx)
+      if (!changesRecord) return false
 
-    // Also update if it's the SAME workout but metadata is missing (backfill case)
-    const isSameWorkoutBackfill =
-      existing && existing.workoutId === workoutId && (!existing.metadata || candidate.metadata)
-
-    if (isValueImprovement || isEarlierTie || isSameWorkoutBackfill) {
-      await prisma.personalBest.upsert({
+      await tx.personalBest.upsert({
         where: {
           userId_type: {
             userId,
@@ -378,7 +375,7 @@ export const pbDetectionService = {
       // Log achievement to MetricHistory. Checking the same workout again is not one.
       if (!isValueImprovement) return false
       if (!recordHistory) return true
-      await prisma.metricHistory.create({
+      await tx.metricHistory.create({
         data: {
           userId,
           type: `PB_${candidate.type}`,
@@ -392,8 +389,29 @@ export const pbDetectionService = {
       })
 
       return true
-    }
+    })
+  },
 
-    return false
+  compareWithRecord(
+    candidate: PersonalBestCandidate,
+    workoutId: string,
+    date: Date,
+    existing: any
+  ): { isValueImprovement: boolean; changesRecord: boolean } {
+    const isValueImprovement = !existing || isBetter(candidate, existing.value)
+
+    // The same effort in an older workout: the record dates from then, imports run in any order
+    const isEarlierTie = !!existing && candidate.value === existing.value && date < existing.date
+
+    // Also update if it's the SAME workout but metadata is missing (backfill case)
+    const isSameWorkoutBackfill =
+      !!existing &&
+      existing.workoutId === workoutId &&
+      Boolean(!existing.metadata || candidate.metadata)
+
+    return {
+      isValueImprovement,
+      changesRecord: isValueImprovement || isEarlierTie || isSameWorkoutBackfill
+    }
   }
 }

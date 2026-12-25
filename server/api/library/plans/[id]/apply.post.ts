@@ -3,6 +3,7 @@ import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { requireCoachAccessToAthlete } from '../../../../utils/coaching-auth'
 import { templateWeekday, templateWorkoutDate } from '../../../../utils/plans/template-dates'
+import { hasNoDuration } from '../../../../utils/planned-workout-kind'
 import {
   assertPlannedWorkoutCanBeCreated,
   createPlannedWorkoutForUser,
@@ -153,8 +154,7 @@ export default defineEventHandler(async (event) => {
   }
 
   for (const { data } of newWorkouts) {
-    // A rest day has nothing to publish.
-    await createPlannedWorkoutForUser(targetUserId, data, { publish: data.type !== 'Rest' })
+    await createPlannedWorkoutForUser(targetUserId, data, { publish: !hasNoDuration(data) })
     createdCount += 1
   }
 

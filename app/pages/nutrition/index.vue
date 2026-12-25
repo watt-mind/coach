@@ -376,7 +376,7 @@
   import { chartAlpha } from '~/utils/chart-colors'
   import { format, parseISO, addDays, startOfWeek, subDays } from 'date-fns'
   import { useTranslate } from '@tolgee/vue'
-  import { useEventListener } from '@vueuse/core'
+  import { useDocumentVisibility } from '@vueuse/core'
   import RecoveryContextSlideover from '~/components/recovery/RecoveryContextSlideover.vue'
   import { getCalendarActivities } from '~/utils/calendar'
   import {
@@ -501,8 +501,8 @@
     refresh()
   }
 
-  useEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') syncToday()
+  watch(useDocumentVisibility(), (visibility) => {
+    if (visibility === 'visible') syncToday()
   })
 
   function logFood(window: any) {

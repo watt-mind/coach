@@ -1590,7 +1590,8 @@
       // Adjust to end of that day
       finalEndDate = d.toISOString().split('T')[0] + 'T23:59:59'
     } else if (finalEndDate) {
-      finalEndDate = finalEndDate.split('T')[0] + 'T23:59:59'
+      // Event days are stored as UTC days, so the browser's time zone must not shift them.
+      finalEndDate = finalEndDate.split('T')[0] + 'T00:00:00.000Z'
     }
 
     // Map volume hours to bucket for backend (temporary until backend supports direct hours)

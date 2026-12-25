@@ -1,3 +1,5 @@
+import { estimatePauseGapSeconds } from './interval-detection'
+
 export interface PowerCurveWindow {
   duration: number
   durationLabel: string
@@ -25,9 +27,6 @@ export function formatPowerCurveDuration(seconds: number): string {
   return `${Math.floor(seconds / 3600)}h`
 }
 
-/** Longest interval over which a sample is held, as in calculateBestPowers. */
-const MAX_HELD_GAP_SEC = 10
-
 /**
  * The number of 0 W samples each pause stands for, at the index of the sample that ends it.
  * A pause is a gap well above the stream's own spacing, so sparse streams have none.
@@ -36,7 +35,7 @@ function pausedSamples(time: number[]): number[] {
   const gaps = time.map((value, index) => (index ? value - time[index - 1]! : 0))
   const positive = gaps.filter((gap) => gap > 0).sort((a, b) => a - b)
   const step = positive[Math.floor(positive.length / 2)] || 1
-  const pauseAfter = Math.max(MAX_HELD_GAP_SEC, step * 1.5)
+  const pauseAfter = estimatePauseGapSeconds(time)
 
   return gaps.map((gap) => (gap > pauseAfter ? (gap - step) / step : 0))
 }

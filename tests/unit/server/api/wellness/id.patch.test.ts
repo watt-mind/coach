@@ -383,6 +383,32 @@ describe('PATCH /api/wellness/:id', () => {
     expect(prisma.wellness.update).not.toHaveBeenCalled()
   })
 
+  // Garmin saves only the seconds, so the form fills in the hours.
+  it.each([
+    ['a note', { comments: 'x', sleepHours: 7.5, sleepSecs: 27120 }, {}],
+    ['the hours', { sleepHours: 8, sleepSecs: 27120 }, { sleepHours: 8, sleepSecs: 28800 }],
+    ['the seconds', { sleepHours: 7.5, sleepSecs: 28800 }, { sleepHours: 8, sleepSecs: 28800 }]
+  ])('reads an edit of %s when only seconds are stored', async (_label, body, saved) => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue({
+      id,
+      userId: 'user-1',
+      date: new Date('2026-03-04T00:00:00Z'),
+      sleepHours: null,
+      sleepSecs: 27120
+    } as any)
+    const handler = await getHandler()
+
+    await handler({ params: { id }, body } as any)
+
+    const { sleepHours, sleepSecs }: any = vi.mocked(prisma.wellness.update).mock.calls[0]![0].data
+    expect({ sleepHours, sleepSecs }).toEqual({
+      sleepHours: undefined,
+      sleepSecs: undefined,
+      ...saved
+    })
+  })
+
   it('does not retire another user’s measurements', async () => {
     vi.mocked(prisma.wellness.findUnique).mockResolvedValue({ userId: 'other' } as any)
     const handler = await getHandler()

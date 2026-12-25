@@ -1825,6 +1825,12 @@ OUTPUT JSON matching the schema.`
                 await removeReplacedPlannedWorkoutsFromIntervals(workout.userId, [
                   { id: updatedWorkout.id, externalId: String(syncResult.result.id) }
                 ])
+              } else if (syncResult.result?.id) {
+                // Without the id, the next sync would create the event a second time.
+                await prisma.plannedWorkout.updateMany({
+                  where: { id: updatedWorkout.id, externalId: updatedWorkout.externalId },
+                  data: { externalId: String(syncResult.result.id) }
+                })
               }
             } else {
               const syncedWorkout = await (prisma as any).plannedWorkout.findUnique({

@@ -387,6 +387,14 @@ describe('mergeYazioNutritionWithExisting water total', () => {
     expect(merge(300, [drink(2000)])).toBeGreaterThanOrEqual(2000)
   })
 
+  it('counts fluid that was added to an item from Yazio', () => {
+    const lunch = [
+      { id: 'y1', source: 'yazio', product_name: 'Rice', entryType: 'HYDRATION', water_ml: 900 }
+    ]
+    const merged = mergeYazioNutritionWithExisting(incoming(300), { lunch })
+    expect(merged.waterMl).toBeGreaterThanOrEqual(900)
+  })
+
   it('lets a total set by hand win', () => {
     const set = drink(800, { setsHydrationTotal: true })
     // 800 set plus the meal-linked water of the Yazio lunch

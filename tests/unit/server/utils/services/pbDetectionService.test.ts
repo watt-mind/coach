@@ -25,7 +25,11 @@ vi.mock('../../../../../server/utils/db', () => ({
         else db.records.push({ ...create })
       })
     },
-    metricHistory: { create: vi.fn() }
+    metricHistory: { create: vi.fn() },
+    $executeRaw: vi.fn(),
+    $transaction: vi.fn(async (fn: any) =>
+      fn((await import('../../../../../server/utils/db')).prisma)
+    )
   }
 }))
 
@@ -59,6 +63,18 @@ describe('personal bests on ingestion', () => {
 
     expect(db.records[0]).toMatchObject({ workoutId: 'w1', date: db.workout.date })
     expect(db.records[1]).toMatchObject({ workoutId: 'new', value: 400 })
+  })
+
+  it('keeps a better record that another import saved in the meantime', async () => {
+    // The lock is granted once the other import is done.
+    vi.mocked(prisma.$executeRaw as any).mockImplementationOnce(async () => {
+      db.records.push({ type: 'POWER_5S', value: 900, workoutId: 'other', date: new Date() })
+    })
+
+    await save()
+
+    expect(db.records[0]).toMatchObject({ workoutId: 'other', value: 900 })
+    expect(db.records.map((r) => r.type)).toEqual(['POWER_5S', 'POWER_30S', 'POWER_1M'])
   })
 
   it('saves the streams when detection fails', async () => {

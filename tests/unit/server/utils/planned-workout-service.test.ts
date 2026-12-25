@@ -474,6 +474,7 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
 
   it.each([
     ['a rest day of no time', { type: 'Rest', durationSec: 0 }, 0],
+    ['a note of no time', { type: 'Note', durationSec: 0 }, 0],
     ['a rest day without a duration', { type: 'Rest' }, 3600],
     ['a ride of no time', { type: 'Ride', durationSec: 0 }, 3600]
   ])('saves %s', async (_name, body, durationSec) => {
@@ -532,6 +533,17 @@ describe('movePlannedWorkoutForUser swap (CW-1272)', () => {
     expect(update.mock.calls).toEqual([
       [{ where: { id: 'w2' }, data: { date: monday } }],
       [{ where: { id: 'w1' }, data: { date: tuesday } }]
+    ])
+  })
+
+  it('plans skipped workouts again on their new day', async () => {
+    const skipped = { completionStatus: 'SKIPPED' }
+    const { result, update } = await move('w2', skipped, skipped)
+
+    await result
+    expect(update.mock.calls.map(([args]) => args.data)).toEqual([
+      { date: monday, completionStatus: 'PENDING' },
+      { date: tuesday, completionStatus: 'PENDING' }
     ])
   })
 

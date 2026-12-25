@@ -537,6 +537,12 @@ describe('publishing a generated structure to Intervals.icu', () => {
     expect(mocks.removeEvents.mock.calls).toEqual(
       isDeleted ? [['user-1', [{ id: 'planned-1', externalId: '777' }]]] : []
     )
+    const saveId = {
+      where: { id: 'planned-1', externalId: 'ai-gen-1' },
+      data: { externalId: '777' }
+    }
+    if (isDeleted) expect(mocks.updatePlanned).not.toHaveBeenCalledWith(saveId)
+    else expect(mocks.updatePlanned).toHaveBeenCalledWith(saveId)
   })
 
   it.each([
