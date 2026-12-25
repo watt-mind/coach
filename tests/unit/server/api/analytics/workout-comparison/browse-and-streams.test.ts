@@ -13,7 +13,7 @@ vi.mock('../../../../../../server/utils/db', () => ({
   prisma: { workout: { findMany: mocks.findMany }, user: { findUnique: mocks.findUnique } }
 }))
 vi.mock('../../../../../../server/utils/repositories/coachingRepository', () => ({
-  coachingRepository: { getAthletesForCoach: vi.fn().mockResolvedValue([]) }
+  coachingRepository: { getAthleteNamesForCoach: vi.fn().mockResolvedValue([]) }
 }))
 vi.mock('../../../../../../server/utils/analyticsScope', () => ({
   assertWorkoutComparisonAccess: vi.fn(async (_userId: string, ids: string[]) => ids)

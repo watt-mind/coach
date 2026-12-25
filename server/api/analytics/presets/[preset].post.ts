@@ -1,3 +1,4 @@
+import { PLANNED_SESSION_WHERE } from '../../../utils/planned-sessions'
 import {
   getStressScore,
   WORKOUT_LOAD_SELECT,
@@ -584,7 +585,7 @@ async function buildComplianceChart(
   const planned = await prisma.plannedWorkout.findMany({
     where: {
       ...dayRangeWhere(zones, startDate, endDate),
-      category: 'WORKOUT'
+      AND: PLANNED_SESSION_WHERE
     },
     select: {
       date: true,
@@ -635,7 +636,7 @@ async function buildPlannedVsCompletedChart(
     prisma.plannedWorkout.findMany({
       where: {
         ...dayRangeWhere(zones, startDate, endDate),
-        category: 'WORKOUT'
+        AND: PLANNED_SESSION_WHERE
       },
       select: {
         date: true,
@@ -1265,7 +1266,7 @@ async function buildTeamComparisonChart(
     const planned = await prisma.plannedWorkout.findMany({
       where: {
         ...dayRangeWhere(zones, startDate, endDate),
-        category: 'WORKOUT'
+        AND: PLANNED_SESSION_WHERE
       },
       select: {
         userId: true,
