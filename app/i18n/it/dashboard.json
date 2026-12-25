@@ -885,5 +885,12 @@
   "checkin_loading_training": "Analisi dei tuoi ultimi allenamenti…",
   "checkin_loading_events": "Controllo dei tuoi prossimi eventi…",
   "checkin_loading_questions": "Preparazione delle tue domande…",
-  "activity_nutrition": "Nutrizione"
+  "activity_nutrition": "Nutrizione",
+  "today_ready_label": "Il tuo recupero oggi",
+  "today_ready_optimal": "Ottimo recupero",
+  "today_ready_balanced": "Via libera all’allenamento",
+  "today_ready_strained": "Recupero sotto il solito",
+  "today_ready_unknown": "Ancora nessun dato di oggi",
+  "today_also": "Sempre oggi",
+  "today_see_result": "Guarda com’è andata"
 }

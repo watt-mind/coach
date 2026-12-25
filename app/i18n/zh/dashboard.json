@@ -885,5 +885,12 @@
   "checkin_loading_training": "正在查看你最近的训练…",
   "checkin_loading_events": "正在查看你接下来的赛事…",
   "checkin_loading_questions": "正在准备你的问题…",
-  "activity_nutrition": "营养"
+  "activity_nutrition": "营养",
+  "today_ready_label": "准备好了吗？",
+  "today_ready_optimal": "恢复良好",
+  "today_ready_balanced": "可以训练",
+  "today_ready_strained": "恢复低于平常",
+  "today_ready_unknown": "今天还没有数据",
+  "today_also": "今天还有",
+  "today_see_result": "查看结果"
 }

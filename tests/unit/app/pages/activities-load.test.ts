@@ -4,10 +4,15 @@ import { describe, expect, it } from 'vitest'
 
 // The page is too large to mount here, so hold the expressions its list and table rely on.
 const page = readFileSync(resolve(process.cwd(), 'app/pages/activities.vue'), 'utf8')
+const calendarText = readFileSync(
+  resolve(process.cwd(), 'app/composables/useCalendarActivity.ts'),
+  'utf8'
+)
 
 describe('activity load in the list and table (CW-1221)', () => {
   it('counts the same load as the calendar cells and week totals', () => {
-    expect(page).toContain('getStressScore(activity) || activity.plannedTss')
+    expect(calendarText).toContain('getStressScore(activity) || activity.plannedTss')
+    expect(page).toContain('calendarText.loadText(activity)')
     expect(page).toContain('getStressScore(row.original) || row.original.plannedTss')
     expect(page).not.toMatch(/(activity|row\.original)\.tss \|\|/)
   })

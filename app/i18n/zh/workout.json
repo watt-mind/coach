@@ -1363,5 +1363,13 @@
   "interval_type": "类型",
   "detail_copy_failed": "无法复制链接。请选中后手动复制。",
   "map_no_laps": "此记录中没有计圈",
-  "pacing_no_recording": "此记录没有随时间变化的距离数据，因此无法显示配速分布。"
+  "pacing_no_recording": "此记录没有随时间变化的距离数据，因此无法显示配速分布。",
+  "result_as_planned": "按计划完成",
+  "result_shorter": "比计划短",
+  "result_longer": "比计划长",
+  "result_easier": "比计划轻松",
+  "result_harder": "比计划更累",
+  "result_planned": "计划 {value}",
+  "result_target": "目标 {value}",
+  "result_intervals": "{count, plural, other {# 组间歇}}"
 }

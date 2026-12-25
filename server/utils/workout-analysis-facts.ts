@@ -8,6 +8,7 @@ import { toIntensityFactorFromTarget } from './structured-workout-persistence'
 import {
   detectIntervals,
   resolveHrWorkThreshold,
+  normalizePlannedStepType,
   resolvePlannedStepTypes,
   resolveProviderIntervalTypes,
   smoothData,
@@ -186,6 +187,8 @@ export interface WorkoutAnalysisFactsV2 {
      * overrule a score (CW-1183).
      */
     workIntervalHitRateReliable?: boolean
+    /** Whether efforts outside the matched intervals could be the ones counted as missed (CW-1298). */
+    intervalAlignmentUncertain?: boolean
     recoveryHitRate: number | null
     cadenceHitRate: number | null
     cadencePrescribed: boolean
@@ -1493,6 +1496,8 @@ type FlattenedPlannedStep = {
   cadence: number | null
   ramp: boolean
   classification: 'work' | 'recovery'
+  /** A short hard step of the warm-up (CW-1298). Laps may show it as work, which is no mismatch. */
+  isPriming?: boolean
 }
 
 type ActualInterval = {
@@ -1872,7 +1877,11 @@ function flattenPlannedSteps(
       ramp: Boolean(
         step.ramp || normalizedType.includes('warm') || normalizedType.includes('cool')
       ),
-      classification: (types[index] ?? 'WORK') === 'WORK' ? 'work' : 'recovery'
+      classification: (types[index] ?? 'WORK') === 'WORK' ? 'work' : 'recovery',
+      ...(types[index] === 'WARMUP' &&
+      normalizePlannedStepType({ type: step.type, name: step.name, intensityFactor }) === 'WORK'
+        ? { isPriming: true }
+        : {})
     })
   }
 
@@ -2404,6 +2413,10 @@ function dropStubSegments(
   return kept.length > 0 ? kept : actualIntervals
 }
 
+function isSameKind(planned: FlattenedPlannedStep, actual: ActualInterval): boolean {
+  return Boolean(planned.isPriming) || planned.classification === actual.classification
+}
+
 /**
  * How well one planned step and one actual segment go together. Positive means
  * pairing them is better than leaving both unpaired.
@@ -2412,7 +2425,7 @@ function dropStubSegments(
  * lap - and duration breaks the ties between candidate reps.
  */
 function scorePlannedActualAffinity(planned: FlattenedPlannedStep, actual: ActualInterval): number {
-  const classificationScore = planned.classification === actual.classification ? 1 : -1.5
+  const classificationScore = isSameKind(planned, actual) ? 1 : -1.5
   const longest = Math.max(planned.durationSeconds, actual.durationSeconds)
   const durationRatio =
     longest > 0 ? Math.min(planned.durationSeconds, actual.durationSeconds) / longest : 0
@@ -2548,7 +2561,7 @@ function scoreIntervalStructure(
     const actual = pair.actual
     // Unpaired planned steps are charged below, once, as a structure penalty.
     if (!actual) continue
-    score += planned.classification === actual.classification ? 1.5 : -1
+    score += isSameKind(planned, actual) ? 1.5 : -1
 
     const durationRatio =
       Math.min(planned.durationSeconds, actual.durationSeconds) /
@@ -4145,6 +4158,64 @@ function deriveSignalApplicability(params: {
 /** With fewer planned intervals than this one of them decides the whole hit rate. */
 const MIN_RELIABLE_WORK_STEPS = 3
 
+function isPlannedRecovery(step: FlattenedPlannedStep): boolean {
+  return step.classification === 'recovery' && !step.isPriming
+}
+
+/** Longest stretch, in seconds, that is averaged to find an effort outside the intervals. */
+const UNCLAIMED_EFFORT_WINDOW_SEC = 30
+
+/**
+ * Whether the recording shows efforts at the level of the missed intervals at other times, for
+ * at least half as long as those were planned. Then the athlete may have done them, and the
+ * steps may be placed wrongly (CW-1298).
+ */
+function hasUnclaimedEffort(
+  workout: any,
+  alignment: PlannedActualAlignment,
+  missed: Array<{ planned: FlattenedPlannedStep; minimum: number }>
+): boolean {
+  const metric = missed[0]?.planned.metric
+  if (metric !== 'power' && metric !== 'pace') return false
+  const steps = missed.filter(({ planned, minimum }) => planned.metric === metric && minimum > 0)
+  const values = asNumberArray(
+    metric === 'power' ? workout?.streams?.watts : workout?.streams?.velocity
+  )
+  const time = asNumberArray(workout?.streams?.time)
+  if (steps.length === 0 || time.length < 2 || values.length !== time.length) return false
+
+  const claimed = new Array<boolean>(values.length).fill(false)
+  for (const { planned, actual } of alignment.pairs) {
+    if (!actual || isPlannedRecovery(planned)) continue
+    if (actual.startIndex === null || actual.endIndex === null) return false
+    claimed.fill(true, actual.startIndex, actual.endIndex + 1)
+  }
+
+  const secondsPerSample = (time[time.length - 1]! - time[0]!) / (time.length - 1)
+  if (!(secondsPerSample > 0)) return false
+  const durations = steps.map(({ planned }) => planned.durationSeconds)
+  const windowSeconds = Math.min(UNCLAIMED_EFFORT_WINDOW_SEC, Math.min(...durations) / 2)
+  const size = Math.max(1, Math.round(windowSeconds / secondsPerSample))
+  const minimum = Math.min(...steps.map((step) => step.minimum))
+
+  let effortSamples = 0
+  for (let start = 0; start + size <= values.length;) {
+    let sum = 0
+    let end = start
+    while (end < start + size && !claimed[end]) sum += values[end++] || 0
+    if (end < start + size) {
+      start = end + 1
+    } else if (sum / size >= minimum) {
+      effortSamples += size
+      start = end
+    } else {
+      start++
+    }
+  }
+  const missedSeconds = durations.reduce((total, seconds) => total + seconds, 0)
+  return effortSamples * secondsPerSample >= missedSeconds / 2
+}
+
 function deriveAdherence(params: {
   workout: any
   plannedWorkout: any
@@ -4196,9 +4267,13 @@ function deriveAdherence(params: {
   const alignment = alignPlannedToActualIntervals(plannedSteps, actualIntervals)
   const comparableActual = alignment.actualSegments
   const plannedWork = plannedSteps.filter((step) => step.classification === 'work')
-  const plannedRecovery = plannedSteps.filter((step) => step.classification === 'recovery')
-  const actualWork = comparableActual.filter((step) => step.classification === 'work')
-  const actualRecovery = comparableActual.filter((step) => step.classification === 'recovery')
+  const plannedRecovery = plannedSteps.filter(isPlannedRecovery)
+  const primingSegments = new Set(
+    alignment.pairs.flatMap(({ planned, actual }) => (planned.isPriming && actual ? [actual] : []))
+  )
+  const comparedActual = comparableActual.filter((segment) => !primingSegments.has(segment))
+  const actualWork = comparedActual.filter((step) => step.classification === 'work')
+  const actualRecovery = comparedActual.filter((step) => step.classification === 'recovery')
 
   if (plannedSteps.length === 0) {
     return {
@@ -4373,6 +4448,8 @@ function deriveAdherence(params: {
   let scorableCadenceSteps = cadencePlanned.length
   const overshoots: number[] = []
   const undershoots: number[] = []
+  const missedWork: Array<{ planned: FlattenedPlannedStep; result: { deltaPct: number | null } }> =
+    []
 
   for (const { planned, actual } of alignment.pairs) {
     if (planned.classification !== 'work') continue
@@ -4385,12 +4462,13 @@ function deriveAdherence(params: {
       doubtfulWorkSteps++
     }
     if (result.hit) workHits++
+    else missedWork.push({ planned, result })
     if (result.deltaPct !== null && result.deltaPct > 0) overshoots.push(result.deltaPct)
     if (result.deltaPct !== null && result.deltaPct < 0) undershoots.push(Math.abs(result.deltaPct))
   }
 
   for (const { planned, actual } of alignment.pairs) {
-    if (planned.classification !== 'recovery') continue
+    if (!isPlannedRecovery(planned)) continue
     const result = pairMetric(planned, actual)
     if (isUnmeasurableRpeStep(planned, actual, result)) {
       scorableRecoverySteps--
@@ -4420,6 +4498,19 @@ function deriveAdherence(params: {
       toCanonicalCadence(measuredCadence, isRun)! - toCanonicalCadence(planned.cadence, isRun)!
     if (Math.abs(delta) <= tolerance) cadenceHits++
   }
+
+  const isAlignmentUncertain = hasUnclaimedEffort(
+    workout,
+    alignment,
+    missedWork
+      .filter(({ result }) => result.deltaPct === null || result.deltaPct < 0)
+      .map(({ planned }) => ({
+        planned,
+        minimum:
+          resolveComparableTargetBounds(planned, refs)?.start ??
+          (resolveComparableTargetValue(planned, refs) ?? 0) * 0.9
+      }))
+  )
 
   const workIntervalHitRate =
     scorableWorkSteps > 0 ? round((workHits / scorableWorkSteps) * 100, 1) : null
@@ -4451,12 +4542,17 @@ function deriveAdherence(params: {
   return {
     planLinked: true,
     adherenceAssessable: true,
-    adherenceReason: null,
+    adherenceReason: isAlignmentUncertain
+      ? 'The recording has efforts at the target of missed intervals at other times, so some intervals may be compared with the wrong part of it. The hit rate is uncertain.'
+      : null,
+    intervalAlignmentUncertain: isAlignmentUncertain,
     completionPct,
     durationVsPlanPct,
     workIntervalHitRate,
     workIntervalHitRateReliable:
-      scorableWorkSteps >= MIN_RELIABLE_WORK_STEPS && doubtfulWorkSteps === 0,
+      scorableWorkSteps >= MIN_RELIABLE_WORK_STEPS &&
+      doubtfulWorkSteps === 0 &&
+      !isAlignmentUncertain,
     recoveryHitRate,
     cadenceHitRate,
     // Assessable means cadence was prescribed AND at least one prescribed step
@@ -5034,7 +5130,9 @@ export function buildWorkoutAnalysisFactsV2({
   const adherenceConfidence = !adherence.planLinked
     ? 'medium'
     : adherence.adherenceAssessable
-      ? 'high'
+      ? adherence.intervalAlignmentUncertain
+        ? 'low'
+        : 'high'
       : adherence.executionClassification === 'unstructured_substitution'
         ? 'medium'
         : 'low'

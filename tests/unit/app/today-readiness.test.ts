@@ -1,0 +1,49 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { effectScope } from 'vue'
+
+const TODAY = vi.hoisted(() => new Date('2026-12-25T00:00:00Z'))
+vi.mock('../../../app/composables/useFormat', () => ({
+  useFormat: () => ({ getUserLocalDate: () => TODAY })
+}))
+
+const day = (offset: number) => new Date(TODAY.getTime() - offset * 86_400_000).toISOString()
+const baseline = (from: number) =>
+  Array.from({ length: 10 }, (_, index) => ({
+    date: day(from + index),
+    hrv: 70 + (index % 3),
+    restingHr: 48,
+    sleepHours: 7.5
+  }))
+
+describe('useRecoveryReading', () => {
+  let scope: ReturnType<typeof effectScope>
+  beforeEach(() => (scope = effectScope()))
+  afterEach(() => scope.stop())
+
+  async function read(wellness: any[]) {
+    const { useRecoveryReading } = await import('../../../app/composables/useRecoveryReading')
+    return scope.run(() =>
+      useRecoveryReading(() => ({ wellness, baselineDays: 30, deviations: 1 }))
+    )!
+  }
+
+  it('compares the reading of today with what is usual', async () => {
+    const reading = await read([{ date: day(0), hrv: 50, restingHr: 55 }, ...baseline(1)])
+    expect(reading.isFromToday.value).toBe(true)
+    expect(reading.status.value).toBe('Strained')
+    expect(reading.statusColor.value).toBe('error')
+  })
+
+  it('knows that the latest reading is not from today', async () => {
+    const reading = await read(baseline(2))
+    expect(reading.isFromToday.value).toBe(false)
+    expect(reading.latest.value.date).toBe(day(2))
+  })
+
+  it('gives no status on too few readings, and none without data', async () => {
+    expect((await read([{ date: day(0), hrv: 50 }])).status.value).toBeNull()
+    const empty = await read([])
+    expect(empty.latest.value).toBeNull()
+    expect(empty.isFromToday.value).toBe(false)
+  })
+})
