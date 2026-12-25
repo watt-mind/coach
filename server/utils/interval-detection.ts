@@ -847,6 +847,12 @@ const PRIMING_STEP_MAX_SEC = 180
 /** Longest warm-up step just above the limit of easy steps, in a warm-up that gets harder. */
 const WARMUP_BUILD_MAX_SEC = 600
 const WARMUP_BUILD_MAX_FACTOR = 0.86
+/** Longest step of a warm-up that starts easy and gets harder step by step, up to threshold. */
+const WARMUP_RAMP_STEP_MAX_SEC = 300
+const WARMUP_RAMP_START_FACTOR = 0.65
+const WARMUP_RAMP_MAX_FACTOR = 1
+/** Hard steps with a recovery between them whose lengths differ by less than this are repeats. */
+const WARMUP_RAMP_REPEAT_RATIO = 2
 /** Repeats that add up to this much are a set of their own, whatever comes after them. */
 const PRIMING_MAX_SEC = 240
 /** Hard steps of a warm-up add up to at most this share of the main set. */
@@ -973,18 +979,58 @@ export function resolvePlannedStepTypes(
   const mainSet = findMainSet(steps, factors, hardLevels)
   if (!mainSet) return types
 
-  for (const index of indexes) {
-    const isOutside = !hardestBefore[index] || !hardestAfter[index]
+  // A hard step with its own recovery and then one of a similar length starts a set in which
+  // each repeat is harder than the last
+  const startsRepeats = (index: number) => {
+    if (!hardLevels[index] || hardLevels[index + 1]) return false
+    const next = indexes.find((other) => other > index && hardLevels[other]! > 0)
+    if (next === undefined) return false
+    const [a, b] = [index, next].map((i) => Number(steps[i]!.durationSeconds) || 0)
+    return Math.max(a!, b!) < Math.min(a!, b!) * WARMUP_RAMP_REPEAT_RATIO
+  }
+  // The steps up to the hardest one of a warm-up that gets harder from the start
+  const rampEnd = indexes.findIndex((index) => {
+    const factor = factors[index]
+    return (
+      typeof factor !== 'number' ||
+      factor < (factors[index - 1] ?? 0) ||
+      factor > (index === 0 ? WARMUP_RAMP_START_FACTOR : WARMUP_RAMP_MAX_FACTOR) ||
+      !isClearlyBelow(factor, mainSet.level) ||
+      !(Number(steps[index]!.durationSeconds) <= WARMUP_RAMP_STEP_MAX_SEC) ||
+      startsRepeats(index) ||
+      (hardLevels[index]! > 0 &&
+        indexes.some((other) => other > index && areSameEffort(steps, factors, index, other)))
+    )
+  })
+  const secondsOf = (group: number[]) =>
+    group.reduce((sum, index) => sum + (Number(steps[index]!.durationSeconds) || 0), 0)
+  const rampWork = indexes.slice(0, Math.min(rampEnd, mainSet.first)).filter(isWork)
+  // More hard riding than that is training of its own, such as a progressive tempo block
+  if (secondsOf(rampWork.filter((index) => hardLevels[index]! > 0)) <= PRIMING_MAX_SEC) {
+    for (const index of rampWork) types[index] = 'WARMUP'
+  }
+
+  const isEnduranceStep = (index: number) => {
     const { metric } = steps[index]!
     const limit =
       metric === 'rpe' || metric === 'power' ? ENDURANCE_MAX_FACTOR[metric] : Number.MAX_VALUE
-    const isEndurance = (factors[index] ?? Infinity) <= limit + 1e-9
-    if (isOutside && isEndurance && isWork(index) && isEasyNextTo(index, mainSet.level)) {
-      types[index] = 'RECOVERY'
-    }
+    return (
+      isWork(index) &&
+      (factors[index] ?? Infinity) <= limit + 1e-9 &&
+      isEasyNextTo(index, mainSet.level)
+    )
+  }
+  for (const index of indexes) {
+    const isOutside = !hardestBefore[index] || !hardestAfter[index]
+    if (isOutside && isEnduranceStep(index)) types[index] = 'RECOVERY'
   }
 
-  const before = indexes.filter((index) => index < mainSet.first && isWork(index))
+  // An endurance block between the warm-up and the main set belongs to neither
+  const [blocks, before] = [true, false].map((isBlock) =>
+    indexes.filter(
+      (index) => index < mainSet.first && isWork(index) && isEnduranceStep(index) === isBlock
+    )
+  ) as [number[], number[]]
   const isPriming = (index: number) => {
     const seconds = Number(steps[index]!.durationSeconds) || 0
     const factor = factors[index]
@@ -996,8 +1042,6 @@ export function resolvePlannedStepTypes(
         isClearlyBelow(factor, mainSet.level))
     )
   }
-  const secondsOf = (group: number[]) =>
-    group.reduce((sum, index) => sum + (Number(steps[index]!.durationSeconds) || 0), 0)
   const openers = before.filter((index) => factors[index]! >= WARMUP_BUILD_MAX_FACTOR)
   const isOwnSet =
     secondsOf(openers) > PRIMING_MAX_SEC ||
@@ -1011,6 +1055,7 @@ export function resolvePlannedStepTypes(
     secondsOf(before) <= mainSet.seconds * PRIMING_MAX_SHARE + 1e-9
   ) {
     for (const index of before) types[index] = 'WARMUP'
+    for (const index of blocks) types[index] = 'RECOVERY'
   }
 
   return types
@@ -1650,6 +1695,19 @@ function resolveEndTimesAroundPauses(
 const ALIGN_STEP_SEC = 5
 /** How far a boundary may move from its place in the plan. */
 const ALIGN_MAX_SHIFT_SEC = 600
+/**
+ * How much later the first interval, and all steps after it, may start in addition. Only that
+ * one: an interval found long after the previous ones is more likely another effort than a late
+ * repeat, and would hide that one was skipped.
+ */
+const ALIGN_LATE_STARTS_SEC = [0, 600, 1200]
+/**
+ * After a late start the other intervals are late by about as much. One that is off by more
+ * than this is another effort, and the first planned interval was skipped.
+ */
+const ALIGN_LATE_MAX_DRIFT_SEC = 240
+/** After a late start each interval was ridden this close to its level, as a share of the contrast. */
+const ALIGN_LATE_MAX_MISS = 0.3
 /** Below this relative difference between hard and easy, nothing tells the steps apart. */
 const ALIGN_MIN_CONTRAST = 0.15
 /** Seconds of riding at the wrong level that a new alignment has to explain in addition. */
@@ -1678,7 +1736,9 @@ const ALIGN_MIN_WORK_SHARE = 0.95
  * for the easy parts any length with or without the pause is as planned.
  *
  * With `maxMissing`, up to that many intervals may take no time at all. The result is null when
- * that explains the recording no better.
+ * that explains the recording no better. `endTimes` is an earlier alignment then. Further from
+ * `planEndTimes` than that one could go, only several intervals together may move, such as the
+ * second set after a long break. A single one there is another effort.
  */
 function alignPlannedStepEndTimes(
   times: number[],
@@ -1693,7 +1753,8 @@ function alignPlannedStepEndTimes(
   steps: NormalizedPlannedDetectionStep[],
   endTimes: number[],
   pauses: RecordingPause[],
-  maxMissing: number
+  maxMissing: number,
+  planEndTimes: number[]
 ): { endTimes: number[]; missing: Set<number> } | null
 function alignPlannedStepEndTimes(
   times: number[],
@@ -1701,7 +1762,8 @@ function alignPlannedStepEndTimes(
   steps: NormalizedPlannedDetectionStep[],
   endTimes: number[],
   pauses: RecordingPause[],
-  maxMissing = 0
+  maxMissing = 0,
+  planEndTimes = endTimes
 ): number[] | { endTimes: number[]; missing: Set<number> } | null {
   const unchanged = maxMissing > 0 ? null : endTimes
   const count = endTimes.length
@@ -1792,9 +1854,10 @@ function alignPlannedStepEndTimes(
     return (error * secondsPerSample) / (contrast * contrast) + price
   }
 
-  const planned = endTimes.map((end) =>
-    Math.min(slots, Math.max(0, Math.round((end - firstTime) / ALIGN_STEP_SEC)))
-  )
+  const toSlots = (ends: number[]) =>
+    ends.map((end) => Math.min(slots, Math.max(0, Math.round((end - firstTime) / ALIGN_STEP_SEC))))
+  const planned = toSlots(endTimes)
+  const inPlan = toSlots(planEndTimes)
   planned[count - 1] = slots
   const plannedCost = planned.reduce(
     (sum, to, index) => sum + costOf(index, index === 0 ? 0 : planned[index - 1]!, to),
@@ -1818,81 +1881,178 @@ function alignPlannedStepEndTimes(
     }
     stillToCome[slot] = stillToCome[slot + 1]! + (sum * secondsPerSample) / (contrast * contrast)
   }
-  const costLimit = plannedCost - minGain
+  let costLimit = plannedCost - minGain
 
   const reach = ALIGN_MAX_SHIFT_SEC / ALIGN_STEP_SEC
-  /** Lowest cost of the steps so far for each place, from `low` on, where the last one can end. */
-  type Row = { low: number; costs: number[] }
-  /** One row for each number of missing intervals so far. */
-  let previous: Row[] = [{ low: 0, costs: [0] }]
-  const MISSING = -2
-  const origins: Array<{ low: number; from: number[] }[]> = []
-  for (let index = 0; index < count; index++) {
-    const isLast = index === count - 1
-    const duration = steps[index]!.durationSeconds / ALIGN_STEP_SEC
-    const isWork = steps[index]!.type === 'WORK'
-    // The recording can stop in the middle of the last step
-    const minShare = isWork ? ALIGN_MIN_WORK_SHARE : 0.45
-    const shortest = isLast ? 0 : Math.max(1, Math.ceil(duration * minShare))
-    const longest = isWork && !isLast ? Math.ceil(duration * 1.5) + 6 : slots
-    const low = isLast ? slots : Math.max(1, planned[index]! - reach)
-    const high = isLast ? slots : Math.min(slots, planned[index]! + reach)
-    const canPause = pauses.length > 0 && !isWork && !isLast
-    const canBeMissing = isWork && !isLast && index > 0
-    const rows: Row[] = []
-    const rowOrigins: { low: number; from: number[] }[] = []
-    for (let missing = 0; missing <= maxMissing; missing++) {
-      const before = previous[missing]
-      const withoutStep = canBeMissing ? previous[missing - 1] : undefined
-      if (!before && !withoutStep) break
-      const next: Row = { low, costs: [] }
-      const origin = { low, from: [] as number[] }
-      const lastFrom = before ? before.low + before.costs.length - 1 : -1
-      for (let to = low; to <= high; to++) {
-        let best = Infinity
-        let bestFrom = -1
-        const end = Math.min(lastFrom, to - (canPause ? 1 : shortest))
-        for (let from = Math.max(before?.low ?? 0, to - longest); from <= end; from++) {
-          const costBefore = before!.costs[from - before!.low]!
-          if (costBefore >= best) continue
-          if (canPause && elapsedSeconds(from, to) < shortest * ALIGN_STEP_SEC) continue
-          const total = costBefore + costOf(index, from, to)
-          if (total < best) {
-            best = total
-            bestFrom = from
-          }
-        }
-        const costWithout = withoutStep?.costs[to - withoutStep.low] ?? Infinity
-        if (costWithout < best) {
-          best = costWithout
-          bestFrom = MISSING
-        }
-        next.costs.push(best + stillToCome[to]! > costLimit ? Infinity : best)
-        origin.from.push(bestFrom)
-      }
-      rows.push(next)
-      rowOrigins.push(origin)
+  const firstWork = steps.findIndex((step) => step.type === 'WORK')
+  /** Whether all intervals moved together and were ridden, and none was passed over before them. */
+  const isLateStart = (aligned: number[]) => {
+    const shiftOf = (index: number) =>
+      aligned[index - 1]! - (firstTime + planned[index - 1]! * ALIGN_STEP_SEC)
+    const shift = shiftOf(firstWork)
+    const isTogether = aligned.every(
+      (_, index) =>
+        index < firstWork ||
+        steps[index]!.type !== 'WORK' ||
+        Math.abs(shiftOf(index) - shift) <= ALIGN_LATE_MAX_DRIFT_SEC
+    )
+    if (!isTogether) return false
+
+    const slotAt = (time: number) =>
+      time >= lastTime ? slots : Math.round((time - firstTime) / ALIGN_STEP_SEC)
+    const isRidden = aligned.every((end, index) => {
+      if (index < firstWork || steps[index]!.type !== 'WORK') return true
+      const [a, b] = [indexAt[slotAt(aligned[index - 1]!)]!, indexAt[slotAt(end)]!]
+      const mean = (sums[b]! - sums[a]!) / Math.max(1, b - a)
+      return Math.abs(mean - expectedLevels[index]!) <= contrast * ALIGN_LATE_MAX_MISS
+    })
+    if (!isRidden) return false
+
+    const window = Math.max(1, Math.round(steps[firstWork]!.durationSeconds / 2 / ALIGN_STEP_SEC))
+    const start = slotAt(aligned[firstWork - 1]!)
+    const halfway = (expectedLevels[firstWork]! + expectedLevels[firstWork - 1]!) / 2
+    for (let from = Math.max(0, planned[firstWork - 1]! - reach); from + window <= start; from++) {
+      const [a, b] = [indexAt[from]!, indexAt[from + window]!]
+      if (b > a && (sums[b]! - sums[a]!) / (b - a) > halfway) return false
     }
-    if (!rows.some(({ costs }) => costs.some(Number.isFinite))) return unchanged
-    origins.push(rowOrigins)
-    previous = rows
+    return true
+  }
+  const lateSlots = Math.max(
+    0,
+    (planned[firstWork - 1] ?? 0) - (inPlan[firstWork - 1] ?? 0) - reach
+  )
+  const latestInPlan = (index: number) =>
+    inPlan[index]! + reach + (index >= firstWork - 1 ? lateSlots : 0)
+  /** The best alignment that costs less than the limit, with the first interval this much later. */
+  const alignWith = (
+    late: number,
+    isNearPlan = false
+  ): { endTimes: number[]; missing: Set<number> } | null => {
+    /** Lowest cost of the steps so far for each place, from `low` on, where the last one can end. */
+    type Row = { low: number; costs: number[] }
+    /** One row for each number of missing intervals so far. */
+    let previous: Row[] = [{ low: 0, costs: [0] }]
+    const MISSING = -2
+    const origins: Array<{ low: number; from: number[] }[]> = []
+    for (let index = 0; index < count; index++) {
+      const isLast = index === count - 1
+      const duration = steps[index]!.durationSeconds / ALIGN_STEP_SEC
+      const isWork = steps[index]!.type === 'WORK'
+      // The recording can stop in the middle of the last step
+      const minShare = isWork ? ALIGN_MIN_WORK_SHARE : 0.45
+      const shortest = isLast ? 0 : Math.max(1, Math.ceil(duration * minShare))
+      const longest = isWork && !isLast ? Math.ceil(duration * 1.5) + 6 : slots
+      const place = planned[index]! + (index >= firstWork - 1 ? late : 0)
+      const earliest = late > 0 && index === firstWork - 1 ? place : place - reach
+      const low = isLast
+        ? slots
+        : Math.min(slots, Math.max(1, earliest, isNearPlan ? inPlan[index]! - reach : 1))
+      const latest = isNearPlan ? latestInPlan(index) : slots
+      const high = isLast ? slots : Math.min(slots, place + reach, latest)
+      const canPause = pauses.length > 0 && !isWork && !isLast
+      const canBeMissing = isWork && !isLast && index > 0
+      const rows: Row[] = []
+      const rowOrigins: { low: number; from: number[] }[] = []
+      for (let missing = 0; missing <= maxMissing; missing++) {
+        const before = previous[missing]
+        const withoutStep = canBeMissing ? previous[missing - 1] : undefined
+        if (!before && !withoutStep) break
+        const next: Row = { low, costs: [] }
+        const origin = { low, from: [] as number[] }
+        const lastFrom = before ? before.low + before.costs.length - 1 : -1
+        for (let to = low; to <= high; to++) {
+          let best = Infinity
+          let bestFrom = -1
+          const end = Math.min(lastFrom, to - (canPause ? 1 : shortest))
+          for (let from = Math.max(before?.low ?? 0, to - longest); from <= end; from++) {
+            const costBefore = before!.costs[from - before!.low]!
+            if (costBefore >= best) continue
+            if (canPause && elapsedSeconds(from, to) < shortest * ALIGN_STEP_SEC) continue
+            const total = costBefore + costOf(index, from, to)
+            if (total < best) {
+              best = total
+              bestFrom = from
+            }
+          }
+          const costWithout = withoutStep?.costs[to - withoutStep.low] ?? Infinity
+          if (costWithout < best) {
+            best = costWithout
+            bestFrom = MISSING
+          }
+          next.costs.push(best + stillToCome[to]! > costLimit ? Infinity : best)
+          origin.from.push(bestFrom)
+        }
+        rows.push(next)
+        rowOrigins.push(origin)
+      }
+      if (!rows.some(({ costs }) => costs.some(Number.isFinite))) return null
+      origins.push(rowOrigins)
+      previous = rows
+    }
+
+    // Of the numbers of missing intervals that are allowed, the cheapest
+    const totals = previous.map(({ costs }) => costs[0]!)
+    let missingCount = totals.indexOf(Math.min(...totals))
+    const missing = new Set<number>()
+    const aligned = new Array<number>(count)
+    let to = slots
+    for (let index = count - 1; index >= 0; index--) {
+      aligned[index] = to === slots ? lastTime : firstTime + to * ALIGN_STEP_SEC
+      const { low, from } = origins[index]![missingCount]!
+      if (from[to - low] === MISSING) {
+        missing.add(index)
+        missingCount--
+      } else to = from[to - low]!
+    }
+    if (late > 0 && !isLateStart(aligned)) return null
+    costLimit = Math.min(...totals) - 1
+    return { endTimes: aligned, missing }
   }
 
-  // Of the numbers of missing intervals that are allowed, the cheapest
-  const totals = previous.map(({ costs }) => costs[0]!)
-  let missingCount = totals.indexOf(Math.min(...totals))
-  const missing = new Set<number>()
-  const aligned = new Array<number>(count)
-  let to = slots
-  for (let index = count - 1; index >= 0; index--) {
-    aligned[index] = to === slots ? lastTime : firstTime + to * ALIGN_STEP_SEC
-    const { low, from } = origins[index]![missingCount]!
-    if (from[to - low] === MISSING) {
-      missing.add(index)
-      missingCount--
-    } else to = from[to - low]!
+  // Missing intervals are looked for around steps that were already aligned
+  if (maxMissing > 0) {
+    const initialLimit = costLimit
+    const found = alignWith(0)
+    if (!found) return null
+    const work = found.endTimes.flatMap((_, index) =>
+      steps[index]!.type === 'WORK' ? [index] : []
+    )
+    const placed = work.map((index) =>
+      found.missing.has(index) ? null : (found.endTimes[index] ?? null)
+    )
+    /** How late the intervals are that lie further from the plan than one alignment can go. */
+    const farShifts = (ends: Array<number | null>) =>
+      ends.flatMap((end, position) => {
+        const index = work[position]!
+        const isFar = end !== null && end > firstTime + latestInPlan(index) * ALIGN_STEP_SEC
+        return isFar ? [end - planEndTimes[index]!] : []
+      })
+    const isGroup = (shifts: number[]) =>
+      shifts
+        .sort((a, b) => a - b)
+        .some((shift, i) => i > 0 && shift - shifts[i - 1]! <= ALIGN_LATE_MAX_DRIFT_SEC)
+    // Which interval of a set is the missing one can be a tie, so later ones are tried as well
+    const isLateSet = placed.some((end, missing) => {
+      if (end !== null) return false
+      const ends = [...placed]
+      for (let next = missing + 1; next < ends.length; next++) {
+        ends[next - 1] = ends[next]!
+        ends[next] = null
+        if (isGroup(farShifts(ends))) return true
+      }
+      return false
+    })
+    const far = farShifts(placed)
+    if (far.length === 0 || isGroup(far) || isLateSet) return found
+    costLimit = initialLimit
+    return alignWith(0, true)
   }
-  return maxMissing > 0 ? { endTimes: aligned, missing } : aligned
+  let best = endTimes
+  for (const seconds of ALIGN_LATE_STARTS_SEC) {
+    if (seconds > 0 && firstWork < 1) break
+    best = alignWith(seconds / ALIGN_STEP_SEC)?.endTimes ?? best
+  }
+  return best
 }
 
 /** A gap in the recording: `index` is the first sample after it. */
@@ -2236,7 +2396,8 @@ function detectIntervalsFromPlannedSteps(
         flattened,
         endTimes,
         pauses,
-        Math.max(1, absent.length)
+        Math.max(1, absent.length),
+        planEndTimes
       )
       if (realigned) {
         const candidate = locatePlannedSegments(context, realigned.endTimes, realigned.missing)
