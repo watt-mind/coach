@@ -25,6 +25,8 @@ export interface DuplicateRepairPlan {
   merges: DuplicateGroup[]
   /** Workouts without any copy, which only have to become visible. */
   toShow: string[]
+  /** Hidden workouts left as they are, because they would show an activity a second time. */
+  held: string[]
 }
 
 export interface MergeDuplicateGroupResult {
@@ -131,6 +133,63 @@ function areSeparateRecordings(w1: any, w2: any): boolean {
   const firstDurationSec = gapSec < 0 ? w2.durationSec : w1.durationSec
   // Durations are rounded to whole seconds.
   return gapSec !== 0 && firstDurationSec > 0 && Math.abs(gapSec) >= firstDurationSec - 1
+}
+
+/** Offsets from UTC, and so starts in a wrong time zone, are off by these minutes of an hour. */
+const TIME_ZONE_MINUTES = [0, 30, 45]
+/** Smaller shifts are left out: short pieces of equal length often follow each other that closely. */
+const MIN_TIME_ZONE_SHIFT_SEC = 60 * 60
+const MAX_TIME_ZONE_SHIFT_SEC = 14 * 60 * 60
+
+/**
+ * Whether two visible workouts would count one activity twice: they overlap for at least half of
+ * the shorter one, or one is the other with its start in a wrong time zone. Deduplication keeps
+ * such a shifted copy apart when both come from one source. Expects all workouts, because equal
+ * pieces of one series are no copies, however long the series is.
+ */
+function countsTwice(w1: any, w2: any, workouts: any[]): boolean {
+  const shortest = Math.min(w1.durationSec, w2.durationSec)
+  if (!(shortest > 0)) return false
+  const [start1, start2] = [w1, w2].map((w) => new Date(w.date).getTime() / 1000) as [
+    number,
+    number
+  ]
+  const gap = Math.abs(start1 - start2)
+  const overlap =
+    Math.min(start1 + w1.durationSec, start2 + w2.durationSec) - Math.max(start1, start2)
+  const areTypesSimilar = () => deduplicationService.areTypesSimilar(w1.type, w2.type)
+  if (overlap >= shortest / 2) {
+    // A hand-logged entry often has only an approximate time.
+    return (w1.source !== 'manual' && w2.source !== 'manual') || areTypesSimilar()
+  }
+
+  const isClose = (a: number, b: number, atLeast: number) =>
+    Math.abs(a - b) <= Math.max(atLeast, Math.max(a, b) * 0.01)
+  if (gap > MAX_TIME_ZONE_SHIFT_SEC + 60 || !isClose(w1.durationSec, w2.durationSec, 5)) {
+    return false
+  }
+  const sinceFullHour = gap % 3600
+  const isTimeZoneShift =
+    gap >= MIN_TIME_ZONE_SHIFT_SEC - 60 &&
+    [...TIME_ZONE_MINUTES, 60].some((minutes) => Math.abs(sinceFullHour - minutes * 60) <= 60)
+  if (!isTimeZoneShift || !areTypesSimilar()) return false
+  const isSeries = workouts.some((w) => {
+    if (w.source !== w1.source || w.source !== w2.source) return false
+    const start = new Date(w.date).getTime() / 1000
+    return (
+      start > Math.min(start1, start2) + shortest / 2 &&
+      start < Math.max(start1, start2) - shortest / 2 &&
+      isClose(w.durationSec, w1.durationSec, 5)
+    )
+  })
+  if (isSeries) return false
+
+  // Indoor sessions of a round length are common, so without distances the title has to match too.
+  if (w1.distanceMeters > 0 && w2.distanceMeters > 0) {
+    return isClose(w1.distanceMeters, w2.distanceMeters, 20)
+  }
+  const title = (w: any) => w.title?.trim().toLowerCase()
+  return Boolean(title(w1)) && title(w1) === title(w2)
 }
 
 /** Largest start difference that areDuplicates accepts. */
@@ -358,7 +417,7 @@ export const deduplicationService = {
       }
       issues.push(...merged.filter((w) => w.isDuplicate).map((w) => ({ id: w.id, issue })))
     }
-    if (issues.length === 0) return { issues, merges: [], toShow: [] }
+    if (issues.length === 0) return { issues, merges: [], toShow: [], held: [] }
 
     // Group again as if these had never been hidden.
     const affectedIds = new Set(issues.map(({ id }) => id))
@@ -397,7 +456,107 @@ export const deduplicationService = {
       })
     }
 
-    return { issues, merges, toShow: [...alone] }
+    return {
+      issues,
+      ...this.holdDoubles(resetById, affectedIds, merges, [...alone])
+    }
+  },
+
+  /**
+   * Takes the steps out of a repair that would show an activity next to a visible copy of it.
+   * `resetById` has all workouts, the affected ones without their old links.
+   */
+  holdDoubles(
+    resetById: Map<string, any>,
+    affectedIds: Set<string>,
+    merges: DuplicateGroup[],
+    toShow: string[]
+  ): Pick<DuplicateRepairPlan, 'merges' | 'toShow' | 'held'> {
+    const wasHidden = (id: string) => affectedIds.has(id) || resetById.get(id).isDuplicate
+    const steps = [
+      ...merges.map((group) => ({
+        group,
+        shown: [
+          ...(group.keepWinnerHidden ? [] : [group.bestWorkoutId]),
+          ...(group.toShow ?? [])
+        ].filter(wasHidden),
+        hides: group.toDelete
+      })),
+      ...toShow.map((id) => ({ group: undefined, shown: [id], hides: [] as string[] }))
+    ]
+    // If two steps double each other, the one that shows more data wins.
+    const scores = new Map(
+      steps.map((step) => [
+        step,
+        Math.max(...step.shown.map((id) => this.calculateCompletenessScore(resetById.get(id))), 0)
+      ])
+    )
+    const bestFirst = [...steps].sort((a, b) => scores.get(b)! - scores.get(a)!)
+
+    const shownIds = new Set(steps.flatMap((step) => step.shown))
+    const visibleIds = [...resetById.keys()].filter((id) => !wasHidden(id))
+    // A separation also applies to the copies that a step brings together.
+    const copiesOf = new Map(
+      merges.flatMap((group) => group.workouts.map((w) => [w.id as string, group.workouts]))
+    )
+    const isSeparated = separationCheck([...resetById.values()], resetById)
+    const areSeparated = (w1: any, w2: any) =>
+      (copiesOf.get(w1.id) ?? [w1]).some((a) =>
+        (copiesOf.get(w2.id) ?? [w2]).some((b) => isSeparated(a, b))
+      )
+
+    const all = [...resetById.values()].map((workout) => ({
+      workout,
+      start: new Date(workout.date).getTime() / 1000
+    }))
+    const startById = new Map(all.map(({ workout, start }) => [workout.id, start]))
+    const candidateIds = new Set([...visibleIds, ...shownIds])
+    const doubles = new Map(
+      [...shownIds].map((id) => {
+        const workout = resetById.get(id)
+        const nearby = all
+          .filter(({ workout: w, start }) => {
+            const gap = Math.abs(start - startById.get(id)!)
+            return gap <= Math.max(MAX_TIME_ZONE_SHIFT_SEC + 60, w.durationSec, workout.durationSec)
+          })
+          .map(({ workout: w }) => w)
+        const ids = nearby
+          .filter(
+            (w) =>
+              w.id !== id &&
+              candidateIds.has(w.id) &&
+              countsTwice(workout, w, nearby) &&
+              !areSeparated(workout, w)
+          )
+          .map((w) => w.id as string)
+        return [id, ids]
+      })
+    )
+
+    // Without a held step the workouts it would hide stay visible, so check the others again.
+    const held: string[] = []
+    let remaining = bestFirst
+    while (true) {
+      const hidden = new Set(remaining.flatMap((step) => step.hides))
+      const visible = new Set(visibleIds.filter((id) => !hidden.has(id)))
+      const blocked = remaining.find((step) => {
+        if (step.shown.some((id) => doubles.get(id)!.some((other) => visible.has(other)))) {
+          return true
+        }
+        for (const id of step.shown) visible.add(id)
+        return false
+      })
+      if (!blocked) break
+      held.push(...blocked.shown)
+      remaining = remaining.filter((step) => step !== blocked)
+    }
+
+    const left = steps.filter((step) => remaining.includes(step))
+    return {
+      merges: left.flatMap((step) => step.group ?? []),
+      toShow: left.flatMap((step) => (step.group ? [] : step.shown)),
+      held
+    }
   },
 
   /**

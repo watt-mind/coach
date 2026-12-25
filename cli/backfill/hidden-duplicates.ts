@@ -27,6 +27,7 @@ const MATCHING_FIELDS = {
   type: true,
   date: true,
   durationSec: true,
+  distanceMeters: true,
   isDuplicate: true,
   duplicateOf: true,
   separatedFromIds: true
@@ -36,6 +37,7 @@ type AccountResult = {
   issues: Partial<Record<HiddenWorkoutIssue, number>>
   shown: number
   linked: number
+  held: number
   skipped: number
   failed: number
   remaining: number
@@ -149,12 +151,13 @@ export async function repairAccount(
   apply: boolean
 ): Promise<AccountResult | null> {
   let plan = await loadPlan(prisma, userId)
-  if (!plan || (plan.merges.length === 0 && plan.toShow.length === 0)) return null
+  if (!plan || plan.merges.length + plan.toShow.length + plan.held.length === 0) return null
 
   const result: AccountResult = {
     issues: {},
     shown: 0,
     linked: 0,
+    held: 0,
     skipped: 0,
     failed: 0,
     remaining: 0,
@@ -162,6 +165,7 @@ export async function repairAccount(
   }
   for (const { issue } of plan.issues) result.issues[issue] = (result.issues[issue] ?? 0) + 1
   console.log(chalk.cyan(`Account ${userId}`))
+  let { held } = plan
 
   let earliest: Date | null = null
   for (let pass = 1; plan && pass <= MAX_PASSES; pass++) {
@@ -232,7 +236,10 @@ export async function repairAccount(
   if (apply) {
     const left = await loadPlan(prisma, userId)
     result.remaining = left ? left.merges.length + left.toShow.length : 0
+    held = left?.held ?? []
   }
+  result.held = held.length
+  for (const id of held) console.log(chalk.yellow(`  held back, looks like a double: ${id}`))
   if (earliest) {
     try {
       await withoutConsoleLog(() => recalculateStressAfterDate(userId, earliest!))
@@ -263,6 +270,10 @@ deduplication keeps hiding workouts, and would undo the repair.
 Covers duplicate links that form a cycle, are missing or point to another account, and separate
 recordings of one source that were merged. Other groups stay as they are. The output has ids and
 counts only.
+
+A workout that would show an activity a second time is left as it is and listed as held back: it
+overlaps a visible workout, or is the same one with its start in a wrong time zone. If it has copies
+that are hidden too, the next deduplication of the account can still show one of them.
 
 Run it once, soon after that release. Two separate recordings of one source that an athlete merges
 by hand look the same as those merged by the old rule, so a later run would show them again.
@@ -301,7 +312,15 @@ recalculates them for all accounts: pnpm exec tsx scripts/recalculate-all-stress
     const prisma = new PrismaClient({ adapter: new PrismaPg(pool) })
     globalThis.prismaGlobalV2 = prisma
 
-    const totals = { accounts: 0, shown: 0, linked: 0, skipped: 0, failed: 0, remaining: 0 }
+    const totals = {
+      accounts: 0,
+      shown: 0,
+      linked: 0,
+      held: 0,
+      skipped: 0,
+      failed: 0,
+      remaining: 0
+    }
     const issues: Partial<Record<HiddenWorkoutIssue, number>> = {}
     const changedAccounts: string[] = []
     const staleLoads: string[] = []
@@ -349,6 +368,7 @@ recalculates them for all accounts: pnpm exec tsx scripts/recalculate-all-stress
           totals.accounts++
           totals.shown += result.shown
           totals.linked += result.linked
+          totals.held += result.held
           totals.skipped += result.skipped
           totals.failed += result.failed
           totals.remaining += result.remaining
@@ -358,7 +378,7 @@ recalculates them for all accounts: pnpm exec tsx scripts/recalculate-all-stress
           if (apply && result.shown + result.linked > 0) changedAccounts.push(id)
           if (result.loadsFailed) staleLoads.push(id)
           console.log(
-            `  ${JSON.stringify(result.issues)}: ${result.shown} to show, ${result.linked} linked to a copy`
+            `  ${JSON.stringify(result.issues)}: ${result.shown} to show, ${result.linked} linked to a copy, ${result.held} held back`
           )
         }
       }
@@ -368,6 +388,7 @@ recalculates them for all accounts: pnpm exec tsx scripts/recalculate-all-stress
       console.log(`Hidden workouts by issue: ${JSON.stringify(issues)}`)
       console.log(`Workouts ${apply ? 'shown' : 'to show'} again: ${totals.shown}`)
       console.log(`Copies ${apply ? 'linked' : 'to link'} to a visible workout: ${totals.linked}`)
+      console.log(`Held back, because they look like a double: ${totals.held}`)
       if (apply) {
         console.log(`Skipped (changed meanwhile): ${totals.skipped}, failed: ${totals.failed}`)
         console.log(`Groups that still need a repair: ${totals.remaining}`)

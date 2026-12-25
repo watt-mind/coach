@@ -968,6 +968,137 @@ describe('deduplicationService.planDuplicateRepair (CW-1180)', () => {
     ).toEqual({ issues: ['cycle', 'cycle', 'cycle'], links: { a: 'c', b: 'c', c: null } })
   })
 
+  it('holds back a workout that would show an activity twice', () => {
+    const ride = { type: 'Ride', title: 'Ride', durationSec: 3600, distanceMeters: 30_000 }
+    const plan = (hidden: object, time = '12:00') =>
+      deduplicationService.planDuplicateRepair([
+        row('garmin', 'garmin', '10:00', undefined, ride),
+        row('first', 'intervals', '10:00', 'garmin', ride),
+        row('second', 'intervals', time, 'garmin', { ...ride, ...hidden })
+      ])
+
+    // One source holds the same ride twice, once with a start in the wrong time zone.
+    expect(plan({ durationSec: 3602 })).toMatchObject({ toShow: [], held: ['second'] })
+    // A second ride of that day.
+    expect(plan({ durationSec: 3480, distanceMeters: 27_500 })).toMatchObject({
+      toShow: ['second'],
+      held: []
+    })
+    // No link, and nothing that deduplication would match, but the time is taken already.
+    expect(
+      deduplicationService.planDuplicateRepair([
+        row('whole', 'strava', '10:00', undefined, { ...ride, title: 'Brick' }),
+        row('part', 'garmin', '10:35', null, { type: 'Run', title: 'Run', durationSec: 1200 })
+      ])
+    ).toMatchObject({ merges: [], toShow: [], held: ['part'] })
+  })
+
+  it('recognizes a double by its time zone shift, sport and distance or title', () => {
+    const held = (shown: object, hidden: object, time: string) =>
+      deduplicationService.planDuplicateRepair([
+        row('visible', 'garmin', '05:00', undefined, shown),
+        row('hidden', 'garmin', time, null, hidden)
+      ]).held
+    const ride = { type: 'Ride', title: 'Ride', durationSec: 3600, distanceMeters: 30_000 }
+    expect(held(ride, ride, '10:30')).toEqual(['hidden'])
+    expect(held(ride, ride, '10:45')).toEqual(['hidden'])
+    expect(held(ride, ride, '10:15')).toEqual([])
+    expect(held(ride, { ...ride, distanceMeters: null }, '10:00')).toEqual(['hidden'])
+
+    const yoga = { type: 'Yoga', title: 'Yoga', durationSec: 3600 }
+    const strength = { type: 'Strength', title: 'Strength', durationSec: 3600 }
+    expect(held(strength, yoga, '10:00')).toEqual([])
+    expect(held(strength, { ...strength, title: 'Legs' }, '10:00')).toEqual([])
+    expect(held(strength, strength, '10:00')).toEqual(['hidden'])
+    // A hand-logged entry with an approximate time, as in areDuplicates.
+    expect(
+      deduplicationService.planDuplicateRepair([
+        row('run', 'garmin', '10:00', undefined, { type: 'Run', title: 'Run' }),
+        row('logged', 'manual', '10:00', null, strength)
+      ])
+    ).toMatchObject({ toShow: ['logged'], held: [] })
+  })
+
+  it('checks the other steps again after it held one back', () => {
+    const part = (id: string, time: string, type: string, durationSec: number) => {
+      const extra = { type, title: type, durationSec }
+      return [
+        row(id, 'garmin', time, `${id}-copy`, {
+          ...extra,
+          rawJson: { parentSummaryId: 'garmin-whole' }
+        }),
+        row(`${id}-copy`, 'strava', time, id, extra)
+      ]
+    }
+    const rows = [
+      row('whole', 'garmin', '10:00', undefined, { type: 'Multisport', durationSec: 7800 }),
+      ...part('swim', '10:00', 'Swim', 1500),
+      ...part('bike', '10:25', 'Ride', 3900),
+      ...part('run', '11:30', 'Run', 2400),
+      row('overlap', 'garmin', '10:05', undefined, {
+        type: 'Yoga',
+        title: 'Yoga',
+        durationSec: 1200
+      })
+    ]
+    for (const order of [rows, [...rows].reverse()]) {
+      const plan = deduplicationService.planDuplicateRepair(order)
+      expect(plan).toMatchObject({ merges: [], toShow: [] })
+      expect([...plan.held].sort()).toEqual(['bike', 'run', 'swim'])
+    }
+  })
+
+  it('does not hold back what the athlete separated, also when it was in a cycle', () => {
+    for (const [a, b, c] of [
+      [['c'], [], []],
+      [[], ['c'], []],
+      [[], [], ['b']]
+    ]) {
+      expect(
+        deduplicationService.planDuplicateRepair([
+          row('a', 'garmin', '10:00', 'b', { separatedFromIds: a, averageHr: 150 }),
+          row('b', 'strava', '10:00', 'a', { separatedFromIds: b }),
+          row('c', 'garmin', '10:00', undefined, { separatedFromIds: c })
+        ])
+      ).toMatchObject({ merges: [{ bestWorkoutId: 'a', toDelete: ['b'] }], held: [] })
+    }
+  })
+
+  it('shows every piece of a series, however equal they are', () => {
+    const times = ['10:00', '10:10', '10:20', '10:30', '10:40', '10:50', '11:00']
+    const pieces = times.map((time, i) =>
+      row(`p${i}`, 'garmin', time, i ? 'p0' : undefined, { distanceMeters: 2000 })
+    )
+    const later = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']
+    const plan = deduplicationService.planDuplicateRepair(pieces)
+    expect(plan.held).toEqual([])
+    expect([...plan.toShow].sort()).toEqual(later)
+
+    const half = { type: 'Indoor Cycling', title: 'Indoor Cycling', durationSec: 1800 }
+    expect(
+      deduplicationService.planDuplicateRepair([
+        row('first', 'garmin', '10:00', undefined, half),
+        row('second', 'garmin', '10:30', 'first', half)
+      ])
+    ).toMatchObject({ toShow: ['second'], held: [] })
+  })
+
+  it('shows the copy with more data if two hidden ones double each other', () => {
+    const ride = { type: 'Ride', title: 'Ride', durationSec: 3600, distanceMeters: 30_000 }
+    const rows = [
+      row('g1', 'garmin', '10:00', 's1', ride),
+      row('s1', 'strava', '10:00', 'g1', ride),
+      row('g2', 'garmin', '15:00', 's2', { ...ride, averageHr: 150 }),
+      row('s2', 'strava', '15:00', 'g2', ride)
+    ]
+    for (const order of [rows, [...rows].reverse()]) {
+      expect(deduplicationService.planDuplicateRepair(order)).toMatchObject({
+        merges: [{ bestWorkoutId: 'g2', toDelete: ['s2'] }],
+        held: ['g1']
+      })
+    }
+  })
+
   it('shows a workout without a usable link only if no copy of it is visible', async () => {
     expect(await repair([row('a', 'strava', '10:00', null)])).toEqual({
       issues: ['no_link'],
@@ -1017,7 +1148,8 @@ describe('deduplicationService.planDuplicateRepair (CW-1180)', () => {
     expect(deduplicationService.planDuplicateRepair(rows)).toEqual({
       issues: [],
       merges: [],
-      toShow: []
+      toShow: [],
+      held: []
     })
     // The same when the workout it was merged into needs a repair.
     expect(
