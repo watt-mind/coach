@@ -173,14 +173,14 @@
                 >{{ formatNumber(nutrition.isEstimate ? nutrition.goal : nutrition.eaten) }}
                 <span class="text-xs font-normal text-muted">kcal</span></span
               >
-              <span class="text-xs tabular-nums text-muted">{{
+              <span v-if="nutrition.goal" class="text-xs tabular-nums text-muted">{{
                 nutrition.isEstimate
                   ? $t({ key: 'status_planned', ns: 'a11y' })
                   : t('week_of_planned', { value: `${formatNumber(nutrition.goal)} kcal` })
               }}</span>
             </div>
             <div
-              v-if="!nutrition.isEstimate"
+              v-if="nutrition.goal && !nutrition.isEstimate"
               class="mt-2 h-1.5 overflow-hidden rounded-full bg-accented"
             >
               <div
@@ -330,13 +330,15 @@
 
   const nutrition = computed(() => {
     const data = getDayNutrition(activities.value)
-    if (!props.nutritionEnabled || !data?.caloriesGoal) return null
-    const eaten = data.calories ?? 0
+    const goal = data?.caloriesGoal || 0
+    const eaten = data?.calories ?? 0
+    // Logged food shows without a goal too.
+    if (!props.nutritionEnabled || (!goal && !eaten)) return null
     return {
-      goal: data.caloriesGoal,
+      goal,
       eaten,
-      isEstimate: Boolean(data.isEstimate),
-      share: eaten / data.caloriesGoal
+      isEstimate: Boolean(goal && data?.isEstimate),
+      share: goal ? eaten / goal : 0
     }
   })
 

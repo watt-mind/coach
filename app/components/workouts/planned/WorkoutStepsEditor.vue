@@ -132,6 +132,7 @@
               :count="editedSteps.length"
               :depth="0"
               :metric="activeMetric"
+              :workout-type="workoutType"
               :user-ftp="userFtp"
               :sport-settings="sportSettings"
               @remove="removeStep(index)"
@@ -153,7 +154,7 @@
         size="sm"
         @click="
           () => {
-            void $emit('cancel')
+            void cancelEditing()
           }
         "
       >
@@ -164,6 +165,7 @@
         size="sm"
         class="px-6"
         :loading="saving"
+        :disabled="!editedSteps.length"
         @click="
           () => {
             void saveChanges()
@@ -179,8 +181,13 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
+  import { heartRateShareOfThreshold, isMaxHeartRateUnit } from '#shared/heart-rate-units'
+  import { estimateDistanceStepSeconds } from '#shared/planned-step-distance'
+  import { plannedStepReps } from '#shared/planned-step-traversal'
+
   import draggable from 'vuedraggable'
   import { moveItem } from '~/utils/reorder'
+  import { confirmStructureDiscard, hasStructureDraft } from '~/utils/structure-draft'
   import { getTargetForMetric, getUnconvertibleUnit } from '~/utils/step-target-units'
   import {
     cleanDraftSteps,
@@ -198,6 +205,7 @@
     sportSettings?: any
     saving?: boolean
     preference?: 'hr' | 'power' | 'pace'
+    workoutType?: string | null
   }>()
 
   const emit = defineEmits(['save', 'cancel', 'update:steps'])
@@ -367,6 +375,10 @@
       const lthr = props.sportSettings?.lthr || 0
       return lthr > 0 ? Math.round((val / lthr) * 100) : val
     }
+    if (metric === 'hr' && isMaxHeartRateUnit(units)) {
+      const share = val > 3 ? val / 100 : val
+      return Math.round(heartRateShareOfThreshold(share, units, props.sportSettings || {}) * 100)
+    }
     if (units === 'm/s') {
       const threshold = props.sportSettings?.thresholdPace || 0
       return threshold > 0 ? Math.round((val / threshold) * 100) : val
@@ -419,6 +431,12 @@
   }
 
   editedSteps.value = initializeSteps(props.steps)
+
+  const draftText = () => JSON.stringify(cleanDraftSteps(editedSteps.value))
+  const initialDraft = draftText()
+  onBeforeUnmount(() => {
+    hasStructureDraft.value = false
+  })
 
   let emittedSteps: any[] | null = null
 
@@ -518,9 +536,16 @@
   const totalDuration = computed(() => {
     const calc = (steps: any[]): number => {
       return steps.reduce((acc, s) => {
-        const reps = s.reps || 1
+        const reps = plannedStepReps(s)
         if (s.steps && s.steps.length > 0) return acc + calc(s.steps) * reps
-        return acc + (s.durationSeconds || s.duration || 0) * reps
+        const seconds =
+          s.durationSeconds ||
+          s.duration ||
+          estimateDistanceStepSeconds(s, {
+            refs: { thresholdPace: Number(props.sportSettings?.thresholdPace || 0) },
+            workoutType: props.workoutType
+          })
+        return acc + seconds * reps
       }, 0)
     }
     return calc(editedSteps.value)
@@ -532,6 +557,7 @@
     (newVal) => {
       emittedSteps = JSON.parse(JSON.stringify(newVal))
       emit('update:steps', emittedSteps)
+      hasStructureDraft.value = draftText() !== initialDraft
     },
     { deep: true }
   )
@@ -566,7 +592,10 @@
 
   function addNestedStep(parent: any) {
     if (!parent.steps) parent.steps = []
-    if (!parent.reps) parent.reps = 2
+    if (!parent.reps) {
+      const reps = plannedStepReps(parent)
+      parent.reps = reps > 1 ? reps : 2
+    }
     parent.steps.push(createNewStep(t.value('steps_default_interval'), 60, 1))
   }
 
@@ -581,6 +610,10 @@
   function resetSteps() {
     durationFactor.value = 1
     applyScaling()
+  }
+
+  async function cancelEditing() {
+    if (await confirmStructureDiscard()) emit('cancel')
   }
 
   function saveChanges() {

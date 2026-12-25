@@ -786,7 +786,7 @@ describe('GarminService.processStressDetails', () => {
       await import('../../../../../server/utils/repositories/wellnessRepository')
     const upsertSpy = vi
       .spyOn(wellnessRepoModule.wellnessRepository, 'upsert')
-      .mockResolvedValue({ record: {} as any, isNew: true })
+      .mockResolvedValue({ record: {} as any, isNew: true, isChanged: true })
 
     await GarminService.processStressDetails('user-1', [
       {
@@ -817,7 +817,7 @@ describe('GarminService.processStressDetails', () => {
       await import('../../../../../server/utils/repositories/wellnessRepository')
     const upsertSpy = vi
       .spyOn(wellnessRepoModule.wellnessRepository, 'upsert')
-      .mockResolvedValue({ record: {} as any, isNew: true })
+      .mockResolvedValue({ record: {} as any, isNew: true, isChanged: true })
 
     await GarminService.processStressDetails('user-1', [
       { calendarDate: '2026-03-10', averageStressLevel: 20 }
@@ -835,7 +835,8 @@ describe('GarminService.processBodyComp measurements', () => {
       await import('../../../../../server/utils/services/bodyMeasurementService')
     vi.spyOn(wellnessRepository, 'upsert').mockResolvedValue({
       record: { id: 'wellness-1', date: new Date('2026-03-10'), weight: 70, bodyFat: 18 } as any,
-      isNew: false
+      isNew: false,
+      isChanged: true
     })
     const record = vi.spyOn(bodyMeasurementService, 'recordWellnessMetrics').mockResolvedValue()
 

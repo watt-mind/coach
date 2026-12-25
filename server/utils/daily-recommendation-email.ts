@@ -16,6 +16,17 @@ export function getDecisionLabel(recommendation: string, hasPlannedWorkout: bool
     : recommendation.toUpperCase().replace('_', ' ')
 }
 
+/**
+ * Opening the settings page stores a row with the defaults, and this email used to be on by default.
+ * Only a save, which always shows and sends this setting, moves the consent date away from the
+ * creation date.
+ */
+export const wantsDailyEmail = (
+  preference: Pick<EmailPreference, 'dailyCoach' | 'createdAt' | 'consentUpdatedAt'>
+) =>
+  preference.dailyCoach &&
+  preference.consentUpdatedAt.getTime() - preference.createdAt.getTime() > 1000
+
 type DailyRecommendationEmail = {
   userId: string
   /** The athlete's calendar day as UTC midnight. */
@@ -66,7 +77,12 @@ export async function emailNewRecommendation(
     timezone: string
     preferences: Pick<
       EmailPreference,
-      'dailyCoach' | 'globalUnsubscribe' | 'dailyCoachDays' | 'dailyCoachTime'
+      | 'dailyCoach'
+      | 'globalUnsubscribe'
+      | 'dailyCoachDays'
+      | 'dailyCoachTime'
+      | 'createdAt'
+      | 'consentUpdatedAt'
     > | null
     /** The run was started for the email of this day (yyyy-MM-dd), so it may finish late. */
     emailForDay?: string
@@ -75,7 +91,12 @@ export async function emailNewRecommendation(
   const { source, timezone, preferences, emailForDay, ...content } = email
   const { userId, today, eventKey } = content
 
-  if (source !== 'AUTOMATIC' || !preferences?.dailyCoach || preferences.globalUnsubscribe) {
+  if (
+    source !== 'AUTOMATIC' ||
+    !preferences ||
+    !wantsDailyEmail(preferences) ||
+    preferences.globalUnsubscribe
+  ) {
     logger.log('Skipping email trigger: Source is MANUAL or preferences disabled.', {
       source,
       dailyCoachEnabled: preferences?.dailyCoach

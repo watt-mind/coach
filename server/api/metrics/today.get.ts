@@ -1,3 +1,5 @@
+import { readinessOutOf } from '../../../shared/readiness'
+import { getReadinessScale } from '../../utils/readiness-scale'
 import { getServerSession } from '../../utils/session'
 
 defineRouteMeta({
@@ -19,6 +21,11 @@ defineRouteMeta({
                 restingHr: { type: 'integer', nullable: true },
                 sleepScore: { type: 'integer', nullable: true },
                 readiness: { type: 'integer', nullable: true },
+                readinessOutOf: {
+                  type: 'integer',
+                  enum: [10, 100],
+                  description: 'The scale of the readiness. Absent without one.'
+                },
                 recoveryScore: { type: 'integer', nullable: true }
               }
             }
@@ -53,5 +60,10 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  return metric
+  if (metric?.readiness == null) return metric
+  const readinessScale = await getReadinessScale(userId)
+  return {
+    ...metric,
+    readinessOutOf: readinessOutOf(metric.readiness, { ...metric, readinessScale })
+  }
 })

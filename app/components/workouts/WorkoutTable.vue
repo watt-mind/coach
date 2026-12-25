@@ -270,9 +270,8 @@
   }
 
   function loadCell(workout: any): string {
-    const load = getStressScore(workout)
-    if (!load) return '-'
-    const value = String(Math.round(load))
+    if (!formatStressScore(workout)) return '-'
+    const value = String(Math.round(getStressScore(workout)))
     return getStressScoreUnit(workout) === 'TRIMP' ? `${value} TRIMP` : value
   }
 

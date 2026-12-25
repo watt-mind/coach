@@ -18,9 +18,19 @@ const { findUser, updateMetrics, applySportThresholdChanges, recordProfileMetric
     updateMetrics: vi.fn(),
     applySportThresholdChanges: vi.fn(),
     recordProfileMetrics: vi.fn(),
-    sportSettings: { getByUserId: vi.fn(), upsertSettings: vi.fn() }
+    sportSettings: { getByUserId: vi.fn(), getDefault: vi.fn(), upsertSettings: vi.fn() }
   }))
-vi.mock('../../../../../server/utils/db', () => ({ prisma: { user: { findUnique: findUser } } }))
+const { report, dispatchTask } = vi.hoisted(() => ({
+  report: { create: vi.fn(async () => ({ id: 'report-1' })), update: vi.fn() },
+  dispatchTask: vi.fn()
+}))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: { user: { findUnique: findUser }, report }
+}))
+vi.mock('../../../../../server/utils/task-dispatcher', async (importOriginal) => ({
+  ...(await importOriginal<any>()),
+  dispatchTask
+}))
 vi.mock('../../../../../server/utils/athleteMetricsService', async (importOriginal) => ({
   ...(await importOriginal<any>()),
   athleteMetricsService: { updateMetrics, applySportThresholdChanges }
@@ -40,6 +50,21 @@ describe('profileTools', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('fails the profile report when its job cannot be started (CW-1337)', async () => {
+    dispatchTask.mockRejectedValueOnce(new Error('queue down'))
+    const tool = Object.values(tools).find((t: any) =>
+      String(t.execute).includes('generate-athlete-profile')
+    ) as any
+
+    const result = await tool.execute({}, { toolCallId: '1', messages: [], context: {} })
+
+    expect(result.error).toContain('queue down')
+    expect(report.update).toHaveBeenCalledWith({
+      where: { id: 'report-1' },
+      data: { status: 'FAILED' }
+    })
   })
 
   describe('get_user_profile', () => {
@@ -202,6 +227,21 @@ describe('profileTools', () => {
       expect(userRepository.update).toHaveBeenCalledWith(userId, { city: 'Boulder' })
       expect(result).toMatchObject({ updated_fields: ['ftp', 'weight', 'city'] })
     })
+
+    it('rounds fractional integer physiology metrics before saving', async () => {
+      findUser.mockResolvedValue({ weight: 75, height: 180 })
+
+      await tools.update_user_profile.execute(
+        { ftp: 254.6, maxHr: 188.4, restingHr: 51.7, lthr: 169.5 },
+        { toolCallId: '6b', messages: [], context: {} }
+      )
+
+      expect(updateMetrics).toHaveBeenCalledWith(
+        userId,
+        { ftp: 255, weight: undefined, maxHr: 188, lthr: 170, restingHr: 52 },
+        { weightUpdateSource: 'manual' }
+      )
+    })
   })
 
   describe('update_sport_settings', () => {
@@ -234,6 +274,28 @@ describe('profileTools', () => {
       expect(saved.hrZones.length).toBeGreaterThan(0)
       expect(saved.paceZones[0].max).toBeCloseTo(3.2)
       expect(saved.powerZones).toBeUndefined()
+    })
+
+    it('says plainly which zones did not follow (CW-1346)', async () => {
+      const powerZones = [{ name: 'Mine', min: 0, max: 150 }]
+      sportSettings.getByUserId.mockResolvedValue([{ id: 'ride', ftp: 229, powerZones }])
+      sportSettings.upsertSettings.mockResolvedValueOnce([{ id: 'ride', ftp: 250, powerZones }])
+      expect(await run({ id: 'ride', ftp: 250 })).toMatchObject({
+        zones_not_moved: ['power'],
+        warning: expect.stringContaining('did NOT follow')
+      })
+
+      const moved = [{ name: 'Mine', min: 0, max: 164 }]
+      sportSettings.upsertSettings.mockResolvedValueOnce([
+        { id: 'ride', ftp: 250, powerZones: moved }
+      ])
+      expect(await run({ id: 'ride', ftp: 250 })).not.toHaveProperty('zones_not_moved')
+    })
+
+    it('creates nothing for an unknown ID (CW-1346)', async () => {
+      sportSettings.getByUserId.mockResolvedValue([])
+      expect(await run({ id: 'gone', ftp: 250 })).toHaveProperty('error')
+      expect(sportSettings.upsertSettings).not.toHaveBeenCalled()
     })
 
     it('moves calculated pace zones with the pace, and keeps custom ones', async () => {
@@ -286,6 +348,22 @@ describe('profileTools', () => {
       const [first, ...others] = buildPaceZonesFromThreshold(4.5)
       expect(moved.paceZones).toEqual([{ ...first, name: 'Mine' }, ...others])
       expect(kept).not.toHaveProperty('paceZones')
+    })
+
+    it('rounds fractional integer thresholds when updating sport settings', async () => {
+      sportSettings.getByUserId.mockResolvedValue([{ id: 'ride', ftp: 250 }])
+
+      await run({ id: 'ride', ftp: 264.6, maxHr: 189.2, lthr: 171.8, restingHr: 49.6 })
+
+      expect(sportSettings.upsertSettings).toHaveBeenCalledWith(userId, [
+        expect.objectContaining({
+          id: 'ride',
+          ftp: 265,
+          maxHr: 189,
+          lthr: 172,
+          restingHr: 50
+        })
+      ])
     })
   })
 })

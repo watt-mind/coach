@@ -1,6 +1,8 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { normalizeStressScore } from '../../utils/wellness'
+import { readinessPercent } from '../../../shared/readiness'
+import { getReadinessScale } from '../../utils/readiness-scale'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 
 defineRouteMeta({
@@ -100,6 +102,7 @@ export default defineEventHandler(async (event) => {
       if (dailyMetric) {
         wellnessData = {
           ...dailyMetric,
+          sleepHours: dailyMetric.hoursSlept,
           sleepQuality: null, // Map missing fields
           soreness: null,
           fatigue: null,
@@ -139,7 +142,9 @@ export default defineEventHandler(async (event) => {
         sleepSecs: true,
         sleepScore: true,
         recoveryScore: true,
-        readiness: true
+        readiness: true,
+        lastSource: true,
+        history: true
       }
     }),
     prisma.dailyMetric.findMany({
@@ -160,6 +165,13 @@ export default defineEventHandler(async (event) => {
       }
     })
   ])
+
+  const readinessScale = await getReadinessScale(userId)
+  // Stored readiness is out of 10 or out of 100; the trend compares percentages.
+  const toReadinessPercent = (record: any) =>
+    record.readiness == null
+      ? null
+      : readinessPercent(record.readiness, { ...record, readinessScale })
 
   // Merge history (Wellness priority)
   const historyMap = new Map<string, any>()
@@ -188,7 +200,7 @@ export default defineEventHandler(async (event) => {
       sleepHours: toSleepHours(w.sleepHours, w.sleepSecs) ?? existing.sleepHours,
       sleepScore: w.sleepScore ?? existing.sleepScore,
       recoveryScore: w.recoveryScore ?? existing.recoveryScore,
-      readiness: w.readiness ?? existing.readiness
+      readiness: toReadinessPercent(w) ?? existing.readiness
     })
   })
 
@@ -224,7 +236,7 @@ export default defineEventHandler(async (event) => {
     const previousEntry = historyMap.get(previousDateStr)
 
     trends[key] = {
-      value: wellnessData[key], // Current value
+      value: key === 'readiness' ? toReadinessPercent(wellnessData) : wellnessData[key], // Current value
       previous: previousEntry ? previousEntry[key] : null,
       avg7: values7.length ? values7.reduce((a, b) => a + b, 0) / values7.length : null,
       avg30: values30.length ? values30.reduce((a, b) => a + b, 0) / values30.length : null,
@@ -254,6 +266,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...wellnessData,
+    readinessScale,
     trends,
     llmUsageId: llmUsage?.id,
     feedback: llmUsage?.feedback,

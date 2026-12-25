@@ -93,18 +93,28 @@ export default defineEventHandler(async (event) => {
   const sport = query.sport === 'all' ? undefined : (query.sport as string)
   const tags = parseTagQueryParam(query.tags)
 
-  const user = await prisma.user.findUnique({
-    where: { email: session.user.email }
-  })
+  const sessionUser = session.user as { id?: string; email?: string; timezone?: string | null }
+  let userId = sessionUser.id
+  let timezone = sessionUser.timezone ?? undefined
 
-  if (!user) {
-    throw createError({
-      statusCode: 404,
-      message: 'User not found'
+  if (!userId) {
+    const user = await prisma.user.findUnique({
+      where: { email: session.user.email },
+      select: { id: true, timezone: true }
     })
+
+    if (!user) {
+      throw createError({
+        statusCode: 404,
+        message: 'User not found'
+      })
+    }
+
+    userId = user.id
+    timezone = user.timezone ?? undefined
   }
 
-  const timezone = await getUserTimezone(user.id)
+  timezone = timezone || (await getUserTimezone(userId))
   const endDate = getUserLocalDate(timezone)
   const firstDay = getUserLocalDate(timezone)
 
@@ -116,12 +126,21 @@ export default defineEventHandler(async (event) => {
     firstDay.setUTCDate(firstDay.getUTCDate() - (daysRequested - 1))
   }
 
-  const workouts = await workoutRepository.getForUser(user.id, {
+  const workouts = await workoutRepository.getForUser(userId, {
     startDate: getStartOfLocalDateUTC(timezone, formatDateUTC(firstDay)),
     endDate: getEndOfLocalDateUTC(timezone, formatDateUTC(endDate)),
     tags,
     where: sport ? { type: sport } : undefined,
-    orderBy: { date: 'asc' }
+    orderBy: { date: 'asc' },
+    select: {
+      id: true,
+      date: true,
+      overallScore: true,
+      technicalScore: true,
+      effortScore: true,
+      pacingScore: true,
+      executionScore: true
+    }
   })
 
   // Fill in missing days for smoother trends

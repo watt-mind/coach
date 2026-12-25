@@ -691,17 +691,20 @@ export function normalizeYazioData(
     }
   })
 
+  const roundOptionalInt = (value: unknown): number | null =>
+    typeof value === 'number' && Number.isFinite(value) && value !== 0 ? Math.round(value) : null
+
   const result = {
     userId,
     date: dateObj,
-    calories: totals.calories || null,
+    calories: roundOptionalInt(totals.calories),
     protein: totals.protein || null,
     carbs: totals.carbs || null,
     fat: totals.fat || null,
     fiber: totals.fiber || null,
     sugar: totals.sugar || null,
-    waterMl: summary.water_intake || null,
-    caloriesGoal: summary.goals?.['energy.energy'] || null,
+    waterMl: roundOptionalInt(summary.water_intake),
+    caloriesGoal: roundOptionalInt(summary.goals?.['energy.energy']),
     proteinGoal: summary.goals?.['nutrient.protein'] || null,
     carbsGoal: summary.goals?.['nutrient.carb'] || null,
     fatGoal: summary.goals?.['nutrient.fat'] || null,

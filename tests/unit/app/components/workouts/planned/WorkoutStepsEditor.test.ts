@@ -1,8 +1,13 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick } from 'vue'
 
+import {
+  confirmStructureDiscard,
+  hasStructureDraft
+} from '../../../../../../app/utils/structure-draft'
+import StructureActions from '../../../../../../app/components/workouts/planned/StructureActions.vue'
 import WorkoutStepRow from '../../../../../../app/components/workouts/planned/WorkoutStepRow.vue'
 import WorkoutStepsEditor from '../../../../../../app/components/workouts/planned/WorkoutStepsEditor.vue'
 
@@ -218,5 +223,123 @@ describe('WorkoutStepsEditor targets without a threshold', () => {
     const [saved] = await save(wrapper)
     expect(saved.power).toEqual(watts)
     expect(saved).not.toHaveProperty('heartRate')
+  })
+})
+
+describe('cadence unit of a step', () => {
+  it('follows the sport, whatever the targets are set in', () => {
+    const wrapper = mountEditor({
+      steps: [step('Main', { cadence: 170 })],
+      preference: 'hr',
+      workoutType: 'Run'
+    })
+
+    expect(wrapper.text()).toContain('spm')
+    expect(wrapper.text()).not.toContain('rpm')
+  })
+})
+
+describe('one-leg run cadence (CW-1347)', () => {
+  const cadenceInputs = (wrapper: ReturnType<typeof mountEditor>) =>
+    wrapper.findAll('input').filter((i) => i.attributes('aria-label')?.includes('cadence'))
+  const mountRun = () =>
+    mountEditor({
+      steps: [step('Stride', { durationSeconds: 60, cadence: 88 })],
+      workoutType: 'Run',
+      preference: 'power'
+    })
+
+  it('shows steps per minute and leaves the stored value alone', async () => {
+    const wrapper = mountRun()
+    expect((cadenceInputs(wrapper)[0]!.element as HTMLInputElement).value).toBe('176')
+
+    await nameInputs(wrapper)[0]!.setValue('Renamed')
+    expect((await save(wrapper))[0]).toMatchObject({ name: 'Renamed', cadence: 88 })
+  })
+
+  it('does not change a number while it is typed', async () => {
+    const wrapper = mountRun()
+    for (const typed of [1, 18, 180]) {
+      wrapper
+        .findAllComponents(UInput)
+        .find((i) => i.attributes('aria-label')?.includes('cadence'))!
+        .vm.$emit('update:modelValue', typed)
+      await nextTick()
+      await nextTick()
+      expect((cadenceInputs(wrapper)[0]!.element as HTMLInputElement).value).toBe(String(typed))
+    }
+    expect((await save(wrapper))[0].cadence).toBe(180)
+  })
+})
+
+describe('leaving the editor with unsaved changes (CW-1337)', () => {
+  const mountActions = () =>
+    mount(StructureActions, {
+      props: { editing: true, canEdit: true },
+      global: {
+        stubs: {
+          UButton: defineComponent({
+            setup:
+              (_, { slots }) =>
+              () =>
+                h('button', slots.default?.())
+          }),
+          UDropdownMenu: true,
+          UModal: defineComponent({
+            props: ['open'],
+            setup:
+              (props, { slots }) =>
+              () =>
+                props.open ? h('div', { 'data-modal': '' }, slots.footer?.()) : null
+          })
+        }
+      }
+    })
+
+  it('asks only when something was changed, and forgets the draft when the editor closes', async () => {
+    hasStructureDraft.value = false
+    const editor = mountEditor()
+    const actions = mountActions()
+    await actions.find('button').trigger('click')
+    expect(actions.emitted('edit')).toHaveLength(1)
+
+    await nameInputs(editor)[0]!.setValue('Changed')
+    expect(hasStructureDraft.value).toBe(true)
+    await actions.find('button').trigger('click')
+    expect(actions.emitted('edit')).toHaveLength(1)
+    await actions.findAll('[data-modal] button')[1]!.trigger('click')
+    expect(actions.emitted('edit')).toHaveLength(2)
+
+    editor.unmount()
+    expect(hasStructureDraft.value).toBe(false)
+  })
+
+  it('asks before Cancel and before leaving the page', async () => {
+    hasStructureDraft.value = false
+    const editor = mountEditor()
+    const actions = mountActions()
+    const answer = async (index: number) => {
+      await actions.findAll('[data-modal] button')[index]!.trigger('click')
+      await flushPromises()
+    }
+    expect(await confirmStructureDiscard()).toBe(true)
+
+    await nameInputs(editor)[0]!.setValue('Changed')
+    void (editor.vm as any).cancelEditing()
+    await nextTick()
+    await answer(0)
+    expect(editor.emitted('cancel')).toBeUndefined()
+
+    const leaving = confirmStructureDiscard()
+    await nextTick()
+    await answer(0)
+    expect(await leaving).toBe(false)
+
+    void (editor.vm as any).cancelEditing()
+    await nextTick()
+    await answer(1)
+    expect(editor.emitted('cancel')).toHaveLength(1)
+    expect(actions.find('[data-modal]').exists()).toBe(false)
+    editor.unmount()
   })
 })

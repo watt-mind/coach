@@ -393,7 +393,8 @@
     const result = planResult(workout, whole)
     return [
       amounts.durationSec && formatCompactDuration(Math.round(amounts.durationSec / 60) * 60),
-      formatStressScore(amounts),
+      // A plan with a TSS of 0 has no estimate, unlike a recorded 0.
+      (whole || amounts.tss) && formatStressScore(amounts),
       result ? tWorkout.value(`result_${result}`) : activityTypeLabel(workout.type)
     ]
       .filter(Boolean)

@@ -1,5 +1,6 @@
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
+import { wantsDailyEmail } from '../../utils/daily-recommendation-email'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -22,6 +23,9 @@ export default defineEventHandler(async (event) => {
       }
     })
   }
+
+  // Not the stored default of athletes who never saved: they get no daily email.
+  preferences = { ...preferences, dailyCoach: wantsDailyEmail(preferences) }
 
   // An unsubscribe-link suppression still blocks sending when the preference says otherwise.
   // Report it, so the person can see it and opt back in.

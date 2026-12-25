@@ -146,6 +146,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatReadiness } from '#shared/readiness'
   import { useTranslate } from '@tolgee/vue'
   import { normalizeStressScore } from '~/utils/wellness'
 
@@ -463,7 +464,14 @@
         ? formatNumber(userStore.profile.recentBodyFat, 1) + '%'
         : '?'
     if (key === 'recovery') return (userStore.profile.recentRecoveryScore || '?') + '%'
-    if (key === 'readiness') return userStore.profile.recentReadiness || '?'
+    if (key === 'readiness') {
+      const readiness = userStore.profile.recentReadiness
+      return readiness != null
+        ? formatReadiness(readiness, {
+            readinessOutOf: userStore.profile.recentReadinessOutOf
+          })
+        : '?'
+    }
     if (key === 'fatigue') return userStore.profile.recentFatigue || '?'
     if (key === 'stress') return normalizeStressScore(userStore.profile.recentStress) || '?'
     if (key === 'mood') return userStore.profile.recentMood || '?'

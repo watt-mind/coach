@@ -142,6 +142,11 @@ describe('calculate-workout-stress', () => {
     await calculateWorkoutStress('x', 'user-1')
     expect(db.workouts[0]).toMatchObject({ tss: null, ctl: 0 })
 
+    // Nor from one that makes it a load that nobody can reach (CW-1352)
+    vi.mocked(userRepository.findFtpForDate).mockResolvedValueOnce(50)
+    await calculateWorkoutStress('x', 'user-1')
+    expect(db.workouts[0]).toMatchObject({ tss: null, ctl: 0 })
+
     vi.mocked(userRepository.findFtpForDate).mockResolvedValueOnce(200)
     await calculateWorkoutStress('x', 'user-1')
     expect(db.workouts[0]).toMatchObject({ tss: 100, ftp: 200 })
@@ -229,6 +234,48 @@ describe('calculate-workout-stress', () => {
       ])('goes by the power of a ride with much %s', async (_name, rest) => {
         const pedalling = seconds(3600 - rest.length, { power: 200, speed: 8, cadence: 85 })
         expect(await derive(rideOf([...pedalling, ...rest]), hour)).toBeGreaterThan(0)
+      })
+    })
+
+    describe('of a meter that sends zeros while the athlete pedals (CW-1346)', () => {
+      const seconds = (count: number, watts: number, cadence: number) =>
+        Array.from({ length: count }, () => ({ watts, cadence }))
+      const pedalled = (count: number, watts: number, cadence: number) =>
+        Array.from({ length: count }, (_, i) => ({ watts, cadence: cadence + (i % 3) }))
+      const deriveRide = (parts: { watts: number; cadence: number }[], extrasMeta?: object) =>
+        derive(
+          {
+            watts: parts.map((part) => part.watts),
+            cadence: parts.map((part) => part.cadence),
+            time: parts.map((_, i) => i),
+            extrasMeta
+          } as any,
+          hour
+        )
+      const times = <T>(count: number, part: T[]) => Array(count).fill(part).flat() as T[]
+
+      it.each([undefined, { powerReadings: { readingSec: 3600, stoppedSec: 0, coastingSec: 0 } }])(
+        'leaves the load to another source (%o)',
+        async (extrasMeta) => {
+          const failing = times(8, [...seconds(30, 200, 85), ...pedalled(420, 0, 85)])
+          expect(await deriveRide(failing, extrasMeta)).toBeNull()
+          expect(normalizeTSS).toHaveBeenCalled()
+        }
+      )
+
+      it('keeps the power of a ride with long descents', async () => {
+        const ride = times(8, [...seconds(30, 200, 85), ...seconds(420, 0, 0)])
+        expect(await deriveRide(ride)).toBeGreaterThan(0)
+      })
+
+      it('keeps the power when the cadence sensor sticks on descents', async () => {
+        const ride = times(8, [...seconds(240, 200, 85), ...seconds(210, 0, 85)])
+        expect(await deriveRide(ride)).toBeGreaterThan(0)
+      })
+
+      it('allows a cadence that lags behind each time', async () => {
+        const part = [...seconds(40, 200, 85), ...seconds(5, 0, 80), ...seconds(15, 0, 0)]
+        expect(await deriveRide(times(60, part))).toBeGreaterThan(0)
       })
     })
 

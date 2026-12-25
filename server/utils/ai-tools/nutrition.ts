@@ -661,6 +661,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         if (!day) return { message: 'No nutrition log found for this date.' }
 
         const currentItems = (day[meal_type] as any[]) || []
+        const itemLabel = (item: any) => String(item?.name || item?.product_name || '')
         separatedMessage = ''
 
         if (item_id) {
@@ -670,19 +671,20 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           }
           if (matches > 1) {
             const changes = separateDuplicateIds(day)
-            separatedMessage = `More than one item had the ID "${item_id}". Nothing was deleted. They now have separate IDs: ${(changes[meal_type] || currentItems).map((i: any) => `${i.name} (${i.id})`).join(', ')}.`
+            separatedMessage = `More than one item had the ID "${item_id}". Nothing was deleted. They now have separate IDs: ${(changes[meal_type] || currentItems).map((i: any) => `${itemLabel(i)} (${i.id})`).join(', ')}.`
             return { data: changes }
           }
           updatedItems = currentItems.filter((item: any) => item.id !== item_id)
           message = `Removed item with ID "${item_id}" from ${meal_type}.`
         } else if (item_name) {
           // Remove specific item (filter out matches)
+          const targetName = item_name.toLowerCase()
           updatedItems = currentItems.filter(
-            (item: any) => item.name.toLowerCase() !== item_name.toLowerCase()
+            (item: any) => itemLabel(item).toLowerCase() !== targetName
           )
           if (updatedItems.length === currentItems.length) {
             return {
-              message: `Could not find item "${item_name}" in ${meal_type}. Found: ${currentItems.map((i) => i.name).join(', ')}`
+              message: `Could not find item "${item_name}" in ${meal_type}. Found: ${currentItems.map((i) => itemLabel(i)).join(', ')}`
             }
           }
           message = `Removed "${item_name}" from ${meal_type}.`
@@ -736,13 +738,19 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
   patch_nutrition_items: tool({
     description:
-      'Update specific properties (name, quantity, amount/unit, calories, macros, hydration, or time) of one or more existing food items. Use this for corrections instead of deleting and re-logging. You MUST provide the item_id for each update.',
+      'Update specific properties (name, quantity, amount/unit, calories, macros, hydration, or time) of one or more existing food items. Use this for corrections instead of deleting and re-logging. A new amount or quantity in the same unit scales the calories, macros and fluid you leave out; in another unit, pass the new values as well. You MUST provide the item_id for each update.',
     inputSchema: z.object({
       date: z.string().describe('Date in ISO format (YYYY-MM-DD)'),
       meal_type: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']).describe('The meal category'),
       updates: z.array(
         z.object({
           item_id: z.string().describe('The unique ID of the item to update'),
+          replaced: z
+            .boolean()
+            .optional()
+            .describe(
+              'True when the item now is another food or drink, not a correction of the same one. Then pass its name, portion, calories and macros, and water_ml if it is a drink.'
+            ),
           name: z.string().optional(),
           quantity: z
             .string()
@@ -799,7 +807,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           return { data: changes }
         }
 
-        for (const { item_id, logged_at, ...fields } of updates) {
+        for (const { item_id, logged_at, replaced, ...fields } of updates) {
           const index = updatedItems.findIndex((i) => i.id === item_id)
           if (index === -1) continue
 
@@ -810,7 +818,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           // Only a supplied time changes: a full timestamp as given, HH:mm on the meal's date
           if (logged_at) edit.logged_at = toInstant(logged_at, dateUtc, timezone)
 
-          updatedItems[index] = applyItemEdit(updatedItems[index], edit)
+          updatedItems[index] = applyItemEdit(updatedItems[index], edit, { replaced })
           updatedCount++
         }
 

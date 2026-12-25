@@ -343,4 +343,12 @@ describe('Dashboard sync completion forces profile refresh (CW-852)', () => {
     expect(userStore.dataSyncStatus).toEqual({ latestWellnessDate: '2026-11-11' })
     expect(userStore.missingFields).toEqual(['height'])
   })
+
+  it('reloads a cached profile when the dashboard is opened again', async () => {
+    useUserStore().profile = { name: 'Cached' } as any
+
+    await mountPage()
+
+    expect(fetchMock.mock.calls.some((call) => call[0] === '/api/profile/dashboard')).toBe(true)
+  })
 })

@@ -93,12 +93,19 @@
           <!-- Dashboard Grid -->
           <template v-else>
             <div class="mx-auto max-w-7xl space-y-3 sm:space-y-5">
-              <header>
-                <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
-                  {{ $t({ key: 'navigation_section_today', ns: 'common' }) }}
-                </h1>
-                <p class="text-sm text-muted">{{ todayLabel }}</p>
-                <UiGarminCredit />
+              <header class="sm:flex sm:items-end sm:justify-between sm:gap-6">
+                <div>
+                  <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+                    {{ $t({ key: 'navigation_section_today', ns: 'common' }) }}
+                  </h1>
+                  <p class="text-sm text-muted">{{ todayLabel }}</p>
+                </div>
+                <div class="sm:flex sm:items-center sm:gap-4">
+                  <UiGarminCredit class="sm:mt-0" />
+                  <div v-if="dataCredits?.strava" class="hidden sm:block">
+                    <UiDataAttribution provider="strava" />
+                  </div>
+                </div>
               </header>
 
               <DashboardSystemMessageCard />
@@ -304,6 +311,7 @@
   import DashboardTrialEndedModal from '~/components/dashboard/TrialEndedModal.vue'
 
   const { t } = useTranslate('dashboard')
+  const { data: dataCredits } = useDataCredits()
   const { t: setupText } = useTranslate('onboarding')
   const { serverError } = useServerMessage()
   const { trackWidgetClick } = useAnalytics()
@@ -590,7 +598,8 @@
     try {
       await Promise.all([
         integrationStore.fetchStatus(),
-        userStore.fetchProfile(),
+        // A profile cached before this visit misses what was added or deleted since.
+        userStore.fetchProfile(Boolean(userStore.profile)),
         refreshOnboardingStatus()
       ])
       void loadDashboardWidgets()

@@ -102,3 +102,45 @@ describe('the comparison with the plan', () => {
     expect(discarded()).toEqual([])
   })
 })
+
+describe('the session RPE load', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue(stored)
+    vi.mocked(prisma.workout.updateManyAndReturn).mockResolvedValue([])
+    vi.mocked(prisma.workout.update).mockImplementation((async ({ data }: any) => ({
+      ...stored,
+      ...data
+    })) as any)
+  })
+
+  const written = () => vi.mocked(prisma.workout.update).mock.calls[0]![0].data as any
+
+  it.each([
+    [
+      'the duration',
+      { durationSec: 3600 },
+      {},
+      { rpe: 6, sessionRpe: 270, durationSec: 2700 },
+      360
+    ],
+    ['the effort', {}, { rpe: 8 }, { rpe: 6, sessionRpe: 360, durationSec: 3600 }, 480]
+  ])('follows an edit of %s', async (_name, edit, extra, values, expected) => {
+    await editWorkout('u1', { ...stored, ...values }, edit, extra)
+    expect(written().sessionRpe).toBe(expected)
+  })
+
+  it.each([
+    ['neither value changed', { durationSec: 3600, title: 'Easy' }, { rpe: 6 }],
+    ['there is no effort to derive it from', { durationSec: 1800 }, { rpe: null }]
+  ])('keeps the provider value when %s', async (_name, edit, values) => {
+    await editWorkout('u1', { ...stored, sessionRpe: 300, ...values }, edit)
+    expect(written()).not.toHaveProperty('sessionRpe')
+  })
+
+  it('keeps the provider value when the same effort is sent again', async () => {
+    const workout = { ...stored, sessionRpe: 300, rpe: 6 }
+    await editWorkout('u1', workout, {}, { rpe: 6, feel: 4 })
+    expect(written()).not.toHaveProperty('sessionRpe')
+  })
+})

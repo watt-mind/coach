@@ -13,7 +13,12 @@ import { workoutRepository } from '../server/utils/repositories/workoutRepositor
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { userReportsQueue } from './queues'
-import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../server/utils/date'
+import {
+  formatDateUTC,
+  getStartOfLocalDateUTC,
+  getUserLocalDate,
+  getUserTimezone
+} from '../server/utils/date'
 import {
   formatPromptWeight,
   formatPromptHeight,
@@ -29,6 +34,7 @@ import {
   startReportAttempt,
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
+import { getReadinessScale } from '../server/utils/readiness-scale'
 
 /**
  * Analysis schema for structured JSON output.
@@ -82,7 +88,8 @@ function buildCustomPrompt(
   nutrition: any[],
   metrics: any[],
   user: any,
-  timezone: string
+  timezone: string,
+  readinessScale: string | null
 ): string {
   const dataTypeLabel =
     config.dataType === 'workouts'
@@ -139,7 +146,7 @@ ${formatAthleteIdentity(user)}
 
   if (metrics.length > 0) {
     prompt += `\nDAILY METRICS (Recovery & Sleep):\n`
-    prompt += buildMetricsSummary(metrics) + '\n'
+    prompt += buildMetricsSummary(metrics, undefined, readinessScale) + '\n'
   }
 
   prompt += `\nANALYSIS FOCUS: ${focusAreaPrompts[config.focusArea] || focusAreaPrompts.general}
@@ -264,9 +271,13 @@ export const generateCustomReportTask = task({
       }
 
       if (isCount) {
-        const oldest = [...workouts, ...nutrition]
-          .map((record) => new Date(record.date).getTime())
-          .sort((a, b) => a - b)[0]
+        // The range is shown in the athlete's timezone, so a nutrition day starts where theirs does.
+        const oldest = [
+          ...workouts.map((workout) => new Date(workout.date).getTime()),
+          ...nutrition.map((record) =>
+            getStartOfLocalDateUTC(timezone, formatDateUTC(record.date)).getTime()
+          )
+        ].sort((a, b) => a - b)[0]
         if (oldest !== undefined) {
           startDate = new Date(oldest)
           const days = [
@@ -307,7 +318,8 @@ export const generateCustomReportTask = task({
         nutrition,
         metrics,
         user,
-        timezone
+        timezone,
+        await getReadinessScale(userId)
       )
 
       logger.log('Generating structured report with Gemini')

@@ -340,6 +340,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import {
+    convertPaceSeconds,
     convertVelocity,
     formatPace as formatPaceShared,
     getVelocityUnitLabel,
@@ -487,8 +488,11 @@
   function formatDifference(paceDifference: number | null | undefined): string {
     if (!paceDifference)
       return isRideWorkout.value ? `${formatNumber(0, 1)} ${speedUnit.value}` : '0 s'
-    if (!isRideWorkout.value)
-      return `${paceDifference > 0 ? '+' : ''}${formatNumber(paceDifference, 1, { trimZeros: true })} s`
+    if (!isRideWorkout.value) {
+      // Stored per km, shown beside paces in the athlete's distance unit
+      const seconds = convertPaceSeconds(paceDifference, distanceUnits.value)
+      return `${seconds > 0 ? '+' : ''}${formatNumber(seconds, 1, { trimZeros: true })} s`
+    }
 
     const secondHalfSpeed = paceSecondsToMps(streams.value?.pacingStrategy?.secondHalfPace)
     const firstHalfSpeed = paceSecondsToMps(streams.value?.pacingStrategy?.firstHalfPace)

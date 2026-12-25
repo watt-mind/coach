@@ -65,6 +65,14 @@ export function ftInToCm(ft: number, inches: number): number {
   return Math.round(totalInches * 2.54)
 }
 
+/** A duration per kilometre, such as a pace difference, per the athlete's distance unit. */
+export function convertPaceSeconds(
+  secondsPerKm: number,
+  distanceUnits: string | null | undefined
+): number {
+  return usesImperialDistance(distanceUnits) ? secondsPerKm * KM_TO_MILE_PACE_FACTOR : secondsPerKm
+}
+
 /**
  * Format height for display based on units
  */

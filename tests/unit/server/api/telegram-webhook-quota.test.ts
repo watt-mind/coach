@@ -177,7 +177,8 @@ describe('POST /api/integrations/telegram/webhook repeated deliveries', () => {
     await expect(send('hi', 12)).rejects.toThrow('429')
     expect(prisma.webhookLog.update).toHaveBeenLastCalledWith({
       where: { id: 'telegram-update-12' },
-      data: { status: 'PROCESSING' }
+      data: { status: 'PROCESSING' },
+      select: { id: true }
     })
   })
 
@@ -197,7 +198,8 @@ describe('POST /api/integrations/telegram/webhook repeated deliveries', () => {
     expect(chatService.prepareAI).toHaveBeenCalledWith('user-1', 'room-1')
     expect(prisma.webhookLog.update).toHaveBeenCalledWith({
       where: { id: 'telegram-update-9' },
-      data: expect.objectContaining({ status: 'FAILED', error: 'model is away' })
+      data: expect.objectContaining({ status: 'FAILED', error: 'model is away' }),
+      select: { id: true }
     })
   })
 })

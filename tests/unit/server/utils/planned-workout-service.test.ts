@@ -10,10 +10,12 @@ import {
   updatePlannedWorkoutForUser
 } from '../../../../server/utils/planned-workout-service'
 import { plannedWorkoutRepository } from '../../../../server/utils/repositories/plannedWorkoutRepository'
+import { sportSettingsRepository } from '../../../../server/utils/repositories/sportSettingsRepository'
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
+    workoutTemplate: { findUnique: vi.fn() },
     integration: { findFirst: vi.fn() },
     plannedWorkout: {
       findUnique: vi.fn(),
@@ -761,6 +763,52 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
     const saved = await create({ type: 'Ride', tss: 85, structuredWorkout }, options)
 
     expect(saved.tss).toBeCloseTo(tss, 0)
+  })
+
+  describe('from a library session', () => {
+    const hour = (power: { value: number; units: string }) => ({
+      steps: [{ type: 'Active', durationSeconds: 3600, power, name: 'Steady' }]
+    })
+    const schedule = async (tss: number, structuredWorkout: unknown, workIntensity?: number) => {
+      vi.mocked(prisma.workoutTemplate.findUnique).mockResolvedValue({ userId: 'coach-1' } as any)
+      vi.mocked(sportSettingsRepository.getForActivityType).mockImplementation(
+        async (userId: string) => ({ ftp: userId === 'coach-1' ? 250 : 200 }) as any
+      )
+      return await create({
+        type: 'Ride',
+        tss,
+        workIntensity,
+        structuredWorkout,
+        libraryTemplateId: 't1'
+      })
+    }
+
+    it('keeps a TSS entered by hand', async () => {
+      expect((await schedule(90, hour({ value: 0.8, units: '%' }))).tss).toBe(90)
+    })
+
+    it('keeps a TSS entered by hand over the intensity of the steps', async () => {
+      expect((await schedule(90, hour({ value: 0.8, units: '%' }), 0.8)).tss).toBe(90)
+    })
+
+    it('keeps a TSS marked as entered by hand, whatever the steps come to', async () => {
+      const steps = { ...hour({ value: 200, units: 'W' }), isLoadHandSet: true }
+      expect((await schedule(64, steps, 0.8)).tss).toBe(64)
+    })
+
+    it('calculates a TSS again that came from thresholds nobody has any more', async () => {
+      // 200 W was 44 TSS at an FTP of 300; now the athlete has 200 and the coach 250.
+      expect((await schedule(44, hour({ value: 200, units: 'W' }), 0.67)).tss).toBe(100)
+    })
+
+    it('calculates a TSS again that belongs to steps edited since', async () => {
+      expect((await schedule(122, hour({ value: 0.8, units: '%' }), 0.9)).tss).toBe(64)
+    })
+
+    it("calculates the coach's calculated TSS again for the athlete's FTP", async () => {
+      // 200 W is 64 TSS at the coach's FTP of 250 and 100 at the athlete's 200.
+      expect((await schedule(64, hour({ value: 200, units: 'W' }))).tss).toBe(100)
+    })
   })
 
   it('keeps a workout off Intervals.icu when asked to', async () => {

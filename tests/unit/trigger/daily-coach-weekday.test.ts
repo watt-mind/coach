@@ -182,6 +182,8 @@ describe.each(Object.entries(runs))('%s email weekday', (_name, run) => {
     vi.clearAllMocks()
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.mocked(prisma.emailPreference.findUnique).mockResolvedValue({
+      createdAt: new Date('2026-06-01T10:00:00Z'),
+      consentUpdatedAt: new Date('2026-06-01T10:05:00Z'),
       dailyCoach: true,
       globalUnsubscribe: false,
       dailyCoachDays: ['MONDAY'],
@@ -243,6 +245,8 @@ describe('a recommendation that was started for the daily email', () => {
       aiAutoAnalyzeReadiness: true
     } as any)
     vi.mocked(prisma.emailPreference.findUnique).mockResolvedValue({
+      createdAt: new Date('2026-06-01T10:00:00Z'),
+      consentUpdatedAt: new Date('2026-06-01T10:05:00Z'),
       dailyCoach: true,
       globalUnsubscribe: false,
       dailyCoachDays: ['MONDAY', 'TUESDAY'],
@@ -277,7 +281,21 @@ describe('a recommendation that was started for the daily email', () => {
 
   it('is not emailed after the athlete switched the email off', async () => {
     vi.mocked(prisma.emailPreference.findUnique).mockResolvedValue({
+      createdAt: new Date('2026-06-01T10:00:00Z'),
+      consentUpdatedAt: new Date('2026-06-01T10:05:00Z'),
       dailyCoach: false,
+      globalUnsubscribe: false,
+      dailyCoachDays: ['MONDAY'],
+      dailyCoachTime: '07:00'
+    } as any)
+    expect(await runAt('2026-11-09T08:20:00Z')).toEqual([])
+  })
+
+  it('is not emailed to an athlete who never saved the setting (CW-1346)', async () => {
+    vi.mocked(prisma.emailPreference.findUnique).mockResolvedValue({
+      createdAt: new Date('2026-06-01T10:00:00Z'),
+      consentUpdatedAt: new Date('2026-06-01T10:00:00.004Z'),
+      dailyCoach: true,
       globalUnsubscribe: false,
       dailyCoachDays: ['MONDAY'],
       dailyCoachTime: '07:00'

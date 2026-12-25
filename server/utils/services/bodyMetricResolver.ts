@@ -77,27 +77,37 @@ async function getLatestMeasurementEntry(userId: string, metricKey: string) {
   })
 }
 
+function buildSourceWhereFilter(preferredSource: string) {
+  if (preferredSource === 'profile') {
+    return { in: ['profile', 'profile_manual', 'profile_locked'] }
+  }
+  if (preferredSource === 'manual') {
+    return { in: ['manual', 'manual_measurement', 'manual_edit'] }
+  }
+  if (preferredSource === 'oauth') {
+    return { startsWith: 'oauth:' }
+  }
+  if (preferredSource === 'unknown') {
+    return { in: ['unknown', ''] }
+  }
+  return preferredSource
+}
+
 async function getPreferredMeasurementEntry(
   userId: string,
   metricKey: string,
   preferredSource: string
 ) {
-  const entries = await prisma.bodyMeasurementEntry.findMany({
+  return prisma.bodyMeasurementEntry.findFirst({
     where: {
       userId,
       metricKey,
-      isDeleted: false
+      isDeleted: false,
+      source: buildSourceWhereFilter(preferredSource),
+      ...(metricKey === 'weight' ? { value: { gt: 0 } } : {})
     },
     orderBy: { recordedAt: 'desc' }
   })
-
-  return (
-    entries.find(
-      (entry) =>
-        normalizeSourceKey(entry.source) === preferredSource &&
-        isUsableValue(metricKey, entry.value)
-    ) || null
-  )
 }
 
 export const bodyMetricResolver = {
@@ -105,11 +115,12 @@ export const bodyMetricResolver = {
     const user = await loadResolverUser(userId, userOverride)
     const preferredSource = getPreferredSourceForMetric(user, 'weight')
 
-    const preferredWeightEntry =
+    const [preferredWeightEntry, latestWeightEntry] = await Promise.all([
       preferredSource && preferredSource !== 'profile'
-        ? await getPreferredMeasurementEntry(userId, 'weight', preferredSource)
-        : null
-    const latestWeightEntry = await getLatestMeasurementEntry(userId, 'weight')
+        ? getPreferredMeasurementEntry(userId, 'weight', preferredSource)
+        : Promise.resolve(null),
+      getLatestMeasurementEntry(userId, 'weight')
+    ])
     const latestWellnessWeight = latestWeightEntry
       ? {
           weight: latestWeightEntry.value,

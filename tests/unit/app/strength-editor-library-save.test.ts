@@ -1,8 +1,10 @@
 // @vitest-environment nuxt
 
 import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { nextTick } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import StrengthExercisesEditor from '../../../app/components/workouts/planned/StrengthExercisesEditor.vue'
+import { hasStructureDraft } from '../../../app/utils/structure-draft'
 
 vi.mock('@tolgee/vue', async () => {
   const en: Record<string, string> = (await import('../../../app/i18n/en/planned-workout.json'))
@@ -52,4 +54,23 @@ it('keeps the seconds of a planned duration when it is saved again', async () =>
   })
 
   expect((editor.vm as any).buildStructuredWorkoutPayload().durationSec).toBe(1830)
+})
+
+it('notices unsaved edits until the editor closes (CW-1337)', async () => {
+  const editor = await mountSuspended(StrengthExercisesEditor, {
+    shallow: true,
+    props: {
+      exercises: [{ name: 'Squat', sets: 3, reps: '5' }],
+      initialDurationSec: 1800
+    } as any
+  })
+  await nextTick()
+  expect(hasStructureDraft.value).toBe(false)
+
+  ;(editor as any).setupState.manualDurationMinutes.value = 45
+  await nextTick()
+  expect(hasStructureDraft.value).toBe(true)
+
+  editor.unmount()
+  expect(hasStructureDraft.value).toBe(false)
 })

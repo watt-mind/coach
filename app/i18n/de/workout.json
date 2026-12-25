@@ -157,7 +157,7 @@
   "charts_scores_30d": "Workout-Scores (30 T)",
   "charts_volume_8w": "Wochenumfang (8 Wo.)",
   "chart_strength_block": "Kraftblock",
-  "chart_step_inferred": "{step} @ {cadence} rpm (abgeleitet)",
+  "chart_step_inferred": "{step} @ {cadence} (abgeleitet)",
   "chart_steps_title": "Workout-Schritte",
   "chart_settings_title": "Einstellungen: {title}",
   "chart_settings_type": "Diagrammtyp",
