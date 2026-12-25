@@ -12,8 +12,15 @@ import {
   type RepairUndoFile
 } from './repair-undo'
 
-/** What normalizeTSS can write to a workout. */
-const LOAD_SELECT = { tss: true, tssEstimate: true, hrLoad: true } as const
+/** What a repair can write to a workout. */
+const LOAD_SELECT = {
+  tss: true,
+  tssEstimate: true,
+  hrLoad: true,
+  trainingLoad: true,
+  trimp: true
+} as const
+const LOAD_FIELDS = Object.keys(LOAD_SELECT) as (keyof typeof LOAD_SELECT)[]
 /** Also what tells whether a load may change. */
 export const EDIT_SELECT = {
   ...LOAD_SELECT,
@@ -21,15 +28,26 @@ export const EDIT_SELECT = {
   isDuplicate: true,
   manuallyEditedFields: true
 } as const
-type Loads = { tss: number | null; tssEstimate: number | null; hrLoad: number | null }
+type Loads = Record<keyof typeof LOAD_SELECT, number | null>
 /** `after` is missing if the run was stopped before it could save that. */
 export type LoadStep = { userId: string; id: string; before: Loads; after?: Loads }
 /** The loads one by one, then the fitness of their account, which an interrupted run doesn't have. */
 export type LoadRepairStep = LoadStep | FitnessStep
 type FoundWorkout = Loads & { id: string; durationSec: number; isDuplicate: boolean }
 
-const isSameLoads = (a: Loads, b: Loads) =>
-  a.tss === b.tss && a.tssEstimate === b.tssEstimate && a.hrLoad === b.hrLoad
+const pickLoads = (row: Loads) =>
+  Object.fromEntries(LOAD_FIELDS.map((field) => [field, row[field]])) as Loads
+/** `saved` can come from an older undo file, which has fewer fields. */
+const isSameLoads = (row: Loads, saved: Partial<Loads>) =>
+  LOAD_FIELDS.every((field) => saved[field] === undefined || row[field] === saved[field])
+
+/** The loads that nobody can reach in that time, or that are negative. */
+export function impossibleLoadFields(row: Loads, durationSec: number) {
+  return (['tss', 'trainingLoad', 'hrLoad', 'trimp'] as const).filter((field) => {
+    const load = row[field]
+    return load !== null && (load < 0 || isImplausibleLoad(load, durationSec))
+  })
+}
 
 export const readLoadRepair = (path: string, command: string, isProd: boolean) =>
   readRepairUndoFile<LoadRepairStep>(path, command, isProd, (step) =>
@@ -64,20 +82,24 @@ export async function recalculateLoads(
   {
     undo,
     force,
+    clearFirst = false,
     allowImplausible = false,
     verbose = false
   }: {
     undo: Pick<RepairUndoFile<LoadRepairStep>, 'save'>
     /** Replaces a load that is there. */
     force: boolean
+    /** Removes impossible loads first, which the normal calculation would take over. */
+    clearFirst?: boolean
     /** Updates fitness also if nobody can reach the result. */
     allowImplausible?: boolean
     verbose?: boolean
   }
 ) {
   const result = { changed: 0, stillImpossible: 0, skipped: 0, failed: 0, fitnessFailed: false }
-  for (const { id, durationSec, isDuplicate, tss, tssEstimate, hrLoad } of workouts) {
-    const before = { tss, tssEstimate, hrLoad }
+  for (const workout of workouts) {
+    const { id, durationSec, isDuplicate, tss } = workout
+    const before = pickLoads(workout)
     try {
       // A sync or the athlete may have changed it since the list was read
       const current = await prisma.workout.findFirst({ where: { id, userId }, select: EDIT_SELECT })
@@ -93,15 +115,31 @@ export async function recalculateLoads(
       }
       undo.save({ userId, id, before })
       try {
-        await withoutConsoleLog(() => normalizeTSS(id, userId, force))
+        const toClear = clearFirst ? impossibleLoadFields(before, durationSec) : []
+        if (toClear.length > 0) {
+          await prisma.workout.update({
+            where: { id },
+            data: Object.fromEntries(toClear.map((field) => [field, null])),
+            select: { id: true }
+          })
+        }
+        try {
+          await withoutConsoleLog(() => normalizeTSS(id, userId, force))
+        } catch (error) {
+          // Without its old load the next run would not find it
+          if (toClear.length > 0) {
+            await prisma.workout.update({ where: { id }, data: before, select: { id: true } })
+          }
+          throw error
+        }
       } finally {
         const after = await prisma.workout.findUnique({ where: { id }, select: LOAD_SELECT })
         if (after) {
           undo.save({ userId, id, before, after })
-          if (after.tss !== null && isImplausibleLoad(after.tss, durationSec)) {
+          if (impossibleLoadFields(after, durationSec).includes('tss')) {
             result.stillImpossible++
           }
-          if (after.tss !== tss) result.changed++
+          if (after.tss !== tss || after.trainingLoad !== before.trainingLoad) result.changed++
           if (verbose) console.log(`  ${id}: ${tss} -> ${after.tss}`)
         }
       }
@@ -148,9 +186,8 @@ async function restoreAccount(
       continue
     }
     if (apply) {
-      const { tss, tssEstimate, hrLoad } = current
       const { count } = await prisma.workout.updateMany({
-        where: { id, userId, tss, tssEstimate, hrLoad },
+        where: { id, userId, ...pickLoads(current) },
         data: before
       })
       if (count === 0) {

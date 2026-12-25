@@ -1,10 +1,10 @@
 import { Command } from 'commander'
 import chalk from 'chalk'
 import type { PrismaClient } from '@prisma/client'
-import { isImplausibleLoad } from '../../server/utils/power-metrics'
 import { hasEditedTss } from '../../server/utils/workout-edits'
 import {
   EDIT_SELECT,
+  impossibleLoadFields,
   readLoadRepair,
   recalculateLoads,
   reportRestore,
@@ -13,28 +13,56 @@ import {
 } from './load-repair'
 import { addRepairOptions, RepairUndoFile, runRepair } from './repair-undo'
 
-/** Visible workouts whose stored load nobody can reach in that time, without hand-entered ones. */
-export async function findImpossibleLoads(prisma: PrismaClient, userId: string, minLoad: number) {
+/**
+ * Visible workouts whose stored load nobody can reach in that time, without hand-entered ones.
+ * Those of Intervals.icu apart: their loads come from there, and can also be negative.
+ */
+export async function findImpossibleLoads(
+  prisma: PrismaClient,
+  userId: string,
+  minLoad: number,
+  fromIntervals = false
+) {
   const workouts = await prisma.workout.findMany({
     where: {
       userId,
       isDuplicate: false,
-      // normalizeTSS keeps the load of Intervals.icu
-      source: { not: 'intervals' },
+      source: fromIntervals ? 'intervals' : { not: 'intervals' },
       durationSec: { gt: 0 },
-      tss: { gte: minLoad }
+      ...(fromIntervals
+        ? {
+            OR: [{ gte: minLoad }, { lt: 0 }].flatMap((load) => [
+              { tss: load },
+              { trainingLoad: load }
+            ])
+          }
+        : { tss: { gte: minLoad } })
     },
-    select: { id: true, type: true, durationSec: true, ...EDIT_SELECT },
+    select: { id: true, type: true, durationSec: true, elapsedTimeSec: true, ...EDIT_SELECT },
     orderBy: { date: 'asc' }
   })
-  return workouts.filter((w) => isImplausibleLoad(w.tss!, w.durationSec) && !hasEditedTss(w))
+  return (
+    workouts
+      // The import of Intervals.icu goes by the longest time too, see readIntervalsLoad.
+      .map(({ elapsedTimeSec, ...w }) => ({
+        ...w,
+        durationSec: fromIntervals ? Math.max(w.durationSec, elapsedTimeSec ?? 0) : w.durationSec
+      }))
+      .filter((w) => {
+        const fields: string[] = impossibleLoadFields(w, w.durationSec)
+        const isImpossible =
+          fields.includes('tss') || (fromIntervals && fields.includes('trainingLoad'))
+        return isImpossible && !hasEditedTss(w)
+      })
+  )
 }
 
 const impossibleLoadsCommand = new Command('impossible-loads')
 
 addRepairOptions(impossibleLoadsCommand)
-  .description('Recalculate stored training loads of one account that nobody can reach')
-  .requiredOption('--user <email_or_id>', 'The account')
+  .description('Recalculate stored training loads that nobody can reach')
+  .option('--user <email_or_id>', 'Only this account')
+  .option('--intervals', 'The workouts of Intervals.icu instead of all others')
   .option('--min-load <number>', 'Only workouts with at least this load', '100')
   .option('--expect <number>', 'With --apply: how many workouts the dry run listed')
   .addHelpText(
@@ -44,12 +72,19 @@ Such loads come from a threshold power that is far too low. The new load uses th
 of the workout's day, and heart rate where power still gives an impossible one. Use the code of the
 running release, or a sync can calculate the old values again.
 
-Loads from Intervals.icu and those entered by the athlete never change. Fitness and fatigue are
-recalculated for the whole account. --apply needs --expect and stops if the number of workouts is
+With --intervals it covers the loads that Intervals.icu sent, also negative ones. They are removed
+and calculated from the recording. Run this only with a release that contains CW-1366, or the next
+sync brings them back.
+
+Loads entered by the athlete never change. Fitness and fatigue of each changed account are
+recalculated as a whole. --apply needs --expect and stops if the number of workouts is
 another one. It saves the old values to a file in backups/, or to --undo-file.
 
-If a run is interrupted, fitness and fatigue are out of date. Run it again with the number that a
-new dry run shows, also if that is 0: this recalculates them. Each run has its own undo file; to
+If a run is interrupted, fitness and fatigue of its last account are out of date. Run it again for
+that account with --user and the number that a new dry run shows, also if that is 0: this
+recalculates them. Then run it again for the others.
+With --intervals, first undo the workout at which it stopped, which can be without a load:
+--restore <file> --include-unfinished --user <id> --apply. Each run has its own undo file; to
 undo several, restore the last one first. An interrupted restore can be repeated.
 `
   )
@@ -64,50 +99,82 @@ undo several, restore the last one first. An interrupted restore can be repeated
       process.exit(1)
     }
     await runRepair(options, async (prisma, isProd, apply) => {
-      const user = await prisma.user.findFirst({
-        where: { OR: [{ id: options.user }, { email: options.user }] },
-        select: { id: true, ftp: true }
-      })
-      if (!user) throw new Error('Account not found.')
+      const fromIntervals = Boolean(options.intervals)
+      const only = options.user
+        ? await prisma.user.findFirst({
+            where: { OR: [{ id: options.user }, { email: options.user }] },
+            select: { id: true }
+          })
+        : undefined
+      if (only === null) throw new Error('Account not found.')
 
       if (options.restore) {
         const steps = readLoadRepair(options.restore, 'impossible-loads', isProd)
-        const own = steps.filter((step) => step.userId === user.id)
-        if (steps.length > own.length) throw new Error('That run was on another account.')
+        const own = steps.filter((step) => !only || step.userId === only.id)
         const includeUnfinished = Boolean(options.includeUnfinished)
         reportRestore(apply, await restoreLoads(prisma, own, { apply, includeUnfinished }))
         return
       }
 
-      const workouts = await findImpossibleLoads(prisma, user.id, minLoad)
-      console.log(`Account ${user.id}, threshold power in the profile: ${user.ftp ?? 'none'}`)
+      const users = await prisma.user.findMany({
+        where: only ?? {
+          workouts: { some: { source: fromIntervals ? 'intervals' : { not: 'intervals' } } }
+        },
+        select: { id: true, ftp: true },
+        orderBy: { id: 'asc' }
+      })
+      const accounts = []
+      for (const { id, ftp } of users) {
+        const workouts = await findImpossibleLoads(prisma, id, minLoad, fromIntervals)
+        // The account that was asked for also without any, to finish an interrupted run
+        if (workouts.length > 0 || only) accounts.push({ id, ftp, workouts })
+      }
+      const total = accounts.reduce((sum, { workouts }) => sum + workouts.length, 0)
+
       if (!apply) {
-        for (const w of workouts) {
-          console.log(`  ${w.id}: ${w.source} ${w.type}, ${w.durationSec} s, load ${w.tss}`)
+        for (const { id, ftp, workouts } of accounts) {
+          console.log(`Account ${id}, threshold power in the profile: ${ftp ?? 'none'}`)
+          for (const w of workouts) {
+            console.log(
+              `  ${w.id}: ${w.source} ${w.type}, ${w.durationSec} s, load ${w.tss ?? w.trainingLoad}`
+            )
+          }
         }
-        console.log(chalk.green(`Workouts to recalculate: ${workouts.length}`))
+        console.log(chalk.green(`Workouts to recalculate: ${total}`))
         return
       }
-      if (String(workouts.length) !== options.expect.trim()) {
-        throw new Error(
-          `Found ${workouts.length} workouts, not ${options.expect}. Nothing changed.`
-        )
+      if (String(total) !== options.expect.trim()) {
+        throw new Error(`Found ${total} workouts, not ${options.expect}. Nothing changed.`)
       }
       const undo = new RepairUndoFile<LoadRepairStep>('impossible-loads', isProd, options.undoFile)
       console.log(`Undo file, keep it: ${undo.path}`)
-      const result = await recalculateLoads(prisma, user.id, workouts, {
-        undo,
-        force: true,
-        // The rest of the account can still be wrong, but this only brings it closer
-        allowImplausible: true,
-        verbose: true
-      })
+      const sum = { changed: 0, skipped: 0, stillImpossible: 0, failed: 0 }
+      const staleLoads: string[] = []
+      for (const { id, workouts } of accounts) {
+        console.log(`Account ${id}`)
+        const result = await recalculateLoads(prisma, id, workouts, {
+          undo,
+          // normalizeTSS would keep the load of Intervals.icu
+          force: !fromIntervals,
+          clearFirst: fromIntervals,
+          // The rest of the account can still be wrong, but this only brings it closer
+          allowImplausible: true,
+          verbose: true
+        })
+        for (const key of Object.keys(sum) as (keyof typeof sum)[]) sum[key] += result[key]
+        if (result.fitnessFailed) staleLoads.push(id)
+      }
       console.log(
         chalk.green(
-          `Done. Changed: ${result.changed} of ${workouts.length}, skipped: ${result.skipped}, still impossible: ${result.stillImpossible}, failed: ${result.failed}`
+          `Done. Changed: ${sum.changed} of ${total}, skipped: ${sum.skipped}, still impossible: ${sum.stillImpossible}, failed: ${sum.failed}`
         )
       )
-      if (result.failed || result.stillImpossible || result.skipped || result.fitnessFailed) {
+      if (staleLoads.length > 0) {
+        console.error(
+          chalk.red(`Fitness to recalculate with "backfill fitness": ${staleLoads.join(', ')}`)
+        )
+      }
+      if (sum.failed || sum.stillImpossible || sum.skipped || staleLoads.length > 0) {
         process.exitCode = 1
       }
     })
