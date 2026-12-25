@@ -634,7 +634,7 @@ describe('deduplicationService.mergeDuplicateGroup with two planned workouts', (
 })
 
 describe('deduplicationService.mergeDuplicateGroup energy', () => {
-  async function merge(winner: object, copy: object) {
+  async function merge(winner: object, copy: Record<string, unknown>) {
     const { workoutUpdate } = installTransactionDouble({ liveWorkoutIds: ['best', 'copy'] })
     const group = buildGroup('best', 'copy', copy)
     Object.assign(group.workouts[0]!, winner)
