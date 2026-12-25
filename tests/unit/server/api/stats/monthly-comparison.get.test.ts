@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { PLANNED_SESSION_WHERE } from '../../../../../server/utils/planned-sessions'
+import { PLANNED_LOAD_WHERE } from '../../../../../server/utils/planned-sessions'
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { getEffectiveUserId } from '../../../../../server/utils/coaching'
 import { getUserLocalDate, getUserTimezone } from '../../../../../server/utils/date'
@@ -77,8 +77,18 @@ describe('GET /api/stats/monthly-comparison', () => {
     await handler({ query: { sport: 'all' } } as any)
 
     expect(prismaMock.plannedWorkout.findMany.mock.calls[0]![0].where).toMatchObject(
-      PLANNED_SESSION_WHERE
+      PLANNED_LOAD_WHERE
     )
+  })
+
+  it('counts races, which are in the completed totals as well', async () => {
+    await (
+      await getHandler()
+    )({ query: {} } as any)
+
+    const where = JSON.stringify(prismaMock.plannedWorkout.findMany.mock.calls[0]![0].where)
+    expect(where).not.toContain('RACE_A')
+    expect(where).not.toContain('EVENT')
   })
 
   it('uses adjacent local months for labels and completed workout query bounds', async () => {
@@ -216,7 +226,7 @@ describe('GET /api/stats/monthly-comparison', () => {
             gte: new Date('2026-11-01T00:00:00Z'),
             lte: new Date('2026-11-30T00:00:00Z')
           },
-          ...PLANNED_SESSION_WHERE
+          ...PLANNED_LOAD_WHERE
         }
       })
     )

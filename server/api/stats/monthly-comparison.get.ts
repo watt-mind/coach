@@ -11,7 +11,7 @@ import {
 } from '../../utils/date'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { prisma } from '../../utils/db'
-import { PLANNED_SESSION_WHERE } from '../../utils/planned-sessions'
+import { PLANNED_LOAD_WHERE } from '../../utils/planned-sessions'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['workout:read'])
@@ -78,8 +78,8 @@ export default defineEventHandler(async (event) => {
           lte: endOfCurrentMonth
         },
         type: sport ? sport : undefined,
-        // Rest days and notes are not sessions, so they are not planned training.
-        ...PLANNED_SESSION_WHERE
+        // Races count: once ridden they are in the completed totals too.
+        ...PLANNED_LOAD_WHERE
       },
       select: {
         date: true,
