@@ -134,6 +134,20 @@ describe('planned-workout-intervals-publish', () => {
     expect(createIntervalsPlannedWorkout).not.toHaveBeenCalled()
   })
 
+  it('reads the workout under the lock and refuses while another request publishes', async () => {
+    const lock = await import('../../../../server/utils/planned-workout-publish-lock')
+    const locked = vi
+      .spyOn(lock, 'withPlannedWorkoutPublishLock')
+      .mockRejectedValueOnce(new lock.PublishLockBusyError())
+
+    await expect(publishPlannedWorkoutToIntervals(userId, workoutId)).resolves.toMatchObject({
+      success: false,
+      code: 'publish_in_progress'
+    })
+    expect(prisma.plannedWorkout.findUnique).not.toHaveBeenCalled()
+    locked.mockRestore()
+  })
+
   it('blocks publish while structure generation is in flight', async () => {
     vi.mocked(hasActiveStructureGenerationRun).mockResolvedValue(true)
 

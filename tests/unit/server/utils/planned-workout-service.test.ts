@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../server/utils/db'
-import { createIntervalsPlannedWorkout } from '../../../../server/utils/intervals'
 import { syncPlannedWorkoutToIntervals } from '../../../../server/utils/intervals-sync'
 import {
   createPlannedWorkoutForUser,
@@ -26,7 +25,6 @@ vi.mock('../../../../server/utils/db', () => ({
 }))
 
 vi.mock('../../../../server/utils/intervals', () => ({
-  createIntervalsPlannedWorkout: vi.fn(),
   deleteIntervalsPlannedWorkout: vi.fn(),
   normalizeIntervalsSportType: vi.fn((value: string) => value),
   isIntervalsEventId: vi.fn((value: unknown) => /^\d+$/.test(String(value))),
@@ -169,17 +167,41 @@ describe('deletePlannedWorkoutForUser (CW-1222)', () => {
 })
 
 describe('events that Coach Watts published (CW-1206)', () => {
-  it('records the event of a workout the athlete creates', async () => {
+  it.each([
+    [
+      'is published',
+      { success: true, synced: true, result: { id: 55 } },
+      { syncStatus: 'SYNCED', externalId: '55', rawJson: { id: 55 } }
+    ],
+    [
+      'waits in the queue',
+      { success: true, synced: false, error: 'Intervals API error: 503' },
+      { syncStatus: 'PENDING', syncError: 'Intervals API error: 503' }
+    ]
+  ])('publishes a created workout after saving it, which %s', async (_case, sync, saved) => {
+    const steps = [{ type: 'Active', durationSeconds: 600, power: { value: 0.8, units: '%' } }]
     vi.mocked(prisma.integration.findFirst).mockResolvedValue({ settings: {} } as any)
-    vi.mocked(createIntervalsPlannedWorkout).mockResolvedValueOnce({ id: 55 } as any)
-    await createPlannedWorkoutForUser('user-1', { date: '2026-07-19', title: 'Ride' })
-
-    expect(vi.mocked(plannedWorkoutRepository.create).mock.lastCall![0]).toMatchObject({
-      externalId: '55',
-      publishTargets: {
-        create: { provider: 'intervals', externalId: '55', createdByCoachWatts: true }
-      }
+    vi.mocked(plannedWorkoutRepository.create).mockResolvedValueOnce({ id: 'new' } as any)
+    vi.mocked(syncPlannedWorkoutToIntervals).mockResolvedValueOnce(sync)
+    vi.mocked(plannedWorkoutRepository.update).mockResolvedValueOnce({ id: 'new' } as any)
+    await createPlannedWorkoutForUser('user-1', {
+      date: '2026-07-19',
+      title: 'Ride',
+      structuredWorkout: { steps }
     })
+
+    expect(vi.mocked(plannedWorkoutRepository.create).mock.lastCall![0].syncStatus).toBe('PENDING')
+    // The saved workout has an id, so a failed publication can be queued.
+    expect(syncPlannedWorkoutToIntervals).toHaveBeenLastCalledWith(
+      'CREATE',
+      expect.objectContaining({ id: 'new' }),
+      'user-1'
+    )
+    expect(plannedWorkoutRepository.update).toHaveBeenLastCalledWith(
+      'new',
+      'user-1',
+      expect.objectContaining(saved)
+    )
   })
 
   it('records the event of a generated workout when the athlete takes it over', async () => {
@@ -514,7 +536,7 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
   const create = async (body: Record<string, unknown>, options?: { publish?: boolean }) => {
     vi.clearAllMocks()
     vi.mocked(prisma.integration.findFirst).mockResolvedValue({ settings: {} } as any)
-    vi.mocked(createIntervalsPlannedWorkout).mockResolvedValue({ id: 7 } as any)
+    vi.mocked(syncPlannedWorkoutToIntervals).mockResolvedValue({ success: true, synced: true })
     vi.mocked(plannedWorkoutRepository.create).mockResolvedValue({ id: 'w1' } as any)
     await createPlannedWorkoutForUser(
       'user-1',
@@ -536,7 +558,7 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
   it('keeps a workout off Intervals.icu when asked to', async () => {
     const saved = await create({ type: 'Rest', durationSec: 0 }, { publish: false })
 
-    expect(createIntervalsPlannedWorkout).not.toHaveBeenCalled()
+    expect(syncPlannedWorkoutToIntervals).not.toHaveBeenCalled()
     expect(saved.syncStatus).toBe('LOCAL_ONLY')
   })
 })

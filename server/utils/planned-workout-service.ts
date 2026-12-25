@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { createError } from 'h3'
 import { prisma } from './db'
 import { getDefaultWorkoutStartTime, resolveNewWorkoutStartTime } from './default-start-time'
-import { createIntervalsPlannedWorkout, isIntervalsEventId } from './intervals'
+import { isIntervalsEventId } from './intervals'
 import {
   queueSyncOperation,
   removeReplacedPlannedWorkoutsFromIntervals,
@@ -55,6 +55,38 @@ export function assertPlannedDuration(body: any) {
       message: 'The duration of a planned workout must be between 0 and 24 hours.'
     })
   }
+}
+
+type IntervalsSyncResult = Awaited<ReturnType<typeof syncPlannedWorkoutToIntervals>>
+
+/** Saves on a workout how its publication to Intervals.icu went. */
+async function saveIntervalsSyncResult(
+  userId: string,
+  workoutId: string,
+  syncResult: IntervalsSyncResult,
+  data: Prisma.PlannedWorkoutUpdateInput = {}
+) {
+  return await plannedWorkoutRepository
+    .update(workoutId, userId, {
+      ...data,
+      syncStatus: syncResult.synced ? 'SYNCED' : 'PENDING',
+      lastSyncedAt: syncResult.synced ? new Date() : undefined,
+      syncError: syncResult.error || null,
+      ...(syncResult.synced &&
+        syncResult.result?.id && {
+          externalId: String(syncResult.result.id)
+        })
+    })
+    .catch(async (error: any) => {
+      if (error?.code !== 'P2025') throw error
+      // The workout was deleted while it was being published: take the event back.
+      if (syncResult.synced && syncResult.result?.id) {
+        await removeReplacedPlannedWorkoutsFromIntervals(userId, [
+          { id: workoutId, externalId: String(syncResult.result.id) }
+        ])
+      }
+      throw createError({ statusCode: 404, message: 'Workout not found' })
+    })
 }
 
 async function getPlannedWorkoutSyncSettings(
@@ -152,41 +184,14 @@ export async function createPlannedWorkoutForUser(
     ...body,
     ...(structureWrite ? structureWrite.data : {})
   }
-  const workoutDoc = await buildWorkoutDoc(userId, null, body)
+  // Refuses a structure that cannot be published before anything is saved.
+  await buildWorkoutDoc(userId, null, body)
   const { integration, importPlannedWorkouts } = await getPlannedWorkoutSyncSettings(userId)
+  const publish = Boolean(integration) && importPlannedWorkouts && options.publish !== false
 
-  let intervalsWorkout = null
-  let externalId = `adhoc-${Date.now()}`
-  let syncStatus = 'LOCAL_ONLY'
-
-  if (integration && importPlannedWorkouts && options.publish !== false) {
-    try {
-      intervalsWorkout = await createIntervalsPlannedWorkout(integration, {
-        date: forcedDate,
-        startTime,
-        title: body.title,
-        description: body.description,
-        type: body.type || 'Ride',
-        category: body.category,
-        durationSec: body.durationSec,
-        tss: body.tss,
-        workout_doc: workoutDoc || undefined
-      })
-      externalId = String(intervalsWorkout.id)
-      syncStatus = 'SYNCED'
-    } catch (error) {
-      console.error('Failed to sync to Intervals.icu:', error)
-      syncStatus = 'PENDING'
-    }
-  }
-
-  if (structureWrite && syncStatus === 'SYNCED') {
-    delete (structureWrite.data as any).syncStatus
-  }
-
-  const plannedWorkout = await plannedWorkoutRepository.create({
+  let plannedWorkout = await plannedWorkoutRepository.create({
     userId,
-    externalId,
+    externalId: `adhoc-${Date.now()}`,
     date: forcedDate,
     startTime,
     title: body.title,
@@ -199,25 +204,28 @@ export async function createPlannedWorkoutForUser(
     workIntensity: body.workIntensity,
     fuelingStrategy: body.fuelingStrategy || 'STANDARD',
     completed: false,
-    syncStatus,
     managedBy: 'USER',
     ...(trainingWeekId ? { trainingWeekId } : {}),
     ...(structureWrite ? structureWrite.data : {}),
-    ...(intervalsWorkout
-      ? {
-          publishTargets: {
-            create: {
-              provider: 'intervals',
-              externalId,
-              createdByCoachWatts: true,
-              status: 'SYNCED',
-              lastSyncedAt: new Date()
-            }
-          }
-        }
-      : {}),
-    rawJson: intervalsWorkout || {}
+    syncStatus: publish ? 'PENDING' : 'LOCAL_ONLY',
+    rawJson: {}
   })
+
+  if (publish) {
+    // The workout is saved, so a failed publication must not fail the request.
+    const syncResult = await syncPlannedWorkoutToIntervals('CREATE', plannedWorkout, userId).catch(
+      (error): IntervalsSyncResult => {
+        console.error('Failed to sync to Intervals.icu:', error)
+        return { success: false, synced: false, error: error?.message }
+      }
+    )
+    plannedWorkout = await saveIntervalsSyncResult(
+      userId,
+      plannedWorkout.id,
+      syncResult,
+      syncResult.synced ? { rawJson: syncResult.result } : {}
+    )
+  }
 
   try {
     if (await isNutritionTrackingEnabled(userId)) {
@@ -524,26 +532,7 @@ export async function updatePlannedWorkoutForUser(
       userId
     )
 
-    const finalWorkout = await plannedWorkoutRepository
-      .update(workoutId, userId, {
-        syncStatus: syncResult.synced ? 'SYNCED' : 'PENDING',
-        lastSyncedAt: syncResult.synced ? new Date() : undefined,
-        syncError: syncResult.error || null,
-        ...(syncResult.synced &&
-          syncResult.result?.id && {
-            externalId: String(syncResult.result.id)
-          })
-      })
-      .catch(async (error: any) => {
-        if (error?.code !== 'P2025') throw error
-        // The workout was deleted while it was being published: take the event back.
-        if (syncResult.synced && syncResult.result?.id) {
-          await removeReplacedPlannedWorkoutsFromIntervals(userId, [
-            { id: workoutId, externalId: String(syncResult.result.id) }
-          ])
-        }
-        throw createError({ statusCode: 404, message: 'Workout not found' })
-      })
+    const finalWorkout = await saveIntervalsSyncResult(userId, workoutId, syncResult)
 
     return {
       success: true,

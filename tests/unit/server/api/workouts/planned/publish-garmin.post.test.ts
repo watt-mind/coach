@@ -5,8 +5,11 @@ import { prisma } from '../../../../../../server/utils/db'
 import {
   createGarminCourse,
   createGarminWorkout,
-  createGarminWorkoutSchedule
+  createGarminWorkoutSchedule,
+  updateGarminWorkout
 } from '../../../../../../server/utils/garmin-push'
+
+import { plannedWorkoutPublishRepository } from '../../../../../../server/utils/repositories/plannedWorkoutPublishRepository'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', vi.fn())
@@ -137,4 +140,33 @@ describe.each([
     await refused
     expect(prisma.integration.update).not.toHaveBeenCalled()
   })
+})
+
+it('retries a failed Garmin schedule with the workout it has already created', async () => {
+  vi.clearAllMocks()
+  storedScope('WORKOUT_IMPORT')
+  vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'user-1' } } as any)
+  let target: any = null
+  vi.mocked(plannedWorkoutPublishRepository.getByProvider).mockImplementation(async () => target)
+  vi.mocked(plannedWorkoutPublishRepository.upsert).mockImplementation((async (
+    _id: string,
+    _provider: string,
+    data: object
+  ) => {
+    const defined = Object.entries(data).filter(([, value]) => value !== undefined)
+    target = { ...target, ...Object.fromEntries(defined) }
+    return target
+  }) as any)
+  vi.mocked(createGarminWorkout).mockResolvedValue({ workoutId: 41 } as any)
+  vi.mocked(createGarminWorkoutSchedule)
+    .mockRejectedValueOnce(new Error('Garmin create schedule failed (503)'))
+    .mockResolvedValueOnce({} as any)
+
+  await expect(publish('training')).rejects.toMatchObject({ statusCode: 500 })
+  expect(target).toMatchObject({ externalId: '41', status: 'FAILED' })
+
+  await expect(publish('training')).resolves.toMatchObject({ success: true })
+  expect(createGarminWorkout).toHaveBeenCalledTimes(1)
+  expect(updateGarminWorkout).toHaveBeenCalledWith(expect.anything(), '41', expect.anything())
+  expect(target).toMatchObject({ externalId: '41', scheduleId: 'schedule-1', status: 'SYNCED' })
 })

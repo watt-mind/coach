@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Job } from 'bullmq'
-import { acquireExclusiveLock, type LockStore } from '../../../cli/worker/exclusive-lock'
+import { acquireExclusiveLock, type LockStore } from '../../../server/utils/exclusive-lock'
 import { createKeyedLimiter, processMainTaskJob } from '../../../cli/worker/start'
 import { registerCanonicalTaskHandler } from '../../../server/utils/task-registry'
 import { triggerWorkoutDeduplicationIfEnabled } from '../../../server/utils/trigger-workout-deduplication'
