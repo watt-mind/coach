@@ -32,7 +32,12 @@ defineRouteMeta({
               type: 'object',
               properties: {
                 success: { type: 'boolean' },
-                message: { type: 'string' }
+                message: { type: 'string' },
+                structureGeneration: {
+                  type: 'string',
+                  enum: ['queued', 'failed'],
+                  description: 'Whether new steps are being generated. Not set for a rest day.'
+                }
               }
             }
           }
@@ -93,7 +98,9 @@ export default defineEventHandler(async (event) => {
   // Prepare the new description (completely replacing the old one)
   const newDescription = `${modifications.description || ''}${modifications.zone_adjustments ? `\n\nZone Adjustments: ${modifications.zone_adjustments}` : ''}`
   const type =
-    modifications.new_type === 'Gym' ? 'WeightTraining' : modifications.new_type || 'Ride'
+    modifications.new_type === 'Gym'
+      ? 'WeightTraining'
+      : modifications.new_type || targetWorkout?.type || 'Ride'
   const title =
     modifications.new_title?.trim() ||
     (type === 'Rest' ? 'Rest Day' : targetWorkout?.title || 'Updated Workout')
@@ -137,7 +144,7 @@ export default defineEventHandler(async (event) => {
   let updatedWorkout
 
   if (targetPlannedWorkoutId) {
-    if (type === 'Rest') await supersedeActiveStructureGenerationRuns(targetPlannedWorkoutId)
+    await supersedeActiveStructureGenerationRuns(targetPlannedWorkoutId)
     updatedWorkout = await prisma.plannedWorkout.update({
       where: { id: targetPlannedWorkoutId },
       data: {
@@ -149,7 +156,8 @@ export default defineEventHandler(async (event) => {
         modifiedLocally: true,
         syncStatus: nextSyncStatus(targetWorkout?.syncStatus),
         syncError: null,
-        ...(type === 'Rest' ? buildStructureClearFields() : {})
+        // The old steps belong to the old session, also when no new ones can be generated.
+        ...buildStructureClearFields()
       }
     })
   } else {
@@ -204,20 +212,23 @@ export default defineEventHandler(async (event) => {
 
   // Trigger regeneration of structured workout based on the new description/title/params.
   // The generation task is responsible for syncing the final structure to Intervals.
+  let structureGeneration: 'queued' | 'failed' | undefined
   if (requiresStructure) {
     const queued = await enqueuePlannedWorkoutStructureGeneration({
       userId,
       plannedWorkoutId: targetPlannedWorkoutId!,
       source: 'recommendation'
     })
+    structureGeneration = queued.status
     if (queued.status !== 'queued') {
       console.error(
         'Failed to trigger structure generation after recommendation accept:',
         queued.error
       )
     }
-  } else if (!isLocal) {
-    // Rest-day or metadata-only updates can sync immediately because no structured steps are pending.
+  }
+  if (structureGeneration !== 'queued' && !isLocal) {
+    // Without pending steps nothing else would bring the change to Intervals.
     await syncPlannedWorkoutToIntervals(
       'UPDATE',
       {
@@ -252,6 +263,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     success: true,
-    message: 'Workout updated successfully'
+    message: 'Workout updated successfully',
+    ...(structureGeneration ? { structureGeneration } : {})
   }
 })

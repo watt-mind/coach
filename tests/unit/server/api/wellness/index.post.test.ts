@@ -72,6 +72,38 @@ describe('POST /api/wellness measurement attribution', () => {
     ])
   })
 
+  it('records no weight that the athlete cleared in the wellness record', async () => {
+    vi.mocked(wellnessRepository.upsert).mockResolvedValue({
+      record: {
+        id: 'wellness-1',
+        date: new Date('2026-03-04'),
+        weight: null,
+        bodyFat: 18,
+        history: [{ source: 'manual_edit', changes: { weight: { old: 71, new: null } } }]
+      }
+    } as any)
+
+    await upload({ weight: 70, bodyFat: 18, rawJson: { source: 'healthkit' } })
+
+    expect(recorded()).toEqual([['body_fat_pct', 18, 'manual']])
+  })
+
+  it('records no cleared body fat from the raw data of another source either', async () => {
+    vi.mocked(wellnessRepository.upsert).mockResolvedValue({
+      record: {
+        id: 'wellness-1',
+        date: new Date('2026-03-04'),
+        weight: 70,
+        bodyFat: null,
+        history: [{ source: 'manual_edit', changes: { bodyFat: { old: 20, new: null } } }]
+      }
+    } as any)
+
+    await upload({ bodyFat: 22.3, rawJson: { fatRatio: 22.3, muscleMass: 33 } })
+
+    expect(recorded()).toEqual([['muscle_mass_kg', 33, 'manual']])
+  })
+
   it('records rawJson-only body composition from the request', async () => {
     await upload({ rawJson: { muscleMass: 33 } })
 

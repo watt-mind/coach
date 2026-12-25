@@ -66,6 +66,7 @@ function countPlanWeeks(
 }
 
 export default defineEventHandler(async (event) => {
+  const requestedAt = new Date()
   const authUser = await requireAuth(event, ['plan:write'])
 
   const body = await readBody(event)
@@ -229,6 +230,8 @@ export default defineEventHandler(async (event) => {
     targetDate: end,
     strategy,
     status: 'DRAFT',
+    // Orders the plans by their requests: the structure of an earlier one can take longer.
+    createdAt: requestedAt,
     activityTypes: preferredActivityTypes,
     customInstructions: customInstructions,
     recoveryRhythm,
@@ -298,6 +301,19 @@ export default defineEventHandler(async (event) => {
   })
   const { plan, queuedRemovals } = await prisma.$transaction(
     async (tx) => {
+      // Requests of the same athlete take turns here.
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
+      const newerPlan = await tx.trainingPlan.findFirst({
+        where: { userId, isTemplate: false, createdAt: { gt: requestedAt } },
+        select: { id: true }
+      })
+      if (newerPlan) {
+        throw createError({
+          statusCode: 409,
+          message: 'A newer plan was created in the meantime.'
+        })
+      }
+
       // A draft that is being activated right now is no longer one once its row is free.
       const drafts = await tx.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "TrainingPlan"

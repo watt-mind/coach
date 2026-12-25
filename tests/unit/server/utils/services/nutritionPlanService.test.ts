@@ -813,6 +813,39 @@ describe('nutritionPlanService', () => {
       ).toBe(item)
     })
 
+    describe('a slot named in the words of the athlete', () => {
+      const slot = (slotName: string, windowKey: string) => ({
+        type: 'DAILY_BASE',
+        windowKey,
+        slotName,
+        startTime: '2026-02-15T07:00:00.000Z',
+        endTime: '2026-02-15T08:00:00.000Z'
+      })
+      const reggeli = slot('Reggeli', 'DAILY_BASE:reggeli')
+      const oats = (at: string) => ({
+        id: 'oats',
+        mealType: 'breakfast',
+        name: 'Oats',
+        at: new Date(at)
+      })
+      const match = (windows: any[], at = '2026-02-15T07:15:00.000Z') =>
+        nutritionPlanService.matchLoggedItemToPlanMeal(
+          { windowType: 'DAILY_BASE:reggeli' },
+          windows,
+          [oats(at)],
+          new Set()
+        )
+
+      it('takes the meal logged in its hour', () => {
+        expect(match([reggeli])).toMatchObject({ id: 'oats' })
+        expect(match([reggeli], '2026-02-15T12:00:00.000Z')).toBeNull()
+      })
+
+      it('leaves the meal to a slot of that hour that carries its name', () => {
+        expect(match([reggeli, slot('Breakfast', 'DAILY_BASE:breakfast')])).toBeNull()
+      })
+    })
+
     it('still rejects items outside the window or of an unrelated meal type', () => {
       const planMeal = { windowType: 'DAILY_BASE:snack' }
       const outsideWindow = {

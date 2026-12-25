@@ -324,6 +324,20 @@ describe('POST /api/nutrition meal bucketing', () => {
     await expect(post({ waterMl: 1500 })).resolves.toMatchObject({ ...macros, waterMl: 1500 })
   })
 
+  it('adds the meal of an app to the totals of a day without items', async () => {
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue({
+      calories: 1200,
+      protein: 60,
+      waterMl: 1500
+    } as any)
+    vi.mocked(nutritionRepository.saveWithVersionCheck).mockImplementation(
+      async (_u, _d, _s, data) => data as any
+    )
+    const { data } = (await upload('Oats')) as any
+    // Every meal counts with 400 ml of its own.
+    expect(data).toMatchObject({ calories: 1300, carbs: 20, protein: 60, waterMl: 1900 })
+  })
+
   it('keeps stored water on a later macros-only upload', async () => {
     scalarDay()
     await post({ waterMl: 1500 })

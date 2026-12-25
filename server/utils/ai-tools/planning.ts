@@ -1,6 +1,7 @@
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../../utils/db'
+import { NOT_A_DRAFT_PREVIEW } from '../plans/draft-preview'
 import {
   getDefaultWorkoutStartTime,
   resolveNewWorkoutStartTime
@@ -632,6 +633,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       const plan = await prisma.weeklyTrainingPlan.findFirst({
         where: {
           userId,
+          ...NOT_A_DRAFT_PREVIEW,
           weekStartDate: {
             lte: currentWeekStart
           }

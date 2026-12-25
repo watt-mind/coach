@@ -54,6 +54,19 @@ export function athleteEditedFields(
   return fields
 }
 
+/** The body measurements that the athlete removed from a stored wellness record. */
+export function clearedBodyMetrics(record: {
+  weight?: number | null
+  bodyFat?: number | null
+  history?: unknown
+}): Array<'weight' | 'body_fat_pct'> {
+  const edited = athleteEditedFields(record.history)
+  const cleared: Array<'weight' | 'body_fat_pct'> = []
+  if (record.weight == null && edited.has('weight')) cleared.push('weight')
+  if (record.bodyFat == null && edited.has('bodyFat')) cleared.push('body_fat_pct')
+  return cleared
+}
+
 /**
  * The value a field has without the writes of one source: what another source stored before them,
  * or null. A value that another source wrote last is returned as it is.

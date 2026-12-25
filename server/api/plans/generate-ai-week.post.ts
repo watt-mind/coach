@@ -5,6 +5,7 @@ import { plannedWorkoutRepository } from '../../utils/repositories/plannedWorkou
 import { checkQuota } from '../../utils/quotas/engine'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
 import { dispatchTask } from '../../utils/task-dispatcher'
+import { isPreviewOnlyPlan } from '../../utils/plans/draft-preview'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['plan:write'])
@@ -36,7 +37,8 @@ export default defineEventHandler(async (event) => {
     where: {
       id: blockId,
       plan: { userId }
-    }
+    },
+    include: { plan: { select: { id: true, status: true, isTemplate: true } } }
   })
 
   if (!block) {
@@ -63,6 +65,8 @@ export default defineEventHandler(async (event) => {
       daysToPlan: 7, // Always plan the full week
       userInstructions: instructions, // Pass the new instructions
       trainingWeekId: week.id, // Pass the specific training week ID to link to
+      planId: block.plan.id,
+      preview: isPreviewOnlyPlan(block.plan),
       anchorWorkoutIds // Pass anchors
     },
     {

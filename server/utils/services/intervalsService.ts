@@ -311,7 +311,8 @@ async function upsertIntervalsWellnessSnapshot(
       date: record.date,
       weight: normalizedWellness.weight,
       bodyFat: normalizedWellness.bodyFat,
-      rawJson: normalizedWellness.rawJson
+      rawJson: normalizedWellness.rawJson,
+      stored: record
     },
     'intervals'
   )

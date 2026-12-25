@@ -6,6 +6,7 @@ import {
 } from '../../../shared/training-load'
 import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../event-schedule'
 import { prisma } from '../db'
+import { NOT_A_DRAFT_PREVIEW } from '../plans/draft-preview'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import {
   getUserLocalDate,
@@ -319,6 +320,7 @@ export async function buildAthleteContext(
   const currentPlan = await prisma.weeklyTrainingPlan.findFirst({
     where: {
       userId,
+      ...NOT_A_DRAFT_PREVIEW,
       weekStartDate: { lte: currentWeekStart }
     },
     orderBy: [{ status: 'asc' }, { weekStartDate: 'desc' }]

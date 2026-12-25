@@ -781,10 +781,10 @@ Return valid JSON matching the schema provided.`
               focusLabel: focusLabel,
               explanation: weekData?.explanation || 'Weekly progression.',
               volumeTargetMinutes:
-                originalWeek?.volumeTargetMinutes || weekData?.volumeTargetMinutes || 0,
+                originalWeek?.volumeTargetMinutes ?? weekData?.volumeTargetMinutes ?? 0,
               tssTarget:
-                originalWeek?.tssTarget ||
-                weekData?.workouts?.reduce((acc, w) => acc + (w.tssEstimate || 0), 0) ||
+                originalWeek?.tssTarget ??
+                weekData?.workouts?.reduce((acc, w) => acc + (w.tssEstimate || 0), 0) ??
                 0,
               isRecovery:
                 originalWeek?.isRecovery ?? (focusKey === 'RECOVERY' || focusKey === 'TAPER')

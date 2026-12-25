@@ -197,7 +197,8 @@ export const ingestWithingsTask = task({
                   muscleMass: reading.muscleMass,
                   boneMass: reading.boneMass
                 }
-              }
+              },
+              stored: record
             },
             'withings'
           )

@@ -323,7 +323,7 @@ export const ingestLiftosaurTask = task({
           )
           await bodyMeasurementService.recordWellnessMetrics(
             userId,
-            { ...wellnessData, id: record.id, date: record.date },
+            { ...wellnessData, id: record.id, date: record.date, stored: record },
             'liftosaur'
           )
           wellnessCount++

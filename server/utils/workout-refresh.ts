@@ -1,0 +1,114 @@
+/**
+ * The rule for a file that replaces the one of a stored workout: a stream in the new file takes the
+ * place of the stored one together with its summary values, and a stream it lacks stays as it is,
+ * summary values included. Health platforms leave out what the athlete no longer shares.
+ */
+
+type Series = Record<string, unknown>
+
+/** They count up or hold between two samples; every other stream is a reading of its moment. */
+const HELD_STREAMS = new Set(['distance', 'altitude', 'latlng', 'grade'])
+const SERIES = [
+  'distance',
+  'velocity',
+  'heartrate',
+  'cadence',
+  'watts',
+  'altitude',
+  'latlng',
+  'grade',
+  'moving',
+  'temp',
+  'torque',
+  'leftRightBalance',
+  'hrv',
+  'respiration',
+  'targetPower'
+]
+/** A much longer gap than usual between two samples is a pause, or a sensor that was off. */
+const MIN_MAX_SAMPLE_SEC = 30
+
+function maxSampleSec(times: number[]) {
+  const gaps = times.slice(1).map((time, i) => time - times[i]!)
+  const usual = gaps.sort((a, b) => a - b)[Math.floor(gaps.length / 2)] ?? 0
+  return Math.max(MIN_MAX_SAMPLE_SEC, 2 * usual)
+}
+
+const SUMMARY_FIELDS = {
+  heartrate: ['averageHr', 'maxHr'],
+  watts: ['averageWatts', 'maxWatts', 'normalizedPower'],
+  cadence: ['averageCadence', 'maxCadence'],
+  velocity: ['averageSpeed'],
+  distance: ['distanceMeters'],
+  altitude: ['elevationGain']
+} as const
+
+const hasSamples = (series: unknown): series is unknown[] =>
+  Array.isArray(series) && series.length > 0
+
+/** The values of a stream at other times than those it was recorded at. */
+function resample(values: unknown[], recordedAt: number[], times: number[], isHeld: boolean) {
+  const maxSec = maxSampleSec(recordedAt)
+  const gap = typeof values[0] === 'boolean' ? false : 0
+  let index = -1
+  return times.map((time) => {
+    while (index + 1 < recordedAt.length && recordedAt[index + 1]! <= time) index++
+    if (isHeld) return values[Math.max(index, 0)]
+    return index >= 0 && time - recordedAt[index]! <= maxSec ? values[index] : gap
+  })
+}
+
+/**
+ * The streams of the new file, completed with the stored ones that it lacks. All of them share the
+ * clock then. `storedOffsetSec` is where the stored clock starts on the one of the new file, and the
+ * result's `startShiftSec` is how much earlier than the new file the common clock starts.
+ */
+export function mergeRefreshedStreams<T extends Series & { time: number[] }>(
+  next: T,
+  stored: Series,
+  storedOffsetSec: number
+): { streams: T; startShiftSec: number } {
+  const unchanged = { streams: next, startShiftSec: 0 }
+  if (!hasSamples(stored.time)) return unchanged
+  const storedTimes = (stored.time as number[]).map((time) => time + storedOffsetSec)
+  const kept = SERIES.filter(
+    (name) =>
+      !hasSamples(next[name]) &&
+      hasSamples(stored[name]) &&
+      (stored[name] as unknown[]).length === storedTimes.length
+  )
+  if (kept.length === 0) return unchanged
+
+  const times = [...new Set([...next.time, ...storedTimes].map(Math.round))].sort((a, b) => a - b)
+  const startShiftSec = Math.max(0, -times[0]!)
+  const merged: Series = { ...next, time: times.map((time) => time + startShiftSec) }
+  for (const name of SERIES) {
+    const isKept = kept.includes(name)
+    const values = isKept ? stored[name] : next[name]
+    if (!hasSamples(values)) continue
+    merged[name] = resample(values, isKept ? storedTimes : next.time, times, HELD_STREAMS.has(name))
+  }
+  return { streams: merged as T, startShiftSec }
+}
+
+/** The update of the stored workout, without the values that belong to a stream which stays. */
+export function mergeRefreshedSummary<T extends object>(
+  update: T,
+  nextStreams: Series,
+  storedStreams: Series | null
+): T {
+  const merged = { ...update } as Record<string, unknown>
+  for (const [stream, fields] of Object.entries(SUMMARY_FIELDS)) {
+    for (const field of fields) {
+      if (hasSamples(nextStreams[stream])) merged[field] ??= null
+      else if (hasSamples(storedStreams?.[stream]) || !merged[field]) {
+        Reflect.deleteProperty(merged, field)
+      }
+    }
+  }
+  // Zero stands for a value that the file does not hold.
+  for (const field of ['durationSec', 'calories']) {
+    if (!merged[field]) Reflect.deleteProperty(merged, field)
+  }
+  return merged as T
+}

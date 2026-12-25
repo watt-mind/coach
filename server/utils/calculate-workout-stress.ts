@@ -209,7 +209,9 @@ async function updateDailyLoads(
  */
 export async function calculateWorkoutStress(
   workoutId: string,
-  userId: string
+  userId: string,
+  /** Throws when the load could not be worked out, instead of leaving the workout without one. */
+  options: { requireLoad?: boolean } = {}
 ): Promise<{ ctl: number; atl: number }> {
   // Get the workout
   const workout = await prisma.workout.findUnique({
@@ -237,7 +239,7 @@ export async function calculateWorkoutStress(
   const intervalsLoad = getIntervalsSourceLoad(workout)
 
   // Intervals raw loads do not depend on the workout's TSS.
-  if (!intervalsLoad) await ensureStressScore(workout, userId)
+  if (!intervalsLoad) await ensureStressScore(workout, userId, options.requireLoad)
 
   const { ctl, atl } = await updateDailyLoads(userId, workout.date, workout.date)
   if (!workout.isDuplicate) {
@@ -265,7 +267,8 @@ async function ensureStressScore(
     normalizedPower: number | null
     manuallyEditedFields: string[]
   },
-  userId: string
+  userId: string,
+  requireLoad = false
 ): Promise<void> {
   const workoutId = workout.id
 
@@ -347,6 +350,7 @@ async function ensureStressScore(
           }
         }
       } catch (error) {
+        if (requireLoad) throw error
         console.error(
           `[calculateWorkoutStress] normalizeTSS fallback failed for workout ${workoutId}:`,
           error
