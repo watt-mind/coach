@@ -10,6 +10,7 @@ import { formatStoredDay, getUserTimezone, getStartOfDaysAgoUTC } from '../serve
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
 import { recommendationRepository } from '../server/utils/repositories/recommendationRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
+import { attachStreamsToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { userReportsQueue } from './queues'
 import { filterGoalsForContext } from '../server/utils/goal-context'
@@ -247,13 +248,14 @@ export async function runGenerateRecommendations(
   // 3. Fetch Recent Daily Analyses
   const startDate = getStartOfDaysAgoUTC(timezone, 7)
 
-  const recentWorkouts = await prisma.workout.findMany({
+  const recentWorkoutRecords = await prisma.workout.findMany({
     where: {
       userId,
       date: { gte: startDate },
       aiAnalysis: { not: null }
     },
     select: {
+      id: true,
       date: true,
       title: true,
       type: true,
@@ -269,17 +271,12 @@ export async function runGenerateRecommendations(
       overallScore: true,
       plannedWorkout: {
         select: { title: true, description: true, type: true, structuredWorkout: true }
-      },
-      streams: {
-        select: {
-          hrZoneTimes: true,
-          powerZoneTimes: true
-        }
       }
     },
     take: 5,
     orderBy: { date: 'desc' }
   })
+  const recentWorkouts = await attachStreamsToWorkouts(recentWorkoutRecords, { baselineOnly: true })
 
   const recentNutrition = await nutritionRepository.getForUser(userId, {
     startDate,
