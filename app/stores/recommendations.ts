@@ -158,6 +158,22 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     )
   })
 
+  onTaskFailed(
+    'recommend-today-activity',
+    async () => {
+      generating.value = false
+      currentRecommendationId.value = null
+      await fetchTodayRecommendation()
+      toast.add({
+        title: t('daily_checkin_generation_failed'),
+        description: t('store_rec_failed_desc'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: ['FAILED', 'TIMED_OUT', 'CANCELED', 'CRASHED', 'SYSTEM_FAILURE'] }
+  )
+
   onTaskCompleted('generate-ad-hoc-workout', async (run) => {
     await fetchTodayWorkout()
     generatingAdHoc.value = false

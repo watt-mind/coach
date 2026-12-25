@@ -106,3 +106,26 @@ describe('plan activation unlink', () => {
     })
   })
 })
+
+describe('plan activation anchors (CW-1272)', () => {
+  it('are passed to the generation of every block', async () => {
+    vi.clearAllMocks()
+    repo.getById.mockResolvedValue({
+      id: 'plan-1',
+      status: 'DRAFT',
+      blocks: [
+        { id: 'block-1', weeks: [] },
+        { id: 'block-2', weeks: [] }
+      ]
+    })
+    repo.list.mockResolvedValue([])
+    prisma.plannedWorkout.count.mockResolvedValue(0)
+
+    await activate({ body: { anchorWorkoutIds: ['mine'] } })
+
+    expect(dispatchTask.mock.calls.map(([, payload]) => payload)).toEqual([
+      expect.objectContaining({ blockId: 'block-1', anchorWorkoutIds: ['mine'] }),
+      expect.objectContaining({ blockId: 'block-2', anchorWorkoutIds: ['mine'] })
+    ])
+  })
+})

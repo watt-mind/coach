@@ -1244,6 +1244,8 @@ model Nutrition {
   startingFluidDeficit          Float?
   endingGlycogenPercentage      Float?
   endingFluidDeficit            Float?
+  /// When the athlete last reset the hydration debt on this day
+  hydrationResetAt              DateTime?
   isChainValid                  Boolean           @default(false)
   user                          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   reports                       ReportNutrition[]

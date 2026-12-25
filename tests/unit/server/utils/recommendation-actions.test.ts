@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Prisma } from '@prisma/client'
 import { acceptActivityRecommendation } from '../../../../server/utils/recommendation-actions'
 import { prisma } from '../../../../server/utils/db'
+import { refreshStoredFuelingPlans } from '../../../../server/utils/nutrition/refresh-stored-fueling'
 import { enqueuePlannedWorkoutStructureGeneration } from '../../../../server/utils/planned-workout-structure-trigger'
+
+vi.mock('../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshStoredFuelingPlans: vi.fn()
+}))
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
@@ -116,5 +121,15 @@ describe('acceptActivityRecommendation on an empty day', () => {
     expect(vi.mocked(prisma.plannedWorkout.create).mock.calls[0]![0].data).toMatchObject({
       startTime: '06:00'
     })
+  })
+
+  it('refreshes the fueling plan of the day (CW-1271)', async () => {
+    await accept('Ride')
+
+    expect(refreshStoredFuelingPlans).toHaveBeenCalledWith(
+      'user-1',
+      expect.arrayContaining([new Date('2026-03-12T00:00:00Z')]),
+      expect.any(String)
+    )
   })
 })

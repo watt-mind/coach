@@ -9,6 +9,8 @@ export default defineEventHandler(async (event) => {
   const timezone = await getUserTimezone(userId)
   const today = getUserLocalDate(timezone)
   const state = await metabolicService.getMetabolicStateForDate(userId, today)
+  // The debt is recalculated from earlier days on every read, so the simulation needs the moment
+  const hydrationResetAt = new Date()
 
   await nutritionRepository.upsert(
     userId,
@@ -17,11 +19,13 @@ export default defineEventHandler(async (event) => {
       userId,
       date: today,
       startingGlycogenPercentage: state.startingGlycogen,
-      startingFluidDeficit: 0
+      startingFluidDeficit: 0,
+      hydrationResetAt
     },
     {
       startingGlycogenPercentage: state.startingGlycogen,
-      startingFluidDeficit: 0
+      startingFluidDeficit: 0,
+      hydrationResetAt
     }
   )
 

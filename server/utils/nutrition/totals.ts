@@ -326,3 +326,24 @@ export function recalculateNutritionTotals(nutrition: Record<string, any>): {
 
   return { calories, protein, carbs, fat, fiber, sugar, waterMl }
 }
+
+/**
+ * Day totals after logged items were added, edited or deleted. A stored total can hold more than
+ * its items (a sync or an API upload without items); that surplus is kept, per field.
+ */
+export function recalculateTotalsAfterItemChange(
+  stored: Record<string, any>,
+  mealChanges: Partial<Record<MealKey, any[]>>
+): ReturnType<typeof recalculateNutritionTotals> {
+  const before = recalculateNutritionTotals(stored)
+  const totals = recalculateNutritionTotals({ ...stored, ...mealChanges })
+
+  for (const key of Object.keys(totals) as Array<keyof typeof totals>) {
+    totals[key] += Math.max(0, toNumber(stored[key]) - before[key])
+  }
+  // Int columns
+  totals.calories = Math.round(totals.calories)
+  totals.waterMl = Math.round(totals.waterMl)
+
+  return totals
+}

@@ -92,7 +92,7 @@ export default defineEventHandler(async (event) => {
     const nutrition = nutritionEnabled
       ? await nutritionRepository.getForUser(userId, {
           startDate: calendarStart,
-          endDate: endDate,
+          endDate: todayLocal,
           limit: 10,
           orderBy: { date: 'desc' }
         })
@@ -101,7 +101,7 @@ export default defineEventHandler(async (event) => {
     // Fetch wellness data from the past 5 days
     const wellness = await wellnessRepository.getForUser(userId, {
       startDate: calendarStart,
-      endDate: endDate,
+      endDate: todayLocal,
       limit: 10,
       orderBy: { date: 'desc' }
     })

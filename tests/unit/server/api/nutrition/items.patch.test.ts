@@ -413,4 +413,19 @@ describe('PATCH /api/nutrition/:id/items', () => {
       expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
     })
   })
+
+  it('keeps synced totals without items when an item is deleted (CW-1271)', async () => {
+    const nutrition = { ...baseNutrition(), calories: 1600, protein: 100 }
+    vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(nutrition as any)
+
+    const handler = await getHandler()
+    await handler({
+      params: { id: 'n1' },
+      body: { action: 'delete', mealType: 'breakfast', itemId: 'item-1' }
+    } as any)
+
+    const [, , data] = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]!
+    expect(data).toMatchObject({ calories: 1500, protein: 90 })
+  })
 })

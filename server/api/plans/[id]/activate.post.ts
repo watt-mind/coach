@@ -15,6 +15,7 @@ import { sportSettingsRepository } from '../../../utils/repositories/sportSettin
 import { buildTemplateStructureWriteData } from '../../../utils/canonical-planned-workout-write'
 import { checkQuota } from '../../../utils/quotas/engine'
 import { parsePlanStartDate } from '../../../utils/plans/start-date'
+import { templateWeekday, templateWorkoutDate } from '../../../utils/plans/template-dates'
 import {
   clearFuturePlanWorkouts,
   processQueuedRemovals
@@ -205,29 +206,18 @@ export default defineEventHandler(async (event) => {
                   workouts: {
                     create: week.workouts.map((workout: any) => {
                       const loadFields = templateLoadFields(workout)
-                      // Template stores relative dayIndex (0-6, Mon-Sun)
-                      const dayOffset =
-                        workout.dayIndex !== null && workout.dayIndex !== undefined
-                          ? workout.dayIndex
-                          : (() => {
-                              // Fallback for older templates using epoch-date hack
-                              const jsDay = new Date(workout.date).getDay() // 0=Sun, 1=Mon
-                              return jsDay === 0 ? 6 : jsDay - 1
-                            })()
-
-                      const workoutDate = new Date(weekStartDate)
-                      workoutDate.setUTCDate(workoutDate.getUTCDate() + dayOffset)
+                      const weekday = templateWeekday(workout)
 
                       return {
                         userId,
                         externalId: `plan_${Math.random().toString(36).substr(2, 9)}`,
-                        date: workoutDate,
+                        date: templateWorkoutDate(weekStartDate, weekday),
                         startTime: resolveNewWorkoutStartTime(
                           workout.startTime,
                           workout.type,
                           defaultStartTime
                         ),
-                        dayIndex: dayOffset,
+                        dayIndex: weekday,
                         weekIndex: workout.weekIndex,
                         title: workout.title,
                         description: workout.description,
@@ -283,7 +273,8 @@ export default defineEventHandler(async (event) => {
       {
         userId,
         blockId: plan.blocks[index]!.id,
-        anchorWorkoutIds: index === 0 ? anchorWorkoutIds : undefined,
+        // All of them are unlinked below; each block links those inside its own weeks.
+        anchorWorkoutIds,
         // Only generate detailed intervals for the first week of the first block.
         triggerStructureForWeekNumber: index === 0 ? 1 : undefined,
         // One activation takes one unit of the allowance, however many blocks it has.

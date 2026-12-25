@@ -54,6 +54,17 @@ describe('GET /api/activity/recent', () => {
     vi.mocked(wellnessRepositoryMock.getForUser).mockResolvedValue([] as any)
   })
 
+  it("ends the date-only queries on the athlete's local today", async () => {
+    vi.mocked(prismaMock.user.findUnique).mockResolvedValue({ timezone: 'UTC' } as any)
+
+    const handler = await getHandler()
+    await handler({} as any)
+
+    const range = expect.objectContaining({ endDate: new Date('2026-03-12T00:00:00Z') })
+    expect(nutritionRepositoryMock.getForUser).toHaveBeenCalledWith('user-1', range)
+    expect(wellnessRepositoryMock.getForUser).toHaveBeenCalledWith('user-1', range)
+  })
+
   it('omits nutrition entries when nutrition tracking is disabled', async () => {
     const handler = await getHandler()
 

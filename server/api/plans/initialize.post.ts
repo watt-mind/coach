@@ -17,6 +17,10 @@ import { eventLastDay } from '../../../shared/event-dates'
 import { describeEventDates, multiDayEventGuidance } from '../../utils/event-schedule'
 import { getRampBaseMinutes } from '../../utils/plans/recent-volume'
 import {
+  findPlannedWorkoutDates,
+  refreshStoredFuelingPlans
+} from '../../utils/nutrition/refresh-stored-fueling'
+import {
   processQueuedRemovals,
   removeGeneratedPlannedWorkouts
 } from '../../utils/planned-workout-service'
@@ -25,6 +29,7 @@ const initializePlanSchema = z.object({
   goalId: z.string(),
   startDate: z.string(), // YYYY-MM-DD, or an ISO timestamp
   endDate: z.string().datetime().optional(), // ISO string
+  durationWeeks: z.number().int().min(1).max(104).optional(), // Set for a plan by length
   volumePreference: z.enum(['LOW', 'MID', 'HIGH']).default('MID'),
   volumeHours: z.number().optional(),
   strategy: z
@@ -35,6 +40,36 @@ const initializePlanSchema = z.object({
   recoveryRhythm: z.number().int().min(2).max(5).default(4), // 4 = 3:1 ratio, 3 = 2:1 ratio
   startingPhase: z.enum(['BASE', 'BUILD', 'PEAK']).default('BASE')
 })
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * The weeks of a plan up to `end`. A plan that ends on the goal's event covers that day, even in a
+ * week it only starts. Any other end comes from an app that asked for a number of weeks, and lies
+ * that many weeks after the start.
+ */
+function countPlanWeeks(
+  start: Date,
+  end: Date,
+  goal: {
+    targetDate: Date | null
+    eventDate: Date | null
+    events: Array<{ date: Date; endDate?: Date | null }>
+  },
+  timezone: string
+) {
+  const calendarDay = (date: Date) => parsePlanStartDate(date.toISOString(), timezone)!
+  const lastDay = calendarDay(end)
+  const goalDays = [
+    ...[goal.targetDate, goal.eventDate].flatMap((date) => (date ? [calendarDay(date)] : [])),
+    ...goal.events.map((event) => new Date(eventLastDay(event)))
+  ]
+  if (goalDays.some((day) => day.getTime() === lastDay.getTime())) {
+    const days = (lastDay.getTime() - start.getTime()) / DAY_MS + 1
+    return Math.ceil(days / 7)
+  }
+  return Math.round((end.getTime() - start.getTime()) / (7 * DAY_MS))
+}
 
 export default defineEventHandler(async (event) => {
   const authUser = await requireAuth(event, ['plan:write'])
@@ -50,6 +85,7 @@ export default defineEventHandler(async (event) => {
     goalId,
     startDate,
     endDate,
+    durationWeeks,
     volumePreference,
     volumeHours,
     strategy,
@@ -104,6 +140,17 @@ export default defineEventHandler(async (event) => {
   if (existingDrafts.length > 0) {
     const draftIds = existingDrafts.map((d) => d.id)
 
+    const where = {
+      userId,
+      trainingWeek: {
+        block: {
+          trainingPlanId: { in: draftIds }
+        }
+      },
+      managedBy: { not: 'USER' }
+    }
+    const removedDates = await findPlannedWorkoutDates(where)
+
     const queuedRemovals = await prisma.$transaction(async (tx) => {
       // Delete AI-managed workouts for these drafts
       const weeks = await tx.trainingWeek.findMany({
@@ -123,11 +170,12 @@ export default defineEventHandler(async (event) => {
       return queued
     })
     await processQueuedRemovals(queuedRemovals)
+    await refreshStoredFuelingPlans(userId, removedDates, 'PlanInitialize')
   }
 
   // 2. Calculate Timeline
   const end = new Date(targetDate)
-  const totalWeeks = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24 * 7))
+  const totalWeeks = durationWeeks ?? countPlanWeeks(start, end, goal, timezone)
 
   if (totalWeeks < 4) {
     throw createError({ statusCode: 400, message: 'Plan duration too short (min 4 weeks)' })

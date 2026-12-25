@@ -1129,11 +1129,25 @@ export const workoutStreamRepository = {
 
     // This upsert is not a native ON CONFLICT, so a concurrent writer can win the
     // insert. Retrying once updates its row (CW-1053).
+    let saved: any
     try {
-      return await write()
+      saved = await write()
     } catch (error: any) {
       if (error?.code !== 'P2002') throw error
-      return write()
+      saved = await write()
     }
+
+    // Every ingestion path saves its streams here. Imported lazily: that service reads streams.
+    try {
+      const { pbDetectionService } = await import('../services/pbDetectionService')
+      await pbDetectionService.detectFromSavedStreams(workoutId, saved)
+    } catch (error) {
+      console.error('[workoutStreamRepository] personal best detection failed', {
+        workoutId,
+        error
+      })
+    }
+
+    return saved
   }
 }

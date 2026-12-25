@@ -646,14 +646,27 @@
         }
       })
 
-      await ($fetch as any)('/api/checkin/answer', {
-        method: 'POST',
-        body: {
-          checkinId: checkin.value.id,
-          answers: filteredAnswers,
-          ...(userNotes.value === loadedNotes.value ? {} : { userNotes: userNotes.value })
-        }
-      })
+      const notes = userNotes.value === loadedNotes.value ? {} : { userNotes: userNotes.value }
+      // Answering keeps every stored question, so a removal saves the reduced list instead
+      if (localQuestions.value.length < (checkin.value.questions?.length ?? 0)) {
+        await ($fetch as any)(`/api/checkin/${checkin.value.id}`, {
+          method: 'PATCH',
+          body: {
+            questions: localQuestions.value.map((q) => ({
+              id: q.id,
+              text: q.text,
+              reasoning: q.reasoning ?? undefined,
+              answer: filteredAnswers[q.id] ?? q.answer ?? null
+            })),
+            ...notes
+          }
+        })
+      } else {
+        await ($fetch as any)('/api/checkin/answer', {
+          method: 'POST',
+          body: { checkinId: checkin.value.id, answers: filteredAnswers, ...notes }
+        })
+      }
       await useCheckinStore().fetchToday()
       await fetchHistory()
       trackDailyCheckinComplete()

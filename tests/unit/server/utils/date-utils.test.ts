@@ -132,6 +132,15 @@ describe('Date Utilities', () => {
 
       expect(result?.toISOString()).toBe('2026-03-24T15:00:00.000Z')
     })
+
+    it.each([
+      ['7:30', '2026-03-24T06:30:00.000Z'],
+      ['25:00', undefined],
+      ['2026-03-24 25:00', undefined]
+    ])('reads %s as %s', (value, expected) => {
+      const day = new Date('2026-03-24T00:00:00.000Z')
+      expect(parseDateTimeInTimezone(value, 'Europe/Brussels', day)?.toISOString()).toBe(expected)
+    })
   })
 })
 
