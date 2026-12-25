@@ -49,6 +49,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       findMany: vi.fn(),
       delete: vi.fn()
     },
+    planAdherence: { deleteMany: vi.fn() },
     syncQueue: { findMany: vi.fn(async () => []) },
     workoutStream: { upsert: vi.fn() },
     event: { deleteMany: vi.fn() }
@@ -98,7 +99,8 @@ vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () =
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
   workoutStreamRepository: {
     upsert: vi.fn(),
-    findByWorkoutId: vi.fn()
+    findByWorkoutId: vi.fn(),
+    findWattsByWorkoutIds: vi.fn(async () => new Map())
   }
 }))
 
@@ -758,6 +760,7 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
             normalizedPower: null,
             elevationGain: 0
           } as any)) as any)
+    vi.mocked(prisma.workout.update).mockResolvedValueOnce({ plannedWorkoutId: null } as any)
 
     await IntervalsService.syncActivityStream(userId, workoutId, activityId)
 
@@ -767,6 +770,28 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
       where: { id: workoutId },
       data: expect.objectContaining({ averageWatts: 200, maxWatts: 220, normalizedPower: 200 })
     })
+  })
+
+  it.each([
+    ['goes when the streams bring the first power', false, 1],
+    ['stays when a sync emptied the power of stored streams', true, 0]
+  ])('the comparison with the plan %s', async (_name, hadPower, count) => {
+    mockStreams([130, 150], [180, 220])
+    const summary = { averageWatts: null, maxWatts: null, normalizedPower: null, elevationGain: 0 }
+    vi.mocked(prisma.workout.findUnique).mockImplementation((async (args: any) =>
+      args?.select?.type ? { type: 'Ride' } : summary) as any)
+    vi.mocked(prisma.workout.update).mockImplementationOnce((async ({ data }: any) => ({
+      id: workoutId,
+      plannedWorkoutId: 'plan-1',
+      ...data
+    })) as any)
+    vi.mocked(workoutStreamRepository.findWattsByWorkoutIds).mockResolvedValueOnce(
+      new Map(hadPower ? [[workoutId, { watts: [180, 220], time: null }]] : [])
+    )
+
+    await IntervalsService.syncActivityStream(userId, workoutId, activityId)
+
+    expect(prisma.planAdherence.deleteMany).toHaveBeenCalledTimes(count)
   })
 
   it('publishes a workout update once the streams are stored', async () => {

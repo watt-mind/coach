@@ -7,6 +7,7 @@ import {
   resetPlanWithoutActivities
 } from '../planned-workout-linking'
 import { isEstimatedTSS, normalizeTSS } from '../normalize-tss'
+import { discardAdherenceIfRemeasured, discardPlanAdherence } from '../outdated-adherence'
 import { readWorkoutEnergy } from '../../../shared/workout-energy'
 import { pbDetectionService } from './pbDetectionService'
 
@@ -317,7 +318,7 @@ function findVisiblePrimary(workout: any, workoutsById: Map<string, any>): any {
  * The visible workout at the end of the stored duplicate links. Undefined if there is none: older
  * data has copies that point at each other.
  */
-async function findStoredPrimary(tx: any, workoutId: string): Promise<string | undefined> {
+export async function findStoredPrimary(tx: any, workoutId: string): Promise<string | undefined> {
   const visited = new Set<string>()
   let nextId: string | null = workoutId
   while (nextId && !visited.has(nextId)) {
@@ -1255,6 +1256,9 @@ export const deduplicationService = {
       !bestWorkout.manuallyEditedFields?.includes('calories')
     if (isOwnEnergyConverted) Object.assign(updates, ownEnergy)
 
+    // A provider can empty a value on each sync. Getting it back from a copy that was merged before
+    // is no new measurement.
+    const measuredBefore = { ...bestWorkout }
     for (const field of MERGED_VALUE_FIELDS) {
       if (updates[field]) continue
       // A value the athlete cleared stays empty.
@@ -1278,12 +1282,24 @@ export const deduplicationService = {
         )
         if (donor) {
           updates[field] = donor[field]
+          if (donor.isDuplicate && donor.duplicateOf === bestWorkout.id) {
+            measuredBefore[field] = donor[field]
+          }
           if (field === 'tss' && isEstimatedTSS(donor)) updates.tssEstimate = donor.tssEstimate
           logger.log(
             `Merging field ${field} from duplicate ${donor.id} to primary ${bestWorkout.id}`
           )
         }
       }
+    }
+
+    // Without calories beside it, work in a WHOOP workout would be read as old WHOOP energy.
+    if (
+      bestWorkout.source === 'whoop' &&
+      updates.kilojoules &&
+      !(updates.calories ?? bestWorkout.calories)
+    ) {
+      delete updates.kilojoules
     }
 
     // An athlete's unlink of any copy applies to the activity as a whole
@@ -1293,7 +1309,10 @@ export const deduplicationService = {
     // Special handling for plannedWorkoutId
     let plannedWorkoutToUpdateId: string | null = null
     if (!bestWorkout.plannedWorkoutId) {
-      if (plannedWorkoutIds.length > 0) {
+      if (group.keepWinnerHidden) {
+        // Only the visible workout completes a plan
+        if (autoLinkDisabledAt) updates.autoLinkDisabledAt = autoLinkDisabledAt
+      } else if (plannedWorkoutIds.length > 0) {
         logger.log(`Transferring planned workout link from duplicate to best workout`, {
           bestWorkoutId: group.bestWorkoutId,
           plannedWorkoutId: plannedWorkoutIds[0]
@@ -1323,8 +1342,11 @@ export const deduplicationService = {
       (w) => group.toDelete.includes(w.id) && !w.isDuplicate
     )
     const displacedPlanIds = [...new Set(newlyHidden.map((w) => w.plannedWorkoutId))]
-      .filter((id) => id && id !== plannedWorkoutId)
+      .filter((id) => id && (group.keepWinnerHidden || id !== plannedWorkoutId))
       .sort()
+    const planForVisible = group.keepWinnerHidden
+      ? plannedWorkoutIds.find((id) => displacedPlanIds.includes(id))
+      : undefined
 
     updates.completenessScore = this.calculateCompletenessScore({ ...bestWorkout, ...updates })
 
@@ -1351,6 +1373,7 @@ export const deduplicationService = {
     // is derived in memory above, so the transaction holds its connection only for
     // queries. The block resets the only local state it changes, so starting it again is safe.
     let pbTypes: string[] = []
+    let hasNewStreams = false
     try {
       await retryTransactionStart(() =>
         prisma.$transaction(async (tx) => {
@@ -1365,6 +1388,7 @@ export const deduplicationService = {
           await completeLinkedPlan(tx, plannedWorkoutToUpdateId)
 
           // 3. Stream Transfer Logic
+          let hasMovedStreams = false
           // Check if bestWorkout already has streams in DB to avoid collision
           const existingBestStream = await tx.workoutStream.findUnique({
             where: { workoutId: bestWorkout.id },
@@ -1384,6 +1408,7 @@ export const deduplicationService = {
                 where: { workoutId: donorWithStreams.id },
                 data: { workoutId: bestWorkout.id }
               })
+              hasMovedStreams = true
             }
           }
 
@@ -1402,8 +1427,10 @@ export const deduplicationService = {
                 where: { id: donorV2.id },
                 data: { workoutId: bestWorkout.id }
               })
+              hasMovedStreams = true
             }
           }
+          hasNewStreams = hasMovedStreams && !existingBestStream && !existingBestStreamV2
 
           // 4. Exercise Transfer Logic
           // Move exercise records if primary has none
@@ -1466,6 +1493,20 @@ export const deduplicationService = {
             }
           }
 
+          // A copy hidden behind a hidden winner leaves its plan to the visible workout
+          if (planForVisible && visibleId) {
+            const { count } = await tx.workout.updateMany({
+              where: {
+                id: visibleId,
+                isDuplicate: false,
+                plannedWorkoutId: null,
+                autoLinkDisabledAt: null
+              },
+              data: { plannedWorkoutId: planForVisible }
+            })
+            if (count > 0) await completeLinkedPlan(tx, planForVisible)
+          }
+
           // 8. A plan that only a copy hidden here had completed is planned again
           for (const plannedWorkoutId of displacedPlanIds) {
             await resetPlanWithoutActivities(tx, plannedWorkoutId)
@@ -1497,6 +1538,9 @@ export const deduplicationService = {
     }
 
     await pbDetectionService.rebuildPBs(bestWorkout.userId, pbTypes)
+
+    if (hasNewStreams) await discardPlanAdherence(bestWorkout.id)
+    else await discardAdherenceIfRemeasured(measuredBefore, { ...bestWorkout, ...updates })
 
     const loads = { ...bestWorkout, ...updates }
     if (cutShortIds.size > 0 && !loads.tss && !loads.trainingLoad) {
