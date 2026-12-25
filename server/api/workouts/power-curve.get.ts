@@ -2,7 +2,7 @@ import { defineEventHandler, getQuery, createError } from 'h3'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
 import { getServerSession } from '../../utils/session'
-import { subDays } from 'date-fns'
+import { subYears } from 'date-fns'
 import { getUserTimezone, getStartOfYearUTC, getStartOfDaysAgoUTC } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 import { calculateBestPowers } from '../../utils/analytics/best-power'
@@ -20,6 +20,7 @@ const FRESHNESS_THRESHOLDS = {
 // Repeated maximal tests differ by 0.9-2% (Hopkins et al. 2001), so two equal efforts can
 // be up to about 3% apart. A lower bar would also accept efforts that were not near-best.
 const VALIDATION_PCT = 0.97
+const STREAM_BATCH_SIZE = 200
 
 type FreshnessState = 'fresh' | 'aging' | 'stale' | 'unknown'
 
@@ -120,16 +121,24 @@ export default defineEventHandler(async (event) => {
 
   const workoutSelect = { id: true, date: true }
 
-  // Single query over the union window (two years, widened to the selected period when longer).
-  // Current-period workouts are a subset of this range and filtered in memory.
-  const twoYearsAgo = subDays(now, 730)
-  const allTimeStartDate = startDate < twoYearsAgo ? startDate : twoYearsAgo
+  // Single query over the all-time window: ten years, as in the other all-time views, and wider
+  // when the selected period is longer. Current-period workouts are filtered from it in memory.
+  const tenYearsAgo = subYears(now, 10)
+  const allTimeStartDate = startDate < tenYearsAgo ? startDate : tenYearsAgo
   const allTimeWorkouts = await workoutRepository.getForUser(userId, {
     startDate: allTimeStartDate,
     endDate: now,
     tags,
     includeDuplicates: false,
-    where: sport ? { type: sport } : undefined,
+    where: {
+      ...(sport ? { type: sport } : {}),
+      // Streams are the costly part: before the selected period, only read workouts with power
+      OR: [
+        { date: { gte: startDate } },
+        { averageWatts: { not: null } },
+        { maxWatts: { not: null } }
+      ]
+    },
     select: workoutSelect
   })
   const currentWorkouts = allTimeWorkouts.filter(
@@ -140,14 +149,17 @@ export default defineEventHandler(async (event) => {
   // stream migration, with the legacy WorkoutStream table as fallback. Reading
   // the `streams` relation directly would only ever see the legacy table and
   // return an empty curve for V2-only athletes.
-  const powerByWorkoutId = await workoutStreamRepository.findWattsByWorkoutIds(
-    allTimeWorkouts.map((workout: any) => workout.id)
-  )
-
-  // Compute calculateBestPowers once per workout instead of repeating it for currentWorkouts.
+  // Read in batches and keep only the bests, so that years of streams are not held at once.
+  // calculateBestPowers runs once per workout, for both curves.
   const bestPowersByWorkoutId = new Map<string, number[]>()
-  for (const [workoutId, power] of powerByWorkoutId.entries()) {
-    bestPowersByWorkoutId.set(workoutId, calculateBestPowers(power.watts, power.time, DURATIONS))
+  for (let start = 0; start < allTimeWorkouts.length; start += STREAM_BATCH_SIZE) {
+    const batch = allTimeWorkouts
+      .slice(start, start + STREAM_BATCH_SIZE)
+      .map((workout: any) => workout.id as string)
+    const powerByWorkoutId = await workoutStreamRepository.findWattsByWorkoutIds(batch)
+    for (const [workoutId, power] of powerByWorkoutId.entries()) {
+      bestPowersByWorkoutId.set(workoutId, calculateBestPowers(power.watts, power.time, DURATIONS))
+    }
   }
 
   const processWorkoutsToCurve = (

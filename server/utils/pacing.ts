@@ -215,6 +215,29 @@ export function formatPace(paceMinPerKm: number | null): string {
 }
 
 /**
+ * Average pace (seconds per km) of the first and the second half of the distance. The split that
+ * holds the halfway point counts towards both halves, each with its share of the distance.
+ */
+function halfDistancePaces(lapSplits: any[]): [number, number] {
+  // Splits without a distance count as equally long
+  const distanceOf = (lap: any) => (lap.distance > 0 ? lap.distance : 1)
+  const half = lapSplits.reduce((sum, lap) => sum + distanceOf(lap), 0) / 2
+  let covered = 0
+  let firstHalfTime = 0
+  let secondHalfTime = 0
+
+  for (const lap of lapSplits) {
+    const distance = distanceOf(lap)
+    const inFirstHalf = Math.min(distance, Math.max(0, half - covered))
+    firstHalfTime += lap.paceSeconds * inFirstHalf
+    secondHalfTime += lap.paceSeconds * (distance - inFirstHalf)
+    covered += distance
+  }
+
+  return [firstHalfTime / half, secondHalfTime / half]
+}
+
+/**
  * Detect if pacing was even or if there was positive/negative split.
  *
  * These are automatic per-distance splits, not laps and not the workout's work
@@ -257,13 +280,7 @@ export function analyzePacingStrategy(
     }
   }
 
-  const firstHalfLaps = lapSplits.slice(0, Math.floor(lapSplits.length / 2))
-  const secondHalfLaps = lapSplits.slice(Math.floor(lapSplits.length / 2))
-
-  const firstHalfAvgPace =
-    firstHalfLaps.reduce((sum, lap) => sum + lap.paceSeconds, 0) / firstHalfLaps.length
-  const secondHalfAvgPace =
-    secondHalfLaps.reduce((sum, lap) => sum + lap.paceSeconds, 0) / secondHalfLaps.length
+  const [firstHalfAvgPace, secondHalfAvgPace] = halfDistancePaces(lapSplits)
 
   const paceDifference = secondHalfAvgPace - firstHalfAvgPace
   const paceVariation = Math.abs(paceDifference)

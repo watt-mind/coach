@@ -285,17 +285,32 @@ describe('GET /api/workouts/power-curve', () => {
     expect(watts300(result.allTime)).toBe(320)
   })
 
-  it('keeps the all-time curve at two years for shorter periods (CW-655)', async () => {
+  it('counts a best from years before a short selected period as the all-time best', async () => {
     const handler = await getHandler()
     mockRides([
-      { id: 'workout-recent', date: daysAgo(10), watts: 250 },
-      { id: 'workout-year', date: daysAgo(700), watts: 300 },
-      { id: 'workout-old', date: daysAgo(1000), watts: 320 }
+      { id: 'workout-recent', date: daysAgo(10), watts: 300 },
+      { id: 'workout-old', date: daysAgo(1100), watts: 350 }
     ])
 
     const result = await handler({ path: '/?days=90' } as any)
 
-    expect(watts300(result.current)).toBe(250)
-    expect(watts300(result.allTime)).toBe(300)
+    expect(watts300(result.current)).toBe(300)
+    expect(watts300(result.allTime)).toBe(350)
+  })
+
+  it('reads only workouts with power from before the selected period', async () => {
+    const handler = await getHandler()
+
+    await handler({ path: '/?days=90&sport=Ride' } as any)
+
+    const { where } = vi.mocked(workoutRepository.getForUser).mock.calls[0]![1] as any
+    expect(where).toMatchObject({
+      type: 'Ride',
+      OR: [
+        { date: { gte: expect.any(Date) } },
+        { averageWatts: { not: null } },
+        { maxWatts: { not: null } }
+      ]
+    })
   })
 })
