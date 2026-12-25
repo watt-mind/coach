@@ -70,6 +70,22 @@ export type PowerReadings = {
 /** Longer without any power, a ride is taken for one whose meter was off, not for a descent. */
 export const MAX_COASTING_SEC = 10 * 60
 
+/** Nobody holds exactly the same cadence for longer; a sensor that sticks does. */
+const MAX_STEADY_CADENCE_SEC = 60
+
+/** For each sample, whether the cadence shows that the athlete pedals. */
+function findPedalling(cadence: any[], seconds: number[]): boolean[] {
+  const pedalling: boolean[] = []
+  for (let start = 0; start < cadence.length;) {
+    let end = start
+    let steadySec = 0
+    while (end < cadence.length && cadence[end] === cadence[start]) steadySec += seconds[end++]!
+    const isPedalling = cadence[start] > 0 && steadySec <= MAX_STEADY_CADENCE_SEC
+    while (start < end) pedalling[start++] = isPedalling
+  }
+  return pedalling
+}
+
 /**
  * Whether the power stream tells the load of the whole workout, or the power meter was off for so
  * much of the moving time that another source has to.
@@ -91,11 +107,9 @@ export function coversWorkoutWithPower(
   // Nobody pedals for long without power, so these zeros are missing readings. Short ones are
   // normal: cadence sensors lag behind.
   const cadence = streams?.cadence
-  const isMissing = (i: number) =>
-    Array.isArray(cadence) &&
-    cadence.length === watts.length &&
-    cadence[i] > 0 &&
-    !(Number(watts[i]) > 0)
+  const pedalling =
+    Array.isArray(cadence) && cadence.length === watts.length ? findPedalling(cadence, seconds) : []
+  const isMissing = (i: number) => !!pedalling[i] && !(Number(watts[i]) > 0)
   if (sum(seconds.filter((_, i) => isMissing(i))) > streamSec / 4) return false
 
   const readings = (streams?.extrasMeta as { powerReadings?: PowerReadings } | null | undefined)

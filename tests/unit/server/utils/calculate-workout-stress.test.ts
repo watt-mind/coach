@@ -235,6 +235,8 @@ describe('calculate-workout-stress', () => {
     describe('of a meter that sends zeros while the athlete pedals (CW-1346)', () => {
       const seconds = (count: number, watts: number, cadence: number) =>
         Array.from({ length: count }, () => ({ watts, cadence }))
+      const pedalled = (count: number, watts: number, cadence: number) =>
+        Array.from({ length: count }, (_, i) => ({ watts, cadence: cadence + (i % 3) }))
       const deriveRide = (parts: { watts: number; cadence: number }[], extrasMeta?: object) =>
         derive(
           {
@@ -250,7 +252,7 @@ describe('calculate-workout-stress', () => {
       it.each([undefined, { powerReadings: { readingSec: 3600, stoppedSec: 0, coastingSec: 0 } }])(
         'leaves the load to another source (%o)',
         async (extrasMeta) => {
-          const failing = times(8, [...seconds(30, 200, 85), ...seconds(420, 0, 85)])
+          const failing = times(8, [...seconds(30, 200, 85), ...pedalled(420, 0, 85)])
           expect(await deriveRide(failing, extrasMeta)).toBeNull()
           expect(normalizeTSS).toHaveBeenCalled()
         }
@@ -258,6 +260,11 @@ describe('calculate-workout-stress', () => {
 
       it('keeps the power of a ride with long descents', async () => {
         const ride = times(8, [...seconds(30, 200, 85), ...seconds(420, 0, 0)])
+        expect(await deriveRide(ride)).toBeGreaterThan(0)
+      })
+
+      it('keeps the power when the cadence sensor sticks on descents', async () => {
+        const ride = times(8, [...seconds(240, 200, 85), ...seconds(210, 0, 85)])
         expect(await deriveRide(ride)).toBeGreaterThan(0)
       })
 
