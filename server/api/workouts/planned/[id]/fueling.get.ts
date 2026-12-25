@@ -2,8 +2,9 @@ import { prisma } from '../../../../utils/db'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { getUserNutritionSettings } from '../../../../utils/nutrition/settings'
 import { calculateFuelingStrategy } from '../../../../utils/nutrition-domain'
-import { buildZonedDateTimeFromUtcDate, getUserTimezone } from '../../../../utils/date'
+import { getUserTimezone } from '../../../../utils/date'
 import { bodyMetricResolver } from '../../../../utils/services/bodyMetricResolver'
+import { metabolicService } from '../../../../utils/services/metabolicService'
 
 defineRouteMeta({
   openAPI: {
@@ -54,50 +55,14 @@ export default defineEventHandler(async (event) => {
     weightSourceMode: dbUser?.weightSourceMode
   })
 
-  const profile = {
-    weight: effectiveWeight.value || 75,
-    ftp: dbUser?.ftp || 0,
-    currentCarbMax: settings.currentCarbMax,
-    sodiumTarget: settings.sodiumTarget,
-    sweatRate: settings.sweatRate ?? undefined,
-    preWorkoutWindow: settings.preWorkoutWindow,
-    postWorkoutWindow: settings.postWorkoutWindow,
-    fuelingSensitivity: settings.fuelingSensitivity,
-    fuelState1Trigger: settings.fuelState1Trigger,
-    fuelState1Min: settings.fuelState1Min,
-    fuelState1Max: settings.fuelState1Max,
-    fuelState2Trigger: settings.fuelState2Trigger,
-    fuelState2Min: settings.fuelState2Min,
-    fuelState2Max: settings.fuelState2Max,
-    fuelState3Min: settings.fuelState3Min,
-    fuelState3Max: settings.fuelState3Max,
-    bmr: settings.bmr ?? 1600,
-    activityLevel: settings.activityLevel || 'ACTIVE',
-    baseCaloriesMode: (settings.baseCaloriesMode === 'MANUAL_NON_EXERCISE'
-      ? 'MANUAL_NON_EXERCISE'
-      : 'AUTO') as 'AUTO' | 'MANUAL_NON_EXERCISE',
-    nonExerciseBaseCalories: settings.nonExerciseBaseCalories ?? undefined,
-    targetAdjustmentPercent: settings.targetAdjustmentPercent ?? 0
-  }
+  const profile = metabolicService.buildFuelingProfile(
+    settings,
+    effectiveWeight.value || 75,
+    dbUser?.ftp || 0
+  )
+  const [context] = metabolicService.resolveDayWorkoutContexts([], [workout], timezone)
 
-  let startTimeDate: Date | null = null
-  if (
-    workout.startTime &&
-    typeof workout.startTime === 'string' &&
-    workout.startTime.includes(':')
-  ) {
-    startTimeDate = buildZonedDateTimeFromUtcDate(workout.date, workout.startTime, timezone, 10, 0)
-  }
-
-  const context = {
-    ...workout,
-    startTime: startTimeDate,
-    durationHours: (workout.durationSec || 0) / 3600,
-    intensity: workout.workIntensity || 0.5,
-    strategyOverride: workout.fuelingStrategy || undefined
-  }
-
-  const fuelingPlan = calculateFuelingStrategy(profile, context as any)
+  const fuelingPlan = calculateFuelingStrategy(profile, context)
 
   return {
     workoutId,

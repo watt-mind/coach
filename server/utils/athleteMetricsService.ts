@@ -7,6 +7,7 @@ import { roundToTwoDecimals } from './number'
 import { metabolicService } from './services/metabolicService'
 import { getUserLocalDate, getUserTimezone } from './date'
 import { isNutritionTrackingEnabled } from './nutrition/feature'
+import { refreshStoredFuelingPlans, upcomingFuelingDays } from './nutrition/refresh-stored-fueling'
 
 /** Whether the pace zones can be rebuilt: there are none, or they match the old pace. */
 function hasCalculatedPaceZones(profile: { paceZones?: unknown; thresholdPace?: number | null }) {
@@ -198,6 +199,13 @@ export const athleteMetricsService = {
           const timezone = await getUserTimezone(userId)
           const today = getUserLocalDate(timezone)
           await metabolicService.calculateFuelingPlanForDate(userId, today, { persist: true })
+          // A sync sends the same values again and again, so the days ahead only follow a change
+          const hasChanged =
+            updatedUser.weight !== user.weight ||
+            (metrics.ftp !== undefined && metrics.ftp !== user.ftp)
+          if (hasChanged) {
+            await refreshStoredFuelingPlans(userId, upcomingFuelingDays(today, 1), 'MetricsService')
+          }
         }
       } catch (err) {
         console.error('[MetricsService] Failed to update metabolic plan:', err)

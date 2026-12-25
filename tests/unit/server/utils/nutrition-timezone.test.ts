@@ -8,7 +8,7 @@ import { nutritionTools } from '../../../../server/utils/ai-tools/nutrition'
 import { wellnessTools } from '../../../../server/utils/ai-tools/wellness'
 import { metabolicService } from '../../../../server/utils/services/metabolicService'
 import { getEndOfLocalDateUTC } from '../../../../server/utils/date'
-import { calculateEnergyTimeline } from '../../../../server/utils/nutrition-domain'
+import { simulateEnergyDay } from '../../../../server/utils/nutrition-domain'
 
 // Mock dependencies
 vi.mock('../../../../server/utils/db', () => ({
@@ -40,7 +40,8 @@ vi.mock('../../../../server/utils/repositories/workoutRepository', () => ({
 
 vi.mock('../../../../server/utils/repositories/nutritionRepository', () => ({
   nutritionRepository: {
-    getForUser: vi.fn().mockResolvedValue([])
+    getForUser: vi.fn().mockResolvedValue([]),
+    getByDate: vi.fn().mockResolvedValue(null)
   }
 }))
 
@@ -91,8 +92,10 @@ vi.mock('../../../../server/utils/nutrition-domain', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../server/utils/nutrition-domain')>()
   return {
     ...actual,
-    calculateEnergyTimeline: vi.fn().mockReturnValue([{ level: 70, fluidDeficit: 0 }]),
-    synthesizeRefills: vi.fn().mockReturnValue([]),
+    simulateEnergyDay: vi.fn().mockReturnValue({
+      points: [{ level: 70, fluidDeficit: 0 }],
+      carryOver: { meals: [], workouts: [], gutCarbs: 0, gutKcal: 0 }
+    }),
     estimateDailyCarbTargetGrams: vi.fn().mockReturnValue(300)
   }
 })
@@ -286,7 +289,8 @@ describe('getWaveRange / getMetabolicStatesForRange local-day workout grouping (
 
     await realMetabolicService.getWaveRange(userId, startDate, endDate)
 
-    const calls = vi.mocked(calculateEnergyTimeline).mock.calls
+    // The first call is the day before the range, for what it left unfinished at midnight
+    const calls = vi.mocked(simulateEnergyDay).mock.calls.slice(1)
     expect(calls).toHaveLength(2)
 
     // Call 0 = Feb 14 (local), Call 1 = Feb 15 (local) - the day-by-day loop runs in order.
@@ -319,7 +323,8 @@ describe('getWaveRange / getMetabolicStatesForRange local-day workout grouping (
 
     await realMetabolicService.getMetabolicStatesForRange(userId, startDate, endDate)
 
-    const calls = vi.mocked(calculateEnergyTimeline).mock.calls
+    // The first call is the day before the range, for what it left unfinished at midnight
+    const calls = vi.mocked(simulateEnergyDay).mock.calls.slice(1)
     expect(calls).toHaveLength(2)
 
     const feb14Workouts = calls[0]![1] as any[]

@@ -1,7 +1,22 @@
 import { prisma } from '../db'
-import { JourneyEventCategory } from '@prisma/client'
+import type { JourneyEventCategory } from '@prisma/client'
+
+/** How long a severe symptom changes the fueling plan. */
+export const FUELING_OVERRIDE_MS = 24 * 60 * 60 * 1000
+
+/** The lowest severity that changes the fueling plan. */
+const SEVERE_SYMPTOM = 7
+
+const FUELING_CATEGORIES: JourneyEventCategory[] = ['GI_DISTRESS', 'FATIGUE', 'MUSCLE_PAIN']
+
+export function changesFueling(event: { category: JourneyEventCategory; severity: number }) {
+  return event.severity >= SEVERE_SYMPTOM && FUELING_CATEGORIES.includes(event.category)
+}
 
 export interface FuelingOverride {
+  category: JourneyEventCategory
+  activeFrom: Date
+  activeUntil: Date
   strategy?: string
   carbAdjustment?: number
   notes: string[]
@@ -10,19 +25,25 @@ export interface FuelingOverride {
 
 export const remediationService = {
   /**
-   * Checks for severe symptoms in the last 24 hours and returns a fueling override if needed.
+   * The fueling override that is active at an instant, or at any time between two instants.
+   * The latest severe symptom decides, and counts for 24 hours.
    */
-  async getActiveFuelingOverride(userId: string, date: Date): Promise<FuelingOverride | null> {
-    const lookback = new Date(date.getTime() - 24 * 60 * 60 * 1000)
+  async getActiveFuelingOverride(
+    userId: string,
+    from: Date,
+    to: Date = from
+  ): Promise<FuelingOverride | null> {
+    const lookback = new Date(from.getTime() - FUELING_OVERRIDE_MS)
 
     const severeEvents = await prisma.athleteJourneyEvent.findMany({
       where: {
         userId,
         timestamp: {
           gte: lookback,
-          lte: date
+          lte: to
         },
-        severity: { gte: 7 }
+        severity: { gte: SEVERE_SYMPTOM },
+        category: { in: FUELING_CATEGORIES }
       },
       orderBy: { timestamp: 'desc' }
     })
@@ -50,6 +71,14 @@ export const remediationService = {
       notes.push('Increasing carbohydrate targets by 25% to prioritize glycogen restoration.')
     }
 
-    return { strategy, carbAdjustment, notes, isRescueProtocol }
+    return {
+      category: mostRecent.category,
+      activeFrom: mostRecent.timestamp,
+      activeUntil: new Date(mostRecent.timestamp.getTime() + FUELING_OVERRIDE_MS),
+      strategy,
+      carbAdjustment,
+      notes,
+      isRescueProtocol
+    }
   }
 }

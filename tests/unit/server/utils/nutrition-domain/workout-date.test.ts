@@ -26,6 +26,16 @@ describe.each([
       Date.parse('2026-07-21T10:00:00.000Z')
     )
   })
+
+  it('reads midnight UTC on a completed row as the evening it was in Los Angeles', () => {
+    const row = { source: 'strava', date: '2026-07-22T00:00:00Z' }
+
+    // 17:00 on the 21st, not 10:00 on the 22nd
+    expect(resolve(row, 'America/Los_Angeles')).toBe(Date.parse('2026-07-22T00:00:00.000Z'))
+    expect(resolve({ ...row, completed: false }, 'America/Los_Angeles')).toBe(
+      Date.parse('2026-07-22T17:00:00.000Z')
+    )
+  })
 })
 
 describe('selectRelevantWorkouts', () => {

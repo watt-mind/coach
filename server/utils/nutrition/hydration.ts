@@ -32,6 +32,27 @@ export function getIntraWorkoutFluidTargetByNowMl(
   return Math.round(elapsed * INTRA_WORKOUT_TARGET_ML_PER_HOUR)
 }
 
+/**
+ * The fluid debt right now, out of a simulated wave that also covers the rest of the day.
+ *
+ * The simulation clears the debt at its first step after a reset, so a reset since the last step
+ * is applied here.
+ */
+export function getCurrentHydrationDebtMl(
+  points: Array<{ timestamp: number; fluidDeficit: number }>,
+  now: Date,
+  hydrationResetAt?: Date | string | null
+): number {
+  const nowMs = now.getTime()
+  const current = [...points].reverse().find((point) => point.timestamp <= nowMs)
+  if (!current) return 0
+
+  const resetMs = hydrationResetAt ? new Date(hydrationResetAt).getTime() : NaN
+  if (resetMs > current.timestamp && resetMs <= nowMs) return 0
+
+  return Math.max(0, current.fluidDeficit)
+}
+
 export type HydrationRingStatus = 'green' | 'yellow' | 'red'
 
 export function getHydrationRingStatus(hydrationDebtMl: number): HydrationRingStatus {

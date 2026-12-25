@@ -5,7 +5,7 @@ import type { FuelingProfile, WorkoutContext, SerializedFuelingPlan } from './ty
  * Single-workout fueling strategy.
  *
  * This is a thin view over the day-level builder rather than a second engine: callers that only
- * care about one session (the planned-workout fueling panel, synthetic intake, the CLI) get the
+ * care about one session (the planned-workout fueling panel, the CLI) get the
  * same fuel-state rule, sport awareness and per-sitting caps as the day plan.
  *
  * Reconciliation against the daily macro budget is deliberately off here. There are no meal slots
