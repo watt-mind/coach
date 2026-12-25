@@ -1,6 +1,5 @@
 import { prisma } from '../db'
 import type { Prisma } from '@prisma/client'
-import { invalidateUserTimezoneCache } from '../date'
 import { bodyMetricResolver } from '../services/bodyMetricResolver'
 
 export const userRepository = {
@@ -26,14 +25,10 @@ export const userRepository = {
    * Update user profile data
    */
   async update(userId: string, data: Prisma.UserUpdateInput) {
-    const updated = await prisma.user.update({
+    return prisma.user.update({
       where: { id: userId },
       data
     })
-    if (data.timezone !== undefined) {
-      invalidateUserTimezoneCache(userId)
-    }
-    return updated
   },
 
   /**

@@ -3,12 +3,6 @@ import { addDays, startOfDay, endOfDay, subDays, startOfYear, differenceInYears 
 import { prisma } from './db'
 
 export const DEFAULT_TIMEZONE = 'UTC'
-const USER_TIMEZONE_CACHE_TTL_MS = 60_000
-const USER_TIMEZONE_CACHE_MAX_SIZE = 5_000
-const userTimezoneCache = new Map<
-  string,
-  { timezone: string; cachedAt: number; expiresAt: number }
->()
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const WEEKDAY_INDEX: Record<string, number> = {
   sunday: 0,
@@ -29,59 +23,16 @@ export function calculateAge(dob: Date | null | undefined): number | null {
 }
 
 /**
- * Clear cached timezone for one user (e.g. after a profile update) or all users.
- */
-export function invalidateUserTimezoneCache(userId?: string): void {
-  if (userId) {
-    userTimezoneCache.delete(userId)
-  } else {
-    userTimezoneCache.clear()
-  }
-}
-
-;(globalThis as { __cwRegisterCacheReset?: (fn: () => void) => void }).__cwRegisterCacheReset?.(
-  () => invalidateUserTimezoneCache()
-)
-
-/**
- * Fetch a user's timezone, defaulting to UTC.
- * Cached briefly per process and cleared when the user's profile timezone changes.
+ * Fetch a user's timezone, defaulting to UTC
  */
 export async function getUserTimezone(userId: string): Promise<string> {
   if (!userId) return DEFAULT_TIMEZONE
-
-  const now = Date.now()
-  const cached = userTimezoneCache.get(userId)
-  if (cached) {
-    if (cached.cachedAt <= now && cached.expiresAt > now) {
-      // Refresh insertion order for bounded LRU-style eviction.
-      userTimezoneCache.delete(userId)
-      userTimezoneCache.set(userId, cached)
-      return cached.timezone
-    }
-    userTimezoneCache.delete(userId)
-  }
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { timezone: true }
   })
-  const timezone = user?.timezone || DEFAULT_TIMEZONE
-
-  if (userTimezoneCache.size >= USER_TIMEZONE_CACHE_MAX_SIZE) {
-    const oldestKey = userTimezoneCache.keys().next().value
-    if (oldestKey !== undefined) {
-      userTimezoneCache.delete(oldestKey)
-    }
-  }
-  const storedAt = Date.now()
-  userTimezoneCache.set(userId, {
-    timezone,
-    cachedAt: storedAt,
-    expiresAt: storedAt + USER_TIMEZONE_CACHE_TTL_MS
-  })
-
-  return timezone
+  return user?.timezone || DEFAULT_TIMEZONE
 }
 
 /**

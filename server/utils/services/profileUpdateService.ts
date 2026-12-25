@@ -1,5 +1,4 @@
 import { prisma } from '../db'
-import { invalidateUserTimezoneCache } from '../date'
 import { athleteMetricsService } from '../athleteMetricsService'
 import { roundToTwoDecimals } from '../number'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
@@ -61,9 +60,6 @@ export const profileUpdateService = {
       }
 
       await userRepository.update(userId, data)
-      if (data.timezone !== undefined) {
-        invalidateUserTimezoneCache(userId)
-      }
     }
 
     const measurementWrites: Promise<unknown>[] = []

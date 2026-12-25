@@ -1,23 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getUserTimezone, invalidateUserTimezoneCache } from '../../../../../server/utils/date'
 
-const { findUnique, updateUser, updateMetrics, recordProfileMetrics, readBodyMock } = vi.hoisted(
-  () => ({
-    findUnique: vi.fn(),
-    updateUser: vi.fn(),
-    updateMetrics: vi.fn(),
-    recordProfileMetrics: vi.fn(),
-    readBodyMock: vi.fn()
-  })
-)
+const { findUnique, updateMetrics, recordProfileMetrics, readBodyMock } = vi.hoisted(() => ({
+  findUnique: vi.fn(),
+  updateMetrics: vi.fn(),
+  recordProfileMetrics: vi.fn(),
+  readBodyMock: vi.fn()
+}))
 
 vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
 vi.stubGlobal('defineRouteMeta', () => {})
 vi.stubGlobal('readBody', readBodyMock)
 vi.stubGlobal('createError', (options: any) => Object.assign(new Error(options.message), options))
-vi.stubGlobal('prisma', { user: { findUnique, update: updateUser } })
+vi.stubGlobal('prisma', { user: { findUnique, update: vi.fn() } })
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { user: { findUnique, update: updateUser } }
+  prisma: { user: { findUnique, update: vi.fn() } }
 }))
 
 vi.mock('../../../../../server/utils/auth-guard', () => ({
@@ -43,8 +39,7 @@ async function patch(body: Record<string, unknown>) {
 describe('PATCH /api/profile weight', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    invalidateUserTimezoneCache()
-    findUnique.mockResolvedValue({ weight: 70, weightUnits: 'Pounds', timezone: 'Europe/Budapest' })
+    findUnique.mockResolvedValue({ weight: 70, weightUnits: 'Pounds' })
   })
 
   it('reads a weight without a unit as kilograms, whatever the display preference', async () => {
@@ -58,21 +53,5 @@ describe('PATCH /api/profile weight', () => {
   it('records no measurement for the stored weight sent back', async () => {
     expect(await patch({ weight: 154.324, weightUnits: 'Pounds' })).toBeUndefined()
     expect(recordProfileMetrics).not.toHaveBeenCalled()
-  })
-
-  it('clears the cached user timezone when timezone changes', async () => {
-    expect(await getUserTimezone('user-1')).toBe('Europe/Budapest')
-    expect(findUnique).toHaveBeenCalledTimes(1)
-
-    await patch({ timezone: 'America/New_York' })
-
-    findUnique.mockResolvedValue({ timezone: 'America/New_York' })
-    expect(await getUserTimezone('user-1')).toBe('America/New_York')
-    expect(updateUser).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: 'user-1' },
-        data: expect.objectContaining({ timezone: 'America/New_York' })
-      })
-    )
   })
 })
