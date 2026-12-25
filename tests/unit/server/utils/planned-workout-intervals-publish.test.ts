@@ -64,7 +64,10 @@ vi.mock('../../../../server/utils/structure-generation-run', () => ({
 }))
 
 vi.mock('../../../../server/utils/intervals-sync', () => ({
-  removeReplacedPlannedWorkoutsFromIntervals: vi.fn()
+  removeReplacedPlannedWorkoutsFromIntervals: vi.fn(),
+  intervalsPublishTarget: vi.fn((_id: string, externalId: string) => ({
+    upsert: { externalId, createdByCoachWatts: true }
+  }))
 }))
 
 describe('planned-workout-intervals-publish', () => {
@@ -198,11 +201,14 @@ describe('planned-workout-intervals-publish', () => {
       expect(result.action).toBe('recreated')
     }
     expect(createIntervalsPlannedWorkout).toHaveBeenCalled()
-    expect(plannedWorkoutPublishRepository.upsert).toHaveBeenCalledWith(
-      workoutId,
-      'intervals',
-      expect.objectContaining({ externalId: '54321', createdByCoachWatts: true })
-    )
+    // The ID and who created the event are saved in one write.
+    expect(prisma.plannedWorkout.update).toHaveBeenCalledWith({
+      where: { id: workoutId, userId },
+      data: {
+        externalId: '54321',
+        publishTargets: { upsert: { externalId: '54321', createdByCoachWatts: true } }
+      }
+    })
   })
 
   it.each([
@@ -215,7 +221,7 @@ describe('planned-workout-intervals-publish', () => {
       .mockResolvedValue(null)
     vi.mocked(updateIntervalsPlannedWorkout).mockRejectedValue(new Error('404 Event not found'))
     vi.mocked(createIntervalsPlannedWorkout).mockResolvedValue({ id: 54321 } as any)
-    vi.mocked(plannedWorkoutPublishRepository.upsert).mockRejectedValueOnce(new Error('gone'))
+    vi.mocked(prisma.plannedWorkout.update).mockRejectedValueOnce(new Error('gone'))
 
     await expect(publishPlannedWorkoutToIntervals(userId, workoutId)).resolves.toMatchObject({
       success: false,

@@ -789,7 +789,9 @@
                         tr('workout_avg_watts', '{value}W avg', { value: rw.workout.averageWatts })
                       }}
                     </span>
-                    <span v-if="rw.workout.tss"> {{ Math.round(rw.workout.tss) }} TSS </span>
+                    <span v-if="formatStressScore(rw.workout)">
+                      {{ formatStressScore(rw.workout) }}
+                    </span>
                     <span v-if="rw.workout.distanceMeters">
                       {{ formatDistance(rw.workout.distanceMeters) }}
                     </span>
@@ -875,6 +877,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatStressScore } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { formatDistance as formatDist } from '~/utils/metrics'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'

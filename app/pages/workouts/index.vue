@@ -467,6 +467,7 @@
 </template>
 
 <script setup lang="ts">
+  import { getStressScore } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
@@ -1251,7 +1252,7 @@
   }
 
   function workloadScore(workout: any): number {
-    return Number(workout.trainingLoad ?? workout.tss ?? 0) || 0
+    return getStressScore(workout)
   }
 
   function percentile(values: number[], p: number): number {

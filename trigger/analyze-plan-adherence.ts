@@ -1,3 +1,4 @@
+import { formatStressScore } from '../shared/training-load'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
@@ -152,7 +153,7 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
       
       COMPLETED:
       - Duration: ${Math.round(workout.durationSec / 60)}m
-      - TSS: ${workout.tss || 'N/A'}
+      - Training load: ${formatStressScore(workout) || 'N/A'}
       - Avg Power: ${workout.averageWatts || 'N/A'}W
       - Avg Cadence: ${workout.averageCadence || 'N/A'}rpm
       - Norm Power: ${workout.normalizedPower || 'N/A'}W
