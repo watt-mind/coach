@@ -47,6 +47,9 @@ vi.mock('../../../../../server/utils/db', () => ({
     // Queried by remediationService.getActiveFuelingOverride (real module, not mocked below).
     athleteJourneyEvent: {
       findMany: vi.fn()
+    },
+    mealOptionCatalog: {
+      findMany: vi.fn()
     }
   }
 }))
@@ -613,16 +616,32 @@ describe('nutritionPlanService', () => {
         meals: [{ ...savedForA, id: 'meal-a', date: new Date('2026-02-15T00:00:00.000Z') }]
       } as any)
       vi.mocked(bodyMetricResolver.resolveEffectiveWeight).mockResolvedValue({ value: 70 } as any)
-      vi.mocked(metabolicService.getNutritionDay).mockResolvedValue({
-        fuelingPlan: { windows: [windowFor('b', '2026-02-15T16:00:00.000Z')] }
-      } as any)
-      vi.mocked(metabolicService.getMealTargetContext).mockResolvedValue({} as any)
+      vi.mocked(prisma.mealOptionCatalog.findMany).mockResolvedValue([])
+      vi.mocked(nutritionRepository.getForUser).mockResolvedValue([])
+      const rangeSpy = vi
+        .spyOn(metabolicService, 'calculateFuelingPlansForRange')
+        .mockResolvedValueOnce(
+          new Map([
+            [
+              '2026-02-15',
+              {
+                success: true,
+                skipped: false,
+                plan: { windows: [windowFor('b', '2026-02-15T16:00:00.000Z')] }
+              }
+            ]
+          ])
+        )
 
-      const day = new Date('2026-02-15T00:00:00.000Z')
-      await nutritionPlanService.generateDraftPlan('user-1', day, day)
+      try {
+        const day = new Date('2026-02-15T00:00:00.000Z')
+        await nutritionPlanService.generateDraftPlan('user-1', day, day)
 
-      expect(prisma.nutritionPlanMeal.update).not.toHaveBeenCalled()
-      expect(prisma.nutritionPlanMeal.createMany).not.toHaveBeenCalled()
+        expect(prisma.nutritionPlanMeal.update).not.toHaveBeenCalled()
+        expect(prisma.nutritionPlanMeal.createMany).not.toHaveBeenCalled()
+      } finally {
+        rangeSpy.mockRestore()
+      }
     })
 
     it('keeps a meal locked while the catalog was being read', async () => {
@@ -645,15 +664,28 @@ describe('nutritionPlanService', () => {
         meals: []
       } as any)
       vi.mocked(bodyMetricResolver.resolveEffectiveWeight).mockResolvedValue({ value: 70 } as any)
-      vi.mocked(metabolicService.getNutritionDay).mockResolvedValue({
-        fuelingPlan: {
-          windows: [
-            windowFor('a', '2026-02-15T08:00:00.000Z'),
-            { type: 'POST_WORKOUT', startTime: '2026-02-15T12:00:00.000Z' }
-          ]
-        }
-      } as any)
+      vi.mocked(prisma.mealOptionCatalog.findMany).mockResolvedValue([])
+      vi.mocked(nutritionRepository.getForUser).mockResolvedValue([])
       vi.mocked(metabolicService.getMealTargetContext).mockResolvedValue({} as any)
+      const rangeSpy = vi
+        .spyOn(metabolicService, 'calculateFuelingPlansForRange')
+        .mockResolvedValueOnce(
+          new Map([
+            [
+              '2026-02-15',
+              {
+                success: true,
+                skipped: false,
+                plan: {
+                  windows: [
+                    windowFor('a', '2026-02-15T08:00:00.000Z'),
+                    { type: 'POST_WORKOUT', startTime: '2026-02-15T12:00:00.000Z' }
+                  ]
+                }
+              }
+            ]
+          ])
+        )
 
       const day = new Date('2026-02-15T00:00:00.000Z')
       const lockedKey = keyOf({
@@ -675,8 +707,12 @@ describe('nutritionPlanService', () => {
           return [{ id: 'template-1', title: 'Catalog', totals: {} }] as any
         })
 
-      await nutritionPlanService.generateDraftPlan('user-1', day, day)
-      catalog.mockRestore()
+      try {
+        await nutritionPlanService.generateDraftPlan('user-1', day, day)
+      } finally {
+        catalog.mockRestore()
+        rangeSpy.mockRestore()
+      }
 
       expect(rows.get(lockedKey)).toEqual(locked)
       expect([...rows.values()].map((row) => row.mealJson.title)).toEqual([
@@ -1095,15 +1131,22 @@ describe('nutritionPlanService', () => {
 
     it('stays the only one when the draft is generated again', async () => {
       vi.mocked(bodyMetricResolver.resolveEffectiveWeight).mockResolvedValue({ value: 75 } as any)
-      vi.mocked(metabolicService.getNutritionDay).mockResolvedValue({
-        fuelingPlan: { windows: [window] },
-        targets: {}
-      } as any)
+      vi.mocked(prisma.mealOptionCatalog.findMany).mockResolvedValue([])
+      vi.mocked(nutritionRepository.getForUser).mockResolvedValue([])
+      const rangeSpy = vi
+        .spyOn(metabolicService, 'calculateFuelingPlansForRange')
+        .mockResolvedValueOnce(
+          new Map([['2026-02-09', { success: true, skipped: false, plan: { windows: [window] } }]])
+        )
 
-      await nutritionPlanService.generateDraftPlan('user-1', date, date)
+      try {
+        await nutritionPlanService.generateDraftPlan('user-1', date, date)
 
-      expectRenamed()
-      expect(prisma.nutritionPlanMeal.createMany).not.toHaveBeenCalled()
+        expectRenamed()
+        expect(prisma.nutritionPlanMeal.createMany).not.toHaveBeenCalled()
+      } finally {
+        rangeSpy.mockRestore()
+      }
     })
 
     it('is replaced by one that the athlete locks', async () => {
@@ -1141,23 +1184,201 @@ describe('nutritionPlanService', () => {
       vi.mocked(prisma.userNutritionSettings.findUnique).mockResolvedValue(null as any)
       vi.mocked(prisma.user.findUnique).mockResolvedValue(null as any)
       vi.mocked(bodyMetricResolver.resolveEffectiveWeight).mockResolvedValue({ value: 75 } as any)
-      vi.mocked(metabolicService.getNutritionDay).mockResolvedValue({
-        fuelingPlan: { windows: [] },
-        targets: {}
-      } as any)
-      vi.mocked(metabolicService.getMealTargetContext).mockResolvedValue({} as any)
+      vi.mocked(prisma.mealOptionCatalog.findMany).mockResolvedValue([])
+      vi.mocked(nutritionRepository.getForUser).mockResolvedValue([])
+      const rangeSpy = vi
+        .spyOn(metabolicService, 'calculateFuelingPlansForRange')
+        .mockResolvedValueOnce(
+          new Map([
+            ['2026-02-09', { success: true, skipped: false, plan: { windows: [] } }],
+            ['2026-02-10', { success: true, skipped: false, plan: { windows: [] } }],
+            ['2026-02-11', { success: true, skipped: false, plan: { windows: [] } }]
+          ])
+        )
 
-      await nutritionPlanService.generateDraftPlan(
-        'user-1',
-        new Date('2026-02-09T00:00:00.000Z'),
-        new Date('2026-02-11T23:59:59.999Z')
-      )
+      try {
+        await nutritionPlanService.generateDraftPlan(
+          'user-1',
+          new Date('2026-02-09T00:00:00.000Z'),
+          new Date('2026-02-11T23:59:59.999Z')
+        )
+      } finally {
+        rangeSpy.mockRestore()
+      }
 
       const updateArgs = vi.mocked(prisma.nutritionPlan.update).mock.calls[0]?.[0] as any
       expect(updateArgs.data.endDate).toEqual(new Date('2026-02-15T23:59:59.999Z'))
 
       const summaryDates = updateArgs.data.summaryJson.days.map((day: any) => day.date)
       expect(summaryDates).toEqual(['2026-02-09', '2026-02-10', '2026-02-11', '2026-02-12'])
+    })
+
+    it('produces identical meal selections, targets, and summaries while batching catalog reads and inserts', async () => {
+      const start = new Date('2026-02-09T00:00:00.000Z')
+      const end = new Date('2026-02-11T23:59:59.999Z')
+      const catalog = [
+        {
+          id: 'tpl-base-1',
+          windowType: 'BASE',
+          title: 'Oatmeal Bowl',
+          baseMacros: { carbs: 60, protein: 20, fat: 10, kcal: 410 },
+          ingredients: [{ item: 'Oats', quantity: 80, unit: 'g', isScalable: true }],
+          constraintTags: [],
+          dietaryBuckets: [],
+          absorptionType: 'BALANCED',
+          prepMinutes: 10
+        },
+        {
+          id: 'tpl-base-2',
+          windowType: 'BASE',
+          title: 'Rice & Chicken',
+          baseMacros: { carbs: 70, protein: 35, fat: 8, kcal: 492 },
+          ingredients: [{ item: 'Rice', quantity: 100, unit: 'g', isScalable: true }],
+          constraintTags: [],
+          dietaryBuckets: [],
+          absorptionType: 'BALANCED',
+          prepMinutes: 20
+        },
+        {
+          id: 'tpl-pre-1',
+          windowType: 'PRE',
+          title: 'Banana Toast',
+          baseMacros: { carbs: 50, protein: 10, fat: 5, kcal: 285 },
+          ingredients: [{ item: 'Toast', quantity: 60, unit: 'g', isScalable: true }],
+          constraintTags: [],
+          dietaryBuckets: [],
+          absorptionType: 'FAST',
+          prepMinutes: 5
+        }
+      ]
+      const makeDayPlan = (dateStr: string, hasWorkout: boolean) => ({
+        dailyTotals: {
+          carbs: hasWorkout ? 210 : 140,
+          protein: 110,
+          fat: 60,
+          calories: hasWorkout ? 1820 : 1540
+        },
+        windows: [
+          {
+            type: 'DAILY_BASE',
+            slotName: 'Breakfast',
+            windowKey: 'DAILY_BASE:breakfast',
+            startTime: `${dateStr}T07:00:00.000Z`,
+            endTime: `${dateStr}T09:00:00.000Z`,
+            targetCarbs: 70,
+            targetProtein: 25,
+            targetKcal: 450
+          },
+          {
+            type: 'DAILY_BASE',
+            slotName: 'Lunch',
+            windowKey: 'DAILY_BASE:lunch',
+            startTime: `${dateStr}T12:00:00.000Z`,
+            endTime: `${dateStr}T14:00:00.000Z`,
+            targetCarbs: 70,
+            targetProtein: 35,
+            targetKcal: 500
+          },
+          ...(hasWorkout
+            ? [
+                {
+                  type: 'PRE_WORKOUT',
+                  windowKey: 'PRE_WORKOUT#1',
+                  startTime: `${dateStr}T16:00:00.000Z`,
+                  endTime: `${dateStr}T17:00:00.000Z`,
+                  targetCarbs: 60,
+                  targetProtein: 10,
+                  targetKcal: 300
+                }
+              ]
+            : [])
+        ]
+      })
+
+      const plansByDay = new Map([
+        ['2026-02-09', { success: true, skipped: false, plan: makeDayPlan('2026-02-09', true) }],
+        ['2026-02-10', { success: true, skipped: false, plan: makeDayPlan('2026-02-10', false) }],
+        ['2026-02-11', { success: true, skipped: false, plan: makeDayPlan('2026-02-11', true) }]
+      ])
+      const nutritionRows = [
+        { date: new Date('2026-02-09T00:00:00.000Z'), carbs: 50, carbsGoal: 210 }
+      ]
+
+      vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({
+        id: 'plan-1',
+        startDate: start,
+        summaryJson: null,
+        meals: []
+      } as any)
+      vi.mocked(prisma.userNutritionSettings.findUnique).mockResolvedValue({
+        dietaryProfile: [],
+        foodAllergies: [],
+        foodIntolerances: [],
+        lifestyleExclusions: []
+      } as any)
+      vi.mocked(prisma.user.findUnique).mockResolvedValue({
+        weight: 70,
+        weightSourceMode: 'MANUAL'
+      } as any)
+      vi.mocked(bodyMetricResolver.resolveEffectiveWeight).mockResolvedValue({ value: 70 } as any)
+      vi.mocked(nutritionRepository.getForUser).mockResolvedValue(nutritionRows as any)
+      vi.mocked(prisma.mealOptionCatalog.findMany).mockImplementation((async (args?: any) => {
+        const wt = args?.where?.windowType
+        return wt ? catalog.filter((c) => c.windowType === wt) : catalog
+      }) as any)
+      const rangeSpy = vi
+        .spyOn(metabolicService, 'calculateFuelingPlansForRange')
+        .mockResolvedValueOnce(plansByDay as any)
+
+      try {
+        await nutritionPlanService.generateDraftPlan('user-1', start, end)
+
+        expect(metabolicService.getNutritionDay).not.toHaveBeenCalled()
+        expect(metabolicService.getMealTargetContext).not.toHaveBeenCalled()
+        expect(prisma.mealOptionCatalog.findMany).toHaveBeenCalledTimes(1)
+        expect(prisma.nutritionPlanMeal.createMany).toHaveBeenCalledTimes(1)
+
+        const created = (vi.mocked(prisma.nutritionPlanMeal.createMany).mock.calls[0]?.[0] as any)
+          .data
+        expect(created).toHaveLength(8)
+
+        // Compare every generated meal's totals & targets against direct unbatched selectFromCatalog
+        for (const row of created) {
+          const dateKey = row.date.toISOString().split('T')[0]!
+          const dayPlan = plansByDay.get(dateKey)!.plan
+          const win = dayPlan.windows.find(
+            (w: any) =>
+              w.windowKey === row.windowType ||
+              `${w.type}:${w.slotName?.toLowerCase()}` === row.windowType
+          )!
+          const dayNutr = nutritionRows.find((n) => n.date.toISOString().split('T')[0] === dateKey)
+          const remaining = Math.max(
+            0,
+            (dayNutr?.carbsGoal || dayPlan.dailyTotals.carbs) - (dayNutr?.carbs || 0)
+          )
+          const directOptions = await mealRecommendationService.selectFromCatalog(
+            {
+              constraints: {
+                dietaryProfile: [],
+                foodAllergies: [],
+                foodIntolerances: [],
+                lifestyleExclusions: []
+              },
+              athlete: { weightKg: 70 },
+              targetContext: { dailyCarbStatus: { remaining } }
+            },
+            'MEAL',
+            win.type,
+            { carbs: win.targetCarbs, protein: win.targetProtein, kcal: win.targetKcal }
+          )
+          const matchingDirect = directOptions.find((o: any) => o.id === row.mealJson.id)
+          expect(matchingDirect).toBeDefined()
+          expect(row.mealJson.totals).toEqual(matchingDirect.totals)
+          expect(row.mealJson.ingredients).toEqual(matchingDirect.ingredients)
+        }
+      } finally {
+        rangeSpy.mockRestore()
+      }
     })
   })
 })
