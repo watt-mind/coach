@@ -229,7 +229,6 @@
               :label="widgetId ? t('builder_update') : t('builder_save')"
               icon="i-ph-floppy-disk-bold"
               size="sm"
-              class="font-semibold"
               :loading="saving"
               @click="
                 () => {

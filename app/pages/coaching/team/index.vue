@@ -25,7 +25,6 @@
           :label="t('team_regenerate')"
           icon="i-ph-arrows-clockwise-bold"
           size="xs"
-          class="font-semibold"
           :loading="generatingInvite"
           @click="
             () => {
@@ -58,7 +57,7 @@
 
     <template #body>
       <div class="space-y-8">
-        <div class="px-1 sm:px-0">
+        <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ tr('team_title', 'My Coaches & Teams') }}
           </h1>
@@ -66,7 +65,7 @@
 
         <!-- 1. My Coaches List -->
         <div>
-          <h2 class="text-lg font-semibold text-highlighted mb-4 px-1 sm:px-0">
+          <h2 class="text-lg font-semibold text-highlighted mb-4">
             {{ t('team_my_coaches') }}
           </h2>
 
@@ -157,7 +156,7 @@
 
         <!-- 3. My Teams Section (For Coaches) -->
         <div>
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-4 px-1 sm:px-0">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h2 class="text-lg font-semibold text-highlighted">
               {{ t('team_professional_teams') }}
             </h2>
@@ -168,7 +167,6 @@
                 :label="t('join_title_team')"
                 icon="i-ph-ticket-bold"
                 size="xs"
-                class="font-semibold"
                 @click="
                   () => {
                     isJoinTeamModalOpen = true
@@ -181,7 +179,6 @@
                 :label="t('team_create')"
                 icon="i-ph-plus-bold"
                 size="xs"
-                class="font-semibold"
                 @click="
                   () => {
                     isCreateTeamModalOpen = true

@@ -1,3 +1,4 @@
+import { WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 import { getEffectiveUserId } from '../../utils/coaching'
 import { parseTagQueryParam } from '../../utils/workout-tags'
@@ -164,8 +165,7 @@ export default defineEventHandler(async (event) => {
       averageHr: true,
       maxHr: true,
       averageCadence: true,
-      tss: true,
-      trainingLoad: true,
+      ...WORKOUT_LOAD_SELECT,
       intensity: true,
       overallScore: true,
       deviceName: true,

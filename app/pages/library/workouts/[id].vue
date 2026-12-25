@@ -25,7 +25,6 @@
             color="neutral"
             variant="outline"
             size="sm"
-            class="font-semibold"
             icon="i-ph-note-pencil-bold"
             @click="
               () => {
@@ -43,7 +42,6 @@
             color="primary"
             variant="solid"
             size="sm"
-            class="font-semibold"
             @click="
               () => {
                 void chatAboutWorkout()
@@ -95,7 +93,6 @@
               size="sm"
               color="primary"
               variant="solid"
-              class="font-semibold text-xs"
               :loading="generating"
               :disabled="generating"
               @click="

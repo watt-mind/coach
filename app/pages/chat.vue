@@ -2427,7 +2427,7 @@
               :aria-label="t('memory_search')"
               icon="i-ph-magnifying-glass-bold"
               :placeholder="t('memory_search')"
-              class="min-w-0 flex-1 [&_input]:text-base"
+              class="min-w-0 flex-1 max-sm:basis-full [&_input]:text-base"
             />
             <UButton
               color="neutral"
@@ -2542,7 +2542,7 @@
 
           <div class="min-h-0 flex-1 overflow-y-auto">
             <div class="p-4 sm:p-6">
-              <div class="rounded-xl border border-default bg-default p-5">
+              <div>
                 <template v-if="editingMemory">
                   <div class="mb-4 flex items-center justify-between gap-3">
                     <div>
@@ -2630,9 +2630,7 @@
                           </UBadge>
                         </div>
                       </div>
-                      <div
-                        class="flex items-center gap-1.5 rounded-full border border-default bg-default px-2 py-1"
-                      >
+                      <div class="flex items-center gap-1">
                         <UButton
                           :aria-label="
                             selectedMemory.pinned
@@ -2643,7 +2641,6 @@
                           color="neutral"
                           variant="ghost"
                           :icon="selectedMemory.pinned ? 'i-ph-star-fill' : 'i-ph-star-bold'"
-                          class="rounded-full"
                           @click="
                             () => {
                               void toggleMemoryPinned(selectedMemory)
@@ -2656,7 +2653,6 @@
                           color="neutral"
                           variant="ghost"
                           icon="i-ph-arrow-circle-right-bold"
-                          class="rounded-full"
                           @click="
                             () => {
                               moveMemoryScope(
@@ -2672,7 +2668,6 @@
                           color="neutral"
                           variant="ghost"
                           icon="i-ph-note-pencil-bold"
-                          class="rounded-full"
                           @click="
                             () => {
                               void startEditingMemory(selectedMemory)
@@ -2685,7 +2680,6 @@
                           color="error"
                           variant="ghost"
                           icon="i-ph-trash-bold"
-                          class="rounded-full"
                           @click="
                             () => {
                               void deleteMemory(selectedMemory.id)

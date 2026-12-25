@@ -1,3 +1,4 @@
+import { getStressScore } from '../../shared/training-load'
 import { prisma } from './db'
 import {
   getUserLocalDate,
@@ -584,7 +585,7 @@ export async function getCalendarDataForUser(
       plannedCount: planned.length,
       completedCount: completed.length,
       plannedTss: planned.reduce((sum, item) => sum + Number(item.tss || item.plannedTss || 0), 0),
-      completedTss: completed.reduce((sum, item) => sum + Number(item.tss || 0), 0)
+      completedTss: completed.reduce((sum, item) => sum + getStressScore(item), 0)
     }
   }
 

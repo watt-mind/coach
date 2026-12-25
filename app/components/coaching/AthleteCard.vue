@@ -190,7 +190,7 @@
     <template #footer>
       <div class="flex gap-2">
         <UButton
-          class="min-h-11 flex-1 justify-center font-semibold sm:min-h-0"
+          class="min-h-11 flex-1 justify-center sm:min-h-0"
           :label="
             athlete.isMasked
               ? t('athlete_card_private')

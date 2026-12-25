@@ -29,7 +29,7 @@
       <div class="relative space-y-4 sm:space-y-6">
         <PerformanceSettingsModal v-model:open="isPerformanceSettingsModalOpen" />
 
-        <div class="flex flex-col gap-3 px-1 sm:flex-row sm:items-end sm:justify-between sm:px-0">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ t('branding_title') }}

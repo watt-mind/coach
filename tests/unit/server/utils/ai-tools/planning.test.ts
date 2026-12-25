@@ -27,6 +27,10 @@ vi.mock('../../../../../server/utils/db', () => ({
   }
 }))
 
+vi.mock('../../../../../server/utils/nutrition/feature', () => ({
+  isNutritionTrackingEnabled: async () => true
+}))
+
 vi.mock('../../../../../server/utils/planned-workout-intervals-publish', () => ({
   publishPlannedWorkoutToIntervals: vi.fn()
 }))
@@ -1261,7 +1265,7 @@ describe('planningTools', () => {
       )
 
       expect(plannedWorkoutRepository.getById).toHaveBeenCalledWith('pw-del', userId, {
-        select: { id: true, date: true }
+        include: { publishTargets: expect.anything() }
       })
       expect(plannedWorkoutRepository.delete).toHaveBeenCalledWith('pw-del', userId)
       expect(metabolicService.calculateFuelingPlanForDate).toHaveBeenCalledWith(

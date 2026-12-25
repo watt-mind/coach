@@ -73,13 +73,13 @@
 
           <!-- TSS -->
           <div
-            v-if="workout.tss"
+            v-if="getStressScore(workout)"
             class="flex flex-col items-start sm:items-center gap-1 shrink-0 group/tss"
           >
-            <span class="text-xs font-medium text-muted">TSS</span>
+            <span class="text-xs font-medium text-muted">{{ getStressScoreUnit(workout) }}</span>
             <div class="flex items-baseline gap-1">
               <span class="text-xl sm:text-2xl font-semibold tabular-nums text-highlighted">
-                {{ Math.round(workout.tss) }}
+                {{ Math.round(getStressScore(workout)) }}
               </span>
             </div>
           </div>
@@ -211,6 +211,7 @@
 </template>
 
 <script setup lang="ts">
+  import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
   import { convertElevation, getElevationUnitLabel } from '~/utils/metrics'

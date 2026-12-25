@@ -116,11 +116,11 @@
             v-for="(item, idx) in group.items"
             :key="item.id || `${group.meal}-item-${idx}`"
             :type="isLocked ? undefined : 'button'"
-            class="flex w-full items-baseline justify-between gap-3 rounded-md py-1.5 text-left focus-visible:outline-2 focus-visible:outline-primary"
+            class="flex w-full flex-col justify-between gap-x-3 rounded-md py-1.5 text-left sm:flex-row sm:items-baseline focus-visible:outline-2 focus-visible:outline-primary"
             @click="handleItemEdit(item)"
           >
             <span class="min-w-0">
-              <span class="block truncate text-sm font-medium text-default">
+              <span class="line-clamp-2 text-sm font-medium text-default">
                 {{ item.name || item.product_name }}
               </span>
               <span class="block text-xs tabular-nums text-muted">{{ itemDetails(item) }}</span>
@@ -151,8 +151,8 @@
     <template #body>
       <div class="space-y-4">
         <div>
-          <p class="text-3xl font-semibold tabular-nums text-warning">
-            {{ Math.round(targetCarbs) }}g
+          <p class="text-3xl font-semibold tabular-nums text-highlighted">
+            {{ Math.round(targetCarbs) }} <span class="text-base text-muted">g</span>
           </p>
           <p class="text-xs font-medium text-muted">{{ t('window_target') }}</p>
         </div>
@@ -160,12 +160,12 @@
         <div class="divide-y divide-default">
           <div class="flex items-center justify-between gap-3 py-3 text-sm">
             <span class="text-muted">{{ t('logged_window') }}</span>
-            <span class="font-semibold text-highlighted">{{ Math.round(carbsLogged) }}g</span>
+            <span class="font-semibold text-highlighted">{{ Math.round(carbsLogged) }} g</span>
           </div>
           <div class="flex items-center justify-between gap-3 py-3 text-sm">
             <span class="text-muted">{{ t('remaining_window') }}</span>
             <span class="font-semibold text-highlighted"
-              >{{ Math.round(windowRemainingCarbs) }}g</span
+              >{{ Math.round(windowRemainingCarbs) }} g</span
             >
           </div>
           <div class="flex items-center justify-between gap-3 py-3 text-sm">
@@ -446,7 +446,11 @@
 
   function itemDetails(item: any) {
     const unit = item.unit || 'g'
-    const amount = item.amount ? `${item.amount}${unit.length > 2 ? ` ${unit}` : unit}` : ''
+    const amount = !item.amount
+      ? ''
+      : /^servings?$/i.test(unit)
+        ? t.value('servings', { count: Number(item.amount) })
+        : `${item.amount} ${unit}`
     return [getItemTime(item), amount, `${formatKcal(item.calories)} kcal`]
       .filter(Boolean)
       .join(' · ')

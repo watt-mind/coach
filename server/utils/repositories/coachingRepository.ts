@@ -1,3 +1,4 @@
+import { WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { Prisma } from '@prisma/client'
 import { notEndedEventWhere, startOfUtcToday } from '../event-schedule'
 import { prisma } from '../db'
@@ -336,7 +337,7 @@ export const coachingRepository = {
                 title: true,
                 type: true,
                 durationSec: true,
-                tss: true,
+                ...WORKOUT_LOAD_SELECT,
                 overallScore: true,
                 plannedWorkoutId: true
               }

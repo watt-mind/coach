@@ -194,10 +194,11 @@
                   <div class="flex flex-col items-end">
                     <span
                       class="text-xs font-semibold"
-                      :class="window.isLocked ? 'text-success' : 'text-primary'"
+                      :class="window.isLocked ? 'text-success' : 'text-default'"
                       >{{
                         window.isLocked ? window.lockedMeal.totals.carbs : window.targetCarbs
-                      }}g</span
+                      }}
+                      g</span
                     >
                     <span class="text-2xs text-muted font-medium">{{
                       t('history_table_carbs')
@@ -208,7 +209,8 @@
                     <span class="text-xs font-semibold text-default"
                       >{{
                         window.isLocked ? window.lockedMeal.totals.protein : window.targetProtein
-                      }}g</span
+                      }}
+                      g</span
                     >
                     <span class="text-2xs text-muted font-medium">{{ t('word_prot') }}</span>
                   </div>

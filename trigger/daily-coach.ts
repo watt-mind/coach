@@ -1,4 +1,5 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
+import { formatStressScore } from '../shared/training-load'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
@@ -280,7 +281,7 @@ ${formattedContext}
 YESTERDAY'S TRAINING:
 ${
   yesterdayWorkout
-    ? `${yesterdayWorkout.title} - TSS: ${yesterdayWorkout.tss || 'N/A'}, Duration: ${Math.round(yesterdayWorkout.durationSec / 60)} min, Avg Power: ${yesterdayWorkout.averageWatts || 'N/A'}W`
+    ? `${yesterdayWorkout.title} - ${formatStressScore(yesterdayWorkout) ?? 'TSS: N/A'}, Duration: ${Math.round(yesterdayWorkout.durationSec / 60)} min, Avg Power: ${yesterdayWorkout.averageWatts || 'N/A'}W`
     : 'Rest day or no data'
 }
 
@@ -314,7 +315,7 @@ Also consider:
 - Recovery 50-67%: Proceed with caution, modify as needed
 - Recovery 67-80%: Proceed as planned
 - Recovery > 80%: Good day for high intensity
-- Yesterday's TSS was ${yesterdayWorkout?.tss || 0}
+- Yesterday's training load was ${(yesterdayWorkout && formatStressScore(yesterdayWorkout)) || '0 TSS'}
 - Multiple high-load days increase fatigue risk
 - Low HRV combined with high HR indicates stress
 - Poor sleep (<7h) reduces training capacity
