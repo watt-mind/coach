@@ -12,6 +12,7 @@ vi.mock('../../../../../server/utils/db', () => ({
 }))
 vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
   wellnessRepository: {
+    getForUser: vi.fn(async () => []),
     getByDate: vi.fn(),
     upsert: vi.fn(async () => ({
       record: { id: 'w1', date: new Date('2026-12-23') },

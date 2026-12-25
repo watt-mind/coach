@@ -514,6 +514,27 @@ It has multiple lines.
         expect(result.recoveryScore).toBe(90)
       })
 
+      it.each([
+        ['a chosen percentage', 9, 'STANDARD', [], 1, 10],
+        ['a chosen percentage of zero', 0, 'STANDARD', [], 0, 0],
+        ['no choice but percentages before', 9, undefined, [64, 71], 1, 10],
+        ['no choice and small values before', 9, undefined, [7, 8], 9, 90],
+        ['no choice and zero', 0, undefined, [], 0, 0]
+      ])(
+        'reads a low readiness with %s',
+        (_name, raw, scale, history, readiness, recoveryScore) => {
+          const result = normalizeIntervalsWellness(
+            { readiness: raw } as any,
+            userId,
+            date,
+            scale,
+            'STANDARD',
+            { historicalRawReadiness: history }
+          )
+          expect(result).toMatchObject({ readiness, recoveryScore })
+        }
+      )
+
       it('derives the recovery score of a low HRV4Training readiness on its own scale', () => {
         const normalize = (historicalRawReadiness: number[]) =>
           normalizeIntervalsWellness(

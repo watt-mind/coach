@@ -1726,13 +1726,16 @@ export function normalizeIntervalsWellness(
   wellness: IntervalsWellness,
   userId: string,
   date: Date,
-  readinessScale: string = 'STANDARD',
+  /** The athlete's choice; undefined when they never made one */
+  readinessScale?: string,
   sleepScoreScale: string = 'STANDARD',
   options?: {
     historicalRawReadiness?: number[]
   }
 ) {
   let readiness = wellness.readiness || null
+  const isPercentScale = !readinessScale || readinessScale === 'STANDARD'
+  if (isPercentScale && wellness.readiness === 0) readiness = 0
 
   // Normalize Readiness based on user preference
   if (readiness !== null) {
@@ -1770,11 +1773,13 @@ export function normalizeIntervalsWellness(
       // Clamping for HRV4Training is 1-100
       if (readiness !== null) readiness = Math.max(1, Math.min(100, readiness))
     } else {
-      // STANDARD (0-100) or Default
-      if (readiness > 10) {
-        readiness = Math.round(readiness / 10)
-      }
-      readiness = Math.max(1, Math.min(10, readiness))
+      // STANDARD (0-100). Without a choice, small values are only a percentage if the athlete's
+      // others are: sources out of 10, such as HRV4Training, also arrive without one.
+      const isPercent =
+        readinessScale === 'STANDARD' ||
+        [readiness, ...(options?.historicalRawReadiness || [])].some((value) => value > 10)
+      if (isPercent) readiness = Math.round(readiness / 10)
+      readiness = Math.max(0, Math.min(10, readiness))
     }
   }
 

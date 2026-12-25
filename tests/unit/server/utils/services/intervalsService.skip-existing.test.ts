@@ -9,6 +9,7 @@ import { IntervalsService } from '../../../../../server/utils/services/intervals
 
 import { calendarNoteRepository } from '../../../../../server/utils/repositories/calendarNoteRepository'
 import { eventRepository } from '../../../../../server/utils/repositories/eventRepository'
+import { isCanonicalStructuredWorkout } from '../../../../../shared/structured-workout-contract'
 import { persistIntervalsPlannedWorkoutImport } from '../../../../../server/utils/canonical-planned-workout-write'
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -151,6 +152,48 @@ describe('calendar reconciliation with skipExisting', () => {
           title: item.name
         }) as any
     )
+  })
+
+  it.each(['sync', 'webhook'])('imports what an athlete called Weekly by %s', async (path) => {
+    const remote = [
+      { id: 1, name: 'Weekly', category: 'WORKOUT', type: 'Run' },
+      { id: 2, name: 'Weekly', category: 'NOTE' },
+      { id: 3, name: 'Weekly', category: 'NOTE', for_week: true },
+      { id: 4, name: 'Weekly', category: 'TARGET' }
+    ]
+    vi.mocked(fetchIntervalsPlannedWorkouts).mockResolvedValue(remote as any)
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([])
+    vi.mocked(prisma.event.findMany).mockResolvedValue([])
+
+    if (path === 'sync') await IntervalsService.syncPlannedWorkouts(userId, start, end)
+    else await IntervalsService.processWebhookEvent(userId, 'CALENDAR_UPDATED', { events: remote })
+
+    const imported = vi.mocked(persistIntervalsPlannedWorkoutImport).mock.calls
+    expect(imported.map(([, { normalizedPlanned }]) => normalizedPlanned.externalId)).toEqual(['1'])
+    const notes = vi.mocked(calendarNoteRepository.upsert).mock.calls
+    expect(notes.map((call) => call[2])).toEqual(['2'])
+  })
+
+  it('hands on local exercises in the form in which they are stored', async () => {
+    const exercises = [{ name: 'Squat', sets: 3 }]
+    vi.mocked(fetchIntervalsPlannedWorkouts).mockResolvedValue([
+      { id: 1, name: 'Gym', category: 'WORKOUT', type: 'WeightTraining' }
+    ] as any)
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+      { externalId: '1', structuredWorkout: { exercises, coachInstructions: 'Slow' } }
+    ] as any)
+    vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([])
+    vi.mocked(prisma.event.findMany).mockResolvedValue([])
+
+    await IntervalsService.syncPlannedWorkouts(userId, start, end)
+
+    const [, { normalizedPlanned }] = vi.mocked(persistIntervalsPlannedWorkoutImport).mock.calls[0]!
+    expect(normalizedPlanned.structuredWorkout).toMatchObject({
+      exercises,
+      coachInstructions: 'Slow'
+    })
+    expect(isCanonicalStructuredWorkout(normalizedPlanned.structuredWorkout)).toBe(true)
   })
 
   it.each([

@@ -1,15 +1,17 @@
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import { createError } from 'h3'
 import { prisma } from './db'
 import {
   buildRemoteStructureMergeFields,
   buildStructureEditFields,
-  computeStructuredWorkoutHash
+  computeStructuredWorkoutHash,
+  hasStructuredWorkoutContent
 } from './planned-workout-structure-sync'
 import {
   computeStructuredWorkoutMetrics,
   getPendingSyncStatus
 } from './structured-workout-persistence'
+import { cleanIntervalsDescription, normalizeIntervalsSportType } from './intervals'
 import { markHandSetLoad } from './template-load'
 import { resolveWorkoutTargeting } from '../../trigger/utils/workout-targeting'
 import {
@@ -189,6 +191,105 @@ function stripDerivedMetricsForLocalConflict(updateData: Record<string, unknown>
   delete updateData.workIntensity
 }
 
+type RemoteEvent = Record<string, any> | null | undefined
+
+const eventDuration = (event: RemoteEvent) => event?.duration ?? event?.moving_time ?? null
+
+/** Whether an event is as the last import saw it. Its steps follow from its description. */
+function isSameEvent(previous: RemoteEvent, event: RemoteEvent) {
+  if (!previous?.id || !event) return false
+  return (
+    eventDuration(previous) === eventDuration(event) &&
+    ['name', 'type', 'category', 'description', 'start_date_local'].every(
+      (field) => (previous[field] ?? null) === (event[field] ?? null)
+    )
+  )
+}
+
+/**
+ * What an import saves on a rest day of the athlete; null when a session has replaced it.
+ * Intervals.icu has no rest days, so a published one comes back as another sport, and may still
+ * have the duration of the session it was before, which publishing does not clear.
+ */
+function keepRestDay(existing: any, normalized: Record<string, any>, seenAt: Date) {
+  if (existing.type !== 'Rest') return null
+  const event: RemoteEvent = normalized.rawJson
+  const seen = { lastRemoteStructureSeenAt: seenAt }
+  // Nothing new there; the rest day may not have reached Intervals.icu yet.
+  if (isSameEvent(existing.rawJson, event)) return { externalId: normalized.externalId, ...seen }
+  if (normalized.type !== normalizeIntervalsSportType('Rest')) return null
+
+  const duration = normalized.durationSec
+  const isOwnDuration =
+    !duration ||
+    duration === existing.durationSec ||
+    duration === Math.round(eventDuration(existing.rawJson) ?? 0)
+  const isOwnDescription =
+    cleanIntervalsDescription(event?.description || '') ===
+    cleanIntervalsDescription(existing.description || '')
+  const isOwnEvent =
+    isOwnDuration &&
+    (!duration || normalized.title?.trim() === existing.title?.trim()) &&
+    (isOwnDescription || !hasStructuredWorkoutContent(normalized.structuredWorkout))
+  if (!isOwnEvent) return null
+
+  const {
+    type: _type,
+    durationSec: _durationSec,
+    distanceMeters: _distanceMeters,
+    tss: _tss,
+    workIntensity: _workIntensity,
+    structuredWorkout: _structuredWorkout,
+    description,
+    ...fields
+  } = normalized
+  return { ...fields, ...(isOwnDescription ? {} : { description }), ...seen }
+}
+
+const isGymType = (type?: string | null) => type === 'WeightTraining' || type === 'Gym'
+
+/**
+ * Whether the steps that an import brought were removed in Intervals.icu. An answer that leaves
+ * the steps out proves nothing, and an empty one only if the text they come from changed as well.
+ */
+function areImportedStepsRemoved(existing: any, normalized: Record<string, any>) {
+  const { structuredWorkout } = existing
+  if (
+    existing.modifiedLocally ||
+    existing.lastStructureEditSource !== 'REMOTE_IMPORT' ||
+    structuredWorkout?.exercises?.length ||
+    structuredWorkout?.blocks?.length ||
+    isGymType(existing.type) ||
+    isGymType(normalized.type)
+  ) {
+    return false
+  }
+  const event: RemoteEvent = normalized.rawJson
+  if (!event || event.workout_doc === undefined) return false
+  if (Array.isArray(event.workout_doc?.steps)) return true
+  const previous: RemoteEvent = existing.rawJson
+  return (
+    Boolean(previous?.id) &&
+    event.description !== undefined &&
+    (event.description || '') !== (previous?.description || '')
+  )
+}
+
+/** The canonical write of an accepted import. Without steps the numbers of the event count. */
+function acceptedImportFields(
+  options: Parameters<typeof buildRemoteImportAcceptedWriteData>[0],
+  normalized: Record<string, any>
+) {
+  const { data, metrics } = buildRemoteImportAcceptedWriteData(options)
+  return {
+    ...data,
+    distanceMeters: metrics.distanceMeters || normalized.distanceMeters,
+    ...(hasStructuredWorkoutContent(options.structure)
+      ? {}
+      : { tss: normalized.tss, workIntensity: normalized.workIntensity })
+  }
+}
+
 /** Merge remote import payloads with local conflict rules and canonical accepted writes. */
 export function buildIntervalsImportPersistenceFields(options: {
   existingRecord: any | null | undefined
@@ -196,55 +297,84 @@ export function buildIntervalsImportPersistenceFields(options: {
   sportSettings: any
   seenAt: Date
 }) {
-  const { existingRecord, normalizedPlanned, sportSettings, seenAt } = options
+  const { normalizedPlanned, sportSettings, seenAt } = options
+  let { existingRecord } = options
   const newStruct = normalizedPlanned.structuredWorkout
 
   if (existingRecord) {
-    const updateData: Record<string, any> = { ...normalizedPlanned }
-    if (newStruct && typeof newStruct === 'object') {
+    const restDay = keepRestDay(existingRecord, normalizedPlanned, seenAt)
+    // Linking a recording completes a workout, and only unlinking it opens the workout again.
+    const incoming: Record<string, any> = restDay ?? normalizedPlanned
+    const { completed: _completed, ...updateData } = incoming
+    if (restDay) return updateData
+    if (existingRecord.type === 'Rest' && normalizedPlanned.type !== 'Rest') {
+      // A session has replaced the rest day, so nothing of the rest day is left to protect.
+      existingRecord = { ...existingRecord, modifiedLocally: false }
+      updateData.modifiedLocally = false
+    }
+
+    const remoteHasSteps = hasStructuredWorkoutContent(newStruct)
+    if (remoteHasSteps || (newStruct && existingRecord.modifiedLocally)) {
       const remoteMerge = buildRemoteStructureMergeFields(existingRecord, newStruct, seenAt)
       if (remoteMerge.decision.accept) {
-        const accepted = buildRemoteImportAcceptedWriteData({
-          structure: newStruct,
-          zoneProfileSnapshot: (newStruct as any).zoneProfileSnapshot,
-          sportSettings,
-          preservePlannedDuration: normalizedPlanned.durationSec ?? existingRecord.durationSec,
-          seenAt
-        })
-        Object.assign(updateData, accepted.data, {
-          distanceMeters: accepted.metrics.distanceMeters || normalizedPlanned.distanceMeters
-        })
+        const accepted = acceptedImportFields(
+          {
+            structure: newStruct,
+            zoneProfileSnapshot: (newStruct as any).zoneProfileSnapshot,
+            sportSettings,
+            preservePlannedDuration: normalizedPlanned.durationSec ?? existingRecord.durationSec,
+            seenAt
+          },
+          normalizedPlanned
+        )
+        Object.assign(updateData, accepted)
       } else {
         if (!('structuredWorkout' in remoteMerge.fields)) {
           delete updateData.structuredWorkout
         }
-        if (
-          remoteMerge.decision.reason === 'local_modified' ||
-          remoteMerge.decision.reason === 'local_unpublished_changes'
-        ) {
-          stripDerivedMetricsForLocalConflict(updateData)
-        }
+        // Also with the same steps: the import that brought them calculated these numbers, and the
+        // athlete may have changed them since.
+        stripDerivedMetricsForLocalConflict(updateData)
         Object.assign(updateData, remoteMerge.fields)
       }
     } else {
+      delete updateData.structuredWorkout
       updateData.lastRemoteStructureSeenAt = seenAt
+      if (
+        hasStructuredWorkoutContent(existingRecord.structuredWorkout) &&
+        areImportedStepsRemoved(existingRecord, normalizedPlanned)
+      ) {
+        Object.assign(updateData, buildStructureEditFields(null, 'REMOTE_IMPORT', seenAt), {
+          structuredWorkout: Prisma.JsonNull,
+          structureRevision: { increment: 1 },
+          remoteStructureHash: null
+        })
+      } else if (
+        existingRecord.syncConflict &&
+        !existingRecord.modifiedLocally &&
+        existingRecord.lastStructureEditSource === 'REMOTE_IMPORT'
+      ) {
+        updateData.syncConflict = false
+        updateData.pendingRemoteStructuredWorkout = Prisma.DbNull
+      }
     }
     return updateData
   }
 
   const createData: Record<string, any> = { ...normalizedPlanned }
   if (newStruct && typeof newStruct === 'object') {
-    const accepted = buildRemoteImportAcceptedWriteData({
-      structure: newStruct,
-      zoneProfileSnapshot: (newStruct as any).zoneProfileSnapshot,
-      sportSettings,
-      preservePlannedDuration: normalizedPlanned.durationSec,
-      seenAt,
-      incrementRevision: false
-    })
-    Object.assign(createData, accepted.data, {
-      distanceMeters: accepted.metrics.distanceMeters || normalizedPlanned.distanceMeters
-    })
+    const accepted = acceptedImportFields(
+      {
+        structure: newStruct,
+        zoneProfileSnapshot: (newStruct as any).zoneProfileSnapshot,
+        sportSettings,
+        preservePlannedDuration: normalizedPlanned.durationSec,
+        seenAt,
+        incrementRevision: false
+      },
+      normalizedPlanned
+    )
+    Object.assign(createData, accepted)
   }
   return createData
 }
