@@ -123,6 +123,7 @@ The goal is WCAG 2.2 AA. `tests/unit/app/accessibility.test.ts` checks the templ
 - **Contrast.** Text needs 4.5:1. Use the text colours of the theme as they are, never `opacity-*` or `text-*/70` on text.
 - **Hints.** What a `UTooltip` says must be reachable without a mouse: wrap a button or link, or give the wrapped element `tabindex="0"`. In a dense list, say it in an `sr-only` text instead.
 - **Changes on the page** that nobody asked for with a click, such as a finished analysis or an answer in the chat, go in an element with `aria-live="polite"`. Toasts do this already.
+- **Dragging** is never the only way. Give a draggable list `UiReorderButtons` (and `data-reorder-list` on the list), and a drag onto a target a button or menu entry that calls the same handler.
 
 ## Windows and Dialogs
 

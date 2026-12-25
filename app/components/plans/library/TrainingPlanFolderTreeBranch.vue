@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-1">
-    <template v-for="node in nodes" :key="node.id">
+    <template v-for="(node, index) in nodes" :key="node.id">
       <!-- Gap for dropping between folders -->
       <div
         v-if="allowManage"
@@ -54,6 +54,7 @@
         <UDropdownMenu
           v-if="allowManage"
           :items="[
+            moveItems(node, Number(index)),
             [
               {
                 label: t('library_add_subfolder'),
@@ -85,7 +86,7 @@
             color="neutral"
             variant="ghost"
             icon="i-ph-dots-three-bold"
-            class="h-7 w-7 p-0 opacity-0 transition-opacity group-hover:opacity-100"
+            class="h-7 w-7 p-0 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
           />
         </UDropdownMenu>
         <UBadge color="neutral" variant="soft" size="xs" class="shrink-0">
@@ -97,6 +98,8 @@
         v-if="expandedSet.has(node.id) && node.children.length"
         :nodes="node.children"
         :level="level + 1"
+        :parent-id="node.id"
+        :grandparent-id="parentId"
         :selected-scope="selectedScope"
         :expanded-set="expandedSet"
         :dragged-item="draggedItem"
@@ -137,6 +140,7 @@
       nodes: any[]
       level?: number
       parentId?: string | null
+      grandparentId?: string | null
       selectedScope: string
       expandedSet: Set<string>
       draggedItem?: { type: 'folder' | 'plans'; ids: string[] } | null
@@ -146,6 +150,7 @@
       level: 0,
       allowManage: false,
       parentId: null,
+      grandparentId: null,
       draggedItem: null
     }
   )
@@ -162,6 +167,43 @@
     'drag-end': []
     'hover-drop-scope': [scope: string | null]
   }>()
+
+  const { t: tCommon } = useTranslate('common')
+
+  // The same moves that dragging a folder does, for the keyboard.
+  function moveItems(node: any, index: number) {
+    const move = (parentId: string | null, beforeId: string | null) =>
+      emit('move-folder', { folderId: node.id, parentId, beforeId })
+    const previous = props.nodes[index - 1]
+    const next = props.nodes[index + 1]
+
+    return [
+      {
+        label: tCommon.value('a11y_move_up'),
+        icon: 'i-ph-arrow-up-bold',
+        disabled: !previous,
+        onSelect: () => move(props.parentId, previous.id)
+      },
+      {
+        label: tCommon.value('a11y_move_down'),
+        icon: 'i-ph-arrow-down-bold',
+        disabled: !next,
+        onSelect: () => move(props.parentId, props.nodes[index + 2]?.id ?? null)
+      },
+      {
+        label: tCommon.value('a11y_move_into_previous'),
+        icon: 'i-ph-arrow-right-bold',
+        disabled: !previous,
+        onSelect: () => move(previous.id, null)
+      },
+      {
+        label: tCommon.value('a11y_move_out'),
+        icon: 'i-ph-arrow-left-bold',
+        disabled: !props.parentId,
+        onSelect: () => move(props.grandparentId, null)
+      }
+    ]
+  }
 
   function onDragStart(folderId: string) {
     if (!props.allowManage) return

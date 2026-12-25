@@ -535,6 +535,8 @@
   "architect_choose_folder_description": "Scegli l'origine degli allenamenti e la cartella per questo pannello.",
   "architect_choose_folder": "Scegli cartella",
   "architect_choose_from_calendar": "Scegli dal calendario",
+  "architect_move_to": "Sposta in…",
+  "architect_add_to_plan": "Aggiungi al piano",
   "architect_create_item": "Crea elemento",
   "architect_create_note": "Crea nota",
   "architect_create_workout": "Crea allenamento",

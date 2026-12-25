@@ -172,6 +172,7 @@
             ghost-class="opacity-50"
             chosen-class="strength-step-chosen"
             class="space-y-3"
+            data-reorder-list
             @start="startExerciseDrag(block, $event)"
             @end="endExerciseDrag"
           >
@@ -197,6 +198,12 @@
                         <div class="text-xs font-medium text-muted">
                           {{ t('editor_exercise') }} {{ stepIndex + 1 }}
                         </div>
+                        <UiReorderButtons
+                          :index="stepIndex"
+                          :length="block.steps.length"
+                          :label="step.name || `${t('editor_exercise')} ${stepIndex + 1}`"
+                          @move="block.steps = moveItem(block.steps, stepIndex, $event)"
+                        />
                         <UBadge
                           v-if="step.libraryExerciseId"
                           color="primary"
@@ -959,6 +966,8 @@
   import { useTranslate } from '@tolgee/vue'
 
   import draggable from 'vuedraggable'
+  import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
+  import { moveItem } from '~/utils/reorder'
   import {
     DEFAULT_LOAD_MODE,
     DEFAULT_PRESCRIPTION_MODE,

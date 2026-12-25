@@ -625,7 +625,7 @@
                               size="sm"
                               class="size-11 min-h-11 min-w-11 touch-none text-dimmed"
                               :aria-label="t('controls_drag_reschedule')"
-                              @click.stop.prevent
+                              @click.stop.prevent="openActivity(activity)"
                               @touchstart.stop.prevent="onMobileActivityDragStart($event, activity)"
                               @touchmove.stop.prevent="onMobileActivityDragMove($event)"
                               @touchend.stop.prevent="onMobileActivityDragEnd"

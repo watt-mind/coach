@@ -16,7 +16,13 @@
         role="separator"
         aria-orientation="vertical"
         :aria-label="t('architect_resize_drawer')"
+        tabindex="0"
+        :aria-valuenow="drawerHeight"
+        :aria-valuemin="minDrawerHeight"
+        :aria-valuemax="getMaxDrawerHeight()"
         @pointerdown.stop.prevent="startResize"
+        @keydown.up.prevent="drawerHeight = clampDrawerHeight(drawerHeight + 40)"
+        @keydown.down.prevent="drawerHeight = clampDrawerHeight(drawerHeight - 40)"
       >
         <div class="h-1.5 w-16 rounded-full bg-default" />
       </div>
@@ -668,6 +674,7 @@
     loading?: boolean
     error?: boolean
     allowCalendarTarget?: boolean
+    calendarTargetLabel?: string
     librarySource?: 'athlete' | 'coach' | 'all'
     isCoachingMode?: boolean
     scheduleTargets?: Array<{
@@ -832,7 +839,7 @@
 
     if (props.allowCalendarTarget) {
       items.push({
-        label: t.value('architect_choose_from_calendar'),
+        label: props.calendarTargetLabel || t.value('architect_choose_from_calendar'),
         icon: 'i-ph-calendar-blank-bold',
         onSelect: () => emit('open-calendar-picker', { template })
       })
