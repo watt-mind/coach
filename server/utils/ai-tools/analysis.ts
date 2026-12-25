@@ -14,6 +14,7 @@ import {
 } from '../../utils/date'
 import { calculateProjectedPMC, getInitialPMCValues } from '../../utils/training-stress'
 import type { AiSettings } from '../ai-user-settings'
+import { NOT_COMPLETED } from '../plan-logic'
 
 const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format')
 
@@ -229,8 +230,8 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
                 where: {
                   userId,
                   date: { gte: todayDate, lte: calendarEnd },
-                  completionStatus: { not: 'COMPLETED' },
-                  completed: { not: true }
+                  ...NOT_COMPLETED,
+                  completionStatus: { notIn: ['COMPLETED', 'SKIPPED'] }
                 },
                 select: {
                   date: true,
