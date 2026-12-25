@@ -25,10 +25,7 @@ export default defineEventHandler((event) => {
 
   if (pathParam === 'apple-app-site-association') return buildAppleAppSiteAssociation()
 
-  if (pathParam === 'assetlinks.json') {
-    const links = buildAndroidAssetLinks(config.androidAppCertFingerprints)
-    if (links) return links
-  }
+  if (pathParam === 'assetlinks.json') return buildAndroidAssetLinks()
 
   throw createError({ statusCode: 404, message: 'Not found' })
 })
