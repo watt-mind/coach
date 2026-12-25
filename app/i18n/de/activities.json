@@ -87,15 +87,12 @@
   "metabolic_actual": "Ist",
   "metabolic_plan": "Plan",
   "milestone_default_title": "Meilenstein",
-  "milestone_default_desc": "Details zu diesem Fortschritt.",
   "milestone_new_value": "Neuer Wert",
-  "milestone_notes": "Notizen",
   "milestone_previous": "Vorher",
   "milestone_priority": "Priorität",
   "milestone_priority_high": "Hoch",
   "milestone_priority_low": "Niedrig",
   "milestone_priority_medium": "Mittel",
-  "milestone_recorded": "Erfasst am {date}",
   "milestone_sport_profile": "Sportprofil",
   "milestone_type_goal": "Persönliches Ziel",
   "milestone_type_pb": "Persönliche Bestleistung",
@@ -258,5 +255,6 @@
   "zone_week_empty": "Erstelle strukturierte Workouts, um die Zonenverteilung zu sehen.",
   "zone_week_generate": "Alle Workouts dieser Woche erstellen",
   "zone_summary_suffix_hr": "(HF)",
-  "zone_summary_suffix_power": "(Leistung)"
+  "zone_summary_suffix_power": "(Leistung)",
+  "milestone_date": "Datum"
 }

@@ -60,6 +60,7 @@
 
   const theme = useTheme()
   const { formatDateTime } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
 
   const chartSettings = computed(() => ({
     smooth: true,
@@ -160,6 +161,8 @@
         ticks: {
           font: { size: 12, weight: 500 },
           maxRotation: 0,
+          callback: (value: number | string) =>
+            formatLocalizedDate(new Date(Number(value)), { month: 'short', day: 'numeric' }),
           autoSkip: true,
           maxTicksLimit: 8
         },

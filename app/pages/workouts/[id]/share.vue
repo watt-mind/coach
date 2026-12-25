@@ -411,7 +411,13 @@
 
   async function copyShareLink() {
     if (!shareLink.value || !import.meta.client) return
-    await navigator.clipboard.writeText(shareLink.value)
+    try {
+      await navigator.clipboard.writeText(shareLink.value)
+    } catch {
+      // Without permission or a secure page the browser refuses.
+      toast.add({ title: t.value('detail_copy_failed'), color: 'error' })
+      return
+    }
     toast.add({
       title: t.value('detail_copied'),
       description: t.value('share_link_copied'),

@@ -87,15 +87,12 @@
   "metabolic_actual": "Werkelijk",
   "metabolic_plan": "Plan",
   "milestone_default_title": "Mijlpaal",
-  "milestone_default_desc": "Details van deze vooruitgang.",
   "milestone_new_value": "Nieuwe waarde",
-  "milestone_notes": "Notities",
   "milestone_previous": "Vorige",
   "milestone_priority": "Prioriteit",
   "milestone_priority_high": "Hoog",
   "milestone_priority_low": "Laag",
   "milestone_priority_medium": "Gemiddeld",
-  "milestone_recorded": "Geregistreerd op {date}",
   "milestone_sport_profile": "Sportprofiel",
   "milestone_type_goal": "Persoonlijk doel",
   "milestone_type_pb": "Persoonlijk record",
@@ -258,5 +255,6 @@
   "zone_week_empty": "Genereer gestructureerde trainingen om de zoneverdeling te zien.",
   "zone_week_generate": "Alle trainingen voor deze week genereren",
   "zone_summary_suffix_hr": "(HS)",
-  "zone_summary_suffix_power": "(Vermogen)"
+  "zone_summary_suffix_power": "(Vermogen)",
+  "milestone_date": "Datum"
 }

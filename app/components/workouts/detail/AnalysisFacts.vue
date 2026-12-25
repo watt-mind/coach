@@ -4,12 +4,12 @@
   const props = defineProps<{ facts?: any; factsV2?: any }>()
 
   const { t } = useTranslate('workout')
+  const { enumLabel } = useEnumLabel()
 
   const analysisFactsOpen = ref(false)
 
   const analysisFacts = computed(() => props.facts || null)
   const analysisFactsV2 = computed(() => props.factsV2 || null)
-  const analysisFactsVersionLabel = computed(() => (analysisFactsV2.value ? 'v2' : 'v1'))
   const analysisFactTooltips = computed<Record<string, string>>(() => ({
     rpe: t.value('detail_fact_tip_rpe'),
     sessionRpeLoad: t.value('detail_fact_tip_sessionRpeLoad'),
@@ -642,219 +642,82 @@
     ]
   })
 
-  function formatFactValue(value: unknown) {
-    if (value === null || value === undefined || value === '') return t.value('detail_unavailable')
+  /** What the server could not work out, and its notes on the calculation, are left out. */
+  const visibleGroups = computed(() =>
+    analysisFactsGroups.value
+      .map((group) => ({
+        ...group,
+        entries: group.entries.filter(
+          ({ key, value }) =>
+            value !== null &&
+            value !== undefined &&
+            value !== '' &&
+            value !== 'unknown' &&
+            !Array.isArray(value) &&
+            !/reason$/i.test(key)
+        )
+      }))
+      .filter((group) => group.entries.length)
+  )
+
+  function formatFactValue(value: unknown, key: string) {
     if (typeof value === 'boolean') return value ? t.value('trainer_yes') : t.value('trainer_no')
-    if (typeof value === 'number') return Number.isInteger(value) ? String(value) : value.toFixed(2)
-    if (Array.isArray(value)) return value.length > 0 ? value.join(', ') : t.value('detail_none')
-    return String(value)
-  }
-
-  function getFactBadgeColor(value: boolean) {
-    return value ? 'success' : 'warning'
-  }
-
-  function getSummaryBadgeColor(value: unknown) {
-    return typeof value === 'boolean' ? getFactBadgeColor(value) : 'neutral'
-  }
-
-  const analysisFactsSummaryBadges = computed(() => {
-    if (analysisFactsV2.value) {
-      return [
-        {
-          key: 'hrUsable',
-          label: t.value('detail_fact_hr_usable'),
-          value: analysisFactsV2.value.guardrails.telemetry.hrUsable
-        },
-        {
-          key: 'primaryArchetype',
-          label: t.value('detail_fact_archetype'),
-          value: analysisFactsV2.value.guardrails.archetype.primaryArchetype
-        },
-        {
-          key: 'executionClassification',
-          label: t.value('detail_fact_execution'),
-          value: analysisFactsV2.value.adherence.executionClassification
-        },
-        {
-          key: 'decouplingInterpretable',
-          label: t.value('detail_fact_decoupling'),
-          value: analysisFactsV2.value.performanceSignals.decoupling.interpretable
-        }
-      ]
+    if (typeof value === 'number') {
+      const number = Number.isInteger(value) ? String(value) : value.toFixed(1)
+      return key.endsWith('Pct') ? `${number}%` : number
     }
-
-    if (!analysisFacts.value) return []
-    return [
-      {
-        key: 'hrUsable',
-        label: t.value('detail_fact_hr_usable'),
-        value: analysisFacts.value.telemetry.hrUsable
-      },
-      {
-        key: 'analysisMode',
-        label: t.value('detail_fact_analysis_mode'),
-        value: analysisFacts.value.telemetry.analysisMode
-      },
-      {
-        key: 'lrMode',
-        label: t.value('detail_fact_lr_mode'),
-        value: analysisFacts.value.lrBalance.interpretationMode
-      }
-    ]
-  })
-
-  const promptDecisions = computed(
-    () =>
-      analysisFactsV2.value?.confidence?.debugMeta?.promptDecisions ||
-      analysisFacts.value?.debugMeta?.promptDecisions ||
-      {}
-  )
-  const includedPromptFactsCount = computed(
-    () => Object.values(promptDecisions.value).filter((decision: any) => decision.include).length
-  )
-  const ignoredPromptFactsCount = computed(
-    () => Object.values(promptDecisions.value).filter((decision: any) => !decision.include).length
-  )
-
-  function getPromptDecision(path: string) {
-    return (
-      promptDecisions.value[path] || {
-        include: false,
-        reason: t.value('detail_no_prompt_decision')
-      }
-    )
-  }
-
-  function getPromptDecisionInclude(path: string) {
-    return getPromptDecision(path).include
-  }
-
-  function getPromptDecisionReason(path: string) {
-    return getPromptDecision(path).reason
-  }
-
-  function getPromptDecisionValueClass(path: string) {
-    return getPromptDecisionInclude(path) ? 'text-success' : 'text-muted'
+    return enumLabel(String(value))
   }
 </script>
 
 <template>
-  <div class="border-t border-default pt-5">
-    <div class="flex flex-col gap-5">
-      <div class="flex items-center justify-between gap-4 flex-wrap">
-        <div class="flex items-center gap-2">
-          <UIcon name="i-ph-flask-bold" class="w-5 h-5 text-muted" />
-          <div class="flex flex-col">
-            <h3 class="text-base font-semibold text-highlighted">
-              {{ t('detail_facts_title') }}
-            </h3>
-            <div class="text-xs font-medium text-muted">
-              {{ t('detail_facts_subtitle') }}
-            </div>
-          </div>
-        </div>
-        <div class="flex items-center gap-2">
-          <UBadge color="primary" variant="soft" class="font-semibold text-xs">
-            {{ t('detail_facts_schema', { version: analysisFactsVersionLabel }) }}
-          </UBadge>
-          <UBadge color="success" variant="soft" class="font-semibold text-xs">
-            {{ t('detail_facts_included', { count: includedPromptFactsCount }) }}
-          </UBadge>
-          <UBadge color="neutral" variant="soft" class="font-semibold text-xs">
-            {{ t('detail_facts_ignored', { count: ignoredPromptFactsCount }) }}
-          </UBadge>
-          <UButton
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            class="font-semibold text-xs"
-            :icon="analysisFactsOpen ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
-            :label="analysisFactsOpen ? t('detail_hide_facts') : t('detail_show_facts')"
-            @click="
-              () => {
-                analysisFactsOpen = !analysisFactsOpen
-              }
-            "
-          />
-        </div>
+  <div v-if="visibleGroups.length" class="border-t border-default pt-5">
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div>
+        <h3 class="text-base font-semibold text-highlighted">{{ t('detail_facts_title') }}</h3>
+        <p class="text-sm text-muted">{{ t('detail_facts_subtitle') }}</p>
       </div>
+      <UButton
+        color="neutral"
+        variant="ghost"
+        size="sm"
+        :trailing-icon="analysisFactsOpen ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
+        :aria-expanded="analysisFactsOpen"
+        :label="analysisFactsOpen ? t('detail_hide_facts') : t('detail_show_facts')"
+        @click="analysisFactsOpen = !analysisFactsOpen"
+      />
+    </div>
 
-      <div v-if="!analysisFactsOpen" class="rounded-xl bg-warning/5 p-4">
-        <div class="text-xs font-semibold text-warning mb-2">
-          {{ t('detail_collapsed_summary') }}
-        </div>
-        <div class="flex flex-wrap gap-2">
-          <UBadge
-            v-for="badge in analysisFactsSummaryBadges"
-            :key="badge.key"
-            :color="getSummaryBadgeColor(badge.value)"
-            variant="soft"
-            class="font-semibold text-xs"
+    <div v-if="analysisFactsOpen" class="mt-4 grid grid-cols-1 gap-x-8 gap-y-6 lg:grid-cols-2">
+      <section v-for="group in visibleGroups" :key="group.key">
+        <h4 class="text-sm font-semibold text-highlighted">{{ group.label }}</h4>
+        <dl class="mt-1 divide-y divide-default">
+          <div
+            v-for="entry in group.entries"
+            :key="entry.key"
+            class="flex items-start justify-between gap-4 py-2 text-sm"
           >
-            {{ badge.label }}: {{ formatFactValue(badge.value) }}
-          </UBadge>
-        </div>
-      </div>
-
-      <div v-else class="space-y-4">
-        <div class="flex flex-wrap gap-2 mb-1">
-          <UBadge
-            v-for="badge in analysisFactsSummaryBadges"
-            :key="badge.key"
-            :color="getSummaryBadgeColor(badge.value)"
-            variant="soft"
-            class="font-semibold text-xs"
-          >
-            {{ badge.label }}: {{ formatFactValue(badge.value) }}
-          </UBadge>
-        </div>
-
-        <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
-          <div v-for="group in analysisFactsGroups" :key="group.key" class="overflow-hidden">
-            <div class="px-4 py-3 bg-muted border-b border-default">
-              <h4 class="text-sm font-semibold text-highlighted">
-                {{ group.label }}
-              </h4>
-            </div>
-            <div class="px-4 py-3 space-y-2">
-              <div
-                v-for="entry in group.entries"
-                :key="entry.key"
-                class="flex items-start justify-between gap-4 text-xs"
+            <dt>
+              <UTooltip
+                :text="analysisFactTooltips[entry.key] || entry.label"
+                :ui="{ content: 'w-[280px] h-auto whitespace-normal' }"
+                arrow
               >
-                <UTooltip
-                  :text="analysisFactTooltips[entry.key] || entry.label"
-                  :popper="{ placement: 'top' }"
-                  :ui="{ content: 'w-[280px] h-auto whitespace-normal' }"
-                  arrow
+                <span
+                  tabindex="0"
+                  class="cursor-help border-b border-dashed border-accented text-muted"
                 >
-                  <div
-                    class="font-semibold text-muted border-b border-dashed border-accented inline-block cursor-help"
-                  >
-                    {{ entry.label }}
-                  </div>
-                </UTooltip>
-                <span class="sr-only">{{ analysisFactTooltips[entry.key] }}</span>
-                <UTooltip
-                  :text="getPromptDecisionReason(entry.path)"
-                  :popper="{ placement: 'left' }"
-                  :ui="{ content: 'w-[260px] h-auto whitespace-normal' }"
-                  arrow
-                >
-                  <div
-                    class="text-right font-medium cursor-help"
-                    :class="getPromptDecisionValueClass(entry.path)"
-                  >
-                    {{ formatFactValue(entry.value) }}
-                    <span class="sr-only">{{ getPromptDecisionReason(entry.path) }}</span>
-                  </div>
-                </UTooltip>
-              </div>
-            </div>
+                  {{ entry.label }}
+                </span>
+              </UTooltip>
+              <span class="sr-only">{{ analysisFactTooltips[entry.key] }}</span>
+            </dt>
+            <dd class="text-right font-medium tabular-nums text-highlighted">
+              {{ formatFactValue(entry.value, entry.key) }}
+            </dd>
           </div>
-        </div>
-      </div>
+        </dl>
+      </section>
     </div>
   </div>
 </template>

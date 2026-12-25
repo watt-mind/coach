@@ -87,15 +87,12 @@
   "metabolic_actual": "实际",
   "metabolic_plan": "计划",
   "milestone_default_title": "里程碑",
-  "milestone_default_desc": "此进展事件的详情。",
   "milestone_new_value": "新值",
-  "milestone_notes": "备注",
   "milestone_previous": "之前",
   "milestone_priority": "优先级",
   "milestone_priority_high": "高",
   "milestone_priority_low": "低",
   "milestone_priority_medium": "中",
-  "milestone_recorded": "记录于{date}",
   "milestone_sport_profile": "运动档案",
   "milestone_type_goal": "个人目标",
   "milestone_type_pb": "个人最佳",
@@ -258,5 +255,6 @@
   "zone_week_empty": "生成结构化训练后即可查看区间分布。",
   "zone_week_generate": "生成本周全部训练",
   "zone_summary_suffix_hr": "（心率）",
-  "zone_summary_suffix_power": "（功率）"
+  "zone_summary_suffix_power": "（功率）",
+  "milestone_date": "日期"
 }

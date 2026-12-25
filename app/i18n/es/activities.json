@@ -87,15 +87,12 @@
   "metabolic_actual": "Real",
   "metabolic_plan": "Plan",
   "milestone_default_title": "Hito",
-  "milestone_default_desc": "Detalles de este avance.",
   "milestone_new_value": "Valor nuevo",
-  "milestone_notes": "Notas",
   "milestone_previous": "Anterior",
   "milestone_priority": "Prioridad",
   "milestone_priority_high": "Alta",
   "milestone_priority_low": "Baja",
   "milestone_priority_medium": "Media",
-  "milestone_recorded": "Registrado el {date}",
   "milestone_sport_profile": "Perfil deportivo",
   "milestone_type_goal": "Objetivo personal",
   "milestone_type_pb": "Récord personal",
@@ -258,5 +255,6 @@
   "zone_week_empty": "Genera entrenamientos estructurados para ver la distribución de zonas.",
   "zone_week_generate": "Generar todos los entrenamientos de esta semana",
   "zone_summary_suffix_hr": "(FC)",
-  "zone_summary_suffix_power": "(Potencia)"
+  "zone_summary_suffix_power": "(Potencia)",
+  "milestone_date": "Fecha"
 }

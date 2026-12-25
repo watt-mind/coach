@@ -25,12 +25,12 @@
                   name="i-ph-dots-six-vertical-bold"
                   class="drag-handle w-4 h-4 text-dimmed cursor-move"
                 />
-                <UIcon :name="section.icon" class="w-4 h-4 text-primary" />
+                <UIcon :name="section.icon" class="w-4 h-4 text-muted" />
                 <div class="flex flex-col min-w-0">
                   <span class="text-sm font-medium text-highlighted truncate">
                     {{ section.label }}
                   </span>
-                  <span v-if="!section.available" class="text-xs text-warning">
+                  <span v-if="!section.available" class="text-xs text-muted">
                     {{ t('sections_modal_unavailable') }}
                   </span>
                 </div>

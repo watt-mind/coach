@@ -1,14 +1,9 @@
 <template>
   <div class="space-y-4">
-    <div class="flex justify-between items-center mb-4">
-      <h3 class="text-base font-semibold text-highlighted">{{ t('matcher_title') }}</h3>
-      <p class="text-sm text-muted">{{ t('matcher_desc') }}</p>
-    </div>
-
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 h-[500px]">
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 md:h-[440px]">
       <!-- Left: Unmatched Completed Workouts -->
-      <div class="border border-default rounded-lg flex flex-col">
-        <div class="p-3 bg-muted border-b border-default font-medium">
+      <div class="flex min-h-0 flex-col rounded-lg border border-default max-md:max-h-72">
+        <div class="border-b border-default p-3 text-sm font-semibold text-highlighted">
           {{ t('matcher_completed') }}
         </div>
         <div
@@ -40,15 +35,15 @@
               <span>{{ Math.round(workout.tss || 0) }} TSS</span>
             </div>
           </div>
-          <div v-if="completedWorkouts.length === 0" class="text-center py-10 text-muted text-sm">
+          <div v-if="completedWorkouts.length === 0" class="py-8 text-center text-muted text-sm">
             {{ t('matcher_no_completed') }}
           </div>
         </div>
       </div>
 
       <!-- Right: Planned Workouts -->
-      <div class="border border-default rounded-lg flex flex-col">
-        <div class="p-3 bg-muted border-b border-default font-medium">
+      <div class="flex min-h-0 flex-col rounded-lg border border-default max-md:max-h-72">
+        <div class="border-b border-default p-3 text-sm font-semibold text-highlighted">
           {{ t('matcher_planned') }}
         </div>
         <div
@@ -73,13 +68,13 @@
           >
             <div class="font-semibold">{{ planned.title }}</div>
             <div class="text-xs text-muted flex gap-2 mt-1">
-              <span>{{ formatDayTime(planned.date) }}</span>
+              <span>{{ formatPlannedDay(planned.date) }}</span>
               <span>•</span>
-              <span>{{ planned.tss }} TSS</span>
+              <span>{{ Math.round(planned.tss || 0) }} TSS</span>
             </div>
-            <div class="text-xs text-primary mt-1">{{ activityTypeLabel(planned.type) }}</div>
+            <div class="mt-1 text-xs text-muted">{{ activityTypeLabel(planned.type) }}</div>
           </div>
-          <div v-if="plannedWorkouts.length === 0" class="text-center py-10 text-muted text-sm">
+          <div v-if="plannedWorkouts.length === 0" class="py-8 text-center text-muted text-sm">
             {{ t('matcher_no_planned') }}
           </div>
         </div>
@@ -121,6 +116,9 @@
       minute: '2-digit',
       timeZone: timezone.value
     })
+  /** Planned workouts have a day, not a time. */
+  const formatPlannedDay = (date: string | Date) =>
+    formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
   const toast = useToast()
 
   const props = defineProps<{

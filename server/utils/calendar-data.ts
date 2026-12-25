@@ -377,11 +377,11 @@ export async function getCalendarDataForUser(
       }
       formattedValue = formatPace(m.value)
       if (m.oldValue) formattedOldValue = formatPace(m.oldValue)
-      unit = '/km'
+      unit = ' /km'
     } else if (m.type.includes('HR')) {
       unit = ' bpm'
     } else if (m.type === 'FTP') {
-      unit = 'W'
+      unit = ' W'
     }
 
     const metricLabel = m.sportProfileName ? `${m.sportProfileName} ${displayType}` : displayType
@@ -400,6 +400,7 @@ export async function getCalendarDataForUser(
       metric: m.type,
       value: m.value,
       oldValue: m.oldValue,
+      unit: unit.trim() || undefined,
       sportProfileName: m.sportProfileName || undefined,
       description: m.notes
     })

@@ -271,7 +271,7 @@
         anchor: 'end' as const,
         offset: 8,
         font: { size: 12, weight: 500 },
-        formatter: (value: any) => `${value}W`
+        formatter: (value: any) => `${value} W`
       },
       tooltip: {
         ...theme.colors.value.chartTooltip,
@@ -281,7 +281,7 @@
         callbacks: {
           label: function (context: any) {
             const label = context.dataset?.label || 'FTP'
-            return `${label}: ${context.parsed.y}W`
+            return `${label}: ${context.parsed.y} W`
           }
         }
       }
@@ -307,7 +307,7 @@
         },
         ticks: {
           font: { size: 12, weight: 500 },
-          callback: (value: any) => `${value}W`,
+          callback: (value: any) => `${value} W`,
           maxTicksLimit: 6
         },
         border: { display: false }

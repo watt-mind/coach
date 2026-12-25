@@ -114,10 +114,7 @@
                 <div class="w-2 h-2 rounded-full bg-error" />
                 <span>{{ tl('missed') }}</span>
               </div>
-              <div
-                v-if="nutritionEnabled"
-                class="flex items-center gap-3 border-l border-accented pl-4 ml-1"
-              >
+              <div v-if="nutritionEnabled" class="flex items-center gap-3">
                 <div class="flex items-center gap-1">
                   <div
                     class="w-1.5 h-1.5 rounded-full bg-data-blue"
@@ -209,7 +206,7 @@
                 color="neutral"
                 :variant="viewMode === 'calendar' ? 'soft' : 'ghost'"
                 size="sm"
-                class="size-11 min-h-11 min-w-11 rounded-lg"
+                class="size-11 min-h-11 min-w-11 justify-center rounded-lg"
                 :aria-label="t('controls_view_calendar')"
                 @click="
                   () => {
@@ -222,7 +219,7 @@
                 color="neutral"
                 :variant="viewMode === 'list' ? 'soft' : 'ghost'"
                 size="sm"
-                class="size-11 min-h-11 min-w-11 rounded-lg"
+                class="size-11 min-h-11 min-w-11 justify-center rounded-lg"
                 :aria-label="t('controls_view_list')"
                 @click="
                   () => {
@@ -650,7 +647,7 @@
                           "
                         >
                           <UIcon :name="markerIcon(marker)!" class="size-4 shrink-0 text-muted" />
-                          <span class="truncate">{{ marker.title }}</span>
+                          <span class="truncate">{{ milestoneTitle(marker) }}</span>
                         </button>
                         <details
                           v-if="dayBests(day).length > 1"
@@ -675,7 +672,7 @@
                               }
                             "
                           >
-                            {{ best.title }}
+                            {{ milestoneTitle(best) }}
                           </button>
                         </details>
 
@@ -1129,13 +1126,11 @@
     :ui="{ content: 'sm:max-w-4xl' }"
   >
     <template #body>
-      <div class="p-3 sm:p-6">
-        <WorkoutMatcher
-          :completed-workouts="unlinkedCompletedWorkouts"
-          :planned-workouts="unlinkedPlannedWorkouts"
-          @matched="onWorkoutsMatched"
-        />
-      </div>
+      <WorkoutMatcher
+        :completed-workouts="unlinkedCompletedWorkouts"
+        :planned-workouts="unlinkedPlannedWorkouts"
+        @matched="onWorkoutsMatched"
+      />
     </template>
   </UModal>
 
@@ -1252,6 +1247,7 @@
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('activities')
+  const { milestoneTitle } = useMilestoneText()
   const { t: tl } = useTranslate('legend')
   const { formatLocalizedDate } = useLocalizedDate()
 

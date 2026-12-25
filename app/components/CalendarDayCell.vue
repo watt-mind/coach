@@ -298,7 +298,7 @@
               'text-success': m.source === 'pb'
             }"
           >
-            {{ m.title }}
+            {{ milestoneTitle(m) }}
           </span>
         </button>
 
@@ -368,6 +368,7 @@
   const { enumLabel } = useEnumLabel()
 
   const { t } = useTranslate('activities')
+  const { milestoneTitle } = useMilestoneText()
 
   const { formatDate, formatDateUTC, formatTime, getUserLocalDate, formatWeight } = useFormat()
   const userStore = useUserStore()

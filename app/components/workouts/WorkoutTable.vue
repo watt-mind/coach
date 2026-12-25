@@ -41,7 +41,7 @@
             <th class="px-3 sm:px-4 py-3 text-left text-xs font-medium text-muted">
               {{ t('table_activity') }}
             </th>
-            <th class="hidden sm:table-cell px-4 py-3 text-left text-xs font-medium text-muted">
+            <th class="hidden lg:table-cell px-4 py-3 text-left text-xs font-medium text-muted">
               {{ t('table_type') }}
             </th>
             <th class="px-3 sm:px-4 py-3 text-left text-xs font-medium text-muted">
@@ -68,7 +68,7 @@
           <tr v-for="i in 10" :key="i">
             <td class="px-3 sm:px-4 py-4 whitespace-nowrap"><USkeleton class="h-4 w-24" /></td>
             <td class="px-3 sm:px-4 py-4"><USkeleton class="h-4 w-full max-w-[200px]" /></td>
-            <td class="hidden sm:table-cell px-4 py-4 whitespace-nowrap">
+            <td class="hidden lg:table-cell px-4 py-4 whitespace-nowrap">
               <USkeleton class="h-4 w-16" />
             </td>
             <td class="px-3 sm:px-4 py-4 whitespace-nowrap"><USkeleton class="h-4 w-16" /></td>
@@ -120,14 +120,12 @@
                 </span>
               </div>
             </td>
-            <td
-              class="px-3 sm:px-4 py-4 text-sm text-highlighted max-w-[150px] sm:max-w-none truncate"
-            >
+            <td class="w-full max-w-0 min-w-40 px-3 sm:px-4 py-4 text-sm text-highlighted truncate">
               <button type="button" class="max-w-full truncate text-left hover:underline">
                 {{ workout.title }}
               </button>
             </td>
-            <td class="hidden sm:table-cell px-4 py-4 whitespace-nowrap text-sm text-toned">
+            <td class="hidden lg:table-cell px-4 py-4 whitespace-nowrap text-sm text-toned">
               {{ activityTypeLabel(workout.type) }}
             </td>
             <td class="px-3 sm:px-4 py-4 whitespace-nowrap text-sm text-toned">

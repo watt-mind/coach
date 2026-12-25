@@ -1,95 +1,31 @@
 <template>
-  <UModal
-    v-model:open="isOpen"
-    :title="milestone?.title || t('milestone_default_title')"
-    :description="milestone?.description || t('milestone_default_desc')"
-  >
+  <UModal v-model:open="isOpen" :title="name" :description="typeLabel">
     <template #body>
-      <div v-if="milestone" class="space-y-6">
-        <!-- Header Info with Big Icon -->
-        <div class="flex items-center gap-4">
-          <div :class="['p-4 rounded-xl ring-1 ring-inset', typeColorClasses]">
-            <UIcon :name="typeIcon" class="w-8 h-8" />
-          </div>
-          <div>
-            <div class="text-xs font-medium text-muted mb-1">
-              {{ typeLabel }}
-            </div>
-            <h3 class="text-base font-semibold text-highlighted">
-              {{ milestone.title }}
-            </h3>
-          </div>
-        </div>
-
-        <!-- Metric Details -->
-        <div
-          v-if="milestone.metric || milestone.value"
-          class="bg-muted rounded-xl p-4 border border-default"
-        >
-          <div class="grid grid-cols-2 gap-4">
-            <div v-if="milestone.sportProfileName">
-              <div class="text-xs font-medium text-muted mb-1">
-                {{ t('milestone_sport_profile') }}
-              </div>
-              <div class="text-sm font-semibold text-highlighted">
-                {{ milestone.sportProfileName }}
-              </div>
-            </div>
-            <div v-if="milestone.value != null">
-              <div class="text-xs font-medium text-muted mb-1">
-                {{ t('milestone_new_value') }}
-              </div>
-              <div class="text-sm font-semibold text-highlighted">
-                {{ milestone.value }}{{ milestone.unit || '' }}
-              </div>
-            </div>
-            <div v-if="milestone.oldValue != null">
-              <div class="text-xs font-medium text-muted mb-1">
-                {{ t('milestone_previous') }}
-              </div>
-              <div class="text-sm font-semibold text-highlighted">
-                {{ milestone.oldValue }}{{ milestone.unit || '' }}
-              </div>
-            </div>
-            <div v-if="milestone.priority">
-              <div class="text-xs font-medium text-muted mb-1">
-                {{ t('milestone_priority') }}
-              </div>
-              <UBadge :color="priorityColor" variant="subtle" size="xs">
-                {{ priorityLabel }}
-              </UBadge>
-            </div>
-          </div>
-        </div>
-
-        <!-- Description -->
-        <div v-if="milestone.description" class="space-y-2">
-          <div class="text-xs font-medium text-muted">
-            {{ t('milestone_notes') }}
-          </div>
-          <p
-            class="text-sm text-toned leading-relaxed bg-default p-4 rounded-xl border border-default"
+      <div v-if="milestone" class="space-y-4">
+        <dl class="divide-y divide-default text-sm">
+          <div
+            v-for="row in rows"
+            :key="row.label"
+            class="flex items-baseline justify-between gap-4 py-2 first:pt-0 last:pb-0"
           >
-            {{ milestone.description }}
-          </p>
-        </div>
-
-        <div class="flex items-center gap-2 text-xs text-muted font-medium">
-          <UIcon name="i-ph-calendar-blank-bold" class="w-3.5 h-3.5" />
-          <span>{{ t('milestone_recorded', { date: recordedDate }) }}</span>
-        </div>
+            <dt class="text-muted">{{ row.label }}</dt>
+            <dd class="text-right font-semibold tabular-nums text-highlighted">{{ row.value }}</dd>
+          </div>
+        </dl>
+        <p v-if="milestone.description" class="text-sm leading-relaxed text-default">
+          {{ milestone.description }}
+        </p>
       </div>
     </template>
   </UModal>
 </template>
 
 <script setup lang="ts">
-  import { useTolgee, useTranslate } from '@tolgee/vue'
+  import { useTranslate } from '@tolgee/vue'
 
   import type { CalendarActivity } from '~/types/calendar'
 
   const { t } = useTranslate('activities')
-  const tolgee = useTolgee(['language'])
   const { formatLocalizedDate } = useLocalizedDate()
 
   const props = defineProps<{
@@ -98,21 +34,7 @@
 
   const isOpen = defineModel<boolean>('open', { default: false })
 
-  const { formatDateUTC } = useFormat()
-
-  const typeIcon = computed(() => {
-    if (!props.milestone) return 'i-ph-flag-bold'
-    switch (props.milestone.source) {
-      case 'goal':
-        return props.milestone.priority === 'HIGH' ? 'i-ph-star-bold' : 'i-ph-flag-bold'
-      case 'threshold':
-        return 'i-ph-trend-up-bold'
-      case 'pb':
-        return 'i-ph-trophy-bold'
-      default:
-        return 'i-ph-flag-bold'
-    }
-  })
+  const { milestoneName, milestoneValue } = useMilestoneText()
 
   const typeLabel = computed(() => {
     if (!props.milestone) return t.value('milestone_default_title')
@@ -128,20 +50,6 @@
     }
   })
 
-  const typeColorClasses = computed(() => {
-    if (!props.milestone) return ''
-    switch (props.milestone.source) {
-      case 'goal':
-        return 'bg-warning/10 text-warning ring-warning/25'
-      case 'threshold':
-        return 'bg-elevated text-muted ring-default'
-      case 'pb':
-        return 'bg-success/10 text-success ring-success/25'
-      default:
-        return ''
-    }
-  })
-
   const priorityLabel = computed(() => {
     const priority = props.milestone?.priority
     const keys: Record<string, string> = {
@@ -152,30 +60,33 @@
     return priority && keys[priority] ? t.value(keys[priority]) : priority
   })
 
-  // English writes the day as an ordinal, which Intl cannot format.
-  const recordedDate = computed(() => {
-    if (!props.milestone) return ''
-    const date = new Date(props.milestone.date)
-    return (tolgee.value?.getLanguage() || 'en') === 'en'
-      ? formatDateUTC(date, 'MMMM do, yyyy')
-      : formatLocalizedDate(date, {
+  const recordedDate = computed(() =>
+    props.milestone
+      ? formatLocalizedDate(new Date(props.milestone.date), {
           month: 'long',
           day: 'numeric',
           year: 'numeric',
           timeZone: 'UTC'
         })
-  })
+      : ''
+  )
 
-  const priorityColor = computed(() => {
-    switch (props.milestone?.priority) {
-      case 'HIGH':
-        return 'error'
-      case 'MEDIUM':
-        return 'warning'
-      case 'LOW':
-        return 'success'
-      default:
-        return 'neutral'
-    }
+  const name = computed(() =>
+    props.milestone ? milestoneName(props.milestone) : t.value('milestone_default_title')
+  )
+
+  const rows = computed(() => {
+    const milestone = props.milestone
+    if (!milestone) return []
+    return [
+      { label: t.value('milestone_new_value'), value: milestoneValue(milestone) },
+      {
+        label: t.value('milestone_previous'),
+        value: milestone.oldValue == null ? '' : milestoneValue(milestone, milestone.oldValue)
+      },
+      { label: t.value('milestone_sport_profile'), value: milestone.sportProfileName },
+      { label: t.value('milestone_priority'), value: priorityLabel.value },
+      { label: t.value('milestone_date'), value: recordedDate.value }
+    ].filter((row) => row.value)
   })
 </script>

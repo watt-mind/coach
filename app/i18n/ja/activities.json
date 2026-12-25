@@ -87,15 +87,12 @@
   "metabolic_actual": "実績",
   "metabolic_plan": "予定",
   "milestone_default_title": "マイルストーン",
-  "milestone_default_desc": "この進捗の詳細です。",
   "milestone_new_value": "新しい値",
-  "milestone_notes": "メモ",
   "milestone_previous": "前回の値",
   "milestone_priority": "優先度",
   "milestone_priority_high": "高",
   "milestone_priority_low": "低",
   "milestone_priority_medium": "中",
-  "milestone_recorded": "記録日: {date}",
   "milestone_sport_profile": "スポーツプロフィール",
   "milestone_type_goal": "個人目標",
   "milestone_type_pb": "自己ベスト",
@@ -258,5 +255,6 @@
   "zone_week_empty": "構造化ワークアウトを生成するとゾーン分布が表示されます。",
   "zone_week_generate": "今週の全ワークアウトを生成",
   "zone_summary_suffix_hr": "（心拍）",
-  "zone_summary_suffix_power": "（パワー）"
+  "zone_summary_suffix_power": "（パワー）",
+  "milestone_date": "日付"
 }

@@ -69,7 +69,7 @@
               readonly
               size="xl"
               class="w-full"
-              :ui="{ base: 'pr-24' }"
+              :ui="{ base: 'pr-32' }"
               @focus="handleFocus"
             >
               <template #trailing>

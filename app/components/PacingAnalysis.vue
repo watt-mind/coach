@@ -15,12 +15,13 @@
       </p>
     </div>
 
-    <div v-else-if="streams" class="space-y-10">
+    <div v-else-if="streams" class="space-y-6">
       <!-- Summary Metrics -->
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div v-if="!isEmpty" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
         <div
+          v-if="hasPrimaryMetric"
           v-press
-          class="p-3 rounded-lg group cursor-pointer hover:bg-muted transition-colors"
+          class="-m-3 p-3 rounded-lg group cursor-pointer hover:bg-muted transition-colors"
           @click="
             () => {
               void emit('open-metric', {
@@ -32,21 +33,18 @@
             }
           "
         >
-          <div class="flex items-center justify-between mb-4">
-            <span class="block text-xs font-semibold text-info">{{ primaryMetricLabel }}</span>
-            <UIcon
-              name="i-ph-magnifying-glass-bold"
-              class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
-            />
+          <div class="flex items-center justify-between mb-1">
+            <span class="block text-sm text-muted">{{ primaryMetricLabel }}</span>
           </div>
-          <span class="text-3xl font-semibold text-highlighted tracking-tight">{{
+          <span class="text-2xl font-semibold text-highlighted tracking-tight">{{
             formattedPrimaryMetric
           }}</span>
         </div>
 
         <div
+          v-if="hasVariability"
           v-press
-          class="p-3 rounded-lg group cursor-pointer hover:bg-muted transition-colors"
+          class="-m-3 p-3 rounded-lg group cursor-pointer hover:bg-muted transition-colors"
           @click="
             () => {
               void emit('open-metric', {
@@ -58,19 +56,12 @@
             }
           "
         >
-          <div class="flex items-center justify-between mb-4">
-            <span class="block text-xs font-semibold text-info">{{ t('pacing_variance') }}</span>
-            <UIcon
-              name="i-ph-magnifying-glass-bold"
-              class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
-            />
+          <div class="flex items-center justify-between mb-1">
+            <span class="block text-sm text-muted">{{ t('pacing_variance') }}</span>
           </div>
-          <span class="text-3xl font-semibold text-highlighted tracking-tight">
+          <span class="text-2xl font-semibold text-highlighted tracking-tight">
             {{ formattedVariabilityValue }}
-            <span
-              v-if="formattedVariabilityValue !== 'N/A'"
-              class="text-xs font-semibold text-info ml-1"
-            >
+            <span class="text-sm font-normal text-muted">
               {{ variabilityUnit }}
             </span>
           </span>
@@ -79,7 +70,7 @@
         <div
           v-if="streams.pacingStrategy && splitVerdictApplicable"
           v-press
-          class="p-3 rounded-lg md:col-span-2 lg:col-span-1 group cursor-pointer hover:bg-muted transition-colors"
+          class="-m-3 p-3 rounded-lg md:col-span-2 lg:col-span-1 group cursor-pointer hover:bg-muted transition-colors"
           @click="
             () => {
               emit('open-metric', {
@@ -90,17 +81,13 @@
             }
           "
         >
-          <div class="flex items-center justify-between mb-4">
-            <span class="block text-xs font-semibold text-success">{{ t('pacing_strategy') }}</span>
-            <UIcon
-              name="i-ph-magnifying-glass-bold"
-              class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
-            />
+          <div class="flex items-center justify-between mb-1">
+            <span class="block text-sm text-muted">{{ t('pacing_strategy') }}</span>
           </div>
-          <span class="block text-2xl font-semibold text-success tracking-tight">{{
+          <span class="block text-2xl font-semibold text-highlighted tracking-tight">{{
             formatStrategy(streams.pacingStrategy.strategy)
           }}</span>
-          <span class="block text-2xs text-success font-medium mt-2">{{
+          <span class="block text-sm text-muted mt-1">{{
             streams.pacingStrategy.description
           }}</span>
         </div>
@@ -115,17 +102,17 @@
             modal on click, so borrowing the icon on a tile that cannot would read
             as broken rather than as deliberately withheld.
           -->
-          <div class="flex items-center justify-between mb-4">
-            <span class="block text-xs font-medium text-muted">{{ t('pacing_strategy') }}</span>
+          <div class="flex items-center justify-between mb-1">
+            <span class="block text-sm text-muted">{{ t('pacing_strategy') }}</span>
           </div>
           <span class="block text-2xl font-semibold text-default tracking-tight">{{
             t('pacing_not_graded')
           }}</span>
-          <span class="block text-2xs text-muted font-medium mt-2">{{
-            t('pacing_not_comparable')
-          }}</span>
+          <span class="block text-sm text-muted mt-1">{{ t('pacing_not_comparable') }}</span>
         </div>
       </div>
+
+      <p v-if="isEmpty" class="text-sm text-muted">{{ t('pacing_no_recording') }}</p>
 
       <!-- Lap Splits Table -->
       <div v-if="streams.lapSplits && streams.lapSplits.length > 0">
@@ -174,11 +161,7 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-default">
-              <tr
-                v-for="split in streams.lapSplits"
-                :key="split.lap"
-                :class="getSplitClass(split, streams.lapSplits)"
-              >
+              <tr v-for="split in streams.lapSplits" :key="split.lap">
                 <td class="px-5 py-4 text-sm font-semibold text-highlighted">
                   {{ split.lap }}
                 </td>
@@ -222,12 +205,9 @@
               formatHalfMetric(streams.pacingStrategy.secondHalfPace)
             }}</span>
           </div>
-          <div
-            class="p-4 rounded-xl tabular-nums"
-            :class="getDifferenceBgClass(streams.pacingStrategy.paceDifference)"
-          >
-            <span class="text-xs font-semibold mb-2 block">{{ differenceLabel }}</span>
-            <span class="text-xl font-semibold">{{
+          <div class="tabular-nums">
+            <span class="text-xs font-medium text-muted mb-2 block">{{ differenceLabel }}</span>
+            <span class="text-xl font-semibold text-highlighted">{{
               formatDifference(streams.pacingStrategy.paceDifference)
             }}</span>
           </div>
@@ -241,9 +221,8 @@
           </div>
           <div class="h-2 bg-elevated rounded-full overflow-hidden">
             <div
-              class="h-full transition-all duration-1000 ease-out"
+              class="h-full rounded-full bg-primary"
               :style="{ width: (streams.pacingStrategy.evenness ?? 0) + '%' }"
-              :class="getEvennessClass(streams.pacingStrategy.evenness ?? 0)"
             />
           </div>
         </div>
@@ -276,18 +255,18 @@
 
       <!-- Surges Detection -->
       <div v-if="streams.surges && streams.surges.length > 0" class="pt-6 border-t border-default">
-        <div class="flex items-center justify-between mb-6">
+        <div class="flex items-center justify-between mb-3">
           <h3 class="text-base font-semibold text-highlighted">
             {{ t('pacing_surges') }}
           </h3>
-          <UBadge color="warning" variant="soft" size="xs" class="font-semibold text-xs">
+          <UBadge color="neutral" variant="soft" size="sm">
             {{ t('pacing_surges_detected', { count: streams.surges.length }) }}
           </UBadge>
         </div>
 
         <!-- Visual Timeline -->
         <div
-          class="relative h-12 bg-elevated rounded-xl mb-6 overflow-hidden"
+          class="relative h-12 bg-elevated rounded-lg mb-4 overflow-hidden"
           role="img"
           :aria-label="t('pacing_surges_detected', { count: streams.surges.length })"
         >
@@ -313,7 +292,7 @@
             <div class="text-xs font-medium text-muted mb-1 tabular-nums">
               {{ formatTime(surge.time) }}
             </div>
-            <div class="text-sm font-semibold text-warning tabular-nums">
+            <div class="text-sm font-semibold text-highlighted tabular-nums">
               +{{ formatSurgeIncrease(surge.increase) }}
             </div>
           </div>
@@ -347,7 +326,7 @@
             <div class="text-xs font-medium text-muted mb-1 tabular-nums">
               {{ formatTime(surge.time) }}
             </div>
-            <div class="text-sm font-semibold text-warning tabular-nums">
+            <div class="text-sm font-semibold text-highlighted tabular-nums">
               +{{ formatSurgeIncrease(surge.increase) }}
             </div>
           </div>
@@ -505,8 +484,8 @@
   }
 
   function formatDifference(paceDifference: number | null | undefined): string {
-    if (!paceDifference) return isRideWorkout.value ? `0.0 ${speedUnit.value}` : '0s'
-    if (!isRideWorkout.value) return `${paceDifference > 0 ? '+' : ''}${paceDifference}s`
+    if (!paceDifference) return isRideWorkout.value ? `0.0 ${speedUnit.value}` : '0 s'
+    if (!isRideWorkout.value) return `${paceDifference > 0 ? '+' : ''}${paceDifference} s`
 
     const secondHalfSpeed = paceSecondsToMps(streams.value?.pacingStrategy?.secondHalfPace)
     const firstHalfSpeed = paceSecondsToMps(streams.value?.pacingStrategy?.firstHalfPace)
@@ -557,6 +536,18 @@
     return convertVelocity(metersPerSecond, distanceUnits.value).toFixed(1)
   })
 
+  // Without a distance or speed recording there is nothing to show here.
+  const hasPrimaryMetric = computed(() => Boolean(streams.value?.avgPacePerKm))
+  const hasVariability = computed(() => streams.value?.paceVariability != null)
+
+  const isEmpty = computed(
+    () =>
+      !hasPrimaryMetric.value &&
+      !hasVariability.value &&
+      !streams.value?.pacingStrategy &&
+      !streams.value?.lapSplits?.length
+  )
+
   const formattedPrimaryMetric = computed(() => {
     if (!streams.value?.avgPacePerKm) return 'N/A'
     if (!isRideWorkout.value) return formatPace(streams.value.avgPacePerKm)
@@ -598,33 +589,4 @@
     }
     return strategies[strategy] || strategy
   }
-
-  function getSplitClass(split: any, allSplits: any[]): string {
-    if (allSplits.length < 2) return ''
-
-    const avgPace =
-      allSplits.reduce((sum: number, s: any) => sum + s.paceSeconds, 0) / allSplits.length
-    const deviation = ((split.paceSeconds - avgPace) / avgPace) * 100
-
-    if (Math.abs(deviation) < 3) return 'bg-elevated'
-    if (deviation > 0) return 'bg-error/10'
-    return 'bg-success/10'
-  }
-
-  function getDifferenceBgClass(difference: number | null | undefined): string {
-    if (Math.abs(difference ?? 0) < 5) return 'bg-success/10 border-success/25 text-success'
-    if ((difference ?? 0) > 0) return 'bg-warning/10 border-warning/25 text-warning'
-    return 'bg-elevated border-default text-default'
-  }
-
-  function getEvennessClass(score: number): string {
-    if (score >= 80) return 'bg-success'
-    if (score >= 60) return 'bg-info'
-    if (score >= 40) return 'bg-warning'
-    return 'bg-error'
-  }
 </script>
-
-<style scoped>
-  /* Minimal custom styles - most styling is done with Tailwind classes in template */
-</style>
