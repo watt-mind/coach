@@ -75,6 +75,87 @@ const analyze = (workout: any, steps: any[]) => {
 }
 
 describe('interval sessions with more than their main set (CW-1298)', () => {
+  it('leaves out a warm-up that gets harder step by step, and the block after it', () => {
+    const set = repeat(8, step(30, 120), step(30, 50))
+    const steps = [
+      step(300, 55),
+      step(180, 70),
+      step(240, 79),
+      step(240, 90),
+      step(1500, 60),
+      repeat(2, step(15, 115), step(60, 50)),
+      step(60, 50),
+      set,
+      step(240, 50),
+      set,
+      step(600, 50)
+    ]
+    const reps = times(8, [30, 365], [30, 150])
+    const workout = ride([
+      [300, 120],
+      [180, 160],
+      [240, 180],
+      [240, 215],
+      [1500, 180],
+      ...times(2, [15, 270], [60, 150]),
+      [60, 150],
+      ...reps,
+      [240, 150],
+      ...reps,
+      [600, 130]
+    ])
+    expect(analyze(workout, steps).planned).toBe(16)
+    expect(largestError(analyze(workout, steps).watts, workout)).toBeLessThan(20)
+  })
+
+  it('keeps a hard block that does not belong to a warm-up', () => {
+    const set = repeat(5, step(180, 115), step(180, 50))
+    const planned = (...before: any[]) =>
+      getPlannedWorkIntervalsForAnalysis({ structuredWorkout: { steps: [...before, set] } }, REFS)
+        .length
+    // Longer than a warm-up step, repeated, or straight from the start
+    expect(planned(step(300, 55), step(1200, 90))).toBe(6)
+    expect(planned(step(300, 55), step(300, 90), step(300, 50), step(300, 90))).toBe(7)
+    expect(planned(step(300, 90))).toBe(6)
+    // More than a warm-up
+    expect(planned(...[60, 70, 80, 90, 100].map((percent) => step(300, percent)))).toBe(8)
+  })
+
+  it('finds intervals that all start a quarter of an hour late', () => {
+    // The extra time is missing at the end, so the plan as a whole cannot move
+    const steps = [
+      step(1200, 60),
+      step(3900, 70),
+      repeat(4, step(600, 100), step(600, 50)),
+      step(3900, 70),
+      step(120, 45)
+    ]
+    const workout = ride([
+      [1200, 180],
+      [4800, 210],
+      ...times(4, [600, 300], [600, 150]),
+      [3120, 210]
+    ])
+    const { watts, adherence } = analyze(workout, steps)
+    expect(largestError(watts, workout)).toBeLessThan(6)
+    expect(adherence.workIntervalHitRate).toBe(100)
+  })
+
+  it('still counts a skipped interval as missed when there is a hard climb much later', () => {
+    const workout = ride([
+      [900, 150],
+      ...times(3, [600, 300], [300, 150]),
+      [1100, 150],
+      [600, 300],
+      [900, 150]
+    ])
+    const { adherence } = analyze(workout, tens(300))
+    expect(adherence).toMatchObject({
+      workIntervalHitRate: 75,
+      intervalAlignmentUncertain: true
+    })
+  })
+
   const longRide = [step(3900, 65), repeat(4, step(600, 100), step(300, 50)), step(3900, 65)]
 
   it('counts only the intervals between long endurance blocks', () => {
