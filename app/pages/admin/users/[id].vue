@@ -8,11 +8,14 @@
 
   const route = useRoute()
   const { formatDate, formatDateTime } = useFormat()
-  const userId = route.params.id as string
+  const userId = computed(() => String(route.params.id || ''))
   const toast = useToast()
   const { data: session } = useAuth()
 
-  const { data, pending, error, refresh } = await useFetch(`/api/admin/users/${userId}`)
+  const { data, pending, error, refresh } = await useFetch(
+    () => `/api/admin/users/${userId.value}`,
+    { key: () => `admin-user-${userId.value}` }
+  )
 
   const impersonating = ref(false)
   const deletingUser = ref(false)
@@ -28,7 +31,7 @@
   const isOwnAdminAccount = computed(() => {
     const sessionUser = session.value?.user as any
     const actorId = sessionUser?.originalUserId || sessionUser?.id
-    return actorId === userId
+    return actorId === userId.value
   })
 
   async function impersonateUser() {
@@ -36,7 +39,7 @@
     try {
       await $fetch<any, string & {}>('/api/admin/impersonate', {
         method: 'POST',
-        body: { userId }
+        body: { userId: userId.value }
       })
 
       toast.add({
@@ -116,7 +119,7 @@
 
     deletingUser.value = true
     try {
-      await $fetch<any, string & {}>(`/api/admin/users/${userId}`, {
+      await $fetch<any, string & {}>(`/api/admin/users/${userId.value}`, {
         method: 'DELETE'
       })
       toast.add({
@@ -164,7 +167,7 @@
 
     togglingLifetimeSubscription.value = true
     try {
-      await $fetch<any, string & {}>(`/api/admin/users/${userId}/lifetime-subscription`, {
+      await $fetch<any, string & {}>(`/api/admin/users/${userId.value}/lifetime-subscription`, {
         method: 'POST',
         body: {
           action: lifetimeAction.value,
@@ -204,7 +207,7 @@
 
     togglingDeactivation.value = true
     try {
-      await $fetch<any, string & {}>(`/api/admin/users/${userId}/deactivate`, {
+      await $fetch<any, string & {}>(`/api/admin/users/${userId.value}/deactivate`, {
         method: 'POST',
         body: {
           reason: deactivationReason.value.trim() || undefined
@@ -234,7 +237,7 @@
 
     togglingDeactivation.value = true
     try {
-      await $fetch<any, string & {}>(`/api/admin/users/${userId}/reactivate`, {
+      await $fetch<any, string & {}>(`/api/admin/users/${userId.value}/reactivate`, {
         method: 'POST'
       })
       toast.add({

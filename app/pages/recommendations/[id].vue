@@ -319,7 +319,7 @@
   const { serverError } = useServerMessage()
   const { t: tGoals } = useTranslate('goals')
   const route = useRoute()
-  const recId = route.params.id as string
+  const recId = computed(() => String(route.params.id || ''))
   const toast = useToast()
   const { formatDate: format, formatShortDate: formatShort } = useFormat()
 
@@ -329,8 +329,10 @@
     data: rec,
     pending,
     refresh
-  } = (await useAsyncData<any>(`recommendation-${recId}`, () =>
-    requestFetch(`/api/recommendations/${recId}`)
+  } = (await useAsyncData<any>(
+    () => `recommendation-${recId.value}`,
+    () => requestFetch(`/api/recommendations/${recId.value}`),
+    { watch: [recId] }
   )) as any
 
   useHead({ title: () => rec.value?.title || t.value('detail_page_title') })
@@ -374,7 +376,7 @@
     guidePoll.stop()
     generatingGuide.value = true
     try {
-      await $fetch<any, string & {}>(`/api/recommendations/${recId}/guide`, {
+      await $fetch<any, string & {}>(`/api/recommendations/${recId.value}/guide`, {
         method: 'POST'
       })
       // The page may have been left while the request was running
@@ -403,7 +405,7 @@
         attempts++
         try {
           // Silent background refresh
-          const updatedRec = await ($fetch as any)(`/api/recommendations/${recId}`)
+          const updatedRec = await ($fetch as any)(`/api/recommendations/${recId.value}`)
           if (guidePoll.isDisposed()) return
           if (rec.value) {
             rec.value = updatedRec
@@ -451,7 +453,7 @@
       // Optimistic update
       rec.value.isPinned = newState
 
-      await $fetch<any, string & {}>(`/api/recommendations/${recId}`, {
+      await $fetch<any, string & {}>(`/api/recommendations/${recId.value}`, {
         method: 'PATCH',
         body: { isPinned: newState }
       })
@@ -475,7 +477,7 @@
       // Optimistic update
       rec.value.status = status
 
-      await $fetch<any, string & {}>(`/api/recommendations/${recId}`, {
+      await $fetch<any, string & {}>(`/api/recommendations/${recId.value}`, {
         method: 'PATCH',
         body: {
           status,

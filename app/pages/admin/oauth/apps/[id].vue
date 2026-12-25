@@ -6,9 +6,11 @@
 
   const route = useRoute()
   const { formatDate, formatDateTime } = useFormat()
-  const appId = route.params.id as string
+  const appId = computed(() => String(route.params.id || ''))
 
-  const { data, pending, error } = await useFetch(`/api/admin/oauth/apps/${appId}`)
+  const { data, pending, error } = await useFetch(() => `/api/admin/oauth/apps/${appId.value}`, {
+    key: () => `admin-oauth-app-${appId.value}`
+  })
 
   useHead({
     title: computed(() => `OAuth App: ${data.value?.app.name || 'Loading...'}`)

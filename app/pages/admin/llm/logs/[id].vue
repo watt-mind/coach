@@ -5,7 +5,7 @@
   })
 
   const route = useRoute()
-  const id = route.params.id as string
+  const id = computed(() => String(route.params.id || ''))
 
   interface LlmUsage {
     id: string
@@ -42,8 +42,10 @@
   const { formatDateTime } = useFormat()
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
-  const { data, pending } = (await useAsyncData<LlmUsage>(`admin-llm-log-${id}`, () =>
-    requestFetch(`/api/admin/stats/llm/${id}`)
+  const { data, pending } = (await useAsyncData<LlmUsage>(
+    () => `admin-llm-log-${id.value}`,
+    () => requestFetch(`/api/admin/stats/llm/${id.value}`),
+    { watch: [id] }
   )) as any
 
   function formatNumber(num: number | null | undefined): string {

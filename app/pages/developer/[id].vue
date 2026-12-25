@@ -593,21 +593,23 @@
   const route = useRoute()
   const toast = useToast()
   const runtimeConfig = useRuntimeConfig()
-  const appId = route.params.id as string
+  const appId = computed(() => String(route.params.id || ''))
   const { data: authData } = useAuth()
   const isAdmin = computed(() => Boolean((authData.value?.user as any)?.isAdmin))
 
   const webhookUrl = computed(() => {
     const base = runtimeConfig.public.siteUrl || (import.meta.client ? window.location.origin : '')
     const origin = String(base).replace(/\/$/, '')
-    return `${origin}/api/webhooks/oauth/${app.value?.clientId || appId}`
+    return `${origin}/api/webhooks/oauth/${app.value?.clientId || appId.value}`
   })
 
   const {
     data: app,
     pending,
     refresh
-  } = (await (useFetch as any)(`/api/developer/apps/${appId}`)) as any
+  } = (await (useFetch as any)(() => `/api/developer/apps/${appId.value}`, {
+    key: () => `developer-app-${appId.value}`
+  })) as any
 
   useHead({
     title: computed(() =>
@@ -697,7 +699,7 @@
   async function fetchLogs() {
     loadingLogs.value = true
     try {
-      logs.value = await ($fetch as any)(`/api/developer/apps/${appId}/webhook-logs`)
+      logs.value = await ($fetch as any)(`/api/developer/apps/${appId.value}/webhook-logs`)
     } catch (error: any) {
       toast.add({
         title: t.value('error'),
@@ -717,7 +719,7 @@
         ...(isAdmin.value ? {} : { isPublic: undefined })
       }
 
-      await $fetch<any, string & {}>(`/api/developer/apps/${appId}`, {
+      await $fetch<any, string & {}>(`/api/developer/apps/${appId.value}`, {
         method: 'PATCH',
         body
       })
@@ -737,9 +739,12 @@
   async function onRegenerateSecret() {
     regenerating.value = true
     try {
-      const data: any = await $fetch<any, string & {}>(`/api/developer/apps/${appId}/secret`, {
-        method: 'POST'
-      })
+      const data: any = await $fetch<any, string & {}>(
+        `/api/developer/apps/${appId.value}/secret`,
+        {
+          method: 'POST'
+        }
+      )
       generatedSecret.value = data.clientSecret
       isRegenerateModalOpen.value = false
       toast.add({
@@ -762,7 +767,7 @@
     regeneratingWebhook.value = true
     try {
       const data: any = await $fetch<any, string & {}>(
-        `/api/developer/apps/${appId}/webhook-secret`,
+        `/api/developer/apps/${appId.value}/webhook-secret`,
         {
           method: 'POST'
         }
@@ -789,7 +794,7 @@
   async function onDeleteApp() {
     deleting.value = true
     try {
-      await $fetch<any, string & {}>(`/api/developer/apps/${appId}`, {
+      await $fetch<any, string & {}>(`/api/developer/apps/${appId.value}`, {
         method: 'DELETE'
       })
       toast.add({ title: t.value('success'), description: t.value('deleted'), color: 'success' })
@@ -822,7 +827,7 @@
         description: t.value('uploading_desc'),
         color: 'neutral'
       })
-      await $fetch<any, string & {}>(`/api/developer/apps/${appId}/logo`, {
+      await $fetch<any, string & {}>(`/api/developer/apps/${appId.value}/logo`, {
         method: 'POST',
         body: formData
       })

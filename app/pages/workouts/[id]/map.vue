@@ -623,7 +623,7 @@
 
   const route = useRoute()
   const userStore = useUserStore()
-  const workoutId = route.params.id as string
+  const workoutId = computed(() => String(route.params.id || ''))
 
   const loading = ref(true)
   const error = ref<string | null>(null)
@@ -950,15 +950,15 @@
   })
 
   // useFetch forwards the SSR request cookies; raw $fetch inside useAsyncData does not.
-  const workoutEndpoint: string = `/api/workouts/${workoutId}`
-  const streamsEndpoint: string = `/api/workouts/${workoutId}/streams`
+  const workoutEndpoint = computed(() => `/api/workouts/${workoutId.value}`)
+  const streamsEndpoint = computed(() => `/api/workouts/${workoutId.value}/streams`)
   const { data: workoutData, error: workoutError } = (await useFetch(workoutEndpoint as any, {
-    key: `workout-map-${workoutId}`,
+    key: () => `workout-map-${workoutId.value}`,
     query: { includeStreams: false },
     lazy: true
   })) as any
   const { data: streamsData, error: streamsError } = (await useFetch(streamsEndpoint as any, {
-    key: `workout-streams-${workoutId}`,
+    key: () => `workout-streams-${workoutId.value}`,
     lazy: true
   })) as any
 
@@ -1133,7 +1133,7 @@
 
     try {
       peakPowerLoading.value = true
-      const data = await ($fetch as any)(`/api/workouts/${workoutId}/power-curve`)
+      const data = await ($fetch as any)(`/api/workouts/${workoutId.value}/power-curve`)
       peakPowerWindows.value = Array.isArray(data?.powerCurve) ? data.powerCurve : []
     } catch (e) {
       console.error('Failed to load peak power windows:', e)
@@ -1149,7 +1149,7 @@
 
     try {
       selectedSegmentSummary.value = await ($fetch as any)(
-        `/api/workouts/${workoutId}/segment-summary`,
+        `/api/workouts/${workoutId.value}/segment-summary`,
         {
           method: 'POST',
           body: { startTime, endTime }
@@ -1430,7 +1430,7 @@
     const toast = useToast()
     try {
       isExporting.value = true
-      const response = await fetch(`/api/workouts/${workoutId}/export/gpx`, {
+      const response = await fetch(`/api/workouts/${workoutId.value}/export/gpx`, {
         credentials: 'include'
       })
       if (!response.ok) {
@@ -1440,7 +1440,7 @@
       const blob = await response.blob()
       const disposition = response.headers.get('content-disposition')
       const filenameMatch = disposition?.match(/filename="([^"]+)"/)
-      const filename = filenameMatch?.[1] || `workout-${workoutId}.gpx`
+      const filename = filenameMatch?.[1] || `workout-${workoutId.value}.gpx`
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url

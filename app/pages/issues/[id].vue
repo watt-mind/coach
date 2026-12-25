@@ -20,14 +20,16 @@
   })
 
   const route = useRoute()
-  const id = route.params.id as string
+  const id = computed(() => String(route.params.id || ''))
   const toast = useToast()
 
   const {
     data: report,
     refresh: refreshReport,
     pending: loading
-  } = await useFetch(`/api/issues/${id}`)
+  } = await useFetch(() => `/api/issues/${id.value}`, {
+    key: () => `issue-${id.value}`
+  })
 
   useHead({
     title: () => (report.value as any)?.title || tr('issues_detail_page_title', 'Issue')
@@ -70,7 +72,7 @@
     if (!newComment.value.trim()) return
     sendingComment.value = true
     try {
-      await $fetch<any, string & {}>(`/api/issues/${id}/comments`, {
+      await $fetch<any, string & {}>(`/api/issues/${id.value}/comments`, {
         method: 'POST',
         body: { content: newComment.value }
       })
@@ -106,7 +108,7 @@
     if (!editingCommentId.value || !editingCommentContent.value.trim()) return
     savingComment.value = true
     try {
-      await $fetch<any, string & {}>(`/api/issues/${id}/comments/${editingCommentId.value}`, {
+      await $fetch<any, string & {}>(`/api/issues/${id.value}/comments/${editingCommentId.value}`, {
         method: 'PATCH',
         body: { content: editingCommentContent.value }
       })
@@ -130,7 +132,7 @@
   async function deleteComment(commentId: string) {
     deletingCommentId.value = commentId
     try {
-      await $fetch<any, string & {}>(`/api/issues/${id}/comments/${commentId}`, {
+      await $fetch<any, string & {}>(`/api/issues/${id.value}/comments/${commentId}`, {
         method: 'DELETE'
       })
       toast.add({ title: tr('issues_detail_comment_deleted', 'Comment deleted'), color: 'success' })
@@ -148,7 +150,7 @@
   async function deleteIssue() {
     deletingIssue.value = true
     try {
-      await $fetch<any, string & {}>(`/api/issues/${id}`, { method: 'DELETE' })
+      await $fetch<any, string & {}>(`/api/issues/${id.value}`, { method: 'DELETE' })
       toast.add({ title: tr('issues_detail_deleted', 'Issue deleted'), color: 'success' })
       await navigateTo('/issues')
     } catch {
@@ -167,7 +169,7 @@
     acknowledgingCommentId.value = commentId
     try {
       const updatedComment = await ($fetch as any)(
-        `/api/issues/${id}/comments/${commentId}/acknowledge`,
+        `/api/issues/${id.value}/comments/${commentId}/acknowledge`,
         {
           method: 'POST'
         }
@@ -198,7 +200,7 @@
     reactingIssueId.value = true
     isIssueReactionPopoverOpen.value = false
     try {
-      await ($fetch as any)(`/api/issues/${id}/reaction`, {
+      await ($fetch as any)(`/api/issues/${id.value}/reaction`, {
         method: 'POST',
         body: { emoji }
       })
@@ -219,7 +221,7 @@
     reactingCommentId.value = commentId
     openReactionCommentId.value = null
     try {
-      await ($fetch as any)(`/api/issues/${id}/comments/${commentId}/reaction`, {
+      await ($fetch as any)(`/api/issues/${id.value}/comments/${commentId}/reaction`, {
         method: 'POST',
         body: { emoji }
       })
