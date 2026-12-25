@@ -103,6 +103,55 @@ describe('applyStepIntentGuard', () => {
     expect(step.power).toEqual({ value: 1.1, units: '%' })
     expect(step.intent).toBe('vo2')
   })
+
+  it('converts clamped warmup pace back to /km instead of writing a 0.7 fraction with /km units', () => {
+    const step: any = {
+      type: 'Warmup',
+      durationSeconds: 600,
+      primaryTarget: 'pace',
+      pace: { value: 6, units: '/km' }
+    }
+
+    applyStepIntentGuard(step, {
+      ftp: 0,
+      lthr: 168,
+      thresholdPace: 3.33
+    })
+
+    expect(step.intent).toBe('warmup')
+    expect(step.pace.units).toBe('/km')
+    // 0.70 * 3.33 m/s = 2.331 m/s => 1000 / 2.331 / 60 = 7.15 min/km
+    expect(step.pace.value).toBeCloseTo(7.15, 2)
+  })
+
+  it('converts clamped warmup targets back to their own units for pace (m/s), heart rate (LTHR), and power (watts)', () => {
+    const paceMpsStep: any = {
+      type: 'Warmup',
+      primaryTarget: 'pace',
+      pace: { value: 2.9, units: 'm/s' }
+    }
+    applyStepIntentGuard(paceMpsStep, { ftp: 0, lthr: 0, thresholdPace: 3.33 })
+    expect(paceMpsStep.pace.units).toBe('m/s')
+    expect(paceMpsStep.pace.value).toBeCloseTo(0.7 * 3.33, 2)
+
+    const hrRelativeStep: any = {
+      type: 'Warmup',
+      primaryTarget: 'heartRate',
+      heartRate: { value: 0.9, units: 'LTHR' }
+    }
+    applyStepIntentGuard(hrRelativeStep, { ftp: 0, lthr: 168, thresholdPace: 0 })
+    expect(hrRelativeStep.heartRate.units).toBe('LTHR')
+    expect(hrRelativeStep.heartRate.value).toBeCloseTo(0.7, 2)
+
+    const powerWattsStep: any = {
+      type: 'Warmup',
+      primaryTarget: 'power',
+      power: { range: { start: 220, end: 240 }, units: 'w' }
+    }
+    applyStepIntentGuard(powerWattsStep, { ftp: 250, lthr: 0, thresholdPace: 0 })
+    expect(powerWattsStep.power.units).toBe('w')
+    expect(powerWattsStep.power.range).toEqual({ start: 165, end: 185 })
+  })
 })
 
 describe('applyTargetPolicyToStep', () => {

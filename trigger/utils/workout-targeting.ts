@@ -295,6 +295,168 @@ function targetFactor(
   return null
 }
 
+function mpsToPaceUnit(mps: number, units: string, originalValue: number): number | null {
+  if (!Number.isFinite(mps) || mps <= 0) return null
+  const normalized = units.trim().toLowerCase()
+  const isSecondsUnit = normalized.startsWith('s/') || normalized.startsWith('sec')
+
+  if (normalized === 'm/s') return Number(mps.toFixed(3))
+  if (normalized.includes('/100m')) {
+    const secs = 100 / mps
+    return isSecondsUnit || originalValue > 10 ? Math.round(secs) : Number((secs / 60).toFixed(2))
+  }
+  if (normalized.includes('/500m')) {
+    const secs = 500 / mps
+    return isSecondsUnit || originalValue > 10 ? Math.round(secs) : Number((secs / 60).toFixed(2))
+  }
+  if (normalized.includes('/mi')) {
+    const secs = 1609.344 / mps
+    return isSecondsUnit || originalValue > 30 ? Math.round(secs) : Number((secs / 60).toFixed(2))
+  }
+  if (normalized.includes('/km')) {
+    const secs = 1000 / mps
+    return isSecondsUnit || originalValue > 20 ? Math.round(secs) : Number((secs / 60).toFixed(2))
+  }
+  return null
+}
+
+function clampTargetInOwnUnits(
+  target: any,
+  metric: 'heartRate' | 'power' | 'pace',
+  nextFactor: number,
+  step: any,
+  refs: { ftp: number; lthr: number; thresholdPace: number }
+): any | null {
+  const units = String(target?.units || '').trim()
+  const normalized = units.toLowerCase()
+  if (normalized.includes('zone')) return null
+
+  const rawMid = targetMidpoint(target)
+  if (rawMid === null) return null
+
+  const preserveRange = (
+    clampedMid: number,
+    halfWidth: number,
+    roundFn: (v: number) => number,
+    descending: boolean
+  ) => {
+    const low = Math.max(0, roundFn(clampedMid - halfWidth))
+    const high = Math.max(0, roundFn(clampedMid + halfWidth))
+    return {
+      range: descending ? { start: high, end: low } : { start: low, end: high },
+      ramp: shouldTreatRangeAsRamp(step, target),
+      units: units || undefined
+    }
+  }
+
+  if (metric === 'heartRate') {
+    const isBpm = normalized === 'bpm' || (!normalized && rawMid > 3)
+    if (isBpm) {
+      if (!(refs.lthr > 0)) return null
+      const clampedMid = Math.floor(nextFactor * refs.lthr)
+      if (target?.range) {
+        const halfWidth = Math.max(0, Math.abs(target.range.end - target.range.start) / 2)
+        return {
+          ...preserveRange(
+            clampedMid,
+            halfWidth,
+            Math.floor,
+            target.range.start > target.range.end
+          ),
+          units: units || 'bpm'
+        }
+      }
+      return { value: clampedMid, units: units || 'bpm' }
+    }
+
+    const isPercent100 = rawMid > 2
+    const clampedValue = isPercent100 ? Math.round(nextFactor * 100) : Number(nextFactor.toFixed(4))
+    if (target?.range) {
+      const halfWidth = Math.max(0, Math.abs(target.range.end - target.range.start) / 2)
+      const roundFn = isPercent100 ? Math.round : (v: number) => Number(v.toFixed(4))
+      return {
+        ...preserveRange(clampedValue, halfWidth, roundFn, target.range.start > target.range.end),
+        units: units || 'LTHR'
+      }
+    }
+    return { value: clampedValue, units: units || 'LTHR' }
+  }
+
+  if (metric === 'power') {
+    const isWatts = normalized === 'w' || normalized === 'watts' || (!normalized && rawMid > 3)
+    if (isWatts) {
+      if (!(refs.ftp > 0)) return null
+      const clampedMid = Math.round(nextFactor * refs.ftp)
+      if (target?.range) {
+        const halfWidth = Math.max(0, Math.abs(target.range.end - target.range.start) / 2)
+        return {
+          ...preserveRange(
+            clampedMid,
+            halfWidth,
+            Math.round,
+            target.range.start > target.range.end
+          ),
+          units: units || 'w'
+        }
+      }
+      return { value: clampedMid, units: units || 'w' }
+    }
+
+    const isPercent100 = rawMid > 3
+    const clampedValue = isPercent100 ? Math.round(nextFactor * 100) : Number(nextFactor.toFixed(4))
+    if (target?.range) {
+      const halfWidth = Math.max(0, Math.abs(target.range.end - target.range.start) / 2)
+      const roundFn = isPercent100 ? Math.round : (v: number) => Number(v.toFixed(4))
+      return {
+        ...preserveRange(clampedValue, halfWidth, roundFn, target.range.start > target.range.end),
+        units: units || '%'
+      }
+    }
+    return { value: clampedValue, units: units || '%' }
+  }
+
+  // metric === 'pace'
+  const isAbsolutePaceUnit = normalized === 'm/s' || normalized.includes('/')
+  if (isAbsolutePaceUnit) {
+    if (!(refs.thresholdPace > 0)) return null
+    const clampedMps = nextFactor * refs.thresholdPace
+    if (target?.range) {
+      const startMps = paceValueToMps(target.range.start, units, refs.thresholdPace)
+      const endMps = paceValueToMps(target.range.end, units, refs.thresholdPace)
+      if (startMps === null || endMps === null) return null
+      const halfFactor = Math.abs(endMps - startMps) / (2 * refs.thresholdPace)
+      const lowMps = Math.max(0.1, nextFactor - halfFactor) * refs.thresholdPace
+      const highMps = (nextFactor + halfFactor) * refs.thresholdPace
+      const startSpeed = startMps <= endMps ? lowMps : highMps
+      const endSpeed = startMps <= endMps ? highMps : lowMps
+      const nextStart = mpsToPaceUnit(startSpeed, units, target.range.start)
+      const nextEnd = mpsToPaceUnit(endSpeed, units, target.range.end)
+      if (nextStart === null || nextEnd === null) return null
+      return {
+        range: { start: nextStart, end: nextEnd },
+        ramp: shouldTreatRangeAsRamp(step, target),
+        units
+      }
+    }
+    const nextValue = mpsToPaceUnit(clampedMps, units, rawMid)
+    if (nextValue === null) return null
+    return { value: nextValue, units }
+  }
+
+  const isPercent100 =
+    (normalized === '%pace' || normalized === 'percentpace') && rawMid > 20 && rawMid <= 150
+  const clampedValue = isPercent100 ? Math.round(nextFactor * 100) : Number(nextFactor.toFixed(4))
+  if (target?.range) {
+    const halfWidth = Math.max(0, Math.abs(target.range.end - target.range.start) / 2)
+    const roundFn = isPercent100 ? Math.round : (v: number) => Number(v.toFixed(4))
+    return {
+      ...preserveRange(clampedValue, halfWidth, roundFn, target.range.start > target.range.end),
+      units: units || 'Pace'
+    }
+  }
+  return { value: clampedValue, units: units || 'Pace' }
+}
+
 export function applyStepIntentGuard(
   step: any,
   refs: { ftp: number; lthr: number; thresholdPace: number }
@@ -331,68 +493,21 @@ export function applyStepIntentGuard(
     !explicitIntent && ['Warmup', 'Cooldown', 'Rest'].includes(String(step?.type || ''))
 
   if (shouldClampInferredTarget) {
-    if (selectedMetric === 'heartRate') {
-      const nextValue = refs.lthr > 0 ? clamp(factor, band.low, band.high) * refs.lthr : null
-      if (nextValue !== null) {
-        if (step.heartRate?.range) {
-          const width = Math.max(0, (step.heartRate.range.end - step.heartRate.range.start) / 2)
-          const clampedMid = Math.floor(nextValue)
-          step.heartRate = {
-            range: {
-              start: Math.max(0, Math.floor(clampedMid - width)),
-              end: Math.max(0, Math.floor(clampedMid + width))
-            },
-            ramp: shouldTreatRangeAsRamp(step, step.heartRate),
-            units: step.heartRate.units || 'bpm'
-          }
-        } else {
-          step.heartRate = {
-            value: Math.floor(nextValue),
-            units: step.heartRate?.units || 'bpm'
-          }
-        }
-      }
-      return
-    }
-
-    if (selectedMetric === 'power') {
-      const nextFactor = clamp(factor, band.low, band.high)
-      if (step.power?.range) {
-        const width = Math.max(0, (step.power.range.end - step.power.range.start) / 2)
-        step.power = {
-          range: {
-            start: Math.max(0, nextFactor - width),
-            end: nextFactor + width
-          },
-          ramp: shouldTreatRangeAsRamp(step, step.power),
-          units: step.power.units || '%'
-        }
-      } else {
-        step.power = { value: nextFactor, units: step.power?.units || '%' }
-      }
-      return
-    }
-
-    if (selectedMetric === 'pace') {
-      const nextFactor = clamp(factor, band.low, band.high)
-      if (step.pace?.range) {
-        const width = Math.max(0, (step.pace.range.end - step.pace.range.start) / 2)
-        step.pace = {
-          range: {
-            start: Math.max(0, nextFactor - width),
-            end: nextFactor + width
-          },
-          ramp: shouldTreatRangeAsRamp(step, step.pace),
-          units: step.pace.units || 'Pace'
-        }
-      } else {
-        step.pace = { value: nextFactor, units: step.pace?.units || 'Pace' }
-      }
+    const nextFactor = clamp(factor, band.low, band.high)
+    if (selectedMetric === 'heartRate' || selectedMetric === 'power' || selectedMetric === 'pace') {
+      const clampedTarget = clampTargetInOwnUnits(
+        step[selectedMetric],
+        selectedMetric,
+        nextFactor,
+        step,
+        refs
+      )
+      if (clampedTarget) step[selectedMetric] = clampedTarget
       return
     }
 
     if (selectedMetric === 'rpe') {
-      step.rpe = Math.min(10, Math.max(1, Math.round(clamp(factor, band.low, band.high) * 10)))
+      step.rpe = Math.min(10, Math.max(1, Math.round(nextFactor * 10)))
       return
     }
   }
