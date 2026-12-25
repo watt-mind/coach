@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { prisma } from '../../../../../server/utils/db'
+import { pbDetectionService } from '../../../../../server/utils/services/pbDetectionService'
 import { workoutStreamRepository } from '../../../../../server/utils/repositories/workoutStreamRepository'
 
 const db = vi.hoisted(() => ({
@@ -15,7 +16,12 @@ vi.mock('../../../../../server/utils/db', () => ({
       upsert: vi.fn(async ({ create }: any) => ({ ...create, workoutId: 'w1' }))
     },
     personalBest: {
-      findMany: vi.fn(async () => db.records),
+      findMany: vi.fn(async ({ where }: any) =>
+        db.records.filter((r) => !where.workoutId || r.workoutId === where.workoutId)
+      ),
+      deleteMany: vi.fn(async ({ where }: any) => {
+        db.records = db.records.filter((r) => !where.type.in.includes(r.type))
+      }),
       findUnique: vi.fn(async ({ where }: any) =>
         db.records.find((r) => r.type === where.userId_type.type)
       ),
@@ -75,6 +81,20 @@ describe('personal bests on ingestion', () => {
 
     expect(db.records[0]).toMatchObject({ workoutId: 'other', value: 900 })
     expect(db.records.map((r) => r.type)).toEqual(['POWER_5S', 'POWER_30S', 'POWER_1M'])
+  })
+
+  it('works a record out again that the workout no longer supports', async () => {
+    db.records = [
+      { type: 'POWER_5S', value: 900, workoutId: 'w1', date: new Date('2024-05-01') },
+      { type: 'POWER_30S', value: 300, workoutId: 'w1', date: new Date('2024-05-01') }
+    ]
+    const rebuild = vi.spyOn(pbDetectionService, 'rebuildPBs').mockResolvedValue()
+
+    await save()
+
+    expect(rebuild).toHaveBeenCalledExactlyOnceWith('user-1', ['POWER_5S'])
+    expect(db.records.map((r) => r.type)).toEqual(['POWER_30S', 'POWER_1M'])
+    rebuild.mockRestore()
   })
 
   it('saves the streams when detection fails', async () => {

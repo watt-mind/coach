@@ -80,8 +80,13 @@ describe('nutrition page', () => {
     expect(mocks.dayId!()).toBe('2026-07-21')
 
     mocks.date = '2026-07-22'
-    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
-    await flushPromises()
+    const visibility = vi.spyOn(document, 'visibilityState', 'get')
+    for (const state of ['hidden', 'visible'] as const) {
+      visibility.mockReturnValue(state)
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+      await flushPromises()
+    }
+    visibility.mockRestore()
 
     expect(mocks.dayId!()).toBe('2026-07-22')
     wrapper.unmount()

@@ -67,6 +67,7 @@ export const pbDetectionService = {
         achievements.push(candidate)
       }
     }
+    await this.rebuildOutdated(userId, workout.id, candidates, prisma)
 
     return achievements
   },
@@ -112,6 +113,7 @@ export const pbDetectionService = {
         if (cannotChange) continue
         await this.processCandidate(workout.userId, workoutId, workout.date, candidate)
       }
+      await this.rebuildOutdated(workout.userId, workoutId, candidates)
     } catch (error) {
       console.error('[PBDetection] Failed to check a saved workout for personal bests', {
         workoutId,
@@ -202,6 +204,38 @@ export const pbDetectionService = {
     if (records.length === 0) return []
     await prisma.personalBest.deleteMany({ where })
     return records.map((record: { type: string }) => record.type)
+  },
+
+  /**
+   * Work out again the records that name this workout with a better value than it has now,
+   * because its streams were corrected or the value came from a merged copy. Another workout
+   * may hold the record then.
+   */
+  async rebuildOutdated(
+    userId: string,
+    workoutId: string,
+    candidates: PersonalBestCandidate[],
+    prismaOverride?: any
+  ): Promise<void> {
+    const prisma = prismaOverride || globalPrisma
+    const records = await prisma.personalBest.findMany({
+      where: { userId, workoutId },
+      select: { type: true, value: true }
+    })
+    const outdated = records
+      .filter((record: { type: string; value: number }) =>
+        candidates.some(
+          (candidate) =>
+            candidate.type === record.type &&
+            candidate.value !== record.value &&
+            !isBetter(candidate, record.value)
+        )
+      )
+      .map((record: { type: string }) => record.type)
+    if (outdated.length === 0) return
+
+    await prisma.personalBest.deleteMany({ where: { userId, workoutId, type: { in: outdated } } })
+    await this.rebuildPBs(userId, outdated)
   },
 
   /**
@@ -403,11 +437,12 @@ export const pbDetectionService = {
     // The same effort in an older workout: the record dates from then, imports run in any order
     const isEarlierTie = !!existing && candidate.value === existing.value && date < existing.date
 
-    // Also update if it's the SAME workout but metadata is missing (backfill case)
+    // The same effort of the same workout: only its details are filled in
     const isSameWorkoutBackfill =
       !!existing &&
       existing.workoutId === workoutId &&
-      Boolean(!existing.metadata || candidate.metadata)
+      candidate.value === existing.value &&
+      Boolean(candidate.metadata)
 
     return {
       isValueImprovement,
