@@ -86,7 +86,6 @@
           >
             <DashboardOnboardingView
               :status="onboardingStatus"
-              @sync="handleSync"
               @connect-later="handleConnectLater"
             />
           </div>
@@ -108,8 +107,10 @@
               <DashboardSetupProgressCard
                 v-if="showCompactSetupCard && onboardingStatus"
                 :status="onboardingStatus"
+                :is-starting="isStartingInsight"
                 @sync="handleSync"
-                @complete="handleCompleteSetup"
+                @start-insight="handleStartInsight"
+                @complete="handleViewInsight"
                 @dismiss="handleCompleteSetup"
               />
 
@@ -294,6 +295,8 @@
   import DashboardTrialEndedModal from '~/components/dashboard/TrialEndedModal.vue'
 
   const { t } = useTranslate('dashboard')
+  const { t: setupText } = useTranslate('onboarding')
+  const { serverError } = useServerMessage()
   const { trackWidgetClick } = useAnalytics()
 
   const { formatDate, formatDateUTC, getUserLocalDate } = useFormat()
@@ -329,7 +332,8 @@
     showCompactSetupCard,
     refresh: refreshOnboardingStatus,
     deferConnection,
-    completeActivation
+    completeActivation,
+    startFirstInsight
   } = useOnboardingStatus()
   const userStore = useUserStore()
   const { missingFields } = storeToRefs(userStore)
@@ -441,6 +445,7 @@
   }
   onTaskCompleted('generate-athlete-profile', refreshSetupProgress)
   onTaskCompleted('recommend-today-activity', refreshSetupProgress)
+  onTaskFailed('generate-athlete-profile', refreshSetupProgress)
 
   const showWelcome = useLocalStorage('dashboard-welcome-banner', true)
 
@@ -456,13 +461,15 @@
       onboardingStatus.value?.hasUsableData ||
       false
   )
+  // Also without an app, because a plan made by hand belongs on Today too.
+  const showsToday = computed(() => Boolean(onboardingStatus.value) && !showFullSetupHub.value)
   const todayNutrition = ref<any>(null)
   const nutritionSettings = ref<any>(null)
   const loadingNutrition = ref(false)
   const hasLoadedDashboardWidgets = ref(false)
 
   async function loadDashboardWidgets() {
-    if (!canUseDashboardActions.value || hasLoadedDashboardWidgets.value) {
+    if (!showsToday.value || hasLoadedDashboardWidgets.value) {
       return
     }
 
@@ -543,6 +550,31 @@
     ])
   }
 
+  async function handleViewInsight() {
+    const hasAthleteProfile = onboardingStatus.value?.hasAthleteProfile
+    await handleCompleteSetup()
+    if (hasAthleteProfile) await navigateTo('/profile/athlete')
+  }
+
+  const isStartingInsight = ref(false)
+
+  async function handleStartInsight(retry: boolean) {
+    isStartingInsight.value = true
+    try {
+      await startFirstInsight(retry)
+    } catch (error) {
+      toast.add({
+        title: setupText.value('setup_insight_failed_title'),
+        description: serverError(error),
+        color: 'error'
+      })
+    } finally {
+      isStartingInsight.value = false
+    }
+  }
+
+  useSetupProgress({ onImported: handleIngestTaskComplete })
+
   // Initial data fetch
   onMounted(async () => {
     try {
@@ -557,7 +589,7 @@
     }
   })
 
-  watch(canUseDashboardActions, async (enabled) => {
+  watch(showsToday, async (enabled) => {
     if (enabled) {
       await loadDashboardWidgets()
     }

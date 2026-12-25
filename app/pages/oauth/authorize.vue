@@ -107,6 +107,9 @@
         </button>
       </form>
 
+      <p v-if="sendsData" class="text-center text-sm text-muted">
+        {{ t('oauth_where_to_find') }}
+      </p>
       <p class="text-center text-xs text-muted">{{ t('oauth_footer') }}</p>
     </div>
   </div>
@@ -158,6 +161,11 @@
   const denyActionUrl = computed(() => `/api/oauth/authorize?${authorizeQuery.value}&action=deny`)
 
   const scopeMap: Record<string, any> = MCP_SCOPE_LABELS
+
+  // People who sign up inside another app may never have seen our site.
+  const sendsData = computed(() =>
+    /\b(workout|health|nutrition):write\b/.test(String(query.scope || ''))
+  )
 
   const parsedScopes = computed(() => {
     const scopes = String(query.scope || 'profile:read')
