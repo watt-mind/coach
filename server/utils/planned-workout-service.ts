@@ -3,12 +3,12 @@ import { prisma } from './db'
 import { getDefaultWorkoutStartTime, resolveNewWorkoutStartTime } from './default-start-time'
 import { createIntervalsPlannedWorkout, isIntervalsEventId } from './intervals'
 import {
-  intervalsPublishTarget,
   queueSyncOperation,
   removeReplacedPlannedWorkoutsFromIntervals,
   syncPlannedWorkoutToIntervals
 } from './intervals-sync'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
+import { athleteTakeoverFields } from './planned-workout-takeover'
 import { dispatchTask } from './task-dispatcher'
 import { NOT_COMPLETED } from './plan-logic'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
@@ -495,9 +495,6 @@ export async function updatePlannedWorkoutForUser(userId: string, workoutId: str
     body.structuredWorkout !== undefined ||
     body.startTime !== undefined
 
-  const isTakenOver = isContentEdit && existing.managedBy !== 'USER'
-  const publishedEventId = isTakenOver ? getPublishedEventId(existing) : null
-
   const updated = (await plannedWorkoutRepository.update(workoutId, userId, {
     ...(forcedDate && { date: forcedDate }),
     ...(body.title && { title: body.title }),
@@ -512,11 +509,7 @@ export async function updatePlannedWorkoutForUser(userId: string, workoutId: str
       !body.structuredWorkout && { workIntensity: body.workIntensity }),
     ...(body.fuelingStrategy !== undefined && { fuelingStrategy: body.fuelingStrategy }),
     modifiedLocally: true,
-    ...(isTakenOver ? { managedBy: 'USER' } : {}),
-    // Without the tag only the target tells that the event is not an imported one.
-    ...(publishedEventId
-      ? { publishTargets: intervalsPublishTarget(workoutId, publishedEventId) }
-      : {}),
+    ...(isContentEdit ? athleteTakeoverFields({ ...existing, id: workoutId }) : {}),
     ...(importPlannedWorkouts && !body.structuredWorkout && { syncStatus: 'PENDING' })
   })) as any
 
@@ -624,10 +617,13 @@ export async function deletePlannedWorkoutForUser(userId: string, workoutId: str
 export async function movePlannedWorkoutForUser(
   userId: string,
   workoutId: string,
-  targetDateInput: string
+  targetDateInput: string,
+  targetWorkoutId?: string
 ) {
+  const withActivity = { completedWorkouts: { select: { id: true }, take: 1 } }
   const sourceWorkout = await prisma.plannedWorkout.findUnique({
-    where: { id: workoutId }
+    where: { id: workoutId },
+    include: withActivity
   })
 
   if (!sourceWorkout || sourceWorkout.userId !== userId) {
@@ -635,20 +631,37 @@ export async function movePlannedWorkoutForUser(
   }
 
   const targetDate = normalizePlannedWorkoutDate(targetDateInput)
-  const conflictingWorkout = await prisma.plannedWorkout.findFirst({
-    where: {
-      userId,
-      date: targetDate,
-      id: { not: workoutId }
+  // Only the workout the athlete chose swaps places; without one, this is a plain move.
+  let swappedWorkout: typeof sourceWorkout = null
+  if (targetWorkoutId && targetWorkoutId !== workoutId) {
+    swappedWorkout = await prisma.plannedWorkout.findUnique({
+      where: { id: targetWorkoutId },
+      include: withActivity
+    })
+    if (!swappedWorkout || swappedWorkout.userId !== userId) {
+      throw createError({ statusCode: 404, message: 'Workout to swap with not found' })
     }
-  })
+    if (swappedWorkout.date.getTime() !== targetDate.getTime()) {
+      throw createError({
+        statusCode: 409,
+        message: 'The workout to swap with is no longer on that day.'
+      })
+    }
+    const isDone = (workout: NonNullable<typeof sourceWorkout>) =>
+      workout.completed ||
+      workout.completionStatus === 'COMPLETED' ||
+      Boolean(workout.completedWorkouts?.length)
+    if (isDone(sourceWorkout) || isDone(swappedWorkout)) {
+      throw createError({ statusCode: 409, message: 'A completed workout cannot be swapped.' })
+    }
+  }
 
   const dateChanged = sourceWorkout.date.getTime() !== targetDate.getTime()
 
   const movedPublishedIds = await prisma.$transaction(async (tx) => {
-    if (conflictingWorkout) {
+    if (swappedWorkout) {
       await tx.plannedWorkout.update({
-        where: { id: conflictingWorkout.id },
+        where: { id: swappedWorkout.id },
         data: { date: sourceWorkout.date }
       })
     }
@@ -660,7 +673,7 @@ export async function movePlannedWorkoutForUser(
 
     if (!dateChanged) return []
     return await markMovedPlannedWorkouts(tx, userId, {
-      id: { in: conflictingWorkout ? [workoutId, conflictingWorkout.id] : [workoutId] }
+      id: { in: swappedWorkout ? [workoutId, swappedWorkout.id] : [workoutId] }
     })
   })
 
