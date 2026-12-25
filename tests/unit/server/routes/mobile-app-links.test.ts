@@ -12,12 +12,13 @@ describe('links that open the mobile app', () => {
     ])
   })
 
-  it('publishes the Android file only with fingerprints', () => {
-    expect(buildAndroidAssetLinks('')).toBeNull()
-    expect(buildAndroidAssetLinks('aa:bb, CC:DD,')?.[0]?.target.sha256_cert_fingerprints).toEqual([
-      'AA:BB',
-      'CC:DD'
-    ])
+  it('names the Android app with well-formed certificate fingerprints', () => {
+    const target = buildAndroidAssetLinks()[0]!.target
+    expect(target.package_name).toBe('com.coachwatts.app')
+    expect(target.sha256_cert_fingerprints).toHaveLength(2)
+    for (const fingerprint of target.sha256_cert_fingerprints) {
+      expect(fingerprint).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/)
+    }
   })
 
   it.each([
