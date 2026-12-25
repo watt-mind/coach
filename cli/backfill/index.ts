@@ -30,6 +30,7 @@ import backfillWorkoutTagsCommand from './workout-tags'
 import backfillWellnessSpO2Command from './wellness-spo2'
 import backfillHiddenDuplicatesCommand from './hidden-duplicates'
 import backfillMissingLoadsCommand from './missing-loads'
+import backfillImpossibleLoadsCommand from './impossible-loads'
 import backfillSportRecordsCommand from './sport-records'
 
 const backfill = new Command('backfill')
@@ -67,6 +68,7 @@ backfill
   .addCommand(backfillWellnessSpO2Command)
   .addCommand(backfillHiddenDuplicatesCommand)
   .addCommand(backfillMissingLoadsCommand)
+  .addCommand(backfillImpossibleLoadsCommand)
   .addCommand(backfillSportRecordsCommand)
 
 export default backfill
