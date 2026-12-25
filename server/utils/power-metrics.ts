@@ -153,3 +153,17 @@ export function summarizePowerFromWatts(watts: unknown): PowerSummaryMetrics | n
     normalizedPower
   }
 }
+
+/** An hour at threshold is 100. This much, 1.7 times the threshold power, nobody holds for long. */
+const MAX_POWER_TSS_PER_HOUR = 300
+/** Less than this is always possible, because a short workout can be all-out. */
+const POWER_TSS_ALWAYS_POSSIBLE = 100
+
+/**
+ * Whether a load from power is more than anyone can reach in that time, so that the threshold power
+ * must be wrong, such as one of 50 W.
+ */
+export function isImplausiblePowerTSS(tss: number, durationSeconds: number): boolean {
+  const limit = (durationSeconds / 3600) * MAX_POWER_TSS_PER_HOUR
+  return tss > Math.max(POWER_TSS_ALWAYS_POSSIBLE, limit)
+}

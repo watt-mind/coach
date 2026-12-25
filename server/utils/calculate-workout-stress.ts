@@ -24,6 +24,7 @@ import { hasEditedTss } from './workout-edits'
 import {
   calculateNormalizedPower,
   coversWorkoutWithPower,
+  isImplausiblePowerTSS,
   resampleToSeconds
 } from './power-metrics'
 import { dispatchTask } from './task-dispatcher'
@@ -332,7 +333,7 @@ async function ensureStressScore(
           )
         }
 
-        if (calculatedTss > 0) {
+        if (calculatedTss > 0 && !isImplausiblePowerTSS(calculatedTss, durationSec)) {
           // Update workout with calculated TSS
           await prisma.workout.update({
             where: { id: workoutId },

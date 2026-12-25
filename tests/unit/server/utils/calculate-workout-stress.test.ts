@@ -142,6 +142,11 @@ describe('calculate-workout-stress', () => {
     await calculateWorkoutStress('x', 'user-1')
     expect(db.workouts[0]).toMatchObject({ tss: null, ctl: 0 })
 
+    // Nor from one that makes it a load that nobody can reach (CW-1352)
+    vi.mocked(userRepository.findFtpForDate).mockResolvedValueOnce(50)
+    await calculateWorkoutStress('x', 'user-1')
+    expect(db.workouts[0]).toMatchObject({ tss: null, ctl: 0 })
+
     vi.mocked(userRepository.findFtpForDate).mockResolvedValueOnce(200)
     await calculateWorkoutStress('x', 'user-1')
     expect(db.workouts[0]).toMatchObject({ tss: 100, ftp: 200 })
