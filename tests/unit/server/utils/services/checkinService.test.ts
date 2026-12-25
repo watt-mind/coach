@@ -141,7 +141,7 @@ vi.mock('../../../../../server/utils/gemini', () => ({
 }))
 
 describe('check-in stream context', () => {
-  it.each(['v2', 'v1', 'absent'])('reads baseline zone context from %s', async (storage) => {
+  it('does not fetch unused workout streams when generating daily check-in', async () => {
     vi.clearAllMocks()
     const { prisma } = await import('../../../../../server/utils/db')
     const { workoutRepository } =
@@ -160,35 +160,23 @@ describe('check-in stream context', () => {
     vi.mocked(workoutRepository.getForUser).mockResolvedValue([
       { id: 'ride', date: new Date() }
     ] as any)
-    const rows = [{ workoutId: 'ride', hrZoneTimes: [100], powerZoneTimes: [200] }]
-    vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValue(
-      storage === 'v2' ? (rows as any) : []
-    )
-    vi.mocked(prisma.workoutStream.findMany).mockResolvedValue(
-      storage === 'v1' ? (rows as any) : []
-    )
     const { generateStructuredAnalysis } = await import('../../../../../server/utils/gemini')
     vi.mocked(generateStructuredAnalysis).mockResolvedValue({ questions: [] } as any)
     vi.mocked(dailyCheckinRepository.updateIfStatus).mockResolvedValue(true)
+
     const result = await runGenerateDailyCheckin({
       userId: 'user',
       checkinId: 'checkin',
       source: 'auto',
       date: new Date('2026-03-15')
     })
+
     expect(result.success).toBe(true)
     // The current values cover the 15th, so the projection starts on the next day.
     const [from, to] = vi.mocked(calculateProjectedPMC).mock.calls[0]!
     expect([from, to]).toEqual([new Date('2026-03-16'), new Date('2026-03-22')])
-    expect(prisma.workoutStreamV2.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { workoutId: { in: ['ride'] } },
-        select: expect.objectContaining({ hrZoneTimes: true, powerZoneTimes: true })
-      })
-    )
-    const query = vi.mocked(prisma.workoutStreamV2.findMany).mock.calls[0]?.[0] as any
-    expect(query.select).not.toHaveProperty('cadence')
-    if (storage !== 'v2') expect(prisma.workoutStream.findMany).toHaveBeenCalled()
+    expect(prisma.workoutStreamV2.findMany).not.toHaveBeenCalled()
+    expect(prisma.workoutStream.findMany).not.toHaveBeenCalled()
   })
 })
 

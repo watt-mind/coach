@@ -1,5 +1,7 @@
 import crypto from 'node:crypto'
 
+export const CHAT_TURN_QUEUED_SIGNAL = 'chat_turn_queued'
+
 export const CHAT_TURN_STATUS = {
   RECEIVED: 'RECEIVED',
   QUEUED: 'QUEUED',

@@ -15,8 +15,16 @@ import { ResendService } from '../../server/utils/services/resendService'
 import {
   finishQueuedWebhook,
   logWebhookRequest,
-  updateWebhookStatus
+  updateWebhookStatus,
+  WEBHOOK_PENDING_SIGNAL
 } from '../../server/utils/webhook-logger'
+import {
+  isRealtimeSubscribed,
+  onRealtimeSignal,
+  onRealtimeSubscriptionStatus,
+  startRealtimeSubscription,
+  stopRealtimeSubscription
+} from '../../server/utils/realtime-bus'
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../server/utils/db'
 import { webhookQueue, pingQueue, streamsQueue, mainTaskQueue } from '../../server/utils/queue'
@@ -34,6 +42,8 @@ import {
   formatTaskRunId,
   getRedisBackoff,
   getTaskDriver,
+  markUserRedisRunInactive,
+  recordUserRedisRun,
   redisBackoffStrategy
 } from '../../server/utils/task-dispatcher'
 import { publishTaskRunUpdateEvent } from '../../server/utils/task-run-events'
@@ -292,31 +302,40 @@ export function createStaleWebhookRecovery(queue: Pick<Queue, 'getJob'>, redis: 
 
     const waiting = new Map<string, number>()
     let recovered = 0
-    for (const { id } of rows) {
-      const job = await queue.getJob(webhookJobId(id))
-      const state = await job?.getState()
-      if (job && state === 'completed') {
-        // Only the result is missing in the row.
-        const { handled, message } = job.returnvalue ?? {}
-        await finishQueuedWebhook(id, handled === false ? 'IGNORED' : 'PROCESSED', message)
-        continue
-      }
-      if (job && state !== 'failed') continue
+    const STALE_RECOVERY_BATCH_SIZE = 25
+    for (let i = 0; i < rows.length; i += STALE_RECOVERY_BATCH_SIZE) {
+      const chunk = rows.slice(i, i + STALE_RECOVERY_BATCH_SIZE)
+      const inspections = await Promise.all(
+        chunk.map(async ({ id }) => {
+          const job = await queue.getJob(webhookJobId(id))
+          const state = await job?.getState()
+          return { id, job, state }
+        })
+      )
+      for (const { id, job, state } of inspections) {
+        if (job && state === 'completed') {
+          // Only the result is missing in the row.
+          const { handled, message } = job.returnvalue ?? {}
+          await finishQueuedWebhook(id, handled === false ? 'IGNORED' : 'PROCESSED', message)
+          continue
+        }
+        if (job && state !== 'failed') continue
 
-      const since = firstSeen.get(id) ?? now
-      if (now - since < STALE_WEBHOOK_MIN_AGE_MS) {
-        waiting.set(id, since)
-        continue
-      }
+        const since = firstSeen.get(id) ?? now
+        if (now - since < STALE_WEBHOOK_MIN_AGE_MS) {
+          waiting.set(id, since)
+          continue
+        }
 
-      if ((await countWebhookRecovery(redis, id)) > MAX_WEBHOOK_RECOVERIES) {
-        await finishQueuedWebhook(id, 'FAILED', 'The job was lost repeatedly')
-        continue
+        if ((await countWebhookRecovery(redis, id)) > MAX_WEBHOOK_RECOVERIES) {
+          await finishQueuedWebhook(id, 'FAILED', 'The job was lost repeatedly')
+          continue
+        }
+        // BullMQ ignores a new job while a failed one with the same ID exists.
+        await job?.remove()
+        await releaseClaimedWebhookLog(prisma, id)
+        recovered++
       }
-      // BullMQ ignores a new job while a failed one with the same ID exists.
-      await job?.remove()
-      await releaseClaimedWebhookLog(prisma, id)
-      recovered++
     }
     firstSeen = waiting
     return recovered
@@ -513,9 +532,16 @@ export function escalateWebhookFailure(
   }
 }
 
+export const WEBHOOK_POLL_FALLBACK_INTERVAL_MS = 30_000
+export const WEBHOOK_POLL_DISCONNECTED_INTERVAL_MS = 5_000
+export const WEBHOOK_POLL_FAILURE_RETRY_INTERVAL_MS = 5_000
+const MAX_DRAIN_BATCHES_PER_POLL = 20
+
 /**
- * One run claims a batch of PENDING webhook logs and moves them to BullMQ. A run that starts while
+ * One run claims PENDING webhook logs and moves them to BullMQ, draining full batches in a
+ * bounded loop so bursts do not wait for the next fallback tick. A run that starts while
  * another is active does nothing.
+ * Returns `false` when claim or drain failed so the scheduler can retry in 5 s.
  */
 export function createWebhookPoller(
   client: WebhookClaimClient,
@@ -535,43 +561,157 @@ export function createWebhookPoller(
     }
   }
 
-  return skipWhileRunning(async () => {
-    // Claim the batch atomically: the rows come back already flipped to
-    // QUEUED, so a second worker polling concurrently cannot pick them up.
-    let claimedLogs: ClaimedWebhookLog[]
-    try {
-      claimedLogs = await claimPendingWebhookLogs(client, WEBHOOK_POLL_BATCH_SIZE)
-      claimFailures.recordSuccess()
-    } catch (err) {
-      const streak = claimFailures.recordFailure(err)
-      console.error(
-        chalk.red(`[Poller] Claim query failed (consecutive failures: ${streak}):`),
-        err
-      )
-      restartOnRedisError(err)
+  return skipWhileRunning(async (): Promise<boolean> => {
+    for (let batch = 0; batch < MAX_DRAIN_BATCHES_PER_POLL; batch++) {
+      // Claim the batch atomically: the rows come back already flipped to
+      // QUEUED, so a second worker polling concurrently cannot pick them up.
+      let claimedLogs: ClaimedWebhookLog[]
+      try {
+        claimedLogs = await claimPendingWebhookLogs(client, WEBHOOK_POLL_BATCH_SIZE)
+        claimFailures.recordSuccess()
+      } catch (err) {
+        const streak = claimFailures.recordFailure(err)
+        console.error(
+          chalk.red(`[Poller] Claim query failed (consecutive failures: ${streak}):`),
+          err
+        )
+        restartOnRedisError(err)
+        return false
+      }
+
+      // An empty batch says nothing about the queue, so it does not end a streak.
+      if (claimedLogs.length === 0) return true
+
+      if (verboseWorkerLogs) {
+        console.log(chalk.gray(`[Poller] Claimed ${claimedLogs.length} pending webhooks in SQL`))
+      }
+
+      try {
+        await drainClaimedWebhookLogs(client, queue, claimedLogs)
+        drainFailures.recordSuccess()
+      } catch (err) {
+        // The rows without a job are back in PENDING, so the next run tries them again.
+        const streak = drainFailures.recordFailure(err)
+        console.error(
+          chalk.red(`[Poller] Error draining claimed webhooks (consecutive failures: ${streak}):`),
+          err
+        )
+        restartOnRedisError(err)
+        return false
+      }
+
+      if (claimedLogs.length < WEBHOOK_POLL_BATCH_SIZE) return true
+    }
+    return true
+  }, undefined)
+}
+
+/**
+ * Schedules the webhook poller with immediate Redis wake-ups and an adaptive fallback timer:
+ * 30 s while the Redis signal channel is connected, 5 s when it is disconnected or disabled
+ * so webhook pickup latency never degrades beyond today's 5 s window.
+ * After a failed claim or drain, retries after 5 s and suppresses early wake-ups during that
+ * 5 s window so alerts and restarts keep the same timing as a 5 s fixed poll.
+ */
+export function createWebhookPollScheduler(options: {
+  poll: () => Promise<boolean | undefined>
+  isSignalChannelReady: () => boolean
+  onSignal: (listener: () => void) => () => void
+  onStatusChange: (listener: (connected: boolean) => void) => () => void
+  connectedIntervalMs?: number
+  disconnectedIntervalMs?: number
+  failureRetryIntervalMs?: number
+}) {
+  const connectedIntervalMs = options.connectedIntervalMs ?? WEBHOOK_POLL_FALLBACK_INTERVAL_MS
+  const disconnectedIntervalMs =
+    options.disconnectedIntervalMs ?? WEBHOOK_POLL_DISCONNECTED_INTERVAL_MS
+  const failureRetryIntervalMs =
+    options.failureRetryIntervalMs ?? WEBHOOK_POLL_FAILURE_RETRY_INTERVAL_MS
+  let timer: ReturnType<typeof setInterval> | null = null
+  let failureRetryTimer: ReturnType<typeof setTimeout> | null = null
+  let failureCooldownUntil = 0
+  let currentIntervalMs = 0
+  let stopped = false
+  let inFlight = false
+  let pendingWake = false
+
+  const clearFailureRetryTimer = () => {
+    if (failureRetryTimer) {
+      clearTimeout(failureRetryTimer)
+      failureRetryTimer = null
+    }
+  }
+
+  const scheduleFailureRetry = () => {
+    if (stopped) return
+    failureCooldownUntil = Date.now() + failureRetryIntervalMs
+    clearFailureRetryTimer()
+    failureRetryTimer = setTimeout(() => {
+      failureRetryTimer = null
+      void runPoll(true)
+    }, failureRetryIntervalMs)
+  }
+
+  const runPoll = async (isFailureRetry = false) => {
+    if (stopped) return
+    if (!isFailureRetry && Date.now() < failureCooldownUntil) return
+    if (inFlight) {
+      pendingWake = true
       return
     }
-
-    // An empty batch says nothing about the queue, so it does not end a streak.
-    if (claimedLogs.length === 0) return
-
-    if (verboseWorkerLogs) {
-      console.log(chalk.gray(`[Poller] Claimed ${claimedLogs.length} pending webhooks in SQL`))
-    }
-
+    inFlight = true
     try {
-      await drainClaimedWebhookLogs(client, queue, claimedLogs)
-      drainFailures.recordSuccess()
-    } catch (err) {
-      // The rows without a job are back in PENDING, so the next run tries them again.
-      const streak = drainFailures.recordFailure(err)
-      console.error(
-        chalk.red(`[Poller] Error draining claimed webhooks (consecutive failures: ${streak}):`),
-        err
-      )
-      restartOnRedisError(err)
+      do {
+        pendingWake = false
+        const result = await options.poll()
+        if (result === false) {
+          pendingWake = false
+          scheduleFailureRetry()
+          return
+        }
+        failureCooldownUntil = 0
+        clearFailureRetryTimer()
+      } while (pendingWake && !stopped)
+    } finally {
+      inFlight = false
     }
-  }, undefined)
+  }
+
+  const updateInterval = (connected: boolean) => {
+    if (stopped) return
+    const nextIntervalMs = connected ? connectedIntervalMs : disconnectedIntervalMs
+    if (timer && currentIntervalMs === nextIntervalMs) return
+    if (timer) clearInterval(timer)
+    currentIntervalMs = nextIntervalMs
+    timer = setInterval(() => {
+      void runPoll()
+    }, nextIntervalMs)
+  }
+
+  updateInterval(options.isSignalChannelReady())
+  const offSignal = options.onSignal(() => {
+    void runPoll()
+  })
+  const offStatus = options.onStatusChange((connected) => {
+    updateInterval(connected)
+    if (connected) {
+      // Catch anything inserted while the signal channel was reconnecting.
+      void runPoll()
+    }
+  })
+
+  return {
+    wake: () => void runPoll(),
+    getCurrentIntervalMs: () => currentIntervalMs,
+    stop: () => {
+      stopped = true
+      if (timer) clearInterval(timer)
+      timer = null
+      clearFailureRetryTimer()
+      offSignal()
+      offStatus()
+    }
+  }
 }
 
 /** Resolve the athlete of a Polar webhook and start a sync for them. */
@@ -635,6 +775,26 @@ export async function ensureWebhookLog(
   return log?.id
 }
 
+async function findUserIdsByExternalIds(
+  provider: string,
+  externalIds: string[]
+): Promise<Map<string, string>> {
+  const uniqueIds = Array.from(new Set(externalIds.filter(Boolean)))
+  if (uniqueIds.length === 0) return new Map()
+
+  const rows = await prisma.integration.findMany({
+    where: { provider, externalUserId: { in: uniqueIds } },
+    select: { externalUserId: true, userId: true }
+  })
+  const map = new Map<string, string>()
+  for (const row of rows) {
+    if (row.externalUserId && !map.has(row.externalUserId)) {
+      map.set(row.externalUserId, row.userId)
+    }
+  }
+  return map
+}
+
 /** Start a sync for each athlete and day of a Fitbit delivery. */
 export async function processFitbitWebhookJob(job: Pick<Job, 'id' | 'data'>) {
   const { payload, logId } = job.data
@@ -643,6 +803,20 @@ export async function processFitbitWebhookJob(job: Pick<Job, 'id' | 'data'>) {
     chalk.cyan(`[FitbitJob ${job.id}]`) +
       ` Processing Fitbit webhook payload with ${chalk.yellow(payload.length)} events`
   )
+
+  const ownerIds = payload
+    .filter((u: any) => u.collectionType !== 'userRevokedAccess' && u.date && u.ownerId)
+    .map((u: any) => String(u.ownerId))
+  let userIdByOwnerId: Map<string, string>
+  try {
+    userIdByOwnerId = await findUserIdsByExternalIds('fitbit', ownerIds)
+  } catch (error) {
+    console.error(chalk.red(`[FitbitJob ${job.id}] Failed to look up Fitbit integrations:`), error)
+    if (logId) {
+      await updateWebhookStatus(logId, 'FAILED', formatErrorMessage(error))
+    }
+    throw error
+  }
 
   let triggeredCount = 0
   const errors: unknown[] = []
@@ -663,15 +837,12 @@ export async function processFitbitWebhookJob(job: Pick<Job, 'id' | 'data'>) {
     }
 
     try {
-      const integration = await prisma.integration.findFirst({
-        where: { provider: 'fitbit', externalUserId: ownerId }
-      })
-      if (!integration) {
+      const userId = ownerId ? userIdByOwnerId.get(String(ownerId)) : undefined
+      if (!userId) {
         console.warn(`[FitbitJob ${job.id}] No integration found for ownerId: ${ownerId}`)
         continue
       }
 
-      const { userId } = integration
       await dispatchTask(
         'ingest-fitbit',
         { userId, startDate: date, endDate: date },
@@ -730,6 +901,25 @@ export async function processIntervalsBulkJob(
     headers
   })
 
+  const athleteIds = events
+    .map((event: any) => event?.athlete_id)
+    .filter((id: unknown): id is string | number => id !== undefined && id !== null && id !== '')
+    .map((id: string | number) => String(id))
+
+  let userIdByAthleteId: Map<string, string>
+  try {
+    userIdByAthleteId = await findUserIdsByExternalIds('intervals', athleteIds)
+  } catch (error) {
+    console.error(
+      chalk.red(`[BulkJob ${job.id}] Failed to look up Intervals integrations:`),
+      formatErrorMessage(error)
+    )
+    if (parentLogId) {
+      await updateWebhookStatus(parentLogId, 'FAILED', formatErrorMessage(error))
+    }
+    throw error
+  }
+
   let queuedCount = 0
   let orphanedCount = 0
   const errors: unknown[] = []
@@ -739,7 +929,7 @@ export async function processIntervalsBulkJob(
 
     let childLogId: string | undefined
     try {
-      const userId = await findIntervalsUserId(athlete_id)
+      const userId = userIdByAthleteId.get(String(athlete_id))
       if (!userId) {
         // Routine: the athlete deleted their account or unlinked Intervals.icu
         // and the provider is still sending events. Not a failure — keep it out
@@ -925,6 +1115,37 @@ export function createKeyedLimiter(
   }
 }
 
+/**
+ * Resolves the scheduled run time of a BullMQ JobScheduler job.
+ *
+ * BullMQ sets `job.timestamp` to when the delayed job was created (the previous
+ * occurrence, e.g. one hour earlier for an hourly cron), while `job.opts.prevMillis`
+ * holds the actual scheduled execution time (`nextMillis`), and survives retries.
+ */
+export function resolveScheduledJobTimestamp(
+  job: Pick<Job, 'timestamp' | 'delay' | 'processedOn' | 'opts'>
+): Date {
+  const prevMillis = (job.opts as { prevMillis?: number } | undefined)?.prevMillis
+  if (typeof prevMillis === 'number' && Number.isFinite(prevMillis) && prevMillis > 0) {
+    return new Date(prevMillis)
+  }
+  const delay =
+    typeof job.opts?.delay === 'number' && job.opts.delay > 0
+      ? job.opts.delay
+      : typeof job.delay === 'number' && job.delay > 0
+        ? job.delay
+        : 0
+  if (typeof job.timestamp === 'number' && Number.isFinite(job.timestamp) && delay > 0) {
+    return new Date(job.timestamp + delay)
+  }
+  if (typeof job.processedOn === 'number' && Number.isFinite(job.processedOn)) {
+    return new Date(job.processedOn)
+  }
+  return new Date(
+    typeof job.timestamp === 'number' && Number.isFinite(job.timestamp) ? job.timestamp : Date.now()
+  )
+}
+
 export async function processMainTaskJob(
   job: Job,
   runWithConcurrencyKey: <T>(
@@ -941,7 +1162,7 @@ export async function processMainTaskJob(
     ? {
         scheduleId: scheduled.scheduleId,
         type: 'DECLARATIVE',
-        timestamp: new Date(job.timestamp),
+        timestamp: resolveScheduledJobTimestamp(job),
         timezone: scheduled.timezone || 'UTC',
         upcoming: []
       }
@@ -953,9 +1174,11 @@ export async function processMainTaskJob(
   const runId = formatTaskRunId('redis', String(job.id))
   const publishRunning = async () => {
     if (!userId) return
+    const now = Date.now()
+    await recordUserRedisRun(userId, String(job.id), taskId, now).catch(() => {})
     await publishTaskRunUpdateEvent(userId, taskId, runId, {
       status: 'EXECUTING',
-      startedAt: new Date().toISOString(),
+      startedAt: new Date(now).toISOString(),
       tags
     }).catch((error) => console.warn('[TaskWorker] Failed to publish running event:', error))
   }
@@ -996,6 +1219,7 @@ export async function processMainTaskJob(
     const finishedAt = new Date().toISOString()
     console.log(chalk.green(`[TaskJob ${job.id}] Completed task ${chalk.bold(taskId)}`))
     if (userId) {
+      await markUserRedisRunInactive(userId, String(job.id), taskId).catch(() => {})
       await publishTaskRunUpdateEvent(userId, taskId, runId, {
         status: 'COMPLETED',
         startedAt: job.processedOn
@@ -1013,6 +1237,9 @@ export async function processMainTaskJob(
     const isAbort = isAbortTaskError(error)
     const isFinalAttempt = isAbort || job.attemptsMade + 1 >= configuredAttempts
     if (userId) {
+      if (isFinalAttempt) {
+        await markUserRedisRunInactive(userId, String(job.id), taskId).catch(() => {})
+      }
       await publishTaskRunUpdateEvent(userId, taskId, runId, {
         status: isFinalAttempt ? 'FAILED' : 'REATTEMPTING',
         startedAt: job.processedOn
@@ -1469,9 +1696,17 @@ export const startCommand = new Command('start')
     })
 
     // --- Webhook Log Poller ---
-    // This loop checks for PENDING webhooks in SQL and moves them to BullMQ.
+    // Wakes immediately on Redis signals from webhook ingestion and keeps an adaptive
+    // fallback timer (30 s when Redis pub/sub is connected, 5 s when disconnected).
     const pollWebhooks = createWebhookPoller(prisma, webhookQueue, requestRestart)
-    const pollerInterval = setInterval(pollWebhooks, 5000) // Poll every 5 seconds
+    void startRealtimeSubscription()
+    const webhookPollScheduler = createWebhookPollScheduler({
+      poll: pollWebhooks,
+      isSignalChannelReady: isRealtimeSubscribed,
+      onSignal: (listener) => onRealtimeSignal(WEBHOOK_PENDING_SIGNAL, listener),
+      onStatusChange: onRealtimeSubscriptionStatus
+    })
+    webhookPollScheduler.wake()
 
     const recoverStaleWebhookLogs = createStaleWebhookRecovery(webhookQueue, connection)
     const staleWebhookInterval = setInterval(async () => {
@@ -1655,9 +1890,10 @@ export const startCommand = new Command('start')
 `)
       )
       clearInterval(statsInterval)
-      clearInterval(pollerInterval)
+      webhookPollScheduler.stop()
       clearInterval(staleWebhookInterval)
       stopHeartbeat()
+      await stopRealtimeSubscription()
 
       try {
         healthServer.close()

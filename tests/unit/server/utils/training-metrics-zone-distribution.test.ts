@@ -152,4 +152,35 @@ describe('calculateZoneDistribution stream storage versions (CW-878)', () => {
 
     expect((await percentages(['w1', 'w2'])).hr).toEqual([37.5, 62.5])
   })
+
+  it('skips raw series queries entirely when both hrZoneTimes and powerZoneTimes are cached', async () => {
+    vi.mocked((prisma as any).workoutStreamV2.findMany).mockResolvedValueOnce([
+      {
+        workoutId: 'w1',
+        hrZoneTimes: [30, 10, 0, 0, 0],
+        powerZoneTimes: [10, 30, 0, 0, 0]
+      }
+    ])
+
+    expect(await percentages(['w1'])).toEqual({ hr: [75, 25], power: [25, 75] })
+    expect((prisma as any).workoutStreamV2.findMany).toHaveBeenCalledTimes(1)
+    expect((prisma as any).workoutStreamV2.findMany).toHaveBeenCalledWith({
+      where: { workoutId: { in: ['w1'] } },
+      select: { workoutId: true, hrZoneTimes: true, powerZoneTimes: true }
+    })
+  })
+
+  it('never selects lat, lng, or velocity when falling back to raw series', async () => {
+    vi.mocked((prisma as any).workoutStreamV2.findMany).mockResolvedValue([
+      { workoutId: 'w1', ...samples }
+    ])
+
+    await percentages(['w1'])
+
+    for (const [args] of vi.mocked((prisma as any).workoutStreamV2.findMany).mock.calls) {
+      expect(args.select).not.toHaveProperty('lat')
+      expect(args.select).not.toHaveProperty('lng')
+      expect(args.select).not.toHaveProperty('velocity')
+    }
+  })
 })
