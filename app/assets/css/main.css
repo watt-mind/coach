@@ -182,6 +182,25 @@ html:not(.dark) .app-sidebar,
   }
 }
 
+/*
+ * On phones and tablets the "Viewing as" bars get their own room, so they never cover the end of a
+ * page or the chat's text box. Wider screens have enough room below the page already.
+ */
+@media screen and (max-width: 1023px) {
+  :root:has(.app-view-as) {
+    --view-as-bar: 4.5rem;
+  }
+
+  :root:has(.app-view-as ~ * .app-view-as) {
+    --view-as-bar: 8.5rem;
+  }
+
+  #main-content {
+    padding-bottom: var(--view-as-bar, 0px);
+    background: var(--ui-canvas);
+  }
+}
+
 @utility navbar-icon-action {
   @apply inline-flex size-11 min-h-11 min-w-11 shrink-0 items-center justify-center gap-0 p-0;
 }
