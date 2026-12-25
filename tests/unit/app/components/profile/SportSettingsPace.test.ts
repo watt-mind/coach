@@ -1,0 +1,57 @@
+// @vitest-environment nuxt
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { computed } from 'vue'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import SportSettings from '../../../../../app/components/profile/SportSettings.vue'
+
+const { toast } = vi.hoisted(() => ({ toast: vi.fn() }))
+vi.mock('@tolgee/vue', () => ({
+  useTranslate: () => ({ t: computed(() => (key: string) => key) })
+}))
+mockNuxtImport('useToast', () => () => ({ add: toast }))
+
+const run = { id: 'run', name: 'Run', types: ['Run'], thresholdPace: 4 }
+const trail = { id: 'trail', name: 'Trail', types: ['TrailRun'], thresholdPace: null }
+
+async function edit(settings: any[] = [run, trail], index = 0) {
+  const wrapper = await mountSuspended(SportSettings, { shallow: true, props: { settings } })
+  const vm = wrapper.vm as any
+  vm.startEdit(index, settings[index])
+  return { wrapper, vm }
+}
+
+const saved = (wrapper: any) => wrapper.emitted('update:settings')?.[0]?.[0]
+
+describe('threshold pace input', () => {
+  beforeEach(() => toast.mockReset())
+
+  it('reads a bare number as m/s, with a comma or a point', async () => {
+    const { wrapper, vm } = await edit()
+    vm.onThresholdPaceInputChange('edit', '4,2')
+    vm.saveEdit(0)
+    expect(saved(wrapper)[0].thresholdPace).toBe(4.2)
+  })
+
+  it.each(['fast', '4:', '250', '0:04'])('does not save "%s"', async (text) => {
+    const { wrapper, vm } = await edit()
+    vm.onThresholdPaceInputChange('edit', text)
+    vm.saveEdit(0)
+    expect(saved(wrapper)).toBeUndefined()
+    expect(vm.editForm.thresholdPace).toBe(4)
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ color: 'error' }))
+  })
+
+  it('clears the threshold when the field is emptied', async () => {
+    const { wrapper, vm } = await edit()
+    vm.onThresholdPaceInputChange('edit', '')
+    vm.saveEdit(0)
+    expect(saved(wrapper)[0].thresholdPace).toBeNull()
+  })
+
+  it('shows the copied threshold', async () => {
+    const { vm } = await edit()
+    vm.cancelEdit()
+    vm.copySettings(1, run)
+    expect(vm.editThresholdPaceInput).toBe('4:10')
+  })
+})

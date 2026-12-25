@@ -136,7 +136,7 @@ export default defineEventHandler(async (event) => {
     startDate = new Date(Date.UTC(startDate.getUTCFullYear(), 0, 1))
   } else {
     // Start date is relative to TODAY, regardless of extended end date (to keep window consistent)
-    startDate.setUTCDate(startDate.getUTCDate() - days)
+    startDate.setUTCDate(startDate.getUTCDate() - (days - 1))
   }
 
   startDate.setUTCHours(0, 0, 0, 0) // Start from beginning of the start day (UTC)
