@@ -97,18 +97,32 @@ export function useStripe() {
   }
 
   /**
-   * Change subscription plan directly (one-click)
+   * Change the plan of a running subscription. `chargeNowConfirmed` says that the athlete confirmed
+   * a text about a charge now; without it the server refuses a change that would charge.
    */
-  async function changePlan(priceId: string, direction: 'upgrade' | 'downgrade' = 'upgrade') {
+  async function changePlan(
+    priceId: string,
+    direction: 'upgrade' | 'downgrade' = 'upgrade',
+    chargeNowConfirmed = false
+  ) {
     try {
       const { data, error } = await fetchAny('/api/stripe/change-plan', {
         method: 'POST',
         body: {
           priceId,
-          direction
+          direction,
+          chargeNowConfirmed
         }
       })
 
+      if (error.value?.data?.data?.code === 'CHARGE_NOT_CONFIRMED') {
+        toast.add({
+          title: t.value('billing_charge_unconfirmed_title'),
+          description: t.value('billing_charge_unconfirmed_desc'),
+          color: 'warning'
+        })
+        return false
+      }
       if (error.value) {
         throw new Error(stripeFetchErrorMessage(error.value, t.value('stripe_change_failed_desc')))
       }

@@ -3,6 +3,7 @@ import { impersonationCookies } from '../../../mocks/impersonation-cookies'
 import { getServerSession as getBaseSession } from '#auth'
 
 const {
+  findRow,
   userFindUnique,
   userUpdate,
   retrieve,
@@ -11,6 +12,7 @@ const {
   assertNoStore,
   resolveTier
 } = vi.hoisted(() => ({
+  findRow: vi.fn(),
   userFindUnique: vi.fn(),
   userUpdate: vi.fn(),
   retrieve: vi.fn(),
@@ -24,7 +26,10 @@ vi.mock('#app/nuxt', () => ({
   useRuntimeConfig: () => (globalThis as any).useRuntimeConfig()
 }))
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { user: { findUnique: userFindUnique, update: userUpdate } }
+  prisma: {
+    user: { findUnique: userFindUnique, update: userUpdate },
+    providerSubscription: { findUnique: findRow }
+  }
 }))
 vi.mock('../../../../../server/utils/repositories/coachingRepository', () => ({
   coachingRepository: { checkRelationship }
@@ -46,14 +51,20 @@ vi.mock('../../../../../server/utils/subscription-tier', () => ({
 const readBody = vi.fn(async (event: any) => event.body)
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('readBody', readBody)
-vi.stubGlobal('useRuntimeConfig', () => ({ public: { stripeProAnnualPriceId: 'price_new' } }))
+vi.stubGlobal('useRuntimeConfig', () => ({
+  public: { stripeProAnnualPriceId: 'price_new', stripeProMonthlyPriceId: 'price_monthly' }
+}))
 vi.stubGlobal('createError', (err: any) =>
-  Object.assign(new Error(err.message), { statusCode: err.statusCode })
+  Object.assign(new Error(err.message), { statusCode: err.statusCode, data: err.data })
 )
 
-const changePlan = async (headers: Record<string, string> = {}, priceId = 'price_new') => {
+const changePlan = async (
+  headers: Record<string, string> = {},
+  priceId = 'price_new',
+  confirmation: object = { chargeNowConfirmed: true }
+) => {
   const handler = (await import('../../../../../server/api/stripe/change-plan.post')).default as any
-  return handler({ body: { priceId }, context: {}, node: { req: { headers } } })
+  return handler({ body: { priceId, ...confirmation }, context: {}, node: { req: { headers } } })
 }
 
 const signInAs = (id: string, isAdmin = false) =>
@@ -156,24 +167,97 @@ describe('POST /api/stripe/change-plan', () => {
   const paymentUrl = 'https://invoice.stripe.com/i/test'
   const openInvoice = { status: 'open', hosted_invoice_url: paymentUrl }
 
-  it.each([
-    ['upgrade', 'SUPPORTER', 'PRO', 'always_invoice'],
-    ['downgrade', 'PRO', 'SUPPORTER', 'create_prorations'],
-    ['interval switch', 'PRO', 'PRO', 'create_prorations']
-  ])('keeps the old price until an %s is paid', async (_name, from, to, proration_behavior) => {
-    resolveTier.mockResolvedValueOnce(from).mockResolvedValueOnce(to)
+  const yearly = 'price_new'
+  const monthly = 'price_monthly'
 
-    await expect(changePlan()).resolves.toEqual({
+  it.each([
+    ['upgrade', 'SUPPORTER', 'year', 'PRO', yearly, 'always_invoice'],
+    ['upgrade to monthly', 'SUPPORTER', 'year', 'PRO', monthly, 'always_invoice'],
+    ['downgrade', 'PRO', 'year', 'SUPPORTER', yearly, 'create_prorations'],
+    ['monthly downgrade', 'PRO', 'month', 'SUPPORTER', monthly, 'create_prorations'],
+    ['switch to yearly', 'PRO', 'month', 'PRO', yearly, 'always_invoice'],
+    ['downgrade to yearly', 'PRO', 'month', 'SUPPORTER', yearly, 'always_invoice'],
+    ['switch to monthly', 'PRO', 'year', 'PRO', monthly, 'create_prorations'],
+    ['downgrade to monthly', 'PRO', 'year', 'SUPPORTER', monthly, 'create_prorations']
+  ])('charges a %s at the right time', async (_name, from, interval, to, price, proration) => {
+    resolveTier.mockResolvedValueOnce(from).mockResolvedValueOnce(to)
+    retrieve.mockResolvedValue({
+      items: { data: [{ id: 'si_1', price: { id: 'price_old', recurring: { interval } } }] }
+    })
+
+    await expect(changePlan({}, price)).resolves.toEqual({
       status: 'success',
       subscriptionId: 'sub_coach-1'
     })
     // The exact object: Stripe refuses other parameters with `pending_if_incomplete`.
     expect(update).toHaveBeenCalledWith('sub_coach-1', {
-      items: [{ id: 'si_1', price: 'price_new' }],
-      proration_behavior,
+      items: [{ id: 'si_1', price }],
+      proration_behavior: proration,
       payment_behavior: 'pending_if_incomplete',
       expand: ['latest_invoice']
     })
+  })
+
+  it.each([
+    ['switch to yearly', 'PRO', 'month', 'PRO', yearly],
+    ['downgrade to yearly', 'PRO', 'month', 'SUPPORTER', yearly],
+    ['upgrade', 'SUPPORTER', 'month', 'PRO', monthly]
+  ])('does not charge a %s that was not confirmed', async (_name, from, interval, to, price) => {
+    retrieve.mockResolvedValue({
+      items: { data: [{ id: 'si_1', price: { id: 'price_old', recurring: { interval } } }] }
+    })
+    for (const confirmation of [{}, { chargeNowConfirmed: false }]) {
+      resolveTier.mockResolvedValueOnce(from).mockResolvedValueOnce(to)
+
+      await expect(changePlan({}, price, confirmation)).rejects.toMatchObject({
+        statusCode: 409,
+        message: expect.stringContaining('Reload the page'),
+        data: { code: 'CHARGE_NOT_CONFIRMED' }
+      })
+    }
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('needs no confirmation for a change that is not charged now', async () => {
+    resolveTier.mockResolvedValueOnce('PRO').mockResolvedValueOnce('SUPPORTER')
+
+    await expect(changePlan({}, monthly, {})).resolves.toMatchObject({ status: 'success' })
+  })
+
+  describe('from a product that is not configured', () => {
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      retrieve.mockResolvedValue({ id: 'sub_1', items: { data: [{ id: 'si_1' }] } })
+      resolveTier.mockReset().mockRejectedValueOnce(new Error('Unknown Stripe product'))
+    })
+
+    it('uses the recorded tier', async () => {
+      findRow.mockResolvedValue({ tier: 'SUPPORTER' })
+      resolveTier.mockResolvedValueOnce('PRO')
+
+      await expect(changePlan({}, monthly)).resolves.toMatchObject({ status: 'success' })
+      expect(update).toHaveBeenCalledWith(
+        'sub_coach-1',
+        expect.objectContaining({ proration_behavior: 'always_invoice' })
+      )
+    })
+
+    it('changes nothing when it was never recorded', async () => {
+      findRow.mockResolvedValue(null)
+      userFindUnique.mockImplementation(async ({ where }: any) =>
+        where.id ? { id: where.id, stripeSubscriptionId: 'sub_1' } : null
+      )
+
+      await expect(changePlan()).rejects.toMatchObject({ statusCode: 409 })
+      expect(update).not.toHaveBeenCalled()
+    })
+  })
+
+  it('refuses a target price that is not a known product', async () => {
+    resolveTier.mockResolvedValueOnce('PRO').mockRejectedValueOnce(new Error('Unknown'))
+
+    await expect(changePlan()).rejects.toThrow('Unknown')
+    expect(update).not.toHaveBeenCalled()
   })
 
   it('returns the invoice page while the change waits for its payment', async () => {

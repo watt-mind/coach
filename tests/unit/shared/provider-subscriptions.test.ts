@@ -14,8 +14,6 @@ describe('provider subscription projection', () => {
       expect(
         isProviderSubscriptionEntitled(
           {
-            provider: 'APPLE',
-            tier: 'SUPPORTER',
             status,
             entitlementEnd: new Date('2026-07-23T12:00:00Z')
           },
@@ -29,8 +27,6 @@ describe('provider subscription projection', () => {
     expect(
       isProviderSubscriptionEntitled(
         {
-          provider: 'GOOGLE',
-          tier: 'PRO',
           status: 'EXPIRED',
           entitlementEnd: new Date('2026-08-01')
         },
@@ -40,8 +36,6 @@ describe('provider subscription projection', () => {
     expect(
       isProviderSubscriptionEntitled(
         {
-          provider: 'APPLE',
-          tier: 'PRO',
           status: 'REVOKED',
           entitlementEnd: null
         },
