@@ -33,7 +33,7 @@ vi.mock('../../../../server/utils/intervals-sync', () => ({
   syncPlannedWorkoutToIntervals: vi.fn()
 }))
 
-const accept = async (newType: string) => {
+const accept = async (newType?: string) => {
   vi.mocked(prisma.activityRecommendation.findUnique).mockResolvedValue({
     id: 'rec-1',
     userId: 'user-1',
@@ -49,6 +49,7 @@ const accept = async (newType: string) => {
     plannedWorkout: {
       id: 'planned-1',
       title: 'Intervals',
+      type: 'Run',
       completed: false,
       completionStatus: 'PENDING',
       completedWorkouts: [],
@@ -82,6 +83,10 @@ describe('acceptActivityRecommendation structure', () => {
     expect(data).toMatchObject({ structuredWorkout: Prisma.JsonNull, structureHash: null })
     expect(prisma.workoutStructureGenerationRun.updateMany).toHaveBeenCalled()
     expect(enqueuePlannedWorkoutStructureGeneration).not.toHaveBeenCalled()
+  })
+
+  it('keeps the sport when the recommendation names none', async () => {
+    expect(await accept()).toMatchObject({ type: 'Run' })
   })
 
   it('leaves the structure to regeneration for other sports', async () => {

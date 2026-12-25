@@ -234,7 +234,7 @@ describe('POST /api/recommendations/[id]/accept', () => {
       const workout = {
         id: 'planned-1',
         title: 'Intervals',
-        type: 'Ride',
+        type: 'Run',
         externalId: '123',
         completed: false,
         completionStatus: 'PENDING',
@@ -253,7 +253,7 @@ describe('POST /api/recommendations/[id]/accept', () => {
           guardrails: {
             targetPlannedWorkout: { id: 'planned-1', updatedAt: '2026-03-12T06:00:00.000Z' }
           },
-          suggested_modifications: { new_type: 'Ride', new_title: 'Easy', new_duration_min: 30 }
+          suggested_modifications: { new_title: 'Easy', new_duration_min: 30 }
         },
         plannedWorkout: workout
       } as any)
@@ -268,6 +268,8 @@ describe('POST /api/recommendations/[id]/accept', () => {
         where: { id: 'planned-1' },
         data: expect.objectContaining({
           title: 'Easy',
+          // The recommendation names no sport
+          type: 'Run',
           durationSec: 1800,
           structuredWorkout: Prisma.JsonNull
         })
