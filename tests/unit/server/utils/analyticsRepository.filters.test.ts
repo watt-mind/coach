@@ -9,7 +9,11 @@ const { queryRaw, findCustomFields } = vi.hoisted(() => ({
   findCustomFields: vi.fn(async (_args: any) => [{ fieldKey: 'mood' }])
 }))
 vi.mock('../../../../server/utils/db', () => ({
-  prisma: { $queryRaw: queryRaw, customFieldDefinition: { findMany: findCustomFields } }
+  prisma: {
+    $queryRaw: queryRaw,
+    customFieldDefinition: { findMany: findCustomFields },
+    user: { findUnique: async () => ({ timezone: 'UTC' }) }
+  }
 }))
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.statusMessage), err))
 
