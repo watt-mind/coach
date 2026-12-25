@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { setDateLanguageSource } from '../../../../app/utils/date-locale'
+import { loadDateLocale, setDateLanguageSource } from '../../../../app/utils/date-locale'
 import { formatNumber } from '../../../../app/utils/number-format'
 
 describe('formatNumber', () => {
@@ -11,7 +11,8 @@ describe('formatNumber', () => {
     ['fr', '1 234,5'],
     ['hu', '1234,5'],
     ['ja', '1,234.5']
-  ])('writes a number the %s way', (language, text) => {
+  ])('writes a number the %s way', async (language, text) => {
+    await loadDateLocale(language)
     setDateLanguageSource(() => language)
     expect(formatNumber(1234.5, 1).replace(/\s/g, ' ')).toBe(text)
   })

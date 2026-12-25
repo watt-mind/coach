@@ -9,8 +9,8 @@ import chalk from 'chalk'
  * and checks whether each is registered in tolgee.ts.
  */
 function checkPluginRegistration(): { missing: string[]; registered: string[] } {
-  const pluginPath = resolve('app/plugins/tolgee.ts')
-  const pluginSource = readFileSync(pluginPath, 'utf8')
+  const namespacesPath = resolve('app/locale-messages/namespaces.ts')
+  const namespacesSource = readFileSync(namespacesPath, 'utf8')
 
   // Extract namespaces from useTranslate calls across all Vue files
   const vueOutput = execSync('grep -rh "useTranslate(" app/ --include="*.vue"', {
@@ -23,8 +23,7 @@ function checkPluginRegistration(): { missing: string[]; registered: string[] } 
   const registered: string[] = []
 
   for (const ns of usedNamespaces) {
-    // Check that at least en:{ns} is registered
-    if (pluginSource.includes(`'en:${ns}'`)) {
+    if (namespacesSource.includes(`'${ns}'`)) {
       registered.push(ns)
     } else {
       missing.push(ns)

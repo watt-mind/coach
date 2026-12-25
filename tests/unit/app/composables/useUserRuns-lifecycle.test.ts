@@ -174,4 +174,95 @@ describe('useUserRuns socket ownership', () => {
     expect(FakeSocket.peers).toHaveLength(0)
     expect(vi.getTimerCount()).toBe(0)
   })
+
+  const activeCalls = () => fetch.mock.calls.filter(([url]) => url === '/api/runs/active').length
+  const receive = (socket: FakeSocket, message: object) =>
+    socket.onmessage?.({ data: JSON.stringify(message) })
+
+  it('asks once more after the socket is accepted, then only while a run is active', async () => {
+    scope.run(() => api.useUserRuns())
+    await flush()
+    const socket = FakeSocket.peers[0]!
+    await socket.open()
+    receive(socket, { type: 'authenticated', userId: 'A' })
+    await flush()
+    expect(activeCalls()).toBe(2)
+
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(activeCalls()).toBe(2)
+
+    receive(socket, { type: 'run_update', runId: 'run', status: 'EXECUTING' })
+    await vi.advanceTimersByTimeAsync(62_000)
+    expect(activeCalls()).toBeGreaterThanOrEqual(3)
+    expect(activeCalls()).toBeLessThanOrEqual(5)
+  })
+
+  it('keeps asking when the server never accepts the socket', async () => {
+    fetch.mockImplementation(async (url: string) => {
+      if (url === '/api/websocket-token') throw new Error('unavailable')
+      return []
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    scope.run(() => api.useUserRuns())
+    await flush()
+    await FakeSocket.peers[0]!.open()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(activeCalls()).toBeGreaterThanOrEqual(4)
+  })
+
+  it('pauses while the tab is hidden and asks at once when it is shown', async () => {
+    let hidden = false
+    const listeners = new Map<string, Set<() => void>>()
+    vi.stubGlobal('document', {
+      get hidden() {
+        return hidden
+      },
+      addEventListener: (event: string, fn: () => void) => {
+        if (!listeners.has(event)) listeners.set(event, new Set())
+        listeners.get(event)!.add(fn)
+      },
+      removeEventListener: (event: string, fn: () => void) => {
+        listeners.get(event)?.delete(fn)
+      }
+    })
+
+    scope.run(() => api.useUserRuns())
+    await flush()
+    const socket = FakeSocket.peers[0]!
+    await socket.open()
+
+    // Disconnect and stay disconnected while hidden -> no polling
+    hidden = true
+    socket.closed()
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(fetch.mock.calls.filter(([url]) => url === '/api/runs/active')).toHaveLength(1)
+
+    // Tab becomes visible while disconnected -> triggers immediate refresh & resumes polling
+    hidden = false
+    listeners.get('visibilitychange')?.forEach((fn) => fn())
+    await flush()
+    expect(fetch.mock.calls.filter(([url]) => url === '/api/runs/active')).toHaveLength(2)
+
+    await vi.advanceTimersByTimeAsync(16_000)
+    expect(
+      fetch.mock.calls.filter(([url]) => url === '/api/runs/active').length
+    ).toBeGreaterThanOrEqual(3)
+
+    scope.stop()
+    expect(listeners.get('visibilitychange')?.size ?? 0).toBe(0)
+  })
+
+  it('registers only one session watcher across multiple callers', async () => {
+    scope.run(() => {
+      api.useUserRuns()
+      api.useUserRuns()
+      api.useUserRuns()
+    })
+    await flush()
+    expect(fetch.mock.calls.filter(([url]) => url === '/api/runs/active')).toHaveLength(1)
+
+    session.value = { user: { id: 'B' } }
+    await flush()
+    expect(fetch.mock.calls.filter(([url]) => url === '/api/runs/active')).toHaveLength(2)
+  })
 })

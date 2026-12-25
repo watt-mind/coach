@@ -235,11 +235,15 @@ const MAX_POWER_TSS_PER_HOUR = 300
 /** Less than this is always possible, because a short workout can be all-out. */
 const POWER_TSS_ALWAYS_POSSIBLE = 100
 
+/** Longer recordings are mostly a device left running, and no event asks for more in total. */
+const MAX_LOAD_HOURS = 24
+
 /**
- * Whether a load from power is more than anyone can reach in that time, so that the threshold power
- * must be wrong, such as one of 50 W.
+ * Whether a load is more than anyone can reach in that time, so that something behind it must be
+ * wrong, such as a threshold power of 50 W. An unknown time counts as the longest.
  */
-export function isImplausiblePowerTSS(tss: number, durationSeconds: number): boolean {
-  const limit = (durationSeconds / 3600) * MAX_POWER_TSS_PER_HOUR
+export function isImplausibleLoad(tss: number, durationSeconds: number): boolean {
+  const hours = Math.min(durationSeconds / 3600 || MAX_LOAD_HOURS, MAX_LOAD_HOURS)
+  const limit = hours * MAX_POWER_TSS_PER_HOUR
   return tss > Math.max(POWER_TSS_ALWAYS_POSSIBLE, limit)
 }

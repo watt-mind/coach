@@ -462,7 +462,9 @@
   )
 
   onMounted(async () => {
-    await recommendationStore.fetchTodayWorkout()
+    if (!recommendationStore.workoutsLoaded && !recommendationStore.loadingWorkout) {
+      await recommendationStore.fetchTodayWorkout()
+    }
   })
 
   const checkinAnswers = computed(() =>

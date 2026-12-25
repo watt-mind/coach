@@ -25,11 +25,9 @@
     Title,
     Tooltip,
     Legend,
-    TimeScale,
     Filler
   } from 'chart.js'
   import { Line } from 'vue-chartjs'
-  import 'chartjs-adapter-date-fns'
 
   const { t } = useTranslate('performance')
 
@@ -41,7 +39,6 @@
     Title,
     Tooltip,
     Legend,
-    TimeScale,
     Filler
   )
 
@@ -199,7 +196,7 @@
               { x: element.x, y: element.y }
             )
           }
-          chart.update()
+          chart.update('none')
         }
       } else {
         // Clear tooltip and hover state
@@ -208,7 +205,7 @@
         if (tooltip) {
           tooltip.setActiveElements([], { x: 0, y: 0 })
         }
-        chart.update()
+        chart.update('none')
       }
     }
   )

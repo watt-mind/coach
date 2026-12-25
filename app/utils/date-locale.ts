@@ -1,22 +1,53 @@
 import type { Locale } from 'date-fns'
-import { de, enUS, es, fr, hu, it, ja, nl, ru, zhCN } from 'date-fns/locale'
+import { enUS } from 'date-fns/locale/en-US'
 
-const DATE_LOCALES: Record<string, Locale> = {
-  de,
-  en: enUS,
-  es,
-  fr,
-  hu,
-  it,
-  ja,
-  nl,
-  ru,
-  zh: zhCN
+const DATE_LOCALE_LOADERS: Record<string, () => Promise<Locale>> = {
+  de: () => import('date-fns/locale/de').then((m) => m.de),
+  es: () => import('date-fns/locale/es').then((m) => m.es),
+  fr: () => import('date-fns/locale/fr').then((m) => m.fr),
+  hu: () => import('date-fns/locale/hu').then((m) => m.hu),
+  it: () => import('date-fns/locale/it').then((m) => m.it),
+  ja: () => import('date-fns/locale/ja').then((m) => m.ja),
+  nl: () => import('date-fns/locale/nl').then((m) => m.nl),
+  ru: () => import('date-fns/locale/ru').then((m) => m.ru),
+  zh: () => import('date-fns/locale/zh-CN').then((m) => m.zhCN)
 }
 
-/** The date-fns locale of an interface language, English when there is none. */
+const LOADED_DATE_LOCALES: Record<string, Locale> = {
+  en: enUS
+}
+
+const pendingDateLocales = new Map<string, Promise<Locale>>()
+
+/** Loads the `date-fns` locale chunk for a language once and caches it for synchronous lookup. */
+export async function loadDateLocale(language?: string | null): Promise<Locale> {
+  if (!language || language === 'en') return enUS
+  if (LOADED_DATE_LOCALES[language]) return LOADED_DATE_LOCALES[language]!
+
+  const loader = Object.hasOwn(DATE_LOCALE_LOADERS, language)
+    ? DATE_LOCALE_LOADERS[language]
+    : undefined
+  if (!loader) return enUS
+
+  let promise = pendingDateLocales.get(language)
+  if (!promise) {
+    promise = loader()
+      .then((locale) => {
+        LOADED_DATE_LOCALES[language] = locale
+        return locale
+      })
+      .catch(() => {
+        pendingDateLocales.delete(language)
+        return enUS
+      })
+    pendingDateLocales.set(language, promise)
+  }
+  return promise
+}
+
+/** The date-fns locale of an interface language, English when not yet loaded or unsupported. */
 export const dateLocaleFor = (language?: string | null): Locale =>
-  (language && DATE_LOCALES[language]) || enUS
+  (language && LOADED_DATE_LOCALES[language]) || enUS
 
 let clientLanguage: (() => string | undefined) | null = null
 
