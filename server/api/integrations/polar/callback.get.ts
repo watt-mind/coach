@@ -3,6 +3,7 @@ import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { prisma } from '../../../utils/db'
 import { excerptUpstreamBody } from '../../../utils/upstream-error'
+import { startImportAfterConnect } from '../../../utils/deferred-provider-ingest'
 
 defineRouteMeta({
   openAPI: {
@@ -154,11 +155,7 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    // Trigger initial ingestion?
-    // We can trigger the background job here if we want immediate sync.
-    // For now, we rely on the scheduled job or user manual sync.
-    // Or we can trigger it.
-    // trigger.invoke('ingest-polar', { userId: user.id }) ?
+    await startImportAfterConnect(user.id, 'polar')
 
     // Redirect back to settings with success message
     return sendRedirect(event, '/settings?polar_success=true')

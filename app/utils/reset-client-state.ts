@@ -1,10 +1,7 @@
 import { clearChatOutgoingQueue } from './chat-outgoing-queue'
 
 const LOGOUT_LOCAL_STORAGE_PREFIXES = ['library-source:', 'workout-comparison:']
-const LOGOUT_LOCAL_STORAGE_KEYS = new Set([
-  'activities-list-columns-visibility',
-  'cw-onboarding-connect-later'
-])
+const LOGOUT_LOCAL_STORAGE_KEYS = new Set(['activities-list-columns-visibility'])
 
 function clearLogoutScopedLocalStorage() {
   if (!import.meta.client) return
@@ -74,5 +71,6 @@ export function resetClientState() {
   useWorkoutComparisonStore().clearAll()
 
   clearLogoutScopedLocalStorage()
+  forgetConnectLater()
   clearChatOutgoingQueue()
 }

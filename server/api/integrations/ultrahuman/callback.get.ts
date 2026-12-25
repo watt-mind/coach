@@ -3,6 +3,7 @@ import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { prisma } from '../../../utils/db'
 import { excerptUpstreamBody } from '../../../utils/upstream-error'
+import { startImportAfterConnect } from '../../../utils/deferred-provider-ingest'
 
 defineRouteMeta({
   openAPI: {
@@ -138,6 +139,8 @@ export default defineEventHandler(async (event) => {
         }
       })
     }
+
+    await startImportAfterConnect(user.id, 'ultrahuman')
 
     return sendRedirect(event, '/settings/apps?ultrahuman_success=true')
   } catch (error: any) {
