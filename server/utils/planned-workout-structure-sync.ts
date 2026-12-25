@@ -72,7 +72,7 @@ export function getStructuredWorkoutStepDurationSec(structuredWorkout: unknown):
   return duration > 0 ? duration : null
 }
 
-function durationMatches(expected: number, actual: number | null): boolean {
+export function durationMatches(expected: number, actual: number | null): boolean {
   if (!actual || expected <= 0) return false
   return Math.abs(actual - expected) <= Math.max(60, expected * 0.02)
 }

@@ -534,6 +534,130 @@ describe('without a connection to Intervals.icu', () => {
   })
 })
 
+describe('an import next to an edit that waits for publication', () => {
+  const tomorrow = new Date(today.getTime() + 86400000)
+  const day = tomorrow.toISOString().slice(0, 10)
+  const setSync = (importPlannedWorkouts: boolean) =>
+    prisma.integration.updateMany({
+      where: { userId },
+      data: { settings: { importPlannedWorkouts } }
+    })
+  /** A session without steps, moved to tomorrow; then its event gets steps. */
+  const moveAndAddSteps = async () => {
+    await prisma.plannedWorkout.deleteMany({ where: { userId } })
+    change(EVENT_ID, { description: 'Easy' })
+    await bulk()
+    expect(durations((await plan()).structuredWorkout)).toEqual([])
+    await movePlannedWorkoutForUser(userId, (await plan()).id, day)
+    expect(await queue()).toHaveLength(1)
+    change(EVENT_ID, { description: '- 60m 65%' })
+  }
+
+  it.each(imports)('takes new steps and publishes the move with them (%s)', async (_name, run) => {
+    await moveAndAddSteps()
+    await run()
+    await run()
+    const merged = await plan()
+    expect(merged).toMatchObject({ date: tomorrow, syncStatus: 'PENDING', modifiedLocally: true })
+    expect(durations(merged.structuredWorkout)).toEqual([3600])
+    expect((await queue()).map((item) => item.structureRevision)).toEqual([
+      merged.structureRevision
+    ])
+
+    await processQueue()
+    expect(calendar.get(EVENT_ID).start_date_local.slice(0, 10)).toBe(day)
+    expect(calendar.get(EVENT_ID).description).toContain('1h 65%')
+    await run()
+    await run()
+    const settled = await plan()
+    expect(settled).toMatchObject({ date: tomorrow, syncStatus: 'SYNCED', modifiedLocally: false })
+    expect(durations(settled.structuredWorkout)).toEqual([3600])
+    expect(await queue()).toEqual([])
+    expect(updateIntervalsPlannedWorkout).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(imports)('does not queue its own publication again (%s)', async (_name, run) => {
+    await moveAndAddSteps()
+    await run()
+    vi.mocked(updateIntervalsPlannedWorkout).mockImplementationOnce(async (_i, id, data) => {
+      const event = change(Number(id), published(data))
+      await run()
+      return event
+    })
+    await processQueue()
+    expect(await queue()).toEqual([])
+    expect(await plan()).toMatchObject({ date: tomorrow, syncStatus: 'SYNCED' })
+  })
+
+  it.each(imports)('changes nothing while the sync is off (%s)', async (_name, run) => {
+    await moveAndAddSteps()
+    await setSync(false)
+    const before = [await plan(), await queue()]
+    await run()
+    await run()
+    expect([await plan(), await queue()]).toEqual(before)
+  })
+
+  it('stops when the connection is gone', async () => {
+    await moveAndAddSteps()
+    await bulk()
+    await prisma.integration.deleteMany({ where: { userId } })
+    await processQueue()
+    expect(await queue()).toEqual([])
+    await webhook()
+    expect(await queue()).toEqual([])
+    expect(updateIntervalsPlannedWorkout).not.toHaveBeenCalled()
+    expect((await plan()).date).toEqual(tomorrow)
+  })
+
+  it('keeps the duration and load until the athlete chooses a version', async () => {
+    offline()
+    await edit({ durationSec: 2700 })
+    await edit({ tss: 40 })
+    const numbers = { durationSec: 2700, tss: 40, distanceMeters: null }
+    const { workout_doc: _doc, ...event } = change(EVENT_ID, {
+      description: '- 75m 65%',
+      moving_time: 4500,
+      icu_training_load: 90,
+      distance: 40000
+    })
+    await webhook({ events: [event] })
+    expect(await plan()).toMatchObject({ ...numbers, syncConflict: false })
+    await bulk()
+    expect(await plan()).toMatchObject({ ...numbers, syncConflict: true })
+
+    online()
+    await resolve('keep_local')
+    await processQueue()
+    expect(calendar.get(EVENT_ID).moving_time).toBe(2700)
+    const kept = await plan()
+    expect(kept).toMatchObject({ ...numbers, syncStatus: 'SYNCED' })
+    expect(durations(kept.structuredWorkout)).toEqual([1350, 1350])
+  })
+})
+
+it.each(imports)(
+  'a session that replaced a published rest day has its length (%s)',
+  async (_n, run) => {
+    await edit({ type: 'Rest', title: 'Rest Day' })
+    // Publishing a rest day does not clear the duration there.
+    await save({ durationSec: 0, tss: 0 })
+    calendar.get(EVENT_ID).moving_time = 3600
+    await bulk()
+    expect(await plan()).toMatchObject({ type: 'Rest', durationSec: 0 })
+
+    change(EVENT_ID, { type: 'Run', name: 'Easy run', description: 'Easy', icu_training_load: 45 })
+    await run()
+    expect(await plan()).toMatchObject({
+      type: 'Run',
+      title: 'Easy run',
+      durationSec: 3600,
+      tss: 45,
+      syncConflict: false
+    })
+  }
+)
+
 describe('an open conflict', () => {
   beforeEach(async () => {
     offline()

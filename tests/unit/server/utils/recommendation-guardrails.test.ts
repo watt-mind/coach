@@ -179,8 +179,8 @@ describe('recommendation guardrails', () => {
         }
       }).ok
     expect(accepts({ ...stored, description: 'Easy' })).toBe(ok)
-    // Stored before the text was part of it.
-    expect(accepts(stored)).toBe(ok || 'description' in change)
+    // Stored before the text was part of it, so any later write counts.
+    expect(accepts(stored)).toBe(false)
   })
 
   it.each([

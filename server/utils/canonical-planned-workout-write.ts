@@ -7,6 +7,8 @@ import {
   buildStructurePublishFields,
   computeStructuredWorkoutHash,
   CONFLICT_CLOSED,
+  durationMatches,
+  getStructuredWorkoutStepDurationSec,
   hasStructuredWorkoutContent,
   shouldAcceptRemoteStructure
 } from './planned-workout-structure-sync'
@@ -250,6 +252,28 @@ function isUnpublished(existing: any) {
   )
 }
 
+/** Whether the steps or the duration here were edited and Intervals.icu does not have them yet. */
+function hasUnpublishedSession(existing: any) {
+  if (!isUnpublished(existing)) return false
+  if (['USER', 'AI'].includes(existing.lastStructureEditSource)) return true
+  const previous: RemoteEvent = existing.rawJson
+  const duration = EVENT_VALUES.duration(previous) ?? previous?.workout_doc?.duration
+  return Boolean(previous?.id) && (existing.durationSec || 0) !== Math.round(duration || 0)
+}
+
+/** The unpublished title, day and time of the athlete. They stay, whatever changed there. */
+function unpublishedColumns(existing: any) {
+  const previous: RemoteEvent = existing.rawJson
+  if (!isUnpublished(existing) || !previous?.id) return []
+  const [day, time] = String(previous.start_date_local ?? '').split('T')
+  const isEdited = {
+    title: existing.title && comparable(existing.title) !== comparable(previous.name),
+    date: day && existing.date && existing.date.toISOString().slice(0, 10) !== day,
+    startTime: time && existing.startTime && existing.startTime !== time.slice(0, 5)
+  }
+  return Object.entries(isEdited).flatMap(([column, edited]) => (edited ? [column] : []))
+}
+
 /** Whether the event seen last includes the last publication, so that a difference is news. */
 function hasCurrentEvent(existing: any) {
   return (
@@ -415,6 +439,9 @@ function isKnownValue(existing: any, event: RemoteEvent, value: EventValue) {
   return isComparable && isSameValue(previous, event, value)
 }
 
+/** They belong to the steps and the duration, so they change only together with them. */
+const SESSION_NUMBERS = ['durationSec', 'distanceMeters', 'tss', 'workIntensity']
+
 const isCompletedPlan = (existing: any) =>
   existing.completed && hasStructuredWorkoutContent(existing.structuredWorkout)
 
@@ -422,14 +449,26 @@ const isCompletedPlan = (existing: any) =>
  * Leaves out what is not new in Intervals.icu where the version here must stay: an edit that
  * Intervals.icu does not have yet, the plan of a completed session, and what was published.
  */
-function withoutKnownValues(existing: any, normalized: Record<string, any>) {
+function withoutKnownValues(
+  existing: any,
+  normalized: Record<string, any>,
+  isRestReplaced: boolean
+) {
   if (!isUnpublished(existing) && !isCompletedPlan(existing) && !isPublished(existing)) {
     return normalized
   }
   const changes = { ...normalized }
   for (const value of Object.keys(COLUMNS_OF_VALUE) as EventValue[]) {
-    if (isKnownValue(existing, normalized.rawJson, value))
+    // A replaced rest day has no values to keep, but the answer may leave some out.
+    const isKnown = isRestReplaced
+      ? EVENT_VALUES[value](normalized.rawJson) === undefined
+      : isKnownValue(existing, normalized.rawJson, value)
+    if (isKnown)
       COLUMNS_OF_VALUE[value].forEach((column) => Reflect.deleteProperty(changes, column))
+  }
+  unpublishedColumns(existing).forEach((column) => Reflect.deleteProperty(changes, column))
+  if (hasUnpublishedSession(existing)) {
+    SESSION_NUMBERS.forEach((column) => Reflect.deleteProperty(changes, column))
   }
   return changes
 }
@@ -594,7 +633,16 @@ export function decideImport(existing: any, normalized: Record<string, any>): Im
   // Published steps go only for a change that is certainly later. Else the athlete decides.
   const isDoubtful =
     isPublished(existing) && hasSteps && !isNewerEvent(existing, normalized.rawJson)
-  return !accept || isOpen || isDoubtful ? 'conflict' : 'take_remote'
+  // New steps must fit a session that was edited here, or the athlete decides.
+  const isOtherSession =
+    hasUnpublishedSession(existing) &&
+    (namedWorkoutSport(existing.type) !== namedWorkoutSport(normalized.type) ||
+      (existing.durationSec &&
+        !durationMatches(
+          existing.durationSec,
+          getStructuredWorkoutStepDurationSec(incoming) ?? normalized.durationSec
+        )))
+  return !accept || isOpen || isDoubtful || isOtherSession ? 'conflict' : 'take_remote'
 }
 
 /**
@@ -682,10 +730,15 @@ function buildImportUpdateFields(existing: any, options: ImportOptions): Record<
   const isRestReplaced = !restDay && existing.type === 'Rest' && normalized.type !== 'Rest'
   if (isRestReplaced) existing = { ...existing, modifiedLocally: false }
   // Linking a recording completes a workout, and only unlinking it opens the workout again.
-  const imported: Record<string, any> = restDay ?? withoutKnownValues(existing, normalized)
+  const imported: Record<string, any> =
+    restDay ?? withoutKnownValues(existing, normalized, isRestReplaced)
   const { completed: _completed, structuredWorkout: _structuredWorkout, ...updateData } = imported
   if (restDay) return updateData
-  if (isRestReplaced) updateData.modifiedLocally = false
+  if (isRestReplaced) {
+    updateData.modifiedLocally = false
+    const seenDuration = EVENT_VALUES.duration(existing.rawJson)
+    if (seenDuration) updateData.durationSec ??= Math.round(seenDuration)
+  }
   updateData.lastRemoteStructureSeenAt = seenAt
 
   if (decision === 'conflict') {
@@ -712,7 +765,20 @@ function buildImportUpdateFields(existing: any, options: ImportOptions): Record<
         },
         updateData
       )
-      return { ...updateData, ...accepted }
+      if (!isUnpublished(existing)) return { ...updateData, ...accepted }
+      const merged: Record<string, any> = {
+        ...updateData,
+        ...accepted,
+        // Intervals.icu still has to get the other edits.
+        modifiedLocally: true,
+        syncStatus: getPendingSyncStatus(existing.syncStatus)
+      }
+      if (hasUnpublishedSession(existing)) {
+        for (const column of SESSION_NUMBERS) {
+          if (existing[column] != null) Reflect.deleteProperty(merged, column)
+        }
+      }
+      return merged
     }
     return {
       ...updateData,
@@ -777,6 +843,7 @@ async function buildImportUpdate(client: DbClient, options: ImportOptions) {
     if (
       (isUnmarked || changesLoad) &&
       !fields.syncConflict &&
+      !fields.structuredWorkout &&
       (await isOwnPublication(client, existingRecord.id, normalizedPlanned.rawJson))
     ) {
       if (isUnmarked && fields.rawJson) {
@@ -789,7 +856,9 @@ async function buildImportUpdate(client: DbClient, options: ImportOptions) {
   }
   const isNewConflict = fields.syncConflict === true && !existingRecord?.syncConflict
   const replacesPublished = Boolean(
-    existingRecord && fields.structuredWorkout && isPublished(existingRecord)
+    existingRecord &&
+    fields.structuredWorkout &&
+    (isPublished(existingRecord) || isUnpublished(existingRecord))
   )
   if (
     !(isNewConflict || replacesPublished) ||
@@ -807,7 +876,10 @@ async function buildImportUpdate(client: DbClient, options: ImportOptions) {
 
 const MAX_IMPORT_ATTEMPTS = 5
 
-/** Upsert Intervals planned workouts; avoids duplicate (userId, externalId) races. */
+/**
+ * Upsert Intervals planned workouts; avoids duplicate (userId, externalId) races. Returns the id of
+ * a workout whose new steps were merged with unpublished edits, so that it has to be published.
+ */
 export async function persistIntervalsPlannedWorkoutImport(
   client: DbClient,
   options: {
@@ -817,15 +889,19 @@ export async function persistIntervalsPlannedWorkoutImport(
     sportSettings: any
     seenAt: Date
   }
-) {
+): Promise<string | undefined> {
   const { userId, existingRecord, normalizedPlanned, sportSettings, seenAt } = options
   const externalId = normalizedPlanned.externalId
+
+  const mergedId = (data: Record<string, any>, workoutId: string) =>
+    data.syncStatus === 'PENDING' ? workoutId : undefined
 
   if (existingRecord?.updatedAt) {
     // A bulk import reads the workouts before it starts, so this one may have been edited,
     // published or deleted meanwhile. One that keeps changing waits for the next import.
     let current = existingRecord
     for (let attempt = 0; current && attempt < MAX_IMPORT_ATTEMPTS; attempt++) {
+      const data = await buildImportUpdate(client, { ...options, existingRecord: current })
       const { count } = await client.plannedWorkout.updateMany({
         where: {
           id: current.id,
@@ -834,25 +910,18 @@ export async function persistIntervalsPlannedWorkoutImport(
           modifiedLocally: current.modifiedLocally,
           syncStatus: current.syncStatus
         },
-        data: await buildImportUpdate(client, { ...options, existingRecord: current })
+        data
       })
-      if (count > 0) return
+      if (count > 0) return mergedId(data, current.id)
       current = await client.plannedWorkout.findUnique({ where: { id: current.id } })
     }
     return
   }
 
   if (existingRecord && existingRecord.externalId !== externalId) {
-    await client.plannedWorkout.update({
-      where: { id: existingRecord.id },
-      data: await buildImportUpdate(client, {
-        existingRecord,
-        normalizedPlanned,
-        sportSettings,
-        seenAt
-      })
-    })
-    return
+    const data = await buildImportUpdate(client, options)
+    await client.plannedWorkout.update({ where: { id: existingRecord.id }, data })
+    return mergedId(data, existingRecord.id)
   }
 
   const createData = buildIntervalsImportPersistenceFields({
@@ -868,16 +937,13 @@ export async function persistIntervalsPlannedWorkoutImport(
       where: { userId_externalId: { userId, externalId } }
     }))
 
+  const data = await buildImportUpdate(client, { ...options, existingRecord: recordForUpdate })
   await client.plannedWorkout.upsert({
     where: { userId_externalId: { userId, externalId } },
     create: createData,
-    update: await buildImportUpdate(client, {
-      existingRecord: recordForUpdate,
-      normalizedPlanned,
-      sportSettings,
-      seenAt
-    })
+    update: data
   })
+  return recordForUpdate ? mergedId(data, recordForUpdate.id) : undefined
 }
 
 /**

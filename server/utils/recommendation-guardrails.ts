@@ -86,14 +86,16 @@ function isTargetChanged(current: WorkoutPromptSnapshot, target: RecommendationT
   const updatedAt = normalizeDate(current.updatedAt)
   if (!target.updatedAt || !updatedAt || target.updatedAt === updatedAt) return false
 
+  // Without the text to compare, a change of it cannot be ruled out.
+  if (target.description === undefined) return true
+
   const stepsEditedAt = normalizeDate(current.lastStructureEditedAt)
   if (stepsEditedAt && stepsEditedAt > target.updatedAt) return true
   const now = buildRecommendationTargetSnapshot(current)!
   return (
     (['date', 'title', 'type', 'durationSec', 'tss'] as const).some(
       (key) => now[key] !== target[key]
-    ) ||
-    (target.description !== undefined && (now.description || '') !== (target.description || ''))
+    ) || (now.description || '') !== (target.description || '')
   )
 }
 

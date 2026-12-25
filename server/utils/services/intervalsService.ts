@@ -60,6 +60,7 @@ import { pbDetectionService } from './pbDetectionService'
 import { triggerWorkoutDeduplicationIfEnabled } from '../trigger-workout-deduplication'
 import { shouldIngestWellness } from '../integration-settings'
 import { persistIntervalsPlannedWorkoutImport } from '../canonical-planned-workout-write'
+import { requeuePendingPublication } from '../planned-workout-manual-structure-edit'
 import { enqueueIntervalsStreamSync } from '../intervals-stream-queue'
 import { roundToTwoDecimals } from '../number'
 import { summarizePowerFromWatts } from '../power-metrics'
@@ -124,6 +125,8 @@ async function upsertIntervalsActivity(userId: string, activity: any) {
 const IMPORTED_PLAN_SELECT = {
   id: true,
   externalId: true,
+  date: true,
+  startTime: true,
   title: true,
   description: true,
   type: true,
@@ -181,6 +184,19 @@ function keepLocalExercises(existingRecord: any, normalizedPlanned: any, sportSe
     }),
     ...(stored.coachInstructions ? { coachInstructions: stored.coachInstructions } : {})
   }
+}
+
+/** Saves an event. Edits that were waiting for publication are published with its new steps. */
+async function importPlannedWorkout(
+  options: Parameters<typeof persistIntervalsPlannedWorkoutImport>[1]
+) {
+  const mergedId = await persistIntervalsPlannedWorkoutImport(prisma, options)
+  if (!mergedId) return
+  const merged = await prisma.plannedWorkout.findUnique({
+    where: { id: mergedId },
+    select: { externalId: true, structureRevision: true }
+  })
+  if (merged) await requeuePendingPublication(options.userId, mergedId, merged)
 }
 
 /** The weekly targets and notes that Intervals.icu keeps under this name are not for the athlete. */
@@ -1614,7 +1630,7 @@ export const IntervalsService = {
       const existingRecord = existingMap.get(normalizedPlanned.externalId) as any
       keepLocalExercises(existingRecord, normalizedPlanned, refreshedSettings || plannedSettings)
 
-      await persistIntervalsPlannedWorkoutImport(prisma, {
+      await importPlannedWorkout({
         userId,
         existingRecord,
         normalizedPlanned,
@@ -2214,7 +2230,7 @@ export const IntervalsService = {
             }
             keepLocalExercises(existingRecord, normalizedPlanned, plannedSettings)
 
-            await persistIntervalsPlannedWorkoutImport(prisma, {
+            await importPlannedWorkout({
               userId,
               existingRecord,
               normalizedPlanned,

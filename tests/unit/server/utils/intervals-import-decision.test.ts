@@ -56,11 +56,22 @@ const edited = {
   modifiedLocally: true,
   syncStatus: 'PENDING'
 }
+const moved = {
+  ...imported,
+  structuredWorkout: null,
+  structureHash: null,
+  lastStructureEditSource: null,
+  modifiedLocally: true,
+  syncStatus: 'PENDING'
+}
 const states: Record<string, any> = {
   imported,
   published,
   edited,
   'edited, no steps left': { ...edited, structuredWorkout: null, structureHash: null },
+  'moved, never had steps': moved,
+  'shortened, never had steps': { ...moved, durationSec: 2700 },
+  'shortened as there, never had steps': { ...moved, durationSec: 3000 },
   'edit conflict': { ...edited, syncConflict: true },
   'published conflict': { ...published, syncConflict: true },
   'false conflict of an untouched import': { ...imported, syncConflict: true },
@@ -104,7 +115,10 @@ const table: Record<string, ImportDecision[]> = {
   imported: [L, _, L, L, R, R, R, R, L, R],
   published: [_, _, L, L, R, C, R, C, L, R],
   edited: [L, _, L, L, C, C, C, C, L, C],
-  'edited, no steps left': [L, _, L, L, R, R, L, L, L, L],
+  'edited, no steps left': [L, _, L, L, C, C, L, L, L, L],
+  'moved, never had steps': [L, _, L, L, R, R, L, L, L, L],
+  'shortened, never had steps': [L, _, L, L, C, C, L, L, L, L],
+  'shortened as there, never had steps': [L, _, L, L, R, R, L, L, L, L],
   'edit conflict': [L, _, L, L, C, C, C, C, L, C],
   'published conflict': [_, _, L, L, C, C, C, C, L, C],
   'false conflict of an untouched import': [L, _, L, L, R, R, R, R, L, R],
@@ -136,5 +150,10 @@ describe('decideImport', () => {
     ['edited gym, now a run', edited, event(run, { steps: [] }), C]
   ])('%s', (_name, state, incoming, decision) => {
     expect(decideImport(asGym(state), incoming)).toBe(decision)
+  })
+
+  it('leaves new steps of the old sport to the athlete', () => {
+    const run = { ...moved, type: 'Run', lastStructureEditSource: 'AI' }
+    expect(decideImport({ ...run, durationSec: 3000 }, events['new steps'])).toBe(C)
   })
 })
