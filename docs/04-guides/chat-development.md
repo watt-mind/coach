@@ -169,6 +169,7 @@ Further rules:
 - `stopWhen` allows one step more than the tool limit. That last step runs with `toolChoice: 'none'`, so a turn that used all its tool steps still ends with an answer.
 - Approvals come from `tool-approval-request` parts. A tool that failed is a `tool-error` part, never an approval.
 - A turn is stopped after 60 seconds without progress, or 180 seconds in total.
+- When the web app is stopped, for example by a release, it takes no more turns and gives the running ones 25 seconds. A turn that needs longer is handed over: the other copy starts it again about 20 to 50 seconds later, by the same rules as after a crash (never when a change may have been made).
 
 Relevant files:
 

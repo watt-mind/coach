@@ -39,6 +39,7 @@
     "cancel": "Annuleren",
     "confirm_change": "Wijziging bevestigen",
     "description": "Bekijk de wijzigingen in je abonnement",
+    "due_today": "Vandaag te betalen: {amount}.",
     "keep_plan": "Mijn huidige abonnement behouden",
     "stripe_note": "Stripe berekent automatisch eventuele tegoeden voor je ongebruikte tijd en past deze toe op je toekomstige facturen.",
     "switch_to": "Overstappen naar {name}?",

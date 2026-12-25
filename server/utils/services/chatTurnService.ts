@@ -929,6 +929,34 @@ class ChatTurnService {
     return result
   }
 
+  /**
+   * Gives up a running turn of a process that is about to end, so that `recoverStaleTurns` of
+   * another copy takes it `delayMs` from now instead of after the whole heartbeat timeout. The
+   * delay must outlast the process: a tool that it still starts then counts for the recovery.
+   */
+  async handOverTurn(turnId: string, runId: string | null, delayMs: number) {
+    if (!runId) return
+    await prisma.chatTurn.updateMany({
+      where: {
+        id: turnId,
+        runId,
+        status: {
+          in: [
+            CHAT_TURN_STATUS.RECEIVED,
+            CHAT_TURN_STATUS.RUNNING,
+            CHAT_TURN_STATUS.STREAMING,
+            CHAT_TURN_STATUS.WAITING_FOR_TOOLS
+          ]
+        }
+      },
+      data: {
+        // Another id ends the ownership of the process that still runs the turn.
+        runId: `${runId}:handed-over`,
+        lastHeartbeatAt: new Date(Date.now() - CHAT_TURN_HEARTBEAT_TIMEOUT_MS + delayMs)
+      }
+    })
+  }
+
   async recoverStaleTurns(now = new Date(), recoveryClaimant = 'unknown') {
     const cutoff = new Date(now.getTime() - CHAT_TURN_HEARTBEAT_TIMEOUT_MS)
     const turns = await prisma.chatTurn.findMany({

@@ -39,6 +39,7 @@
     "cancel": "Annulla",
     "confirm_change": "Conferma modifica",
     "description": "Rivedi le modifiche al tuo piano di abbonamento",
+    "due_today": "Da pagare oggi: {amount}.",
     "keep_plan": "Mantieni il mio piano attuale",
     "stripe_note": "Stripe calcolerà automaticamente eventuali crediti per il tempo non utilizzato e li applicherà alle tue fatture future.",
     "switch_to": "Passa a {name}?",

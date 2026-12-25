@@ -74,6 +74,7 @@
   "billing_compare_row_planning_free": "Base",
   "billing_compare_row_planning_pro": "Strategia di gara adattiva",
   "billing_compare_row_planning_supporter": "Riepiloghi settimanali",
+  "billing_amount_outdated_desc": "L'importo mostrato non è più aggiornato. Non è stato addebitato nulla e il tuo piano è invariato. Conferma di nuovo la modifica per vedere l'importo attuale.",
   "billing_charge_unconfirmed_desc": "Questo cambio viene addebitato subito, ma il testo che hai confermato non lo diceva. Non è stato addebitato nulla e il tuo piano è invariato. Ricarica la pagina e conferma di nuovo il cambio.",
   "billing_charge_unconfirmed_title": "Conferma di nuovo",
   "billing_customer_id": "ID cliente",

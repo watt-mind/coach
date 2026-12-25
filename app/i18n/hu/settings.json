@@ -74,6 +74,7 @@
   "billing_compare_row_planning_free": "Alap",
   "billing_compare_row_planning_pro": "Adaptív versenystratégia",
   "billing_compare_row_planning_supporter": "Heti összefoglalók",
+  "billing_amount_outdated_desc": "A megjelenített összeg már nem aktuális. Nem történt terhelés, és a csomagod nem változott. Erősítsd meg újra a váltást, hogy lásd az aktuális összeget.",
   "billing_charge_unconfirmed_desc": "Ennek a váltásnak a díját most számítjuk fel, de a szöveg, amelyet megerősítettél, ezt nem írta. Nem terheltünk meg semmit, és a csomagod nem változott. Töltsd újra az oldalt, és erősítsd meg újra a váltást.",
   "billing_charge_unconfirmed_title": "Erősítsd meg újra",
   "billing_customer_id": "Ügyfélazonosító",

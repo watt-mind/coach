@@ -39,6 +39,7 @@
     "cancel": "Abbrechen",
     "confirm_change": "Änderung bestätigen",
     "description": "Änderungen an deinem Abonnement überprüfen",
+    "due_today": "Heute fällig: {amount}.",
     "keep_plan": "Meinen aktuellen Tarif behalten",
     "stripe_note": "Stripe berechnet automatisch alle Gutschriften für deinen nicht genutzten Zeitraum und verrechnet diese mit deinen zukünftigen Rechnungen.",
     "switch_to": "Zu {name} wechseln?",

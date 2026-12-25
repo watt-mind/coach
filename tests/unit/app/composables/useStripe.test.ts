@@ -121,10 +121,13 @@ describe('useStripe', () => {
     )
   })
 
-  it('asks in the own language to reload when the charge was not confirmed', async () => {
+  it.each([
+    ['CHARGE_NOT_CONFIRMED', 'billing_charge_unconfirmed_desc'],
+    ['AMOUNT_OUTDATED', 'billing_amount_outdated_desc']
+  ])('asks in the own language to confirm again after %s', async (code, description) => {
     mockFetch.mockResolvedValue({
       data: ref(null),
-      error: ref({ data: { message: 'Conflict', data: { code: 'CHARGE_NOT_CONFIRMED' } } })
+      error: ref({ data: { message: 'Conflict', data: { code } } })
     })
 
     expect(await useStripe().changePlan('price_test', 'downgrade')).toBe(false)
@@ -132,7 +135,7 @@ describe('useStripe', () => {
     expect(toastAdd).toHaveBeenCalledTimes(1)
     expect(toastAdd).toHaveBeenCalledWith({
       title: 'billing_charge_unconfirmed_title',
-      description: 'billing_charge_unconfirmed_desc',
+      description,
       color: 'warning'
     })
   })
