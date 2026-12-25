@@ -3,6 +3,7 @@ import { watch } from 'vue'
 import { currentDateLocale } from '~/utils/date-locale'
 import { chartDescriptionPlugin } from '~/utils/chart-description'
 import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
+import { getActiveNuxtApp } from '~/utils/nuxt-app-ref'
 
 export * from 'vue-chartjs'
 
@@ -12,7 +13,8 @@ let nuxtBindingsInitialized = false
 function ensureNuxtChartBindings() {
   if (nuxtBindingsInitialized || typeof window === 'undefined') return
 
-  const nuxtApp = typeof tryUseNuxtApp === 'function' ? tryUseNuxtApp() : null
+  const nuxtApp =
+    (typeof tryUseNuxtApp === 'function' ? tryUseNuxtApp() : null) ?? getActiveNuxtApp()
   if (!nuxtApp) return
 
   nuxtBindingsInitialized = true

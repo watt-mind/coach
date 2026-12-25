@@ -5,6 +5,7 @@ import { VueTolgee } from '@tolgee/vue'
 import { ALL_LOCALES, I18N_NAMESPACES, loadLocaleMessages } from '../locale-messages'
 import { loadDateLocale, setDateLanguageSource } from '~/utils/date-locale'
 import { loadUiLocale } from '~/composables/useInterfaceLanguage'
+import { setActiveNuxtApp } from '~/utils/nuxt-app-ref'
 
 import {
   AI_LANGUAGE_TO_UI_LOCALE,
@@ -62,6 +63,10 @@ function lazyMessages() {
 }
 
 export default defineNuxtPlugin(async (nuxtApp) => {
+  if (import.meta.client) {
+    setActiveNuxtApp(nuxtApp as any)
+  }
+
   const builder = Tolgee().use(FormatIcu())
 
   // LanguageDetector and LanguageStorage use localStorage/navigator — browser only.
