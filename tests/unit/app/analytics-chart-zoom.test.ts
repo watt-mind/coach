@@ -1,0 +1,68 @@
+// @vitest-environment happy-dom
+import { expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import ChartRenderer from '~/components/analytics/ChartRenderer.vue'
+import { useAnalyticsBus } from '~/composables/useAnalyticsBus'
+
+/** Stands for the chart library, whose zoom plugin calls onZoomComplete at the end of a reset. */
+const chart = vi.hoisted(() => ({ options: undefined as any, resetZoom: undefined as any }))
+vi.mock('vue-chartjs', () => {
+  const Line = {
+    props: ['data', 'options'],
+    setup(props: any, { expose }: any) {
+      expose({ chart: { resetZoom: () => chart.resetZoom() } })
+      return () => {
+        chart.options = props.options
+        return null
+      }
+    }
+  }
+  return { Line, Bar: Line, Scatter: Line, Radar: Line }
+})
+vi.mock('@tolgee/vue', async () => {
+  const { ref } = await import('vue')
+  return {
+    useTranslate: () => ({ t: ref((key: string) => key) }),
+    useTolgee: () => ref({ getLanguage: () => 'en' })
+  }
+})
+vi.mock('~/composables/useTheme', () => ({
+  useTheme: () => ({ isDark: { value: false }, colors: { value: { chartTooltip: {} } } })
+}))
+vi.mock('~/composables/useDistanceUnits', () => ({
+  useDistanceUnits: () => ({ units: { value: 'Kilometers' } })
+}))
+vi.mock('chartjs-plugin-zoom', () => ({ default: { id: 'zoom' } }))
+
+const zoomed = { chart: { scales: { x: { min: 60, max: 120 } } } }
+
+it('picks a range of the workout only when the athlete zooms', async () => {
+  const picked = vi.fn()
+  const { off } = useAnalyticsBus().onZoom(picked)
+  const zoomComplete = () => chart.options.plugins.zoom.zoom.onZoomComplete(zoomed)
+  chart.resetZoom = vi.fn(zoomComplete)
+  const data = () => ({ labels: [], datasets: [{ label: 'Power', data: [] }] })
+  const wrapper = mount(ChartRenderer, {
+    props: {
+      data: data(),
+      config: { analysis: { workoutId: 'w1', mode: 'stream' } },
+      axisUnits: { x: '', y: 'W', y1: '' },
+      visualType: 'line'
+    }
+  })
+  await vi.waitFor(() => expect(chart.options.plugins.zoom).toBeDefined())
+
+  await wrapper.setProps({ data: data() })
+  await flushPromises()
+  expect(chart.resetZoom).toHaveBeenCalledTimes(1)
+  expect(picked).not.toHaveBeenCalled()
+
+  zoomComplete()
+  expect(picked).toHaveBeenCalledExactlyOnceWith({ startX: 60, endX: 120, workoutId: 'w1' })
+
+  // Peak power has the length of an effort on this axis.
+  await wrapper.setProps({ config: { analysis: { workoutId: 'w1', mode: 'summary' } } })
+  zoomComplete()
+  expect(picked).toHaveBeenCalledTimes(1)
+  off()
+})

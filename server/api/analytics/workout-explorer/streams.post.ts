@@ -1,4 +1,5 @@
 import { z } from 'zod/v3'
+import type { ChartColor } from '#shared/colors/chart-color'
 import { requireAuth } from '../../../utils/auth-guard'
 import { getAccessibleWorkout } from '../../../utils/analyticsScope'
 import { attachStreamToWorkout } from '../../../utils/repositories/workoutStreamRepository'
@@ -29,17 +30,17 @@ const schema = z.object({
 })
 
 /** Semantic color for each stream field */
-const STREAM_FIELD_COLORS: Record<string, string> = {
-  watts: '#3b82f6',
-  heartrate: '#ef4444',
-  cadence: '#10b981',
-  velocity: '#8b5cf6',
-  altitude: '#64748b',
-  grade: '#f59e0b',
-  torque: '#06b6d4',
-  vam: '#f97316',
-  w_balance: '#a855f7',
-  power_hr_ratio: '#ec4899'
+const STREAM_FIELD_COLORS: Record<string, ChartColor> = {
+  watts: 'blue',
+  heartrate: 'red',
+  cadence: 'green',
+  velocity: 'purple',
+  altitude: 'gray',
+  grade: 'amber',
+  torque: 'cyan',
+  vam: 'orange',
+  w_balance: 'indigo',
+  power_hr_ratio: 'pink'
 }
 
 /** Fields that look better with an area fill under the curve */
@@ -293,7 +294,7 @@ export default defineEventHandler(async (event) => {
         return point
       })
 
-      const color = STREAM_FIELD_COLORS[series.field] || '#3b82f6'
+      const color = STREAM_FIELD_COLORS[series.field] || 'blue'
       const shouldFill = isSingleField && FILL_FIELDS.has(series.field)
 
       return {
@@ -328,7 +329,7 @@ export default defineEventHandler(async (event) => {
       }
     })
 
-    const color = STREAM_FIELD_COLORS[primaryField] || '#3b82f6'
+    const color = STREAM_FIELD_COLORS[primaryField] || 'blue'
     datasets.push({
       label: `30s Avg · ${formatFieldLabel(primaryField)}`,
       data: smoothedPoints,
@@ -354,7 +355,7 @@ export default defineEventHandler(async (event) => {
         scaleID: 'y',
         value: ftp,
         label: `FTP ${ftp}W`,
-        borderColor: '#f59e0b',
+        borderColor: 'amber',
         borderDash: [6, 4]
       })
     }
@@ -365,7 +366,7 @@ export default defineEventHandler(async (event) => {
         scaleID: 'y',
         value: lthr,
         label: `LTHR ${lthr} bpm`,
-        borderColor: '#ef4444',
+        borderColor: 'red',
         borderDash: [6, 4]
       })
     }
@@ -376,7 +377,7 @@ export default defineEventHandler(async (event) => {
         scaleID: 'y',
         value: 0,
         label: 'Depleted',
-        borderColor: '#ef4444',
+        borderColor: 'red',
         borderDash: [4, 4]
       })
       if (wPrime) {
@@ -385,7 +386,7 @@ export default defineEventHandler(async (event) => {
           scaleID: 'y',
           value: wPrime * 0.2,
           label: 'Danger zone',
-          borderColor: '#f59e0b',
+          borderColor: 'amber',
           borderDash: [4, 4]
         })
       }

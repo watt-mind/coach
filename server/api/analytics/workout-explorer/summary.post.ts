@@ -1,4 +1,5 @@
 import { z } from 'zod/v3'
+import { zoneColorNames, type ChartColor } from '#shared/colors/chart-color'
 import { requireAuth } from '../../../utils/auth-guard'
 import { assertSingleWorkoutAccess, getAccessibleWorkout } from '../../../utils/analyticsScope'
 import { prisma } from '../../../utils/db'
@@ -104,24 +105,6 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    // Semantic zone colors: Z1 → Z7 (power) or Z1 → Z5 (HR)
-    const POWER_ZONE_COLORS = [
-      '#64748b', // Z1 – Active Recovery – slate
-      '#3b82f6', // Z2 – Endurance – blue
-      '#10b981', // Z3 – Tempo – emerald
-      '#f59e0b', // Z4 – Threshold – amber
-      '#f97316', // Z5 – VO2max – orange
-      '#ef4444', // Z6 – Anaerobic – red
-      '#a855f7' // Z7 – Neuromuscular – purple
-    ]
-    const HR_ZONE_COLORS = [
-      '#64748b', // Z1 – Recovery – slate
-      '#3b82f6', // Z2 – Aerobic base – blue
-      '#10b981', // Z3 – Aerobic – emerald
-      '#f59e0b', // Z4 – Threshold – amber
-      '#ef4444' // Z5 – VO2max – red
-    ]
-
     let zoneDistribution: any
     if (range) {
       const segment = await calculateSegmentSummary(ownerId, workoutId, range)
@@ -141,9 +124,8 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    const palette = zoneType === 'hr' ? HR_ZONE_COLORS : POWER_ZONE_COLORS
-    const zoneColors = zoneDistribution.zones.map(
-      (_: any, i: number) => palette[i] || palette[palette.length - 1]
+    const zoneColors: ChartColor[] = zoneDistribution.zones.map(
+      (_: any, i: number) => zoneColorNames[i] ?? zoneColorNames.at(-1)
     )
 
     return {
@@ -153,7 +135,6 @@ export default defineEventHandler(async (event) => {
           label: zoneType === 'hr' ? 'Heart Rate Zone Time' : 'Power Zone Time',
           type: visualType || 'bar',
           data: zoneDistribution.zones.map((zone: any) => Number(zone.percentage.toFixed(1))),
-          backgroundColor: zoneColors.map((c: string) => `${c}cc`),
           borderColor: zoneColors,
           borderWidth: 1.5
         }
@@ -263,7 +244,7 @@ export default defineEventHandler(async (event) => {
               scaleID: 'y',
               value: ftp,
               label: `FTP ${ftp}W`,
-              borderColor: '#f59e0b',
+              borderColor: 'amber',
               borderDash: [6, 4]
             }
           ]
@@ -277,8 +258,8 @@ export default defineEventHandler(async (event) => {
             type: 'scatter',
             data: mmpPoints,
             showLine: true,
-            color: '#3b82f6',
-            borderColor: '#3b82f6',
+            color: 'blue',
+            borderColor: 'blue',
             pointRadius: 3,
             fill: 'origin'
           }
@@ -326,7 +307,7 @@ export default defineEventHandler(async (event) => {
                   scaleID: 'y',
                   value: Math.max(firstPower || 0, secondPower || 0),
                   label: `Decoupling ${Math.abs(splitDecoupling * 100).toFixed(1)}%`,
-                  borderColor: '#f59e0b',
+                  borderColor: 'amber',
                   borderDash: [4, 4]
                 }
               ]
@@ -400,7 +381,7 @@ export default defineEventHandler(async (event) => {
             scaleID: 'y',
             value: coastingPct,
             label: `${coasting.eventCount} micro-rest events`,
-            borderColor: '#94a3b8',
+            borderColor: 'gray',
             borderDash: [6, 6]
           }
         ]
