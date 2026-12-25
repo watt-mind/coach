@@ -121,6 +121,30 @@ describe('useStripe', () => {
     )
   })
 
+  it('asks in the own language to reload when the charge was not confirmed', async () => {
+    mockFetch.mockResolvedValue({
+      data: ref(null),
+      error: ref({ data: { message: 'Conflict', data: { code: 'CHARGE_NOT_CONFIRMED' } } })
+    })
+
+    expect(await useStripe().changePlan('price_test', 'downgrade')).toBe(false)
+
+    expect(toastAdd).toHaveBeenCalledTimes(1)
+    expect(toastAdd).toHaveBeenCalledWith({
+      title: 'billing_charge_unconfirmed_title',
+      description: 'billing_charge_unconfirmed_desc',
+      color: 'warning'
+    })
+  })
+
+  it.each([true, false])('sends whether the charge was confirmed (%s)', async (confirmed) => {
+    mockFetch.mockResolvedValue({ data: ref({ status: 'success' }), error: ref(null) })
+
+    await useStripe().changePlan('price_test', 'upgrade', confirmed)
+
+    expect(mockFetch.mock.calls[0]![1].body).toMatchObject({ chargeNowConfirmed: confirmed })
+  })
+
   it('falls back to generic message when error.data.message is absent', async () => {
     mockFetch.mockResolvedValue({
       data: ref(null),

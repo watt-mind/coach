@@ -24,7 +24,7 @@
     <template #body>
       <div class="space-y-4 sm:space-y-6">
         <!-- Header Branding -->
-        <div class="px-1 sm:px-0">
+        <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('bests_trophy_case') }}
           </h1>

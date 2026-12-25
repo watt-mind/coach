@@ -74,5 +74,7 @@
   "card_generated": "Generato il {date}",
   "card_mark_done": "Segna come fatto",
   "card_restore": "Ripristina come attivo",
-  "card_view_details": "Vedi dettagli e cronologia"
+  "card_view_details": "Vedi dettagli e cronologia",
+  "source_nutrition": "Nutrizione",
+  "source_workout": "Allenamento"
 }

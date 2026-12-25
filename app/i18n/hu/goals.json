@@ -205,7 +205,7 @@
   "card_event_date": "Esemény: {date}",
   "card_event_completed": "Az esemény teljesítve!",
   "card_edit": "Cél szerkesztése",
-  "card_target_weight": "Cél: {value} kg",
+  "card_progress": "Jelenleg {current}, cél: {target}",
   "type_body_composition": "Testösszetétel",
   "type_body_composition_desc": "Fogyás, izomépítés vagy szinten tartás.",
   "type_consistency": "Rendszeresség",

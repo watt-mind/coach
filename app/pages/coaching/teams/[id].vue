@@ -19,9 +19,6 @@
             <ClientOnly>
               <DashboardTriggerMonitorButton />
             </ClientOnly>
-            <UBadge v-if="myRole" color="primary" variant="subtle" size="xs" class="font-semibold">
-              {{ roleLabel(myRole) }}
-            </UBadge>
           </div>
         </template>
       </UDashboardNavbar>
@@ -43,10 +40,15 @@
 
       <div v-else class="space-y-6 pt-2">
         <!-- Team Header Card -->
-        <div class="px-1 sm:px-0">
-          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
-            {{ team.name }}
-          </h1>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+              {{ team.name }}
+            </h1>
+            <UBadge v-if="myRole" color="neutral" variant="soft" class="font-semibold">
+              {{ roleLabel(myRole) }}
+            </UBadge>
+          </div>
           <p class="max-w-2xl mt-1 text-sm text-muted">
             {{ team.description || t('team_detail_no_description', 'No description provided.') }}
           </p>
@@ -55,7 +57,7 @@
         <!-- Load failures for the roster/invites sub-requests. These must never be rendered as
              an empty roster or an empty invite list — a coach has to be able to tell "nothing
              pending" apart from "we could not load it". -->
-        <div v-if="rosterError || invitesError" class="px-1 sm:px-0 space-y-3">
+        <div v-if="rosterError || invitesError" class="space-y-3">
           <UAlert
             v-if="rosterError"
             color="error"
@@ -75,7 +77,6 @@
                 variant="outline"
                 size="xs"
                 icon="i-ph-arrows-clockwise-bold"
-                class="font-semibold"
                 :label="t('team_detail_retry', 'Retry')"
                 :loading="retryingRoster || refreshing"
                 @click="
@@ -106,7 +107,6 @@
                 variant="outline"
                 size="xs"
                 icon="i-ph-arrows-clockwise-bold"
-                class="font-semibold"
                 :label="t('team_detail_retry', 'Retry')"
                 :loading="retryingInvites || refreshing"
                 @click="
@@ -124,7 +124,7 @@
           <!-- Roster Tab -->
           <template #roster>
             <div class="space-y-6 pt-4">
-              <div class="flex items-center justify-between px-1 sm:px-0">
+              <div class="flex items-center justify-between">
                 <h2 class="text-base font-semibold text-highlighted">
                   {{ t('team_detail_roster_title', 'Team Roster') }}
                 </h2>
@@ -135,7 +135,6 @@
                   :label="t('team_detail_add_athlete', 'Add Athlete')"
                   icon="i-ph-user-plus-bold"
                   size="xs"
-                  class="font-semibold"
                   @click="
                     () => {
                       void openQuickAddModal()
@@ -192,29 +191,27 @@
                 </div>
               </div>
               <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-6">
-                <div v-for="rel in roster" :key="rel.id" class="relative group/roster">
-                  <CoachingAthleteCard
-                    :athlete="rel.athlete"
-                    @view="viewAthlete"
-                    @message="messageAthlete"
-                    @act-as="actAsAthlete"
-                  />
-                  <UButton
-                    v-if="canManageMembers && rel.athlete?.id"
-                    color="error"
-                    variant="ghost"
-                    icon="i-ph-trash-bold"
-                    size="xs"
-                    class="absolute top-2 right-2 opacity-0 group-hover/roster:opacity-100 transition-opacity"
-                    :aria-label="t('team_detail_remove_member', 'Remove from team')"
-                    :loading="removingMemberId === rel.athlete.id"
-                    @click="
-                      () => {
-                        void removeMember(rel.athlete.id, rel.athlete.name || rel.athlete.email)
-                      }
-                    "
-                  />
-                </div>
+                <CoachingAthleteCard
+                  v-for="rel in roster"
+                  :key="rel.id"
+                  :athlete="rel.athlete"
+                  @view="viewAthlete"
+                  @message="messageAthlete"
+                  @act-as="actAsAthlete"
+                >
+                  <template v-if="canManageMembers && rel.athlete?.id" #actions>
+                    <UDropdownMenu :items="memberMenu(rel.athlete)" :content="{ align: 'end' }">
+                      <UButton
+                        color="neutral"
+                        variant="ghost"
+                        icon="i-ph-dots-three-bold"
+                        size="sm"
+                        :aria-label="`${$t({ key: 'actions', ns: 'a11y' })}: ${rel.athlete.name || rel.athlete.email}`"
+                        :loading="removingMemberId === rel.athlete.id"
+                      />
+                    </UDropdownMenu>
+                  </template>
+                </CoachingAthleteCard>
               </div>
 
               <UCard
@@ -225,9 +222,6 @@
                 <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
                   <div class="space-y-3 max-w-2xl">
                     <div class="space-y-1">
-                      <p class="text-xs font-semibold text-primary">
-                        {{ t('team_detail_share_eyebrow', 'Team Invite') }}
-                      </p>
                       <h2 class="text-base font-semibold text-highlighted">
                         {{
                           t('team_detail_share_title', 'Invite Athletes to {name}', {
@@ -239,7 +233,7 @@
                         {{
                           t(
                             'team_detail_share_desc',
-                            'Share one link or QR code so athletes can join the team directly. You can still add an existing coached athlete or use their personal coach code in the modal below.'
+                            'Share one link or QR code so athletes can join the team directly. To add an athlete you already coach, or one who gave you their code, use “Add athlete”.'
                           )
                         }}
                       </p>
@@ -281,21 +275,18 @@
                     </div>
                   </div>
 
-                  <div class="flex flex-col items-center gap-3 xl:min-w-[24rem]">
+                  <div class="flex flex-col items-start gap-3 xl:min-w-[24rem]">
                     <div v-if="shareableAthleteInvite">
                       <CoachingInviteLink :code="shareableAthleteInvite.code" />
                     </div>
-                    <div
-                      v-else
-                      class="h-14 w-full max-w-sm rounded-xl border-2 border-dashed border-primary/25 bg-default flex items-center justify-center px-4 text-center text-xs font-semibold text-primary"
-                    >
+                    <p v-else class="text-sm text-muted">
                       {{
                         t(
                           'team_detail_share_placeholder',
                           'Generate a link to start inviting athletes'
                         )
                       }}
-                    </div>
+                    </p>
 
                     <UButton
                       :label="
@@ -303,7 +294,8 @@
                           ? t('team_detail_generate_new_link', 'Generate New Invite Link')
                           : t('team_detail_generate_link', 'Generate Invite Link')
                       "
-                      color="primary"
+                      :color="shareableAthleteInvite ? 'neutral' : 'primary'"
+                      :variant="shareableAthleteInvite ? 'outline' : 'solid'"
                       icon="i-ph-link-bold"
                       :loading="creatingAthleteInvite"
                       @click="
@@ -312,10 +304,7 @@
                         }
                       "
                     />
-                    <p
-                      v-if="shareableAthleteInvite"
-                      class="text-xs text-muted font-medium text-center"
-                    >
+                    <p v-if="shareableAthleteInvite" class="text-xs text-muted font-medium">
                       {{
                         t('team_detail_expires', 'Expires {when}', {
                           when: formatRelative(shareableAthleteInvite.expiresAt)
@@ -339,17 +328,31 @@
                 @refresh="refreshTeam"
               />
 
-              <!-- Filtered Roster View -->
-              <div class="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                <CoachingAthleteCard
-                  v-for="rel in filteredRoster"
-                  :key="rel.id"
-                  :athlete="rel.athlete"
-                  @view="viewAthlete"
-                  @message="messageAthlete"
-                  @act-as="actAsAthlete"
-                />
-              </div>
+              <!-- Filtered Roster View: who is in which group. The cards are on the roster tab. -->
+              <ul
+                v-if="filteredRoster.length"
+                class="mt-6 divide-y divide-default rounded-xl border border-default bg-default"
+              >
+                <li v-for="rel in filteredRoster" :key="rel.id" class="flex items-center gap-3 p-3">
+                  <UAvatar :src="rel.athlete?.image" :alt="rel.athlete?.name" />
+                  <div class="min-w-0">
+                    <button
+                      v-if="rel.athlete?.canViewDetails !== false && !rel.athlete?.isMasked"
+                      type="button"
+                      class="line-clamp-2 break-words text-left text-sm font-semibold hover:underline"
+                      @click="viewAthlete(rel.athlete)"
+                    >
+                      {{ rel.athlete?.name || rel.athlete?.email }}
+                    </button>
+                    <p v-else class="line-clamp-2 break-words text-sm font-semibold">
+                      {{ rel.athlete?.name || t('athlete_card_teammate') }}
+                    </p>
+                    <p v-if="groupNames(rel.athlete?.id)" class="text-xs text-muted">
+                      {{ groupNames(rel.athlete?.id) }}
+                    </p>
+                  </div>
+                </li>
+              </ul>
               <div
                 v-if="activeGroupId !== 'all' && filteredRoster.length === 0"
                 class="py-12 text-center bg-muted rounded-xl border border-default"
@@ -364,7 +367,7 @@
           <!-- Staff Tab -->
           <template #staff>
             <div class="space-y-4 pt-4">
-              <div class="flex items-center justify-between px-1 sm:px-0">
+              <div class="flex items-center justify-between">
                 <h2 class="text-base font-semibold text-highlighted">
                   {{ t('team_detail_staff_title', 'Team Staff') }}
                 </h2>
@@ -375,7 +378,6 @@
                   :label="t('team_detail_leave_team', 'Leave Team')"
                   icon="i-ph-sign-out-bold"
                   size="xs"
-                  class="font-semibold"
                   :loading="leavingTeam"
                   @click="
                     () => {
@@ -447,7 +449,6 @@
                     :label="t('team_detail_create_invite', 'Create Invite')"
                     icon="i-ph-plus-bold"
                     size="xs"
-                    class="font-semibold"
                     @click="
                       () => {
                         isInviteModalOpen = true
@@ -479,29 +480,32 @@
                     {{ t('team_detail_invites_empty', 'No active invites.') }}
                   </p>
                 </div>
-                <div v-else class="space-y-2">
+                <div
+                  v-else
+                  class="divide-y divide-default rounded-xl border border-default bg-default"
+                >
                   <div
                     v-for="inv in invites"
                     :key="inv.id"
-                    class="flex items-center justify-between p-3 bg-muted rounded-lg border border-default"
+                    class="flex items-center justify-between gap-3 p-3"
                   >
-                    <div>
-                      <div class="flex items-center gap-2">
+                    <div class="min-w-0">
+                      <div class="flex flex-wrap items-center gap-2">
                         <CoachingInviteLink :code="inv.code" />
-                        <UBadge size="xs" color="neutral" class="font-semibold">
+                        <UBadge size="xs" color="neutral" variant="soft" class="font-semibold">
                           {{ roleLabel(inv.role) }}
                         </UBadge>
                         <UBadge
                           v-if="inv.group"
                           size="xs"
-                          color="primary"
-                          variant="subtle"
+                          color="neutral"
+                          variant="soft"
                           class="font-semibold"
                         >
                           {{ inv.group.name }}
                         </UBadge>
                       </div>
-                      <p v-if="inv.email" class="text-xs text-muted mt-1 pl-1">
+                      <p v-if="inv.email" class="mt-1 break-all pl-1 text-xs text-muted">
                         {{
                           t('team_detail_invite_restricted_to', 'Restricted to: {email}', {
                             email: inv.email
@@ -538,7 +542,9 @@
                   {{ t('team_detail_danger_zone', 'Danger Zone') }}
                 </h2>
                 <UCard :ui="{ ...mobileListCardUi, body: 'p-4' }">
-                  <div class="flex items-center justify-between">
+                  <div
+                    class="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
                     <div>
                       <p class="font-semibold text-sm">
                         {{ t('team_detail_delete_team', 'Delete Team') }}
@@ -555,6 +561,7 @@
                     <UButton
                       color="error"
                       variant="soft"
+                      class="shrink-0"
                       :label="t('team_detail_delete_team', 'Delete Team')"
                       @click="
                         () => {
@@ -570,7 +577,9 @@
                   {{ t('team_detail_membership', 'Membership') }}
                 </h2>
                 <UCard :ui="{ ...mobileListCardUi, body: 'p-4' }">
-                  <div class="flex items-center justify-between gap-4">
+                  <div
+                    class="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
                     <div>
                       <p class="font-semibold text-sm">
                         {{ t('team_detail_leave_team', 'Leave Team') }}
@@ -692,7 +701,11 @@
     :description="t('team_quickadd_desc', 'Onboard an athlete to your team workspace.')"
   >
     <template #body>
-      <UTabs :items="quickAddTabs" class="w-full">
+      <UTabs
+        :items="quickAddTabs"
+        class="w-full"
+        :ui="{ leadingIcon: 'hidden sm:block', trigger: 'px-1.5 sm:px-3' }"
+      >
         <template #share>
           <div class="space-y-4 pt-4">
             <p class="text-sm text-muted text-center">
@@ -975,10 +988,8 @@
   }
 
   const shareableAthleteInvite = computed(() => {
-    return (
-      invites.value.find((invite) => invite.role === 'ATHLETE' && !invite.email) ||
-      invites.value.find((invite) => invite.role === 'ATHLETE')
-    )
+    // An invite restricted to an email address refuses everyone else, so it is no share link.
+    return invites.value.find((invite) => invite.role === 'ATHLETE' && !invite.email)
   })
 
   const tabs = computed(() => {
@@ -1041,6 +1052,24 @@
     const memberIds = group.members?.map((m: any) => m.athleteId) || []
     return (roster.value || []).filter((rel) => rel.athlete && memberIds.includes(rel.athlete.id))
   })
+
+  function groupNames(athleteId?: string) {
+    return (team.value?.groups || [])
+      .filter((g: any) => g.members?.some((m: any) => m.athleteId === athleteId))
+      .map((g: any) => g.name)
+      .join(', ')
+  }
+
+  function memberMenu(athlete: any) {
+    return [
+      {
+        label: t.value('team_detail_remove_member', 'Remove from team'),
+        icon: 'i-ph-trash-bold',
+        color: 'error' as const,
+        onSelect: () => void removeMember(athlete.id, athlete.name || athlete.email)
+      }
+    ]
+  }
 
   const availableCoachedAthletes = computed(() => {
     if (!myCoachedAthletes.value) return []

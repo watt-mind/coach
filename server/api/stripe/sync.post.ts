@@ -4,12 +4,14 @@ import { stripe } from '../../utils/stripe'
 import type { SubscriptionTier } from '@prisma/client'
 import type Stripe from 'stripe'
 import { resolveSubscriptionTier } from '../../utils/subscription-tier'
+import { isStripeReadError, readStripePlans } from '../../utils/stripe-plan-tier'
 import { ensureStripeCustomerForUser } from '../../utils/stripe-customer'
 import { keepOldStripePlan } from '../../utils/old-stripe-plan'
 import { trackStripeInRevenueCat } from '../../utils/revenuecat'
 import { applyRefundHold, readPaidStripeSubscriptions } from '../../utils/stripe-refunds'
 import {
   endedStripeSubscriptionIds,
+  endStripeSubscriptions,
   findCurrentStripeSubscription,
   recordStripeSubscription,
   stripeSyncTime,
@@ -84,10 +86,20 @@ export default defineEventHandler(async (event) => {
     limit: 20
   })
 
-  const current = findCurrentStripeSubscription(subscriptions.data)
+  const { plans, hasUnknownLive } = await readStripePlans(stripe, subscriptions.data, config)
+  const current = findCurrentStripeSubscription(plans.map((plan) => plan.subscription))
   const knownIds = subscriptions.data.map((item) => item.id)
 
   if (!current) {
+    // It may be a plan whose product is not configured, so only what Stripe ended ends here.
+    if (hasUnknownLive) {
+      const endedIds = endedStripeSubscriptionIds(subscriptions.data)
+      if (endedIds.length > 0) await keepOldStripePlan(stripe, user.id, { knownIds })
+      if (await endStripeSubscriptions(user.id, endedIds, syncedAt)) {
+        await clearPendingChange(user.id)
+      }
+      return { status: 'unknown_product' }
+    }
     if (await keepOldStripePlan(stripe, user.id, { knownIds })) return { status: 'plan_kept' }
     await recordStripeSubscription(user.id, null, syncedAt, knownIds)
     await clearPendingChange(user.id)
@@ -108,11 +120,16 @@ export default defineEventHandler(async (event) => {
   let pendingDate: Date | null = null
   if (nextPhase && nextItem) {
     const dummyItem = { price: { id: nextItem.price } } as Stripe.SubscriptionItem
-    pendingTier = await resolveSubscriptionTier(dummyItem, config, stripe)
-    pendingDate = new Date(nextPhase.start_date * 1000)
+    try {
+      pendingTier = await resolveSubscriptionTier(dummyItem, config, stripe)
+      pendingDate = new Date(nextPhase.start_date * 1000)
+    } catch (error: any) {
+      if (isStripeReadError(error)) throw error
+      console.error(`Scheduled change of subscription ${current.id} not shown: ${error.message}`)
+    }
   }
 
-  const tier = await resolveSubscriptionTier(current.items.data[0], config, stripe)
+  const { tier } = plans.find((plan) => plan.subscription.id === current.id)!
   const { state, paymentSettled } = await applyRefundHold(
     stripe,
     toStripeProviderState(current, tier)

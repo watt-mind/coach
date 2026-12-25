@@ -10,7 +10,7 @@ import { deleteAllChatFiles } from '../chat-files'
 import { getEmailTemplateDefinition } from '../email-template-registry'
 import { revokeCredentials } from './accountDeactivationService'
 import { EmailDeliveryService } from './emailDeliveryService'
-import { getPriceProductId } from '../subscription-tier'
+import { getPriceProductId, LIVE_STRIPE_PRODUCT_IDS } from '../subscription-tier'
 import { REDACTED_LLM_USAGE } from '../llm-usage-redaction'
 import {
   PERSONAL_EMAIL_IDEMPOTENCY_KEY,
@@ -232,6 +232,7 @@ async function cancelStripeSubscriptions(
 
   const planIds = new Set(STRIPE_PLAN_ENV.map(stripeEnv).filter(Boolean))
   if (planIds.size === 0) throw new Error('No Stripe product or price ids are configured')
+  for (const id of Object.values(LIVE_STRIPE_PRODUCT_IDS).flat()) planIds.add(id)
 
   for (const subscription of live) {
     const items = subscription.items.data

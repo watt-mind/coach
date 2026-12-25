@@ -103,7 +103,6 @@
         variant="outline"
         size="sm"
         block
-        class="font-semibold"
         @click="
           () => {
             void $emit('open-training-load')

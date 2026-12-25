@@ -305,7 +305,8 @@
           </UButton>
         </div>
       </div>
-      <p v-if="entries.length === 0" class="text-sm text-muted">
+      <USkeleton v-if="loading" class="h-24 w-full" />
+      <p v-else-if="entries.length === 0" class="text-sm text-muted">
         {{ t('measurements_empty_history') }}
       </p>
       <p v-else-if="filteredEntries.length === 0" class="text-sm text-muted">
@@ -657,18 +658,24 @@
     }
   }
 
-  try {
-    await refreshMeasurements()
-  } catch (error: any) {
-    console.error('Failed to load body measurements', error)
-    toast.add({
-      title: tr('measurements_toast_load_failed_title', 'Load Failed'),
-      description:
-        errorText(error) ||
-        tr('measurements_toast_load_failed_desc', 'Could not load measurement history.'),
-      color: 'error'
-    })
-  }
+  // In the browser only: a `$fetch` during the server render has no session cookie.
+  const loading = ref(true)
+  onMounted(async () => {
+    try {
+      await refreshMeasurements()
+    } catch (error: any) {
+      console.error('Failed to load body measurements', error)
+      toast.add({
+        title: tr('measurements_toast_load_failed_title', 'Load Failed'),
+        description:
+          errorText(error) ||
+          tr('measurements_toast_load_failed_desc', 'Could not load measurement history.'),
+        color: 'error'
+      })
+    } finally {
+      loading.value = false
+    }
+  })
 
   function formatMetricName(entry: any) {
     const knownMetric = metricOptions.value.find((option) => option.value === entry.metricKey)

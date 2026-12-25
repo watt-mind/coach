@@ -1,11 +1,11 @@
 <script setup lang="ts">
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
-  import { format } from 'date-fns'
   import type { SubscriptionStatus, SubscriptionTier } from '@prisma/client'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
 
   const { t } = useTranslate('settings')
+  const { formatDate } = useFormat()
 
   type CurrentSubscription = {
     amount: number | null
@@ -257,6 +257,40 @@
     }
   })
 
+  /** `true` shows a check mark, `false` reads as "No". */
+  const planContents = computed(() => {
+    const plan = entitlements.value
+    return [
+      {
+        label: t.value('billing_entitlements_sync_mode'),
+        value: plan?.autoSync
+          ? t.value('billing_entitlements_automatic')
+          : t.value('billing_entitlements_manual')
+      },
+      {
+        label: t.value('billing_entitlements_analysis'),
+        value: plan?.autoAnalysis
+          ? t.value('billing_entitlements_always_on')
+          : t.value('billing_entitlements_on_demand')
+      },
+      {
+        label: t.value('billing_entitlements_ai_engine'),
+        value:
+          plan?.aiModel === 'pro'
+            ? t.value('billing_feature_deep')
+            : t.value('billing_feature_standard')
+      },
+      {
+        label: t.value('billing_entitlements_priority'),
+        value: Boolean(plan?.priorityProcessing)
+      },
+      {
+        label: t.value('billing_entitlements_proactive_ai'),
+        value: Boolean(plan?.proactivity)
+      }
+    ]
+  })
+
   const billingTrustSignals = computed(
     () =>
       [
@@ -388,9 +422,9 @@
     }
   }
 
-  function formatDate(date: string | Date | undefined): string {
+  function formatPeriodEnd(date: string | Date | undefined): string {
     if (!date) return t.value('common_na')
-    return format(new Date(date), 'MMMM d, yyyy')
+    return formatDate(date, 'MMMM d, yyyy')
   }
 
   async function handleManageSubscription() {
@@ -488,28 +522,12 @@
 <template>
   <div class="space-y-6">
     <header>
-      <div class="flex items-center justify-between">
-        <div>
-          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
-            {{ t('billing_header') }}
-          </h1>
-          <p class="text-sm text-muted">
-            {{ t('billing_description') }}
-          </p>
-        </div>
-        <div
-          v-if="(isPremium || showSuccessMessage) && userStore.user?.subscriptionStatus"
-          class="hidden sm:block"
-        >
-          <UBadge
-            :color="getStatusColor(userStore.user?.subscriptionStatus) as any"
-            variant="subtle"
-          >
-            {{ formatTier(userStore.user?.subscriptionTier) }} •
-            {{ formatStatus(userStore.user?.subscriptionStatus) }}
-          </UBadge>
-        </div>
-      </div>
+      <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+        {{ t('billing_header') }}
+      </h1>
+      <p class="text-sm text-muted">
+        {{ t('billing_description') }}
+      </p>
     </header>
 
     <!-- Success/Canceled Alerts -->
@@ -534,7 +552,6 @@
             color="error"
             variant="solid"
             size="sm"
-            class="font-semibold"
             :loading="loadingPortal"
             @click="
               () => {
@@ -727,18 +744,6 @@
       >
         <!-- Detailed Status Card -->
         <UCard class="lg:col-span-2" :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-6' }">
-          <template #header>
-            <div class="flex items-center justify-between">
-              <h2 class="text-base font-semibold text-highlighted">
-                {{ t('billing_active_subscription') }}
-              </h2>
-              <UIcon
-                :name="getTierIcon(userStore.user?.subscriptionTier)"
-                class="w-5 h-5 text-primary"
-              />
-            </div>
-          </template>
-
           <div class="space-y-6">
             <UAlert
               v-if="isOldStripePlan"
@@ -749,62 +754,59 @@
               :title="t('billing_old_account_title')"
               :description="t('billing_old_account_desc')"
             />
-            <div class="flex items-start gap-4">
-              <UIcon
-                :name="getTierIcon(userStore.user?.subscriptionTier)"
-                class="size-5 shrink-0 text-muted"
-              />
-              <div>
-                <div class="text-xl font-semibold">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-xl font-semibold text-highlighted">
                   {{
                     t('billing_plan_name', { tier: formatTier(userStore.user?.subscriptionTier) })
                   }}
-                </div>
-                <p class="text-sm text-muted">
-                  {{ getTierDescription(userStore.user?.subscriptionTier) }}
-                </p>
-                <!-- Pending Change Indicator -->
-                <div
-                  v-if="userStore.user?.pendingSubscriptionTier"
-                  class="mt-2 inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-primary/5 border border-primary/20 text-xs font-semibold text-primary"
+                </h2>
+                <UBadge
+                  v-if="userStore.user?.subscriptionStatus"
+                  :color="getStatusColor(userStore.user?.subscriptionStatus) as any"
+                  variant="subtle"
                 >
-                  <UIcon name="i-ph-circle-notch-bold" class="w-3 h-3 animate-spin-slow" />
-                  {{
-                    t('billing_scheduled_switch_to', {
-                      tier: formatTier(userStore.user?.pendingSubscriptionTier)
-                    })
-                  }}
-                </div>
+                  {{ formatStatus(userStore.user?.subscriptionStatus) }}
+                </UBadge>
+                <UTooltip
+                  v-if="userStore.user?.pendingSubscriptionTier"
+                  :text="t('billing_pending_change_tooltip')"
+                >
+                  <UIcon
+                    name="i-ph-info-bold"
+                    class="w-4 h-4 text-dimmed"
+                    tabindex="0"
+                    role="img"
+                    aria-hidden="false"
+                    :aria-label="t('billing_pending_change_tooltip')"
+                  />
+                </UTooltip>
+              </div>
+              <p class="mt-1 text-sm text-muted">
+                {{ getTierDescription(userStore.user?.subscriptionTier) }}
+              </p>
+              <!-- Pending Change Indicator -->
+              <div
+                v-if="userStore.user?.pendingSubscriptionTier"
+                class="mt-2 inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-muted text-xs font-semibold text-primary"
+              >
+                <UIcon name="i-ph-circle-notch-bold" class="w-3 h-3 animate-spin-slow" />
+                {{
+                  t('billing_scheduled_switch_to', {
+                    tier: formatTier(userStore.user?.pendingSubscriptionTier)
+                  })
+                }}
               </div>
             </div>
 
-            <dl class="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4 border-t border-default">
-              <div>
-                <dt class="text-xs font-medium text-muted">
-                  {{ t('billing_status_label') }}
-                </dt>
-                <dd class="mt-1 flex items-center gap-2">
-                  <UBadge
-                    :color="getStatusColor(userStore.user?.subscriptionStatus) as any"
-                    variant="subtle"
-                  >
-                    {{ formatStatus(userStore.user?.subscriptionStatus) }}
-                  </UBadge>
-                  <UTooltip
-                    v-if="userStore.user?.pendingSubscriptionTier"
-                    :text="t('billing_pending_change_tooltip')"
-                  >
-                    <UIcon
-                      name="i-ph-info-bold"
-                      class="w-4 h-4 text-dimmed"
-                      tabindex="0"
-                      role="img"
-                      aria-hidden="false"
-                      :aria-label="t('billing_pending_change_tooltip')"
-                    />
-                  </UTooltip>
-                </dd>
-              </div>
+            <dl
+              v-if="
+                currentSubscription?.amount != null ||
+                userStore.user?.subscriptionPeriodEnd ||
+                userStore.user?.stripeCustomerId
+              "
+              class="grid grid-cols-1 gap-6 border-t border-default pt-4 sm:grid-cols-2"
+            >
               <div v-if="currentSubscription?.amount != null">
                 <dt class="text-xs font-medium text-muted">
                   {{ t('billing_amount') }}
@@ -823,7 +825,7 @@
                   }}
                 </dt>
                 <dd class="mt-1 text-sm font-medium text-highlighted">
-                  {{ formatDate(userStore.user.subscriptionPeriodEnd) }}
+                  {{ formatPeriodEnd(userStore.user.subscriptionPeriodEnd) }}
                 </dd>
               </div>
               <div v-if="userStore.user?.stripeCustomerId">
@@ -861,7 +863,7 @@
 
                 <!-- New Change Plan Button for Premium Users -->
                 <UButton
-                  v-if="isPremium"
+                  v-if="isPremium && userStore.user?.subscriptionStatus !== 'CONTRIBUTOR'"
                   color="neutral"
                   variant="outline"
                   @click="
@@ -942,80 +944,33 @@
             </h2>
           </template>
 
-          <div class="space-y-4">
-            <div class="flex items-center justify-between pb-2 border-b border-default">
-              <span class="text-sm">{{ t('billing_entitlements_sync_mode') }}</span>
-              <UBadge
-                :color="entitlements?.autoSync ? 'success' : 'neutral'"
-                variant="subtle"
-                size="sm"
-              >
-                {{
-                  entitlements?.autoSync
-                    ? t('billing_entitlements_automatic')
-                    : t('billing_entitlements_manual')
-                }}
-              </UBadge>
+          <dl class="divide-y divide-default">
+            <div
+              v-for="row in planContents"
+              :key="row.label"
+              class="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0"
+            >
+              <dt class="text-sm">{{ row.label }}</dt>
+              <dd class="text-right text-sm font-medium text-highlighted">
+                <template v-if="row.value === true">
+                  <UIcon name="i-ph-check-bold" class="size-4 align-middle text-success" />
+                  <span class="sr-only">{{ t('billing_feature_yes') }}</span>
+                </template>
+                <template v-else>{{ row.value || t('billing_feature_no') }}</template>
+              </dd>
             </div>
-            <div class="flex items-center justify-between pb-2 border-b border-default">
-              <span class="text-sm">{{ t('billing_entitlements_analysis') }}</span>
-              <UBadge
-                :color="entitlements?.autoAnalysis ? 'success' : 'neutral'"
-                variant="subtle"
-                size="sm"
-              >
-                {{
-                  entitlements?.autoAnalysis
-                    ? t('billing_entitlements_always_on')
-                    : t('billing_entitlements_on_demand')
-                }}
-              </UBadge>
-            </div>
-            <div class="flex items-center justify-between pb-2 border-b border-default">
-              <span class="text-sm">{{ t('billing_entitlements_ai_engine') }}</span>
-              <UBadge
-                :color="entitlements?.aiModel === 'pro' ? 'primary' : 'neutral'"
-                variant="subtle"
-                size="sm"
-              >
-                {{
-                  entitlements?.aiModel === 'pro'
-                    ? t('billing_feature_deep')
-                    : t('billing_feature_standard')
-                }}
-              </UBadge>
-            </div>
-            <div class="flex items-center justify-between pb-2 border-b border-default">
-              <span class="text-sm">{{ t('billing_entitlements_priority') }}</span>
-              <UBadge
-                :color="entitlements?.priorityProcessing ? 'success' : 'neutral'"
-                variant="subtle"
-                size="sm"
-              >
-                {{
-                  entitlements?.priorityProcessing
-                    ? t('billing_feature_yes')
-                    : t('billing_feature_no')
-                }}
-              </UBadge>
-            </div>
-            <div class="flex items-center justify-between">
-              <span class="text-sm">{{ t('billing_entitlements_proactive_ai') }}</span>
-              <UBadge
-                :color="entitlements?.proactivity ? 'success' : 'neutral'"
-                variant="subtle"
-                size="sm"
-              >
-                {{ entitlements?.proactivity ? t('billing_feature_yes') : t('billing_feature_no') }}
-              </UBadge>
-            </div>
-          </div>
+          </dl>
         </UCard>
       </div>
 
       <!-- 1. Pricing & Comparison -->
       <!-- Show ONLY if NOT premium (or in modal) -->
-      <div v-if="!isPremium && !showSuccessMessage" class="space-y-4 order-1">
+      <div
+        v-if="
+          !isPremium && !showSuccessMessage && userStore.user?.subscriptionStatus !== 'CONTRIBUTOR'
+        "
+        class="space-y-4 order-1"
+      >
         <div class="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1">
           <h2 class="text-base font-semibold text-highlighted">
             {{ t('billing_plans_title') }}

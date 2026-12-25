@@ -161,7 +161,7 @@ describe('ConnectedApps Intervals.icu connection (CW-1195)', () => {
       props: { ...BASE_PROPS, intervalsConnected: false },
       global: { renderStubDefaultSlot: true, stubs: STUBS }
     })
-    const card = wrapper.findAll('h2').find((h) => h.text() === 'Intervals.icu')!
+    const card = wrapper.findAll('h3').find((h) => h.text() === 'Intervals.icu')!
     return card.element.closest('.flex.items-center')!.parentElement!.querySelectorAll('button')
   }
 
@@ -217,5 +217,24 @@ describe('ConnectedApps while acting as an athlete (CW-1250)', () => {
     expect(wrapper.text()).not.toContain('apps_coaching_mode')
     expect(connectButtons(wrapper)[0]!.attributes('disabled')).toBeUndefined()
     expect(disconnectItem(wrapper).disabled).toBe(false)
+  })
+})
+
+describe('ConnectedApps after a failed sync', () => {
+  it('says so and offers to sync again next to reconnecting', async () => {
+    const wrapper = await mountSuspended(ConnectedApps, {
+      props: { ...BASE_PROPS, integrations: [{ provider: 'hevy', syncStatus: 'FAILED' }] },
+      global: { stubs: STUBS }
+    })
+
+    expect(wrapper.text()).toContain('apps_last_sync_failed')
+    expect(wrapper.text()).toContain('apps_button_reconnect')
+    const hevy = (wrapper.vm as any).serviceGroups
+      .flatMap((group: any) => group.services)
+      .find((service: any) => service.id === 'hevy')
+    const [syncAgain] = hevy.actions.flat()
+    expect(syncAgain.label).toBe('apps_button_sync_now')
+    syncAgain.onSelect()
+    expect(wrapper.emitted('sync')).toEqual([['hevy']])
   })
 })

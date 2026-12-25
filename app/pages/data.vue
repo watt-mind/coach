@@ -108,7 +108,7 @@
     <template #body>
       <div class="space-y-4 pt-2 sm:space-y-6">
         <!-- Page Header -->
-        <div class="flex flex-wrap items-center justify-between gap-3 px-1 sm:px-0">
+        <div class="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
           <div>
             <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ tr('data_page_title', 'Data Management') }}
@@ -122,8 +122,8 @@
           </div>
           <UButton
             to="/settings/apps"
-            color="primary"
-            variant="solid"
+            color="neutral"
+            variant="outline"
             icon="i-ph-sliders-horizontal-bold"
             class="shrink-0 whitespace-nowrap"
           >
@@ -398,7 +398,7 @@
                       :class="
                         workout.completed
                           ? 'px-2 py-1 rounded text-xs font-medium bg-success/10 text-success'
-                          : 'px-2 py-1 rounded text-xs font-medium bg-warning/10 text-warning'
+                          : 'px-2 py-1 rounded text-xs font-medium bg-muted text-muted'
                       "
                     >
                       {{
@@ -517,11 +517,11 @@
                     {{ event.elevation ? event.elevation + ' m' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ event.terrain || '-' }}
+                    {{ event.terrain ? terrainLabel(event.terrain) : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span :class="getSourceBadgeClass(event.source || 'manual')">
-                      {{ event.source || 'manual' }}
+                      {{ eventSourceLabel(event.source) }}
                     </span>
                   </td>
                 </tr>
@@ -535,7 +535,9 @@
         <div
           class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
         >
-          <div class="px-4 py-3 border-b border-default flex justify-between items-center">
+          <div
+            class="px-4 py-3 border-b border-default flex flex-wrap justify-between items-center gap-3"
+          >
             <h2 class="text-lg font-semibold text-highlighted">
               {{ tr('data_recent_workouts', 'Recent Workouts') }}
             </h2>
@@ -657,7 +659,11 @@
                     {{ formatDuration(workout.durationSec) }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ workout.trainingLoad ? Math.round(workout.trainingLoad) : '-' }}
+                    {{
+                      getStressScoreUnit(workout) === 'TRIMP'
+                        ? formatStressScore(workout)
+                        : Math.round(getStressScore(workout)) || '-'
+                    }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span
@@ -736,8 +742,8 @@
           class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
         >
           <div class="px-4 py-3 border-b border-default">
-            <div class="flex justify-between items-center">
-              <div>
+            <div class="flex flex-wrap justify-between items-center gap-3">
+              <div class="min-w-0">
                 <h2 class="text-lg font-semibold text-highlighted">
                   {{ tr('data_nutrition_title', 'Nutrition Data') }}
                 </h2>
@@ -853,16 +859,16 @@
                     <span v-else class="text-muted">-</span>
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ nutrition.protein ? Math.round(nutrition.protein) + 'g' : '-' }}
+                    {{ nutrition.protein ? Math.round(nutrition.protein) + ' g' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ nutrition.carbs ? Math.round(nutrition.carbs) + 'g' : '-' }}
+                    {{ nutrition.carbs ? Math.round(nutrition.carbs) + ' g' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ nutrition.fat ? Math.round(nutrition.fat) + 'g' : '-' }}
+                    {{ nutrition.fat ? Math.round(nutrition.fat) + ' g' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ nutrition.waterMl ? (nutrition.waterMl / 1000).toFixed(1) + 'L' : '-' }}
+                    {{ nutrition.waterMl ? (nutrition.waterMl / 1000).toFixed(1) + ' L' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span
@@ -925,10 +931,10 @@
 </template>
 
 <script setup lang="ts">
+  import { formatStressScore, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
-  import { getWorkoutCredit } from '~/utils/workout-source'
-  import { formatDistance as formatDist } from '~/utils/metrics'
+  import { getWorkoutCredit, getWorkoutSourceLabel } from '~/utils/workout-source'
   import { useTranslate, useTolgee } from '@tolgee/vue'
   import { eventTypeLabel } from '~/utils/event-labels'
 
@@ -999,8 +1005,26 @@
   const nutritionItemsPerPage = 14
   const nutritionTotalItems = ref(0)
 
+  /** At most one decimal, in the interface language. */
   function formatDistance(meters: number): string {
-    return formatDist(meters, userStore.profile?.distanceUnits || 'Kilometers')
+    const miles = userStore.profile?.distanceUnits === 'Miles'
+    const value = new Intl.NumberFormat(tolgee.value.getLanguage() || 'en', {
+      maximumFractionDigits: 1
+    }).format(meters / (miles ? 1609.344 : 1000))
+    return `${value} ${miles ? 'mi' : 'km'}`
+  }
+
+  function terrainLabel(terrain: string) {
+    const key = `terrain_${terrain.toLowerCase()}`
+    const label = te.value(key)
+    return label === key ? terrain : label
+  }
+
+  function eventSourceLabel(source?: string | null) {
+    if (!source || source.toLowerCase() === 'manual') {
+      return tr('recovery_context_source_manual', 'Manual')
+    }
+    return getWorkoutSourceLabel({ source })
   }
 
   // Fetch data summary
@@ -1309,3 +1333,19 @@
     await fetchNutritionData()
   })
 </script>
+
+<style scoped>
+  /* Wide tables scroll sideways: the first column stays, so every row keeps its date. */
+  table :is(th, td):first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    border-right: 1px solid var(--ui-border);
+    background: var(--ui-bg);
+  }
+
+  table th:first-child,
+  table tr[data-mouse-shortcut]:hover td:first-child {
+    background: var(--ui-bg-muted);
+  }
+</style>

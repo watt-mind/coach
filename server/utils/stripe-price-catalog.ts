@@ -47,7 +47,8 @@ export function stripePriceSlots(publicConfig: object): Array<PriceSlot & { pric
 
 /** Refuse a purchase of, or change to, a price that is not published. */
 export function assertPublishedStripePrice(priceId: string, publicConfig: object) {
-  if (stripePriceSlots(publicConfig).some((slot) => slot.priceId === priceId)) return
+  const published = stripePriceSlots(publicConfig).find((slot) => slot.priceId === priceId)
+  if (published) return published
   throw createError({
     statusCode: 400,
     message: 'This plan is not available. Reload the page and try again.'

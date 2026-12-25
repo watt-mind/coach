@@ -251,7 +251,7 @@
                   color="neutral"
                   size="xs"
                   :padded="false"
-                  class="text-muted font-normal hover:text-toned transition-colors"
+                  class="text-muted hover:text-toned transition-colors"
                 >
                   {{ buildVersionDisplay }}
                 </UButton>

@@ -29,6 +29,11 @@ export function pickStripeSubscriptionId(
   return null
 }
 
+/** Google product id without its base plan. */
+export function baseProductId(productId: string): string {
+  return productId.split(':')[0]!
+}
+
 export function providerSubscriptionExternalId(input: {
   userId: string
   provider: 'STRIPE' | 'APPLE' | 'GOOGLE'
@@ -47,11 +52,13 @@ export function providerSubscriptionExternalId(input: {
     )
     if (stripeId) return stripeId
   }
-  return `${input.userId}:${input.provider}:${input.productId}`
+  // RevenueCat events name a Google plan `product:basePlan`, its subscriber data only `product`.
+  const productId = input.provider === 'GOOGLE' ? baseProductId(input.productId) : input.productId
+  return `${input.userId}:${input.provider}:${productId}`
 }
 
 export function isProviderSubscriptionEntitled(
-  subscription: ProviderSubscriptionState,
+  subscription: Pick<ProviderSubscriptionState, 'status' | 'entitlementEnd'>,
   now = new Date()
 ): boolean {
   if (subscription.status === 'REVOKED' || subscription.status === 'EXPIRED') return false

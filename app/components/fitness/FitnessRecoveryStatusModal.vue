@@ -85,7 +85,7 @@
     if (props.statusColor === 'success') return 'rounded-lg p-3 bg-success/10 text-success'
     if (props.statusColor === 'error') return 'rounded-lg p-3 bg-error/10 text-error'
     if (props.statusColor === 'warning') return 'rounded-lg p-3 bg-warning/10 text-warning'
-    return 'rounded-lg p-3 bg-muted text-toned'
+    return 'rounded-lg p-3 bg-muted text-default'
   })
 
   const statusLabel = computed(() => {

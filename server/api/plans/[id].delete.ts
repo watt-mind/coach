@@ -1,6 +1,10 @@
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { trainingPlanRepository } from '../../utils/repositories/trainingPlanRepository'
+import {
+  processQueuedRemovals,
+  removeGeneratedPlannedWorkouts
+} from '../../utils/planned-workout-service'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -29,19 +33,20 @@ export default defineEventHandler(async (event) => {
   }
 
   // Manual cleanup of AI-managed workouts (Cascade setNull leaves them as orphans)
-  await prisma.plannedWorkout.deleteMany({
-    where: {
+  const queuedRemovals = await prisma.$transaction(async (tx) => {
+    const weeks = await tx.trainingWeek.findMany({
+      where: { block: { trainingPlanId: id } },
+      select: { id: true }
+    })
+    const queued = await removeGeneratedPlannedWorkouts(
+      tx,
       userId,
-      trainingWeek: {
-        block: {
-          trainingPlanId: id
-        }
-      },
-      managedBy: 'COACH_WATTS'
-    }
+      weeks.map((week) => week.id)
+    )
+    await tx.trainingPlan.delete({ where: { id, userId } })
+    return queued
   })
-
-  await trainingPlanRepository.delete(id, userId)
+  await processQueuedRemovals(queuedRemovals)
 
   return { success: true }
 })

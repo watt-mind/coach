@@ -73,7 +73,7 @@
                 color="primary"
                 variant="solid"
                 size="lg"
-                class="font-semibold text-xs px-8"
+                class="px-8"
                 @click="
                   () => {
                     void fileInput?.click()
@@ -143,7 +143,6 @@
                   <UButton
                     color="neutral"
                     variant="ghost"
-                    class="font-semibold text-xs"
                     @click="
                       () => {
                         void clearFiles()
@@ -155,7 +154,7 @@
                     :loading="uploading"
                     color="primary"
                     variant="solid"
-                    class="font-semibold text-xs px-6"
+                    class="px-6"
                     @click="
                       () => {
                         void uploadFiles()
