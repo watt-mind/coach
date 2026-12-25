@@ -244,6 +244,7 @@ export function serializeCanonicalDownload(options: {
     destination: options.format,
     title: options.title,
     description: options.description,
+    type: options.workout?.type,
     ftp: options.ftp,
     structure: options.structure,
     zoneProfileSnapshot: options.zoneProfileSnapshot,

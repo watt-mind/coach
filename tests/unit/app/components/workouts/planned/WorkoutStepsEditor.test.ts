@@ -63,9 +63,9 @@ const steps = [
   step('Steady', { durationSeconds: 300 })
 ]
 
-const mountEditor = () =>
+const mountEditor = (props: Record<string, unknown> = {}) =>
   mount(WorkoutStepsEditor, {
-    props: { steps },
+    props: { steps, ...props },
     global: {
       stubs: {
         UInput,
@@ -144,5 +144,37 @@ describe('WorkoutStepsEditor durations', () => {
       'Set',
       'Steady'
     ])
+  })
+})
+
+describe('WorkoutStepsEditor targets without a threshold', () => {
+  const watts = { value: 200, units: 'w' }
+  const mountWatts = () =>
+    mountEditor({ steps: [step('Steady', { durationSeconds: 600, power: watts })] })
+
+  it('keeps watts when the step is renamed', async () => {
+    const wrapper = mountWatts()
+    await nameInputs(wrapper)[0]!.setValue('Renamed')
+
+    expect((await save(wrapper))[0]).toMatchObject({ name: 'Renamed', power: watts })
+  })
+
+  it('keeps the unit when the target changes', async () => {
+    const wrapper = mountWatts()
+    const row = wrapper.findComponent(WorkoutStepRow).vm as any
+    row.localIntensityStart = 210
+    row.handleIntensityStartChange()
+    await nextTick()
+
+    expect((await save(wrapper))[0].power).toEqual({ value: 210, units: 'w' })
+  })
+
+  it('does not turn watts into a heart rate', async () => {
+    const wrapper = mountWatts()
+    ;(wrapper.vm as any).applyMetricChange('hr', '')
+
+    const [saved] = await save(wrapper)
+    expect(saved.power).toEqual(watts)
+    expect(saved).not.toHaveProperty('heartRate')
   })
 })

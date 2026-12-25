@@ -1,9 +1,11 @@
 import { prisma } from './db'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
-import { syncPlannedWorkoutToIntervals } from './intervals-sync'
+import { isIntervalsEventId } from './intervals'
+import { queueSyncOperation, syncPlannedWorkoutToIntervals } from './intervals-sync'
 import { serializeCanonicalForIntervals } from './canonical-workout-serializer'
 import { buildStructurePublishFields } from './planned-workout-structure-sync'
 import { hasActiveStructureGenerationRun } from './structure-generation-run'
+import { dispatchTask } from './task-dispatcher'
 import {
   createZoneProfileSnapshot,
   type ZoneProfileSnapshot
@@ -77,6 +79,52 @@ export async function buildPlannedWorkoutOperationalContext(
   }
 }
 
+/**
+ * Queues an edit of a workout whose earlier change has not reached Intervals.icu. That change may
+ * still be on its way without this edit, or wait in the queue, which skips it for a newer revision.
+ */
+async function requeuePendingPublication(
+  userId: string,
+  workoutId: string,
+  workout: { externalId?: unknown; structureRevision?: number }
+) {
+  const publications = {
+    userId,
+    entityType: 'planned_workout',
+    entityId: workoutId,
+    operation: { in: ['CREATE', 'UPDATE'] }
+  }
+  const isPublished = isIntervalsEventId(String(workout.externalId ?? ''))
+  if (!isPublished) {
+    const waiting = await prisma.syncQueue.count({
+      where: { ...publications, status: { in: ['PENDING', 'PROCESSING'] } }
+    })
+    if (waiting === 0) return
+  }
+
+  await queueSyncOperation({
+    userId,
+    entityType: 'planned_workout',
+    entityId: workoutId,
+    operation: isPublished ? 'UPDATE' : 'CREATE',
+    structureRevision: workout.structureRevision,
+    // The queue sends the workout as it is saved then.
+    payload: { id: workoutId, externalId: workout.externalId ?? null }
+  })
+  await prisma.syncQueue.updateMany({
+    where: {
+      ...publications,
+      status: 'PENDING',
+      structureRevision: { lt: workout.structureRevision }
+    },
+    data: { status: 'SUPERSEDED', completedAt: new Date(), error: null }
+  })
+  // The periodic sync also processes the queue, so a failed dispatch only delays the update.
+  await dispatchTask('process-sync-queue', {}).catch((error) => {
+    console.error('Failed to start the queued Intervals.icu update:', error)
+  })
+}
+
 export async function syncManualPlannedWorkoutStructureToIntervalsIfSynced(options: {
   userId: string
   plannedWorkoutId: string
@@ -103,6 +151,11 @@ export async function syncManualPlannedWorkoutStructureToIntervalsIfSynced(optio
   }
 
   if (options.priorSyncStatus !== 'SYNCED') {
+    await requeuePendingPublication(
+      options.userId,
+      options.plannedWorkoutId,
+      options.updatedWorkout
+    )
     return { synced: false, sync_status: 'PENDING' }
   }
 
