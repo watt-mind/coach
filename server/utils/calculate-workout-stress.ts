@@ -21,7 +21,11 @@ import { getUserLocalDate } from './date'
 import { userRepository } from './repositories/userRepository'
 import { normalizeTSS } from './normalize-tss'
 import { hasEditedTss } from './workout-edits'
-import { calculateNormalizedPower, isPowerMostlyMissing, resampleToSeconds } from './power-metrics'
+import {
+  calculateNormalizedPower,
+  coversWorkoutWithPower,
+  resampleToSeconds
+} from './power-metrics'
 import { dispatchTask } from './task-dispatcher'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 
@@ -312,9 +316,7 @@ async function ensureStressScore(
       if (
         streams?.watts &&
         Array.isArray(streams.watts) &&
-        streams.watts.length > 0 &&
-        (workout.normalizedPower ||
-          !isPowerMostlyMissing(streams.watts, streams.heartrate, streams.time))
+        coversWorkoutWithPower(streams, workout.durationSec)
       ) {
         // TSS = (sec * NP * IF) / (FTP * 3600) * 100
         const watts = resampleToSeconds(streams.watts, streams.time)

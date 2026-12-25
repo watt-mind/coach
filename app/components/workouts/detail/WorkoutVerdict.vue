@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import type { DropdownMenuItem } from '@nuxt/ui'
+  import { isAnalysisOutdated } from '#shared/analysis-status'
   import AnalysisDetails from '~/components/workouts/detail/AnalysisDetails.vue'
   import PlanComparison from '~/components/workouts/detail/PlanComparison.vue'
   import { getAnalysisStatusColor } from '~/utils/analysis-status'
@@ -216,7 +217,7 @@
     </dl>
 
     <p
-      v-if="workout.aiAnalysisStatus === 'OUTDATED' && hasAnalysis && !analyzing"
+      v-if="isAnalysisOutdated(workout) && hasAnalysis && !analyzing"
       class="mt-4 flex flex-wrap items-center gap-2 text-sm text-warning"
     >
       {{ t('verdict_outdated') }}

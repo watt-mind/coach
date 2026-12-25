@@ -31,6 +31,7 @@ import {
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../server/utils/published-event'
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
+import { takeActivationUnit } from '../server/utils/plans/activation-allowance'
 import { hasPlanEnded } from '../server/utils/plans/ended-plan'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
 import {
@@ -109,6 +110,8 @@ export async function runGenerateTrainingBlock(
     anchorWorkoutIds?: string[]
     triggerStructureForWeekNumber?: number
     countsTowardQuota?: boolean
+    /** Set when all blocks of an activation share one unit: since when it can have been taken. */
+    sharesUnitSince?: string
     /** When the run was asked for, so that a retried attempt finds the unit already taken. */
     requestedAt?: string
   },
@@ -501,7 +504,8 @@ Return valid JSON matching the schema provided.`
   })
   // A run takes at most one unit of the allowance, so a corrective retry is not counted.
   // The same goes for a new attempt after one that failed once the model had answered.
-  let isQuotaCounted = payload.countsTowardQuota === false
+  const { sharesUnitSince } = payload
+  let isQuotaCounted = Boolean(sharesUnitSince) || payload.countsTowardQuota === false
   if (!isQuotaCounted) {
     // Only a new attempt of this run looks: another request for the same block takes its own unit.
     isQuotaCounted = await hasRetriedRunUsage({
@@ -523,7 +527,19 @@ Return valid JSON matching the schema provided.`
         usageOperation: 'weekly_plan_generation',
         counted: !isQuotaCounted,
         entityType: 'TrainingBlock',
-        entityId: blockId
+        entityId: blockId,
+        onUsageLogged: async (usageId) => {
+          if (!sharesUnitSince) return
+          await takeActivationUnit({
+            userId,
+            trainingPlanId: block.trainingPlanId,
+            usageId,
+            since: new Date(sharesUnitSince)
+          }).catch((error) => {
+            // The athlete has an answer from the model, which is worth more than the count.
+            logger.error('[GenerateBlock] Failed to count the activation', { error, blockId })
+          })
+        }
       }
     )
     isQuotaCounted = true
@@ -1030,6 +1046,7 @@ export const generateTrainingBlockTask = task({
       anchorWorkoutIds?: string[]
       triggerStructureForWeekNumber?: number
       countsTowardQuota?: boolean
+      sharesUnitSince?: string
       /** When the run was asked for, so that a retried attempt finds the unit already taken. */
       requestedAt?: string
     },

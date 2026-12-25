@@ -142,7 +142,7 @@ export const metabolicService = {
 
     const windowKey = this.getWindowKey(window, timezone)
     if (planMeal.windowType === windowKey) return true
-    if (isMealOfFormerSlotKey(planMeal, window)) return true
+    if (isMealOfFormerSlotKey(planMeal, window, dayWindows)) return true
 
     // Backwards compatibility: rows written before stable keys used the bare window type, which
     // could only ever address the first window of that type on the day.

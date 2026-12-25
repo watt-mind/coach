@@ -463,6 +463,20 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
       expect(await editDuring({ type: 'Run' }, run)).toMatchObject([[{ keepOverrides: false }]])
     })
 
+    it('starts them after the edit itself is published, also when that fails', async () => {
+      let publishedFirst = false
+      vi.mocked(restartStructureGeneration).mockImplementationOnce(async () => {
+        publishedFirst = vi.mocked(syncPlannedWorkoutToIntervals).mock.calls.length > 0
+      })
+      vi.mocked(syncPlannedWorkoutToIntervals).mockClear()
+      vi.mocked(syncPlannedWorkoutToIntervals).mockRejectedValueOnce(new Error('offline'))
+      await expect(
+        editDuring({ durationSec: 1800 }, run, { syncStatus: 'SYNCED', externalId: '55' })
+      ).rejects.toThrow('offline')
+      expect(restartStructureGeneration).toHaveBeenCalledOnce()
+      expect(publishedFirst).toBe(true)
+    })
+
     it.each([
       ['no run is active', { durationSec: 1800 }, null],
       ['the run timed out', { durationSec: 1800 }, { ...run, createdAt: new Date(0) }],

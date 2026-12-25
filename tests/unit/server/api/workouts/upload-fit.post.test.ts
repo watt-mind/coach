@@ -35,7 +35,10 @@ const upload = async (refreshExisting?: string) => {
   return (await handler({ context: {} } as any)) as any
 }
 const stored = (hash: string) =>
-  vi.mocked(prisma.workout.findUnique).mockResolvedValue({ id: 'w1', fitFile: { hash } } as any)
+  vi.mocked(prisma.workout.findUnique).mockResolvedValue({
+    id: 'w1',
+    fitFile: { id: 'f1', hash, createdAt: new Date() }
+  } as any)
 
 describe('POST /api/workouts/upload-fit for a stored session', () => {
   beforeEach(() => {

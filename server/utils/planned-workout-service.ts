@@ -614,39 +614,43 @@ export async function updatePlannedWorkoutForUser(
     ...(importPlannedWorkouts && !body.structuredWorkout && { syncStatus: 'PENDING' })
   })) as any
 
-  if (structureEdit.restart && options.restartGeneration !== false && !hasNoDuration(updated)) {
-    await restartStructureGeneration({
-      userId,
-      plannedWorkoutId: workoutId,
-      ...structureEdit.restart
-    })
-  }
+  try {
+    const newDate = forcedDate || updated.date
+    await refreshFueling(userId, leftDate ? [newDate, existing.date] : [newDate], 'Update')
 
-  const newDate = forcedDate || updated.date
-  await refreshFueling(userId, leftDate ? [newDate, existing.date] : [newDate], 'Update')
+    if (importPlannedWorkouts) {
+      const syncResult = await syncPlannedWorkoutToIntervals(
+        isLocal ? 'CREATE' : 'UPDATE',
+        await buildIntervalsSyncPayload(userId, updated, body),
+        userId
+      )
 
-  if (importPlannedWorkouts) {
-    const syncResult = await syncPlannedWorkoutToIntervals(
-      isLocal ? 'CREATE' : 'UPDATE',
-      await buildIntervalsSyncPayload(userId, updated, body),
-      userId
-    )
+      const finalWorkout = await saveIntervalsSyncResult(userId, workoutId, syncResult)
 
-    const finalWorkout = await saveIntervalsSyncResult(userId, workoutId, syncResult)
+      return {
+        success: true,
+        workout: finalWorkout,
+        syncStatus: syncResult.synced ? 'synced' : 'pending',
+        message: syncResult.message || 'Workout updated successfully'
+      }
+    }
 
     return {
       success: true,
-      workout: finalWorkout,
-      syncStatus: syncResult.synced ? 'synced' : 'pending',
-      message: syncResult.message || 'Workout updated successfully'
+      workout: updated,
+      syncStatus: 'local',
+      message: 'Workout updated locally (sync disabled)'
     }
-  }
-
-  return {
-    success: true,
-    workout: updated,
-    syncStatus: 'local',
-    message: 'Workout updated locally (sync disabled)'
+  } finally {
+    // Last, so that the new steps are not published before, or replaced by, this edit. The run it
+    // superseded is gone, so also when the edit could not be published.
+    if (structureEdit.restart && options.restartGeneration !== false && !hasNoDuration(updated)) {
+      await restartStructureGeneration({
+        userId,
+        plannedWorkoutId: workoutId,
+        ...structureEdit.restart
+      })
+    }
   }
 }
 

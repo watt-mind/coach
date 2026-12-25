@@ -669,7 +669,7 @@
 
     const key = resolveWindowKey(window)
     if (meal.windowType === key) return true
-    if (isMealOfFormerSlotKey(meal, window)) return true
+    if (isMealOfFormerSlotKey(meal, window, dayWindows)) return true
 
     // Meals locked before windows had stable keys stored the bare type; those belong to the first
     // window of that type on the day, not to every one of them.

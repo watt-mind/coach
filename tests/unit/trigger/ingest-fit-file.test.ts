@@ -351,16 +351,66 @@ describe('a refresh of a stored workout', () => {
 
     await expect(refresh()).rejects.toThrow('connection lost')
     expect(db.files).toMatchObject([
-      // The workout may hold a part of the new file, so neither is linked.
-      { id: 'old', workoutId: null },
+      // The workout may hold a part of the new file, so the old one is marked as being replaced.
+      { id: 'old', workoutId: 'workout-1', createdAt: new Date(0) },
       { id: 'file-1', workoutId: null }
     ])
 
     await expect(refresh()).resolves.toMatchObject({ success: true })
-    expect(db.files).toMatchObject([
-      { id: 'old', workoutId: null },
-      { id: 'file-1', workoutId: 'workout-1' }
-    ])
+    expect(db.files).toMatchObject([{ id: 'file-1', workoutId: 'workout-1' }])
+  })
+
+  it('still knows the clock of the old streams after a failed attempt', async () => {
+    // Streams from before their start was kept have only their file to tell it.
+    db.streams.get('workout-1').extrasMeta = {}
+    vi.mocked(parseFitFile).mockImplementation(async (data) =>
+      data.toString() === 'a'
+        ? fit(
+            [session()],
+            records(0, () => position)
+          )
+        : fit(
+            [session()],
+            records(10, () => ({ heart_rate: 120 }))
+          )
+    )
+    vi.mocked(workoutStreamRepository.upsert).mockRejectedValueOnce(new Error('connection lost'))
+    await expect(refresh()).rejects.toThrow('connection lost')
+
+    await refresh()
+    expect(db.streams.get('workout-1')).toMatchObject({
+      time: [0, 10, 20, 30, 40],
+      heartrate: [0, 120, 120, 120, 120],
+      watts: [230, 231, 232, 233, 233]
+    })
+  })
+
+  it('does not stretch two power readings over the time between them', async () => {
+    const recorded = [0, 3600].map((second) => ({
+      timestamp: at(second),
+      elapsed_time: second,
+      power: 280
+    }))
+    vi.mocked(parseFitFile).mockResolvedValue(fit([session()], recorded))
+    db.files = [{ id: 'power', filename: 'a.fit', fileData: Buffer.from('p'), workoutId: null }]
+    await run({ fitFileId: 'power', externalId: 'health_2' })
+    db.files.push({ id: 'file-1', filename: 'a.fit', fileData: Buffer.from('b'), workoutId: null })
+    vi.mocked(parseFitFile).mockResolvedValue(
+      fit(
+        [session()],
+        Array.from({ length: 721 }, (_, i) => ({
+          timestamp: at(i * 5),
+          elapsed_time: i * 5,
+          heart_rate: 140
+        }))
+      )
+    )
+    await run({ externalId: 'health_2' })
+
+    const { watts, extrasMeta } = db.streams.get('workout-2')
+    expect(watts.filter((value: number) => value > 0).length).toBeLessThan(15)
+    // The new file has no power, so what was measured is still that of the first one.
+    expect(extrasMeta.powerReadings).toEqual({ readingSec: 2, stoppedSec: 0 })
   })
 
   it('has nothing to do for a file that is processed', async () => {

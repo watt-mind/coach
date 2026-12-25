@@ -14,6 +14,7 @@ import { getUserTimezone, getUserLocalDate, getStartOfDayUTC } from '../../../ut
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { buildTemplateStructureWriteData } from '../../../utils/canonical-planned-workout-write'
 import { checkQuota } from '../../../utils/quotas/engine'
+import { blockJobOptions } from '../../../utils/plans/activation-allowance'
 import { parsePlanStartDate } from '../../../utils/plans/start-date'
 import {
   assertTemplateHasWorkouts,
@@ -291,14 +292,13 @@ export default defineEventHandler(async (event) => {
         anchorWorkoutIds,
         // Only generate detailed intervals for the first week of the first block.
         triggerStructureForWeekNumber: index === 0 ? 1 : undefined,
-        // One activation takes one unit of the allowance, however many blocks it has.
+        // One activation takes one unit of the allowance, however many blocks it has. Workers of
+        // the previous release take it with the first block.
         countsTowardQuota: index === 0 && !isPrepaid,
+        ...(isPrepaid ? {} : { sharesUnitSince: requestedAt }),
         requestedAt
       },
-      {
-        tags: [`user:${userId}`],
-        concurrencyKey: userId
-      }
+      blockJobOptions(userId, plan.blocks[index]!.id)
     )
 
   // One job per block, in their order. A block that could not be queued has none.

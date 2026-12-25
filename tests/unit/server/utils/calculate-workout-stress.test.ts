@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { extractFitExtrasMeta, extractFitStreams } from '../../../../server/utils/fit'
 import { prisma } from '../../../../server/utils/db'
 import { dispatchTask } from '../../../../server/utils/task-dispatcher'
 import {
@@ -148,6 +149,7 @@ describe('calculate-workout-stress', () => {
 
   describe('load from power', () => {
     const derive = async (streams: { watts: number[]; time?: number[] }, workout = {}) => {
+      db.workouts = []
       vi.mocked(workoutStreamRepository.findByWorkoutId).mockResolvedValueOnce(streams as any)
       vi.mocked(userRepository.findFtpForDate).mockResolvedValueOnce(200)
       add('x', '2026-03-10', null, workout)
@@ -173,6 +175,41 @@ describe('calculate-workout-stress', () => {
     it('uses the normalized power of the device', async () => {
       // (220 / 200)^2 = 1.21
       expect(await derive(everyFiveSeconds, { ...hour, normalizedPower: 220 })).toBe(121)
+    })
+
+    describe('of a power meter that did not measure everything', () => {
+      const rideOf = (records: object[]) => {
+        const samples = records.map((record, i) => ({
+          timestamp: new Date(i * 1000),
+          elapsed_time: i,
+          ...record
+        }))
+        return {
+          ...extractFitStreams(samples),
+          extrasMeta: extractFitExtrasMeta({ records: samples } as any)
+        }
+      }
+      const seconds = (count: number, record: object) => Array<object>(count).fill(record)
+
+      it.each([
+        ['stopped recording', []],
+        ['was off', seconds(3540, { cadence: 90 })]
+      ])('does not take a minute for the whole hour when it %s', async (_name, rest) => {
+        const ride = rideOf([...seconds(60, { power: 280 }), ...rest])
+        expect(await derive(ride, hour)).toBeNull()
+        expect(await derive(ride, { ...hour, normalizedPower: 280 })).toBeNull()
+        expect(normalizeTSS).toHaveBeenCalled()
+      })
+
+      it.each([
+        ['coasting', seconds(3000, { power: 0, speed: 12 })],
+        // Some meters go silent when the cranks stand still
+        ['silent descents', seconds(1500, { speed: 15 })],
+        ['silent stops', seconds(3000, { speed: 0 })]
+      ])('goes by the power of a ride with much %s', async (_name, rest) => {
+        const pedalling = seconds(3600 - rest.length, { power: 200, speed: 8, cadence: 85 })
+        expect(await derive(rideOf([...pedalling, ...rest]), hour)).toBeGreaterThan(0)
+      })
     })
 
     it('weights irregular samples by their time', async () => {

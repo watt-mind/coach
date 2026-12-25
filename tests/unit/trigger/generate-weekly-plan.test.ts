@@ -608,6 +608,34 @@ describe('generateWeeklyPlan task', () => {
       expect(plans).toHaveLength(1)
     })
 
+    it.each([
+      ['skipped', { completionStatus: 'SKIPPED' }],
+      ['completed', { completed: true }]
+    ])('adds nothing to a day whose session was %s meanwhile', async (_name, change) => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      const session = {
+        id: 'friday',
+        date: new Date('2026-03-18'),
+        type: 'Ride',
+        completed: false,
+        completionStatus: 'PENDING'
+      }
+      vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
+        where.date && !where.managedBy ? [{ ...session }] : []) as any)
+      vi.mocked(generateStructuredAnalysis).mockImplementation(async () => {
+        Object.assign(session, change)
+        return { days: compliantDays, weekSummary: 's', totalTSS: 100 } as any
+      })
+
+      await runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+
+      const created = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]![0]!.data as any[]
+      expect(created.map((w) => w.date.toISOString().slice(0, 10))).toEqual(['2026-03-16'])
+      expect(prisma.plannedWorkout.deleteMany).toHaveBeenCalledWith({
+        where: expect.objectContaining({ id: { notIn: ['friday'] } })
+      })
+    })
+
     it('links anchored workouts within the plan owner only', async () => {
       const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
       vi.mocked(generateStructuredAnalysis).mockResolvedValue({

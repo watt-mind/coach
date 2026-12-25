@@ -25,13 +25,19 @@ const SERIES = [
   'respiration',
   'targetPower'
 ]
-/** A much longer gap than usual between two samples is a pause, or a sensor that was off. */
+/**
+ * How long a reading holds: a much longer gap than usual between two samples is a pause, or a sensor
+ * that was off. A few samples can't tell which gap is usual, so there is a limit, the same as in the
+ * mobile app. A watch can take the heart rate only every few minutes.
+ */
 const MIN_MAX_SAMPLE_SEC = 30
+const MAX_SAMPLE_SEC = 60
+const MAX_HEART_RATE_SAMPLE_SEC = 600
 
-function maxSampleSec(times: number[]) {
+function maxSampleSec(times: number[], limit: number) {
   const gaps = times.slice(1).map((time, i) => time - times[i]!)
   const usual = gaps.sort((a, b) => a - b)[Math.floor(gaps.length / 2)] ?? 0
-  return Math.max(MIN_MAX_SAMPLE_SEC, 2 * usual)
+  return Math.min(limit, Math.max(MIN_MAX_SAMPLE_SEC, 2 * usual))
 }
 
 const SUMMARY_FIELDS = {
@@ -76,8 +82,12 @@ const coversLessDistance = (next: Series, stored: Series | null) =>
   Boolean(stored && movingShare(next) < movingShare(stored) / 2)
 
 /** The values of a stream at other times than those it was recorded at. */
-function resample(values: unknown[], recordedAt: number[], times: number[], isHeld: boolean) {
-  const maxSec = maxSampleSec(recordedAt)
+function resample(name: string, values: unknown[], recordedAt: number[], times: number[]) {
+  const isHeld = HELD_STREAMS.has(name)
+  const maxSec = maxSampleSec(
+    recordedAt,
+    name === 'heartrate' ? MAX_HEART_RATE_SAMPLE_SEC : MAX_SAMPLE_SEC
+  )
   const gap = typeof values[0] === 'boolean' ? false : 0
   let index = -1
   return times.map((time) => {
@@ -116,9 +126,21 @@ export function mergeRefreshedStreams<T extends Series & { time: number[] }>(
     const isKept = kept.includes(name)
     const values = isKept ? stored[name] : next[name]
     if (!hasSamples(values)) continue
-    merged[name] = resample(values, isKept ? storedTimes : next.time, times, HELD_STREAMS.has(name))
+    merged[name] = resample(name, values, isKept ? storedTimes : next.time, times)
   }
   return { streams: merged as T, startShiftSec }
+}
+
+/** The power readings belong to the recording that the power stream comes from. */
+export function powerReadingsAfterRefresh(
+  next: Series,
+  stored: Series | null,
+  nextMeta: { powerReadings?: unknown }
+) {
+  const isKept = !isRecorded('watts', next.watts) && isRecorded('watts', stored?.watts)
+  return isKept
+    ? ((stored!.extrasMeta as { powerReadings?: unknown } | null)?.powerReadings ?? null)
+    : nextMeta.powerReadings
 }
 
 /** The update of the stored workout, without the values that belong to a stream which stays. */

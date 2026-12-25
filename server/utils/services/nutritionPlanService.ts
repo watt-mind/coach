@@ -70,10 +70,11 @@ function slotFit(window: any, item: any) {
   // The logged meal is one of the plural Nutrition arrays ('snacks'), slots are singular ('snack').
   const mealType = String(item.mealType || '').toLowerCase()
   const slotMealType = mealTypeForSlotName(name)
-  if (slotMealType === mealType) return 2
+  // "After dinner snack" is a snack: a dinner does not fit it because its name mentions one.
+  if (slotMealType) return slotMealType === mealType ? 2 : 0
   if (mealType && slug.includes(mealType.replace(/s$/, ''))) return 2
   // Athletes name slots in their own words. A name that tells no meal leaves it to the time.
-  return slotMealType ? 0 : 1
+  return 1
 }
 
 /**
@@ -261,19 +262,37 @@ export const nutritionPlanService = {
     if (!planMeal || !window) return false
 
     return (
-      this.matchPlanMealToWindowKey(planMeal, window) &&
+      this.matchPlanMealToWindowKey(planMeal, window, dayWindows) &&
       mealMatchesWindowSession(planMeal, window, dayWindows)
     )
   },
 
-  matchPlanMealToWindowKey(planMeal: any, window: any) {
+  matchPlanMealToWindowKey(planMeal: any, window: any, dayWindows: any[] = []) {
     const expectedWindowType = this.resolveWindowKey(window)
     if (planMeal.windowType === expectedWindowType) return true
-    if (isMealOfFormerSlotKey(planMeal, window)) return true
+    if (isMealOfFormerSlotKey(planMeal, window, dayWindows)) return true
 
     // Rows written before stable keys existed stored the bare type. Those can only have referred
     // to the first window of that type on the day, so match them there and nowhere else.
     return planMeal.windowType === window.type && expectedWindowType === `${window.type}#1`
+  },
+
+  /**
+   * The meal saved for a slot before its key changed now takes the current key, so that saving or
+   * generating a meal for the slot finds it instead of adding a second one.
+   */
+  async adoptFormerSlotMeal(planMeals: any[], day: Date, window: any, dayWindows: any[]) {
+    const dateKey = toDateKey(day)
+    const windowType = this.resolveWindowKey(window)
+    const dayMeals = planMeals.filter((meal) => toDateKey(meal.date) === dateKey)
+    if (dayMeals.some((meal) => meal.windowType === windowType)) return null
+
+    const former = dayMeals.find((meal) => isMealOfFormerSlotKey(meal, window, dayWindows))
+    if (!former) return null
+
+    await prisma.nutritionPlanMeal.update({ where: { id: former.id }, data: { windowType } })
+    former.windowType = windowType
+    return former
   },
 
   isWindowMealActive(planMeal: any) {
@@ -560,8 +579,12 @@ export const nutritionPlanService = {
       // The window's clock time, so a manually locked meal doesn't sort to midnight while
       // generated ones sit at their window start.
       let sourceWindow = findWindow(dayWindows, assignment.normalizedWindowType)
-      // Days ahead often have no stored plan yet, but a workout meal needs to know its session.
-      if (!sourceWindow && /WORKOUT|TRANSITION/.test(assignment.normalizedWindowType)) {
+      // Days ahead often have no stored plan yet, but a workout meal needs to know its session, and
+      // a slot named in another script the time that finds a meal under its former key.
+      if (
+        !sourceWindow &&
+        /WORKOUT|TRANSITION|^DAILY_BASE:.*\P{ASCII}/u.test(assignment.normalizedWindowType)
+      ) {
         liveWindows ??= await this.getLiveWindows(userId, dayStartUtc)
         sourceWindow = findWindow(liveWindows, assignment.normalizedWindowType)
       }
@@ -575,6 +598,11 @@ export const nutritionPlanService = {
 
       const plannedWorkoutIds = windowWorkoutIds(sourceWindow)
       if (plannedWorkoutIds.length > 0) Object.assign(targetJson, { plannedWorkoutIds })
+
+      if (sourceWindow) {
+        const windows = dayWindows.includes(sourceWindow) ? dayWindows : liveWindows || []
+        await this.adoptFormerSlotMeal(plan.meals || [], dayStartUtc, sourceWindow, windows)
+      }
 
       const planMeal = await prisma.nutritionPlanMeal.upsert({
         where: {
@@ -753,7 +781,9 @@ export const nutritionPlanService = {
       for (const window of windows) {
         const normalizedWindowType = this.resolveWindowKey(window)
         const key = this.getWindowAssignmentKey(day, normalizedWindowType)
-        const existingMeal = existingMeals.get(key)
+        const existingMeal =
+          existingMeals.get(key) ||
+          (await this.adoptFormerSlotMeal(plan.meals || [], day, window, windows))
 
         if (existingMeal) {
           // Saved for another session: leave it as it is.

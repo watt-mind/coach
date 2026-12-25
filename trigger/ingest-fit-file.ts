@@ -14,11 +14,19 @@ import {
   extractFitExtrasMeta,
   splitFitSessions
 } from '../server/utils/fit'
-import { mergeRefreshedStreams, mergeRefreshedSummary } from '../server/utils/workout-refresh'
+import {
+  mergeRefreshedStreams,
+  mergeRefreshedSummary,
+  powerReadingsAfterRefresh
+} from '../server/utils/workout-refresh'
 import { omitUnstatedSessionTotals } from '../server/utils/fit-session-totals'
 import { normalizeWahooSport } from '../server/utils/activity-mapping'
 import { restoreWahooIdentity } from '../server/utils/wahoo-identity'
-import { releaseOlderFitFile, removeReplacedFitFile } from '../server/utils/fit-file-versions'
+import {
+  beginFitFileReplacement,
+  finishFitFileReplacement,
+  removeOutdatedFitFile
+} from '../server/utils/fit-file-versions'
 import { waitForSharedLock } from '../server/utils/shared-lock'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
 import { triggerWorkoutDeduplicationIfEnabled } from '../server/utils/trigger-workout-deduplication'
@@ -201,13 +209,13 @@ export async function runIngestFitFile(payload: {
       identity.source,
       identity.externalId
     )
-    const turn = known ? await releaseOlderFitFile(known.id, current) : { releasedId: null }
+    const turn = known ? await beginFitFileReplacement(known.id, current) : { replacedId: null }
     if (known && !turn) {
       logger.log('A newer file of this workout is stored already', { fitFileId })
-      await removeReplacedFitFile(fitFileId, current.createdAt)
+      await removeOutdatedFitFile(fitFileId, current.createdAt)
       return { success: true, workoutId: known.id, filename: fitFile.filename }
     }
-    const releasedFileId = turn?.releasedId ?? null
+    const replacedFileId = turn?.replacedId ?? null
 
     // Last session first, so that the file is linked only after the later sessions are stored.
     let firstWorkoutId = ''
@@ -249,8 +257,10 @@ export async function runIngestFitFile(payload: {
       const workoutUpdate = storedWorkout
         ? mergeRefreshedSummary(workoutData, streams, storedStreams)
         : workoutData
+      const fileMeta = extractFitExtrasMeta(part.fitData)
+      const powerReadings = powerReadingsAfterRefresh(streams, storedStreams, fileMeta)
       if (storedWorkout && storedStreams) {
-        const storedStart = await getStoredRecordsStart(releasedFileId, storedStreams.extrasMeta)
+        const storedStart = await getStoredRecordsStart(replacedFileId, storedStreams.extrasMeta)
         recordsStart ??= storedStart
         const start = recordsStart ? Date.parse(recordsStart) : 0
         const merged = mergeRefreshedStreams(
@@ -263,7 +273,7 @@ export async function runIngestFitFile(payload: {
           recordsStart = new Date(start - merged.startShiftSec * 1000).toISOString()
         }
       }
-      const extrasMeta = { ...extractFitExtrasMeta(part.fitData), recordsStart }
+      const extrasMeta = { ...fileMeta, powerReadings, recordsStart }
 
       // Calculate derived metrics from streams if not present in session
       // For Zwift workouts, TSS and normalized power might be missing
@@ -362,11 +372,7 @@ export async function runIngestFitFile(payload: {
       // The file can link to one workout only: the first session's. The link also tells that the
       // file is processed, so it comes last.
       if (index === 0) {
-        await prisma.fitFile.update({
-          where: { id: fitFileId },
-          data: { workoutId: upsertedWorkout.id }
-        })
-        if (releasedFileId) await removeReplacedFitFile(releasedFileId, current.createdAt)
+        await finishFitFileReplacement(upsertedWorkout.id, fitFileId, replacedFileId)
       }
 
       firstWorkoutId = upsertedWorkout.id

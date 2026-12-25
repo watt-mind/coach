@@ -16,14 +16,23 @@ const slugOf = (name: string, separators: RegExp) =>
     .replace(separators, '-')
     .replace(/^-+|-+$/g, '')
 
+/** The key every slot had before letters of other scripts counted. */
+const latinSlug = (name: string) => slugOf(name, /[^a-z0-9]+/g)
+
+const LATIN_CHARACTERS = /[ -\u024F\u1E00-\u1EFF]+/g
+
 /**
- * Slots are named in every script, but stored keys were built from Latin letters and digits alone.
- * A name that has any keeps that key; only one without them is told apart by its own letters.
+ * Slots are named in every script, but stored keys were built from ASCII letters and digits alone.
+ * A name in Latin script keeps that key. A name with a letter of another script is told apart by
+ * all its letters and digits: `朝食1` and `昼食1` share nothing but the digit.
  */
 export function slugifySlot(name: string) {
+  const raw = name || ''
+  const normalized = raw.normalize('NFKC')
+  const hasOtherScript = /\p{L}/u.test(normalized.replace(LATIN_CHARACTERS, ''))
   return (
-    slugOf(name || '', /[^a-z0-9]+/g) ||
-    slugOf((name || '').normalize('NFKC'), /[^\p{L}\p{N}\p{M}]+/gu).replace(/^\p{M}+$/u, '') ||
+    (!hasOtherScript && latinSlug(raw)) ||
+    slugOf(normalized, /(?:^\p{M}+|[^\p{L}\p{N}\p{M}]\p{M}*)+/gu) ||
     FALLBACK_SLOT_SLUG
   )
 }
@@ -53,17 +62,27 @@ export function resolveWindowKey(
   return `${type}#1`
 }
 
+const formerSlotKey = (window: any) =>
+  `DAILY_BASE:${latinSlug(String(window?.slotName || window?.label || '')) || FALLBACK_SLOT_SLUG}`
+
 /**
- * Whether a saved meal belongs to this slot under the fallback key, which slots named in another
- * script had before their letters counted. Its time tells which of them it was saved for.
+ * Whether a saved meal belongs to this slot under the key the slot had before letters of other
+ * scripts counted. Several slots of a day (`dayWindows`) could share that key, numbered `#2` and
+ * up; the time of the meal then tells which of them it was saved for.
  */
-export function isMealOfFormerSlotKey(planMeal: any, window: any) {
-  return (
-    window?.type === 'DAILY_BASE' &&
-    planMeal?.windowType === `DAILY_BASE:${FALLBACK_SLOT_SLUG}` &&
-    !/[a-z0-9]/i.test(window.slotName || window.label || '') &&
-    new Date(planMeal.scheduledAt).getTime() === new Date(window.startTime).getTime()
+export function isMealOfFormerSlotKey(planMeal: any, window: any, dayWindows: any[] = []) {
+  if (window?.type !== 'DAILY_BASE') return false
+  const formerKey = formerSlotKey(window)
+  if (dailyBaseWindowKey(window.slotName || window.label) === formerKey) return false
+
+  const mealKey = String(planMeal?.windowType || '')
+  if (mealKey.replace(/#\d+$/, '') !== formerKey) return false
+  if (new Date(planMeal.scheduledAt).getTime() === new Date(window.startTime).getTime()) return true
+
+  const sharing = dayWindows.filter(
+    (other) => other?.type === 'DAILY_BASE' && formerSlotKey(other) === formerKey
   )
+  return mealKey === formerKey && sharing.length === 1
 }
 
 /** Sessions a workout window serves; empty for baseline windows. */

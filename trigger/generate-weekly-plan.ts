@@ -1,6 +1,7 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import { formatStressScore, getStressScore } from '../shared/training-load'
 import './init'
+import type { Prisma } from '@prisma/client'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
 import {
@@ -213,6 +214,23 @@ ${days}`,
 }
 
 /** The draft was activated, or its activation was undone, after its week was requested. */
+const SETTLED_FIELDS = {
+  completed: true,
+  completionStatus: true,
+  completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
+} satisfies Prisma.PlannedWorkoutSelect
+
+type Settleable = {
+  completed: boolean | null
+  completionStatus: string | null
+  completedWorkouts?: unknown[]
+}
+const isCompleted = (w: Settleable) =>
+  Boolean(w.completed || w.completionStatus === 'COMPLETED' || w.completedWorkouts?.length)
+const isSettled = (w: Settleable) => isCompleted(w) || w.completionStatus === 'SKIPPED'
+const daysOf = (workouts: Array<{ date: Date }>) =>
+  new Set(workouts.map((w) => formatDateUTC(w.date)))
+
 const PLAN_CHANGED_RESULT = { success: false, skipped: true, reason: 'PLAN_CHANGED' }
 const NO_DAYS_LEFT_RESULT = { success: false, reason: 'NO_DAYS_LEFT' }
 const PLAN_ENDED_RESULT = { success: false, skipped: true, reason: 'PLAN_ENDED' }
@@ -453,9 +471,7 @@ export async function runGenerateWeeklyPlan(payload: {
         distanceMeters: true,
         tss: true,
         targetArea: true,
-        completed: true,
-        completionStatus: true,
-        completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
+        ...SETTLED_FIELDS
       }
     }),
 
@@ -480,22 +496,11 @@ export async function runGenerateWeeklyPlan(payload: {
   // A workout that the athlete completed or skipped is never replaced, so its day gets nothing new.
   // Other workouts of that day stay as well, because nothing would take their place.
   type ExistingWorkout = (typeof existingPlannedWorkouts)[number]
-  const isCompleted = (w: ExistingWorkout) =>
-    Boolean(w.completed || w.completionStatus === 'COMPLETED' || w.completedWorkouts?.length)
-  const daysOf = (workouts: ExistingWorkout[]) =>
-    new Set(workouts.map((w) => formatDateUTC(w.date)))
   const completedDays = daysOf(existingPlannedWorkouts.filter(isCompleted))
-  const skippedDays = daysOf(
-    existingPlannedWorkouts.filter((w) => w.completionStatus === 'SKIPPED' && !isCompleted(w))
-  )
+  const settledDays = daysOf(existingPlannedWorkouts.filter(isSettled))
   const isAnchored = (w: ExistingWorkout) => {
     const date = formatDateUTC(w.date)
-    return (
-      date < firstPlannedDay ||
-      completedDays.has(date) ||
-      skippedDays.has(date) ||
-      !!anchorWorkoutIds?.includes(w.id)
-    )
+    return date < firstPlannedDay || settledDays.has(date) || !!anchorWorkoutIds?.includes(w.id)
   }
   const isNotDone = (w: ExistingWorkout) =>
     !isCompleted(w) && (w.completionStatus === 'SKIPPED' || formatDateUTC(w.date) < firstPlannedDay)
@@ -1173,6 +1178,20 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         }
       }
 
+      // The athlete can complete or skip a session while the model answers. From here on such an
+      // edit waits for this save. The rule is the one for the days that were settled before.
+      await tx.$queryRaw`
+        SELECT "id" FROM "PlannedWorkout"
+        WHERE "id" = ANY(${existingPlannedWorkouts.map((w) => w.id)}) ORDER BY "id" FOR UPDATE`
+      const current = await tx.plannedWorkout.findMany({
+        where: { userId, date: scope.date },
+        select: { id: true, date: true, ...SETTLED_FIELDS }
+      })
+      const settledDays = daysOf(current.filter(isSettled))
+      const isOnSettledDay = (w: { date: Date }) => settledDays.has(formatDateUTC(w.date))
+      scope.id.notIn.push(...current.filter(isOnSettledDay).map((w) => w.id))
+      const newWorkouts = workoutsToCreate.filter((w: { date: Date }) => !isOnSettledDay(w))
+
       // Read again: the plan may have been deleted, or created by another run, in the meantime.
       const existingPlan = await tx.weeklyTrainingPlan.findFirst({
         where: planOfThisWeek,
@@ -1224,7 +1243,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         })
       }
       // Use createMany but we need to match the type exactly.
-      const created = await tx.plannedWorkout.createMany({ data: workoutsToCreate as any })
+      const created = await tx.plannedWorkout.createMany({ data: newWorkouts as any })
       return { savedPlan, replaced, deleted, created }
     },
     // Creating or ending a plan can hold the lock for a while.

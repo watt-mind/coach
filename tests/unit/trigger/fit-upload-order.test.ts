@@ -18,7 +18,8 @@ const { db, parts, matches } = vi.hoisted(() => {
     parts: vi.fn(),
     matches: (file: any, { createdAt, ...where }: any) =>
       Object.entries(where).every(([key, value]) => file[key] === value) &&
-      (!createdAt || file.createdAt <= createdAt.lte)
+      (!createdAt?.lte || file.createdAt <= createdAt.lte) &&
+      (!createdAt?.gt || file.createdAt > createdAt.gt)
   }
 })
 
@@ -187,6 +188,26 @@ describe('the file that was accepted last wins', () => {
 
     expect(db.workout.calories).toBe(600)
     expect(linked()).toEqual(['600'])
+  })
+
+  it('also when a replacement was cut off and both files come again', async () => {
+    await send('600')
+    await work(1)
+    await send('400')
+    db.onSave = async () => {
+      throw new Error('connection lost')
+    }
+    await expect(work(2)).rejects.toThrow('connection lost')
+
+    // The workout may hold a part of the new file, so the old one is not confirmed.
+    await expect(confirm('600')).resolves.toMatchObject({ state: 'unknown' })
+    await expect(send('600')).resolves.toMatchObject({ state: 'queued' })
+    await work(2)
+    await work(3)
+
+    expect(db.workout.calories).toBe(600)
+    expect(linked()).toEqual(['600'])
+    expect(db.files).toHaveLength(1)
   })
 
   it('keeps the route of a first upload when the next one lacks it', async () => {

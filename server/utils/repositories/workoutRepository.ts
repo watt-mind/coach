@@ -326,11 +326,12 @@ export const workoutRepository = {
 
   /**
    * The workout changed in a way its analysis describes. The text stays readable, its scores no
-   * longer count, and a run still working from the old version cannot save its result.
+   * longer count (see `isAnalysisOutdated`), and a run still working from the old version cannot
+   * save its result. Returns whether the status is OUTDATED now: an attempt that waits or failed
+   * keeps its own.
    */
   async markAnalysisOutdated(id: string): Promise<boolean> {
-    return this.updateAnalysis(id, ['COMPLETED', 'PROCESSING'], {
-      aiAnalysisStatus: 'OUTDATED',
+    const withoutScores = {
       overallScore: null,
       technicalScore: null,
       effortScore: null,
@@ -341,7 +342,18 @@ export const workoutRepository = {
       effortManagementExplanation: null,
       pacingStrategyExplanation: null,
       executionConsistencyExplanation: null
+    }
+    const isOutdated = await this.updateAnalysis(id, ['COMPLETED', 'PROCESSING'], {
+      aiAnalysisStatus: 'OUTDATED',
+      ...withoutScores
     })
+    if (!isOutdated) {
+      await prisma.workout.updateMany({
+        where: { id, aiAnalysis: { not: null }, NOT: { aiAnalysisStatus: 'COMPLETED' } },
+        data: withoutScores
+      })
+    }
+    return isOutdated
   },
 
   /**

@@ -3,7 +3,7 @@ import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import crypto from 'crypto'
 import { dispatchTask } from '../../utils/task-dispatcher'
-import { acceptFitFileAgain } from '../../utils/fit-file-versions'
+import { acceptFitFileAgain, isCurrentFitFile } from '../../utils/fit-file-versions'
 
 defineRouteMeta({
   openAPI: {
@@ -196,11 +196,13 @@ export default defineEventHandler(async (event) => {
                 externalId: stableExternalId
               }
             },
-            select: { id: true, fitFile: { select: { id: true, hash: true } } }
+            select: { id: true, fitFile: { select: { id: true, hash: true, createdAt: true } } }
           })
         : null
-      // A file is linked to its workout while the workout holds all of its data.
-      const processedFile = existingWorkout?.fitFile?.hash === hash ? existingWorkout.fitFile : null
+      const currentFile = isCurrentFitFile(existingWorkout?.fitFile)
+        ? existingWorkout?.fitFile
+        : null
+      const processedFile = currentFile?.hash === hash ? currentFile : null
 
       if (confirmOnly) {
         const file =
@@ -244,7 +246,7 @@ export default defineEventHandler(async (event) => {
               ...(existingWorkout ? { workoutId: null } : {})
             }
           })
-      const isUnfinishedImport = Boolean(existingWorkout && !existingWorkout.fitFile && existing)
+      const isUnfinishedImport = Boolean(existingWorkout && !currentFile && existing)
 
       if (existingWorkout && (isProcessed || (!refreshExisting && !isUnfinishedImport))) {
         results.duplicates++
