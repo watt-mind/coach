@@ -26,14 +26,19 @@ export async function refreshFuelingAfterSymptom(
 ) {
   if (!events.some(changesFueling)) return
 
-  const timezone = await getUserTimezone(userId)
-  const days = events.flatMap(({ timestamp }) => {
-    const day = getUserLocalDate(timezone, timestamp)
-    const nextDay = new Date(day)
-    nextDay.setUTCDate(day.getUTCDate() + 1)
-    return [day, nextDay]
-  })
-  await refreshStoredFuelingPlans(userId, days, 'JourneyService')
+  try {
+    const timezone = await getUserTimezone(userId)
+    const days = events.flatMap(({ timestamp }) => {
+      const day = getUserLocalDate(timezone, timestamp)
+      const nextDay = new Date(day)
+      nextDay.setUTCDate(day.getUTCDate() + 1)
+      return [day, nextDay]
+    })
+    await refreshStoredFuelingPlans(userId, days, 'JourneyService')
+  } catch (error) {
+    // The event is saved; only the plans are late.
+    console.error('[JourneyService] Failed to refresh the fueling plans:', error)
+  }
 }
 
 export const journeyService = {

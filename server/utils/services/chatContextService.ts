@@ -180,6 +180,7 @@ export async function buildAthleteContext(
       feel: true,
       description: true,
       overallScore: true,
+      aiAnalysisStatus: true,
       aiAnalysisJson: true
     }
   })
@@ -533,7 +534,7 @@ export async function buildAthleteContext(
       if (workout.overallScore) athleteContext += ` | Score: ${workout.overallScore}/10`
       athleteContext += '\n'
 
-      if (workout.aiAnalysisJson) {
+      if (workout.aiAnalysisJson && workout.aiAnalysisStatus !== 'OUTDATED') {
         const analysis = workout.aiAnalysisJson as any
         athleteContext += `  - Key Insight: ${analysis.executive_summary || analysis.quick_take || 'Analysis available'}\n`
       }

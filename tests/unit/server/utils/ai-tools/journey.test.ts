@@ -1,12 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { journeyTools } from '../../../../../server/utils/ai-tools/journey'
-import { journeyService } from '../../../../../server/utils/services/journeyService'
+import {
+  journeyService,
+  refreshFuelingAfterSymptom
+} from '../../../../../server/utils/services/journeyService'
 import { prisma } from '../../../../../server/utils/db'
 
 vi.mock('../../../../../server/utils/services/journeyService', () => ({
   journeyService: {
     recordEvent: vi.fn()
-  }
+  },
+  refreshFuelingAfterSymptom: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -217,6 +221,21 @@ describe('journeyTools', () => {
         })
       )
     })
+  })
+
+  it('lets the stored fueling plans follow a changed or deleted symptom', async () => {
+    const tools = journeyTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
+    const options = { toolCallId: '1', messages: [], context: {} }
+    const event = { id: 'e1', timestamp: new Date(), category: 'FATIGUE', severity: 8 }
+    const milder = { ...event, severity: 2 }
+    vi.mocked(prisma.athleteJourneyEvent.findUnique).mockResolvedValue(event as any)
+    vi.mocked(prisma.athleteJourneyEvent.update).mockResolvedValue(milder as any)
+
+    await tools.update_wellness_event.execute!({ id: 'e1', severity: 2 }, options)
+    expect(refreshFuelingAfterSymptom).toHaveBeenLastCalledWith(userId, [event, milder])
+
+    await tools.delete_wellness_event.execute!({ id: 'e1' }, options)
+    expect(refreshFuelingAfterSymptom).toHaveBeenLastCalledWith(userId, [event])
   })
 
   describe('delete_wellness_event', () => {

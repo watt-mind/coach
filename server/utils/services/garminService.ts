@@ -747,6 +747,10 @@ export const GarminService = {
         userId,
         date: utcDate,
         sleepSecs: record.durationInSeconds || null,
+        // Reads prefer the hours, so they must not stay from another device.
+        sleepHours: record.durationInSeconds
+          ? Math.round((record.durationInSeconds / 3600) * 10) / 10
+          : null,
         sleepScore: record.overallSleepScore?.value || null,
         spO2: extractGarminSpO2Percentage(record),
         sleepDeepSecs: record.deepSleepDurationInSeconds || null,

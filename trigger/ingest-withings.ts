@@ -26,6 +26,7 @@ import {
   writeSyncStatus
 } from '../server/utils/integration-sync-status'
 import { shouldIngestActivities, shouldIngestWellness } from '../server/utils/integration-settings'
+import { isSleepFromOtherDevice } from '../server/utils/wellness-edits'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { workoutStreamRepository } from '../server/utils/repositories/workoutStreamRepository'
@@ -94,7 +95,10 @@ export const ingestWithingsTask = task({
     let skippedCount = 0
     let sleepUpsertCount = 0
     let workoutUpsertCount = 0
-    let failedCount = 0
+    let sleepSkippedCount = 0
+    let failedMeasureCount = 0
+    let failedSleepCount = 0
+    let failedWorkoutCount = 0
 
     try {
       const settings = (integration.settings as Record<string, any> | null) || {}
@@ -132,104 +136,109 @@ export const ingestWithingsTask = task({
 
       // Upsert wellness data (Measures), oldest first so that the latest reading of a day stands
       for (const group of [...measureGroups].sort((x, y) => x.date - y.date)) {
-        const wellness = normalizeWithingsMeasureGroup(group, userId, timezone)
+        try {
+          const wellness = normalizeWithingsMeasureGroup(group, userId, timezone)
 
-        if (!wellness) {
-          skippedCount++
-          continue
-        }
-
-        const day = await resolveWithingsMeasureDay(userId, group, wellness.date)
-
-        // Fetch existing for rawJson merging
-        const existingWellness = await prisma.wellness.findUnique({
-          where: {
-            userId_date: {
-              userId,
-              date: day
-            }
+          if (!wellness) {
+            skippedCount++
+            continue
           }
-        })
-        const existingRaw = (existingWellness?.rawJson as any) || {}
 
-        let stored = existingRaw.withings
-        if (existingWellness && stored && !stored.measuredAt) {
-          // Remembered so that other groups of the old import are recognised after this write
-          stored = { ...stored, legacyUntil: existingWellness.updatedAt.getTime() }
-        }
-        const reading = keepNewerWithingsReadings(wellness, group.date, stored)
-        if (!reading) {
-          skippedCount++
-          continue
-        }
+          const day = await resolveWithingsMeasureDay(userId, group, wellness.date)
 
-        const cleanWellness: any = {
-          userId,
-          date: day,
-          rawJson: { ...existingRaw, withings: reading.withings }
-        }
-        if (reading.weight) cleanWellness.weight = roundToTwoDecimals(reading.weight)
-        if (reading.spO2 !== null) cleanWellness.spO2 = reading.spO2
-        if (reading.restingHr !== null) cleanWellness.restingHr = reading.restingHr
-
-        const { record } = await wellnessRepository.upsert(
-          userId,
-          day,
-          cleanWellness as any,
-          cleanWellness as any,
-          'withings'
-        )
-        upsertedCount++
-
-        await bodyMeasurementService.recordWellnessMetrics(
-          userId,
-          {
-            id: record.id,
-            date: record.date,
-            weight: reading.weight,
-            // Only the readings taken from this group, not the older ones it also holds
-            rawJson: {
-              withings: {
-                ...wellness.rawJson.withings,
-                fatRatio: reading.fatRatio,
-                muscleMass: reading.muscleMass,
-                boneMass: reading.boneMass
+          // Fetch existing for rawJson merging
+          const existingWellness = await prisma.wellness.findUnique({
+            where: {
+              userId_date: {
+                userId,
+                date: day
               }
             }
-          },
-          'withings'
-        )
-
-        const entries = [
-          ['body_fat_pct', reading.fatRatio, 'pct'],
-          ['muscle_mass_kg', reading.muscleMass, 'kg'],
-          ['bone_mass_kg', reading.boneMass, 'kg']
-        ] as const
-        for (const [metricKey, value, unit] of entries) {
-          if (value === null) continue
-          await bodyMeasurementService.recordEntry({
-            userId,
-            recordedAt: record.date,
-            metricKey,
-            value,
-            unit,
-            source: 'withings',
-            sourceRefType: 'wellness',
-            sourceRefId: record.id
           })
-        }
+          const existingRaw = (existingWellness?.rawJson as any) || {}
 
-        // Also update the User profile weight if this is the most recent measurement
-        const isRecent = new Date().getTime() - record.date.getTime() < 7 * 24 * 60 * 60 * 1000 // within 7 days
-        if (isRecent && cleanWellness.weight) {
-          await athleteMetricsService.updateMetrics(
+          let stored = existingRaw.withings
+          if (existingWellness && stored && !stored.measuredAt) {
+            // Remembered so that other groups of the old import are recognised after this write
+            stored = { ...stored, legacyUntil: existingWellness.updatedAt.getTime() }
+          }
+          const reading = keepNewerWithingsReadings(wellness, group.date, stored)
+          if (!reading) {
+            skippedCount++
+            continue
+          }
+
+          const cleanWellness: any = {
+            userId,
+            date: day,
+            rawJson: { ...existingRaw, withings: reading.withings }
+          }
+          if (reading.weight) cleanWellness.weight = roundToTwoDecimals(reading.weight)
+          if (reading.spO2 !== null) cleanWellness.spO2 = reading.spO2
+          if (reading.restingHr !== null) cleanWellness.restingHr = reading.restingHr
+
+          const { record } = await wellnessRepository.upsert(
+            userId,
+            day,
+            cleanWellness as any,
+            cleanWellness as any,
+            'withings'
+          )
+          upsertedCount++
+
+          await bodyMeasurementService.recordWellnessMetrics(
             userId,
             {
-              weight: cleanWellness.weight,
-              date: record.date
+              id: record.id,
+              date: record.date,
+              weight: reading.weight,
+              // Only the readings taken from this group, not the older ones it also holds
+              rawJson: {
+                withings: {
+                  ...wellness.rawJson.withings,
+                  fatRatio: reading.fatRatio,
+                  muscleMass: reading.muscleMass,
+                  boneMass: reading.boneMass
+                }
+              }
             },
-            { weightUpdateSource: 'sync' }
+            'withings'
           )
+
+          const entries = [
+            ['body_fat_pct', reading.fatRatio, 'pct'],
+            ['muscle_mass_kg', reading.muscleMass, 'kg'],
+            ['bone_mass_kg', reading.boneMass, 'kg']
+          ] as const
+          for (const [metricKey, value, unit] of entries) {
+            if (value === null) continue
+            await bodyMeasurementService.recordEntry({
+              userId,
+              recordedAt: record.date,
+              metricKey,
+              value,
+              unit,
+              source: 'withings',
+              sourceRefType: 'wellness',
+              sourceRefId: record.id
+            })
+          }
+
+          // Also update the User profile weight if this is the most recent measurement
+          const isRecent = new Date().getTime() - record.date.getTime() < 7 * 24 * 60 * 60 * 1000 // within 7 days
+          if (isRecent && cleanWellness.weight) {
+            await athleteMetricsService.updateMetrics(
+              userId,
+              {
+                weight: cleanWellness.weight,
+                date: record.date
+              },
+              { weightUpdateSource: 'sync' }
+            )
+          }
+        } catch (error) {
+          failedMeasureCount++
+          logger.error('[Withings Ingest] Failed to save measurement', { date: group.date, error })
         }
       }
 
@@ -272,6 +281,14 @@ export const ingestWithingsTask = task({
                 }
               })
 
+              // A night that another device recorded stays as it is.
+              const hasSleep = existingWellness?.sleepSecs || existingWellness?.sleepHours
+              if (hasSleep && isSleepFromOtherDevice(existingWellness.history, 'withings')) {
+                sleepSkippedCount++
+                skippedCount++
+                continue
+              }
+
               if (existingWellness && existingWellness.rawJson) {
                 const existingRaw = existingWellness.rawJson as any
                 cleanWellness.rawJson = {
@@ -289,7 +306,7 @@ export const ingestWithingsTask = task({
               )
               sleepUpsertCount++
             } catch (error) {
-              failedCount++
+              failedSleepCount++
               logger.error('[Withings Ingest] Failed to save sleep', { date: summary.date, error })
             }
           }
@@ -425,7 +442,7 @@ export const ingestWithingsTask = task({
                 await workoutStreamRepository.upsert(upsertedWorkout.record.id, streams)
               }
             } catch (error) {
-              failedCount++
+              failedWorkoutCount++
               logger.error('[Withings Ingest] Failed to save workout', {
                 externalId: normalizedWorkout.externalId,
                 error
@@ -457,9 +474,16 @@ export const ingestWithingsTask = task({
         logger.log('[Withings Ingest] Workouts Disabled - Skipping')
       }
 
-      // Everything else is saved by now, but the run must not report a complete import.
-      if (failedCount > 0) {
-        throw new Error(`${failedCount} Withings records could not be saved`)
+      // A single bad record is only logged, or it would fail every sync until it is out of the
+      // window. When several of a kind fail and none is saved, the import itself is broken.
+      for (const [kind, failed, handled] of [
+        ['measurements', failedMeasureCount, upsertedCount],
+        ['sleep records', failedSleepCount, sleepUpsertCount + sleepSkippedCount],
+        ['workouts', failedWorkoutCount, workoutUpsertCount]
+      ] as const) {
+        if (failed > 1 && handled === 0) {
+          throw new Error(`None of ${failed} Withings ${kind} could be saved`)
+        }
       }
 
       logger.log(

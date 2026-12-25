@@ -30,3 +30,16 @@ export function athleteEditedFields(history: unknown): Set<string> {
   fields.delete('date')
   return fields
 }
+
+/**
+ * Whether the sleep of a wellness record that has one was last recorded by another source.
+ * Corrections by the athlete don't count: the import keeps those fields on its own.
+ */
+export function isSleepFromOtherDevice(history: unknown, source: string): boolean {
+  const writes = (Array.isArray(history) ? history : []).filter(
+    ({ changes }) => changes === 'created' || changes?.sleepSecs || changes?.sleepHours
+  )
+  const device = writes.findLast((entry) => !entry.athleteEntry && !isAthleteWrite(entry.source))
+  // Sleep without any history is an old import; Withings saved none before it kept one.
+  return device ? device.source !== source : writes.length === 0
+}

@@ -4,6 +4,7 @@ import { chatService } from '../../../../server/utils/services/chatService'
 import { sendTelegramMessage } from '../../../../server/utils/telegram'
 import { prisma } from '../../../../server/utils/db'
 import webhook from '../../../../server/api/integrations/telegram/webhook.post'
+import { claimPendingWebhookLogs } from '../../../../cli/worker/start'
 
 const generateText = vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -155,6 +156,19 @@ describe('POST /api/integrations/telegram/webhook repeated deliveries', () => {
     expect(generateText).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps an update that is being answered away from the webhook worker', async () => {
+    await send('hi', 13)
+
+    const { status } = vi.mocked(prisma.webhookLog.create).mock.lastCall![0].data
+    const client = { $queryRaw: vi.fn(async () => []), $executeRaw: vi.fn() }
+    await claimPendingWebhookLogs(client as any)
+    const claimed = (client.$queryRaw.mock.lastCall as any)[0].sql.match(
+      /WHERE "status" = '(\w+)'/
+    )[1]
+    expect(claimed).toBe('PENDING')
+    expect(status).not.toBe(claimed)
+  })
+
   it('tries the notice again when Telegram refuses it', async () => {
     await send('hi', 12)
     vi.mocked(prisma.webhookLog.updateMany).mockResolvedValueOnce({ count: 1 })
@@ -163,7 +177,7 @@ describe('POST /api/integrations/telegram/webhook repeated deliveries', () => {
     await expect(send('hi', 12)).rejects.toThrow('429')
     expect(prisma.webhookLog.update).toHaveBeenLastCalledWith({
       where: { id: 'telegram-update-12' },
-      data: { status: 'PENDING' }
+      data: { status: 'PROCESSING' }
     })
   })
 
