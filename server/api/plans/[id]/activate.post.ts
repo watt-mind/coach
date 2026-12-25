@@ -293,6 +293,7 @@ export default defineEventHandler(async (event) => {
       }
     )
 
+  let jobId: string | undefined
   let anchorLinks: Array<{ id: string; trainingWeekId: string | null }> = []
   try {
     // Unlink anchored workouts
@@ -307,7 +308,7 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    if (plan.blocks.length > 0) await dispatchBlock(0)
+    if (plan.blocks.length > 0) jobId = (await dispatchBlock(0)).id
   } catch (error) {
     // Nothing is queued: leave the draft as it was, and the current plan in place.
     await trainingPlanRepository.update(planId, userId, {
@@ -351,5 +352,5 @@ export default defineEventHandler(async (event) => {
     console.error(`Failed to archive the previous plans of plan ${planId}:`, error)
   }
 
-  return { success: true }
+  return { success: true, ...(jobId ? { jobId } : {}) }
 })

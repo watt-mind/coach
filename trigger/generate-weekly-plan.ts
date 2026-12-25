@@ -47,6 +47,11 @@ import {
   removeReplacedPlannedWorkoutsFromIntervals
 } from '../server/utils/intervals-sync'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../server/utils/published-event'
+import {
+  isPreviewOnlyPlan,
+  NOT_A_DRAFT_PREVIEW,
+  saveDraftWeekPreview
+} from '../server/utils/plans/draft-preview'
 import { hasPlanEnded } from '../server/utils/plans/ended-plan'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
 import {
@@ -207,6 +212,8 @@ ${days}`,
   }
 }
 
+/** The draft was activated, or its activation was undone, while its week was generated. */
+const PLAN_CHANGED_RESULT = { success: false, skipped: true, reason: 'PLAN_CHANGED' }
 const PLAN_ENDED_RESULT = { success: false, skipped: true, reason: 'PLAN_ENDED' }
 
 export async function runGenerateWeeklyPlan(payload: {
@@ -291,6 +298,7 @@ export async function runGenerateWeeklyPlan(payload: {
   // Plans saved before CW-1244 can carry the day before as their start, with the right end.
   const planOfThisWeek = {
     userId,
+    ...NOT_A_DRAFT_PREVIEW,
     OR: [
       { weekStartDate: calendarStart },
       {
@@ -495,6 +503,8 @@ export async function runGenerateWeeklyPlan(payload: {
   let planContext = ''
   let weekVolumeTargetMinutes: number | null = null
   let weekTssTarget: number | null = null
+  // The week of a draft is only shown in the draft; the live calendar stays as it is.
+  let isPreview = false
   if (trainingWeekId) {
     const fullContext = await prisma.trainingWeek.findUnique({
       where: { id: trainingWeekId },
@@ -515,6 +525,7 @@ export async function runGenerateWeeklyPlan(payload: {
     }
 
     if (fullContext) {
+      isPreview = isPreviewOnlyPlan(fullContext.block.plan)
       weekVolumeTargetMinutes = fullContext.volumeTargetMinutes || null
       weekTssTarget = fullContext.tssTarget || null
       planContext = `
@@ -1147,12 +1158,18 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
 
     // The lock makes a plan that is being ended right now wait for this save, or the reverse.
     if (targetTrainingWeekId) {
-      const [plan] = await tx.$queryRaw<Array<{ status: string }>>`
-        SELECT plan."status" FROM "TrainingPlan" plan
+      const [plan] = await tx.$queryRaw<Array<{ status: string; isTemplate?: boolean }>>`
+        SELECT plan."status", plan."isTemplate" FROM "TrainingPlan" plan
         JOIN "TrainingBlock" block ON block."trainingPlanId" = plan."id"
         JOIN "TrainingWeek" week ON week."blockId" = block."id"
         WHERE week."id" = ${targetTrainingWeekId} FOR SHARE OF plan`
-      if (!plan || hasPlanEnded(plan.status)) return null
+      if (!plan || hasPlanEnded(plan.status)) return PLAN_ENDED_RESULT
+      if (isPreviewOnlyPlan(plan) !== isPreview) return PLAN_CHANGED_RESULT
+      if (isPreview) {
+        return {
+          preview: await saveDraftWeekPreview(tx, planData, targetTrainingWeekId, workoutsToCreate)
+        }
+      }
     }
 
     // Read again: the plan may have been deleted, or created by another run, in the meantime.
@@ -1209,11 +1226,30 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     const created = await tx.plannedWorkout.createMany({ data: workoutsToCreate as any })
     return { savedPlan, replaced, deleted, created }
   })
-  if (!saved) {
-    logger.warn('The plan ended during generation, skipping persistence', {
-      trainingWeekId: targetTrainingWeekId
+  if ('skipped' in saved) {
+    logger.warn('The plan ended or changed during generation, skipping persistence', {
+      trainingWeekId: targetTrainingWeekId,
+      reason: saved.reason
     })
-    return PLAN_ENDED_RESULT
+    return saved
+  }
+  const buildResult = (weeklyPlan: {
+    id: string
+    totalTSS: number | null
+    workoutCount: number | null
+  }) => ({
+    success: true,
+    planId: weeklyPlan.id,
+    userId,
+    weekStart: alignedWeekStart.toISOString(),
+    weekEnd: alignedWeekEndUTC.toISOString(),
+    daysPlanned: effectiveDaysToPlan,
+    totalTSS: weeklyPlan.totalTSS,
+    workoutCount: weeklyPlan.workoutCount
+  })
+  if (saved.preview) {
+    logger.log('Draft week preview saved', { planId: saved.preview.id })
+    return buildResult(saved.preview)
   }
   const { savedPlan, replaced, deleted, created } = saved
   logger.log('Replaced planned workouts', {
@@ -1263,16 +1299,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
 
   logger.log('Plan saved', { planId: savedPlan.id })
 
-  return {
-    success: true,
-    planId: savedPlan.id,
-    userId,
-    weekStart: alignedWeekStart.toISOString(),
-    weekEnd: alignedWeekEndUTC.toISOString(),
-    daysPlanned: effectiveDaysToPlan,
-    totalTSS: savedPlan.totalTSS,
-    workoutCount: savedPlan.workoutCount
-  }
+  return buildResult(savedPlan)
 }
 
 registerTaskHandler('generate-weekly-plan', runGenerateWeeklyPlan)

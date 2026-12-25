@@ -222,6 +222,63 @@ describe('POST /api/recommendations/[id]/accept', () => {
     })
   })
 
+  it.each(['queued', 'failed'] as const)(
+    'removes the old steps of a changed session when the new ones are %s',
+    async (status) => {
+      const handler = await getHandler()
+      const { enqueuePlannedWorkoutStructureGeneration } =
+        await import('../../../../../server/utils/planned-workout-structure-trigger')
+      const { isIntervalsEventId } = await import('../../../../../server/utils/intervals')
+      vi.mocked(isIntervalsEventId).mockReturnValue(true)
+      vi.mocked(enqueuePlannedWorkoutStructureGeneration).mockResolvedValue({ status } as any)
+      const workout = {
+        id: 'planned-1',
+        title: 'Intervals',
+        type: 'Ride',
+        externalId: '123',
+        completed: false,
+        completionStatus: 'PENDING',
+        completedWorkouts: [],
+        updatedAt: new Date('2026-03-12T06:00:00.000Z'),
+        syncStatus: 'SYNCED',
+        date: new Date('2026-03-12T00:00:00Z')
+      }
+      vi.mocked(prisma.activityRecommendation.findUnique).mockResolvedValue({
+        id: 'rec-1',
+        userId: 'user-1',
+        date: workout.date,
+        userAccepted: false,
+        plannedWorkoutId: 'planned-1',
+        analysisJson: {
+          guardrails: {
+            targetPlannedWorkout: { id: 'planned-1', updatedAt: '2026-03-12T06:00:00.000Z' }
+          },
+          suggested_modifications: { new_type: 'Ride', new_title: 'Easy', new_duration_min: 30 }
+        },
+        plannedWorkout: workout
+      } as any)
+      vi.mocked(prisma.plannedWorkout.update).mockResolvedValue({
+        ...workout,
+        title: 'Easy'
+      } as any)
+
+      const result = await handler({ context: { params: { id: 'rec-1' } } } as any)
+
+      expect(prisma.plannedWorkout.update).toHaveBeenCalledWith({
+        where: { id: 'planned-1' },
+        data: expect.objectContaining({
+          title: 'Easy',
+          durationSec: 1800,
+          structuredWorkout: Prisma.JsonNull
+        })
+      })
+      expect(result).toMatchObject({ success: true, structureGeneration: status })
+      // The generation publishes the change itself, so only a failed one is published here.
+      expect(syncPlannedWorkoutToIntervals).toHaveBeenCalledTimes(status === 'failed' ? 1 : 0)
+      vi.mocked(isIntervalsEventId).mockReturnValue(false)
+    }
+  )
+
   it('fails safely when the linked workout is already completed', async () => {
     const handler = await getHandler()
 

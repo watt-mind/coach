@@ -46,6 +46,16 @@ const ACTIVE_RUN_STATUSES = new Set([
   'PENDING_VERSION',
   'DELAYED'
 ])
+
+export type TaskRunOutcome = 'running' | 'completed' | 'failed' | 'unknown'
+
+/** What a run's status means for someone waiting for it. Every other way to end is a failure. */
+export function getTaskRunOutcome(status?: string): TaskRunOutcome {
+  if (!status || status === 'UNKNOWN' || status === 'NOT_FOUND') return 'unknown'
+  if (ACTIVE_RUN_STATUSES.has(status)) return 'running'
+  return status === 'COMPLETED' || status === 'SUCCESS' ? 'completed' : 'failed'
+}
+
 const REDIS_RUN_PREFIX = 'redis:'
 const INLINE_RUN_PREFIX = 'inline:'
 const DEFAULT_REDIS_ATTEMPTS = 3
@@ -565,7 +575,7 @@ export async function getTaskStatus(
   taskIdentifier: string,
   runId: string,
   userId?: string
-): Promise<{ isRunning: boolean; status?: string }> {
+): Promise<{ isRunning: boolean; status?: string; output?: unknown }> {
   try {
     const run = await getTaskRun(runId)
     if (
@@ -575,7 +585,11 @@ export async function getTaskStatus(
     ) {
       return { isRunning: false, status: 'NOT_FOUND' }
     }
-    return { isRunning: ACTIVE_RUN_STATUSES.has(run.status), status: run.status }
+    return {
+      isRunning: ACTIVE_RUN_STATUSES.has(run.status),
+      status: run.status,
+      ...(run.output !== undefined ? { output: run.output } : {})
+    }
   } catch {
     return { isRunning: false, status: 'UNKNOWN' }
   }

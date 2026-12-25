@@ -30,7 +30,8 @@ vi.mock('../../../server/utils/db', () => ({
       create: vi.fn(),
       findUnique: vi.fn(),
       upsert: vi.fn(),
-      update: vi.fn()
+      update: vi.fn(),
+      deleteMany: vi.fn()
     },
 
     report: { findFirst: vi.fn() },
@@ -744,6 +745,88 @@ describe('generateWeeklyPlan task', () => {
       expect(prisma.weeklyTrainingPlan.create).not.toHaveBeenCalled()
     })
 
+    describe('the week of a draft', () => {
+      const draftWeek = {
+        ...trainingWeek,
+        block: {
+          ...trainingWeek.block,
+          plan: { ...trainingWeek.block.plan, status: 'DRAFT', isTemplate: false }
+        }
+      }
+      const live = { id: 'live', date: new Date('2026-03-16'), title: 'Today', completed: false }
+
+      beforeEach(async () => {
+        const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+        vi.mocked(generateStructuredAnalysis).mockResolvedValue({ days: compliantDays } as any)
+        vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue(draftWeek as any)
+        vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([live] as any)
+      })
+
+      const expectCalendarUntouched = async () => {
+        const intervals = await import('../../../server/utils/intervals-sync')
+        expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+        expect(prisma.plannedWorkout.updateMany).not.toHaveBeenCalled()
+        expect(prisma.plannedWorkout.createMany).not.toHaveBeenCalled()
+        expect(prisma.weeklyTrainingPlan.update).not.toHaveBeenCalled()
+        expect(intervals.removeReplacedPlannedWorkoutsFromIntervals).not.toHaveBeenCalled()
+        expect(intervals.autoUploadPlannedWorkoutToIntervalsIfEnabled).not.toHaveBeenCalled()
+        expect(refreshStoredFuelingPlans).not.toHaveBeenCalled()
+      }
+
+      it('is saved as a preview that the draft shows, and leaves the calendar alone', async () => {
+        vi.mocked(prisma.$queryRaw).mockResolvedValue([{ status: 'DRAFT', isTemplate: false }])
+
+        await expect(
+          runGenerateWeeklyPlan({
+            userId: 'user-1',
+            trainingWeekId: 'week-1',
+            anchorWorkoutIds: ['live']
+          })
+        ).resolves.toMatchObject({ success: true, workoutCount: 2 })
+
+        await expectCalendarUntouched()
+        const { data } = vi.mocked(prisma.weeklyTrainingPlan.create).mock.calls[0]![0] as any
+        expect(data.status).toBe('PREVIEW')
+
+        const { withDraftPreview } = await import('../../../server/utils/plans/draft-preview')
+        vi.mocked(prisma.weeklyTrainingPlan.findFirst).mockResolvedValue(data)
+        const plan = {
+          userId: 'user-1',
+          status: 'DRAFT',
+          isTemplate: false,
+          blocks: [
+            {
+              weeks: [
+                { id: 'week-1', workouts: [] },
+                { id: 'week-2', workouts: [] }
+              ]
+            }
+          ]
+        }
+        const [first, second] = (await withDraftPreview(plan)).blocks[0]!.weeks as any[]
+        // The anchored Monday stays free
+        expect(first.workouts).toMatchObject([
+          { title: 'Ride', type: 'Ride', durationSec: 9000, date: '2026-03-18T00:00:00.000Z' }
+        ])
+        expect(first.workouts[0].id).toEqual(expect.any(String))
+        expect(second.workouts).toEqual([])
+
+        const active = { ...plan, status: 'ACTIVE' }
+        await expect(withDraftPreview(active)).resolves.toBe(active)
+      })
+
+      it('saves nothing when the draft was activated during the generation', async () => {
+        vi.mocked(prisma.$queryRaw).mockResolvedValue([{ status: 'ACTIVE', isTemplate: false }])
+
+        await expect(
+          runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+        ).resolves.toMatchObject({ success: false, reason: 'PLAN_CHANGED' })
+
+        await expectCalendarUntouched()
+        expect(prisma.weeklyTrainingPlan.create).not.toHaveBeenCalled()
+      })
+    })
+
     it('asks the AI nothing for a week of a plan that has already ended', async () => {
       const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
       const plan = { ...trainingWeek.block.plan, status: 'ABANDONED' }
@@ -914,6 +997,7 @@ describe('generateWeeklyPlan task', () => {
       for (const [args] of lookups as any[]) {
         expect(args.where).toEqual({
           userId: 'user-1',
+          status: { not: 'PREVIEW' },
           OR: [
             { weekStartDate: start },
             {
