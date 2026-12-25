@@ -25,6 +25,14 @@ describe('sportSettingsChanges (CW-1346)', () => {
     ])
   })
 
+  it('sends an emptied number field as no value, also of a new profile', () => {
+    const added = { name: 'Swim', types: ['Swim'], ftp: '' }
+    expect(sportSettingsChanges([ride], [{ ...ride, ftp: '', lthr: '' }, added])).toEqual([
+      { id: 'ride', ftp: null },
+      { ...added, ftp: null }
+    ])
+  })
+
   it('sends a new profile whole', () => {
     const added = { name: 'Swim', types: ['Swim'], externalId: 'manual_1' }
     expect(sportSettingsChanges([ride], [ride, added])).toEqual([added])

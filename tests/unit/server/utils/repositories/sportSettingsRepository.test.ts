@@ -421,6 +421,31 @@ describe('sportSettingsRepository', () => {
       expect((await save(existing, { thresholdPace: null })).paceZones).toEqual([])
     })
 
+    // 48 m/min; the end of the last zone is 999
+    const perMinute = {
+      thresholdPace: 48,
+      paceZones: [
+        { name: 'Z1', min: 0, max: 48 },
+        { name: 'Z2', min: 48, max: 999 }
+      ]
+    }
+    it.each(['id', 'externalId'] as const)(
+      'and the pace of an old row in metres/minute are converted together (%s)',
+      async (by) => {
+        const edited = [{ name: 'Mine', min: 0, max: 0.7 }]
+        expect(await save(perMinute, { paceZones: edited }, by)).toMatchObject({
+          thresholdPace: 0.8,
+          paceZones: edited
+        })
+        vi.clearAllMocks()
+        const cleared = await save(perMinute, { thresholdPace: null }, by)
+        expect(cleared.thresholdPace).toBeNull()
+        expect(cleared.paceZones[0].max).toBeCloseTo(0.8)
+        vi.clearAllMocks()
+        expect((await save(perMinute, { name: 'Swim' }, by)).thresholdPace).toBeUndefined()
+      }
+    )
+
     const read = async (setting: any) => {
       const row = { isDefault: true, id: 's-1', ...setting }
       vi.mocked(prisma.sportSettings.findMany).mockResolvedValue([row])
@@ -452,6 +477,67 @@ describe('sportSettingsRepository', () => {
       expect(setting.thresholdPace).toBeCloseTo(mps)
       expect(setting.paceZones[0].max).toBeCloseTo(mps)
       expect(setting.paceZones[1].max).toBeCloseTo(16.65)
+    })
+  })
+
+  describe('zones imported from Intervals.icu (CW-1346)', () => {
+    const imported = (bounds: number[]) =>
+      bounds.map((max, i) => ({ name: `Zone ${i + 1}`, min: i === 0 ? 0 : bounds[i - 1]!, max }))
+    const save = async (existing: any, setting: any) => {
+      const stored = { id: 's-1', userId, ...existing }
+      vi.mocked(prisma.sportSettings.findUnique).mockResolvedValue(stored)
+      vi.mocked(prisma.sportSettings.update).mockResolvedValue(stored)
+      await sportSettingsRepository.upsertSettings(userId, [{ id: 's-1', ...setting }])
+      return vi.mocked(prisma.sportSettings.update).mock.lastCall![0].data as any
+    }
+    const power = imported([126, 172, 206, 240, 275, 344, 2288])
+    const hr = imported([136, 152, 158, 169, 174, 179, 188])
+
+    it('follow the threshold when they have the proposed percentages', async () => {
+      expect((await save({ ftp: 229, powerZones: power }, { ftp: 250 })).powerZones).toEqual(
+        imported([138, 188, 225, 263, 300, 375, 2498])
+      )
+      const moved = await save({ lthr: 170, maxHr: 188, hrZones: hr }, { lthr: 160 })
+      expect(moved.hrZones).toEqual(imported([128, 142, 149, 158, 163, 168, 188]))
+    })
+
+    it('stay when the athlete typed a bound', async () => {
+      // 131 W is 57 % of FTP, so it could pass for a percentage
+      const typed = imported([131, 172, 206, 240, 275, 344, 2288])
+      expect((await save({ ftp: 229, powerZones: typed }, { ftp: 250 })).powerZones).toBeUndefined()
+      const single = power.map((zone, i) => (i === 1 ? { ...zone, max: 180 } : zone))
+      expect(
+        (await save({ ftp: 229, powerZones: single }, { ftp: 250, powerZones: single })).powerZones
+      ).toEqual(single)
+    })
+  })
+
+  describe('a second Default profile (CW-1346)', () => {
+    it('is not read: the filled one is used, in whatever order they come', async () => {
+      const empty = { id: 'a', isDefault: true, createdAt: new Date('2026-01-01') }
+      const filled = { id: 'b', isDefault: true, ftp: 229, createdAt: new Date('2026-06-01') }
+      const run = { id: 'c', isDefault: false }
+      for (const rows of [
+        [empty, filled, run],
+        [filled, empty, run]
+      ]) {
+        vi.mocked(prisma.sportSettings.findMany).mockResolvedValue(rows as any)
+        const ids = (await sportSettingsRepository.getByUserId(userId)).map((s: any) => s.id)
+        expect(ids).toEqual(['b', 'c'])
+      }
+    })
+
+    it('is not created from what a client or a sync sends', async () => {
+      vi.mocked(prisma.sportSettings.findUnique).mockResolvedValue(null)
+      vi.mocked(prisma.sportSettings.create).mockResolvedValue({} as any)
+      vi.mocked(prisma.sportSettings.upsert).mockResolvedValue({} as any)
+      const sent = { types: [], isDefault: true }
+      await sportSettingsRepository.upsertSettings(userId, [
+        sent,
+        { ...sent, source: 'system', externalId: 'default_other' }
+      ])
+      expect(vi.mocked(prisma.sportSettings.create).mock.lastCall![0].data.isDefault).toBe(false)
+      expect(vi.mocked(prisma.sportSettings.upsert).mock.lastCall![0].create.isDefault).toBe(false)
     })
   })
 

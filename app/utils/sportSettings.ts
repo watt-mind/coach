@@ -102,10 +102,16 @@ export function getPreferredMetric(
 const isEmptyValue = (value: unknown) =>
   value === null || value === undefined || (Array.isArray(value) && value.length === 0)
 
+/** A cleared number field holds '', which the server does not take for "no value". */
+const emptyToNull = (profile: any): Record<string, any> =>
+  Object.fromEntries(
+    Object.entries(profile).map(([key, value]) => [key, value === '' ? null : value])
+  )
+
 /** The fields of `edited` that differ from `original`. */
 export function changedFields(original: any, edited: any): Record<string, any> {
   return Object.fromEntries(
-    Object.entries(edited).filter(([key, value]) => {
+    Object.entries(emptyToNull(edited)).filter(([key, value]) => {
       const before = original[key]
       if (isEmptyValue(value) && isEmptyValue(before)) return false
       return JSON.stringify(value) !== JSON.stringify(before)
@@ -123,7 +129,7 @@ const isSameProfile = (a: any, b: any) =>
 export function sportSettingsChanges(loaded: any[], edited: any[]): any[] {
   return edited.flatMap((profile) => {
     const before = profile.id && loaded.find((other) => other.id === profile.id)
-    if (!before) return [profile]
+    if (!before) return [emptyToNull(profile)]
     const changes = changedFields(before, profile)
     return Object.keys(changes).length > 0 ? [{ ...changes, id: profile.id }] : []
   })

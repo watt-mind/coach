@@ -18,6 +18,8 @@ const { sportSettingsRepository } =
   await import('../../server/utils/repositories/sportSettingsRepository')
 const { calculatePaceZones } = await import('../../server/utils/zones')
 
+const { transferUserData } = await import('../../server/utils/data-management/user-data-transfer')
+
 const ids = ['profile-settings', 'profile-chat']
 
 async function clear() {
@@ -213,4 +215,38 @@ it('does not create a deleted profile again from a few changes (CW-1346)', async
   await expect(save({ id: 'gone', ftp: 300 })).rejects.toMatchObject({ statusCode: 404 })
   await expect(save({ ftp: 300 })).rejects.toMatchObject({ statusCode: 400 })
   expect(await prisma.sportSettings.count({ where: { userId, isDefault: false } })).toBe(0)
+})
+
+it('tells in the chat when custom zones of the Default profile stay (CW-1346)', async () => {
+  const userId = ids[1]!
+  const tools = profileTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
+  const call = { toolCallId: '1', messages: [], context: {} } as any
+  const { id } = await sportSettingsRepository.getDefault(userId)
+  const powerZones = [{ name: 'Mine', min: 0, max: 150 }]
+  await prisma.sportSettings.update({ where: { id }, data: { powerZones } })
+
+  expect(await tools.update_user_profile.execute!({ ftp: 260 }, call)).toMatchObject({
+    success: true,
+    zones_not_moved: ['power']
+  })
+})
+
+it('copies an account without making a second Default profile (CW-1346)', async () => {
+  const [sourceUserId, targetUserId] = ids as [string, string]
+  await sportSettingsRepository.getDefault(sourceUserId)
+  await sportSettingsRepository.getDefault(targetUserId)
+
+  // Another database: its row has an id that the target doesn't have
+  const source = prisma.$extends({
+    query: {
+      sportSettings: {
+        findMany: async ({ args, query }) =>
+          (await query(args)).map((row) => ({ ...row, id: `copy-${row.id}` }))
+      }
+    }
+  })
+  await transferUserData(source, prisma, { sourceUserId, targetUserId, sections: ['settings'] })
+
+  const where = { userId: targetUserId, isDefault: true }
+  expect(await prisma.sportSettings.count({ where })).toBe(1)
 })

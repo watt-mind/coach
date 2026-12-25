@@ -88,6 +88,41 @@ function normalizePace(setting: any) {
   }
 }
 
+/**
+ * A row in metres/minute is recognised by its pace and zones together. When one of them is written in
+ * m/s, the other has to be too.
+ */
+function convertedPace(stored: any, setting: any, zones: any) {
+  const inMps = normalizePace(stored)
+  if (inMps === stored || (setting.thresholdPace === undefined && !zones.paceZones)) return {}
+  return {
+    thresholdPace:
+      setting.thresholdPace === undefined ? inMps.thresholdPace : setting.thresholdPace,
+    paceZones: zones.paceZones || inMps.paceZones
+  }
+}
+
+const METRICS = ['ftp', 'lthr', 'maxHr', 'thresholdPace'] as const
+const ZONES = ['powerZones', 'hrZones', 'paceZones'] as const
+const filledFields = (setting: any) =>
+  METRICS.filter((key) => setting[key]).length + ZONES.filter((key) => setting[key]?.length).length
+
+/**
+ * Copied accounts can hold a second Default profile. Only the fuller one is used, then the older one;
+ * the rows stay as they are.
+ */
+function withoutExtraDefaults(settings: any[]) {
+  const [main] = settings
+    .filter((setting) => setting.isDefault)
+    .sort(
+      (a, b) =>
+        filledFields(b) - filledFields(a) ||
+        Number(a.createdAt) - Number(b.createdAt) ||
+        String(a.id).localeCompare(String(b.id))
+    )
+  return settings.filter((setting) => !setting.isDefault || setting === main)
+}
+
 function normalizePersistedSetting(setting: any) {
   if (!setting) return setting
   const { targetPolicy, loadPreference, targetFormatPolicy } =
@@ -111,7 +146,7 @@ export const sportSettingsRepository = {
       where: { userId },
       orderBy: { isDefault: 'desc' } // Default first
     })
-    const normalizedSettings = settings.map(normalizePersistedSetting)
+    const normalizedSettings = withoutExtraDefaults(settings).map(normalizePersistedSetting)
 
     // Lazy create Default if missing
     if (!normalizedSettings.some((s: any) => s.isDefault)) {
@@ -162,6 +197,7 @@ export const sportSettingsRepository = {
           }
         },
         update: {
+          isDefault: true,
           ftp: legacyProfile.ftp,
           lthr: legacyProfile.lthr,
           maxHr: legacyProfile.maxHr,
@@ -252,11 +288,6 @@ export const sportSettingsRepository = {
     const results = []
 
     for (const setting of settingsPayload) {
-      // Prevent unsetting isDefault on the default profile if payload tries to
-      if (setting.isDefault === false && setting.externalId?.startsWith('default_')) {
-        setting.isDefault = true
-      }
-
       // Logic to find existing record
       if (setting.id) {
         const existing = await prisma.sportSettings.findUnique({ where: { id: setting.id } })
@@ -290,6 +321,7 @@ export const sportSettingsRepository = {
               warmupTime: setting.warmupTime,
               cooldownTime: setting.cooldownTime,
               zoneConfiguration: setting.zoneConfiguration || undefined,
+              ...convertedPace(existing, setting, zones),
               ...resolveTargetUpdate(existing, setting)
             }
           })
@@ -351,11 +383,14 @@ export const sportSettingsRepository = {
             warmupTime: setting.warmupTime,
             cooldownTime: setting.cooldownTime,
             zoneConfiguration: setting.zoneConfiguration || undefined,
+            ...(current ? convertedPace(current, setting, zones) : {}),
             ...resolveTargetUpdate(current, setting)
           },
           create: {
             userId,
             ...setting,
+            // Only createDefault makes the Default profile, so that there is one.
+            isDefault: false,
             loadPreference,
             source: setting.source,
             externalId: setting.externalId,
@@ -381,6 +416,7 @@ export const sportSettingsRepository = {
         data: {
           userId,
           ...setting,
+          isDefault: false,
           loadPreference,
           targetPolicy: toPrismaInputJsonValue(targetPolicy),
           targetFormatPolicy: toPrismaInputJsonValue(targetFormatPolicy),

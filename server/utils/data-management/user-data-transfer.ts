@@ -294,6 +294,10 @@ export async function transferUserData(
         for (const field of userFieldsOf(table)) {
           if (copy[field] === opts.sourceUserId) copy[field] = opts.targetUserId
         }
+        // The Default sport profile has the user in its external id. Kept as it is, it would become a
+        // second Default beside the one the target has.
+        if (copy.externalId === `default_${opts.sourceUserId}`)
+          copy.externalId = `default_${opts.targetUserId}`
         for (const field of table.nullify ?? []) copy[field] = null
         Object.assign(copy, table.set ?? {})
         for (const field of table.selfRefs ?? []) {
