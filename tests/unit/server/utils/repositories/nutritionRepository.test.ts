@@ -87,7 +87,7 @@ describe('nutritionRepository', () => {
     await save({
       calories: 500.4,
       lunch: [{ calories: 500.4, id: 'a', brand: undefined }],
-      dinner: null
+      dinner: null as any
     })
     expect(written()).not.toHaveProperty('aiAnalysisStatus')
 

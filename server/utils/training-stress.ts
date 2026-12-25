@@ -415,7 +415,7 @@ export async function getCurrentFitnessSummary(
   // Optional readiness-mode correction:
   // Intervals.icu wellness can include today's planned TSS in ATL.
   // For pre-workout readiness checks, count only today's completed workouts.
-  let previous: typeof source = null
+  let previous: Awaited<ReturnType<typeof findLatestLoads>> = null
   if (options.adjustForTodayUncompletedPlannedTSS && source.day.getTime() === today.getTime()) {
     previous = await findLatestLoads(userId, prisma, timezone, today)
   }
