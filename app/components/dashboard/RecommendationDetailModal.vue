@@ -8,7 +8,11 @@
       <div v-if="recommendation" class="space-y-4">
         <div v-if="recommendation.status === 'COMPLETED'">
           <p class="text-2xl font-semibold tracking-tight text-highlighted">
-            {{ getRecommendationLabel(recommendation.recommendation) }}
+            {{
+              isUnplannedSessionAdvice(recommendation)
+                ? t('training_recommendation_no_workout')
+                : getRecommendationLabel(recommendation.recommendation)
+            }}
           </p>
           <p class="text-sm text-muted">
             {{
@@ -72,7 +76,12 @@
         </div>
 
         <!-- Planned Workout -->
-        <div v-if="recommendation.analysisJson?.planned_workout">
+        <div
+          v-if="
+            recommendation.analysisJson?.planned_workout &&
+            !isUnplannedSessionAdvice(recommendation)
+          "
+        >
           <h3 class="text-base font-semibold text-highlighted mb-1">
             {{ t('recommendation_modal_original_plan') }}
           </h3>
@@ -155,6 +164,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { isUnplannedSessionAdvice } from '~/utils/recommendation'
   import type { RecoveryContextItem } from '~/types/recovery-context'
 
   const { t } = useTranslate('dashboard')

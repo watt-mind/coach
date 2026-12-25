@@ -265,6 +265,56 @@ describe('recommendTodayActivityTask', () => {
     expect(generateStructuredAnalysis.mock.calls[0]![0]).toContain('Profile: Nordic profile')
   })
 
+  describe('without a planned workout', () => {
+    async function run(analysis: Record<string, unknown>) {
+      generateStructuredAnalysis.mockResolvedValue({
+        confidence: 0.9,
+        reasoning: 'Fresh',
+        planned_workout: { original_title: '30m run' },
+        ...analysis
+      })
+      activityRecommendationFindById.mockResolvedValue({ id: 'rec-1' })
+      activityRecommendationUpdate.mockResolvedValue({ id: 'rec-1' })
+      const { recommendTodayActivityTask } =
+        await import('../../../trigger/recommend-today-activity')
+      await (recommendTodayActivityTask as any).run({
+        userId: 'user-1',
+        date: new Date('2026-03-10T00:00:00.000Z'),
+        recommendationId: 'rec-1'
+      })
+      return activityRecommendationUpdate.mock.calls[0]![2]
+    }
+
+    it.each([
+      ['proceed', undefined, 'rest'],
+      ['proceed', { new_type: 'Rest' }, 'rest'],
+      ['proceed', { new_type: 'Ride' }, 'modify'],
+      ['reduce_intensity', { new_type: 'Run' }, 'modify'],
+      ['rest', { new_type: 'Ride' }, 'rest']
+    ])('stores %s with %o as %s', async (recommendation, suggested_modifications, stored) => {
+      const data = await run({ recommendation, suggested_modifications })
+
+      expect(data.recommendation).toBe(stored)
+      expect(data.analysisJson.recommendation).toBe(stored)
+      expect(data.analysisJson).not.toHaveProperty('planned_workout')
+    })
+
+    it('tells the model that availability windows are not sessions', async () => {
+      const { availabilityRepository } =
+        await import('../../../server/utils/repositories/availabilityRepository')
+      vi.mocked(availabilityRepository.getForDay).mockResolvedValueOnce({ dayOfWeek: 2 } as any)
+      vi.mocked(availabilityRepository.formatForPrompt).mockReturnValueOnce('07:00 Run (30m)')
+
+      await run({ recommendation: 'rest' })
+
+      const [prompt, schema] = generateStructuredAnalysis.mock.calls[0]!
+      expect(prompt).toContain('(free time windows, NOT planned sessions):\n07:00 Run (30m)')
+      expect(prompt).toContain('NOTHING IS PLANNED TODAY')
+      expect(schema.properties.recommendation.enum).toEqual(['modify', 'rest'])
+      expect(schema.properties).not.toHaveProperty('planned_workout')
+    })
+  })
+
   describe.each([
     ['update', 'rec-1', activityRecommendationUpdate, 2],
     ['create', undefined, activityRecommendationCreate, 0]
@@ -292,6 +342,10 @@ describe('recommendTodayActivityTask', () => {
         date: new Date('2026-03-10T00:00:00.000Z'),
         recommendationId
       })
+
+      const [prompt] = generateStructuredAnalysis.mock.calls[0]!
+      expect(prompt).toContain('- Title: Endurance')
+      expect(prompt).not.toContain('NOTHING IS PLANNED TODAY')
 
       // The current values cover the 10th, so the projection starts on the next day.
       const { calculateProjectedPMC } = await import('../../../server/utils/training-stress')

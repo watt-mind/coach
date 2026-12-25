@@ -26,11 +26,20 @@ export function buildCalendarSourceOfTruthPrompt(workouts: WorkoutPromptSnapshot
 CALENDAR SOURCE OF TRUTH:
 - The actual planned workouts listed in this prompt are the only source of truth for what is scheduled.
 - Goals, athlete profile commentary, old recommendations, and event categories are NOT scheduled workouts.
+- Training availability lists the time windows in which the athlete CAN train, even where a window names a sport or a duration. It is NOT a list of sessions.
 - If those other sources mention VO2, threshold, anaerobic work, or another intensity that is NOT present in the planned workouts, describe it only as a goal, theme, or future possibility.
 - There ${scheduledCount === 1 ? 'is' : 'are'} ${scheduledCount} planned workout${scheduledCount === 1 ? '' : 's'} listed in this prompt. Rely only on those entries when referring to what is actually booked.
 - Never describe a future workout as booked unless it appears in the planned workouts list above.
 `
 }
+
+export const NOTHING_PLANNED_PROMPT_BLOCK = `
+NOTHING IS PLANNED TODAY:
+- No open planned workout exists for today, so there is no plan or schedule to follow. This overrides every instruction about proceeding with, modifying or reducing a planned workout.
+- Never write "proceed as planned", and never call an availability window, a goal or a past workout a planned session. Leave out planned_workout.
+- Answer 'rest' if the athlete should not train (any more) today.
+- Answer 'modify' if a session makes sense: say that nothing (more) is planned, and describe one optional session in suggested_modifications.
+`
 
 export const ATHLETE_AUTONOMY_PROMPT_BLOCK = `
 ATHLETE AUTONOMY & CONSENT:
@@ -70,6 +79,21 @@ export const OPEN_PLANNED_WORKOUT_WHERE = {
   completed: { not: true },
   completionStatus: { not: 'SKIPPED' },
   completedWorkouts: { none: {} }
+}
+
+/** Without a planned workout there is nothing to proceed with: the advice is a new session or rest. */
+export function withoutPlannedWorkout<
+  T extends {
+    recommendation: string
+    planned_workout?: unknown
+    suggested_modifications?: { new_type?: string }
+  }
+>(analysis: T): Omit<T, 'planned_workout'> & { recommendation: 'modify' | 'rest' } {
+  const { planned_workout: _planned, ...rest } = analysis
+  const proposal = analysis.suggested_modifications
+  const suggestsSession =
+    analysis.recommendation !== 'rest' && !!proposal && proposal.new_type !== 'Rest'
+  return { ...rest, recommendation: suggestsSession ? 'modify' : 'rest' }
 }
 
 export function attachRecommendationGuardrails(
