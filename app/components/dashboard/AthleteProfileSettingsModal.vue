@@ -456,7 +456,12 @@
     if (key === 'recovery') return (userStore.profile.recentRecoveryScore || '?') + '%'
     if (key === 'readiness') {
       const readiness = userStore.profile.recentReadiness
-      return readiness ? formatReadiness(readiness) : '?'
+      return readiness
+        ? formatReadiness(readiness, {
+            readinessScale: userStore.profile.readinessScale,
+            lastSource: userStore.profile.wellnessSource
+          })
+        : '?'
     }
     if (key === 'fatigue') return userStore.profile.recentFatigue || '?'
     if (key === 'stress') return normalizeStressScore(userStore.profile.recentStress) || '?'

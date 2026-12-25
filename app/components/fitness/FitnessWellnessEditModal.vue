@@ -517,8 +517,7 @@
       state.sleepScore = numberOrEmpty(props.wellness.sleepScore)
       state.sleepQuality = numberOrEmpty(props.wellness.sleepQuality)
       state.readiness = numberOrEmpty(
-        props.wellness.readiness &&
-          readinessPercent(props.wellness.readiness, { lastSource: props.wellness.lastSource })
+        props.wellness.readiness && readinessPercent(props.wellness.readiness, props.wellness)
       )
       state.recoveryScore = numberOrEmpty(props.wellness.recoveryScore)
       state.soreness = numberOrEmpty(props.wellness.soreness)

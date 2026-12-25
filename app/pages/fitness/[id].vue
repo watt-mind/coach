@@ -609,7 +609,7 @@
       {
         key: 'readiness',
         label: t.value('detail_readiness'),
-        value: w.readiness && formatReadiness(w.readiness),
+        value: w.readiness && formatReadiness(w.readiness, w),
         unit: ''
       },
       {
@@ -807,8 +807,10 @@
 
   // Neutral on purpose: a day's difference from the week is neither good nor bad.
   function getTrend(metric: string) {
-    const current = wellness.value?.[metric]
-    const average = wellness.value?.trends?.[metric]?.avg7
+    const trend = wellness.value?.trends?.[metric]
+    // The trend has readiness as a percentage, the record as it was stored.
+    const current = metric === 'readiness' ? trend?.value : wellness.value?.[metric]
+    const average = trend?.avg7
     if (current == null || !average) return null
 
     const percent = ((current - average) / average) * 100

@@ -1,3 +1,4 @@
+import { getReadinessScale } from '../../utils/readiness-scale'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
@@ -510,6 +511,7 @@ export default defineEventHandler(async (event) => {
         recentSystolic,
         recentDiastolic,
         recentReadiness,
+        readinessScale: recentReadiness == null ? null : await getReadinessScale(user.id),
         recentFatigue,
         recentStress,
         recentMood,

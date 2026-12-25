@@ -22,11 +22,11 @@ const stored = {
   lastSource: 'oura'
 }
 
-async function open() {
+async function open(wellness: Record<string, unknown> = stored) {
   const fetchMock = vi.fn().mockResolvedValue({ success: true })
   vi.stubGlobal('$fetch', fetchMock)
   const wrapper = await mountSuspended(FitnessWellnessEditModal, {
-    props: { open: true, wellness: stored },
+    props: { open: true, wellness },
     global: {
       stubs: { UModal: { template: '<div><slot name="body" /><slot name="footer" /></div>' } }
     }
@@ -64,5 +64,17 @@ describe('FitnessWellnessEditModal', () => {
     await hrv.setValue('')
 
     expect(await save()).toEqual({ hrv: null })
+  })
+
+  it('shows a low HRV4Training readiness as it is', async () => {
+    const { wrapper } = await open({
+      ...stored,
+      readiness: 7,
+      lastSource: 'intervals',
+      readinessScale: 'HRV4TRAINING'
+    })
+    const shown = wrapper.findAll('input').map((i) => (i.element as HTMLInputElement).value)
+    expect(shown).toContain('7')
+    expect(shown).not.toContain('70')
   })
 })

@@ -60,7 +60,7 @@
           </div>
 
           <!-- Sleep -->
-          <div v-if="wellnessData.hoursSlept != null" class="p-4 bg-elevated rounded-xl">
+          <div v-if="wellnessData.sleepHours != null" class="p-4 bg-elevated rounded-xl">
             <div class="flex items-center gap-2 mb-2">
               <UIcon name="i-ph-moon-bold" class="w-4 h-4 text-muted" />
               <span class="text-xs font-semibold text-default">{{
@@ -68,15 +68,15 @@
               }}</span>
             </div>
             <div class="text-2xl font-semibold text-highlighted">
-              {{ formatNumber(wellnessData.hoursSlept, 1) }}
+              {{ formatNumber(wellnessData.sleepHours, 1) }}
               <span class="text-xs font-medium text-muted">{{
                 t('wellness_modal_hours_unit')
               }}</span>
             </div>
             <div v-if="trendData.length > 0" class="mt-2">
               <TrendIndicator
-                :current="wellnessData.hoursSlept ?? 0"
-                :previous="trendData.map((d) => d.hoursSlept).filter((v) => v != null)"
+                :current="wellnessData.sleepHours ?? 0"
+                :previous="trendData.map((d) => d.sleepHours).filter((v) => v != null)"
                 type="higher-is-better"
                 compact
                 show-value
@@ -133,12 +133,12 @@
               }}</span>
             </div>
             <div class="text-2xl font-semibold text-highlighted">
-              {{ formatReadiness(wellnessData.readiness) }}
+              {{ formatReadiness(wellnessData.readiness, wellnessData) }}
             </div>
             <div v-if="trendData.length > 0" class="mt-2">
               <TrendIndicator
-                :current="wellnessData.readiness ?? 0"
-                :previous="trendData.map((d) => d.readiness).filter((v) => v != null)"
+                :current="readinessPercent(wellnessData.readiness, wellnessData)"
+                :previous="readinessTrend"
                 type="higher-is-better"
                 compact
                 show-value
@@ -441,7 +441,7 @@
             </div>
 
             <!-- Sleep Trend Chart -->
-            <div v-if="trendData.some((d) => d.hoursSlept != null)" class="space-y-3">
+            <div v-if="trendData.some((d) => d.sleepHours != null)" class="space-y-3">
               <div class="flex items-center justify-between px-1">
                 <span class="text-xs font-semibold text-default">{{
                   t('wellness_modal_sleep_duration')
@@ -454,21 +454,21 @@
                     :key="idx"
                     class="flex-1 bg-elevated rounded-lg hover:bg-data-purple transition-all duration-300 relative group"
                     :style="{
-                      height: day.hoursSlept
-                        ? `${Math.max((day.hoursSlept / 12) * 100, 10)}%`
+                      height: day.sleepHours
+                        ? `${Math.max((day.sleepHours / 12) * 100, 10)}%`
                         : '4px'
                     }"
                   >
                     <span
                       class="absolute -top-5 left-1/2 -translate-x-1/2 text-2xs font-semibold text-toned whitespace-nowrap"
                     >
-                      {{ day.hoursSlept ? formatNumber(day.hoursSlept, 1) + ' h' : '—' }}
+                      {{ day.sleepHours ? formatNumber(day.sleepHours, 1) + ' h' : '—' }}
                     </span>
                     <div
                       class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
                       {{ formatShortDate(day.date) }}:
-                      {{ day.hoursSlept ? formatNumber(day.hoursSlept, 1) + ' h' : 'N/A' }}
+                      {{ day.sleepHours ? formatNumber(day.sleepHours, 1) + ' h' : 'N/A' }}
                     </div>
                   </div>
                 </div>
@@ -768,10 +768,15 @@
 </template>
 
 <script setup lang="ts">
-  import { formatReadiness } from '#shared/readiness'
+  import { formatReadiness, readinessPercent } from '#shared/readiness'
   import { useTranslate } from '@tolgee/vue'
   import { format as formatDateFns } from 'date-fns'
-  import { getMoodLabel, getStressLabel, normalizeStressScore } from '~/utils/wellness'
+  import {
+    getMoodLabel,
+    getStressLabel,
+    normalizeStressScore,
+    withSleepHours
+  } from '~/utils/wellness'
   import { isAnalysisProcessing } from '#shared/analysis-status'
 
   const { serverError, errorText } = useServerMessage()
@@ -882,6 +887,15 @@
     trendData.value.map((d) => normalizeStressScore(d.stress)).filter((v) => v != null)
   )
 
+  // Devices store readiness out of 10 and the edit form out of 100, so compare percentages.
+  const readinessTrend = computed(() =>
+    trendData.value
+      .filter((d) => d.readiness != null)
+      .map((d) =>
+        readinessPercent(d.readiness, { readinessScale: wellnessData.value?.readinessScale })
+      )
+  )
+
   // Background Task Monitoring
   const { refresh: refreshRuns } = useUserRuns()
   const { onTaskCompleted, onTaskFailed } = useUserRunsState()
@@ -955,7 +969,7 @@
       if (response) {
         localWellness.value = refreshing ? withUnsavedEdits(response) : toForm(response)
       }
-      wellnessData.value = response
+      wellnessData.value = response && withSleepHours(response)
 
       // Fetch 7-day trend data
       // The day is a UTC calendar date; local date arithmetic gains a day across a clock change.
@@ -966,7 +980,7 @@
       )) as any[]
       if (request !== latestFetch) return
       trendData.value = trendResponse.map((d: any) => ({
-        ...d,
+        ...withSleepHours(d),
         date: new Date(d.date)
       }))
 
@@ -997,7 +1011,10 @@
       })
       finishedSaves++
       if (wellnessData.value?.id === id) {
-        wellnessData.value = { ...wellnessData.value, ...response.wellness }
+        wellnessData.value = {
+          ...wellnessData.value,
+          ...withSleepHours(response.wellness)
+        }
       }
       toast.add({ title: t.value('wellness_modal_logs_saved'), color: 'success' })
     } catch (e) {
@@ -1133,7 +1150,7 @@
 
     const recovery = wellnessData.value.recoveryScore
     const hrv = wellnessData.value.hrv
-    const sleep = wellnessData.value.hoursSlept
+    const sleep = wellnessData.value.sleepHours
     const restingHr = wellnessData.value.restingHr
 
     // High recovery
