@@ -420,13 +420,15 @@ export function useUserRunsState() {
 
   const onTaskFailed = (
     taskIdentifier: string,
-    callback: (run: TriggerRun) => void | Promise<void>
+    callback: (run: TriggerRun) => void | Promise<void>,
+    // Pass the other ways a run can end without a result (timed out, cancelled) to hear of them.
+    { statuses = ['FAILED'] }: { statuses?: string[] } = {}
   ) => {
     const setupTime = Date.now()
 
     const alreadyFailed = new Set(
       runs.value
-        .filter((r) => r.taskIdentifier === taskIdentifier && r.status === 'FAILED')
+        .filter((r) => r.taskIdentifier === taskIdentifier && statuses.includes(r.status))
         .map((r) => r.id)
     )
 
@@ -434,7 +436,7 @@ export function useUserRunsState() {
       runs,
       (newRuns) => {
         const matches = newRuns.filter(
-          (r) => r.taskIdentifier === taskIdentifier && r.status === 'FAILED'
+          (r) => r.taskIdentifier === taskIdentifier && statuses.includes(r.status)
         )
         matches.forEach((run) => {
           if (alreadyFailed.has(run.id) || notifiedRunIds.has(run.id)) {

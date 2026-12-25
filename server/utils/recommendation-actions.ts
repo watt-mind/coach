@@ -76,7 +76,8 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
       recommendationDate: recommendation.date,
       currentWorkout: targetWorkout,
       targetSnapshot,
-      activeWorkoutCountForDate
+      activeWorkoutCountForDate,
+      plannedWorkoutCandidateCount: analysis?.guardrails?.plannedWorkoutCandidateCount
     })
 
     if (!validation.ok) {

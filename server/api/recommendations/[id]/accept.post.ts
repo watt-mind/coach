@@ -114,7 +114,8 @@ export default defineEventHandler(async (event) => {
       recommendationDate: recommendation.date,
       currentWorkout: targetWorkout,
       targetSnapshot,
-      activeWorkoutCountForDate
+      activeWorkoutCountForDate,
+      plannedWorkoutCandidateCount: analysis?.guardrails?.plannedWorkoutCandidateCount
     })
 
     if (!validation.ok) {
