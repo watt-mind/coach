@@ -7,7 +7,7 @@ import { useRecommendationStore } from '../../../../app/stores/recommendations'
 
 const tasks = vi.hoisted(() => ({
   failed: new Map<string, { handler: () => Promise<void>; options?: { statuses: string[] } }>(),
-  toast: undefined as unknown as ReturnType<typeof vi.fn>
+  toast: undefined as ((entry: unknown) => void) | undefined
 }))
 
 mockNuxtImport('useToast', () => () => ({ add: (entry: unknown) => tasks.toast?.(entry) }))
