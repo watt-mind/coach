@@ -4,7 +4,7 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
-import { attachStreamsToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
+import { attachZoneTimesToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { userReportsQueue } from './queues'
 import {
@@ -191,13 +191,12 @@ export const analyzeLast3WorkoutsTask = task({
         }
       })
 
-      const workouts = await attachStreamsToWorkouts(
+      const workouts = await attachZoneTimesToWorkouts(
         recentWorkouts
           .filter(
             (w) => ['Ride', 'VirtualRide', 'Cycling'].includes(w.type || '') && w.durationSec > 0
           )
-          .slice(0, 3),
-        { baselineOnly: true }
+          .slice(0, 3)
       )
 
       if (workouts.length === 0) {

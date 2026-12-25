@@ -13,11 +13,11 @@ const AI_COACHING_TRIGGER_FILES = [
 
 describe('AI coaching trigger tasks hydrate WorkoutStreamV2 instead of legacy V1 streams', () => {
   it.each(AI_COACHING_TRIGGER_FILES)(
-    '%s uses attachStreamsToWorkouts and never includes the legacy V1 streams relation',
+    '%s uses attachZoneTimesToWorkouts and never includes the legacy V1 streams relation',
     (relPath) => {
       const source = readFileSync(resolve(ROOT, relPath), 'utf8')
       expect(source).not.toMatch(/\bstreams\s*:\s*\{/)
-      expect(source).toContain('attachStreamsToWorkouts')
+      expect(source).toContain('attachZoneTimesToWorkouts')
     }
   )
 })

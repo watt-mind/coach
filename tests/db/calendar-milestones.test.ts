@@ -33,8 +33,12 @@ describe('personal bests and thresholds in the calendar', () => {
         { ...best, type: 'RUN_10K', value: 3200, date: new Date('2026-01-10T00:00:00Z') }
       ]
     })
-    await prisma.metricHistory.create({
-      data: { userId, type: 'LTHR', value: 170, date: evening, workoutId }
+    await prisma.metricHistory.createMany({
+      data: [
+        { userId, type: 'LTHR', value: 170, date: evening, workoutId },
+        // Changed in the settings: the time of the change
+        { userId, type: 'FTP', value: 250, date: evening }
+      ]
     })
   })
 
@@ -61,7 +65,8 @@ describe('personal bests and thresholds in the calendar', () => {
       completed: '2026-01-10',
       RUN_5K: '2026-01-10',
       RUN_10K: '2026-01-10',
-      LTHR: '2026-01-10'
+      LTHR: '2026-01-10',
+      FTP: '2026-01-10'
     })
   })
 })

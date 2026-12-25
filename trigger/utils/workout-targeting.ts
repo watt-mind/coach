@@ -9,7 +9,11 @@ import {
   normalizeTargetFormatPolicy,
   type TargetFormatPolicy
 } from '../../server/utils/workout-target-format-policy'
-import { heartRateShareOfThreshold, isMaxHeartRateUnit } from '../../shared/heart-rate-units'
+import {
+  heartRateShareOfThreshold,
+  isMaxHeartRateUnit,
+  withPlausibleHeartRateUnit
+} from '../../shared/heart-rate-units'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 
 type TargetStepMetric = 'power' | 'heartRate' | 'pace' | 'rpe'
@@ -782,7 +786,7 @@ function normalizeHeartRateTarget(
   targetFormatPolicy: TargetFormatPolicy,
   refs: { lthr: number; maxHr: number; hrZones: any[] }
 ) {
-  const original = toTargetObject(step.heartRate)
+  const original = withPlausibleHeartRateUnit(toTargetObject(step.heartRate), step.type)
   if (!original) return
   const target = { ...original }
   const mode = targetFormatPolicy.heartRate.mode

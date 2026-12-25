@@ -505,4 +505,19 @@ describe('garmin push helpers', () => {
       targetValue: 162
     })
   })
+
+  it('sends a warm-up limited in bpm as bpm although its unit says share of the maximum', () => {
+    const payload = buildGarminTrainingPayload(
+      {
+        title: 'Easy run',
+        type: 'Run',
+        steps: [
+          { type: 'Warmup', durationSeconds: 600, heartRate: { value: 118, units: 'HR' } },
+          { type: 'Warmup', durationSeconds: 600, heartRate: { value: 118, units: 'LTHR' } }
+        ]
+      },
+      { maxHr: 190, lthr: 170 }
+    )
+    expect(payload.segments[0]!.steps.map((step: any) => step.targetValue)).toEqual([118, 118])
+  })
 })

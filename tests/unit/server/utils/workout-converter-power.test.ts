@@ -241,4 +241,56 @@ describe('download power units', () => {
       custom_target_value_high: 3500
     })
   })
+
+  const fitSteps = (workout: object) => {
+    WorkoutConverter.toFIT({ title: 'Ride', description: '', type: 'Ride', ...workout } as any)
+    return messages.filter((m) => m.name === 'workout_step').map((m) => m.data)
+  }
+
+  it('uses the power of a step in FIT when its heart rate has no threshold to convert it', () => {
+    const step = {
+      type: 'Active',
+      durationSeconds: 600,
+      primaryTarget: 'heartRate',
+      heartRate: { value: 0.8, units: 'LTHR' }
+    }
+    const power = { value: 0.7, units: '%' }
+    expect(fitSteps({ ftp: 250, steps: [{ ...step, power }] })).toMatchObject([
+      { target_type: 'power', custom_target_value_low: 1165, custom_target_value_high: 1185 }
+    ])
+    expect(() => fitSteps({ ftp: 250, steps: [step] })).toThrow('threshold heart rate')
+  })
+
+  it("keeps the power of a repeat's steps when the repeat itself has a heart rate", () => {
+    const exported = fitSteps({
+      ftp: 250,
+      sportSettings: { lthr: 170 },
+      steps: [
+        {
+          type: 'Active',
+          reps: 1,
+          primaryTarget: 'heartRate',
+          heartRate: { value: 0.8, units: 'LTHR' },
+          steps: [
+            { type: 'Active', durationSeconds: 60, power: { value: 1.1, units: '%' } },
+            { type: 'Rest', durationSeconds: 60 }
+          ]
+        }
+      ]
+    })
+    expect(exported.map(({ target_type }) => target_type)).toEqual(['power', 'heart_rate'])
+  })
+
+  it('gives the open last power zone a usable end', () => {
+    const powerZones = [
+      { min: 0, max: 375 },
+      { min: 376, max: 2000 }
+    ]
+    const steps = [
+      { type: 'Active', durationSeconds: 60, power: { value: 2, units: 'power_zone' } }
+    ]
+    expect(fitSteps({ ftp: 250, sportSettings: { powerZones }, steps })).toMatchObject([
+      { custom_target_value_low: 1376, custom_target_value_high: 1451 }
+    ])
+  })
 })

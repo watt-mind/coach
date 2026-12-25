@@ -8,7 +8,7 @@ import { correctWorkoutLoads } from '../server/utils/training-stress'
 import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../server/utils/event-schedule'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
-import { attachStreamsToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
+import { attachZoneTimesToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
@@ -546,7 +546,7 @@ export async function runGenerateAthleteProfile(
             aiAnalysisJson: true
           }
         })
-        .then((workouts) => attachStreamsToWorkouts(workouts, { baselineOnly: true })),
+        .then((workouts) => attachZoneTimesToWorkouts(workouts)),
       wellnessRepository.getForUser(userId, {
         startDate: thirtyDaysAgo,
         endDate: todayEnd,

@@ -430,11 +430,11 @@ export async function getCalendarDataForUser(
     }
   }
 
-  // From a workout they carry its start time and belong to its local day. Others are stored per day.
+  // From a workout they carry its start time, which can be midnight UTC. Others have a day or a time.
   const milestoneDateKey = (milestone: { date: Date; workoutId: string | null }) =>
     milestone.workoutId
       ? getTimestampDateKey(milestone.date, timezone)
-      : (milestone.date.toISOString().split('T')[0] ?? '')
+      : formatStoredDay(milestone.date, timezone)
 
   for (const m of metricHistory) {
     const dateKey = milestoneDateKey(m)

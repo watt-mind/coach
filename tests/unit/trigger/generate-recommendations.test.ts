@@ -60,6 +60,11 @@ vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
   nutritionRepository: { getForUser: vi.fn().mockResolvedValue([]) }
 }))
 
+vi.mock('../../../server/utils/repositories/workoutStreamRepository', () => ({
+  attachZoneTimesToWorkouts: async (workouts: object[]) =>
+    workouts.map((workout) => ({ ...workout, streams: null }))
+}))
+
 vi.mock('../../../server/utils/ai-user-settings', () => ({
   getUserAiSettings: vi.fn().mockResolvedValue({
     aiModelPreference: 'gemini-2.5-flash',

@@ -5,7 +5,7 @@ import { mergeWorkoutTags } from './workout-tags'
 
 import { WorkoutConverter } from './workout-converter'
 import { WorkoutParser } from './workout-parser'
-import { isMaxHeartRateUnit } from '../../shared/heart-rate-units'
+import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
 import {
   adaptStructuredWorkout,
   createZoneProfileSnapshot,
@@ -1449,6 +1449,8 @@ function normalizeWorkoutSteps(steps: any[]): any[] {
         delete step.heartRate.start
         delete step.heartRate.end
       }
+
+      step.heartRate = withPlausibleHeartRateUnit(step.heartRate, step.type)
 
       // Scale: % -> Ratio
       const units = String(step.heartRate.units || '').trim()

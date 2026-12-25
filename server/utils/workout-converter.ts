@@ -5,6 +5,7 @@ import { normalizeTargetPolicy } from './workout-target-policy'
 import { DEFAULT_WORKOUT_LIMITS } from '../../shared/structured-workout-contract'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 import { RIDE_SPEED_MPS } from './structured-workout-persistence'
+import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
 
 interface WorkoutStep {
   type: 'Warmup' | 'Active' | 'Rest' | 'Cooldown'
@@ -104,8 +105,14 @@ function downloadPower(
     const lowZone = zones[Math.round(Math.min(from, to)) - 1]
     const highZone = zones[Math.round(Math.max(from, to)) - 1]
     const lowWatts = Number(lowZone?.min)
-    const highWatts = Number(highZone?.max)
-    if (!lowZone || !highZone || !Number.isFinite(lowWatts) || !(highWatts > 0)) return null
+    const topWatts = Number(highZone?.max)
+    if (!lowZone || !highZone || !Number.isFinite(lowWatts) || !(topWatts > 0)) return null
+    // The last zone has no real end, only a placeholder like 2000 W
+    const lastZoneLimit =
+      highZone === zones[zones.length - 1] && Number(highZone.min) > 0
+        ? Number(highZone.min) * 1.5
+        : Infinity
+    const highWatts = topWatts > lastZoneLimit ? Math.round(lastZoneLimit * 0.8) : topWatts
 
     const wattsStart = target.ramp === true && from > to ? highWatts : lowWatts
     const wattsEnd = target.ramp === true && from > to ? lowWatts : highWatts
@@ -178,7 +185,9 @@ function expandRepeats(
   for (const step of steps) {
     const current = {
       ...step,
-      primaryTarget: step.primaryTarget || parent?.primaryTarget,
+      primaryTarget:
+        step.primaryTarget ||
+        (step.power || step.pace || step.heartRate ? undefined : parent?.primaryTarget),
       power: step.power || parent?.power,
       pace: step.pace || parent?.pace,
       heartRate: step.heartRate || parent?.heartRate,
@@ -249,7 +258,8 @@ function fitPowerWindow(start: number, end: number) {
 const FIT_BPM_OFFSET = 100
 
 // The heart rate target of a step as a FIT window. null means the step has none.
-function fitHeartRateWindow(target: WorkoutStep['heartRate'], workout: WorkoutData) {
+function fitHeartRateWindow(step: WorkoutStep, workout: WorkoutData, isRequired = true) {
+  const target = withPlausibleHeartRateUnit(step.heartRate, step.type)
   const start = Number(target?.range?.start ?? target?.value) || 0
   const end = Number(target?.range?.end ?? target?.value) || 0
   if (!target || (start <= 0 && end <= 0)) return null
@@ -273,7 +283,7 @@ function fitHeartRateWindow(target: WorkoutStep['heartRate'], workout: WorkoutDa
     const low = Number(zones[Math.round(Math.min(start, end)) - 1]?.min)
     const high = Number(zones[Math.round(Math.max(start, end)) - 1]?.max)
     if (Number.isFinite(low) && high > 0) return inBpm({ low, high })
-  } else if (units.includes('max') || units === 'hr' || units === '%hr') {
+  } else if (isMaxHeartRateUnit(units)) {
     const { low, high } = window(toFraction(start), toFraction(end))
     const percent = (value: number) => Math.min(100, Math.max(0, Math.round(value * 100)))
     return { low: percent(low), high: percent(high) }
@@ -283,6 +293,7 @@ function fitHeartRateWindow(target: WorkoutStep['heartRate'], workout: WorkoutDa
     )
     if (lthr > 0) return inBpm(window(toFraction(start) * lthr, toFraction(end) * lthr))
   }
+  if (!isRequired) return null
 
   throw createError({
     statusCode: 422,
@@ -556,9 +567,11 @@ export const WorkoutConverter = {
       const primary = String(step.primaryTarget || '')
         .trim()
         .toLowerCase()
+      const hasOtherTarget = Boolean((step.power && converted) || downloadSpeed(step.pace))
       const preferHeartRate =
-        (primary === 'heartrate' || primary === 'heart_rate' || primary === 'hr') &&
-        Boolean(step.heartRate)
+        ['heartrate', 'heart_rate', 'hr'].includes(primary) &&
+        Boolean(step.heartRate) &&
+        (!hasOtherTarget || fitHeartRateWindow(step, workout, false) !== null)
       const preferPace = primary === 'pace' && Boolean(step.pace)
 
       // Honor an explicit primaryTarget; otherwise fall back to power, then pace, then HR.
@@ -568,7 +581,7 @@ export const WorkoutConverter = {
           : null
 
       if (preferHeartRate) {
-        const heartRate = fitHeartRateWindow(step.heartRate, workout)
+        const heartRate = fitHeartRateWindow(step, workout)
         targetType = heartRate ? 'heart_rate' : 'open' // 1 or 2
         customTargetValueLow = heartRate?.low ?? 0
         customTargetValueHigh = heartRate?.high ?? 0
@@ -578,7 +591,7 @@ export const WorkoutConverter = {
         customTargetValueLow = Math.round(speed.low * 1000)
         customTargetValueHigh = Math.round(speed.high * 1000)
       } else if (!converted || !step.power || (!power.value && !power.range && step.heartRate)) {
-        const heartRate = fitHeartRateWindow(step.heartRate, workout)
+        const heartRate = fitHeartRateWindow(step, workout)
         targetType = heartRate ? 'heart_rate' : 'open' // 1 or 2
         customTargetValueLow = heartRate?.low ?? 0
         customTargetValueHigh = heartRate?.high ?? 0
@@ -972,7 +985,7 @@ export const WorkoutConverter = {
         const maxAbs = Math.max(...values.map((v) => Math.abs(v)))
         return maxAbs > 3 ? 'w' : units
       })()
-      const hrLabel = units === 'hr' || units === 'maxhr' ? 'HR' : 'LTHR'
+      const hrLabel = isMaxHeartRateUnit(units) ? 'HR' : 'LTHR'
 
       const formatValue = (value: number) => {
         if (!Number.isFinite(value)) return ''

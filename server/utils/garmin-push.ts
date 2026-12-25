@@ -1,5 +1,5 @@
 import type { Integration } from '@prisma/client'
-import { isMaxHeartRateUnit } from '../../shared/heart-rate-units'
+import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
 import { ensureValidGarminToken } from './garmin'
 
 export type GarminTargetThresholds = {
@@ -170,7 +170,7 @@ function collectMetricCandidates(
 ): GarminMetricCandidate[] {
   const candidates: GarminMetricCandidate[] = []
   const power = step?.power
-  const hr = step?.heartRate || step?.hr
+  const hr = withPlausibleHeartRateUnit(step?.heartRate || step?.hr, step?.type)
   const pace = step?.pace
   const cadence = extractCadenceValue(step?.cadence)
 

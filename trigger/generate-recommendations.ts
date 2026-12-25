@@ -10,7 +10,7 @@ import { formatStoredDay, getUserTimezone, getStartOfDaysAgoUTC } from '../serve
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
 import { recommendationRepository } from '../server/utils/repositories/recommendationRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
-import { attachStreamsToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
+import { attachZoneTimesToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { userReportsQueue } from './queues'
 import { filterGoalsForContext } from '../server/utils/goal-context'
@@ -277,7 +277,7 @@ export async function runGenerateRecommendations(
     take: 5,
     orderBy: { date: 'desc' }
   })
-  const recentWorkouts = await attachStreamsToWorkouts(recentWorkoutRecords, { baselineOnly: true })
+  const recentWorkouts = await attachZoneTimesToWorkouts(recentWorkoutRecords)
 
   const recentNutrition = await nutritionRepository.getForUser(userId, {
     startDate,
