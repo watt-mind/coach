@@ -110,6 +110,7 @@
 </template>
 
 <script setup lang="ts">
+  import { resolveCadenceUnit, toCanonicalCadenceStream } from '#shared/cadence'
   import { chartAlpha, chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import type { ChartMetric } from '#shared/workout-render-model'
@@ -151,6 +152,8 @@
   interface Props {
     workoutId: string
     publicToken?: string
+    /** Sport of the workout, which decides how its cadence reads. */
+    activityType?: string | null
     /** Leads with one large chart of this metric against the plan; the other streams are optional. */
     executionMetric?: ChartMetric
     plannedBlocks?: PlannedBlock[]
@@ -159,6 +162,7 @@
 
   const props = withDefaults(defineProps<Props>(), {
     publicToken: undefined,
+    activityType: undefined,
     executionMetric: undefined,
     plannedBlocks: () => [],
     formatValue: (value: number) => formatNumber(value)
@@ -231,7 +235,7 @@
         key: 'cadence',
         label: t.value('timeline_cadence'),
         color: chartLineColor('amber'),
-        unit: 'rpm'
+        unit: resolveCadenceUnit(props.activityType)
       })
     }
     if (streamData.value.grade && streamData.value.grade.length > 0) {
@@ -417,6 +421,9 @@
     }
     if (metricKey === 'targetPower') {
       return streamData.value.target_power || streamData.value.targetPower || []
+    }
+    if (metricKey === 'cadence') {
+      return toCanonicalCadenceStream(streamData.value.cadence || [], props.activityType)
     }
     return streamData.value[metricKey] || []
   }

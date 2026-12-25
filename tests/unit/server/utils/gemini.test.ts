@@ -34,6 +34,20 @@ vi.mock('../../../../server/utils/ai-operation-settings', () => ({
 }))
 
 describe('Gemini Utility & Prompt Formatters', () => {
+  it('writes run cadence in steps per minute in buildWorkoutSummary', () => {
+    const workout = { date: new Date('2026-03-10T10:00:00Z'), durationSec: 3600 }
+    const summary = buildWorkoutSummary(
+      [
+        { ...workout, type: 'Run', averageCadence: 83 },
+        { ...workout, type: 'Ride', averageCadence: 88 }
+      ],
+      'UTC'
+    )
+
+    expect(summary).toContain('- **Average Cadence**: 166 spm')
+    expect(summary).toContain('- **Average Cadence**: 88 rpm')
+  })
+
   it('formats workout summaries correctly in buildWorkoutSummary', () => {
     const mockWorkouts = [
       {

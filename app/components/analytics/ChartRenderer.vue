@@ -331,6 +331,7 @@
                   triggerZoom({
                     startX: x.min,
                     endX: x.max,
+                    alignment: props.config.analysis?.alignment || 'elapsed_time',
                     workoutId: props.config.analysis?.workoutId
                   })
                 }

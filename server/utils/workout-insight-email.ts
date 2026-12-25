@@ -8,6 +8,7 @@ import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { buildWorkoutStreamInsights } from './workout-email-stream-insights'
 import { isWorkoutEligibleForAutomaticInsights } from './automatic-workout-insights'
 import { allowsAutomaticAi } from './ai-consent'
+import { isRunningCadenceFamily, toCanonicalCadence } from '../../shared/cadence'
 
 const WORKOUT_RECEIVED_LOOKBACK_HOURS = 24
 const WORKOUT_RECEIVED_MIN_DURATION_SEC = 10 * 60
@@ -869,11 +870,13 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     tss7d > 0 ? Math.round(tss7d) : undefined,
     weeklyTssBaseline28d
   )
+  const averageCadence =
+    toCanonicalCadence(workout.averageCadence, isRunningCadenceFamily(workout.type)) || undefined
   const { quickTakeLabel, quickTakeBody, efficiencyMessage, recoveryMessage, cadenceUnit } =
     buildQuickTake({
       sportCategory,
       tss: emailTss,
-      averageCadence: workout.averageCadence || undefined,
+      averageCadence,
       averageHr: workout.averageHr || undefined,
       averageWatts: workout.averageWatts || undefined,
       maxHr: workout.maxHr || undefined,
@@ -883,7 +886,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     })
   const { sportLensLabel, sportLensBody } = buildSportLens({
     sportCategory,
-    averageCadence: workout.averageCadence || undefined,
+    averageCadence,
     averageHr: workout.averageHr || undefined,
     averageWatts: workout.averageWatts || undefined,
     sportFtp: sportSettings?.ftp || undefined,
@@ -937,7 +940,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     distanceValue: distanceDisplay?.value,
     distanceUnitLabel: distanceDisplay?.unitLabel,
     elevationGain: workout.elevationGain || undefined,
-    averageCadence: workout.averageCadence || undefined,
+    averageCadence,
     averageHr: workout.averageHr || undefined,
     maxHr: workout.maxHr || undefined,
     averageWatts: workout.averageWatts || undefined,
