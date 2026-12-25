@@ -1,10 +1,9 @@
 import { dispatchTask } from './task-dispatcher'
 import { prisma } from './db'
+import { FIRST_IMPORT_DAYS } from './sync-range'
 
-const INITIAL_INGEST_WINDOWS: Record<string, number> = {
-  intervals: 365,
-  strava: 30
-}
+/** Providers whose first import starts on its own. */
+const INITIAL_INGEST_PROVIDERS = ['intervals', 'strava']
 
 export async function userHasHealthConsent(userId: string): Promise<boolean> {
   const user = await prisma.user.findUnique({
@@ -16,7 +15,9 @@ export async function userHasHealthConsent(userId: string): Promise<boolean> {
 }
 
 export async function triggerInitialProviderIngest(userId: string, provider: string) {
-  const windowDays = INITIAL_INGEST_WINDOWS[provider]
+  const windowDays = INITIAL_INGEST_PROVIDERS.includes(provider)
+    ? FIRST_IMPORT_DAYS[provider]
+    : undefined
   if (!windowDays) {
     return
   }
@@ -51,7 +52,7 @@ export async function triggerDeferredProviderIngests(userId: string) {
   const integrations = await prisma.integration.findMany({
     where: {
       userId,
-      provider: { in: Object.keys(INITIAL_INGEST_WINDOWS) }
+      provider: { in: INITIAL_INGEST_PROVIDERS }
     },
     select: { provider: true }
   })

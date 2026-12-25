@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { resolveOnboardingStatus } from '../../../../server/utils/onboarding-status'
 import { prisma } from '../../../../server/utils/db'
+import { workoutRepository } from '../../../../server/utils/repositories/workoutRepository'
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
@@ -49,4 +50,12 @@ describe('first coaching insight', () => {
       expect(result.hasFirstInsight).toBe(status === 'COMPLETED')
     }
   )
+
+  it('counts a workout recorded by two apps once', async () => {
+    const count = vi.spyOn(workoutRepository, 'count')
+
+    await resolveOnboardingStatus('user-1')
+
+    expect(count.mock.calls[0]![1]?.includeDuplicates).toBeFalsy()
+  })
 })

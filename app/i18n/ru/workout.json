@@ -157,7 +157,7 @@
   "charts_scores_30d": "Оценки тренировок (30 дн)",
   "charts_volume_8w": "Недельный объём (8 нед)",
   "chart_strength_block": "Силовой блок",
-  "chart_step_inferred": "{step} @ {cadence} rpm (расчётный)",
+  "chart_step_inferred": "{step} @ {cadence} (расчётный)",
   "chart_steps_title": "Шаги тренировки",
   "chart_settings_title": "Настройки: {title}",
   "chart_settings_type": "Тип графика",

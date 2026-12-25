@@ -297,6 +297,7 @@
             :user-ftp="userFtp"
             :sport-settings="sportSettings"
             :preference="chartPreference"
+            :workout-type="workout?.type"
             :saving="saving"
             @update:steps="handleStepsUpdate"
             @save="$emit('save', $event)"

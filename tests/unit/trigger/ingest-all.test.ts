@@ -211,4 +211,22 @@ describe('ingest-all with Strava switched off (CW-1222)', () => {
     )
     vi.unstubAllEnvs()
   })
+
+  it('asks a provider whose first import never succeeded for its whole window', async () => {
+    vi.useFakeTimers({ now: new Date('2026-03-10T12:00:00.000Z'), toFake: ['Date'] })
+    h.integrations.mockResolvedValue([
+      { provider: 'intervals', initialSyncCompleted: false, syncStatus: 'FAILED' },
+      { provider: 'whoop', lastSyncAt: new Date(), syncStatus: 'SUCCESS' }
+    ])
+
+    await run()
+
+    const starts = Object.fromEntries(
+      vi
+        .mocked(dispatchTaskAndWait)
+        .mock.calls.map(([taskId, payload]) => [taskId, (payload as any).startDate])
+    )
+    expect(starts['ingest-intervals']).toBe('2025-03-11T00:00:00.000Z')
+    expect(starts['ingest-whoop']).toBe('2026-03-01T00:00:00.000Z')
+  })
 })

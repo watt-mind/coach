@@ -132,6 +132,7 @@
               :count="editedSteps.length"
               :depth="0"
               :metric="activeMetric"
+              :workout-type="workoutType"
               :user-ftp="userFtp"
               :sport-settings="sportSettings"
               @remove="removeStep(index)"
@@ -198,6 +199,7 @@
     sportSettings?: any
     saving?: boolean
     preference?: 'hr' | 'power' | 'pace'
+    workoutType?: string | null
   }>()
 
   const emit = defineEmits(['save', 'cancel', 'update:steps'])

@@ -117,7 +117,7 @@ export async function resolveOnboardingStatus(
     goals,
     activePlan
   ] = await Promise.all([
-    workoutRepository.count(userId, { includeDuplicates: true }),
+    workoutRepository.count(userId),
     wellnessRepository.count(userId),
     nutritionRepository.count(userId),
     prisma.report.count({

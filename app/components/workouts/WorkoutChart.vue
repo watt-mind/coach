@@ -212,9 +212,9 @@
                         'text-default': getStepCadenceMeta(step).inferred
                       }"
                     >
-                      <template v-if="!getStepCadenceMeta(step).inferred"
-                        >{{ Math.round(getStepCadenceMeta(step).value) }} rpm</template
-                      >
+                      <template v-if="!getStepCadenceMeta(step).inferred">{{
+                        formatStepCadence(step)
+                      }}</template>
                     </span>
                   </div>
 
@@ -255,9 +255,7 @@
                   'text-default': getStepCadenceMeta(step).inferred
                 }"
               >
-                <span v-if="!getStepCadenceMeta(step).inferred"
-                  >{{ Math.round(getStepCadenceMeta(step).value) }} rpm</span
-                >
+                <span v-if="!getStepCadenceMeta(step).inferred">{{ formatStepCadence(step) }}</span>
               </div>
               <div class="text-right text-sm font-semibold tabular-nums whitespace-nowrap">
                 {{ formatPowerTarget(step) }}
@@ -281,6 +279,7 @@
             :user-ftp="userFtp"
             :sport-settings="sportSettings"
             :preference="chartPreference"
+            :workout-type="workout?.type"
             :saving="saving"
             @update:steps="handleStepsUpdate"
             @save="$emit('save', $event)"
@@ -366,6 +365,11 @@
 </template>
 
 <script setup lang="ts">
+  import {
+    formatCadenceWithUnit,
+    isRunningCadenceFamily,
+    toCanonicalCadence
+  } from '#shared/cadence'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
@@ -861,6 +865,14 @@
 
   function getStepIntensity(step: any): number {
     return targetMidpoint(getStepTarget(step))
+  }
+
+  function formatStepCadence(step: any): string {
+    const type = props.workout?.type
+    return formatCadenceWithUnit(
+      toCanonicalCadence(getStepCadenceMeta(step).value, isRunningCadenceFamily(type)),
+      type
+    )
   }
 
   function getStepCadenceMeta(step: any): { value: number; inferred: boolean } {

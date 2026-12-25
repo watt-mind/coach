@@ -220,3 +220,16 @@ describe('WorkoutStepsEditor targets without a threshold', () => {
     expect(saved).not.toHaveProperty('heartRate')
   })
 })
+
+describe('cadence unit of a step', () => {
+  it('follows the sport, whatever the targets are set in', () => {
+    const wrapper = mountEditor({
+      steps: [step('Main', { cadence: 170 })],
+      preference: 'hr',
+      workoutType: 'Run'
+    })
+
+    expect(wrapper.text()).toContain('spm')
+    expect(wrapper.text()).not.toContain('rpm')
+  })
+})

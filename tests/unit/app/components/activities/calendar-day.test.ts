@@ -157,4 +157,14 @@ describe('a week in the calendar', () => {
   it('shows no numbers for a week without any training', async () => {
     expect((await mountWeek({})).text()).toBe('page_week_number 3')
   })
+
+  it('shows logged food on a day without a calorie goal, and invents none', async () => {
+    const text = (
+      await mountPanel([workout('a', { nutrition: { calories: 1800, caloriesGoal: null } })])
+    ).text()
+
+    expect(text).toContain('1,800')
+    expect(text).not.toContain('week_of_planned')
+    expect(text).not.toContain('status_planned 0')
+  })
 })

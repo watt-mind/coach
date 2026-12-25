@@ -23,6 +23,13 @@ vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn().mockResolvedValue({}) },
+    $transaction: vi.fn(async (callback: any) =>
+      callback({
+        report: { update: reportUpdate },
+        reportNutrition: { createMany: vi.fn() },
+        reportWorkout: { createMany: vi.fn() }
+      })
+    ),
     report: { update: reportUpdate, updateMany: reportUpdateMany, findUnique: reportFindUnique }
   }
 }))
@@ -155,5 +162,20 @@ describe('generateCustomReportTask', () => {
     await expect(run(undefined, config)).rejects.toThrow()
 
     expect(getWellness.mock.calls[0]![1].startDate).toEqual(new Date('2026-03-09T00:00:00Z'))
+  })
+
+  it('starts a nutrition report on the athlete local day of its oldest record', async () => {
+    getNutrition.mockResolvedValue([{ id: 'n-1', date: new Date('2026-01-10T00:00:00Z') }])
+    generateStructuredAnalysis.mockResolvedValue({})
+
+    const config = { dataType: 'nutrition', timeframeType: 'count', count: 1 }
+    await run(undefined, config).catch(() => {})
+
+    // Midnight of 10 January in New York
+    expect(reportUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ dateRangeStart: new Date('2026-01-10T05:00:00Z') })
+      })
+    )
   })
 })

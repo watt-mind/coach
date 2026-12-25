@@ -357,6 +357,7 @@
             :count="step.steps.length"
             :depth="depth + 1"
             :metric="metric"
+            :workout-type="workoutType"
             :user-ftp="userFtp"
             :sport-settings="sportSettings"
             @remove="removeNested(cIdx)"
@@ -376,6 +377,7 @@
 <script setup lang="ts">
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
+  import { resolveCadenceUnit } from '#shared/cadence'
 
   import draggable from 'vuedraggable'
   import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
@@ -393,6 +395,7 @@
     count: number
     depth: number
     metric: 'power' | 'hr' | 'pace'
+    workoutType?: string | null
     userFtp?: number
     sportSettings?: any
   }>()
@@ -461,6 +464,7 @@
   const intensityUnitShort = computed(() => (absoluteUnit.value ? intensityUnit.value : '%'))
 
   const cadenceUnit = computed(() => {
+    if (props.workoutType) return resolveCadenceUnit(props.workoutType)
     return props.metric === 'pace' ? 'spm' : 'rpm'
   })
 

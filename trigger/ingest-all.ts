@@ -3,7 +3,7 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { triggerWorkoutDeduplicationIfEnabled } from '../server/utils/trigger-workout-deduplication'
 import { getUserLocalDate, getUserTimezone } from '../server/utils/date'
-import { getSyncEnd } from '../server/utils/sync-range'
+import { getSyncEnd, getSyncStart } from '../server/utils/sync-range'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { isDailyEmailRecommendationCurrent } from '../server/utils/recommendation-inputs'
 import { auditLogRepository } from '../server/utils/repositories/auditLogRepository'
@@ -87,7 +87,12 @@ export const ingestAllTask = task({
         reachesToday && integration.provider !== 'intervals'
           ? getSyncEnd(integration.provider, timezone).toISOString()
           : endDate
-      const taskPayload = { userId, startDate, endDate: providerEndDate }
+      const providerStartDate = getSyncStart(integration, new Date(startDate), timezone)
+      const taskPayload = {
+        userId,
+        startDate: providerStartDate.toISOString(),
+        endDate: providerEndDate
+      }
 
       switch (integration.provider) {
         case 'strava':
