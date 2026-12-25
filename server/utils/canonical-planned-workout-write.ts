@@ -805,6 +805,8 @@ async function buildImportUpdate(client: DbClient, options: ImportOptions) {
   }
 }
 
+const MAX_IMPORT_ATTEMPTS = 5
+
 /** Upsert Intervals planned workouts; avoids duplicate (userId, externalId) races. */
 export async function persistIntervalsPlannedWorkoutImport(
   client: DbClient,
@@ -821,18 +823,22 @@ export async function persistIntervalsPlannedWorkoutImport(
 
   if (existingRecord?.updatedAt) {
     // A bulk import reads the workouts before it starts, so this one may have been edited,
-    // published or deleted meanwhile.
-    const { count } = await client.plannedWorkout.updateMany({
-      where: { id: existingRecord.id, updatedAt: existingRecord.updatedAt },
-      data: await buildImportUpdate(client, options)
-    })
-    if (count > 0) return
-    const latest = await client.plannedWorkout.findUnique({ where: { id: existingRecord.id } })
-    if (!latest) return
-    await client.plannedWorkout.updateMany({
-      where: { id: latest.id },
-      data: await buildImportUpdate(client, { ...options, existingRecord: latest })
-    })
+    // published or deleted meanwhile. One that keeps changing waits for the next import.
+    let current = existingRecord
+    for (let attempt = 0; current && attempt < MAX_IMPORT_ATTEMPTS; attempt++) {
+      const { count } = await client.plannedWorkout.updateMany({
+        where: {
+          id: current.id,
+          updatedAt: current.updatedAt,
+          // An edit can be saved within the same millisecond.
+          modifiedLocally: current.modifiedLocally,
+          syncStatus: current.syncStatus
+        },
+        data: await buildImportUpdate(client, { ...options, existingRecord: current })
+      })
+      if (count > 0) return
+      current = await client.plannedWorkout.findUnique({ where: { id: current.id } })
+    }
     return
   }
 

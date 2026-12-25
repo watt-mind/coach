@@ -469,6 +469,71 @@ describe('an import next to a publication', () => {
   })
 })
 
+it('an edit saved between two attempts of an import is not lost', async () => {
+  const existingRecord = await plan()
+  const normalizedPlanned = normalizeIntervalsPlannedWorkout(
+    structuredClone(calendar.get(EVENT_ID)),
+    userId
+  )
+  const writes = [
+    { lastRemoteStructureSeenAt: new Date() },
+    { startTime: '17:45', modifiedLocally: true, syncStatus: 'PENDING' }
+  ]
+  const plannedWorkout = new Proxy(prisma.plannedWorkout, {
+    get: (table: any, method) =>
+      method !== 'updateMany'
+        ? table[method]
+        : async (args: any) => {
+            const write = writes.shift()
+            if (write) await save(write)
+            return table.updateMany(args)
+          }
+  })
+  await persistIntervalsPlannedWorkoutImport({ plannedWorkout } as any, {
+    userId,
+    existingRecord,
+    normalizedPlanned,
+    sportSettings: null,
+    seenAt: new Date()
+  })
+  expect(await plan()).toMatchObject({ startTime: '17:45', syncStatus: 'PENDING' })
+})
+
+it('an edit saved in the same millisecond as the version an import read is not lost', async () => {
+  const existingRecord = await plan()
+  await save({
+    title: 'Mine',
+    modifiedLocally: true,
+    syncStatus: 'PENDING',
+    updatedAt: existingRecord.updatedAt
+  })
+  await persistIntervalsPlannedWorkoutImport(prisma, {
+    userId,
+    existingRecord,
+    normalizedPlanned: normalizeIntervalsPlannedWorkout(
+      structuredClone(calendar.get(EVENT_ID)),
+      userId
+    ),
+    sportSettings: null,
+    seenAt: new Date()
+  })
+  expect(await plan()).toMatchObject({ title: 'Mine', syncStatus: 'PENDING' })
+})
+
+describe('without a connection to Intervals.icu', () => {
+  beforeEach(async () => {
+    await prisma.integration.deleteMany({ where: { userId } })
+  })
+
+  it('an edit does not wait for a publication', async () => {
+    await save({ externalId: 'adhoc-1', syncStatus: 'LOCAL_ONLY', rawJson: {} })
+    await edit({ title: 'Mine' })
+    await edit({ durationSec: 2400 })
+    expect(await plan()).toMatchObject({ title: 'Mine', syncStatus: 'LOCAL_ONLY', syncError: null })
+    expect(await queue()).toEqual([])
+  })
+})
+
 describe('an open conflict', () => {
   beforeEach(async () => {
     offline()
