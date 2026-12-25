@@ -3,11 +3,12 @@ import { createError } from 'h3'
 import { prisma } from './db'
 import {
   buildPublishedEventFields,
-  buildRemoteStructureMergeFields,
   buildStructureEditFields,
   buildStructurePublishFields,
   computeStructuredWorkoutHash,
-  hasStructuredWorkoutContent
+  CONFLICT_CLOSED,
+  hasStructuredWorkoutContent,
+  shouldAcceptRemoteStructure
 } from './planned-workout-structure-sync'
 import {
   computeStructuredWorkoutMetrics,
@@ -16,6 +17,7 @@ import {
 import { cleanIntervalsDescription, normalizeIntervalsSportType } from './intervals'
 import { buildIntervalsSyncPayload } from './planned-workout-sync-payload'
 import { markHandSetLoad } from './template-load'
+import { namedWorkoutSport } from '../../shared/workout-support-matrix'
 import { resolveWorkoutTargeting } from '../../trigger/utils/workout-targeting'
 import {
   adaptStructuredWorkout,
@@ -241,6 +243,13 @@ function isPublished(existing: any) {
   )
 }
 
+/** Whether the workout has an edit that Intervals.icu does not have yet. */
+function isUnpublished(existing: any) {
+  return Boolean(
+    existing.modifiedLocally && existing.syncStatus && existing.syncStatus !== 'SYNCED'
+  )
+}
+
 /** Whether the event seen last includes the last publication, so that a difference is news. */
 function hasCurrentEvent(existing: any) {
   return (
@@ -263,27 +272,28 @@ function isNewerEvent(existing: any, event: RemoteEvent) {
     : changedAt(event) >= seenAt
 }
 
-/**
- * What an import saves for an event without news: an answer older than the event seen last, or a
- * publication that comes back unchanged, whose parsed text holds less than the steps here. Null for
- * any other event.
- */
-function keepPublished(existing: any, normalized: Record<string, any>, seenAt: Date) {
+/** Whether an event is older than the one seen last. */
+function isOutdatedEvent(existing: any, normalized: Record<string, any>) {
   const event: RemoteEvent = normalized.rawJson
-  if (existing.externalId !== normalized.externalId) return null
-  const isSameId = String(existing.rawJson?.id) === String(event?.id)
-  const changed = changedAt(event)
+  if (
+    existing.externalId !== normalized.externalId ||
+    String(existing.rawJson?.id) !== String(event?.id)
+  ) {
+    return false
+  }
   const previouslyChanged = changedAt(existing.rawJson)
-  const isComparable = isSameId && hasCurrentEvent(existing)
-  const isOutdated =
-    isSameId && !Number.isNaN(previouslyChanged)
-      ? changed < previouslyChanged
-      : isPublished(existing) &&
-        isComparable &&
-        changed < existing.lastSyncedAt.getTime() - CLOCK_TOLERANCE_MS
-  if (isOutdated) return { externalId: normalized.externalId }
+  return Number.isNaN(previouslyChanged)
+    ? isPublished(existing) &&
+        hasCurrentEvent(existing) &&
+        changedAt(event) < existing.lastSyncedAt.getTime() - CLOCK_TOLERANCE_MS
+    : changedAt(event) < previouslyChanged
+}
 
-  if (!isPublished(existing)) return null
+/** Whether a publication comes back unchanged. Its parsed text holds less than the steps here. */
+function isUnchangedPublication(existing: any, normalized: Record<string, any>) {
+  if (existing.externalId !== normalized.externalId || !isPublished(existing)) return false
+  const event: RemoteEvent = normalized.rawJson
+  const changed = changedAt(event)
   const publishedAt = existing.lastSyncedAt.getTime()
   // Where the times leave a doubt, the event has to look like the workout here.
   const isOwnVersion =
@@ -291,38 +301,19 @@ function keepPublished(existing: any, normalized: Record<string, any>, seenAt: D
     (!(changed > publishedAt + CLOCK_TOLERANCE_MS) &&
       normalized.title === existing.title &&
       normalized.durationSec === existing.durationSec)
-  const isUnchangedPublication =
-    isOwnVersion &&
-    (!isComparable ||
-      (changed === previouslyChanged &&
-        isSameEvent(existing.rawJson, event) &&
-        !existing.rawJson[STEPS_MISSING]))
-  if (!isUnchangedPublication) return null
+  const isSeenBefore =
+    String(existing.rawJson?.id) !== String(event?.id) ||
+    !hasCurrentEvent(existing) ||
+    (changed === changedAt(existing.rawJson) &&
+      isSameEvent(existing.rawJson, event) &&
+      CALCULATED_VALUES.every((value) => isKnownValue(existing, event, value)) &&
+      !existing.rawJson[STEPS_MISSING])
   // Intervals.icu can read steps from the text of a workout that has none here.
-  if (
+  const bringsSteps =
     existing.type !== 'Rest' &&
     !hasStructuredWorkoutContent(existing.structuredWorkout) &&
     hasStructuredWorkoutContent(normalized.structuredWorkout)
-  ) {
-    return null
-  }
-  const seen = { externalId: normalized.externalId, lastRemoteStructureSeenAt: seenAt }
-  // Earlier releases took a publication that came back for a change in Intervals.icu. That leaves
-  // the athlete nothing to choose; any other conflict stays open.
-  const isOwnConflict =
-    existing.syncConflict &&
-    !Number.isNaN(changed) &&
-    existing.remoteStructureHash &&
-    existing.remoteStructureHash === computeStructuredWorkoutHash(normalized.structuredWorkout)
-  if (existing.syncConflict && !isOwnConflict) return seen
-  return {
-    ...seen,
-    rawJson: event,
-    remoteStructureHash: null,
-    // Publications did not always mark the workout as clean.
-    ...((existing.modifiedLocally || isOwnConflict) &&
-      buildStructurePublishFields(existing.structuredWorkout, existing.lastSyncedAt))
-  }
+  return isOwnVersion && isSeenBefore && !bringsSteps
 }
 
 /** Marks a saved event whose new text came without the steps that Intervals.icu read from it. */
@@ -346,6 +337,17 @@ function eventToSave(existing: any, event: RemoteEvent) {
   const duration = EVENT_VALUES.duration(previous)
   if (EVENT_VALUES.duration(event) === undefined && duration !== undefined) {
     saved.moving_time = duration
+  }
+  // Numbers from before a publication are none to compare with.
+  if (hasCurrentEvent(existing)) {
+    for (const [value, key] of [
+      ['distance', 'distance'],
+      ['load', 'icu_training_load'],
+      ['intensity', 'icu_intensity']
+    ] as const) {
+      const known = EVENT_VALUES[value](previous)
+      if (EVENT_VALUES[value](event) === undefined && known !== undefined) saved[key] = known
+    }
   }
   if (
     event.workout_doc === undefined &&
@@ -392,37 +394,59 @@ function isSameEvent(previous: RemoteEvent, event: RemoteEvent) {
   return values.every((value) => isSameValue(previous, event, value))
 }
 
+/** Intervals.icu calculates these itself, so its first value for a publication is no change. */
+const CALCULATED_VALUES: EventValue[] = ['distance', 'load', 'intensity']
+
+/** Whether a value of an event is no news, so that the one here stays. */
+function isKnownValue(existing: any, event: RemoteEvent, value: EventValue) {
+  const previous: RemoteEvent = existing.rawJson
+  // A publication after the last import changed the event too, so a difference proves nothing.
+  const isComparable = hasCurrentEvent(existing)
+  if (!isComparable && isUnpublished(existing)) return true
+  const read = EVENT_VALUES[value]
+  if (
+    isPublished(existing) &&
+    CALCULATED_VALUES.includes(value) &&
+    existing[COLUMNS_OF_VALUE[value][0]!] != null &&
+    (!isComparable || read(previous) == null || read(event) == null)
+  ) {
+    return true
+  }
+  return isComparable && isSameValue(previous, event, value)
+}
+
+const isCompletedPlan = (existing: any) =>
+  existing.completed && hasStructuredWorkoutContent(existing.structuredWorkout)
+
 /**
  * Leaves out what is not new in Intervals.icu where the version here must stay: an edit that
  * Intervals.icu does not have yet, the plan of a completed session, and what was published.
  */
 function withoutKnownValues(existing: any, normalized: Record<string, any>) {
-  const isUnpublished =
-    existing.modifiedLocally && existing.syncStatus && existing.syncStatus !== 'SYNCED'
-  const isCompletedPlan =
-    existing.completed && hasStructuredWorkoutContent(existing.structuredWorkout)
-  const hasPublishedSteps =
-    isPublished(existing) && hasStructuredWorkoutContent(existing.structuredWorkout)
-  if (!isUnpublished && !isCompletedPlan && !hasPublishedSteps) return normalized
-
-  const previous: RemoteEvent = existing.rawJson
-  // A publication after the last import changed the event too, so a difference proves nothing.
-  const isComparable = hasCurrentEvent(existing)
-  if (!isComparable && !isUnpublished) return normalized
-  const isKnown = (value: EventValue) =>
-    !isComparable || isSameValue(previous, normalized.rawJson, value)
-
+  if (!isUnpublished(existing) && !isCompletedPlan(existing) && !isPublished(existing)) {
+    return normalized
+  }
   const changes = { ...normalized }
   for (const value of Object.keys(COLUMNS_OF_VALUE) as EventValue[]) {
-    if (isKnown(value))
+    if (isKnownValue(existing, normalized.rawJson, value))
       COLUMNS_OF_VALUE[value].forEach((column) => Reflect.deleteProperty(changes, column))
   }
-  // The steps come from the text. The ones here hold more than what Intervals.icu reads from it.
-  const areStepsNew = previous?.[STEPS_MISSING] && normalized.rawJson?.workout_doc !== undefined
-  if (!areStepsNew && isKnown('description') && (hasPublishedSteps || isKnown('duration'))) {
-    delete changes.structuredWorkout
-  }
   return changes
+}
+
+/**
+ * Whether the text that Intervals.icu reads the steps from is no news. The steps here hold more
+ * than what it reads.
+ */
+function areStepsKnown(existing: any, event: RemoteEvent) {
+  const hasPublishedSteps =
+    isPublished(existing) && hasStructuredWorkoutContent(existing.structuredWorkout)
+  if (!isUnpublished(existing) && !isCompletedPlan(existing) && !hasPublishedSteps) return false
+  if (existing.rawJson?.[STEPS_MISSING] && event?.workout_doc !== undefined) return false
+  return (
+    isKnownValue(existing, event, 'description') &&
+    (hasPublishedSteps || isKnownValue(existing, event, 'duration'))
+  )
 }
 
 /**
@@ -467,15 +491,41 @@ function keepRestDay(existing: any, normalized: Record<string, any>, seenAt: Dat
 
 const isGymType = (type?: string | null) => type === 'WeightTraining' || type === 'Gym'
 
+/** Whether the session became one of another sport there, which the steps here do not fit. */
+function isSportReplaced(existing: any, normalized: Record<string, any>) {
+  const { structuredWorkout } = existing
+  const event: RemoteEvent = normalized.rawJson
+  if (
+    existing.modifiedLocally ||
+    (hasCurrentEvent(existing) && isSameValue(existing.rawJson, event, 'type'))
+  ) {
+    return false
+  }
+  const from = namedWorkoutSport(existing.type)
+  const to = namedWorkoutSport(normalized.type)
+  return Boolean(
+    from &&
+    to &&
+    from !== to &&
+    (structuredWorkout?.exercises?.length ||
+      structuredWorkout?.blocks?.length ||
+      Array.isArray(event?.workout_doc?.steps))
+  )
+}
+
 /**
- * Whether the steps that an import brought were removed in Intervals.icu. An answer that leaves
- * the steps out proves nothing, and an empty one only if the text they come from changed as well.
+ * Whether the steps that an import brought, or that were published, were removed in Intervals.icu.
+ * An answer that leaves the steps out proves nothing, and an empty one only if the text they come
+ * from changed as well.
  */
-function areImportedStepsRemoved(existing: any, normalized: Record<string, any>) {
+function areStepsRemoved(existing: any, normalized: Record<string, any>) {
   const { structuredWorkout } = existing
   if (
     existing.modifiedLocally ||
-    existing.lastStructureEditSource !== 'REMOTE_IMPORT' ||
+    !(
+      existing.lastStructureEditSource === 'REMOTE_IMPORT' ||
+      (isPublished(existing) && hasCurrentEvent(existing))
+    ) ||
     structuredWorkout?.exercises?.length ||
     structuredWorkout?.blocks?.length ||
     isGymType(existing.type) ||
@@ -490,8 +540,61 @@ function areImportedStepsRemoved(existing: any, normalized: Record<string, any>)
   return (
     Boolean(previous?.id) &&
     event.description !== undefined &&
-    (event.description || '') !== (previous?.description || '')
+    (Boolean(previous![STEPS_MISSING]) ||
+      (event.description || '') !== (previous?.description || ''))
   )
+}
+
+/**
+ * Whether the athlete still has to choose a version. Earlier releases also saved conflicts for
+ * imports that were never edited or published here. Those have nothing to choose, and no new
+ * conflict can look like them.
+ */
+function hasOpenConflict(existing: any) {
+  const isUntouchedImport =
+    !existing.modifiedLocally &&
+    existing.lastStructureEditSource === 'REMOTE_IMPORT' &&
+    !isPublished(existing)
+  return Boolean(existing.syncConflict) && !isUntouchedImport
+}
+
+export type ImportDecision = 'nothing_changed' | 'keep_local' | 'take_remote' | 'conflict'
+
+/**
+ * What an import does with a stored workout:
+ * - `nothing_changed`: the event has no news at all.
+ * - `keep_local`: the steps here stay, and other new values are taken.
+ * - `take_remote`: the steps of the event replace the ones here, also when it has none any more.
+ * - `conflict`: the steps here stay until the athlete chooses. An open conflict only gets the
+ *   newer remote version.
+ */
+export function decideImport(existing: any, normalized: Record<string, any>): ImportDecision {
+  if (isOutdatedEvent(existing, normalized) || isUnchangedPublication(existing, normalized)) {
+    return 'nothing_changed'
+  }
+  // A session has replaced the rest day, so nothing of the rest day is left to protect.
+  if (existing.type === 'Rest' && normalized.type !== 'Rest') {
+    existing = { ...existing, modifiedLocally: false }
+  }
+
+  const incoming = normalized.structuredWorkout
+  const isReplaced = isSportReplaced(existing, normalized)
+  if (!isReplaced && areStepsKnown(existing, normalized.rawJson)) return 'keep_local'
+
+  const isOpen = hasOpenConflict(existing)
+  const hasSteps = hasStructuredWorkoutContent(existing.structuredWorkout)
+  if (!hasStructuredWorkoutContent(incoming)) {
+    if (!hasSteps && !isOpen) return 'keep_local'
+    const isRemoved = isReplaced || areStepsRemoved(existing, normalized)
+    if (!isRemoved && !(incoming && existing.modifiedLocally)) return 'keep_local'
+  }
+
+  const { accept, reason } = shouldAcceptRemoteStructure(existing, incoming ?? {})
+  if (reason === 'same_hash' || reason === 'remote_unchanged') return 'keep_local'
+  // Published steps go only for a change that is certainly later. Else the athlete decides.
+  const isDoubtful =
+    isPublished(existing) && hasSteps && !isNewerEvent(existing, normalized.rawJson)
+  return !accept || isOpen || isDoubtful ? 'conflict' : 'take_remote'
 }
 
 /**
@@ -502,7 +605,11 @@ function keepNumbers(updateData: Record<string, any>, existing: any, isUntouched
   const previous: RemoteEvent = existing.rawJson
   for (const value of ['duration', 'distance', 'load', 'intensity'] as const) {
     const column = COLUMNS_OF_VALUE[value][0]!
-    const isNew = isUntouched && previous?.id && !isSameValue(previous, updateData.rawJson, value)
+    const isNew =
+      isUntouched &&
+      previous?.id &&
+      !isSameValue(previous, updateData.rawJson, value) &&
+      !isKnownValue(existing, updateData.rawJson, value)
     if (!isNew || updateData[column] == null) Reflect.deleteProperty(updateData, column)
   }
 }
@@ -538,90 +645,8 @@ export function buildIntervalsImportPersistenceFields(options: ImportOptions) {
 }
 
 function buildImportFields(options: ImportOptions): Record<string, any> {
-  const { sportSettings, seenAt } = options
-  let { existingRecord, normalizedPlanned } = options
-
-  if (existingRecord) {
-    const published = keepPublished(existingRecord, normalizedPlanned, seenAt)
-    if (published) return published
-
-    const restDay = keepRestDay(existingRecord, normalizedPlanned, seenAt)
-    const isRestReplaced =
-      !restDay && existingRecord.type === 'Rest' && normalizedPlanned.type !== 'Rest'
-    // A session has replaced the rest day, so nothing of the rest day is left to protect.
-    if (isRestReplaced) existingRecord = { ...existingRecord, modifiedLocally: false }
-    normalizedPlanned = restDay ?? withoutKnownValues(existingRecord, normalizedPlanned)
-    // Linking a recording completes a workout, and only unlinking it opens the workout again.
-    const { completed: _completed, ...updateData } = normalizedPlanned
-    if (restDay) return updateData
-    if (isRestReplaced) updateData.modifiedLocally = false
-
-    const newStruct = normalizedPlanned.structuredWorkout
-    const remoteHasSteps = hasStructuredWorkoutContent(newStruct)
-    if (remoteHasSteps || (newStruct && existingRecord.modifiedLocally)) {
-      const remoteMerge = buildRemoteStructureMergeFields(existingRecord, newStruct, seenAt)
-      const isDoubtful =
-        remoteMerge.decision.accept &&
-        isPublished(existingRecord) &&
-        hasStructuredWorkoutContent(existingRecord.structuredWorkout) &&
-        !isNewerEvent(existingRecord, normalizedPlanned.rawJson)
-      if (isDoubtful) {
-        // Published steps go only for a change that is certainly later. Else the athlete decides.
-        delete updateData.structuredWorkout
-        keepNumbers(updateData, existingRecord, false)
-        Object.assign(updateData, {
-          lastRemoteStructureSeenAt: seenAt,
-          remoteStructureHash: computeStructuredWorkoutHash(newStruct),
-          syncConflict: true,
-          pendingRemoteStructuredWorkout: newStruct
-        })
-      } else if (remoteMerge.decision.accept) {
-        const accepted = acceptedImportFields(
-          {
-            structure: newStruct,
-            zoneProfileSnapshot: (newStruct as any).zoneProfileSnapshot,
-            sportSettings,
-            preservePlannedDuration: normalizedPlanned.durationSec ?? existingRecord.durationSec,
-            seenAt
-          },
-          normalizedPlanned
-        )
-        Object.assign(updateData, accepted)
-      } else {
-        if (!('structuredWorkout' in remoteMerge.fields)) {
-          delete updateData.structuredWorkout
-        }
-        keepNumbers(
-          updateData,
-          existingRecord,
-          remoteMerge.decision.reason === 'same_hash' && !existingRecord.modifiedLocally
-        )
-        Object.assign(updateData, remoteMerge.fields)
-      }
-    } else {
-      delete updateData.structuredWorkout
-      updateData.lastRemoteStructureSeenAt = seenAt
-      if (
-        'structuredWorkout' in normalizedPlanned &&
-        hasStructuredWorkoutContent(existingRecord.structuredWorkout) &&
-        areImportedStepsRemoved(existingRecord, normalizedPlanned)
-      ) {
-        Object.assign(updateData, buildStructureEditFields(null, 'REMOTE_IMPORT', seenAt), {
-          structuredWorkout: Prisma.JsonNull,
-          structureRevision: { increment: 1 },
-          remoteStructureHash: null
-        })
-      } else if (
-        existingRecord.syncConflict &&
-        !existingRecord.modifiedLocally &&
-        existingRecord.lastStructureEditSource === 'REMOTE_IMPORT'
-      ) {
-        updateData.syncConflict = false
-        updateData.pendingRemoteStructuredWorkout = Prisma.DbNull
-      }
-    }
-    return updateData
-  }
+  const { existingRecord, normalizedPlanned, sportSettings, seenAt } = options
+  if (existingRecord) return buildImportUpdateFields(existingRecord, options)
 
   const newStruct = normalizedPlanned.structuredWorkout
   const createData: Record<string, any> = { ...normalizedPlanned }
@@ -642,6 +667,80 @@ function buildImportFields(options: ImportOptions): Record<string, any> {
   return createData
 }
 
+function buildImportUpdateFields(existing: any, options: ImportOptions): Record<string, any> {
+  const { normalizedPlanned: normalized, sportSettings, seenAt } = options
+  const { externalId, structuredWorkout: incoming, rawJson } = normalized
+
+  const decision = decideImport(existing, normalized)
+  if (decision === 'nothing_changed') {
+    if (isOutdatedEvent(existing, normalized)) return { externalId }
+    const seen = { externalId, lastRemoteStructureSeenAt: seenAt }
+    return existing.syncConflict ? seen : { ...seen, rawJson, remoteStructureHash: null }
+  }
+
+  const restDay = keepRestDay(existing, normalized, seenAt)
+  const isRestReplaced = !restDay && existing.type === 'Rest' && normalized.type !== 'Rest'
+  if (isRestReplaced) existing = { ...existing, modifiedLocally: false }
+  // Linking a recording completes a workout, and only unlinking it opens the workout again.
+  const imported: Record<string, any> = restDay ?? withoutKnownValues(existing, normalized)
+  const { completed: _completed, structuredWorkout: _structuredWorkout, ...updateData } = imported
+  if (restDay) return updateData
+  if (isRestReplaced) updateData.modifiedLocally = false
+  updateData.lastRemoteStructureSeenAt = seenAt
+
+  if (decision === 'conflict') {
+    keepNumbers(updateData, existing, false)
+    const { durationSec } = normalized
+    const pending = incoming ?? { steps: [], ...(durationSec && { duration: durationSec }) }
+    return {
+      ...updateData,
+      remoteStructureHash: computeStructuredWorkoutHash(pending),
+      syncConflict: true,
+      pendingRemoteStructuredWorkout: pending
+    }
+  }
+
+  if (decision === 'take_remote') {
+    if (hasStructuredWorkoutContent(incoming)) {
+      const accepted = acceptedImportFields(
+        {
+          structure: incoming,
+          zoneProfileSnapshot: incoming.zoneProfileSnapshot,
+          sportSettings,
+          preservePlannedDuration: updateData.durationSec ?? existing.durationSec,
+          seenAt
+        },
+        updateData
+      )
+      return { ...updateData, ...accepted }
+    }
+    return {
+      ...updateData,
+      // The numbers here belong to the steps that are gone.
+      distanceMeters: normalized.distanceMeters ?? null,
+      tss: normalized.tss ?? null,
+      workIntensity: normalized.workIntensity ?? null,
+      ...buildStructureEditFields(null, 'REMOTE_IMPORT', seenAt),
+      structuredWorkout: Prisma.JsonNull,
+      structureRevision: { increment: 1 },
+      remoteStructureHash: null
+    }
+  }
+
+  const areStepsRead =
+    hasStructuredWorkoutContent(incoming) && !areStepsKnown(existing, normalized.rawJson)
+  const remoteHash = areStepsRead ? computeStructuredWorkoutHash(incoming) : null
+  const isSame = remoteHash !== null && remoteHash === existing.structureHash
+  if (areStepsRead) keepNumbers(updateData, existing, isSame && !existing.modifiedLocally)
+  // Without a difference, or without a version of our own, there is nothing to choose.
+  const isSettled = existing.syncConflict && (isSame || !hasOpenConflict(existing))
+  return {
+    ...updateData,
+    ...(isSame && { remoteStructureHash: remoteHash }),
+    ...(isSettled && CONFLICT_CLOSED)
+  }
+}
+
 /**
  * Whether an event has the text that publishing the workout sends. A publication that was
  * interrupted, or is still on its way, has not saved its event yet.
@@ -654,6 +753,7 @@ async function isOwnPublication(client: DbClient, workoutId: string, event: Remo
     const text = (value: string) => comparable(value.replaceAll('[CoachWatts]', ''))
     return (
       comparable(event.name) === comparable(workout.title) &&
+      (!event.type || event.type === normalizeIntervalsSportType(workout.type)) &&
       String(event.start_date_local).slice(0, 10) === workout.date.toISOString().slice(0, 10) &&
       text(event.description) === text(payload.workout_doc || payload.description)
     )
@@ -667,6 +767,26 @@ async function isOwnPublication(client: DbClient, workoutId: string, event: Remo
 async function buildImportUpdate(client: DbClient, options: ImportOptions) {
   const { existingRecord, normalizedPlanned, seenAt } = options
   const fields: Record<string, any> = buildIntervalsImportPersistenceFields(options)
+  if (existingRecord?.modifiedLocally && !existingRecord.syncConflict) {
+    // Earlier releases did not always mark a published workout as clean.
+    const isUnmarked =
+      isPublished(existingRecord) &&
+      decideImport(existingRecord, normalizedPlanned) === 'nothing_changed'
+    // While an edit is on its way, its event can come back with a load that was calculated there.
+    const changesLoad = fields.tss !== undefined && fields.tss !== existingRecord.tss
+    if (
+      (isUnmarked || changesLoad) &&
+      !fields.syncConflict &&
+      (await isOwnPublication(client, existingRecord.id, normalizedPlanned.rawJson))
+    ) {
+      if (isUnmarked && fields.rawJson) {
+        const { structuredWorkout, lastSyncedAt } = existingRecord
+        return { ...fields, ...buildStructurePublishFields(structuredWorkout, lastSyncedAt) }
+      }
+      const { tss: _tss, distanceMeters: _distance, workIntensity: _intensity, ...rest } = fields
+      return rest
+    }
+  }
   const isNewConflict = fields.syncConflict === true && !existingRecord?.syncConflict
   const replacesPublished = Boolean(
     existingRecord && fields.structuredWorkout && isPublished(existingRecord)

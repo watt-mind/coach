@@ -217,7 +217,8 @@ export async function syncManualPlannedWorkoutStructureToIntervalsIfSynced(optio
       const marked = await prisma.plannedWorkout.updateMany({
         where: {
           id: options.plannedWorkoutId,
-          structureRevision: workout.structureRevision as number
+          structureRevision: workout.structureRevision as number,
+          syncConflict: false
         },
         data: {
           ...buildStructurePublishFields(workout.structuredWorkout, syncResult.publishedAt),

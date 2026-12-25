@@ -83,6 +83,13 @@ export function computeStructuredWorkoutHash(structuredWorkout: unknown): string
   return createHash('sha256').update(normalized).digest('hex')
 }
 
+/** Ends a conflict. Only the athlete's choice may do that, or an import that leaves no choice. */
+export const CONFLICT_CLOSED = {
+  syncConflict: false,
+  pendingRemoteStructuredWorkout: Prisma.DbNull
+}
+
+/** An edit here leaves an open conflict to the athlete; accepting the remote version ends it. */
 export function buildStructureEditFields(
   structuredWorkout: unknown,
   source: StructureEditSource,
@@ -94,8 +101,7 @@ export function buildStructureEditFields(
     lastStructureEditedAt: now,
     lastStructureEditSource: source,
     structureHash: computeStructuredWorkoutHash(structuredWorkout),
-    syncConflict: false,
-    pendingRemoteStructuredWorkout: Prisma.DbNull
+    ...(source === 'REMOTE_IMPORT' && CONFLICT_CLOSED)
   }
 }
 
@@ -190,9 +196,7 @@ export function buildStructureClearFields(now = new Date()) {
     structureHash: null,
     structureRevision: { increment: 1 },
     // A generation still running for the old session must not write it back.
-    generationRevision: { increment: 1 },
-    syncConflict: false,
-    pendingRemoteStructuredWorkout: Prisma.DbNull
+    generationRevision: { increment: 1 }
   }
 }
 
@@ -330,52 +334,4 @@ export function shouldAcceptRemoteStructure(
   }
 
   return { accept: true, reason: 'remote_newer_or_local_clean' as const }
-}
-
-export function buildRemoteStructureMergeFields(
-  local: PlannedWorkoutStructureState | null | undefined,
-  remoteStructuredWorkout: unknown,
-  now = new Date()
-) {
-  const decision = shouldAcceptRemoteStructure(local, remoteStructuredWorkout)
-  const remoteHash = computeStructuredWorkoutHash(remoteStructuredWorkout)
-
-  if (decision.accept) {
-    return {
-      decision,
-      fields: {
-        structuredWorkout: remoteStructuredWorkout as any,
-        modifiedLocally: false,
-        lastStructureEditedAt: now,
-        lastStructureEditSource: 'REMOTE_IMPORT',
-        lastRemoteStructureSeenAt: now,
-        structureHash: remoteHash,
-        remoteStructureHash: remoteHash,
-        syncConflict: false,
-        pendingRemoteStructuredWorkout: Prisma.DbNull
-      }
-    }
-  }
-
-  // A conflict that is still open stays open.
-  if (decision.reason === 'remote_unchanged') {
-    return { decision, fields: { lastRemoteStructureSeenAt: now } }
-  }
-
-  return {
-    decision,
-    fields: {
-      lastRemoteStructureSeenAt: now,
-      remoteStructureHash: remoteHash,
-      ...(decision.reason === 'same_hash'
-        ? {
-            syncConflict: false,
-            pendingRemoteStructuredWorkout: Prisma.DbNull
-          }
-        : {
-            syncConflict: true,
-            pendingRemoteStructuredWorkout: remoteStructuredWorkout as any
-          })
-    }
-  }
 }

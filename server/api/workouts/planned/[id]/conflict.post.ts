@@ -34,7 +34,11 @@ export default defineEventHandler(async (event) => {
     const queued = await enqueuePlannedWorkoutStructureGeneration({
       userId: session.user.id,
       plannedWorkoutId: id,
-      source: 'api'
+      source: 'api',
+      // The conflict stays open until the new steps are saved.
+      resolvedConflictHash: workout.syncConflict
+        ? computeStructuredWorkoutHash(workout.pendingRemoteStructuredWorkout)
+        : null
     })
     return { success: queued.status === 'queued', resolution, generation: queued, workout }
   }

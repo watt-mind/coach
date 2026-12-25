@@ -45,6 +45,8 @@ export async function enqueuePlannedWorkoutStructureGeneration(options: {
   generatorOverride?: StructuredWorkoutGeneratorMode | null
   source?: StructureRunSource
   quotaCheckedAtEnqueue?: boolean
+  /** Hash of the remote version that the athlete chose to replace with the new steps. */
+  resolvedConflictHash?: string | null
 }): Promise<StructureEnqueueResult> {
   const {
     userId,
@@ -52,7 +54,8 @@ export async function enqueuePlannedWorkoutStructureGeneration(options: {
     targetingOverride = null,
     generatorOverride = null,
     source = 'chat',
-    quotaCheckedAtEnqueue = false
+    quotaCheckedAtEnqueue = false,
+    resolvedConflictHash = null
   } = options
 
   let generationRunId: string | null = null
@@ -84,6 +87,7 @@ export async function enqueuePlannedWorkoutStructureGeneration(options: {
         generationRevision: generation.generationRevision,
         generationRunId: generation.runId,
         quotaCheckedAtEnqueue,
+        ...(resolvedConflictHash && { resolvedConflictHash }),
         requestedAt: new Date().toISOString()
       },
       {

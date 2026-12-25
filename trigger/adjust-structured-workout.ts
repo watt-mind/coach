@@ -1564,7 +1564,11 @@ OUTPUT JSON matching the schema.`
         )
         if (syncResult.synced) {
           const syncedWrite = await prisma.plannedWorkout.updateMany({
-            where: { id: plannedWorkoutId!, structureRevision: updatedWorkout.structureRevision },
+            where: {
+              id: plannedWorkoutId!,
+              structureRevision: updatedWorkout.structureRevision,
+              syncConflict: false
+            },
             data: {
               ...buildStructurePublishFields(canonicalStructure, syncResult.publishedAt),
               syncStatus: 'SYNCED',
@@ -1589,7 +1593,8 @@ OUTPUT JSON matching the schema.`
           await prisma.plannedWorkout.updateMany({
             where: { id: plannedWorkoutId!, structureRevision: updatedWorkout.structureRevision },
             data: {
-              syncError: syncResult.error || 'Failed to sync structured intervals'
+              syncError:
+                syncResult.error || syncResult.message || 'Failed to sync structured intervals'
             }
           })
         }

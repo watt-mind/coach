@@ -128,6 +128,9 @@ const IMPORTED_PLAN_SELECT = {
   description: true,
   type: true,
   durationSec: true,
+  distanceMeters: true,
+  tss: true,
+  workIntensity: true,
   structuredWorkout: true,
   modifiedLocally: true,
   lastStructureEditedAt: true,
@@ -595,18 +598,8 @@ async function deleteImportedPlannedWorkouts(userId: string, externalIds: string
     userId,
     externalId: { in: externalIds },
     syncConflict: false,
-    AND: [
-      NOT_COMPLETED,
-      { OR: [{ syncStatus: 'SYNCED' }, { syncStatus: null }] },
-      {
-        // While planned workouts are not synchronized, an edit does not change the status.
-        OR: [
-          { modifiedLocally: false },
-          { lastSyncedAt: { not: null }, lastStructureEditedAt: null },
-          { lastSyncedAt: { gte: prisma.plannedWorkout.fields.lastStructureEditedAt } }
-        ]
-      }
-    ]
+    modifiedLocally: false,
+    AND: [NOT_COMPLETED, { OR: [{ syncStatus: 'SYNCED' }, { syncStatus: null }] }]
   } satisfies Prisma.PlannedWorkoutWhereInput
   await prisma.plannedWorkout.deleteMany({ where })
 }

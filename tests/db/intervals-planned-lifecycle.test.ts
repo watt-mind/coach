@@ -7,10 +7,21 @@ import {
   normalizeIntervalsPlannedWorkout,
   updateIntervalsPlannedWorkout
 } from '../../server/utils/intervals'
-import { persistIntervalsPlannedWorkoutImport } from '../../server/utils/canonical-planned-workout-write'
+import {
+  persistIntervalsPlannedWorkoutImport,
+  writeCanonicalPlannedWorkoutStructure
+} from '../../server/utils/canonical-planned-workout-write'
+import { acceptActivityRecommendation } from '../../server/utils/recommendation-actions'
+import {
+  attachRecommendationGuardrails,
+  validateRecommendationAcceptanceTarget
+} from '../../server/utils/recommendation-guardrails'
 import { processSyncQueueItem } from '../../server/utils/intervals-sync'
 import { computeStructuredWorkoutHash } from '../../server/utils/planned-workout-structure-sync'
-import { updatePlannedWorkoutForUser } from '../../server/utils/planned-workout-service'
+import {
+  movePlannedWorkoutForUser,
+  updatePlannedWorkoutForUser
+} from '../../server/utils/planned-workout-service'
 import { IntervalsService } from '../../server/utils/services/intervalsService'
 import { getServerSession } from '../../server/utils/session'
 import { WorkoutParser } from '../../server/utils/workout-parser'
@@ -188,7 +199,7 @@ describe('a published edit', () => {
     const clean = { modifiedLocally: false, syncConflict: false, durationSec: 2400 }
     expect(await plan()).toMatchObject({ ...clean, structuredWorkout })
 
-    // The conflict that the earlier release saved for it goes, a real one stays.
+    // A conflict that the earlier release saved cannot be told from a real one, so it stays.
     const { workout_doc: _doc, ...event } = calendar.get(EVENT_ID)
     const parsed = normalizeIntervalsPlannedWorkout(
       { ...event, workout_doc: structuredClone(_doc) },
@@ -203,7 +214,7 @@ describe('a published edit', () => {
     expect(await plan()).toMatchObject(conflict)
     await save({ ...conflict, remoteStructureHash: computeStructuredWorkoutHash(parsed) })
     await run()
-    expect(await plan()).toMatchObject({ ...clean, structuredWorkout })
+    expect(await plan()).toMatchObject({ ...conflict, structuredWorkout })
   })
 
   it('takes a change of the event that did not move its time of change', async () => {
@@ -506,6 +517,292 @@ describe('an open conflict', () => {
     expect(accepted).toMatchObject({ durationSec: 4500, syncStatus: 'SYNCED', syncConflict: false })
     expect(durations(accepted.structuredWorkout)).toEqual([4500])
     expect(updateIntervalsPlannedWorkout).not.toHaveBeenCalled()
+  })
+})
+
+describe('an open conflict and a local write', () => {
+  const steps = [{ type: 'Active', durationSeconds: 3000, power: { value: 0.6, units: '%' } }]
+  const patchSteps = async () => {
+    const { default: handler } =
+      await import('../../server/api/workouts/planned/[id]/structure.patch')
+    await (handler as any)({ id: (await plan()).id, body: { steps } })
+  }
+  const generate = async () =>
+    writeCanonicalPlannedWorkoutStructure({
+      plannedWorkoutId: (await plan()).id,
+      source: 'AI_GENERATION',
+      structure: { steps },
+      preservePlannedDuration: 3000,
+      syncStatus: 'PENDING'
+    })
+  const accept = async () => {
+    const { id } = await plan()
+    const recommendation = await prisma.activityRecommendation.create({
+      data: {
+        userId,
+        date: today,
+        recommendation: 'modify',
+        confidence: 1,
+        reasoning: 'Tired',
+        plannedWorkoutId: id,
+        analysisJson: attachRecommendationGuardrails(
+          { suggested_modifications: { new_title: 'Short', new_duration_min: 50 } },
+          await plan(),
+          [await plan()]
+        ) as any
+      }
+    })
+    const accepted = await acceptActivityRecommendation(userId, recommendation.id)
+    expect(accepted).toMatchObject({ success: true })
+  }
+
+  it.each([
+    ['the step editor', patchSteps],
+    ['a generation', generate],
+    ['an accepted recommendation', accept],
+    ['another sport', () => edit({ type: 'Run' })]
+  ])('stays open and unpublished after %s', async (_name, write) => {
+    offline()
+    await edit({ durationSec: 2700 })
+    change(EVENT_ID, { description: '- 75m 65%', moving_time: 4500 })
+    await bulk()
+    online()
+    vi.mocked(updateIntervalsPlannedWorkout).mockClear()
+
+    await write()
+    await processQueue()
+    // Another version there only renews the one to choose from.
+    change(EVENT_ID, { description: '- 80m 65%', moving_time: 4800 })
+    await bulk()
+    await processQueue()
+    expect(updateIntervalsPlannedWorkout).not.toHaveBeenCalled()
+    expect(calendar.get(EVENT_ID).moving_time).toBe(4800)
+    const waiting = await plan()
+    expect(waiting).toMatchObject({ syncConflict: true, modifiedLocally: true })
+    expect(durations(waiting.pendingRemoteStructuredWorkout)).toEqual([4800])
+    expect((waiting.structuredWorkout as any)?.steps?.[0]?.durationSeconds ?? 3000).toBe(3000)
+  })
+
+  it('stays open while the same event is imported again', async () => {
+    vi.mocked(updateIntervalsPlannedWorkout).mockImplementation(async (_i, id, data) => {
+      const { updated: _updated, ...event } = change(Number(id), published(data))
+      return event
+    })
+    await edit({ title: 'Ride' })
+    const { lastSyncedAt } = await plan()
+    change(EVENT_ID, { description: '- 30m 85%\n- 30m 85%' })
+    calendar.get(EVENT_ID).updated = new Date(lastSyncedAt!.getTime() + 20_000).toISOString()
+    for (let run = 0; run < 3; run++) {
+      await bulk()
+      const { syncConflict, pendingRemoteStructuredWorkout } = await plan()
+      expect(syncConflict).toBe(true)
+      expect(durations(pendingRemoteStructuredWorkout)).toEqual([1800, 1800])
+    }
+  })
+})
+
+describe('steps that no longer belong to a published session', () => {
+  const later = () => {
+    // Certainly after the publication, whatever the clocks say.
+    const event = calendar.get(EVENT_ID)
+    event.updated = new Date(Date.now() + 120_000).toISOString()
+  }
+
+  it.each(imports)('go when they were removed there (%s)', async (_name, run) => {
+    await edit({ title: 'Mine' })
+    change(EVENT_ID, { description: 'Free ride', moving_time: 1800, icu_training_load: 20 })
+    later()
+    await run()
+    await run()
+    expect(await plan()).toMatchObject({
+      durationSec: 1800,
+      tss: 20,
+      structuredWorkout: null,
+      syncConflict: false
+    })
+  })
+
+  it('wait for the athlete when the time of the removal is unknown', async () => {
+    await edit({ title: 'Mine' })
+    change(EVENT_ID, { description: 'Free ride', moving_time: 1800 })
+    calendar.get(EVENT_ID).updated = undefined
+    await bulk()
+    await bulk()
+    const waiting = await plan()
+    expect(waiting).toMatchObject({ syncConflict: true, durationSec: 3600 })
+    expect(durations(waiting.structuredWorkout)).toEqual([1800, 1800])
+
+    await resolve('accept_remote')
+    expect(await plan()).toMatchObject({ syncConflict: false, durationSec: 1800 })
+    expect(durations((await plan()).structuredWorkout)).toEqual([])
+  })
+
+  it.each(imports)('go with a gym session that became a run (%s)', async (_name, run) => {
+    const exercises = [{ name: 'Squat', sets: 5, reps: '5' }]
+    change(EVENT_ID, { type: 'WeightTraining', description: '' })
+    await save({ type: 'WeightTraining', structuredWorkout: { steps: [], exercises } })
+    await run()
+    expect(((await plan()).structuredWorkout as any).exercises).toHaveLength(1)
+
+    change(EVENT_ID, { type: 'Run', description: 'Easy run', moving_time: 1800 })
+    await run()
+    expect(await plan()).toMatchObject({ type: 'Run', durationSec: 1800, structuredWorkout: null })
+  })
+
+  it('go with a published gym session that became a run with the same text', async () => {
+    await save({
+      type: 'WeightTraining',
+      structuredWorkout: { steps: [], exercises: [{ name: 'Squat', sets: 5, reps: '5' }] }
+    })
+    await edit({ title: 'Legs' })
+    change(EVENT_ID, { type: 'Run' })
+    later()
+    await bulk()
+    expect(await plan()).toMatchObject({ type: 'Run', syncConflict: false })
+    expect(((await plan()).structuredWorkout as any)?.exercises ?? []).toEqual([])
+  })
+
+  it('stay with an unpublished edit of a gym session that became a run', async () => {
+    const structuredWorkout = { steps: [], exercises: [{ name: 'Squat', sets: 5, reps: '5' }] }
+    change(EVENT_ID, { type: 'WeightTraining', description: '' })
+    await save({
+      type: 'WeightTraining',
+      structuredWorkout,
+      modifiedLocally: true,
+      syncStatus: 'PENDING'
+    })
+    change(EVENT_ID, { type: 'Run', description: 'Easy run', moving_time: 1800 })
+    await bulk()
+    expect(await plan()).toMatchObject({ structuredWorkout, syncConflict: true })
+  })
+})
+
+describe('the load of a published session', () => {
+  /** Intervals.icu answers a publication with these numbers. */
+  const answerWith = (numbers: any) =>
+    vi
+      .mocked(updateIntervalsPlannedWorkout)
+      .mockImplementation(async (_i, id, data) =>
+        change(Number(id), { ...published(data), ...numbers })
+      )
+
+  it.each(imports)('is taken when only it changed there (%s)', async (_name, run) => {
+    answerWith({ icu_training_load: 50, icu_distance: 30000, icu_intensity: 70 })
+    await edit({ tss: 50 })
+    const { structuredWorkout } = await plan()
+    Object.assign(calendar.get(EVENT_ID), {
+      icu_training_load: 80,
+      icu_distance: 35000,
+      icu_intensity: 85
+    })
+    await run()
+    await run()
+    expect(await plan()).toMatchObject({
+      tss: 80,
+      distanceMeters: 35000,
+      workIntensity: 0.85,
+      structuredWorkout,
+      syncConflict: false
+    })
+  })
+
+  it.each([
+    ['in the answer', { icu_training_load: 62 }],
+    ['only in the calendar', {}],
+    ['only in the calendar after an empty answer', { icu_training_load: null }]
+  ])('stays as set by hand when theirs comes %s', async (_name, answer) => {
+    answerWith(answer)
+    await edit({ tss: 50 })
+    calendar.get(EVENT_ID).icu_training_load = 62
+    await bulk()
+    change(EVENT_ID, { name: 'Renamed' })
+    await bulk()
+    expect(await plan()).toMatchObject({ title: 'Renamed', tss: 50 })
+
+    calendar.get(EVENT_ID).icu_training_load = 80
+    await bulk()
+    expect(await plan()).toMatchObject({ tss: 80 })
+  })
+
+  it('is taken when an answer in between left it out', async () => {
+    answerWith({ icu_training_load: 50 })
+    await edit({ tss: 50 })
+    const { icu_training_load: _load, ...event } = change(EVENT_ID, { name: 'Renamed' })
+    await webhook({ events: [event] })
+    calendar.get(EVENT_ID).icu_training_load = 80
+    await bulk()
+    expect(await plan()).toMatchObject({ title: 'Renamed', tss: 80 })
+  })
+
+  it('stays as set by hand while its publication is still on its way', async () => {
+    vi.mocked(updateIntervalsPlannedWorkout).mockImplementationOnce(async (_i, id, data) => {
+      change(Number(id), { ...published(data), icu_training_load: 62 })
+      await bulk()
+      throw new Error('timeout')
+    })
+    await edit({ tss: 50 })
+    expect(await plan()).toMatchObject({ tss: 50, syncStatus: 'PENDING', syncConflict: false })
+  })
+})
+
+it('an import without news leaves a recommendation applicable', async () => {
+  await edit({ title: 'Mine' })
+  const before = await plan()
+  const { guardrails } = attachRecommendationGuardrails({}, before, [before])
+  const accepts = async () => {
+    const currentWorkout = await plan()
+    expect(currentWorkout.updatedAt).not.toEqual(before.updatedAt)
+    return validateRecommendationAcceptanceTarget({
+      recommendationDate: today,
+      currentWorkout,
+      targetSnapshot: guardrails.targetPlannedWorkout,
+      activeWorkoutCountForDate: 1
+    }).ok
+  }
+  await bulk()
+  expect(await accepts()).toBe(true)
+  change(EVENT_ID, { name: 'Renamed' })
+  await bulk()
+  expect(await accepts()).toBe(false)
+})
+
+describe('without synchronization', () => {
+  const setSync = (importPlannedWorkouts: boolean) =>
+    prisma.integration.updateMany({
+      where: { userId },
+      data: { settings: { importPlannedWorkouts } }
+    })
+
+  it.each([
+    ['a new title', () => edit({ title: 'Birthday ride' })],
+    [
+      'another day',
+      async () =>
+        movePlannedWorkoutForUser(
+          userId,
+          (await plan()).id,
+          new Date(today.getTime() + 86400000).toISOString().slice(0, 10)
+        )
+    ]
+  ])('%s survives a deletion there and later imports', async (_name, write) => {
+    await edit({ title: 'Mine' })
+    await setSync(false)
+    await write()
+    const { title, date } = await plan()
+    await setSync(true)
+    await bulk()
+    await setSync(false)
+    calendar.clear()
+    await webhook({ deleted_events: [EVENT_ID] })
+    expect(await plan()).toMatchObject({ title, date, modifiedLocally: true })
+  })
+
+  it('an edit from an earlier release is not taken for published', async () => {
+    await edit({ title: 'Mine' })
+    await save({ title: 'Birthday ride', modifiedLocally: true })
+    await bulk()
+    await webhook({ deleted_events: [EVENT_ID] })
+    expect(await plan()).toMatchObject({ title: 'Birthday ride', modifiedLocally: true })
   })
 })
 

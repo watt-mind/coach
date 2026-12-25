@@ -343,15 +343,13 @@ export async function markMovedPlannedWorkouts(
     select: { id: true, externalId: true }
   })
   const publishedIds = workouts.filter((w) => isIntervalsEventId(w.externalId)).map((w) => w.id)
-  if (publishedIds.length === 0 || !(await isPlannedWorkoutSyncEnabled(userId, tx))) {
-    return []
-  }
+  if (publishedIds.length === 0) return []
 
   await tx.plannedWorkout.updateMany({
     where: { id: { in: publishedIds } },
     data: { syncStatus: 'PENDING', modifiedLocally: true }
   })
-  return publishedIds
+  return (await isPlannedWorkoutSyncEnabled(userId, tx)) ? publishedIds : []
 }
 
 /**
@@ -515,18 +513,12 @@ async function structureFieldsAfterEdit(
   const oldDurationSec =
     existing.durationSec || getStructuredWorkoutStepDurationSec(existing.structuredWorkout)
   const factor = oldDurationSec ? edit.durationSec! / oldDurationSec : 1
-  // Only the athlete's choice ends a conflict, not a new duration.
-  const {
-    syncConflict: _syncConflict,
-    pendingRemoteStructuredWorkout: _pendingRemoteStructuredWorkout,
-    ...editFields
-  } = buildStructureEditFields(scaled, 'USER')
   const stretch = (value: number | null | undefined) => value && Math.round(value * factor)
   return {
     fields: {
       ...superseded,
       ...(scaled && {
-        ...editFields,
+        ...buildStructureEditFields(scaled, 'USER'),
         structureRevision: { increment: 1 }
       }),
       ...(hasOnlySteps(existing.structuredWorkout) && {
@@ -642,7 +634,8 @@ export async function updatePlannedWorkoutForUser(
     ...(body.fuelingStrategy !== undefined && { fuelingStrategy: body.fuelingStrategy }),
     modifiedLocally: true,
     ...(isContentEdit ? athleteTakeoverFields({ ...existing, id: workoutId }) : {}),
-    ...(importPlannedWorkouts && !body.structuredWorkout && { syncStatus: 'PENDING' })
+    // Also without synchronization: Intervals.icu does not have this version of its event.
+    ...((importPlannedWorkouts || !isLocal) && !body.structuredWorkout && { syncStatus: 'PENDING' })
   })) as any
 
   try {

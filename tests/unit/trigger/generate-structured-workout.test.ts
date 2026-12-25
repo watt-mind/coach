@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { computeStructuredWorkoutHash } from '../../../server/utils/planned-workout-structure-sync'
 import { hasValidRepeatBlockRecovery } from '../../../server/utils/structured-workout-validation'
 import {
   buildDraftOutputRules,
@@ -538,6 +539,32 @@ describe('publishing a generated structure to Intervals.icu', () => {
   })
 
   it.each([
+    ['the version the athlete saw', { steps: [{ duration: 600 }] }, true],
+    ['a newer version', { steps: [{ duration: 900 }] }, false]
+  ])('ends a conflict by a regeneration chosen for it with %s', async (_name, pending, ends) => {
+    mocks.sportSettings.mockResolvedValue({ ftp: null, powerZones })
+    mocks.generateStructuredAnalysis
+      .mockReset()
+      .mockImplementation(async () => ride(active({ power: { value: 0.7, units: '%' } })))
+    mocks.findPlanned.mockResolvedValue({
+      ...planned,
+      syncConflict: true,
+      pendingRemoteStructuredWorkout: pending
+    })
+    vi.mocked(writeCanonicalPlannedWorkoutStructure)
+      .mockClear()
+      .mockResolvedValueOnce({ stale: true } as any)
+
+    await runGenerateStructuredWorkout({
+      plannedWorkoutId: 'planned-1',
+      generatorOverride: 'legacy_json',
+      resolvedConflictHash: computeStructuredWorkoutHash({ steps: [{ duration: 600 }] })!
+    })
+    const { extra } = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.calls[0]![0]
+    expect(extra!.syncConflict).toBe(ends ? false : undefined)
+  })
+
+  it.each([
     ['takes the event back when the workout was deleted meanwhile', true],
     ['keeps the event when the workout only changed meanwhile', false]
   ])('%s', async (_name, isDeleted) => {
@@ -594,7 +621,11 @@ describe('publishing a generated structure to Intervals.icu', () => {
       })
 
       expect(mocks.updatePlanned).toHaveBeenCalledWith({
-        where: { id: 'planned-1', structureRevision: 1 },
+        where: {
+          id: 'planned-1',
+          structureRevision: 1,
+          ...(syncResult.synced && { syncConflict: false })
+        },
         data: expect.objectContaining(data)
       })
     }

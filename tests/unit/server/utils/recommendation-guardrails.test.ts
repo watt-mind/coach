@@ -63,7 +63,8 @@ describe('recommendation guardrails', () => {
         type: 'Ride',
         durationSec: 5400,
         tss: 95,
-        updatedAt: '2026-04-06T08:00:00.000Z'
+        updatedAt: '2026-04-06T08:00:00.000Z',
+        description: null
       }
     })
   })
@@ -145,6 +146,41 @@ describe('recommendation guardrails', () => {
       message:
         'That workout changed after this recommendation was generated. Refresh today’s guidance before applying changes.'
     })
+  })
+
+  const session = {
+    id: 'w1',
+    date: '2026-04-06T00:00:00.000Z',
+    title: 'Ride',
+    type: 'Ride',
+    durationSec: 3600,
+    tss: 50
+  }
+  it.each([
+    ['nothing', {}, true],
+    ['the title', { title: 'Mine' }, false],
+    ['the day', { date: '2026-04-07T00:00:00.000Z' }, false],
+    ['the load', { tss: 80 }, false],
+    ['the text', { description: 'Hills' }, false],
+    ['the steps', { lastStructureEditedAt: new Date('2026-04-06T05:01:00Z') }, false],
+    ['earlier steps', { lastStructureEditedAt: new Date('2026-04-06T04:00:00Z') }, true]
+  ])('after a later write that changed %s accepts: %s', (_name, change, ok) => {
+    const stored = { ...session, updatedAt: '2026-04-06T04:55:00.000Z' }
+    const accepts = (targetSnapshot: any) =>
+      validateRecommendationAcceptanceTarget({
+        recommendationDate: session.date,
+        activeWorkoutCountForDate: 1,
+        targetSnapshot,
+        currentWorkout: {
+          ...session,
+          description: 'Easy',
+          updatedAt: '2026-04-06T05:01:00.000Z',
+          ...change
+        }
+      }).ok
+    expect(accepts({ ...stored, description: 'Easy' })).toBe(ok)
+    // Stored before the text was part of it.
+    expect(accepts(stored)).toBe(ok || 'description' in change)
   })
 
   it.each([

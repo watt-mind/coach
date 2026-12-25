@@ -7,6 +7,7 @@ type WorkoutPromptSnapshot = {
   durationSec?: number | null
   tss?: number | null
   updatedAt?: Date | string | null
+  lastStructureEditedAt?: Date | string | null
   completed?: boolean | null
   completionStatus?: string | null
   completedWorkouts?: Array<unknown> | null
@@ -56,6 +57,8 @@ export type RecommendationTargetSnapshot = {
   durationSec: number | null
   tss: number | null
   updatedAt: string | null
+  /** Missing in recommendations from before CW-1362. */
+  description?: string | null
 }
 
 export function buildRecommendationTargetSnapshot(
@@ -70,8 +73,28 @@ export function buildRecommendationTargetSnapshot(
     type: workout.type ?? null,
     durationSec: workout.durationSec ?? null,
     tss: workout.tss ?? null,
-    updatedAt: normalizeDate(workout.updatedAt)
+    updatedAt: normalizeDate(workout.updatedAt),
+    description: workout.description ?? null
   }
+}
+
+/**
+ * Whether the session changed after the advice was made for it. An import also moves `updatedAt`
+ * when it finds nothing new, so another time alone does not tell that.
+ */
+function isTargetChanged(current: WorkoutPromptSnapshot, target: RecommendationTargetSnapshot) {
+  const updatedAt = normalizeDate(current.updatedAt)
+  if (!target.updatedAt || !updatedAt || target.updatedAt === updatedAt) return false
+
+  const stepsEditedAt = normalizeDate(current.lastStructureEditedAt)
+  if (stepsEditedAt && stepsEditedAt > target.updatedAt) return true
+  const now = buildRecommendationTargetSnapshot(current)!
+  return (
+    (['date', 'title', 'type', 'durationSec', 'tss'] as const).some(
+      (key) => now[key] !== target[key]
+    ) ||
+    (target.description !== undefined && (now.description || '') !== (target.description || ''))
+  )
 }
 
 /** Planned workouts still open on their day: not done, not skipped, no visible activity linked. */
@@ -242,12 +265,7 @@ export function validateRecommendationAcceptanceTarget({
     }
   }
 
-  const currentUpdatedAt = normalizeDate(currentWorkout.updatedAt)
-  if (
-    targetSnapshot.updatedAt &&
-    currentUpdatedAt &&
-    targetSnapshot.updatedAt !== currentUpdatedAt
-  ) {
+  if (isTargetChanged(currentWorkout, targetSnapshot)) {
     return {
       ok: false as const,
       message: TARGET_WORKOUT_CHANGED_MESSAGE
