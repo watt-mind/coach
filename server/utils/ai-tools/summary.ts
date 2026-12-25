@@ -95,6 +95,7 @@ export const summaryTools = (userId: string, timezone: string) => ({
               hrv: true,
               restingHr: true,
               sleepHours: true,
+              sleepSecs: true,
               sleepScore: true,
               readiness: true,
               fatigue: true,
@@ -150,7 +151,15 @@ export const summaryTools = (userId: string, timezone: string) => ({
           category: rec.category,
           priority: rec.priority
         })),
-        wellness: wellness || null,
+        wellness: wellness
+          ? (() => {
+              const { sleepSecs, ...rest } = wellness
+              return {
+                ...rest,
+                sleepHours: rest.sleepHours ?? (sleepSecs != null ? round(sleepSecs / 3600) : null)
+              }
+            })()
+          : null,
         training_load: {
           ctl: loads ? round(loads.ctl) : null,
           atl: loads ? round(loads.atl) : null,

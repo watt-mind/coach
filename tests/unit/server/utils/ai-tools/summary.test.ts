@@ -83,4 +83,25 @@ describe('get_daily_summary training load', () => {
       })
     }
   })
+
+  it('derives wellness sleepHours from sleepSecs when sleepHours is null', async () => {
+    db.wellness.push({
+      date: new Date('2026-12-24T00:00:00.000Z'),
+      recoveryScore: 81,
+      hrv: 64,
+      restingHr: 49,
+      sleepHours: null,
+      sleepSecs: 27000,
+      sleepScore: 85,
+      readiness: 80,
+      fatigue: null,
+      soreness: null,
+      stress: null,
+      mood: null
+    })
+
+    const today = await summary()
+    expect(today.wellness.sleepHours).toBe(7.5)
+    expect(today.wellness).not.toHaveProperty('sleepSecs')
+  })
 })
