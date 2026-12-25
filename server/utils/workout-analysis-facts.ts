@@ -4475,11 +4475,22 @@ function deriveAdherence(params: {
       ? round(undershoots.reduce((a, b) => a + b, 0) / undershoots.length, 1)
       : null
 
+  // Some intervals can be too hard and others too easy. What most of them were decides, so that
+  // neither one extreme interval nor many just off the target do. A tie goes to the missed ones
+  const balance =
+    undershoots.filter((delta) => delta >= 8).length -
+      overshoots.filter((delta) => delta >= 8).length ||
+    -missedWork.reduce((sum, { result }) => sum + (result.deltaPct ?? 0), 0) ||
+    (targetUndershootPct ?? 0) - (targetOvershootPct ?? 0)
+  const isMostlyBelow = balance >= 0
+
   let executionClassification: ExecutionClassification = 'as_prescribed'
   if (!structureMatched) executionClassification = 'unstructured_substitution'
   else if ((durationVsPlanPct ?? 100) < 85 || hasSkippedWork) executionClassification = 'shortened'
-  else if ((targetUndershootPct ?? 0) >= 8) executionClassification = 'intensity_reduced'
-  else if ((targetOvershootPct ?? 0) >= 8) executionClassification = 'intensity_inflated'
+  else if ((targetUndershootPct ?? 0) >= 8 && isMostlyBelow)
+    executionClassification = 'intensity_reduced'
+  else if ((targetOvershootPct ?? 0) >= 8 && !isMostlyBelow)
+    executionClassification = 'intensity_inflated'
 
   return {
     planLinked: true,
