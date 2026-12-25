@@ -846,6 +846,8 @@ const WARMUP_BUILD_MAX_FACTOR = 0.86
 const WARMUP_RAMP_STEP_MAX_SEC = 300
 const WARMUP_RAMP_START_FACTOR = 0.65
 const WARMUP_RAMP_MAX_FACTOR = 1
+/** Hard steps with a recovery between them whose lengths differ by less than this are repeats. */
+const WARMUP_RAMP_REPEAT_RATIO = 2
 /** Repeats that add up to this much are a set of their own, whatever comes after them. */
 const PRIMING_MAX_SEC = 240
 /** Hard steps of a warm-up add up to at most this share of the main set. */
@@ -972,6 +974,15 @@ export function resolvePlannedStepTypes(
   const mainSet = findMainSet(steps, factors, hardLevels)
   if (!mainSet) return types
 
+  // A hard step with its own recovery and then one of a similar length starts a set in which
+  // each repeat is harder than the last
+  const startsRepeats = (index: number) => {
+    if (!hardLevels[index] || hardLevels[index + 1]) return false
+    const next = indexes.find((other) => other > index && hardLevels[other]! > 0)
+    if (next === undefined) return false
+    const [a, b] = [index, next].map((i) => Number(steps[i]!.durationSeconds) || 0)
+    return Math.max(a!, b!) < Math.min(a!, b!) * WARMUP_RAMP_REPEAT_RATIO
+  }
   // The steps up to the hardest one of a warm-up that gets harder from the start
   const rampEnd = indexes.findIndex((index) => {
     const factor = factors[index]
@@ -981,6 +992,7 @@ export function resolvePlannedStepTypes(
       factor > (index === 0 ? WARMUP_RAMP_START_FACTOR : WARMUP_RAMP_MAX_FACTOR) ||
       !isClearlyBelow(factor, mainSet.level) ||
       !(Number(steps[index]!.durationSeconds) <= WARMUP_RAMP_STEP_MAX_SEC) ||
+      startsRepeats(index) ||
       (hardLevels[index]! > 0 &&
         indexes.some((other) => other > index && areSameEffort(steps, factors, index, other)))
     )
@@ -1621,6 +1633,11 @@ const ALIGN_MAX_SHIFT_SEC = 600
  * repeat, and would hide that one was skipped.
  */
 const ALIGN_LATE_STARTS_SEC = [0, 600, 1200]
+/**
+ * After a late start the other intervals are late by about as much. One that is off by more
+ * than this is another effort, and the first planned interval was skipped.
+ */
+const ALIGN_LATE_MAX_DRIFT_SEC = 240
 /** Below this relative difference between hard and easy, nothing tells the steps apart. */
 const ALIGN_MIN_CONTRAST = 0.15
 /** Seconds of riding at the wrong level that a new alignment has to explain in addition. */
@@ -1741,6 +1758,28 @@ function alignPlannedStepEndTimes(
 
   const reach = ALIGN_MAX_SHIFT_SEC / ALIGN_STEP_SEC
   const firstWork = steps.findIndex((step) => step.type === 'WORK')
+  /** Whether all intervals moved together, and no weak or short first one was passed over. */
+  const isLateStart = (aligned: number[]) => {
+    const shiftOf = (index: number) =>
+      aligned[index - 1]! - (firstTime + planned[index - 1]! * ALIGN_STEP_SEC)
+    const shift = shiftOf(firstWork)
+    const isTogether = aligned.every(
+      (_, index) =>
+        index < firstWork ||
+        steps[index]!.type !== 'WORK' ||
+        Math.abs(shiftOf(index) - shift) <= ALIGN_LATE_MAX_DRIFT_SEC
+    )
+    if (!isTogether) return false
+
+    const window = Math.max(1, Math.round(steps[firstWork]!.durationSeconds / 2 / ALIGN_STEP_SEC))
+    const start = Math.round((aligned[firstWork - 1]! - firstTime) / ALIGN_STEP_SEC)
+    const halfway = (expectedLevels[firstWork]! + expectedLevels[firstWork - 1]!) / 2
+    for (let from = Math.max(0, planned[firstWork - 1]! - reach); from + window <= start; from++) {
+      const [a, b] = [indexAt[from]!, indexAt[from + window]!]
+      if (b > a && (sums[b]! - sums[a]!) / (b - a) > halfway) return false
+    }
+    return true
+  }
   /** The best alignment that costs less than the limit, with the first interval this much later. */
   const alignWith = (late: number): number[] | null => {
     /** Lowest cost of the steps so far for each place, from `low` on, where the last one can end. */
@@ -1782,13 +1821,14 @@ function alignPlannedStepEndTimes(
       previous = next
     }
 
-    costLimit = previous.costs[0]! - 1
     const aligned = new Array<number>(count)
     let to = slots
     for (let index = count - 1; index >= 0; index--) {
       aligned[index] = to === slots ? lastTime : firstTime + to * ALIGN_STEP_SEC
       to = origins[index]!.from[to - origins[index]!.low]!
     }
+    if (late > 0 && !isLateStart(aligned)) return null
+    costLimit = previous.costs[0]! - 1
     return aligned
   }
 

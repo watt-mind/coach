@@ -156,6 +156,69 @@ describe('interval sessions with more than their main set (CW-1298)', () => {
     })
   })
 
+  it('counts a skipped, weak or short first interval as missed when a later effort follows', () => {
+    const fives = [step(900, 50), repeat(5, step(300, 106), step(300, 50)), step(900, 50)]
+    const later = (gap: number, seconds: number): Array<[number, number]> => [
+      [gap, 150],
+      [seconds, 318],
+      [900, 150]
+    ]
+    const four = times(4, [300, 318], [300, 150])
+    for (const first of [
+      [[600, 150]],
+      [
+        [180, 318],
+        [420, 150]
+      ]
+    ] as Array<[number, number]>[]) {
+      const { adherence } = analyze(
+        ride([[900, 150], ...first, ...four, ...later(600, 300)]),
+        fives
+      )
+      expect(adherence).toMatchObject({ workIntervalHitRate: 80, intervalAlignmentUncertain: true })
+    }
+    const three = times(3, [600, 300], [300, 150])
+    for (const first of [
+      [[600, 240]],
+      [[600, 264]],
+      [
+        [360, 300],
+        [240, 150]
+      ]
+    ] as Array<[number, number]>[]) {
+      const workout = ride([[900, 150], ...first, [300, 150], ...three, ...later(300, 600)])
+      expect(analyze(workout, tens(300)).adherence).toMatchObject({
+        workIntervalHitRate: 75,
+        intervalAlignmentUncertain: true
+      })
+    }
+    const weak = ride([[900, 150], ...times(4, [600, 264], [300, 150]), ...later(300, 600)])
+    expect(analyze(weak, tens(300)).adherence.workIntervalHitRate).toBe(0)
+  })
+
+  it('keeps every interval of a set in which each one is harder', () => {
+    const set = (seconds: number[], percents: number[]) =>
+      getPlannedWorkIntervalsForAnalysis(
+        {
+          structuredWorkout: {
+            steps: [
+              step(300, 60),
+              ...percents.flatMap((percent, i) => [
+                step(seconds[i] ?? seconds[0]!, percent),
+                step(180, 50)
+              ])
+            ]
+          }
+        },
+        REFS
+      ).length
+    expect(set([240], [95, 105, 115, 115])).toBe(4)
+    expect(set([240], [90, 100, 110, 110])).toBe(4)
+    expect(set([180], [95, 105, 115, 115, 115])).toBe(5)
+    expect(set([120], [90, 100, 110, 120, 120, 120])).toBe(6)
+    expect(set([120, 180, 240, 240, 240], [90, 100, 110, 110, 110])).toBe(5)
+  })
+
   const longRide = [step(3900, 65), repeat(4, step(600, 100), step(300, 50)), step(3900, 65)]
 
   it('counts only the intervals between long endurance blocks', () => {
