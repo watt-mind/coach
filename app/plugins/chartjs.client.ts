@@ -1,4 +1,5 @@
 import { Chart as ChartJS, Legend, Tooltip, defaults } from 'chart.js'
+import { currentDateLocale } from '~/utils/date-locale'
 import { chartDescriptionPlugin } from '~/utils/chart-description'
 import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
 
@@ -16,6 +17,15 @@ export default defineNuxtPlugin((nuxtApp) => {
       () => tolgee().getLanguage() ?? 'en'
     )
   )
+
+  // Axes and tooltips write their numbers the way the interface language does.
+  nuxtApp.hook('app:created', () => {
+    const setLocale = () => {
+      defaults.locale = currentDateLocale().code
+    }
+    setLocale()
+    tolgee().on('language', setLocale)
+  })
 
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) defaults.animation = false
 
