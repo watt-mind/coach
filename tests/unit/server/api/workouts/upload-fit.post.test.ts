@@ -1,0 +1,94 @@
+import crypto from 'crypto'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { prisma } from '../../../../../server/utils/db'
+import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
+
+const { parts } = vi.hoisted(() => ({ parts: vi.fn() }))
+
+vi.mock('h3', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('h3')>()),
+  defineEventHandler: (fn: unknown) => fn,
+  readMultipartFormData: parts
+}))
+vi.hoisted(() => vi.stubGlobal('defineRouteMeta', () => {}))
+vi.mock('../../../../../server/utils/auth-guard', () => ({
+  requireAuth: async () => ({ id: 'user-1' })
+}))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: {
+    workout: { findUnique: vi.fn(), updateMany: vi.fn() },
+    fitFile: { findFirst: vi.fn(), create: vi.fn() }
+  }
+}))
+vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
+
+const upload = async (refreshExisting?: string) => {
+  parts.mockResolvedValue([
+    { name: 'file', filename: 'run.fit', data: Buffer.from('new') },
+    {
+      name: 'metadata',
+      data: Buffer.from(JSON.stringify({ source: 'healthkit', platformSessionId: 's1' }))
+    },
+    ...(refreshExisting ? [{ name: 'refreshExisting', data: Buffer.from(refreshExisting) }] : [])
+  ])
+  const handler = (await import('../../../../../server/api/workouts/upload-fit.post')).default
+  return (await handler({ context: {} } as any)) as any
+}
+const stored = (hash: string) =>
+  vi.mocked(prisma.workout.findUnique).mockResolvedValue({ id: 'w1', fitFile: { hash } } as any)
+
+describe('POST /api/workouts/upload-fit for a stored session', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    stored('old')
+    vi.mocked(prisma.fitFile.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.fitFile.create).mockResolvedValue({ id: 'f2' } as any)
+    vi.mocked(dispatchTask).mockResolvedValue({ id: 'job-1' } as any)
+  })
+
+  it.each([undefined, 'false'])('stays a duplicate with refreshExisting=%s', async (flag) => {
+    const result = await upload(flag)
+    expect(result).toMatchObject({ success: true, results: { duplicates: 1, processed: 0 } })
+    expect(result).not.toHaveProperty('refreshed')
+    expect(dispatchTask).not.toHaveBeenCalled()
+  })
+
+  it("processes the file again into the user's own workout on request", async () => {
+    await expect(upload('true')).resolves.toMatchObject({
+      success: true,
+      refreshed: true,
+      results: { items: [{ state: 'queued', workoutId: 'w1', jobId: 'job-1', refreshed: true }] }
+    })
+    expect(vi.mocked(prisma.workout.findUnique).mock.calls[0]![0].where).toEqual({
+      userId_source_externalId: {
+        userId: 'user-1',
+        source: 'fit_file',
+        externalId: 'health_healthkit_s1'
+      }
+    })
+    expect(dispatchTask).toHaveBeenCalledWith(
+      'ingest-fit-file',
+      expect.objectContaining({
+        fitFileId: 'f2',
+        externalId: 'health_healthkit_s1',
+        refresh: true
+      }),
+      expect.anything()
+    )
+  })
+
+  it('has nothing to process when the file is unchanged', async () => {
+    stored(crypto.createHash('sha256').update('new').digest('hex'))
+    await expect(upload('true')).resolves.toMatchObject({
+      refreshed: true,
+      results: { duplicates: 1, items: [{ state: 'stored', workoutId: 'w1' }] }
+    })
+    expect(dispatchTask).not.toHaveBeenCalled()
+  })
+
+  it('is an ordinary import when the session is not stored yet', async () => {
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue(null)
+    await expect(upload('true')).resolves.not.toHaveProperty('refreshed')
+    expect(vi.mocked(dispatchTask).mock.calls[0]![1]).not.toHaveProperty('refresh')
+  })
+})

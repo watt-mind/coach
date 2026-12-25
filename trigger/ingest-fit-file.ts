@@ -62,6 +62,8 @@ export async function runIngestFitFile(payload: {
   oauthAppId?: string
   externalId?: string
   source?: string
+  /** The file replaces the one of the stored workout. */
+  refresh?: boolean
 }) {
   const {
     userId,
@@ -69,7 +71,8 @@ export async function runIngestFitFile(payload: {
     activityName,
     rawJson,
     oauthAppId,
-    externalId: providedExternalId
+    externalId: providedExternalId,
+    refresh
   } = payload
 
   logger.log('Starting FIT file ingestion', {
@@ -197,12 +200,16 @@ export async function runIngestFitFile(payload: {
       }
 
       // Upsert workout
+      // The load of a refreshed workout is worked out again from the new data.
+      const load = refresh
+        ? { tss: workoutData.tss ?? null, tssEstimate: null, trainingLoad: null, hrLoad: null }
+        : {}
       const { record: upsertedWorkout } = await workoutRepository.upsert(
         userId,
         workoutData.source,
         workoutData.externalId,
         { ...workoutData, rawJson: rawJson || null },
-        { ...workoutData, rawJson: rawJson || null }
+        { ...workoutData, ...load, rawJson: rawJson || null }
       )
 
       logger.log(`Upserted workout: ${upsertedWorkout.id}`)
@@ -217,7 +224,15 @@ export async function runIngestFitFile(payload: {
           where: { workoutId: upsertedWorkout.id },
           select: { id: true }
         })
-        if (linkedFitFile && linkedFitFile.id !== fitFileId) {
+        if (linkedFitFile && linkedFitFile.id !== fitFileId && refresh) {
+          await prisma.$transaction([
+            prisma.fitFile.delete({ where: { id: linkedFitFile.id } }),
+            prisma.fitFile.update({
+              where: { id: fitFileId },
+              data: { workoutId: upsertedWorkout.id }
+            })
+          ])
+        } else if (linkedFitFile && linkedFitFile.id !== fitFileId) {
           await prisma.fitFile.delete({ where: { id: fitFileId } })
         } else {
           await prisma.fitFile.update({
@@ -245,6 +260,8 @@ export async function runIngestFitFile(payload: {
       } catch (error) {
         logger.error(`Failed to calculate workout stress for ${upsertedWorkout.id}:`, { error })
       }
+
+      if (refresh) await workoutRepository.markAnalysisOutdated(upsertedWorkout.id)
 
       firstWorkoutId = upsertedWorkout.id
     }

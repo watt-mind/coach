@@ -35,7 +35,8 @@ vi.mock('../../../server/utils/db', () => ({
       delete: vi.fn(async ({ where }: any) => {
         db.files = db.files.filter((file) => file.id !== where.id)
       })
-    }
+    },
+    $transaction: vi.fn((writes: Promise<unknown>[]) => Promise.all(writes))
   }
 }))
 vi.mock('../../../server/utils/fit', async (importOriginal) => ({
@@ -56,7 +57,8 @@ vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
       const record = { id: `workout-${db.workouts.length + 1}`, ...createData }
       db.workouts.push(record)
       return { record, isNew: true }
-    })
+    }),
+    markAnalysisOutdated: vi.fn()
   }
 }))
 vi.mock('../../../server/utils/repositories/workoutStreamRepository', () => ({
@@ -100,6 +102,33 @@ describe('after a FIT import', () => {
     await expect(run()).resolves.toMatchObject({ success: true })
 
     expect(triggerWorkoutDeduplicationIfEnabled).toHaveBeenCalledWith('user-1')
+  })
+})
+
+describe('another file for a stored workout', () => {
+  const ingest = async (refresh?: boolean) => {
+    db.files = [
+      { id: 'old', filename: 'a.fit', fileData: Buffer.from('a'), workoutId: 'workout-1' },
+      { id: 'file-1', filename: 'a.fit', fileData: Buffer.from('b'), workoutId: null }
+    ]
+    db.workouts = [{ id: 'workout-1', source: 'fit_file', externalId: 'health_1', tss: 40 }]
+    vi.mocked(parseFitFile).mockResolvedValue(
+      fit([{ start_time: at(0), sport: 'running', total_distance: 5000 }], [])
+    )
+    return run({ externalId: 'health_1', ...(refresh ? { refresh } : {}) })
+  }
+
+  it('takes the place of the old one in a refresh', async () => {
+    await expect(ingest(true)).resolves.toMatchObject({ success: true, workoutId: 'workout-1' })
+
+    expect(db.files).toMatchObject([{ id: 'file-1', workoutId: 'workout-1' }])
+    expect(db.workouts).toMatchObject([{ id: 'workout-1', distanceMeters: 5000, tss: null }])
+  })
+
+  it('is dropped without a refresh', async () => {
+    await ingest()
+    expect(db.files).toMatchObject([{ id: 'old', workoutId: 'workout-1' }])
+    expect(db.workouts[0].tss).not.toBeNull()
   })
 })
 
