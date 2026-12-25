@@ -294,4 +294,22 @@ describe('PATCH /api/goals/:id editable fields', () => {
       data: { events: { connect: { id: 'owned-event-1' } }, updatedAt: expect.any(Date) }
     })
   })
+
+  it('returns 400 when numeric or date fields have invalid types', async () => {
+    const handler = await getHandler()
+    await expect(
+      handler({
+        context: { params: { id: 'goal-1' } },
+        body: { targetValue: 'not-a-number' }
+      } as any)
+    ).rejects.toMatchObject({ statusCode: 400 })
+
+    await expect(
+      handler({
+        context: { params: { id: 'goal-1' } },
+        body: { targetDate: 'not-a-date' }
+      } as any)
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(prisma.goal.update).not.toHaveBeenCalled()
+  })
 })

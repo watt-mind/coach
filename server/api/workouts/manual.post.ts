@@ -57,19 +57,53 @@ defineRouteMeta({
   }
 })
 
+const optionalNullableNumber = z
+  .union([z.literal(''), z.null(), z.coerce.number().finite()])
+  .optional()
+  .transform((val) => (val === '' || val === undefined || val === null ? null : val))
+
+const optionalNullableInt = z
+  .union([z.literal(''), z.null(), z.coerce.number().int()])
+  .optional()
+  .transform((val) => (val === '' || val === undefined || val === null ? null : val))
+
+const manualWorkoutSchema = z.object({
+  title: z.string().trim().min(1),
+  description: z.string().nullable().optional(),
+  type: z.string().trim().min(1).optional(),
+  date: z
+    .string()
+    .min(1)
+    .refine((val) => !Number.isNaN(new Date(val).getTime()), 'Invalid date'),
+  durationSec: z.coerce.number().int().positive(),
+  distanceMeters: optionalNullableNumber,
+  tss: optionalNullableNumber,
+  rpe: optionalNullableInt,
+  plannedWorkoutId: z.string().min(1).nullable().optional()
+})
+
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['workout:write'])
 
   const userId = user.id
-  const body = await readBody(event)
+  const rawBody = await readBody(event)
 
   // Validate required fields
-  if (!body.title || !body.date || !body.durationSec) {
+  if (!rawBody?.title || !rawBody?.date || !rawBody?.durationSec) {
     throw createError({
       statusCode: 400,
       message: 'Title, date, and duration are required'
     })
   }
+
+  const parsed = manualWorkoutSchema.safeParse(rawBody)
+  if (!parsed.success) {
+    throw createError({
+      statusCode: 400,
+      message: 'Invalid workout input'
+    })
+  }
+  const body = parsed.data
 
   // Authorize the optional link before creating anything. The centralized session
   // resolves coach "act as" requests to the athlete, so userId is the effective owner.
@@ -100,11 +134,11 @@ export default defineEventHandler(async (event) => {
       description: body.description || null,
       type: body.type || 'Activity',
       date: parseWorkoutInstant(body.date, await getUserTimezone(userId)),
-      durationSec: parseInt(body.durationSec),
-      distanceMeters: body.distanceMeters ? parseFloat(body.distanceMeters) : null,
+      durationSec: body.durationSec,
+      distanceMeters: body.distanceMeters,
       // An entered 0 is a load of 0, not a missing one.
-      tss: body.tss || body.tss === 0 ? parseFloat(body.tss) : null,
-      rpe: body.rpe ? parseInt(body.rpe) : null,
+      tss: body.tss,
+      rpe: body.rpe,
       plannedWorkoutId: body.plannedWorkoutId || null
     })
 
