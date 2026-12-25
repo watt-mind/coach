@@ -1070,18 +1070,21 @@ export function normalizeFitbitNutrition(
 
   const summary = foodLog?.summary || {}
   const waterMl = waterLog?.summary?.water ?? null
+  const caloriesGoalRaw = foodGoals?.goals?.calories ?? foodLog?.goals?.calories ?? null
+  const roundInt = (value: unknown): number | null =>
+    typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : null
 
   return {
     userId,
     date: dateObj,
-    calories: summary.calories ?? null,
+    calories: roundInt(summary.calories),
     protein: summary.protein ?? null,
     carbs: summary.carbs ?? null,
     fat: summary.fat ?? null,
     fiber: summary.fiber ?? null,
     sugar: summary.sugar ?? null,
-    waterMl: waterMl ?? null,
-    caloriesGoal: foodGoals?.goals?.calories ?? foodLog?.goals?.calories ?? null,
+    waterMl: roundInt(waterMl),
+    caloriesGoal: roundInt(caloriesGoalRaw),
     proteinGoal: null,
     carbsGoal: null,
     fatGoal: null,

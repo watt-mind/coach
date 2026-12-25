@@ -210,6 +210,30 @@ describe('normalizeYazioData', () => {
       })
     ])
   })
+
+  it('rounds top-level Int columns (calories, waterMl, caloriesGoal) to integers', () => {
+    const summary: YazioDailySummary = {
+      water_intake: 1250.6,
+      goals: {
+        'energy.energy': 2150.4
+      },
+      meals: {
+        breakfast: { nutrients: { 'energy.energy': 412.6 } },
+        lunch: { nutrients: { 'energy.energy': 618.2 } }
+      }
+    }
+
+    const result = normalizeYazioData(
+      summary,
+      { products: [], simple_products: [], recipe_portions: [] },
+      'user-1',
+      '2026-04-03'
+    )
+
+    expect(result.calories).toBe(1031)
+    expect(result.waterMl).toBe(1251)
+    expect(result.caloriesGoal).toBe(2150)
+  })
 })
 
 describe('mergeYazioNutritionWithExisting', () => {
