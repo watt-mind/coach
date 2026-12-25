@@ -25,9 +25,22 @@ describe('session-RPE load after a sync', () => {
     })
   })
 
-  it('keeps a load that was entered as it is', () => {
+  it('replaces a stored load that no longer fits effort and duration', () => {
     expect(keepManualEdits({ rpe: 8, sessionRpe: 480 }, { ...stored, sessionRpe: 999 })).toEqual({
-      rpe: 8
+      rpe: 8,
+      sessionRpe: 240
+    })
+  })
+
+  it('follows a new effort when only the load was derived here', () => {
+    const confirmed = { ...stored, manuallyEditedFields: ['sessionRpe'] }
+    expect(keepManualEdits({ rpe: 7 }, confirmed)).toEqual({ rpe: 7, sessionRpe: 210 })
+  })
+
+  it('does not derive a load from an effort that the update clears', () => {
+    expect(keepManualEdits({ rpe: null, sessionRpe: null }, stored)).toEqual({
+      rpe: null,
+      sessionRpe: null
     })
   })
 
