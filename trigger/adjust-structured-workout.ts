@@ -1,3 +1,4 @@
+import { findHandSetLoad, markHandSetLoad } from '../server/utils/template-load'
 import { plannedStepReps } from '../shared/planned-step-traversal'
 import { Prisma } from '@prisma/client'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
@@ -1596,16 +1597,21 @@ OUTPUT JSON matching the schema.`
         })
       }
     } else {
+      // Read again: the load may have been set while the model was working
+      const current = await (prisma as any).workoutTemplate.findUnique({
+        where: { id: workoutTemplateId! }
+      })
+      const handSetLoad = current ? await findHandSetLoad(current, [workout.userId]) : null
       const updatedTemplate = await (prisma as any).workoutTemplate.update({
         where: { id: workoutTemplateId! },
         data: {
-          structuredWorkout: canonicalStructure as any,
+          structuredWorkout: markHandSetLoad(canonicalStructure, handSetLoad !== null),
           durationSec: adjustments.durationMinutes
             ? adjustments.durationMinutes * 60
             : totalDuration > 0
               ? totalDuration
               : null,
-          tss: totalTSS > 0 ? Math.round(totalTSS) : null,
+          tss: handSetLoad ?? (totalTSS > 0 ? Math.round(totalTSS) : null),
           workIntensity: adjustments.intensity
             ? getIntensityScore(adjustments.intensity)
             : totalTSS > 0 && totalDuration > 0

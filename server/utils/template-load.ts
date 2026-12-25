@@ -74,6 +74,35 @@ export async function isHandSetLoad(
 }
 
 /**
+ * The load of a template that was set by hand, for writers that replace its steps; else null.
+ */
+export async function findHandSetLoad(
+  template: {
+    tss?: number | null
+    workIntensity?: number | null
+    durationSec?: number | null
+    type: string
+    structuredWorkout?: unknown
+  },
+  userIds: string[]
+) {
+  const { tss, workIntensity, durationSec, type, structuredWorkout } = template
+  if (!tss) return null
+  const structure = structuredWorkout as any
+  // The AI jobs rate strength work at 40 TSS per hour of their own duration estimate, which the
+  // metrics of the steps need not come to.
+  const isStrength = structure?.exercises?.length || structure?.blocks?.length
+  if (
+    isStrength &&
+    !structure.isLoadHandSet &&
+    Math.abs(((durationSec || 0) / 3600) * 40 - tss) <= 1
+  )
+    return null
+  const isHandSet = await isHandSetLoad(tss, workIntensity, structure, type, userIds)
+  return isHandSet ? tss : null
+}
+
+/**
  * The load and intensity of a template after its steps changed; `load` is null when the change does
  * not affect them. A load entered by hand stays.
  */
