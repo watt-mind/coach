@@ -42,9 +42,12 @@ import {
   enqueuePlannedWorkoutStructureAdjustment,
   type StructureGenerationStatus
 } from '../planned-workout-structure-trigger'
-import { takeOverPlannedWorkout, updatePlannedWorkoutForUser } from '../planned-workout-service'
+import {
+  deletePlannedWorkoutForUser,
+  takeOverPlannedWorkout,
+  updatePlannedWorkoutForUser
+} from '../planned-workout-service'
 import { publishPlannedWorkoutToIntervals } from '../planned-workout-intervals-publish'
-import { deletePlannedWorkoutForUser } from '../planned-workout-service'
 import {
   adaptStructuredWorkout,
   validateStructuredWorkoutLimits
