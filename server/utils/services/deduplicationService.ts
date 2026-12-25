@@ -370,6 +370,25 @@ const TOTAL_FIELDS = new Set<string>([
 /** Largest start difference that areDuplicates accepts. */
 const MAX_COPY_START_GAP_MS = 3 * 60 * 60 * 1000
 
+/**
+ * Uploads of one recording that were merged before. Which one is visible stays, because it can be
+ * the one that the athlete corrected or that has the GPS track, which the score doesn't know.
+ */
+function isSettledRepeatedUpload(copies: any[]): boolean {
+  const [visible, ...others] = copies.filter((w) => !w.isDuplicate)
+  return (
+    Boolean(visible) &&
+    others.length === 0 &&
+    copies.every(
+      (w) =>
+        w.source === 'fit_file' &&
+        w.durationSec === visible.durationSec &&
+        new Date(w.date).getTime() === new Date(visible.date).getTime() &&
+        (w === visible || w.duplicateOf === visible.id)
+    )
+  )
+}
+
 /** The workouts a hidden one is linked to in turn, ending with the visible one if there is one. */
 function followDuplicateLinks(workout: any, workoutsById: Map<string, any>): any[] {
   const chain = [workout]
@@ -487,6 +506,7 @@ export const deduplicationService = {
       const wholeCopies = duplicates.flatMap((w) => copiesByLeg.get(w.id) ?? [])
       const isWholeCopy = (w: any) => wholeCopies.some((copy) => copy.id === w.id)
       duplicates.push(...wholeCopies)
+      if (wholeCopies.length === 0 && isSettledRepeatedUpload(duplicates)) continue
 
       if (duplicates.length > 1) {
         // Calculate scores for all duplicates

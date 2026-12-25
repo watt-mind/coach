@@ -108,7 +108,9 @@ describe('update_workout_notes tool', () => {
       expect(workoutRepository.getById).toHaveBeenCalledWith('planned-1', userId)
       expect(plannedWorkoutRepository.getById).toHaveBeenCalledWith('planned-1', userId)
       expect(plannedWorkoutRepository.update).toHaveBeenCalledWith('planned-1', userId, {
-        description: 'Planned target: 4x5min VO2max\n\nRemember to warm up well'
+        description: 'Planned target: 4x5min VO2max\n\nRemember to warm up well',
+        modifiedLocally: true,
+        syncStatus: 'PENDING'
       })
       expect(result).toEqual({
         success: true,
@@ -131,7 +133,9 @@ describe('update_workout_notes tool', () => {
       )
 
       expect(plannedWorkoutRepository.update).toHaveBeenCalledWith('planned-1', userId, {
-        description: 'New description'
+        description: 'New description',
+        modifiedLocally: true,
+        syncStatus: 'PENDING'
       })
       expect(result).toEqual({
         success: true,

@@ -451,7 +451,20 @@ export async function upsertIntervalsEvent(
     throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
   }
 
-  return await response.json()
+  const event = await response.json()
+  if (operation === 'POST' && !event?.id) return event
+  // Callers compare later answers with this one, so it also has what the answer leaves out.
+  const { duration: _duration, tss: _tss, distance: _distance, ...sent } = eventData
+  const answered = Object.entries(event ?? {}).filter(([, value]) => value != null)
+  return {
+    ...event,
+    ...sent,
+    ...(event?.duration == null && event?.moving_time == null && eventData.duration
+      ? { moving_time: eventData.duration }
+      : {}),
+    ...(operation === 'PUT' && { id: eventId }),
+    ...Object.fromEntries(answered)
+  }
 }
 
 export async function deleteIntervalsEvent(

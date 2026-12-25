@@ -4,6 +4,7 @@ import { z } from 'zod/v3'
 import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { plannedWorkoutRepository } from '../repositories/plannedWorkoutRepository'
+import { getPendingSyncStatus } from '../structured-workout-persistence'
 import { attachStreamToWorkout } from '../repositories/workoutStreamRepository'
 import {
   getStartOfDaysAgoUTC,
@@ -618,7 +619,9 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
                 : incomingNotes
 
           await plannedWorkoutRepository.update(workout_id, userId, {
-            description: nextNotes
+            description: nextNotes,
+            modifiedLocally: true,
+            syncStatus: getPendingSyncStatus(plannedWorkout.syncStatus)
           })
           return {
             success: true,

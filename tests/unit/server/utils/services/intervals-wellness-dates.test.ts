@@ -85,8 +85,8 @@ describe.each([
   it('splits a long range without a gap or an overlap', async () => {
     await IntervalsService.syncWellness('user-1', new Date(day(-400)), plusDays(0))
     expect(fetchedRanges()).toEqual([
-      [day(-365), today],
-      [day(-400), day(-366)]
+      [day(-400), day(-366)],
+      [day(-365), today]
     ])
   })
 })
