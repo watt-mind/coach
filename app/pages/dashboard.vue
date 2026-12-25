@@ -213,6 +213,7 @@
 
               <!-- The background to today's answer: on phones only on request. -->
               <div
+                v-if="showSecondaryCards"
                 class="grid grid-cols-1 gap-3 sm:gap-5 lg:grid-cols-3"
                 :class="{ 'max-md:hidden': !showMore }"
               >
@@ -256,16 +257,21 @@
   </UDashboardPanel>
 
   <!-- Wellness Modal -->
-  <WellnessModal v-model:open="showWellnessModal" :date="wellnessModalDate" />
+  <LazyWellnessModal
+    v-if="showWellnessModal"
+    v-model:open="showWellnessModal"
+    :date="wellnessModalDate"
+  />
 
   <!-- Recommendation Modal -->
-  <DashboardRecommendationDetailModal
+  <LazyDashboardRecommendationDetailModal
+    v-if="showRecommendationModal"
     v-model:open="showRecommendationModal"
     :recommendation="recommendationStore.todayRecommendation"
   />
 
   <!-- Score Detail Modal -->
-  <ScoreDetailModal
+  <LazyScoreDetailModal
     v-if="showScoreModal"
     v-model="showScoreModal"
     :title="scoreModalData.title"
@@ -276,20 +282,23 @@
   />
 
   <!-- Training Load Modal -->
-  <TrainingLoadModal v-model:open="showTrainingLoadModal" />
+  <LazyTrainingLoadModal v-if="showTrainingLoadModal" v-model:open="showTrainingLoadModal" />
 
   <!-- Daily Check-in Modal -->
-  <DashboardDailyCheckinModal v-model:open="showCheckinModal" />
+  <LazyDashboardDailyCheckinModal v-if="showCheckinModal" v-model:open="showCheckinModal" />
 
   <!-- Share Coach Watts Modal -->
-  <DashboardShareCoachWattsModal v-model:open="showShareCoachWattsModal" />
+  <LazyDashboardShareCoachWattsModal
+    v-if="showShareCoachWattsModal"
+    v-model:open="showShareCoachWattsModal"
+  />
 
   <DashboardTrialEndedModal />
 </template>
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { useLocalStorage } from '@vueuse/core'
+  import { useLocalStorage, useMediaQuery } from '@vueuse/core'
   import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
   import DashboardTrialEndedModal from '~/components/dashboard/TrialEndedModal.vue'
 
@@ -448,6 +457,8 @@
   const upcomingWorkoutsError = ref<string | null>(null)
   const loadingUpcoming = ref(false)
   const showMore = ref(false)
+  const isDesktopMd = useMediaQuery('(min-width: 768px)')
+  const showSecondaryCards = computed(() => isDesktopMd.value || showMore.value)
   const isLoading = ref(true)
   const canUseDashboardActions = computed(
     () =>
@@ -468,9 +479,8 @@
 
     hasLoadedDashboardWidgets.value = true
     await Promise.all([
-      userStore.fetchProfile(),
-      refreshOnboardingStatus(),
       recommendationStore.fetchTodayRecommendation(),
+      recommendationStore.fetchTodayWorkout(),
       activityStore.fetchRecentActivity(),
       fetchUpcomingWorkouts(),
       checkinStore.fetchToday(),
@@ -551,7 +561,7 @@
         userStore.fetchProfile(),
         refreshOnboardingStatus()
       ])
-      await loadDashboardWidgets()
+      void loadDashboardWidgets()
     } finally {
       isLoading.value = false
     }

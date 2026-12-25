@@ -29,7 +29,7 @@
       </div>
     </div>
 
-    <DashboardShareCoachWattsModal v-model:open="isOpen" />
+    <LazyDashboardShareCoachWattsModal v-if="isOpen" v-model:open="isOpen" />
   </div>
 </template>
 

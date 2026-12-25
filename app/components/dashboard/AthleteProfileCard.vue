@@ -719,7 +719,10 @@
       </div>
     </div>
 
-    <DashboardAthleteProfileSettingsModal v-model:open="showSettingsModal" />
+    <LazyDashboardAthleteProfileSettingsModal
+      v-if="showSettingsModal"
+      v-model:open="showSettingsModal"
+    />
   </UCard>
 </template>
 
@@ -1031,9 +1034,25 @@
     return Math.max(1, Math.round(Math.max(fromSleepHours, fromStages)))
   })
 
+  const needsTrainingLoad = computed(() => getVisibleMetrics('trainingLoad').length > 0)
+  const needsFtpHistory = computed(() => {
+    if (!integrationStore.intervalsConnected) return false
+    const visible = getVisibleMetrics('corePerformance')
+    return visible.some((m: any) => m.key === 'ftp' || m.key === 'wKg')
+  })
+  const needsWeightHistory = computed(() => {
+    const visible = getVisibleMetrics('corePerformance')
+    return visible.some((m: any) => m.key === 'weight' || m.key === 'wKg')
+  })
+  const needsWellnessHistory = computed(
+    () => hasWellnessSummary.value && getVisibleMetrics('wellness').length > 0
+  )
+  const needsUpcomingEvents = computed(() => Boolean(settings.value.upcomingEvents?.enabled))
+
   async function fetchHistoryData() {
-    // Attempt to fetch even if not connected, as some data might exist
-    pmcLoading.value = true
+    if (!isOnboarded.value) return
+
+    pmcLoading.value = needsTrainingLoad.value
     try {
       const today = getUserLocalDate()
       const start = new Date(today)
@@ -1043,35 +1062,53 @@
       const endDate = today.toISOString().split('T')[0]
 
       const [pmc, ftp, wellness, weight, events] = await Promise.all([
-        ($fetch as any)('/api/performance/pmc', {
-          query: { days: 7, displayMode: trainingLoadDisplayMode.value }
-        }).catch(() => null),
-        integrationStore.intervalsConnected
-          ? ($fetch as any)('/api/performance/ftp-evolution')
-          : Promise.resolve([]),
-        ($fetch as any)(`/api/wellness/trend?startDate=${startDate}&endDate=${endDate}`).catch(
-          () => []
-        ),
-        ($fetch as any)('/api/performance/weight-evolution').catch(() => []),
-        ($fetch as any)('/api/events').catch(() => [])
+        needsTrainingLoad.value
+          ? ($fetch as any)('/api/performance/pmc', {
+              query: { days: 7, displayMode: trainingLoadDisplayMode.value }
+            }).catch(() => null)
+          : Promise.resolve(pmcData.value),
+        needsFtpHistory.value
+          ? ($fetch as any)('/api/performance/ftp-evolution').catch(() => [])
+          : Promise.resolve(null),
+        needsWellnessHistory.value
+          ? ($fetch as any)(`/api/wellness/trend?startDate=${startDate}&endDate=${endDate}`).catch(
+              () => []
+            )
+          : Promise.resolve(null),
+        needsWeightHistory.value
+          ? ($fetch as any)('/api/performance/weight-evolution').catch(() => [])
+          : Promise.resolve(null),
+        needsUpcomingEvents.value
+          ? ($fetch as any)('/api/events').catch(() => [])
+          : Promise.resolve(null)
       ])
 
-      pmcData.value = pmc
-      ftpHistory.value = (ftp as any)?.data || []
-      wellnessHistory.value = Array.isArray(wellness) ? wellness : []
-      weightHistory.value = (weight as any)?.data || []
-      upcomingEvents.value = (Array.isArray(events) ? events : [])
-        .filter((event: any) => {
-          const eventDate = new Date(event?.date)
-          if (Number.isNaN(eventDate.getTime())) return false
-          const today = getUserLocalDate()
-          today.setHours(0, 0, 0, 0)
-          return (
-            eventDate.getTime() >= today.getTime() ||
-            isMultiDayEventRunning(event, getUserLocalDate().toISOString().slice(0, 10))
-          )
-        })
-        .slice(0, 3)
+      if (needsTrainingLoad.value) {
+        pmcData.value = pmc
+      }
+      if (ftp !== null) {
+        ftpHistory.value = (ftp as any)?.data || []
+      }
+      if (wellness !== null) {
+        wellnessHistory.value = Array.isArray(wellness) ? wellness : []
+      }
+      if (weight !== null) {
+        weightHistory.value = (weight as any)?.data || []
+      }
+      if (events !== null) {
+        upcomingEvents.value = (Array.isArray(events) ? events : [])
+          .filter((event: any) => {
+            const eventDate = new Date(event?.date)
+            if (Number.isNaN(eventDate.getTime())) return false
+            const today = getUserLocalDate()
+            today.setHours(0, 0, 0, 0)
+            return (
+              eventDate.getTime() >= today.getTime() ||
+              isMultiDayEventRunning(event, getUserLocalDate().toISOString().slice(0, 10))
+            )
+          })
+          .slice(0, 3)
+      }
     } catch (e) {
       console.error('Failed to load history data', e)
     } finally {
@@ -1080,7 +1117,7 @@
   }
 
   async function fetchTodayNutrition() {
-    if (!nutritionEnabled.value) {
+    if (!showHydrationSection.value) {
       todayNutrition.value = null
       loadingNutrition.value = false
       return
@@ -1098,10 +1135,6 @@
       loadingNutrition.value = false
     }
   }
-
-  watch(trainingLoadDisplayMode, () => {
-    fetchHistoryData()
-  })
 
   function getTSBTextColor(tsb: number | undefined) {
     const val = tsb ?? 0
@@ -1165,17 +1198,41 @@
     return []
   }
 
-  onMounted(() => {
-    fetchHistoryData()
-    fetchTodayNutrition()
-  })
+  const historyFetchKey = computed(() =>
+    isOnboarded.value
+      ? [
+          trainingLoadDisplayMode.value,
+          integrationStore.intervalsConnected,
+          integrationStore.whoopConnected,
+          needsTrainingLoad.value,
+          needsFtpHistory.value,
+          needsWeightHistory.value,
+          needsWellnessHistory.value,
+          needsUpcomingEvents.value
+        ].join('|')
+      : null
+  )
 
   watch(
-    () => [integrationStore.intervalsConnected, integrationStore.whoopConnected],
-    () => {
-      fetchHistoryData()
-      fetchTodayNutrition()
-    }
+    historyFetchKey,
+    (key) => {
+      if (key) {
+        void fetchHistoryData()
+      }
+    },
+    { immediate: true }
+  )
+
+  watch(
+    [isOnboarded, showHydrationSection],
+    ([onboarded, showHydration]) => {
+      if (onboarded && showHydration) {
+        void fetchTodayNutrition()
+      } else {
+        todayNutrition.value = null
+      }
+    },
+    { immediate: true }
   )
 
   function formatWellnessDate(dateStr: string): string {

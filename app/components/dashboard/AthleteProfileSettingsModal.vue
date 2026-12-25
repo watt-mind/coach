@@ -263,17 +263,27 @@
     }
   }
 
-  // Fetch PMC data for values
-  const { data: pmcData } = (useFetch as any)('/api/performance/pmc', {
+  // Fetch PMC data for values only when the modal is open
+  const { data: pmcData, execute: fetchPmcData } = (useFetch as any)('/api/performance/pmc', {
     query: computed(() => ({
       days: 1,
       displayMode: trainingLoadDisplayMode.value
     })),
-    immediate: true,
+    immediate: false,
     lazy: true,
     server: false,
-    watch: [trainingLoadDisplayMode]
+    watch: false
   })
+
+  watch(
+    [isOpen, trainingLoadDisplayMode],
+    ([open]) => {
+      if (open) {
+        void fetchPmcData()
+      }
+    },
+    { immediate: true }
+  )
 
   const metricConfigs: Record<string, any> = {
     // Profile Info
@@ -520,7 +530,8 @@
       if (open) {
         settings.value = buildSettings()
       }
-    }
+    },
+    { immediate: true }
   )
 
   function getSelectedCount(sectionKey: string) {
