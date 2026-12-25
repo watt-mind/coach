@@ -4,11 +4,9 @@
       <h3 class="text-base font-semibold text-highlighted">
         {{ title }}
       </h3>
-      <div
-        class="shrink-0 whitespace-nowrap px-2 py-0.5 rounded border border-default bg-default font-medium text-2xs text-muted"
-      >
+      <span class="shrink-0 whitespace-nowrap text-sm text-muted">
         {{ t('interval_segments', { count: intervals.length }) }}
-      </div>
+      </span>
     </div>
 
     <div
@@ -21,7 +19,7 @@
         <thead class="bg-default">
           <tr>
             <th scope="col" class="px-3 sm:px-6 py-3 text-left text-xs font-medium text-muted">
-              {{ t('interval_metric') }}
+              {{ t('interval_type') }}
             </th>
             <th scope="col" class="px-3 sm:px-6 py-3 text-left text-xs font-medium text-muted">
               {{ t('interval_start') }}
@@ -44,36 +42,20 @@
           <tr
             v-for="(interval, index) in intervals"
             :key="index"
-            :class="
-              interval.type === 'WORK'
-                ? workTone.row
-                : interval.type === 'STEADY'
-                  ? 'bg-data-cyan/5'
-                  : ''
-            "
-            class="hover:bg-muted transition-colors cursor-pointer"
+            class="hover:bg-muted transition-colors"
             @mouseenter="$emit('interval-hover', interval)"
             @mouseleave="$emit('interval-leave', interval)"
           >
             <td class="px-3 sm:px-6 py-3 whitespace-nowrap">
-              <div
-                class="inline-block px-2 py-0.5 rounded border font-semibold capitalize text-2xs"
-                :class="[
-                  interval.type === 'WORK'
-                    ? workTone.badge
-                    : interval.type === 'STEADY'
-                      ? 'border-default text-default bg-elevated'
-                      : interval.type === 'RECOVERY'
-                        ? 'border-default text-info bg-elevated'
-                        : 'border-default text-muted bg-muted'
-                ]"
+              <UBadge
+                :color="interval.type === 'WORK' ? 'primary' : 'neutral'"
+                :variant="interval.type === 'WORK' ? 'subtle' : 'soft'"
+                size="sm"
               >
                 {{ enumLabel(interval.type) }}
-              </div>
+              </UBadge>
             </td>
-            <td
-              class="px-3 sm:px-6 py-3 whitespace-nowrap tabular-nums text-xs font-medium text-muted tabular-nums"
-            >
+            <td class="px-3 sm:px-6 py-3 whitespace-nowrap text-sm text-muted tabular-nums">
               {{ formatTime(interval.start_time) }}
             </td>
             <td
@@ -94,8 +76,8 @@
               class="px-3 sm:px-6 py-3 whitespace-nowrap text-sm font-semibold text-highlighted tabular-nums"
             >
               <span v-if="interval.avg_heartrate"
-                >{{ Math.round(interval.avg_heartrate) }}
-                <span class="text-xs ml-1 text-muted font-medium">bpm</span></span
+                >{{ Math.round(interval.avg_heartrate)
+                }}<span class="text-xs ml-1 text-muted font-medium">bpm</span></span
               >
               <span v-else class="text-toned">-</span>
             </td>
@@ -117,19 +99,14 @@
   import { formatPace as formatPaceShared, formatVelocity } from '~/utils/metrics'
 
   const { t } = useTranslate('workout')
+  const { enumLabel } = useEnumLabel()
 
-  const props = withDefaults(
-    defineProps<{
-      intervals: any[]
-      title: string
-      color?: string
-      /** Rides show speed; other sports show pace. */
-      showSpeed?: boolean
-    }>(),
-    {
-      color: 'primary'
-    }
-  )
+  const props = defineProps<{
+    intervals: any[]
+    title: string
+    /** Rides show speed; other sports show pace. */
+    showSpeed?: boolean
+  }>()
 
   defineEmits(['interval-hover', 'interval-leave'])
 
@@ -153,13 +130,4 @@
     if (props.showSpeed) return formatVelocity(mps, distanceUnits.value)
     return formatPaceShared(1000 / mps, distanceUnits.value)
   }
-
-  const WORK_TONES: Record<string, { row: string; badge: string }> = {
-    primary: { row: 'bg-primary/5', badge: 'border-primary/30 text-primary bg-primary/10' },
-    amber: { row: 'bg-warning/5', badge: 'border-warning/30 text-warning bg-warning/10' },
-    blue: { row: 'bg-info/5', badge: 'border-info/30 text-info bg-info/10' },
-    zinc: { row: '', badge: 'border-default text-muted bg-muted' }
-  }
-
-  const workTone = computed(() => WORK_TONES[props.color] ?? WORK_TONES.primary!)
 </script>

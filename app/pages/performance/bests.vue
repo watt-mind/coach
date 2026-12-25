@@ -26,7 +26,7 @@
         <!-- Header Branding -->
         <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
-            {{ t('bests_trophy_case') }}
+            {{ t('bests_page_title') }}
           </h1>
           <UiGarminCredit />
         </div>

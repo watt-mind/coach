@@ -585,6 +585,7 @@
           >
             <NotesEditor
               v-model="workout.notes"
+              hide-title
               :notes-updated-at="workout.notesUpdatedAt"
               :api-endpoint="`/api/workouts/${workout.id}/notes`"
               class="border-0! p-0!"
@@ -801,40 +802,10 @@
     :title="t('modal_delete_title')"
     :description="t('modal_delete_desc')"
   >
-    <template #body>
-      <div class="space-y-4">
-        <div class="bg-error/5 p-4 rounded-lg">
-          <div class="flex items-start gap-3">
-            <UIcon name="i-ph-warning-bold" class="w-6 h-6 text-error flex-shrink-0" />
-            <div>
-              <h3 class="text-base font-semibold text-error">
-                {{ t('modal_delete_sure') }}
-              </h3>
-              <p class="text-sm text-error mt-1">
-                {{ t('modal_delete_action_desc') }}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div v-if="shouldShowSyncSourceNote(workout)" class="bg-warning/5 p-4 rounded-lg">
-          <div class="flex items-start gap-3">
-            <UIcon name="i-ph-arrows-clockwise-bold" class="w-6 h-6 text-muted flex-shrink-0" />
-            <div>
-              <h3 class="text-base font-semibold text-warning">
-                {{ t('modal_delete_sync_note_title') }}
-              </h3>
-              <p class="text-xs text-warning mt-1">
-                {{
-                  t('modal_delete_sync_note_desc', {
-                    source: getWorkoutSourceLabel(workout)
-                  })
-                }}
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
+    <template v-if="shouldShowSyncSourceNote(workout)" #body>
+      <p class="text-sm text-muted">
+        {{ t('modal_delete_sync_note_desc', { source: getWorkoutSourceLabel(workout) }) }}
+      </p>
     </template>
     <template #footer>
       <div class="flex justify-end gap-2">
@@ -1101,10 +1072,16 @@
     computed(() => workout.value?.id)
   )
 
-  const copyToClipboard = () => {
+  const copyToClipboard = async () => {
     if (!shareLink.value) return
     if (import.meta.client) {
-      navigator.clipboard.writeText(shareLink.value)
+      try {
+        await navigator.clipboard.writeText(shareLink.value)
+      } catch {
+        // Without permission or a secure page the browser refuses.
+        toast.add({ title: t.value('detail_copy_failed'), color: 'error' })
+        return
+      }
       toast.add({
         title: t.value('detail_copied'),
         description: t.value('detail_link_copied'),
@@ -1303,21 +1280,21 @@
         key: 'avgWatts',
         label: t.value('metrics_avg_power'),
         metricKey: 'Avg Power',
-        value: `${workout.value.averageWatts}W`
+        value: `${workout.value.averageWatts} W`
       })
     if (workout.value.maxWatts)
       metrics.push({
         key: 'maxWatts',
         label: t.value('metrics_max_power'),
         metricKey: 'Max Power',
-        value: `${workout.value.maxWatts}W`
+        value: `${workout.value.maxWatts} W`
       })
     if (workout.value.normalizedPower)
       metrics.push({
         key: 'np',
         label: t.value('metrics_np'),
         metricKey: 'Norm Power',
-        value: `${workout.value.normalizedPower}W`
+        value: `${workout.value.normalizedPower} W`
       })
     if (workout.value.variabilityIndex)
       metrics.push({
@@ -1425,7 +1402,7 @@
         key: 'ftp',
         label: t.value('detail_ftp_at_time'),
         metricKey: 'FTP at Time',
-        value: `${workout.value.ftp}W`
+        value: `${workout.value.ftp} W`
       })
 
     // Subjective metrics
@@ -1533,7 +1510,7 @@
           key: 'fitAvgPower',
           label: t.value('metrics_avg_power'),
           metricKey: 'Avg Power',
-          value: `${Math.round(sessionSummary.avgPower)}W`,
+          value: `${Math.round(sessionSummary.avgPower)} W`,
           source: 'fit'
         })
 
@@ -1546,7 +1523,7 @@
           key: 'fitMaxPower',
           label: t.value('metrics_max_power'),
           metricKey: 'Max Power',
-          value: `${Math.round(sessionSummary.maxPower)}W`,
+          value: `${Math.round(sessionSummary.maxPower)} W`,
           source: 'fit'
         })
 

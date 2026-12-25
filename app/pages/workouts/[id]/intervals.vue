@@ -1,11 +1,7 @@
 <template>
   <UDashboardPanel id="workout-intervals-debug">
     <template #header>
-      <UDashboardNavbar
-        :title="
-          t('intervals_title', { title: data?.audit?.plannedTitle || t('intervals_workout') })
-        "
-      >
+      <UDashboardNavbar :title="t('intervals_head_title')" :ui="{ title: 'hidden!' }">
         <template #leading>
           <UButton
             icon="i-ph-arrow-left-bold"
@@ -22,6 +18,15 @@
 
     <template #body>
       <div class="space-y-4 sm:space-y-6">
+        <div class="px-1 sm:px-0">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+            {{ t('intervals_head_title') }}
+          </h1>
+          <p v-if="data?.audit?.plannedTitle" class="mt-1 text-sm text-muted">
+            {{ data.audit.plannedTitle }}
+          </p>
+        </div>
+
         <div v-if="loading" class="flex flex-col items-center justify-center py-20">
           <UIcon name="i-ph-circle-notch-bold" class="w-10 h-10 animate-spin text-muted mb-4" />
           <p class="text-sm font-semibold text-muted">
@@ -49,55 +54,28 @@
         </div>
 
         <div v-else-if="data" class="space-y-4 sm:space-y-6">
-          <!-- Summary Info -->
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-            <UCard :ui="{ body: 'p-4' }">
-              <template #default>
-                <div class="text-xs font-medium text-muted mb-1">
-                  {{ t('intervals_active_detection') }}
-                </div>
-                <div class="text-2xl font-semibold capitalize text-highlighted">
-                  {{ data.detectionMetric }}
-                </div>
-              </template>
-            </UCard>
-            <UCard :ui="{ body: 'p-4' }">
-              <template #default>
-                <div class="text-xs font-medium text-muted mb-1">
-                  {{ t('intervals_engine_metric') }}
-                </div>
-                <div class="text-2xl font-semibold capitalize text-highlighted">
-                  {{ data.audit?.autoDetectionMetric || t('detail_none') }}
-                </div>
-              </template>
-            </UCard>
-            <UCard :ui="{ body: 'p-4' }">
-              <template #default>
-                <div class="text-xs font-medium text-muted mb-1">
-                  {{ t('intervals_calculation_ftp') }}
-                </div>
-                <div class="text-2xl font-semibold">
-                  {{ data.audit?.calculationFtp ? `${data.audit.calculationFtp}W` : '-' }}
-                </div>
-              </template>
-            </UCard>
-            <UCard :ui="{ body: 'p-4' }">
-              <template #default>
-                <div class="text-xs font-medium text-muted mb-1">
-                  {{ t('intervals_counts') }}
-                </div>
-                <div class="text-2xl font-semibold flex gap-2">
-                  <span class="text-highlighted" :title="t('intervals_active')">{{
-                    data.intervals.length
-                  }}</span>
-                  <span class="text-muted">/</span>
-                  <span class="text-highlighted" :title="t('intervals_engine')">{{
-                    data.audit?.detected.length
-                  }}</span>
-                </div>
-              </template>
-            </UCard>
-          </div>
+          <UCard :ui="{ body: 'p-4 sm:p-5' }">
+            <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
+              <UiStatCard
+                flat
+                :label="t('intervals_active_detection')"
+                :value="metricName(data.detectionMetric)"
+              />
+              <UiStatCard
+                v-if="data.audit?.calculationFtp"
+                flat
+                :label="t('intervals_calculation_ftp')"
+                :value="data.audit.calculationFtp"
+                unit="W"
+              />
+              <UiStatCard flat :label="t('intervals_active')" :value="data.intervals.length" />
+              <UiStatCard
+                flat
+                :label="t('intervals_engine')"
+                :value="data.audit?.detected?.length ?? 0"
+              />
+            </div>
+          </UCard>
 
           <!-- Stream Chart -->
           <UCard
@@ -143,7 +121,6 @@
                 :show-speed="isRideWorkoutType(data.workoutType)"
                 :intervals="data.audit?.detected || []"
                 :title="t('intervals_engine_title')"
-                color="amber"
                 @interval-hover="onIntervalHover"
                 @interval-leave="onIntervalLeave"
               />
@@ -155,7 +132,6 @@
                 :show-speed="isRideWorkoutType(data.workoutType)"
                 :intervals="data.audit?.synced || []"
                 :title="t('intervals_raw_title')"
-                color="blue"
                 @interval-hover="onIntervalHover"
                 @interval-leave="onIntervalLeave"
               />
@@ -169,7 +145,6 @@
                   :show-speed="isRideWorkoutType(data.workoutType)"
                   :intervals="data.audit.planned"
                   :title="t('intervals_planned_title')"
-                  color="zinc"
                   @interval-hover="onIntervalHover"
                   @interval-leave="onIntervalLeave"
                 />
@@ -216,11 +191,11 @@
 
   const { serverError } = useServerMessage()
   const { t } = useTranslate('workout')
+  const { enumLabel } = useEnumLabel()
   const route = useRoute()
   const data = ref<any>(null)
 
   useHead(computed(() => ({ title: t.value('intervals_head_title') })))
-  const { isDark } = useTheme()
   const loading = ref(true)
   const error = ref<string | null>(null)
 
@@ -241,7 +216,7 @@
       datasets.push({
         label: t.value('detail_power'),
         data: data.value.chartData.power,
-        color: chartAlpha('amber', 0.4), // amber-500 with low opacity
+        color: chartAlpha('purple', 0.35),
         unit: 'W'
       })
     }
@@ -259,7 +234,7 @@
       datasets.push({
         label: t.value('intervals_smoothed_power'),
         data: data.value.chartData.smoothedPower,
-        color: chartColors.orange,
+        color: chartColors.purple,
         unit: 'W'
       })
     }
@@ -268,7 +243,7 @@
       datasets.push({
         label: t.value('detail_heart_rate'),
         data: data.value.chartData.heartrate,
-        color: chartColors.red, // red-500
+        color: chartColors.red,
         unit: 'bpm'
       })
     }
@@ -314,16 +289,14 @@
     // Optional: Reset table highlighting
   }
 
-  function formatDuration(seconds: number) {
-    const mins = Math.floor(seconds / 60)
-    const secs = Math.round(seconds % 60)
-    return `${mins}:${secs.toString().padStart(2, '0')}`
-  }
-
-  function formatTime(seconds: number) {
-    const mins = Math.floor(seconds / 60)
-    const secs = Math.round(seconds % 60)
-    return `${mins}:${secs.toString().padStart(2, '0')}`
+  function metricName(metric?: string) {
+    const names: Record<string, string> = {
+      power: t.value('detail_power'),
+      heartrate: t.value('detail_heart_rate'),
+      hr: t.value('detail_heart_rate'),
+      pace: t.value('intervals_card_pace')
+    }
+    return metric ? (names[metric.toLowerCase()] ?? enumLabel(metric)) : t.value('detail_none')
   }
 
   onMounted(() => {
