@@ -3,15 +3,15 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <UDashboardSidebarCollapse />
           <UButton
             icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
             to="/reports"
-            size="sm"
             :aria-label="tr('back_aria', 'Back to reports')"
-          />
+          >
+            <span class="hidden sm:inline">{{ tr('list_title', 'Reports') }}</span>
+          </UButton>
         </template>
       </UDashboardNavbar>
     </template>

@@ -51,7 +51,8 @@ defineRouteMeta({
                   properties: {
                     acuteLoad: { type: 'number' },
                     chronicLoad: { type: 'number' },
-                    workloadRatio: { type: 'number' }
+                    workloadRatio: { type: 'number' },
+                    hasEnoughHistory: { type: 'boolean' }
                   }
                 }
               }
@@ -130,6 +131,14 @@ export default defineEventHandler(async (event) => {
   const acuteLoad = acuteWorkouts.reduce((sum, w) => sum + (w.tss || 0), 0) / 7
   const chronicLoad = chronicWorkouts.reduce((sum, w) => sum + (w.tss || 0), 0) / 42
 
+  // The ratio compares a week with six; below four recorded weeks it only shows the start.
+  const hasEnoughHistory =
+    (await workoutRepository.count(userId, {
+      endDate: subDays(now, 28),
+      tags,
+      where: sport ? { type: sport } : undefined
+    })) > 0
+
   const workloadRatio = chronicLoad > 0 ? acuteLoad / chronicLoad : 0
 
   return {
@@ -144,7 +153,8 @@ export default defineEventHandler(async (event) => {
     load: {
       acuteLoad,
       chronicLoad,
-      workloadRatio
+      workloadRatio,
+      hasEnoughHistory
     }
   }
 })

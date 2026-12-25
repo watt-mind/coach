@@ -32,7 +32,7 @@ for (const preset of ANALYTICS_SYSTEM_PRESETS) {
 for (const category of ANALYTICS_PRESET_CATEGORIES) {
   PRESET_TEXT_KEYS.set(category.label, `preset_category_${category.value}`)
 }
-for (const source of ['metrics', 'streams', 'splits']) {
+for (const source of ['metrics', 'streams', 'splits', 'summary', 'zones', 'intervals']) {
   PRESET_TEXT_KEYS.set(`Workout ${source}`, `preset_source_${source}`)
 }
 

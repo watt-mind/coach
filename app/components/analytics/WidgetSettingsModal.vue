@@ -115,7 +115,7 @@
           <div class="space-y-2">
             <div class="flex items-center justify-between">
               <div class="text-sm font-medium">{{ t('settings_fill_opacity') }}</div>
-              <span class="text-xs font-semibold text-primary"
+              <span class="text-xs font-semibold text-muted tabular-nums"
                 >{{ Math.round(settings.opacity * 100) }}%</span
               >
             </div>
@@ -195,19 +195,6 @@
           </div>
         </div>
       </div>
-    </template>
-    <template #footer>
-      <UButton
-        :label="t('done')"
-        color="primary"
-        variant="solid"
-        class="font-semibold px-6"
-        @click="
-          () => {
-            isOpen = false
-          }
-        "
-      />
     </template>
   </UModal>
 </template>
