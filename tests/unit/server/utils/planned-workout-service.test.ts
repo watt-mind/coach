@@ -261,9 +261,9 @@ describe('updatePlannedWorkoutForUser publishing', () => {
 })
 
 describe('updatePlannedWorkoutForUser with publishLocal off (CW-1270)', () => {
-  const edit = async (workout: object) => {
+  const edit = async (workout: object, integration: object | null = { settings: {} }) => {
     vi.clearAllMocks()
-    vi.mocked(prisma.integration.findFirst).mockResolvedValue({ settings: {} } as any)
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue(integration as any)
     vi.mocked(syncPlannedWorkoutToIntervals).mockResolvedValue({ synced: false } as any)
     const stored = { id: 'w1', date: new Date('2026-07-13T00:00:00.000Z'), ...workout }
     vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue(stored as any)
@@ -275,6 +275,12 @@ describe('updatePlannedWorkoutForUser with publishLocal off (CW-1270)', () => {
     const result = await edit({ externalId: '55', syncStatus: 'SYNCED' })
     expect(result.syncStatus).toBe('pending')
     expect(vi.mocked(syncPlannedWorkoutToIntervals).mock.calls[0]![0]).toBe('UPDATE')
+  })
+
+  it('stays local when Intervals.icu is no longer connected', async () => {
+    const result = await edit({ externalId: '55', syncStatus: 'SYNCED' }, null)
+    expect(result.syncStatus).toBe('local')
+    expect(syncPlannedWorkoutToIntervals).not.toHaveBeenCalled()
   })
 
   it('does not publish a workout that is only in Coach Watts', async () => {

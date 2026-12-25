@@ -749,6 +749,11 @@
   })
 
   defineExpose({
+    restoreAttachments: (restored: Array<Omit<ChatAttachment, 'id'>>) => {
+      attachments.value.unshift(
+        ...restored.map((attachment) => ({ ...attachment, id: crypto.randomUUID() }))
+      )
+    },
     clearAttachments: () => {
       attachments.value = []
     },

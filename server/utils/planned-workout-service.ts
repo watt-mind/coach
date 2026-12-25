@@ -446,7 +446,8 @@ export async function updatePlannedWorkoutForUser(
   const isLocal = existing.syncStatus === 'LOCAL_ONLY' || !isIntervalsEventId(existing.externalId)
   const syncSettings = await getPlannedWorkoutSyncSettings(userId)
   const importPlannedWorkouts =
-    syncSettings.importPlannedWorkouts && (options.publishLocal !== false || !isLocal)
+    syncSettings.importPlannedWorkouts &&
+    (options.publishLocal !== false || (!isLocal && Boolean(syncSettings.integration)))
   const structureSettings =
     body.structuredWorkout !== undefined
       ? await sportSettingsRepository.getForActivityType(

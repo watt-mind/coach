@@ -1529,6 +1529,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           quotaCheckedAtEnqueue: true
         })
         if (queued.status !== 'queued') throw new Error(queued.error)
+        await takeOverPlannedWorkout(userId, workout_id)
         return {
           success: true,
           workout_id,

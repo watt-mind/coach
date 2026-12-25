@@ -1,5 +1,5 @@
 import { shouldHideAssistantBubble } from '~/utils/chat-message-state'
-import { hasActiveChatTurn } from '~/utils/chat-realtime-merge'
+import { hasActiveChatTurn, isTerminalTurnStatus } from '~/utils/chat-realtime-merge'
 
 const POLL_INTERVAL_MS = 1500
 // A turn ends after three minutes at the latest; the rest is time in the queue.
@@ -38,14 +38,17 @@ export function useQuickChat() {
           message.role === 'user' ||
           (message.role === 'assistant' && !shouldHideAssistantBubble(message))
       )
-      const isAnswered = loaded
-        .slice(questionIndex + 1)
-        .some((message) => message.role === 'assistant')
-      if (isAnswered && !hasActiveChatTurn(loaded)) return
+      if (hasActiveChatTurn(loaded)) continue
+      // An answer that failed can be hidden or missing, so the question's own status counts too.
+      const { turnStatus, turnFailureReason } = loaded[questionIndex].metadata || {}
+      const isAnswered = messages.value.at(-1)?.role === 'assistant'
+      if (isAnswered) return
+      if (isTerminalTurnStatus(turnStatus)) throw new Error(turnFailureReason || '')
     }
+    if (isCurrent()) throw new Error('')
   }
 
-  /** Sends a question and resolves once its answer is complete. Rejects when it wasn't accepted. */
+  /** Sends a question and resolves once its answer is complete. Rejects when there is none. */
   const send = async (text: string) => {
     const current = ++session
     const isCurrent = () => current === session

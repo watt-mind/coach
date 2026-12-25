@@ -60,6 +60,25 @@ describe('useQuickChat (CW-1270)', () => {
     expect(chat.isAnswering.value).toBe(false)
   })
 
+  it('reports an answer that failed without a visible message', async () => {
+    fetchMock.mockImplementation(async (url: string, options: any = {}) => {
+      if (url === '/api/chat/rooms') return { roomId: 'room-1' }
+      if (options.method === 'POST') return ''
+      const question = fetchMock.mock.calls.findLast(([, o]) => o?.body)![1].body.messages[0]
+      const metadata = { turnId: 't', turnStatus: 'FAILED', turnFailureReason: 'Limit reached' }
+      const draft = { ...metadata, hideUntilContent: true, hiddenBecauseEmptyFailure: true }
+      return [
+        { ...question, metadata },
+        { id: 'a1', role: 'assistant', content: '', parts: [], metadata: draft }
+      ]
+    })
+    const chat = start()
+    const sent = expect(chat.send('Hello')).rejects.toThrow('Limit reached')
+    await vi.advanceTimersByTimeAsync(1500)
+    await sent
+    expect(chat.messages.value).toEqual([])
+  })
+
   it('stops asking once the chat is closed', async () => {
     const chat = start()
     const sent = chat.send('Hello')

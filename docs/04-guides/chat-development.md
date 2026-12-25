@@ -156,7 +156,7 @@ Further rules:
 - The client sends only the newest message. The server builds the history from the database.
 - A text delta carries `textLength` (the length of the whole answer so far) and `runId`. A client that missed a delta notices it by the length and waits for the next upsert. A new `runId` replaces the draft of an earlier attempt.
 - The draft is saved at most every 250 ms. Deltas write no event rows.
-- A refused message (HTTP 4xx) goes back to the composer. Other failures are retried after 5, 10 and 20 seconds, then only on the athlete's next action.
+- A refused message (HTTP 4xx) goes back to the composer with its attachments. In a room that is not open it stays queued until the athlete returns. Other failures are retried after 5, 10 and 20 seconds, then only on the athlete's next action.
 - `useQuickChat` (the small chat in the corner) has no websocket and polls the room until the turn ends. The response to `POST /api/chat/messages` never holds the answer.
 
 ## Turn Execution Rules

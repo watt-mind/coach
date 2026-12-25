@@ -96,7 +96,7 @@
   const awaitingTurnStart = ref(false)
   let awaitingTurnSince = 0
   // Messages on their way to the server: a reload that started earlier doesn't have them yet.
-  const unsavedMessageIds = new Set<string>()
+  const unsavedMessageRooms = new Map<string, string>()
   type QueuedAttachment = {
     url: string
     mediaType: string
@@ -497,7 +497,7 @@
     attachments: QueuedAttachment[]
   }) => {
     const parts = buildMessageParts(message.text, message.attachments)
-    unsavedMessageIds.add(message.id)
+    unsavedMessageRooms.set(message.id, message.roomId)
     await outgoingSendAttempts
       .send(message.roomId, () =>
         (chat as any).sendMessage(
@@ -519,31 +519,48 @@
         )
       )
       .catch((error) => {
-        unsavedMessageIds.delete(message.id)
+        // The SDK keeps a message that failed, and would add it again with the next attempt.
+        removeChatMessage(message.id)
+        unsavedMessageRooms.delete(message.id)
         throw error
       })
+      // The composer is disabled for as long as the SDK holds an error.
+      .finally(() => chat.clearError())
     if (message.roomId === currentRoomId.value) {
       expectTurnStart()
+    } else {
+      removeChatMessage(message.id)
+      unsavedMessageRooms.delete(message.id)
     }
+  }
+  const removeChatMessage = (id: string) => {
+    chat.messages = (chat.messages as any[]).filter((message) => message.id !== id) as any
   }
   const expectTurnStart = () => {
     // The answer can be faster than the reply to the request that asked for it.
-    awaitingTurnStart.value = [...unsavedMessageIds].some((id) =>
-      (chat.messages as any[]).some((message) => message.id === id)
+    awaitingTurnStart.value = (chat.messages as any[]).some(
+      (message) => unsavedMessageRooms.get(message.id) === currentRoomId.value
     )
     awaitingTurnSince = Date.now()
     restartTurnPolling({ forceForMs: 15000 })
   }
   const returnToComposer = (message: QueuedOutgoingMessage) => {
-    if (message.roomId !== currentRoomId.value) return
+    chatInputRef.value?.restoreAttachments(message.attachments)
     input.value = [message.text, input.value].filter((text) => text.trim()).join('\n\n')
   }
+  // In another room the message stays queued, and returns to the composer once that room is open.
+  const isReturnedToComposer = (message: QueuedOutgoingMessage, error: any) =>
+    isRefusedChatSend(error) && message.roomId === currentRoomId.value
+  const isTurnInProgress = () =>
+    awaitingTurnStart.value || hasActiveChatTurn(chat.messages as any[])
   const scheduleFailedRetry = (roomId: string) => {
+    if (roomId !== currentRoomId.value) return
     const [failedMessage] = getQueuedOutgoingMessages(roomId)
     const delayMs = failedMessage?.failed ? getChatRetryDelay(failedMessage) : null
     if (delayMs === null) return
     clearFailedRetryTimer()
     failedRetryTimer = setTimeout(() => {
+      if (isTurnInProgress()) return scheduleFailedRetry(roomId)
       void processQueuedMessagesForRoom(roomId, { retryFailed: true })
     }, delayMs)
   }
@@ -553,7 +570,7 @@
   ) => {
     if (!roomId || roomId !== currentRoomId.value) return
     if (queueDispatchInFlightByRoom.value[roomId]) return
-    if (awaitingTurnStart.value || hasActiveChatTurn(chat.messages as any[])) return
+    if (isTurnInProgress()) return
 
     const nextQueuedMessage = getQueuedOutgoingMessages(roomId)[0]
     if (!nextQueuedMessage || (nextQueuedMessage.failed && !options.retryFailed)) return
@@ -581,13 +598,13 @@
           text: nextQueuedMessage.text,
           attachments: nextQueuedMessage.attachments
         }),
-      isRefused: isRefusedChatSend,
+      isRefused: (error) => isReturnedToComposer(nextQueuedMessage, error),
       sent: () => {
         scheduleQueueReconcile(roomId)
       },
       failed: (error) => {
         if (roomId === currentRoomId.value) awaitingTurnStart.value = false
-        if (isRefusedChatSend(error)) returnToComposer(nextQueuedMessage)
+        if (isReturnedToComposer(nextQueuedMessage, error)) returnToComposer(nextQueuedMessage)
         else scheduleFailedRetry(roomId)
         if (isChatQuotaError(error)) return
         toast.add({
@@ -605,7 +622,10 @@
     // While a queued message is being sent, the chat has it too.
     const queuedIds = new Set(queuedOutgoingMessages.value.map((message) => message.id))
     const sanitizedMessages = (chat.messages as any[])
-      .filter((message) => !queuedIds.has(message.id))
+      .filter((message) => {
+        const unsavedRoom = unsavedMessageRooms.get(message.id)
+        return !queuedIds.has(message.id) && (!unsavedRoom || unsavedRoom === currentRoomId.value)
+      })
       .map((message) => sanitizeDisplayMessage(message))
       .filter(Boolean) as any[]
     const queuedMessages = queuedOutgoingMessages.value.map((message) => ({
@@ -819,7 +839,7 @@
             text: submittedText,
             attachments
           }),
-        isRefused: isRefusedChatSend,
+        isRefused: (error) => isReturnedToComposer(outgoingMessage, error),
         sent: () => {
           if (outgoingMessage.roomId === currentRoomId.value) input.value = ''
         },
@@ -833,7 +853,7 @@
           // message that actually landed server-side before the client saw the error.
           if (outgoingMessage.roomId === currentRoomId.value) awaitingTurnStart.value = false
           if (outgoingMessage.roomId === currentRoomId.value) input.value = ''
-          if (isRefusedChatSend(error)) returnToComposer(outgoingMessage)
+          if (isReturnedToComposer(outgoingMessage, error)) returnToComposer(outgoingMessage)
           else scheduleFailedRetry(outgoingMessage.roomId)
           if (isChatQuotaError(error)) return
           toast.add({
@@ -875,7 +895,7 @@
       createdAt: new Date()
     }
     try {
-      unsavedMessageIds.add(approvalToolMsg.id)
+      unsavedMessageRooms.set(approvalToolMsg.id, approvalRoomId)
       await outgoingSendAttempts.send(approvalRoomId, () => {
         chat.messages = [...(chat.messages as any[]), approvalToolMsg] as any
         return (chat as any).sendMessage(undefined, { body: { roomId: approvalRoomId } })
@@ -887,7 +907,8 @@
       }
     } catch (error: any) {
       pendingApprovalSubmissions.delete(approval.approvalId)
-      unsavedMessageIds.delete(approvalToolMsg.id)
+      unsavedMessageRooms.delete(approvalToolMsg.id)
+      chat.clearError()
       chat.messages = (chat.messages as any[]).filter(
         (message) => message.id !== approvalToolMsg.id
       ) as any
@@ -1326,7 +1347,7 @@
       const mergedMessages = mergeLoadedMessages(
         chat.messages as any[],
         transformedMessages,
-        (message) => unsavedMessageIds.has(message.id)
+        (message) => unsavedMessageRooms.get(message.id) === roomId
       )
 
       // Avoid replacing the entire message list when nothing material changed,
@@ -1337,9 +1358,18 @@
       setRoomStateSignature(roomId, serializeRoomState(buildRoomStateFromMessages(mergedMessages)))
       // The question arrives together with the status of its turn, which takes over from here.
       for (const message of transformedMessages) {
-        if (message.metadata?.turnId && unsavedMessageIds.delete(message.id)) {
+        if (message.metadata?.turnId && unsavedMessageRooms.delete(message.id)) {
           awaitingTurnStart.value = false
         }
+      }
+      // A message can be saved although the reply to its request was lost.
+      const savedIds = new Set(transformedMessages.map((message) => message.id))
+      const queuedMessages = getQueuedOutgoingMessages(roomId)
+      if (queuedMessages.some((message) => savedIds.has(message.id))) {
+        setQueuedOutgoingMessages(
+          roomId,
+          queuedMessages.filter((message) => !savedIds.has(message.id))
+        )
       }
       restartTurnPolling()
       void processQueuedMessagesForRoom(roomId)
