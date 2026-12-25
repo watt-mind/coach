@@ -3,7 +3,8 @@
 
   definePageMeta({
     layout: 'public',
-    auth: false
+    auth: false,
+    startInPage: true
   })
 
   const { t } = useTranslate('works-with')
@@ -88,10 +89,15 @@
         <h1 class="public-title">{{ t('title') }}</h1>
         <p class="public-lead mt-4">{{ t('hero_desc') }}</p>
         <div class="mt-6 flex flex-wrap gap-3">
-          <UButton to="/join" size="xl">{{ t('hero_cta_start') }}</UButton>
-          <UButton to="/documentation" size="xl" color="neutral" variant="outline">{{
-            t('hero_cta_api')
-          }}</UButton>
+          <UButton to="/join" size="xl" class="public-action">{{ t('hero_cta_start') }}</UButton>
+          <UButton
+            to="/documentation"
+            size="xl"
+            class="public-action"
+            color="neutral"
+            variant="outline"
+            >{{ t('hero_cta_api') }}</UButton
+          >
         </div>
       </div>
     </section>
@@ -116,7 +122,9 @@
           class="mt-10 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.5fr)] lg:gap-10"
         >
           <h2 class="text-2xl font-semibold text-highlighted">{{ t(`group_${group.id}`) }}</h2>
-          <ul class="divide-y divide-default rounded-xl border border-default bg-default px-5">
+          <ul
+            class="divide-y divide-default rounded-xl border border-default bg-default px-4 sm:px-6"
+          >
             <li
               v-for="connection in group.connections"
               :key="connection.name"

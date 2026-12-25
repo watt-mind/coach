@@ -67,7 +67,7 @@
           </span>
           <span v-if="dayWellness.hoursSlept != null" class="flex items-center gap-0.5">
             <UIcon name="i-ph-moon-bold" class="w-2.5 h-2.5" />
-            <span class="font-medium">{{ dayWellness.hoursSlept.toFixed(1) }}</span>
+            <span class="font-medium">{{ formatNumber(dayWellness.hoursSlept, 1) }}</span>
           </span>
         </button>
       </div>
@@ -116,7 +116,7 @@
                       size="xs"
                       class="shrink-0"
                     />
-                    <span class="line-clamp-2 min-w-0 break-words leading-4 text-highlighted">{{
+                    <span class="line-clamp-3 min-w-0 break-words leading-4 text-highlighted">{{
                       activity.title
                     }}</span>
                     <UIcon
@@ -173,13 +173,13 @@
                     <UTooltip v-if="activity.ctl" :text="t('calendar_cell_ctl')">
                       <span class="flex items-center gap-0.5">
                         <span class="text-muted font-semibold">CTL</span>
-                        <span>{{ activity.ctl.toFixed(0) }}</span>
+                        <span>{{ formatNumber(activity.ctl) }}</span>
                       </span>
                     </UTooltip>
                     <UTooltip v-if="activity.atl" :text="t('calendar_cell_atl')">
                       <span class="flex items-center gap-0.5">
                         <span class="text-muted font-semibold">ATL</span>
-                        <span>{{ activity.atl.toFixed(0) }}</span>
+                        <span>{{ formatNumber(activity.atl) }}</span>
                       </span>
                     </UTooltip>
                     <UTooltip
@@ -194,7 +194,7 @@
                         <span class="font-semibold">TSB</span>
                         <span :class="getTSBColor(activity.ctl - activity.atl)">
                           {{ activity.ctl - activity.atl > 0 ? '+' : ''
-                          }}{{ (activity.ctl - activity.atl).toFixed(0) }}
+                          }}{{ formatNumber(activity.ctl - activity.atl) }}
                         </span>
                       </span>
                     </UTooltip>
@@ -227,7 +227,7 @@
             </button>
             <div
               data-mouse-extra
-              class="absolute top-0 right-0 z-10 flex items-center gap-0.5 p-1 opacity-0 transition-opacity group-hover:opacity-100"
+              class="absolute top-0 right-0 z-10 flex items-center gap-0.5 p-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"
             >
               <UButton
                 v-if="activity.source === 'planned' || activity.source === 'completed'"
@@ -245,6 +245,22 @@
                 class="h-6 w-6 p-0"
                 @click.stop="$emit('save-to-library', activity)"
               />
+              <UDropdownMenu
+                v-if="mergeItems(activity).length"
+                :items="mergeItems(activity)"
+                :content="{ align: 'end' }"
+              >
+                <UButton
+                  size="xs"
+                  color="neutral"
+                  variant="ghost"
+                  icon="i-ph-git-merge-bold"
+                  :aria-label="`${t('calendar_cell_merge')}: ${activity.title}`"
+                  :title="t('calendar_cell_merge')"
+                  class="h-6 w-6 p-0"
+                  @click.stop
+                />
+              </UDropdownMenu>
               <div
                 v-if="
                   activity.source === 'completed' ||
@@ -291,14 +307,14 @@
             class="w-3 h-3 text-success shrink-0"
           />
           <span
-            class="text-2xs font-semibold truncate"
+            class="line-clamp-2 text-2xs font-semibold leading-tight"
             :class="{
               'text-warning': m.source === 'goal',
               'text-muted': m.source === 'threshold',
               'text-success': m.source === 'pb'
             }"
           >
-            {{ m.title }}
+            {{ milestoneTitle(m) }}
           </span>
         </button>
 
@@ -354,7 +370,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { isSameMonth } from 'date-fns'
   import type { CalendarActivity } from '~/types/calendar'
-  import { getStressScore } from '~~/shared/training-load'
+  import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import MiniZoneChart from '~/components/MiniZoneChart.vue'
   import { getSportSettingsForActivity } from '~/utils/sportSettings'
@@ -366,6 +382,7 @@
   import { formatDistance as formatDist } from '~/utils/metrics'
 
   const { enumLabel } = useEnumLabel()
+  const { milestoneTitle } = useMilestoneText()
 
   const { t } = useTranslate('activities')
 
@@ -461,7 +478,9 @@
     [
       t.value('calendar_cell_view_wellness'),
       dayWellness.value?.hrv != null ? `HRV ${Math.round(dayWellness.value.hrv)}` : null,
-      dayWellness.value?.hoursSlept != null ? `${dayWellness.value.hoursSlept.toFixed(1)} h` : null
+      dayWellness.value?.hoursSlept != null
+        ? `${formatNumber(dayWellness.value.hoursSlept, 1)} h`
+        : null
     ]
       .filter(Boolean)
       .join(', ')
@@ -491,6 +510,18 @@
       )
       event.dataTransfer.effectAllowed = 'move' // Use move since we can also reschedule
     }
+  }
+
+  // Dropping one completed workout on another, without dragging.
+  function mergeItems(activity: CalendarActivity) {
+    if (activity.source !== 'completed') return []
+    return props.activities
+      .filter((other) => other.source === 'completed' && other.id !== activity.id)
+      .map((target) => ({
+        label: t.value('calendar_cell_merge_into', { title: target.title }),
+        icon: 'i-ph-git-merge-bold',
+        onSelect: () => emit('merge-activity', { source: activity, target })
+      }))
   }
 
   function onDragOver(event: DragEvent) {
@@ -742,8 +773,7 @@
     const counted = getStressScore(activity)
     const stress = counted || activity.plannedTss
     // A load that comes from TRIMP alone keeps its own unit.
-    const isTrimp =
-      counted > 0 && activity.tss == null && !activity.trainingLoad && !activity.hrLoad
+    const isTrimp = getStressScoreUnit(activity) === 'TRIMP'
     const load = stress ? `${Math.round(stress)} ${isTrimp ? 'TRIMP' : 'TSS'}` : ''
     return [
       activity.source === 'planned' && activity.startTime ? formatTime(activity.startTime) : '',

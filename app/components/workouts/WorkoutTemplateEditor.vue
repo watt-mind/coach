@@ -41,7 +41,7 @@
 
     <div class="space-y-4">
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-semibold text-primary">
+        <h3 class="text-base font-semibold text-highlighted">
           {{ t('template_structure') }}
         </h3>
         <UButton
@@ -65,64 +65,65 @@
         <p class="text-xs text-muted">{{ t('template_no_steps') }}</p>
       </div>
 
-      <div v-else class="space-y-2">
+      <div v-else class="divide-y divide-default">
         <div
           v-for="(step, index) in localTemplate.structuredWorkout.steps"
           :key="index"
-          class="flex items-center gap-2 bg-default p-3 rounded-lg border border-default group"
+          class="flex items-start gap-2 py-3 first:pt-0"
         >
-          <div class="flex-none text-2xs font-semibold text-muted w-4">
+          <div class="w-5 flex-none pt-1.5 text-xs font-semibold tabular-nums text-muted">
             {{ Number(index) + 1 }}
           </div>
 
-          <div class="flex-1 grid grid-cols-1 sm:grid-cols-4 gap-2">
+          <div class="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_7rem]">
             <UInput
               v-model="step.name"
               :aria-label="`${Number(index) + 1}. ${t('template_step_name')}`"
               :placeholder="t('template_step_name')"
-              size="xs"
-              class="sm:col-span-1"
+              size="sm"
+              class="w-full max-sm:col-span-2"
             />
 
-            <div class="flex items-center gap-1 sm:col-span-1">
-              <UInput
-                v-model.number="step.duration"
-                :aria-label="`${step.name || Number(index) + 1}: ${$t({ key: 'detail_duration_minutes', ns: 'planned-workout' })}`"
-                type="number"
-                size="xs"
-                class="w-16"
-              />
-              <span class="text-xs text-muted font-medium">min</span>
-            </div>
+            <UInput
+              :model-value="stepMinutes(step)"
+              :aria-label="`${step.name || Number(index) + 1}: ${$t({ key: 'detail_duration_minutes', ns: 'planned-workout' })}`"
+              type="number"
+              min="0"
+              size="sm"
+              @update:model-value="setStepMinutes(step, Number($event))"
+            >
+              <template #trailing><span class="text-xs text-muted">min</span></template>
+            </UInput>
 
-            <div class="flex items-center gap-1 sm:col-span-1">
-              <UInput
-                v-model.number="step.intensity"
-                :aria-label="`${step.name || Number(index) + 1}: ${$t({ key: 'detail_intensity', ns: 'planned-workout' })} (% FTP)`"
-                type="number"
-                size="xs"
-                class="w-16"
-              />
-              <span class="text-xs text-muted font-medium">% FTP</span>
-            </div>
+            <UInput
+              v-if="stepPercent(step) != null"
+              :model-value="stepPercent(step) ?? undefined"
+              :aria-label="`${step.name || Number(index) + 1}: ${$t({ key: 'detail_intensity', ns: 'planned-workout' })} (% FTP)`"
+              type="number"
+              min="0"
+              max="300"
+              size="sm"
+              @update:model-value="setStepPercent(step, Number($event))"
+            >
+              <template #trailing><span class="text-xs text-muted">% FTP</span></template>
+            </UInput>
 
-            <div class="flex items-center gap-1 sm:col-span-1">
-              <USelect
-                v-model="step.type"
-                :aria-label="`${step.name || Number(index) + 1}: ${$t({ key: 'step_type', ns: 'a11y' })}`"
-                :items="stepTypeOptions"
-                size="xs"
-              />
-            </div>
+            <USelect
+              v-model="step.type"
+              :aria-label="`${step.name || Number(index) + 1}: ${$t({ key: 'step_type', ns: 'a11y' })}`"
+              :items="stepTypeOptions"
+              size="sm"
+              class="w-full"
+            />
           </div>
 
           <UButton
             :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
-            color="error"
+            color="neutral"
             variant="ghost"
             icon="i-ph-trash-bold"
             size="xs"
-            class="opacity-0 group-hover:opacity-100 transition-opacity"
+            class="text-muted"
             @click="
               () => {
                 removeStep(Number(index))
@@ -195,10 +196,10 @@
     { label: t.value('template_sport_strength'), value: 'Strength' }
   ])
   const stepTypeOptions = computed(() => [
-    { label: t.value('template_step_work'), value: 'WORK' },
-    { label: t.value('template_step_rest'), value: 'REST' },
-    { label: t.value('template_step_warmup'), value: 'WARMUP' },
-    { label: t.value('template_step_cooldown'), value: 'COOLDOWN' }
+    { label: t.value('template_step_work'), value: 'Active' },
+    { label: t.value('template_step_rest'), value: 'Rest' },
+    { label: t.value('template_step_warmup'), value: 'Warmup' },
+    { label: t.value('template_step_cooldown'), value: 'Cooldown' }
   ])
 
   const localTemplate = ref(
@@ -230,15 +231,18 @@
     void ensureFoldersLoaded()
   })
 
+  const storedSteps = JSON.stringify(props.template?.structuredWorkout?.steps)
+  convertOldTemplateSteps(localTemplate.value.structuredWorkout?.steps)
+
   function addStep() {
     if (!localTemplate.value.structuredWorkout) {
       localTemplate.value.structuredWorkout = { steps: [] }
     }
     localTemplate.value.structuredWorkout.steps.push({
       name: 'Interval',
-      duration: 10,
-      intensity: 80,
-      type: 'WORK'
+      type: 'Active',
+      durationSeconds: 600,
+      power: { value: 0.8 }
     })
   }
 
@@ -264,6 +268,11 @@
         method,
         body: {
           ...localTemplate.value,
+          // The server adds up the duration again when the steps are not the stored ones.
+          durationSec:
+            JSON.stringify(localTemplate.value.structuredWorkout?.steps) === storedSteps
+              ? localTemplate.value.durationSec
+              : undefined,
           ownerScope: activeOwnerScope.value
         }
       })

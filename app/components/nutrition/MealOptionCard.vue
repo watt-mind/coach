@@ -29,7 +29,9 @@
           </div>
         </div>
         <div class="text-right">
-          <span class="text-lg font-semibold text-primary"> {{ option.totals.carbs }}g </span>
+          <span class="whitespace-nowrap text-lg font-semibold text-highlighted"
+            >{{ formatNumber(option.totals.carbs, 1, { trimZeros: true }) }} g</span
+          >
           <p class="text-xs text-muted font-medium">
             {{ t('history_table_carbs') }}
           </p>
@@ -40,15 +42,19 @@
       <div class="grid grid-cols-3 gap-2 py-2 border-y border-default">
         <div class="text-center">
           <p class="text-xs text-muted font-medium">{{ t('macro_pro') }}</p>
-          <p class="text-xs font-semibold">{{ option.totals.protein }}g</p>
+          <p class="text-xs font-semibold">
+            {{ formatNumber(option.totals.protein, 1, { trimZeros: true }) }} g
+          </p>
         </div>
         <div class="text-center border-x border-default">
           <p class="text-xs text-muted font-medium">{{ t('history_table_fat') }}</p>
-          <p class="text-xs font-semibold">{{ option.totals.fat }}g</p>
+          <p class="text-xs font-semibold">
+            {{ formatNumber(option.totals.fat, 1, { trimZeros: true }) }} g
+          </p>
         </div>
         <div class="text-center">
           <p class="text-xs text-muted font-medium">Kcal</p>
-          <p class="text-xs font-semibold">{{ option.totals.kcal }}</p>
+          <p class="text-xs font-semibold">{{ formatNumber(option.totals.kcal) }}</p>
         </div>
       </div>
 

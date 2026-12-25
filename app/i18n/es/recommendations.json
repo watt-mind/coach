@@ -36,10 +36,8 @@
   "page_clear": "Borrar",
   "page_clear_all": "Borrar todo",
   "page_clear_modal_body": "¿Seguro que quieres eliminar todas las recomendaciones activas e históricas? No se puede deshacer.",
-  "page_clear_modal_description": "Confirmación para eliminar todas las recomendaciones de entrenamiento de tu panel.",
   "page_clear_modal_heading": "¿Borrar todas las recomendaciones?",
-  "page_clear_modal_title": "Borrar todas las recomendaciones",
-  "page_confirm_clear": "Sí, borrar todo",
+  "page_confirm_clear": "Borrar todo",
   "page_current": "Recomendaciones actuales",
   "page_empty": "No hay recomendaciones activas. Usa el botón de actualizar para obtener nuevas.",
   "page_focus_area": "Área de enfoque",
@@ -76,5 +74,7 @@
   "card_generated": "Generada el {date}",
   "card_mark_done": "Marcar como hecha",
   "card_restore": "Restaurar como activa",
-  "card_view_details": "Ver detalles e historial"
+  "card_view_details": "Ver detalles e historial",
+  "source_nutrition": "Nutrición",
+  "source_workout": "Entrenamiento"
 }

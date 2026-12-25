@@ -12,7 +12,7 @@
       <div class="public-wrap">
         <div v-if="error" class="max-w-xl">
           <h2 class="public-heading">{{ t('public_load_error') }}</h2>
-          <UButton size="lg" class="mt-6 min-h-11" @click="() => refresh()">{{
+          <UButton size="lg" class="public-action mt-6" @click="() => refresh()">{{
             t('public_try_again')
           }}</UButton>
         </div>
@@ -21,7 +21,7 @@
         <div v-else-if="!pending && !plans.length && !hasFilters" class="max-w-2xl">
           <h2 class="public-heading">{{ t('public_none_title') }}</h2>
           <p class="public-lead mt-4">{{ t('public_none_text') }}</p>
-          <UButton :to="ownPlanPath" size="lg" class="mt-6 min-h-11 px-5 font-semibold">{{
+          <UButton :to="ownPlanPath" size="lg" class="public-action mt-6">{{
             t('public_none_action')
           }}</UButton>
         </div>
@@ -42,7 +42,7 @@
 
             <form
               id="plan-filters"
-              class="mt-3 grid gap-4 rounded-xl border border-default bg-default p-5 sm:grid-cols-2 xl:mt-0 xl:grid xl:grid-cols-1"
+              class="mt-3 grid gap-4 rounded-xl border border-default bg-default p-4 sm:grid-cols-2 sm:p-6 xl:mt-0 xl:grid xl:grid-cols-1"
               :class="{ hidden: !showFilters }"
               @submit.prevent="applyFilters"
             >
@@ -182,13 +182,13 @@
 
             <div
               v-else-if="!plans.length"
-              class="rounded-xl border border-default bg-default p-6 sm:p-8"
+              class="rounded-xl border border-default bg-default p-4 sm:p-6"
             >
               <h2 class="text-xl font-semibold text-highlighted">
                 {{ t('public_no_match_title') }}
               </h2>
               <p class="mt-2 text-muted">{{ t('public_no_match_text') }}</p>
-              <UButton size="lg" class="mt-5 min-h-11" @click="clearFilters">{{
+              <UButton size="lg" class="public-action mt-5" @click="clearFilters">{{
                 t('public_browse_all_plans')
               }}</UButton>
             </div>

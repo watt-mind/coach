@@ -31,7 +31,7 @@
       <table v-if="comparison.length" class="mt-3 w-full text-right text-sm tabular-nums">
         <thead>
           <tr class="text-muted">
-            <td />
+            <th scope="col" class="py-1 text-left font-medium">W</th>
             <th v-for="point in comparison" :key="point.label" scope="col" class="py-1 font-medium">
               {{ point.label }}
             </th>
@@ -75,6 +75,7 @@
   } from 'chart.js'
 
   const { t } = useTranslate('performance')
+  const { formatRelativeTime } = useFormat()
 
   ChartJS.register(
     CategoryScale,
@@ -228,10 +229,10 @@
       const difference = now && best ? now - best : null
       return {
         label: formatDurationLabel(duration),
-        current: now ? `${now} W` : '–',
-        best: best ? `${best} W` : '–',
+        current: now ? `${now}` : '–',
+        best: best ? `${best}` : '–',
         difference:
-          difference === null ? '–' : `${difference > 0 ? '+' : ''}${Math.round(difference)} W`
+          difference === null ? '–' : `${difference > 0 ? '+' : ''}${Math.round(difference)}`
       }
     })
   })
@@ -404,13 +405,13 @@
         },
         // The first and last label point inwards, so the edges don't cut them.
         align: (context: any) => {
-          if (context.dataIndex === 0) return 'right'
+          if (context.dataIndex === 0) return -60
           return context.dataIndex === context.dataset.data.length - 1 ? 'left' : 'top'
         },
         clamp: true,
         offset: 8,
         font: { size: 12, weight: 500 },
-        formatter: (value: any) => `${value}W`
+        formatter: (value: any) => `${value} W`
       },
       tooltip: {
         ...theme.colors.value.chartTooltip,
@@ -422,7 +423,7 @@
         callbacks: {
           label: function (context: any) {
             if (context.datasetIndex !== 0) {
-              return `${context.dataset.label}: ${context.parsed.y}W`
+              return `${context.dataset.label}: ${context.parsed.y} W`
             }
 
             const duration = context.dataset?.durations?.[context.dataIndex] || null
@@ -432,13 +433,14 @@
                 : null
 
             if (!point) {
-              return `${context.dataset.label}: ${context.parsed.y}W`
+              return `${context.dataset.label}: ${context.parsed.y} W`
             }
 
-            const freshness = point.freshnessState || 'unknown'
-            const age =
-              typeof point.daysSince === 'number' ? `${point.daysSince}d since validation` : 'n/a'
-            return `${context.dataset.label}: ${context.parsed.y}W (${freshness.toUpperCase()}, ${age})`
+            const reached =
+              typeof point.daysSince === 'number'
+                ? ` · ${formatRelativeTime(new Date(Date.now() - point.daysSince * 86_400_000))}`
+                : ''
+            return `${context.dataset.label}: ${context.parsed.y} W${reached}`
           }
         }
       }
@@ -462,7 +464,7 @@
         ticks: {
           font: { size: 12, weight: 500 },
           maxTicksLimit: 6,
-          callback: (value: any) => `${value}W`
+          callback: (value: any) => `${value} W`
         },
         border: { display: false }
       }

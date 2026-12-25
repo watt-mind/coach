@@ -33,6 +33,18 @@ describe('ChatMessageContent', () => {
     expect(wrapper.find('.message-part').exists()).toBe(false)
   })
 
+  it('reports the address of an image that does not load (CW-1250)', async () => {
+    const url = 'https://example.com/expired.png'
+    const wrapper = mount(ChatMessageContent, {
+      props: {
+        message: { id: 'm', role: 'user', parts: [{ type: 'file', mediaType: 'image/png', url }] }
+      },
+      global: { stubs: { UIcon: true } }
+    })
+    await wrapper.find('img').trigger('error')
+    expect(wrapper.emitted('image-error')).toEqual([[url]])
+  })
+
   describe('pending approval followed by later messages (CW-1074)', () => {
     const draft = {
       id: 'draft',
@@ -103,6 +115,19 @@ describe('ChatMessageContent', () => {
       expect(wrapper.text()).toContain('Approved')
       expect(wrapper.text()).not.toContain('Cancelled by a later message.')
       expect(buttonLabels(wrapper)).toEqual([])
+    })
+
+    it('shows a declined action as declined', () => {
+      const wrapper = mountDraft([
+        {
+          id: 'response',
+          role: 'tool',
+          parts: [{ type: 'tool-approval-response', approvalId: 'call-1', approved: false }]
+        }
+      ])
+
+      expect(wrapper.text()).toContain('Declined')
+      expect(wrapper.text()).not.toContain('Approved')
     })
   })
 })

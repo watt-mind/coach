@@ -68,9 +68,9 @@
 
         <!-- Overlay Info -->
         <div class="absolute top-3 left-3 z-[1000] pointer-events-none">
-          <div class="backdrop-blur-sm">
+          <div>
             <div class="text-xs font-medium text-muted">
-              {{ config.name || t('map_view') }}
+              {{ presetText(config.name) || t('map_view') }}
             </div>
           </div>
         </div>
@@ -96,6 +96,7 @@
   }>()
 
   const { t } = useTranslate('analytics')
+  const { presetText } = usePresetText()
   const { onScrub } = useAnalyticsBus()
   const theme = useTheme()
 
@@ -153,9 +154,13 @@
       const val = (p1.y + p2.y) / 2
       const normalized = Math.max(0, Math.min(1, (val - min) / range))
 
-      // Green (low) -> Yellow -> Red (high)
-      const hue = (1 - normalized) * 120
-      const color = `hsl(${hue}, 80%, 50%)`
+      // Low to high
+      const color =
+        normalized < 0.34
+          ? chartColors.green
+          : normalized < 0.67
+            ? chartColors.amber
+            : chartColors.red
 
       const pt1: [number, number] = [p1.lat, p1.lng]
       const pt2: [number, number] = [p2.lat, p2.lng]

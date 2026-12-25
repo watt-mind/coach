@@ -127,6 +127,13 @@
     }
   },
   {
+    "id": "reconcile-expired-store-plans-cron",
+    "schedule": {
+      "cron": "40 */6 * * *",
+      "timezone": "UTC"
+    }
+  },
+  {
     "id": "trial-ending-reminder-cron",
     "schedule": {
       "cron": "0 9 * * *",

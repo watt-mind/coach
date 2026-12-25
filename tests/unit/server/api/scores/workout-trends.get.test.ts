@@ -1,0 +1,53 @@
+import { describe, expect, it, vi } from 'vitest'
+
+const getForUser = vi.hoisted(() => vi.fn())
+
+vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('defineRouteMeta', () => {})
+
+vi.mock('h3', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('h3')>()),
+  defineEventHandler: (fn: any) => fn,
+  getQuery: () => ({ days: '2' })
+}))
+vi.mock('../../../../../server/utils/session', () => ({
+  getServerSession: vi.fn(async () => ({ user: { email: 'athlete@example.com' } }))
+}))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: {
+    user: {
+      findUnique: vi.fn(async () => ({ id: 'user-1', timezone: 'America/Los_Angeles' }))
+    }
+  }
+}))
+vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: { getForUser }
+}))
+
+describe('GET /api/scores/workout-trends', () => {
+  it("groups by the athlete's local date and returns every workout of a day", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-06-10T20:00:00Z'))
+    getForUser.mockResolvedValue([
+      // Both on the evening of 9 June in Los Angeles, the second already 10 June in UTC
+      { id: 'w1', date: new Date('2026-06-09T23:00:00Z'), overallScore: 6 },
+      { id: 'w2', date: new Date('2026-06-10T02:00:00Z'), overallScore: 8 }
+    ])
+    const handler = (await import('../../../../../server/api/scores/workout-trends.get'))
+      .default as any
+
+    const result = await handler({})
+    vi.useRealTimers()
+
+    expect(result.workouts.map((w: any) => w.id ?? w.date.toISOString())).toEqual([
+      '2026-06-08T19:00:00.000Z',
+      'w1',
+      'w2',
+      '2026-06-10T19:00:00.000Z'
+    ])
+    expect(getForUser).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ startDate: new Date('2026-06-08T07:00:00.000Z') })
+    )
+  })
+})

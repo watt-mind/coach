@@ -1,3 +1,8 @@
+import {
+  getStressScore,
+  WORKOUT_LOAD_SELECT,
+  type WorkoutLoad
+} from '../../../../shared/training-load'
 import { z } from 'zod'
 import { createError, defineEventHandler, getRouterParam, readBody } from 'h3'
 import { getServerSession } from '../../../utils/session'
@@ -176,10 +181,10 @@ function round(value: number, digits = 1) {
 }
 
 function resolveWorkoutValue(
-  workout: { durationSec?: number | null; tss?: number | null },
+  workout: WorkoutLoad & { durationSec?: number | null },
   mode: 'volume' | 'load'
 ) {
-  return mode === 'load' ? Number(workout.tss || 0) : Number(workout.durationSec || 0) / 3600
+  return mode === 'load' ? getStressScore(workout) : Number(workout.durationSec || 0) / 3600
 }
 
 function normalizeWorkoutType(type?: string | null) {
@@ -377,7 +382,7 @@ async function buildComplianceChart(
         date: { gte: historyStart, lte: endDate },
         isDuplicate: false
       },
-      select: { userId: true, date: true, tss: true, trainingLoad: true },
+      select: { userId: true, date: true, ...WORKOUT_LOAD_SELECT },
       orderBy: { date: 'asc' }
     })
 
@@ -390,7 +395,7 @@ async function buildComplianceChart(
       const dayKey = toDayKey(item.date)
       const current = userLoadByDay.get(item.userId)
       if (!current) continue
-      const load = Number(item.trainingLoad ?? item.tss ?? 0)
+      const load = getStressScore(item)
       current.set(dayKey, Number(current.get(dayKey) || 0) + load)
     }
 
@@ -439,7 +444,7 @@ async function buildComplianceChart(
           date: { gte: startDate, lte: endDate },
           isDuplicate: false
         },
-        select: { date: true, tss: true }
+        select: { date: true, ...WORKOUT_LOAD_SELECT }
       }),
       prisma.workout.findMany({
         where: {
@@ -447,7 +452,7 @@ async function buildComplianceChart(
           date: { gte: previousStartDate, lte: previousEndDate },
           isDuplicate: false
         },
-        select: { date: true, tss: true }
+        select: { date: true, ...WORKOUT_LOAD_SELECT }
       })
     ])
 
@@ -455,7 +460,7 @@ async function buildComplianceChart(
     const previousTotals = new Map<string, number>()
 
     for (const workout of currentWorkouts) {
-      addToBucket(currentTotals, toWeekKey(workout.date), Number(workout.tss || 0))
+      addToBucket(currentTotals, toWeekKey(workout.date), getStressScore(workout))
     }
 
     const previousBuckets = buildWeeklyBuckets(previousStartDate, previousEndDate)
@@ -467,7 +472,7 @@ async function buildComplianceChart(
       const previousIndex = previousBuckets.indexOf(toWeekKey(workout.date))
       const alignedBucket = buckets[previousIndex]
       if (!alignedBucket) continue
-      addToBucket(previousTotals, alignedBucket, Number(workout.tss || 0))
+      addToBucket(previousTotals, alignedBucket, getStressScore(workout))
     }
 
     return {
@@ -561,7 +566,7 @@ async function buildPlannedVsCompletedChart(
       select: {
         date: true,
         durationSec: true,
-        tss: true
+        ...WORKOUT_LOAD_SELECT
       }
     })
   ])
@@ -807,7 +812,7 @@ async function buildCorrelationChart(
       },
       select: {
         date: true,
-        tss: true,
+        ...WORKOUT_LOAD_SELECT,
         overallScore: true
       }
     })
@@ -838,8 +843,8 @@ async function buildCorrelationChart(
                 : (wellnessForDay?.recoveryScore ?? wellnessForDay?.readiness ?? null)
             const y =
               mode === 'readiness-performance'
-                ? Number(workout.overallScore ?? workout.tss ?? 0)
-                : Number(workout.tss ?? 0)
+                ? Number(workout.overallScore ?? getStressScore(workout))
+                : getStressScore(workout)
 
             if (x === null || y <= 0) return null
             return { x, y, date: workout.date }
@@ -1104,7 +1109,7 @@ async function buildTeamHeatmap(
   const [users, wellness] = await Promise.all([
     prisma.user.findMany({
       where: { id: { in: userIds } },
-      select: { id: true, name: true, email: true }
+      select: { id: true, name: true }
     }),
     prisma.wellness.findMany({
       where: {
@@ -1120,9 +1125,7 @@ async function buildTeamHeatmap(
     })
   ])
 
-  const names = new Map(
-    users.map((entry) => [entry.id, entry.name || entry.email || 'Unknown athlete'])
-  )
+  const names = new Map(users.map((entry) => [entry.id, entry.name || 'Unknown athlete']))
   const xLabels = buildDailyBuckets(startDate, endDate)
   const yLabels = users
     .map((entry) => names.get(entry.id) || 'Unknown athlete')
@@ -1164,11 +1167,9 @@ async function buildTeamComparisonChart(
   const mode = presetOptions.mode as string
   const users = await prisma.user.findMany({
     where: { id: { in: userIds } },
-    select: { id: true, name: true, email: true }
+    select: { id: true, name: true }
   })
-  const names = new Map(
-    users.map((entry) => [entry.id, entry.name || entry.email || 'Unknown athlete'])
-  )
+  const names = new Map(users.map((entry) => [entry.id, entry.name || 'Unknown athlete']))
 
   if (mode === 'compliance') {
     const planned = await prisma.plannedWorkout.findMany({
@@ -1291,7 +1292,7 @@ async function buildTeamComparisonChart(
     select: {
       userId: true,
       date: true,
-      tss: true
+      ...WORKOUT_LOAD_SELECT
     }
   })
 
@@ -1307,7 +1308,7 @@ async function buildTeamComparisonChart(
     if (!current) continue
     current.set(
       toWeekKey(workout.date),
-      (current.get(toWeekKey(workout.date)) || 0) + Number(workout.tss || 0)
+      (current.get(toWeekKey(workout.date)) || 0) + getStressScore(workout)
     )
   }
 

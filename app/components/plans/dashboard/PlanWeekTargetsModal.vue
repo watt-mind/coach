@@ -45,6 +45,21 @@
         />
       </div>
     </template>
+    <template #footer>
+      <div class="flex w-full justify-end">
+        <UButton
+          color="neutral"
+          variant="outline"
+          @click="
+            () => {
+              open = false
+            }
+          "
+        >
+          {{ $t({ key: 'common_close', ns: 'common' }) }}
+        </UButton>
+      </div>
+    </template>
   </UModal>
 </template>
 

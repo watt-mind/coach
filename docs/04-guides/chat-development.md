@@ -151,6 +151,21 @@ A connected websocket is not the same as healthy chat realtime.
 
 Chat polling should only back off when actual `chat_*` websocket events are being received, not merely because the socket is open.
 
+Further rules:
+
+- The client sends only the newest message. The server builds the history from the database.
+- A text delta carries `textLength` (the length of the whole answer so far) and `runId`. A client that missed a delta notices it by the length and waits for the next upsert. A new `runId` replaces the draft of an earlier attempt.
+- The draft is saved at most every 250 ms. Deltas write no event rows.
+- A refused message (HTTP 4xx) goes back to the composer with its attachments. In a room that is not open it stays queued until the athlete returns. Other failures are retried after 5, 10 and 20 seconds, then only on the athlete's next action.
+- `useQuickChat` (the small chat in the corner) has no websocket and polls the room until the turn ends. The response to `POST /api/chat/messages` never holds the answer.
+
+## Turn Execution Rules
+
+- The answer is the text of all steps, not only the last one that `onEnd` reports.
+- `stopWhen` allows one step more than the tool limit. That last step runs with `toolChoice: 'none'`, so a turn that used all its tool steps still ends with an answer.
+- Approvals come from `tool-approval-request` parts. A tool that failed is a `tool-error` part, never an approval.
+- A turn is stopped after 60 seconds without progress, or 180 seconds in total.
+
 Relevant files:
 
 - [`server/utils/ws-state.ts`](../../server/utils/ws-state.ts)

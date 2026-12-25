@@ -24,7 +24,7 @@
     :ui="{ content: 'sm:max-w-3xl' }"
   >
     <template #body>
-      <div class="p-4 sm:p-6">
+      <div>
         <div v-if="loadingTemplates" class="flex justify-center p-8">
           <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
         </div>
@@ -48,9 +48,6 @@
                 class="w-6 h-6 text-primary shrink-0"
               />
               <span class="font-semibold text-base flex-1">{{ template.name }}</span>
-              <UBadge v-if="template.isSystem" size="sm" variant="subtle" color="neutral">{{
-                t('select_system_badge', 'System')
-              }}</UBadge>
             </div>
             <p class="text-sm text-muted line-clamp-2">{{ template.description }}</p>
           </UButton>
@@ -80,23 +77,12 @@
             </p>
           </UButton>
         </div>
-
-        <div class="mt-8 pt-4 border-t border-default flex justify-between items-center">
-          <p class="text-xs text-muted">
-            {{ t('select_templates_hint', 'You can define your own report templates soon.') }}
-          </p>
-          <UButton
-            color="neutral"
-            variant="outline"
-            @click="
-              () => {
-                showSelectModal = false
-              }
-            "
-            >{{ t('select_cancel', 'Cancel') }}</UButton
-          >
-        </div>
       </div>
+    </template>
+    <template #footer>
+      <UButton color="neutral" variant="outline" @click="showSelectModal = false">
+        {{ t('select_cancel', 'Cancel') }}
+      </UButton>
     </template>
   </UModal>
 
@@ -114,7 +100,6 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-semibold"
               @click="
                 () => {
                   showSelectModal = true
@@ -132,7 +117,7 @@
     <template #body>
       <div class="space-y-6">
         <!-- Dashboard Branding -->
-        <div class="px-1 sm:px-0">
+        <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('list_title', 'Reports') }}
           </h1>
@@ -140,26 +125,24 @@
         </div>
 
         <!-- Reports Table -->
-        <div
-          class="bg-default rounded-xl overflow-hidden ring-1 ring-default border border-default"
-        >
+        <div class="bg-default rounded-xl overflow-hidden border border-default">
           <div v-if="reportStore.status === 'pending'" class="hidden md:block overflow-x-auto">
             <table class="min-w-full divide-y divide-default">
               <thead class="bg-muted">
                 <tr>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-3 py-3 lg:px-6 text-left text-xs font-medium text-muted">
                     {{ t('list_column_type', 'Report Type') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-3 py-3 lg:px-6 text-left text-xs font-medium text-muted">
                     {{ t('list_column_date_range', 'Date Range') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-3 py-3 lg:px-6 text-left text-xs font-medium text-muted">
                     {{ t('list_column_status', 'Status') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-3 py-3 lg:px-6 text-left text-xs font-medium text-muted">
                     {{ t('list_column_created', 'Created') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-3 py-3 lg:px-6 text-left text-xs font-medium text-muted">
                     {{ t('list_column_actions', 'Actions') }}
                   </th>
                 </tr>
@@ -195,7 +178,7 @@
             <UButton
               size="sm"
               color="neutral"
-              variant="solid"
+              variant="outline"
               class="mt-2"
               @click="() => reportStore.fetchReports()"
               >{{ t('list_error_retry', 'Retry') }}</UButton
@@ -226,19 +209,19 @@
               <table class="min-w-full divide-y divide-default">
                 <thead class="bg-muted">
                   <tr>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                    <th class="px-3 py-3 lg:px-6 text-left text-xs font-medium text-muted">
                       {{ t('list_column_type', 'Report Type') }}
                     </th>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                    <th class="px-3 py-3 lg:px-6 text-left text-xs font-medium text-muted">
                       {{ t('list_column_date_range', 'Date Range') }}
                     </th>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                    <th class="px-3 py-3 lg:px-6 text-left text-xs font-medium text-muted">
                       {{ t('list_column_status', 'Status') }}
                     </th>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                    <th class="px-3 py-3 lg:px-6 text-left text-xs font-medium text-muted">
                       {{ t('list_column_created', 'Created') }}
                     </th>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                    <th class="px-3 py-3 lg:px-6 text-left text-xs font-medium text-muted">
                       {{ t('list_column_actions', 'Actions') }}
                     </th>
                   </tr>
@@ -249,24 +232,24 @@
                     :key="report.id"
                     class="hover:bg-muted transition-colors"
                   >
-                    <td class="px-6 py-4 text-sm text-highlighted">
+                    <td class="px-3 py-4 lg:px-6 text-sm text-highlighted">
                       <div class="flex items-center gap-2">
-                        <UIcon :name="getReportIcon(report)" class="w-5 h-5 text-primary" />
+                        <UIcon :name="getReportIcon(report)" class="size-5 shrink-0 text-primary" />
                         <span class="font-medium">{{ getReportTitle(report) }}</span>
                       </div>
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                    <td class="px-3 py-4 lg:px-6 whitespace-nowrap text-sm text-toned">
                       {{ formatDateRange(report.dateRangeStart, report.dateRangeEnd) }}
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm">
+                    <td class="px-3 py-4 lg:px-6 whitespace-nowrap text-sm">
                       <span :class="getStatusBadgeClass(report.status)">
                         {{ getStatusLabel(report.status) }}
                       </span>
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                    <td class="px-3 py-4 lg:px-6 whitespace-nowrap text-sm text-toned">
                       {{ formatDateTime(report.createdAt) }}
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm">
+                    <td class="px-3 py-4 lg:px-6 whitespace-nowrap text-sm">
                       <div class="flex items-center gap-2">
                         <UButton
                           size="xs"

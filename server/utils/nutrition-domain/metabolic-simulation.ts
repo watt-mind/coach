@@ -489,6 +489,10 @@ export function calculateEnergyTimeline(
 
   let currentGrams = C_cap * (startingPct / 100)
   let currentFluidDeficit = options.startingFluidDeficit || 0
+  // The athlete can reset the debt during the day; what was lost before that moment is forgotten
+  const hydrationResetAt = nutritionRecord.hydrationResetAt
+    ? new Date(nutritionRecord.hydrationResetAt).getTime()
+    : null
 
   let cumulativeKcalDelta = 0
   let cumulativeCarbDelta = 0
@@ -798,6 +802,9 @@ export function calculateEnergyTimeline(
   for (let i = 0; i <= TOTAL_POINTS; i++) {
     const currentTime = new Date(dayStart.getTime() + i * INTERVAL * 60000)
     const intervalEvents: any[] = []
+
+    const msSinceReset = hydrationResetAt === null ? -1 : currentTime.getTime() - hydrationResetAt
+    if (msSinceReset >= 0 && msSinceReset < INTERVAL * 60000) currentFluidDeficit = 0
 
     workoutEvents.forEach((w) => {
       const msDiff = Math.abs(currentTime.getTime() - w.start.getTime())

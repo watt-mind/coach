@@ -1,0 +1,151 @@
+// @vitest-environment nuxt
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { computed, ref } from 'vue'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import BillingPlans from '../../../../../app/components/settings/BillingPlans.vue'
+
+const { state, refresh, changePlan, createCheckoutSession } = vi.hoisted(() => ({
+  state: {
+    tier: null as string | null,
+    interval: 'monthly' as string | null,
+    oldStripeAccount: false
+  },
+  refresh: vi.fn(),
+  changePlan: vi.fn(),
+  createCheckoutSession: vi.fn()
+}))
+
+vi.mock('@tolgee/vue', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useTranslate: () => ({ t: computed(() => (key: string) => key) })
+}))
+mockNuxtImport('useAuth', () => () => ({ status: ref('authenticated'), data: ref(null) }))
+mockNuxtImport('useStripe', () => () => ({ changePlan, createCheckoutSession }))
+mockNuxtImport('useAsyncData', (original) => (...args: any[]) => {
+  if (args[0] !== 'current-stripe-subscription') return original(...args)
+  return { data: ref({ priceId: 'price_current', ...state }), pending: ref(false), refresh }
+})
+
+async function select(planKey: string, tier: string, interval: 'monthly' | 'annual') {
+  useUserStore().user = {
+    stripeCustomerId: 'cus_1',
+    subscriptionStatus: 'ACTIVE',
+    subscriptionTier: tier
+  } as any
+  const wrapper = await mountSuspended(BillingPlans, {
+    global: {
+      stubs: {
+        UModal: {
+          props: ['open', 'title', 'description'],
+          template: '<div v-if="open">{{ title }} {{ description }}<slot name="footer" /></div>'
+        }
+      }
+    }
+  })
+  const vm = wrapper.vm as any
+  vm.billingInterval = interval
+  await vm.handlePlanSelect(vm.displayedPlans.find((plan: any) => plan.key === planKey))
+  await wrapper.vm.$nextTick()
+  return wrapper
+}
+
+it('goes by the plan at Stripe when the stored one is behind (CW-1259)', async () => {
+  state.tier = 'SUPPORTER'
+  refresh.mockClear()
+  changePlan.mockResolvedValueOnce(false)
+  const config = useRuntimeConfig().public as any
+  const { stripeProMonthlyPriceId } = config
+  config.stripeProMonthlyPriceId = 'price_pro'
+  localStorage.setItem('preferred-currency', 'usd')
+  const wrapper = await select('pro', 'PRO', 'monthly')
+  expect(wrapper.text()).toContain('modal.upgrade_warning')
+
+  const vm = wrapper.vm as any
+  await vm.executePlanChange(vm.planToChangeTo)
+  config.stripeProMonthlyPriceId = stripeProMonthlyPriceId
+
+  expect(changePlan).toHaveBeenCalledWith('price_pro', 'upgrade', true)
+  expect(refresh).toHaveBeenCalledOnce()
+})
+
+describe('confirming a plan change (CW-1223)', () => {
+  beforeEach(() => {
+    state.tier = null
+    state.interval = 'monthly'
+    changePlan.mockClear()
+  })
+
+  it.each([
+    ['monthly', 'pro', 'PRO', 'annual', ['interval_warning']],
+    ['monthly', 'pro', 'SUPPORTER', 'annual', ['interval_warning']],
+    ['monthly', 'supporter', 'PRO', 'annual', ['warning', 'interval_warning']],
+    ['monthly', 'pro', 'SUPPORTER', 'monthly', ['upgrade_warning']],
+    ['monthly', 'supporter', 'PRO', 'monthly', ['warning']],
+    ['annual', 'pro', 'PRO', 'monthly', ['interval_credit_warning']],
+    ['annual', 'supporter', 'PRO', 'monthly', ['warning', 'interval_credit_warning']],
+    ['annual', 'pro', 'SUPPORTER', 'monthly', ['interval_warning']],
+    ['annual', 'supporter', 'PRO', 'annual', ['warning']],
+    [null, 'supporter', 'PRO', 'annual', ['warning', 'interval_warning']]
+  ] as const)('says what is due: from %s to %s, on %s, %s', async (from, plan, tier, to, keys) => {
+    state.interval = from
+    const text = (await select(plan, tier, to)).text()
+
+    const shown = [
+      'interval_warning',
+      'interval_credit_warning',
+      'upgrade_warning',
+      'warning'
+    ].filter((key) => text.includes(`modal.${key}`))
+    expect(shown.sort()).toEqual([...keys].sort())
+    expect(changePlan).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [
+      'monthly',
+      'pro',
+      'PRO',
+      'annual',
+      'interval_confirm',
+      ['price_pro_annual', 'downgrade', true]
+    ],
+    ['annual', 'pro', 'PRO', 'monthly', 'interval_confirm', ['price_pro', 'downgrade', false]],
+    ['monthly', 'pro', 'SUPPORTER', 'monthly', 'upgrade_confirm', ['price_pro', 'upgrade', true]]
+  ] as const)(
+    'sends whether the text named a charge now: from %s to %s, on %s, %s',
+    async (from, plan, tier, to, button, call) => {
+      const config = useRuntimeConfig().public as any
+      const { stripeProMonthlyPriceId, stripeProAnnualPriceId } = config
+      Object.assign(config, {
+        stripeProMonthlyPriceId: 'price_pro',
+        stripeProAnnualPriceId: 'price_pro_annual'
+      })
+      localStorage.setItem('preferred-currency', 'usd')
+      state.interval = from
+      const wrapper = await select(plan, tier, to)
+
+      await wrapper
+        .findAll('button')
+        .find((item) => item.text() === `modal.${button}`)!
+        .trigger('click')
+      Object.assign(config, { stripeProMonthlyPriceId, stripeProAnnualPriceId })
+
+      expect(changePlan).toHaveBeenCalledExactlyOnceWith(...call)
+    }
+  )
+
+  it('opens the checkout page for a plan of the old Stripe account', async () => {
+    const config = useRuntimeConfig().public as any
+    const { stripeProMonthlyPriceId } = config
+    config.stripeProMonthlyPriceId = 'price_pro'
+    localStorage.setItem('preferred-currency', 'usd')
+    Object.assign(state, { interval: null, oldStripeAccount: true })
+    const wrapper = await select('pro', 'SUPPORTER', 'monthly')
+    Object.assign(state, { oldStripeAccount: false })
+    config.stripeProMonthlyPriceId = stripeProMonthlyPriceId
+
+    expect(createCheckoutSession).toHaveBeenCalledExactlyOnceWith('price_pro', expect.anything())
+    expect(wrapper.text()).not.toContain('modal.upgrade_title')
+    expect(changePlan).not.toHaveBeenCalled()
+  })
+})

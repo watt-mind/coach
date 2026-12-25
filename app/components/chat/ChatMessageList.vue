@@ -31,7 +31,8 @@
     'retry-turn',
     'remember-message',
     'forget-message',
-    'retry-load'
+    'retry-load',
+    'image-error'
   ])
   const toast = useToast()
   const { showQuotaPaywall } = useQuotaPaywall()
@@ -951,6 +952,7 @@
                   }
                 "
                 @tool-approval="handleToolApproval"
+                @image-error="emit('image-error', $event)"
               />
               <div
                 v-if="

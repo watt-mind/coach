@@ -18,13 +18,14 @@ vi.mock('../../../../../server/utils/db', () => ({
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn().mockResolvedValue({ id: 'user-1' })
 }))
+vi.mock('../../../../../server/utils/quotas/http', () => ({ assertQuotaAllowed: vi.fn() }))
 vi.mock('../../../../../server/utils/gemini', () => ({ generateStructuredAnalysis: h.generate }))
 vi.mock('../../../../../server/utils/repositories/trainingPlanRepository', () => ({
   trainingPlanRepository: { create: h.createPlan }
 }))
 vi.mock('../../../../../server/utils/date', () => ({
   getUserTimezone: vi.fn().mockResolvedValue('UTC'),
-  getUserLocalDate: (_timezone: string, date: Date) => date
+  getUserLocalDate: (_timezone: string, date: Date) => new Date(date.toISOString().slice(0, 10))
 }))
 
 vi.stubGlobal('defineEventHandler', (fn: unknown) => fn)
@@ -73,5 +74,54 @@ describe('POST /api/plans/initialize goal ownership (CW-1146)', () => {
     await call('2027-01-05')
     expect(h.createPlan.mock.calls[0]![0].startDate).toEqual(new Date('2027-01-05T00:00:00Z'))
     await expect(call('2027-02-30')).rejects.toMatchObject({ statusCode: 400 })
+  })
+})
+
+describe('POST /api/plans/initialize plan length (CW-1272)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    h.findDrafts.mockResolvedValue([])
+    h.generate.mockResolvedValue({ rationale: 'ok', blocks: [] })
+    h.createPlan.mockResolvedValue({ id: 'plan-1' })
+  })
+
+  // 2027-01-04 to Friday 2027-03-05 is 61 days: 8 weeks and 5 days.
+  const weeksOf = async (body: Record<string, unknown>, goal: Record<string, unknown> = {}) => {
+    h.findGoal.mockResolvedValue({ ...goalOf('user-1'), ...goal })
+    await handler({ body: { goalId: 'goal-1', startDate: '2027-01-04', ...body } })
+    return h.createPlan.mock.calls[0]![0].blocks.create.reduce(
+      (sum: number, block: any) => sum + block.weeks.create.length,
+      0
+    )
+  }
+  const eventDay = new Date('2027-03-03T00:00:00.000Z')
+
+  it.each([
+    ['the goal date', { eventDate: eventDay }],
+    [
+      'the last day of the event',
+      {
+        events: [{ date: new Date('2027-03-02T00:00:00Z'), endDate: eventDay, title: 'Stage race' }]
+      }
+    ]
+  ])('covers %s of a plan that ends on it', async (_name, goal) => {
+    // 59 days: rounding gave 8 weeks, which ends two days before the event.
+    expect(await weeksOf({ endDate: '2027-03-03T23:59:59.000Z' }, goal)).toBe(9)
+  })
+
+  it('takes the number of weeks of a plan set by length', async () => {
+    expect(await weeksOf({ endDate: '2027-03-01T23:59:59.000Z', durationWeeks: 8 })).toBe(8)
+  })
+
+  it('keeps the number of weeks when an older app sends only the end', async () => {
+    expect(await weeksOf({ endDate: '2027-03-01T23:59:59.000Z' })).toBe(8)
+  })
+
+  it('accepts an event in the fourth week and refuses one in the third', async () => {
+    const goal = (date: string) => ({ targetDate: new Date(date) })
+    expect(await weeksOf({}, goal('2027-01-25T00:00:00Z'))).toBe(4)
+    await expect(weeksOf({}, goal('2027-01-24T00:00:00Z'))).rejects.toMatchObject({
+      statusCode: 400
+    })
   })
 })

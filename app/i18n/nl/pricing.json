@@ -48,8 +48,9 @@
     "upgrade_warning": "Je betaalt nu naar rato het verschil voor de rest van je huidige factureringsperiode en daarna {price} bij elke verlenging.",
     "warning": "Je stapt over naar een lager niveau. Sommige functies (zoals Deep AI-analyse) worden beperkt zodra de wijziging is verwerkt.",
     "interval_confirm": "Wijziging bevestigen",
+    "interval_credit_warning": "Je stapt over op {interval} facturering voor {price}. De ongebruikte tijd van je huidige abonnement wordt met je volgende facturen verrekend.",
     "interval_title": "Wijziging van facturering bevestigen",
-    "interval_warning": "Je stapt over op {interval} facturering voor {price}. Een eventueel verschil wordt naar rato op je volgende factuur verrekend — je betaalt niet meteen."
+    "interval_warning": "Je stapt over op {interval} facturering voor {price}. Je betaalt de nieuwe factureringsperiode nu, min een tegoed voor de ongebruikte tijd van je huidige abonnement. Tegoed dat overblijft, wordt met je volgende facturen verrekend."
   },
   "plan": {
     "free": {
@@ -88,8 +89,8 @@
     "maybe_later": "Misschien later",
     "reassurance": "Direct toegang. Op elk moment opzeggen of downgraden."
   },
-  "plan_card_popular": "POPULAIR",
-  "plan_card_current": "HUIDIG",
+  "plan_card_popular": "Populair",
+  "plan_card_current": "Huidig",
   "plan_card_unavailable": "Niet beschikbaar",
   "plan_card_current_plan": "Huidig abonnement",
   "plan_card_upgrade": "Upgraden",

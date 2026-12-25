@@ -175,10 +175,29 @@ html:not(.dark) .app-sidebar,
   }
 }
 
-/* The height of the tab bar on phones, for what floats at the bottom of the screen. */
-@media (max-width: 639px) {
+/* The height of the tab bar on phones and tablets, for what floats at the bottom of the screen. */
+@media (max-width: 1023px) {
   :root:has(.app-tab-bar) {
     --tab-bar: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/*
+ * On phones and tablets the "Viewing as" bars get their own room, so they never cover the end of a
+ * page or the chat's text box. Wider screens have enough room below the page already.
+ */
+@media screen and (max-width: 1023px) {
+  :root:has(.app-view-as) {
+    --view-as-bar: 4.5rem;
+  }
+
+  :root:has(.app-view-as ~ * .app-view-as) {
+    --view-as-bar: 8.5rem;
+  }
+
+  #main-content {
+    padding-bottom: var(--view-as-bar, 0px);
+    background: var(--ui-canvas);
   }
 }
 
@@ -479,5 +498,12 @@ a[href],
   .animate-bounce,
   .animate-pulse-border {
     animation: none !important;
+  }
+}
+
+@layer components {
+  /* Text fields and selects are as wide as their label's column unless a width class says otherwise. */
+  .field-control > :is([data-slot='root'], [role='combobox'], [aria-haspopup='listbox']) {
+    width: 100%;
   }
 }

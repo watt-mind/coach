@@ -1,8 +1,10 @@
 # Frontend Patterns
 
+The design guidelines of the web app, for signed-in and public pages. A change to a screen follows them; a change to a rule is made here in the same pull request.
+
 ## Design of the Member Area
 
-Every page behind the sign-in uses this one set. `tests/unit/app/member-area-styles.test.ts` fails when a template leaves it. Public, sign-in and admin pages have their own look.
+Every page behind the sign-in uses this one set. `tests/unit/app/member-area-styles.test.ts` fails when a template leaves it. Public pages share its text, surface, colour and icon rules; what differs is under [Public Pages](#public-pages). Admin pages have their own look.
 
 ### Where the values live
 
@@ -29,9 +31,16 @@ Change a value there, not in a page.
 | Dense tables, calendar | `text-2xs` (12px), the smallest size                      |
 
 - Three weights: 400, `font-medium`, `font-semibold`. No `uppercase`, wide `tracking-*`, `italic`.
+- The title stands in the body, at the top left of the content, on every page that a menu leads to and on reading pages. It stands in the bar at the top only where the page is a tool that needs the whole height (calendar, map, chat, chart builder, plan architect) or a short step with a way back (connecting a service).
+- Pages with a row of tabs (settings, profile) show the name of the open tab as their title and don't center their content, so that the title stays where it is from tab to tab.
+- A title starts at the same edge as the cards below it, also on phones: no `px-1` of its own.
+- A page that a list or another page opens has `<UiBackButton to="/reports" label="…">` in the bar at the top. `history` returns to the page the reader came from, `icon-only` is for pages with their title in the bar.
 - A page has one title. Add a line under it only when it tells the reader something, such as a date.
 - Stored values without a translation go through `enumLabel()`: `IN_PROGRESS` becomes `In progress`.
-- Dates go through `useFormat()`, which follows the interface language.
+- Dates go through `useFormat()`, which follows the interface language. Numbers with decimals or thousands go through `formatNumber(value, digits)`: 7.8 in English, 7,8 in German. `toFixed()` is for charts, styles and requests only.
+- A unit has a space before it: `48 g`, `2.1 L`, `7.8 h`, `320 kcal`. Only `%` in English and `°` stand close.
+- A change is named by what it means, not by its direction: `useTrend` says "Better" when resting heart rate falls.
+- Jobs, states and ids of the system never show. `backgroundTaskLabel()` names what a job does, `backgroundTaskStatusKey()` its state.
 
 ### Order of a page
 
@@ -39,7 +48,7 @@ Change a value there, not in a page.
 - Everything after that goes into `<UiFold title summary>`. The summary holds the result, so that it can be read without opening. `open="desktop"` opens it where there is room; the content is built on first opening.
 - A number that appears twice on a page, such as a headline and the end of its chart, comes from one source.
 - Plain words and sentence case. Explain a method or a formula behind an info button, not in the page.
-- Phones have a tab bar (`LayoutBottomNav`) with the five main entries. Pages that need the whole height, such as the chat, hide it through `hasBottomNav` in `app/layouts/default.vue`.
+- Below 1024 px, where the side menu is folded away, phones and tablets have a tab bar (`LayoutBottomNav`) with the five main entries. The round chat button (`AiQuickCapture`) only shows from 1280 px, where it does not cover the cards. Pages that need the whole height, such as the chat, hide it through `hasBottomNav` in `app/layouts/default.vue`. The "Viewing as" bar of coaches (`app-view-as`) gets its own room there through `--view-as-bar` in `app/assets/css/main.css`, so it does not cover a text box or the end of a page. Do the same for anything else that floats at the bottom of every page.
 
 ### Surfaces
 
@@ -47,10 +56,11 @@ Change a value there, not in a page.
 - One level of cards. Group content inside a card with space, a heading or a `border-default` line. A quiet area inside a card is `bg-muted` with `rounded-lg` and no border. Only things you can pick or drag are boxes of their own.
 - The same card on phones and on large screens. `UDashboardPanel` brings the page padding; pages add none.
 - Summary numbers use `<UiStatCard>`, with `flat` inside a card.
+- One scroller per page. `overflow-x-hidden` makes a second one that cuts the page off at the bottom, so use `overflow-x-clip`.
 
 ### Colour
 
-- Green (`primary`) is for the main action, the selected item and links. One solid button per area; other buttons are `color="neutral" variant="outline"` or `ghost`.
+- Green (`primary`) is for the main action, the selected item and links. One solid button per area; other buttons are `color="neutral" variant="outline"` or `ghost`. Weight, text size and corners of a button come from the theme: choose a `size`, add no `font-*`, `text-*` or `rounded-*` (a round button with only an icon may use `rounded-full`).
 - `success`, `warning` and `error` say good, watch out and bad. Numbers and icons without such a meaning stay `text-highlighted` and `text-muted`.
 - Data (charts, zones, sports) uses `data-*` classes such as `bg-data-blue`, or `chartColors.blue` in scripts. Fills under lines use `chartAlpha('blue', 0.22)`.
 - Zones have one set of colours, `ZONE_COLORS` in `app/utils/zone-colors.ts`.
@@ -59,13 +69,50 @@ Change a value there, not in a page.
 
 ## Public Pages
 
-Signed-out pages follow the same text, surface, colour and icon rules, in light and dark mode. They use the `public` layout (or `share`, `docs`, `simple`) and the classes in `app/assets/css/public.css`:
+Signed-out pages use the colours, surfaces, icons and wording rules of the member area, in light and dark mode, with larger type. `tests/unit/app/public-pages.test.ts` fails when a template leaves the sizes below.
 
-- `.public-wrap` sets the width and the side margins, `.public-section` the space above and below.
-- `.public-title` is the one `h1`, `.public-heading` an `h2`, `.public-lead` the paragraph under either.
-- A page opens with a dark green band (`<section class="brand-surface bg-default">`) that joins the header. `.brand-surface` redefines the theme tokens, so ordinary classes work inside it.
+### Layouts
+
+| Layout   | For                                              | Notes                                                                      |
+| -------- | ------------------------------------------------ | -------------------------------------------------------------------------- |
+| `public` | Landing, pricing, coaches, plans, legal, sign-in | Header, footer, language menu                                              |
+| `share`  | Pages an athlete shared                          | Like `public`, with `SharePageHeader` on top and `SharePageCTA` at the end |
+| `docs`   | Documentation                                    | Side menu, search, table of contents                                       |
+| `simple` | One short task: unsubscribe, authorise an app    | Logo and one card of 480px                                                 |
+
+### Sizes
+
+The classes are in `app/assets/css/public.css`. Change a value there, not in a page.
+
+| Role                                                    | Classes                                                  |
+| ------------------------------------------------------- | -------------------------------------------------------- |
+| Width and side margins of a page                        | `public-wrap`                                            |
+| Space above and below a section                         | `public-section`                                         |
+| Page title (the one `h1`)                               | `public-title`                                           |
+| `h1` in a narrow card, beside the sign-in, in the docs  | `public-title-small`                                     |
+| Section title (`h2`)                                    | `public-heading`                                         |
+| Paragraph under a title                                 | `public-lead`                                            |
+| Title inside a section or a text (`h2`, `h3`)           | `text-2xl font-semibold tracking-tight`                  |
+| Title of a card                                         | `text-lg font-semibold`                                  |
+| Button for what the page wants the visitor to do (48px) | `<UButton size="xl" class="public-action">`              |
+| "Start free" on the landing page (56px)                 | `<UButton class="public-action-large">`                  |
+| Button in a card, a filter or a form row (44px)         | `<UButton size="lg" class="min-h-11">`                   |
+| Card                                                    | `rounded-xl border border-default bg-default p-4 sm:p-6` |
+| Card with one form or one task                          | the same with `p-5 sm:p-8`                               |
+
+### Order of a page
+
+- A page opens with a dark green band (`<section class="brand-surface bg-default">`) that joins the header: title, one lead paragraph, at most two buttons. `.brand-surface` redefines the theme tokens, so ordinary classes work inside it.
+- Below it, sections change between the tinted page (`bg-canvas`, for cards) and white (`bg-default`, for text and tables).
+- One solid button per area; the second choice is `color="neutral" variant="outline"`.
 - A page with its own "Start free" at the top sets `startInPage: true` in `definePageMeta`, and the header leaves out its button.
-- Say only what the code backs. The limits on `/pricing` are tested against the server's quotas.
+- Missing content uses `PublicPageMissing` or `SharePageState`, with a way on.
+
+### Words
+
+- The same action has the same name everywhere: "Start free" to sign up, "Sign in" to come back.
+- Say only what the code backs. The limits on `/pricing` are tested against the server's quotas. No invented athletes, quotes or numbers of users; example data says that it is an example.
+- Every text exists in all ten languages, see [localization](./localization.md).
 
 ## Accessibility
 
@@ -75,113 +122,43 @@ The goal is WCAG 2.2 AA. `tests/unit/app/accessibility.test.ts` checks the templ
 - **Clickable things** are a `UButton`, `<button>` or `NuxtLink`. A box that can't be one, for example because it holds headings, gets `v-press` next to `@click` (`app/plugins/press.ts`): Tab, Enter and Space work and a screen reader calls it a button. A folding section adds `:aria-expanded`, a choice `:aria-pressed`.
 - **A row or card that holds other buttons** must not be a button itself. Put a `NuxtLink` or `<button>` with the same target on its title. The click on the whole box may stay as a shortcut for the mouse; mark the box with `data-mouse-shortcut`, and stop the click of the inner link (`@click.stop`) when both would act.
 - **Names.** Icon-only buttons, and fields without a visible `<label>` or `UFormField` label, get an `aria-label`. A placeholder is not a label. Use the text that is already next to the field when there is one, or a text of the `a11y` namespace.
-- **Dialogs** (`UModal`, `USlideover`, `UDrawer`) always have a `title`. When the content draws its own heading, pass the title anyway.
+- **Dialogs** (`UModal`, `USlideover`, `UDrawer`) always have a `title`.
 - **Charts** describe themselves: `app/plugins/chartjs.client.ts` writes type, range, latest, lowest and highest value of each line into the canvas' `aria-label`. Give the chart component an `aria-label` only to say more. A drawing made of divs gets `role="img"` and an `aria-label`.
 - **Colour** never carries a meaning alone: add a word, a sign or an icon with a name.
 - **Contrast.** Text needs 4.5:1. Use the text colours of the theme as they are, never `opacity-*` or `text-*/70` on text.
 - **Hints.** What a `UTooltip` says must be reachable without a mouse: wrap a button or link, or give the wrapped element `tabindex="0"`. In a dense list, say it in an `sr-only` text instead.
 - **Changes on the page** that nobody asked for with a click, such as a finished analysis or an answer in the chat, go in an element with `aria-live="polite"`. Toasts do this already.
+- **Dragging** is never the only way. Give a draggable list `UiReorderButtons` (and `data-reorder-list` on the list), and a drag onto a target a button or menu entry that calls the same handler.
 
-## Nuxt UI Modals
+## Windows and Dialogs
 
-When implementing modals using Nuxt UI (`<UModal>`), follow these best practices to ensure consistent behavior and visibility.
+Every dialog has the same frame, drawn by Nuxt UI. `tests/unit/app/member-area-styles.test.ts` lists the few that may draw their own.
 
-### Key Rules
-
-1.  **Visibility Control:** ALWAYS use `v-model:open="isOpen"` instead of just `v-model="isOpen"`.
-    - The `UModal` component in this project (likely v2+) expects the `open` prop.
-    - Incorrect usage leads to the modal being always visible or never opening.
-
-2.  **Content Structure:**
-    - For standard modals (Header/Body/Footer), use the `#body` and `#footer` slots.
-    - For **Full Custom Content** (e.g., replacing the default card style with your own `UCard`):
-      - Wrap your content in `<template #content>`.
-      - Inside `#content`, place your `UCard` or other container.
-      - This ensures the modal shell renders correctly around your custom content.
-
-3.  **Placement:**
-    - Place `<UModal>` components at the **top level** of your page template or inside a root layout container.
-    - Avoid nesting them deep inside other components that might constrain layout (e.g., `UDashboardPanel` body with `overflow: hidden`) unless you are sure `Teleport` handles it correctly.
-    - Ideally, place them just inside the root `<div>` or `UDashboardPanel` (before `#body` or other slots).
-
-### Example: Confirmation Modal
-
-````vue
-<template>
-  <UDashboardPanel>
-    <!-- Modal Placement: Top level within panel -->
-    <UModal v-model:open="showModal">
-      <template #content>
-        <UCard>
-          <template #header>
-            <h3>Confirm Action</h3>
-          </template>
-
-          <div class="p-4">Are you sure?</div>
-
-          <template #footer>
-            <UButton @click="showModal = false">Cancel</UButton>
-            <UButton color="red" @click="confirm">Yes</UButton>
-          </template>
-        </UCard>
-      </template>
-    </UModal>
-
-    <template #body>
-      <!-- Page Content -->
-    </template>
-  </UDashboardPanel>
-</template>
-
-<script setup>
-  const showModal = ref(false)
-</script>
-
-## Mobile Spacing & Composition
-
-### The "Double Padding" Issue
-When nesting container components (e.g., placing a `UCard` inside a `UModal` or `UDashboardPanel`), default padding tokens can compound, significantly reducing usable screen width on mobile devices.
-
-### Edge-to-Edge Pattern (Premium Dashboard)
-To maximize usable space and provide a premium "app-like" feel on mobile, follow the **Edge-to-Edge** pattern for dashboard content.
-
-1.  **Remove Outer Padding:** Set `p-0` on the main container for mobile, restoring it for desktop (`sm:p-6`).
-2.  **Flatten Cards:** Cards should lose their rounding, shadows, and horizontal borders on small screens.
-
-**Implementation Example:**
 ```vue
-<template #body>
-  <div class="max-w-5xl mx-auto w-full p-0 sm:p-6 space-y-4 sm:space-y-8">
-    <!-- Edge-to-Edge Header/Card -->
-    <div class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-4 sm:p-6 border-x-0 sm:border-x border-y border-default">
-      Content here
-    </div>
-
-    <!-- Nuxt UI Card Override -->
-    <UCard :ui="{ root: 'rounded-none sm:rounded-xl shadow-none sm:shadow' }">
-       Standard card content
-    </UCard>
-  </div>
-</template>
+<UModal v-model:open="open" :title="t('rename_title')" :description="t('rename_desc')">
+  <template #body>
+    <UFormField :label="t('rename_name')"><UInput v-model="name" /></UFormField>
+  </template>
+  <template #footer>
+    <UButton color="neutral" variant="outline" @click="open = false">
+      {{ $t({ key: 'common_cancel', ns: 'common' }) }}
+    </UButton>
+    <UButton :loading="saving" @click="save">{{ t('rename_save') }}</UButton>
+  </template>
+</UModal>
 ```
 
-### Best Practices
+- `title` and `description` are props. The title, the X and the scrolling of the body come with the frame, so a dialog adds no heading, card, height or scroll area of its own. Don't use `#content`.
+- `v-model:open`, not `v-model`.
+- **Footer** only when there is something to commit: "Cancel" (`common_cancel`) on the left of the one solid button, whose text says what it does ("Delete workout", not "Yes"). A dialog that only shows something has no footer; the X closes it. If it needs a button for that, it says "Close" (`common_close`). Never "Exit" or "Dismiss".
+- A destructive button is `color="error"`, and the text above it says what is lost and whether it can come back. No words in capitals.
+- Explain a number in the order: the value, what it means for the athlete, how it is calculated.
 
-1.  **Context-Aware Padding:**
-    - If a component is intended to be nested, verify its mobile padding.
-    - Use `ui` prop overrides to reduce padding in nested contexts.
+## Choices, Tabs and Switches
 
-    ```vue
-    <UCard :ui="{ body: 'p-0 sm:p-6' }">
-    ```
-
-2.  **Avoid Redundant Wrappers:**
-    - Often a `UCard` inside a `UModal` is unnecessary. Use the Modal's built-in structure (`#header`, `#body`, `#footer`) instead of wrapping everything in a Card.
-
-3.  **Flat Variants:**
-    - For lists of items (like "Questions" in a modal), use standard `div` elements with specific styling rather than heavy `UCard` components if they don't need the full card shell (shadow, ring, heavy padding).
-
----
+- Views of the same content: `<UTabs :content="false">`. Not a row of buttons, and not a solid button for the chosen one.
+- One value out of two to four: `URadioGroup` or tabs; out of more: `USelect`. On or off, effective at once: `USwitch`. On or off, saved with a form: `UCheckbox`.
+- Every option has a label in the reader's language. Stored values such as `BASE` or `fit_file` never reach the page.
 
 ## Icons
 
@@ -192,59 +169,34 @@ To maximize usable space and provide a premium "app-like" feel on mobile, follow
 
 ---
 
-## Forms & Inputs
+## Forms
 
-Follow these standards to create consistent, high-density, and user-friendly forms across the application.
+- Every field sits in a `UFormField` with a label; a hint goes in its `description` or `help`. Fields are as wide as their column by themselves, so set a width only for a short value.
+- Group fields with a heading (`text-sm font-semibold text-highlighted`) and space. Two columns from `sm` on (`grid gap-4 sm:grid-cols-2`), one on phones.
+- A number shows its unit inside the field: `<template #trailing><span class="text-xs text-muted">km</span></template>`.
+- Check with a Zod schema on `UForm`; use `v-model.number` for numbers. The button that saves has `:loading`.
 
-### Form Structure
+## Empty, Loading and Failed
 
-1.  **Logical Sections:** Group related fields using a consistent section header pattern.
-    - Use an icon, a title (`text-sm font-semibold`), and a subtle bottom border.
-    - Add descriptive text to `UFormField` to explain complex metrics.
+- **Empty:** one sentence on what will be here and one button that gets it there. No row of zeros and no chart without data. A page with nothing to show has one card with that sentence and at most two buttons, instead of its empty charts.
+- **Loading:** `<UiPageSkeleton>` for a page, `USkeleton` in the shape of the content for a part of it; a spinning `circle-notch` only inside a button or a line.
+- **Failed:** what did not work, in plain words, and a way to try again. Never the raw error, and never the text for an empty page.
+- Too little data for a verdict is said as such, not shown as a warning.
 
-    ```vue
-    <section class="space-y-4">
-      <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-        <UIcon name="i-ph-sliders-horizontal-bold" class="w-4 h-4 text-primary" />
-        <h4 class="text-sm font-semibold text-highlighted">
-          Section Title
-        </h4>
-      </div>
-      <!-- Fields here -->
-    </section>
-    ```
+## Services and Their Data
 
-2.  **Grid Layouts:** Use `grid grid-cols-1 md:grid-cols-2 gap-6` for technical metrics to keep forms compact on desktop while remaining accessible on mobile.
+- Services are written as they write themselves: Garmin, Strava, Intervals.icu, WHOOP, ROUVY. `getWorkoutSourceLabel()` has the names.
+- A logo stands on white with a `ring-1 ring-default`, beside the name. It is never faded or recoloured.
+- A service that takes no new connections is left out of lists to choose from.
+- Pages with Garmin data credit the device: `UiDataAttribution` or `UiGarminCredit`.
 
-3.  **Scroll Management:** For complex modals with many fields, set a `max-height` (e.g., `max-h-[70vh]`) and `overflow-y-auto` on the form container to ensure action buttons in the footer remain visible.
+## Drawings
 
-### Input Standards
+Illustrations are SVG components without text to translate, drawn with theme tokens (`fill-(--ui-bg)`) and `chartColors`, so they follow light and dark mode. They are `aria-hidden`, and motion stops with `prefers-reduced-motion`. Example: `app/components/dashboard/OnboardingIllustration.vue`.
 
-1.  **Inline Units:** Numerical fields MUST show their units using the `#trailing` slot of `UInput`.
-    - Format: `text-xs font-medium text-muted`.
-    - Examples: `h`, `m`, `s`, `km`, `m`, `TSS`, `kcal`.
+## Before You Open a Pull Request
 
-    ```vue
-    <UInput v-model.number="value" type="number">
-      <template #trailing>
-        <span class="text-xs font-medium text-muted">km</span>
-      </template>
-    </UInput>
-    ```
-
-2.  **Uniform Dimensions:** For related side-by-side inputs (like Duration hours/minutes/seconds), use identical fixed widths (e.g., `class="w-24"`) to maintain visual alignment.
-
-3.  **Smart Estimation:** When a value can be derived from other fields (e.g., Estimating Calories from Duration), provide an "Estimate" button in the `#trailing` slot.
-    - Style: `variant="link" size="xs" class="text-xs"`.
-
-4.  **Description Field:** Always place the large-form text area (`UTextarea`) at the bottom of its section or the form to provide maximum vertical expansion space.
-
-### Validation Patterns
-
-1.  **Zod Integration:** Use `UForm` with a Zod schema.
-2.  **Explicit Type Casting:** Use `.number` modifier on `v-model` for numeric fields to ensure the form state matches the database schema.
-3.  **Loading States:** Action buttons MUST use the `:loading` prop during API submissions.
-```
-
-```
-````
+1. Look at the page on a phone (390 px), a tablet (820 px) and a large screen, in light and dark mode.
+2. Look at it with an empty account and in the longest language, usually German or Hungarian.
+3. Compare it with a neighbouring page: same title, card, button and dialog.
+4. A rule changed? Change it here in the same pull request, and in the test when a test can check it.

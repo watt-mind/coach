@@ -3,19 +3,7 @@
     <template #header>
       <UDashboardNavbar :title="pageTitle">
         <template #leading>
-          <UButton
-            icon="i-ph-arrow-left-bold"
-            :aria-label="t('share_back')"
-            color="neutral"
-            variant="ghost"
-            @click="
-              () => {
-                void navigateTo(`/workouts/${workoutId}`)
-              }
-            "
-          >
-            <span class="hidden sm:inline">{{ t('share_back') }}</span>
-          </UButton>
+          <UiBackButton :to="`/workouts/${workoutId}`" :label="t('intervals_back')" icon-only />
         </template>
 
         <template #right>
@@ -411,7 +399,13 @@
 
   async function copyShareLink() {
     if (!shareLink.value || !import.meta.client) return
-    await navigator.clipboard.writeText(shareLink.value)
+    try {
+      await navigator.clipboard.writeText(shareLink.value)
+    } catch {
+      // Without permission or a secure page the browser refuses.
+      toast.add({ title: t.value('detail_copy_failed'), color: 'error' })
+      return
+    }
     toast.add({
       title: t.value('detail_copied'),
       description: t.value('share_link_copied'),

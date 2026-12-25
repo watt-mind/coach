@@ -36,10 +36,8 @@
   "page_clear": "Effacer",
   "page_clear_all": "Tout effacer",
   "page_clear_modal_body": "Voulez-vous vraiment supprimer toutes les recommandations actives et passées ? Cette action est irréversible.",
-  "page_clear_modal_description": "Confirmation de la suppression de toutes les recommandations d'entraînement de votre tableau de bord.",
   "page_clear_modal_heading": "Effacer toutes les recommandations ?",
-  "page_clear_modal_title": "Effacer toutes les recommandations",
-  "page_confirm_clear": "Oui, tout effacer",
+  "page_confirm_clear": "Tout effacer",
   "page_current": "Recommandations actuelles",
   "page_empty": "Aucune recommandation active. Utilisez le bouton d'actualisation ci-dessus pour en obtenir.",
   "page_focus_area": "Priorités",
@@ -76,5 +74,7 @@
   "card_generated": "Générée le {date}",
   "card_mark_done": "Marquer comme faite",
   "card_restore": "Réactiver",
-  "card_view_details": "Voir les détails et l’historique"
+  "card_view_details": "Voir les détails et l’historique",
+  "source_nutrition": "Nutrition",
+  "source_workout": "Séance"
 }

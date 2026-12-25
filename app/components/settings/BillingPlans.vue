@@ -8,7 +8,7 @@
           :class="[
             'min-h-11 rounded-lg px-3 sm:px-5 text-sm font-semibold transition-colors',
             billingInterval === 'monthly'
-              ? 'bg-primary text-inverted'
+              ? 'bg-default text-highlighted ring-1 ring-default'
               : 'text-muted hover:text-highlighted'
           ]"
           @click="
@@ -25,7 +25,7 @@
           :class="[
             'min-h-11 rounded-lg px-3 sm:px-5 text-sm font-semibold transition-colors flex items-center gap-2',
             billingInterval === 'annual'
-              ? 'bg-primary text-inverted'
+              ? 'bg-default text-highlighted ring-1 ring-default'
               : 'text-muted hover:text-highlighted'
           ]"
           @click="
@@ -92,7 +92,7 @@
         v-for="plan in displayedPlans"
         :key="plan.key"
         :class="[
-          'relative flex flex-col overflow-hidden rounded-xl border bg-default p-6 sm:p-7',
+          'relative flex flex-col overflow-hidden rounded-xl border bg-default p-4 sm:p-5',
           getCardClass(plan),
           getPlanOrderClass(plan)
         ]"
@@ -182,7 +182,7 @@
             class="min-h-11"
             :color="isPrimaryPlan(plan) ? 'primary' : 'neutral'"
             :variant="isPrimaryPlan(plan) ? 'solid' : 'outline'"
-            :disabled="isCurrentPlan(plan) || loading || isAccountUnknown"
+            :disabled="isCurrentPlan(plan) || loading || isLifetime || isAccountUnknown"
             @click.stop="handlePlanSelect(plan)"
           >
             {{ getButtonLabel(plan) }}
@@ -191,52 +191,25 @@
       </div>
     </div>
 
-    <UModal v-model:open="showConfirmModal" :title="pendingModalTitle">
-      <template #content>
-        <div class="relative overflow-hidden rounded-xl bg-default p-6 sm:p-8">
-          <div class="absolute top-0 right-0 p-8 opacity-5">
-            <UIcon name="i-ph-warning-bold" class="w-24 h-24" />
-          </div>
-
-          <div class="relative z-10">
-            <h3 class="mb-4 text-lg font-semibold text-highlighted">
-              {{ pendingModalTitle }}
-            </h3>
-            <p class="mb-6 text-sm leading-relaxed text-muted">
-              {{ pendingModalWarning }}
-            </p>
-
-            <div class="flex flex-col sm:flex-row gap-4">
-              <UButton
-                color="neutral"
-                variant="outline"
-                size="lg"
-                class="flex-1 justify-center"
-                @click="
-                  () => {
-                    showConfirmModal = false
-                  }
-                "
-              >
-                {{ pendingChangeKind === 'downgrade' ? t('modal.keep_plan') : t('modal.cancel') }}
-              </UButton>
-              <UButton
-                color="primary"
-                variant="solid"
-                size="lg"
-                class="flex-1 justify-center"
-                :loading="loading"
-                @click="
-                  () => {
-                    planToChangeTo && executePlanChange(planToChangeTo)
-                  }
-                "
-              >
-                {{ pendingModalConfirm }}
-              </UButton>
-            </div>
-          </div>
-        </div>
+    <UModal
+      v-model:open="showConfirmModal"
+      :title="pendingModalTitle"
+      :description="pendingModalWarning"
+    >
+      <template #footer>
+        <UButton color="neutral" variant="outline" @click="showConfirmModal = false">
+          {{ pendingChangeKind === 'downgrade' ? t('modal.keep_plan') : t('modal.cancel') }}
+        </UButton>
+        <UButton
+          :loading="loading"
+          @click="
+            () => {
+              planToChangeTo && executePlanChange(planToChangeTo)
+            }
+          "
+        >
+          {{ pendingModalConfirm }}
+        </UButton>
       </template>
     </UModal>
   </div>
@@ -248,7 +221,10 @@
     PRICING_PLANS,
     formatPrice,
     getStripePriceId,
+    planChangeNotice,
+    saysChargedNow,
     type BillingInterval,
+    type PlanChangeKind,
     type PricingPlan,
     type PricingTier
   } from '~/utils/pricing'
@@ -276,9 +252,16 @@
   const { status } = useAuth()
   const userStore = useUserStore()
   const { createCheckoutSession, openCustomerPortal, changePlan } = useStripe()
+  /** Lifetime access covers every plan, so there is nothing to buy or change. */
+  const isLifetime = computed(() => userStore.user?.subscriptionStatus === 'CONTRIBUTOR')
   const { currency, setCurrency } = useCurrency()
   const { priceFor, monthlyEquivalent, annualSavings, bestAnnualSavings } = useLivePricing()
-  const { data: currentSubscription, pending: isSubscriptionLoading } = useAsyncData<{
+  const {
+    data: currentSubscription,
+    pending: isSubscriptionLoading,
+    refresh: refreshSubscription
+  } = useAsyncData<{
+    tier: Exclude<Uppercase<PricingTier>, 'FREE'> | null
     priceId: string | null
     interval: 'monthly' | 'annual' | null
     oldStripeAccount?: boolean
@@ -294,10 +277,12 @@
   // while the cards below it showed the actual (different) figures.
   const toggleSavings = computed(() => bestAnnualSavings(PRICING_PLANS, currency.value))
 
-  /** Matches server proration: upgrade → always_invoice; interval/downgrade → next invoice. */
-  type PlanChangeKind = 'upgrade' | 'interval' | 'downgrade'
-
   const PLAN_TIERS = ['FREE', 'SUPPORTER', 'PRO'] as const
+
+  /** Stripe's plan first, as the server compares with it: the stored one can be behind. */
+  const currentTier = computed<(typeof PLAN_TIERS)[number]>(
+    () => currentSubscription.value?.tier ?? userStore.user?.subscriptionTier ?? 'FREE'
+  )
 
   const billingInterval = ref<BillingInterval>('monthly')
   const loading = ref(false)
@@ -325,20 +310,25 @@
     return translate('modal.title')
   })
 
+  const pendingNotice = computed(() =>
+    planChangeNotice(
+      pendingChangeKind.value,
+      currentSubscription.value?.interval ?? null,
+      billingInterval.value
+    )
+  )
+
   const pendingModalWarning = computed(() => {
-    if (pendingChangeKind.value === 'upgrade') {
-      return (t.value as (key: string, params?: Record<string, string>) => string)(
-        'modal.upgrade_warning',
-        { price: pendingPriceLabel.value }
-      )
-    }
-    if (pendingChangeKind.value === 'interval') {
-      return (t.value as (key: string, params?: Record<string, string>) => string)(
-        'modal.interval_warning',
-        { interval: pendingIntervalLabel.value, price: pendingPriceLabel.value }
-      )
-    }
-    return translate('modal.warning')
+    const notice = pendingNotice.value
+    const texts = [
+      pendingChangeKind.value === 'downgrade' && translate('modal.warning'),
+      notice &&
+        (t.value as (key: string, params?: Record<string, string>) => string)(`modal.${notice}`, {
+          interval: pendingIntervalLabel.value,
+          price: pendingPriceLabel.value
+        })
+    ]
+    return texts.filter(Boolean).join(' ')
   })
 
   const pendingModalConfirm = computed(() => {
@@ -348,8 +338,7 @@
   })
 
   function planChangeKind(plan: PricingPlan): PlanChangeKind {
-    const currentTier = (userStore.user?.subscriptionTier || 'FREE').toUpperCase()
-    const currentLevel = PLAN_TIERS.indexOf(currentTier as (typeof PLAN_TIERS)[number])
+    const currentLevel = PLAN_TIERS.indexOf(currentTier.value)
     const planLevel = PLAN_TIERS.indexOf(plan.key.toUpperCase() as (typeof PLAN_TIERS)[number])
     if (planLevel > currentLevel) return 'upgrade'
     if (planLevel === currentLevel) return 'interval'
@@ -373,7 +362,7 @@
 
   function isCurrentTier(plan: PricingPlan): boolean {
     if (!userStore.user || status.value !== 'authenticated') return false
-    return userStore.user.subscriptionTier?.toLowerCase() === plan.key
+    return currentTier.value.toLowerCase() === plan.key
   }
 
   /**
@@ -427,10 +416,8 @@
       return translate('btn.get_pro')
     }
 
-    const currentTier = (userStore.user?.subscriptionTier || 'FREE').toUpperCase()
-    const tiers = ['FREE', 'SUPPORTER', 'PRO']
-    const currentLevel = tiers.indexOf(currentTier)
-    const planLevel = tiers.indexOf(plan.key.toUpperCase())
+    const currentLevel = PLAN_TIERS.indexOf(currentTier.value)
+    const planLevel = PLAN_TIERS.indexOf(plan.key.toUpperCase() as (typeof PLAN_TIERS)[number])
 
     if (planLevel > currentLevel) {
       return plan.key === 'pro' ? translate('btn.upgrade_pro') : translate('btn.choose_supporter')
@@ -453,18 +440,19 @@
 
     const priceId = getStripePriceId(plan, billingInterval.value, currency.value)
     if (priceId) {
-      // API contract is upgrade | downgrade. Same-tier interval switches share the
-      // create_prorations path with downgrades (next invoice, not charged now).
+      // API contract is upgrade | downgrade. The server decides the proration itself.
       const kind = planChangeKind(plan)
       const direction = kind === 'upgrade' ? 'upgrade' : 'downgrade'
 
-      const success = await changePlan(priceId, direction)
+      const success = await changePlan(priceId, direction, saysChargedNow(pendingNotice.value))
       if (success) {
         showConfirmModal.value = false
         emit('close')
         navigateTo('/settings/billing?success=true')
         return
       }
+      // The refusal can mean that the plan changed since this page was opened.
+      await refreshSubscription()
     }
     loading.value = false
     selectedPlan.value = null
@@ -474,15 +462,10 @@
   async function handlePlanSelect(plan: PricingPlan) {
     // A plan from the old Stripe account can't be changed there: another one is a new purchase.
     const isNewPurchase = currentSubscription.value?.oldStripeAccount && plan.key !== 'free'
-    if (
-      !isNewPurchase &&
-      userStore.user?.stripeCustomerId &&
-      userStore.user?.subscriptionTier !== 'FREE'
-    ) {
+    if (!isNewPurchase && userStore.user?.stripeCustomerId && currentTier.value !== 'FREE') {
       const kind = planChangeKind(plan)
 
       // Paid upgrades, interval switches, and paid downgrades all confirm first.
-      // Only true tier upgrades invoice immediately (always_invoice on the server).
       if (kind === 'upgrade' || kind === 'interval') {
         planToChangeTo.value = plan
         pendingChangeKind.value = kind

@@ -387,9 +387,9 @@
             <span class="text-xs font-medium text-muted">{{
               t('basic_login_methods_athlete_id')
             }}</span>
-            <div class="flex items-center gap-2">
+            <div class="flex max-w-full items-center gap-2">
               <code
-                class="min-w-0 break-all rounded bg-muted px-2 py-1 font-mono text-xs text-muted"
+                class="min-w-0 truncate rounded bg-muted px-2 py-1 font-mono text-xs text-muted"
                 >{{ modelValue.id }}</code
               >
               <UButton
@@ -413,11 +413,11 @@
         <div
           v-for="method in loginMethods"
           :key="method.id"
-          class="flex items-center justify-between py-3 first:pt-0 last:pb-0"
+          class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
         >
-          <div class="flex items-center gap-4">
+          <div class="flex min-w-0 flex-1 basis-56 items-center gap-4">
             <div
-              class="w-10 h-10 rounded-lg flex items-center justify-center bg-default ring-1 ring-default overflow-hidden"
+              class="w-10 h-10 shrink-0 rounded-lg flex items-center justify-center bg-default ring-1 ring-default overflow-hidden"
             >
               <img
                 v-if="method.id === 'intervals'"
@@ -427,7 +427,7 @@
               />
               <UIcon v-else :name="method.icon" class="w-6 h-6" :class="method.iconClass" />
             </div>
-            <div>
+            <div class="min-w-0">
               <p class="font-semibold text-highlighted">{{ method.name }}</p>
               <div v-if="method.isConnected" class="flex flex-col">
                 <p class="text-xs text-success font-medium">
@@ -444,7 +444,7 @@
               <p v-else-if="method.needsReconnect" class="text-xs text-warning font-medium">
                 {{ t('basic_login_methods_reconnect') }}
               </p>
-              <p v-else-if="method.isIntegrated" class="text-xs text-warning font-medium">
+              <p v-else-if="method.isIntegrated" class="text-xs text-muted">
                 {{ t('basic_login_methods_linked') }}
               </p>
               <p v-else class="text-xs text-muted">
@@ -453,12 +453,13 @@
             </div>
           </div>
 
-          <div class="flex flex-col items-end gap-2">
+          <div class="ml-auto flex shrink-0">
             <UButton
               v-if="!method.isConnected"
               color="neutral"
               variant="outline"
               size="sm"
+              class="whitespace-nowrap"
               @click="
                 () => {
                   void linkAccount(method.id)
@@ -530,9 +531,9 @@
               >
                 <UiSportIcon :type="sport.types[0]" size="xs" />
                 <span class="font-medium text-default">{{ sport.types.join(', ') }}</span>
-                <span v-if="sport.ftp" class="ml-auto">{{ sport.ftp }}W</span>
+                <span v-if="sport.ftp" class="ml-auto">{{ sport.ftp }} W</span>
                 <span v-if="sport.lthr" :class="{ 'ml-auto': !sport.ftp }"
-                  >{{ sport.lthr }}bpm</span
+                  >{{ sport.lthr }} bpm</span
                 >
               </div>
             </div>
@@ -572,8 +573,10 @@
   import { countries } from '~/utils/countries'
   import { cmToFtIn, ftInToCm, LBS_TO_KG } from '~/utils/metrics'
   import { useTranslate } from '@tolgee/vue'
+  import { LOGIN_LINK_QUERY, LOGIN_LINK_RESULTS, type LoginLinkResult } from '#shared/login-link'
   import { uiLanguageFormValue } from '#shared/ui-locale'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
+  import { currentDateLocale } from '~/utils/date-locale'
 
   const { t } = useTranslate('profile')
   const tr = (key: string, fallback: string, params?: Record<string, any>) =>
@@ -618,6 +621,8 @@
   const emit = defineEmits(['update:modelValue', 'autodetect', 'navigate'])
   const { formatDateUTC } = useFormat()
   const { signIn } = useAuth()
+  const route = useRoute()
+  const router = useRouter()
 
   const { $tolgee } = useNuxtApp()
 
@@ -637,7 +642,9 @@
 
   const localProfile = ref(toFormProfile(props.modelValue))
 
-  const intervalsOauthEnabled = useRuntimeConfig().public.intervalsOauthEnabled !== false
+  const { public: publicConfig } = useRuntimeConfig()
+  const intervalsOauthEnabled = publicConfig.intervalsOauthEnabled !== false
+  const appleSignInEnabled = Boolean(publicConfig.appleSignInEnabled)
 
   const loginMethods = computed(() => {
     const accounts = props.modelValue?.accounts || []
@@ -654,12 +661,22 @@
 
     return [
       {
+        id: 'apple',
+        name: 'Apple',
+        icon: 'i-simple-icons-apple',
+        iconClass: 'text-highlighted',
+        ...signInState('apple'),
+        isIntegrated: false,
+        isAvailable: appleSignInEnabled
+      },
+      {
         id: 'google',
         name: 'Google',
         icon: 'i-simple-icons-google',
         iconClass: 'text-highlighted',
         ...signInState('google'),
-        isIntegrated: false // Google is login-only for now
+        isIntegrated: false, // Google is login-only for now
+        isAvailable: true
       },
       {
         id: 'strava',
@@ -667,7 +684,8 @@
         icon: 'i-simple-icons-strava',
         iconClass: 'text-[#FC4C02]',
         ...signInState('strava'),
-        isIntegrated: integrations.some((i: any) => i.provider === 'strava')
+        isIntegrated: integrations.some((i: any) => i.provider === 'strava'),
+        isAvailable: true
       },
       {
         id: 'intervals',
@@ -675,9 +693,10 @@
         icon: 'i-ph-calendar-dots-bold',
         iconClass: 'text-primary',
         ...signInState('intervals'),
-        isIntegrated: integrations.some((i: any) => i.provider === 'intervals')
+        isIntegrated: integrations.some((i: any) => i.provider === 'intervals'),
+        isAvailable: intervalsOauthEnabled
       }
-    ].filter((method) => method.id !== 'intervals' || intervalsOauthEnabled || method.isConnected)
+    ].filter((method) => method.isAvailable || method.isConnected)
   })
 
   function copyUserId() {
@@ -694,6 +713,35 @@
   function linkAccount(provider: string) {
     signIn(provider, { callbackUrl: window.location.href, link: true })
   }
+
+  const loginLinkMessages = computed<Record<LoginLinkResult, string>>(() => ({
+    linked: tr(
+      'basic_login_methods_result_linked',
+      'Your Apple account is linked. You can now sign in with it.'
+    ),
+    'in-use': tr(
+      'basic_login_methods_result_in_use',
+      'This login is already linked to another Coach Watts account, so nothing was changed. Sign in with it to use that account.'
+    ),
+    'acting-as': tr(
+      'basic_login_methods_result_acting_as',
+      "You are viewing someone else's account. Switch back to your own account to link a login."
+    ),
+    failed: tr('basic_login_methods_result_failed', 'The login was not linked. Please try again.')
+  }))
+
+  onMounted(() => {
+    const { [LOGIN_LINK_QUERY]: value, ...query } = route.query
+    const result = LOGIN_LINK_RESULTS.find((item) => item === value)
+    if (!result) return
+    toast.add({
+      title: tr('basic_login_methods_title', 'Login Methods'),
+      description: loginLinkMessages.value[result],
+      color: result === 'linked' ? 'success' : 'error',
+      duration: 10_000
+    })
+    void router.replace({ query })
+  })
 
   // Imperial Height state
   const heightFt = ref(0)
@@ -764,10 +812,10 @@
     if (!effectiveWeight) return tr('basic_not_set', 'Not set')
 
     if (localProfile.value.weightUnits === 'Pounds') {
-      return `${(effectiveWeight / LBS_TO_KG).toFixed(1)} lbs`
+      return `${formatNumber(effectiveWeight / LBS_TO_KG, 1)} lbs`
     }
 
-    return `${effectiveWeight.toFixed(1)} kg`
+    return `${formatNumber(effectiveWeight, 1)} kg`
   })
 
   const effectiveWeightSummary = computed(() => {
@@ -803,12 +851,19 @@
     }
   })
 
-  const countriesWithLabel = computed(() =>
-    countries.map((c) => ({
-      ...c,
-      label: `${c.flag} ${c.name}`
-    }))
-  )
+  const countriesWithLabel = computed(() => {
+    // `t` changes with the interface language; `currentDateLocale` alone is not reactive.
+    void t.value
+    const language = currentDateLocale().code
+    const names = new Intl.DisplayNames([language], { type: 'region', fallback: 'none' })
+
+    return countries
+      .map((c) => {
+        const name = names.of(c.code) || c.name
+        return { ...c, name, label: `${c.flag} ${name}` }
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, language))
+  })
 
   const showConfirmModal = ref(false)
   const pendingDiffs = ref<any>({})

@@ -234,7 +234,7 @@ export default defineAppConfig({
           color: 'primary' as const,
           variant: 'solid' as const,
           class:
-            'dark:bg-green-700 dark:text-white dark:hover:bg-green-800 dark:active:bg-green-800'
+            'dark:bg-green-700 dark:text-white dark:hover:bg-green-800 dark:active:bg-green-800 dark:disabled:bg-green-700 dark:aria-disabled:bg-green-700'
         }
       ]
     },
@@ -251,7 +251,7 @@ export default defineAppConfig({
     },
     dashboardPanel: {
       slots: {
-        root: 'bg-canvas lg:not-last:border-e-0 max-sm:min-h-0',
+        root: 'bg-canvas lg:not-last:border-e-0 max-lg:min-h-0',
         // The page title follows the toolbar closely; pages add no padding of their own.
         body: 'p-4 pt-1 pb-8 sm:p-6 sm:pt-1 sm:pb-20 lg:px-10'
       }
@@ -262,17 +262,19 @@ export default defineAppConfig({
         content: 'app-sidebar bg-default dark:bg-canvas'
       }
     },
+    // Fields fill their form field; main.css has the rule.
+    formField: { slots: { container: 'field-control' } },
     modal: {
       slots: {
         overlay: 'backdrop-blur-sm',
         content: 'rounded-xl shadow-xl ring-1 ring-default',
-        // Leaves room for the close button.
-        header: 'pe-14',
+        // Leaves room for the close button; never squeezed by a long body.
+        header: 'shrink-0 pe-14',
         footer: 'justify-end gap-2'
       }
     },
     slideover: {
-      slots: { header: 'pe-14', footer: 'justify-end gap-2' }
+      slots: { header: 'shrink-0 pe-14', footer: 'justify-end gap-2' }
     },
     dashboardNavbar: {
       slots: {

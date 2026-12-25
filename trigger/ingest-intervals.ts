@@ -7,6 +7,7 @@ import { metabolicService } from '../server/utils/services/metabolicService'
 import { getUserTimezone, getEndOfDayUTC, getUserLocalDate } from '../server/utils/date'
 import { shouldIngestWellness } from '../server/utils/integration-settings'
 import { isNutritionTrackingEnabled } from '../server/utils/nutrition/feature'
+import { refreshStoredFuelingPlans } from '../server/utils/nutrition/refresh-stored-fueling'
 import type { IngestionResult } from './types'
 import { yieldTaskHeartbeat } from '../server/utils/task-runtime'
 import {
@@ -14,6 +15,30 @@ import {
   writeSyncStatus
 } from '../server/utils/integration-sync-status'
 import { registerTaskHandler } from '../server/utils/task-registry'
+
+/** What the day targets depend on, per planned workout. Never throws. */
+async function snapshotPlannedWorkouts(userId: string, start: Date, end: Date) {
+  try {
+    const rows = await prisma.plannedWorkout.findMany({
+      where: { userId, date: { gte: start, lte: end } },
+      select: {
+        id: true,
+        date: true,
+        startTime: true,
+        type: true,
+        durationSec: true,
+        tss: true,
+        workIntensity: true,
+        completed: true,
+        completionStatus: true
+      }
+    })
+    return new Map(rows.map((row) => [row.id, { date: row.date, key: JSON.stringify(row) }]))
+  } catch (err) {
+    logger.error('Failed to read planned workouts for the fueling update', { err })
+    return new Map<string, { date: Date; key: string }>()
+  }
+}
 
 type IngestIntervalsPayload = {
   userId: string
@@ -91,6 +116,9 @@ export async function runIngestIntervals(
 
     // Fetch planned workouts (import all categories)
     logger.log('Syncing planned workouts...')
+    // Today is refreshed below; later days only where their planned workouts changed.
+    const futureStart = new Date(Math.max(start.getTime(), getUserLocalDate(timezone).getTime()))
+    const before = await snapshotPlannedWorkouts(userId, futureStart, end)
     const {
       plannedWorkouts: plannedWorkoutsUpserted,
       events: eventsUpserted,
@@ -99,6 +127,12 @@ export async function runIngestIntervals(
     logger.log(
       `Upserted ${plannedWorkoutsUpserted} planned workouts, ${eventsUpserted} racing events, and ${notesUpserted} calendar notes`
     )
+
+    const after = await snapshotPlannedWorkouts(userId, futureStart, end)
+    const changedDates = [
+      ...[...before].filter(([id, row]) => after.get(id)?.key !== row.key),
+      ...[...after].filter(([id, row]) => before.get(id)?.key !== row.key)
+    ].map(([, row]) => row.date)
 
     await yieldTaskHeartbeat()
 
@@ -128,6 +162,13 @@ export async function runIngestIntervals(
     } catch (err) {
       logger.error('Failed to trigger fueling plan update', { err })
     }
+
+    const todayTime = getUserLocalDate(timezone).getTime()
+    await refreshStoredFuelingPlans(
+      userId,
+      changedDates.filter((date) => date.getTime() !== todayTime),
+      'IngestIntervals'
+    )
 
     result = {
       success: true,

@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { isToday, isYesterday } from 'date-fns'
+  import { personalBestLabel, personalBestOrder, personalBestTime } from '~/utils/personal-bests'
 
   const { t } = useTranslate('profile')
   const NuxtLink = resolveComponent('NuxtLink')
@@ -29,23 +30,13 @@
     { id: 'OTHER', title: t.value('trophy_title_other'), icon: 'i-ph-trophy-bold', color: 'gray' }
   ])
 
-  // Major milestones that should be "featured" heroes
-  const heroTypes = ['RUN_5K', 'POWER_20M', 'ELEVATION_GAIN']
-  const featuredTypes = ['RUN_10K', 'POWER_1M', 'POWER_5M', 'RUN_1K']
-
   const pbsByCategory = computed(() => {
     const map: Record<string, any[]> = {}
     if (!props.personalBests) return map
 
-    // Sort: Heroes first, then Featured, then others
-    const sorted = [...props.personalBests].sort((a, b) => {
-      const getPriority = (type: string) => {
-        if (heroTypes.includes(type)) return 0
-        if (featuredTypes.includes(type)) return 1
-        return 2
-      }
-      return getPriority(a.type) - getPriority(b.type)
-    })
+    const sorted = [...props.personalBests].sort(
+      (a, b) => personalBestOrder(a.type) - personalBestOrder(b.type)
+    )
 
     sorted.forEach((pb) => {
       if (!pb || !pb.category) return
@@ -56,27 +47,9 @@
   })
 
   function formatValue(pb: any) {
-    if (pb.unit === 'm') return `${elevationValue(pb.value)}`
-    if (pb.unit === 's') {
-      const mins = Math.floor(pb.value / 60)
-      const secs = Math.floor(pb.value % 60)
-      if (mins > 60) {
-        const hrs = Math.floor(mins / 60)
-        const rmins = mins % 60
-        return `${hrs}:${rmins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
-      }
-      return `${mins}:${secs.toString().padStart(2, '0')}`
-    }
+    if (pb.unit === 'm') return formatNumber(elevationValue(pb.value))
+    if (pb.unit === 's') return personalBestTime(pb.value)
     return `${Math.round(pb.value)}`
-  }
-
-  function formatType(type: string) {
-    if (type === 'ELEVATION_GAIN') return t.value('trophy_max_climb')
-    if (type.startsWith('POWER_')) {
-      const duration = type.slice('POWER_'.length).replace(/_/g, ' ')
-      return t.value('trophy_peak_power', { duration })
-    }
-    return type.replace(/_/g, ' ').replace('RUN ', '')
   }
 
   function getHumanDate(date: string | Date) {
@@ -95,14 +68,6 @@
     const thirtyDaysAgo = new Date()
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
     return d > thirtyDaysAgo
-  }
-
-  function context(pb: any) {
-    const heartRate = pb.metadata?.avgHr || pb.workout?.averageHr
-    const cadence = pb.metadata?.avgCadence || pb.workout?.averageCadence
-    return [heartRate && `${heartRate} bpm`, cadence && `${cadence} rpm`]
-      .filter(Boolean)
-      .join(' · ')
   }
 
   const activeCategories = computed(() => {
@@ -132,7 +97,7 @@
           >
             <span class="min-w-0 flex-1">
               <span class="flex items-center gap-1.5 text-sm text-default">
-                {{ formatType(pb.type) }}
+                {{ personalBestLabel(t, pb.type) }}
                 <UIcon
                   v-if="isRecent(pb.date)"
                   name="i-ph-trophy-bold"
@@ -140,9 +105,6 @@
                   :title="t('trophy_new_record')"
                   :aria-label="t('trophy_new_record')"
                 />
-              </span>
-              <span v-if="context(pb)" class="block truncate text-xs text-muted">
-                {{ context(pb) }}
               </span>
             </span>
             <span class="text-lg font-semibold tabular-nums text-highlighted">

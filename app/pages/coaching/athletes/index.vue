@@ -15,7 +15,6 @@
               variant="solid"
               icon="i-ph-user-plus-bold"
               size="sm"
-              class="font-semibold"
               @click="
                 () => {
                   void openInviteModal('email')
@@ -31,7 +30,7 @@
 
     <template #body>
       <div class="space-y-6">
-        <div class="px-1 sm:px-0">
+        <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ tr('athletes_title', 'My Athletes') }}
           </h1>
@@ -41,7 +40,7 @@
              of the page so a coach scanning for "anything wrong" cannot scroll past one. A failure
              must never be rendered as an empty list — missing a real connection request costs a
              client, and a roster that failed to load must not read as "you have no athletes". -->
-        <div v-if="listError || requestsError || invitesError" class="px-1 sm:px-0 space-y-3">
+        <div v-if="listError || requestsError || invitesError" class="space-y-3">
           <UAlert
             v-if="listError"
             color="error"
@@ -61,7 +60,6 @@
                 variant="outline"
                 size="xs"
                 icon="i-ph-arrows-clockwise-bold"
-                class="font-semibold"
                 :loading="retryingList || loading"
                 :label="tr('athletes_list_error_retry', 'Retry')"
                 @click="
@@ -92,7 +90,6 @@
                 variant="outline"
                 size="xs"
                 icon="i-ph-arrows-clockwise-bold"
-                class="font-semibold"
                 :loading="retryingRequests || loading"
                 :label="tr('athletes_requests_error_retry', 'Retry')"
                 @click="
@@ -123,7 +120,6 @@
                 variant="outline"
                 size="xs"
                 icon="i-ph-arrows-clockwise-bold"
-                class="font-semibold"
                 :loading="retryingInvites || loading"
                 :label="tr('athletes_invites_error_retry', 'Retry')"
                 @click="
@@ -145,7 +141,7 @@
           @refresh="fetchGroups"
         />
 
-        <UCard v-if="pendingRequests.length > 0" :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
+        <UCard v-if="pendingRequests.length > 0" :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
           <div class="flex items-center justify-between gap-4 mb-4">
             <div>
               <h2 class="text-lg font-semibold text-highlighted">
@@ -160,7 +156,12 @@
                 }}
               </p>
             </div>
-            <UBadge color="warning" variant="soft" size="sm" class="font-semibold">
+            <UBadge
+              color="warning"
+              variant="soft"
+              size="sm"
+              class="shrink-0 whitespace-nowrap font-semibold"
+            >
               {{
                 tr('athletes_pending_count', '{count} pending', { count: pendingRequests.length })
               }}
@@ -338,100 +339,19 @@
           </p>
         </div>
 
-        <!-- Hidden on a failed load: urging a coach to grow their roster is actively misleading
-             when we could not even read the roster we already have. -->
-        <UCard
-          v-if="!listError"
-          class="overflow-hidden"
-          :ui="{
-            ...mobileListCardUi,
-            body: 'p-4 sm:p-6'
-          }"
-        >
-          <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
-            <div class="space-y-2 max-w-2xl">
-              <p class="text-xs font-semibold text-primary">
-                {{ tr('athletes_onboarding_label', 'Coach Onboarding') }}
-              </p>
-              <h2 class="text-lg font-semibold text-highlighted">
-                {{ tr('athletes_onboarding_title', 'Invite athletes by email or connect by code') }}
-              </h2>
-              <p class="text-sm text-toned">
-                {{
-                  tr(
-                    'athletes_onboarding_desc',
-                    'Send a direct join link to a new athlete, or keep using their existing personal invite code if they already shared one with you. You can also create a public share link for Facebook groups or community posts.'
-                  )
-                }}
-              </p>
-            </div>
-
-            <div class="flex flex-col sm:flex-row gap-3">
-              <UButton
-                color="primary"
-                variant="solid"
-                icon="i-ph-link-bold"
-                :label="tr('athletes_create_share_link', 'Create Share Link')"
-                @click="
-                  () => {
-                    void openInviteModal('share')
-                  }
-                "
-              />
-              <UButton
-                color="neutral"
-                variant="outline"
-                icon="i-ph-envelope-simple-bold"
-                :label="tr('athletes_invite_email', 'Invite by Email')"
-                @click="
-                  () => {
-                    void openInviteModal('email')
-                  }
-                "
-              />
-              <UButton
-                color="neutral"
-                variant="outline"
-                icon="i-ph-ticket-bold"
-                :label="tr('athletes_connect_code', 'Connect by Code')"
-                @click="
-                  () => {
-                    void openInviteModal('code')
-                  }
-                "
-              />
-            </div>
-          </div>
-        </UCard>
-
-        <UCard v-if="pendingInvites.length > 0" :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
-          <div class="flex items-center justify-between gap-4 mb-4">
-            <div>
-              <h2 class="text-lg font-semibold text-highlighted">
-                {{ tr('athletes_pending_invites_title', 'Pending Invitations') }}
-              </h2>
-              <p class="text-sm text-muted">
-                {{
-                  tr(
-                    'athletes_pending_invites_desc',
-                    'Manage private email invites and public share links from one place.'
-                  )
-                }}
-              </p>
-            </div>
-            <UButton
-              color="neutral"
-              variant="outline"
-              icon="i-ph-plus-bold"
-              :label="t('athletes_new_invite')"
-              size="xs"
-              class="font-semibold"
-              @click="
-                () => {
-                  void openInviteModal('share')
-                }
-              "
-            />
+        <UCard v-if="pendingInvites.length > 0" :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
+          <div class="mb-4">
+            <h2 class="text-lg font-semibold text-highlighted">
+              {{ tr('athletes_pending_invites_title', 'Pending Invitations') }}
+            </h2>
+            <p class="text-sm text-muted">
+              {{
+                tr(
+                  'athletes_pending_invites_desc',
+                  'Manage private email invites and public share links from one place.'
+                )
+              }}
+            </p>
           </div>
 
           <div class="divide-y divide-default">
@@ -440,9 +360,9 @@
               :key="invite.id"
               class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
             >
-              <div class="space-y-2">
+              <div class="min-w-0 space-y-2">
                 <div class="flex items-center gap-2 flex-wrap">
-                  <span class="text-sm font-semibold text-highlighted">
+                  <span class="min-w-0 break-all text-sm font-semibold text-highlighted">
                     {{ invite.email || t('athletes_public_link') }}
                   </span>
                   <UBadge
@@ -507,44 +427,20 @@
   >
     <template #body>
       <div class="space-y-4">
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <UButton
-            :label="t('athletes_share_link')"
-            icon="i-ph-link-bold"
-            :color="inviteTab === 'share' ? 'primary' : 'neutral'"
-            :variant="inviteTab === 'share' ? 'solid' : 'outline'"
-            :aria-pressed="inviteTab === 'share'"
-            @click="
-              () => {
-                inviteTab = 'share'
-              }
-            "
-          />
-          <UButton
-            :label="t('athletes_invite_email')"
-            icon="i-ph-envelope-simple-bold"
-            :color="inviteTab === 'email' ? 'primary' : 'neutral'"
-            :variant="inviteTab === 'email' ? 'solid' : 'outline'"
-            :aria-pressed="inviteTab === 'email'"
-            @click="
-              () => {
-                inviteTab = 'email'
-              }
-            "
-          />
-          <UButton
-            :label="t('athletes_connect_code')"
-            icon="i-ph-ticket-bold"
-            :color="inviteTab === 'code' ? 'primary' : 'neutral'"
-            :variant="inviteTab === 'code' ? 'solid' : 'outline'"
-            :aria-pressed="inviteTab === 'code'"
-            @click="
-              () => {
-                inviteTab = 'code'
-              }
-            "
-          />
-        </div>
+        <UTabs
+          v-model="inviteTab"
+          :content="false"
+          :ui="{ leadingIcon: 'hidden sm:block', trigger: 'px-2 sm:px-3' }"
+          :items="[
+            { label: t('athletes_share_link'), icon: 'i-ph-link-bold', value: 'share' },
+            { label: t('team_quickadd_tab_by_code'), icon: 'i-ph-ticket-bold', value: 'code' },
+            {
+              label: t('athletes_modal_email_tab'),
+              icon: 'i-ph-envelope-simple-bold',
+              value: 'email'
+            }
+          ]"
+        />
 
         <div v-if="inviteTab === 'share'" class="space-y-4 pt-2">
           <p class="text-sm text-muted">

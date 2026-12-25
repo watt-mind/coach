@@ -14,18 +14,19 @@ import {
 import { normalizeStructuredStrengthWorkout } from '../../../utils/strength-exercise-library'
 import { adaptStructuredWorkout } from '../../../../shared/structured-workout-contract'
 
+// The editor sends the whole template back, and these columns can be empty.
 const workoutTemplateUpdateSchema = z.object({
   title: z.string().min(1).optional(),
-  description: z.string().optional(),
+  description: z.string().nullish(),
   type: z.string().optional(),
   sport: z.string().optional(),
   folderId: z.string().nullable().optional(),
-  category: z.string().optional(),
+  category: z.string().nullish(),
   structuredWorkout: z.any().optional(),
   tags: z.array(z.string()).optional(),
-  durationSec: z.number().int().optional(),
-  tss: z.number().optional(),
-  workIntensity: z.number().optional(),
+  durationSec: z.number().int().nullish(),
+  tss: z.number().nullish(),
+  workIntensity: z.number().nullish(),
   ownerScope: z.enum(['athlete', 'coach']).optional()
 })
 

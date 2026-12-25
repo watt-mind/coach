@@ -261,6 +261,12 @@
     }
   })
 
+  function withUnit(value: number, unit?: string) {
+    const name = unit?.trim()
+    if (!name) return `${value}`
+    return name === '%' ? `${value}%` : `${value} ${name}`
+  }
+
   const chartOptions = computed<any>(() => {
     // Generate scale configurations for each unique unit
     const unitScales: Record<string, any> = {}
@@ -269,13 +275,15 @@
       uniqueUnits.forEach((unit, idx) => {
         unitScales[`y-${unit}`] = {
           type: 'linear',
-          display: idx === 0, // Only display first unit axis by default
-          position: 'left',
+          // One axis on each side; more would leave no room for the lines.
+          display: idx < 2,
+          position: idx === 0 ? 'left' : 'right',
           grid: {
             drawOnChartArea: idx === 0
           },
           ticks: {
-            display: idx === 0
+            maxTicksLimit: 6,
+            callback: (value: any) => withUnit(value, unit === 'default' ? '' : unit)
           }
         }
       })
@@ -320,7 +328,7 @@
               }
               if (context.parsed.y !== null) {
                 const unit = props.datasets?.[context.datasetIndex]?.unit || props.yAxisLabel || ''
-                label += context.parsed.y + unit
+                label += withUnit(context.parsed.y, unit)
               }
               return label
             }
@@ -331,7 +339,7 @@
         x: {
           type: props.xAxisType as 'linear' | 'category',
           display: props.showXAxis && hasLabels.value,
-          ...(hasLabels.value
+          ...(hasLabels.value && props.xAxisType === 'linear'
             ? {
                 min: safeLabels.value[0],
                 max: safeLabels.value[safeLabels.value.length - 1]
@@ -340,6 +348,7 @@
           bounds: 'ticks',
           ticks: {
             callback: (value: any) => {
+              if (props.xAxisType === 'category') return safeLabels.value[value] ?? value
               const seconds = Number(value)
               const h = Math.floor(seconds / 3600)
               const m = Math.floor((seconds % 3600) / 60)
@@ -367,7 +376,7 @@
           ticks: {
             callback: (value: any) => {
               if (props.datasets?.length) return value
-              return `${value}${props.yAxisLabel || ''}`
+              return withUnit(value, props.yAxisLabel)
             }
           },
           title: {

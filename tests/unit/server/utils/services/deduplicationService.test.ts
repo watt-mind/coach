@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { pbDetectionService } from '../../../../../server/utils/services/pbDetectionService'
 import { deduplicationService } from '../../../../../server/utils/services/deduplicationService'
 import { prisma } from '../../../../../server/utils/db'
 import { getUserTimezone } from '../../../../../server/utils/date'
@@ -514,6 +515,11 @@ function createTransactionDouble(liveWorkoutIds: string[]) {
       findFirst: vi.fn(async () => null),
       update: vi.fn(async () => ({}))
     },
+    personalBest: {
+      updateMany: vi.fn(async () => ({ count: 0 })),
+      findMany: vi.fn(async () => [] as any[]),
+      deleteMany: vi.fn(async () => ({ count: 0 }))
+    },
     workoutExercise: {
       // Zero either way, for the same cascade reason as the stream lookup.
       count: vi.fn(async () => 0),
@@ -602,7 +608,7 @@ describe('deduplicationService.mergeDuplicateGroup concurrent deletion', () => {
     expect(workoutUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'best-gone' } })
     )
-    // Step 5 never runs, so the surviving duplicate is not flagged against a
+    // Step 6 never runs, so the surviving duplicate is not flagged against a
     // primary that no longer exists.
     expect(workoutUpdate).not.toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'duplicate-1' } })
@@ -611,7 +617,7 @@ describe('deduplicationService.mergeDuplicateGroup concurrent deletion', () => {
 
   it('skips the group when a non-primary member is deleted before the merge transaction', async () => {
     const group = buildGroup('best-1', 'duplicate-gone')
-    // Primary survives; the duplicate is gone, so it only fails at step 5.
+    // Primary survives; the duplicate is gone, so it only fails at step 6.
     const { workoutUpdate } = installTransactionDouble({ liveWorkoutIds: ['best-1'] })
 
     const result = await deduplicationService.mergeDuplicateGroup(group)
@@ -680,6 +686,38 @@ describe('deduplicationService.mergeDuplicateGroup concurrent deletion', () => {
 
     expect(result).toEqual({ deletedCount: 0, keptCount: 0, skipped: true })
     expect(tx.workoutExercise.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('moves the records of the copies to the visible workout', async () => {
+    const { tx } = installTransactionDouble({ liveWorkoutIds: ['best-1', 'dup-1'] })
+
+    await deduplicationService.mergeDuplicateGroup(buildGroup('best-1', 'dup-1'))
+
+    expect(tx.personalBest.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { workoutId: { in: ['dup-1'] } },
+      data: { workoutId: 'best-1' }
+    })
+    expect(tx.personalBest.deleteMany).not.toHaveBeenCalled()
+  })
+
+  it('works the records of a hidden whole copy out again', async () => {
+    const { tx } = installTransactionDouble({ liveWorkoutIds: ['best-1', 'whole-1'] })
+    tx.personalBest.findMany.mockResolvedValue([{ type: 'POWER_20M' }])
+    const rebuild = vi.spyOn(pbDetectionService, 'rebuildPBs').mockResolvedValue()
+
+    await deduplicationService.mergeDuplicateGroup({
+      ...buildGroup('best-1', 'whole-1'),
+      wholeCopyIds: ['whole-1']
+    })
+
+    expect(tx.personalBest.updateMany).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ where: { workoutId: { in: [] } } })
+    )
+    expect(tx.personalBest.deleteMany).toHaveBeenCalledExactlyOnceWith({
+      where: expect.objectContaining({ workoutId: 'whole-1' })
+    })
+    expect(rebuild.mock.calls[0]![1]).toEqual(['POWER_20M'])
+    rebuild.mockRestore()
   })
 
   it('moves a V1-only donor independently of V2', async () => {

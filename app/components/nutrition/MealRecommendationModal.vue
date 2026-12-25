@@ -8,35 +8,10 @@
     }"
     :description="t('rec_desc')"
   >
-    <template #header>
-      <div class="flex items-center justify-between w-full">
-        <div class="flex items-center gap-2">
-          <UIcon name="i-ph-fork-knife-bold" class="size-5 shrink-0 text-muted" />
-          <div>
-            <h3 class="text-base font-semibold text-highlighted">
-              {{ t('rec_heading') }}
-            </h3>
-            <p class="text-xs font-medium text-muted">
-              {{ recommendationSubtitle }}
-            </p>
-          </div>
-        </div>
-        <UButton
-          :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-          color="neutral"
-          variant="ghost"
-          icon="i-ph-x-bold"
-          @click="
-            () => {
-              isOpen = false
-            }
-          "
-        />
-      </div>
-    </template>
-
     <template #body>
       <div class="space-y-6 min-h-[300px]">
+        <p class="text-xs font-medium text-muted">{{ recommendationSubtitle }}</p>
+
         <!-- Loading State -->
         <div v-if="loading" class="flex flex-col items-center justify-center py-12 space-y-4">
           <div class="relative">
@@ -55,29 +30,37 @@
 
         <!-- Options State -->
         <div v-else-if="recommendations && recommendations.length" class="space-y-4">
-          <div class="rounded-xl border border-default bg-muted p-3">
+          <div class="rounded-lg bg-muted p-3">
             <p class="text-xs font-medium text-muted">
               {{ t('daily_impact') }}
             </p>
             <div class="mt-2 grid grid-cols-3 gap-2 text-xs">
               <div>
                 <p class="text-xs text-muted">{{ t('col_target') }}</p>
-                <p class="font-semibold">{{ dayTargetCarbs }}g</p>
+                <p class="font-semibold">
+                  {{ formatNumber(dayTargetCarbs, 1, { trimZeros: true }) }} g
+                </p>
               </div>
               <div>
                 <p class="text-xs text-muted">{{ t('planned_now') }}</p>
-                <p class="font-semibold">{{ dayPlannedCarbs }}g</p>
+                <p class="font-semibold">
+                  {{ formatNumber(dayPlannedCarbs, 1, { trimZeros: true }) }} g
+                </p>
               </div>
               <div>
                 <p class="text-xs text-muted">
                   {{ t('horizon_legend_projected') }}
                 </p>
-                <p class="font-semibold text-primary">{{ projectedDayCarbs }}g</p>
+                <p class="font-semibold">
+                  {{ formatNumber(projectedDayCarbs, 1, { trimZeros: true }) }} g
+                </p>
               </div>
             </div>
             <p class="mt-1 text-2xs text-muted">
               {{ t('remaining_after') }}
-              <span class="font-semibold">{{ projectedRemainingCarbs }}g</span>
+              <span class="font-semibold"
+                >{{ formatNumber(projectedRemainingCarbs, 1, { trimZeros: true }) }} g</span
+              >
               <span v-if="isMergedAssignment" class="ml-1">{{
                 t('split_across', { count: assignmentCount })
               }}</span>
@@ -87,7 +70,7 @@
             <p class="text-xs text-muted font-medium">
               {{
                 t('scaled_options', {
-                  window: windowType?.replace('_', ' ') || t('current_window'),
+                  window: windowName || t('current_window'),
                   grams: targetCarbs
                 })
               }}
@@ -162,41 +145,33 @@
     </template>
 
     <template #footer>
-      <div class="flex justify-between items-center w-full">
-        <div v-if="selectedOption" class="text-left">
-          <p class="text-xs font-medium text-muted">
-            {{ t('selected') }}
-          </p>
-          <p class="text-xs font-semibold truncate max-w-[200px]">{{ selectedOption.title }}</p>
-        </div>
-        <div v-else></div>
-
-        <div class="flex gap-2">
-          <UButton
-            color="neutral"
-            variant="outline"
-            @click="
-              () => {
-                isOpen = false
-              }
-            "
-          >
-            {{ $t({ key: 'library_cancel', ns: 'common' }) }}
-          </UButton>
-          <UButton
-            color="primary"
-            :disabled="!selectedOption"
-            :loading="confirming"
-            @click="
-              () => {
-                void confirmSelection()
-              }
-            "
-          >
-            {{ t('apply_to_plan') }}
-          </UButton>
-        </div>
+      <div v-if="selectedOption" class="me-auto min-w-0 text-left">
+        <p class="text-xs font-medium text-muted">{{ t('selected') }}</p>
+        <p class="max-w-[200px] truncate text-xs font-semibold">{{ selectedOption.title }}</p>
       </div>
+      <UButton
+        color="neutral"
+        variant="outline"
+        @click="
+          () => {
+            isOpen = false
+          }
+        "
+      >
+        {{ $t({ key: 'library_cancel', ns: 'common' }) }}
+      </UButton>
+      <UButton
+        color="primary"
+        :disabled="!selectedOption"
+        :loading="confirming"
+        @click="
+          () => {
+            void confirmSelection()
+          }
+        "
+      >
+        {{ t('apply_to_plan') }}
+      </UButton>
     </template>
   </UModal>
 </template>
@@ -328,12 +303,22 @@
     Array.isArray(props.windowAssignments) ? props.windowAssignments.length : 0
   )
   const isMergedAssignment = computed(() => assignmentCount.value > 1)
+  const { windowName: nameOfWindow } = useFuelingWindowName()
+  /** `windowType` is a type such as `PRE_WORKOUT`, or the key of a meal such as `DAILY_BASE:lunch`. */
+  const windowName = computed(() => {
+    if (!props.windowType) return ''
+    return nameOfWindow({
+      type: props.windowType.split(/[:#]/)[0]!,
+      windowKey: props.windowType,
+      slotName: props.slotName
+    })
+  })
   const recommendationSubtitle = computed(() => {
     if (isMergedAssignment.value) {
       return t.value('merged_subtitle', { grams: props.targetCarbs })
     }
     return t.value('window_carbs_subtitle', {
-      window: props.windowType?.replace('_', ' ') || t.value('strategic_meal'),
+      window: windowName.value || t.value('strategic_meal'),
       grams: props.targetCarbs
     })
   })

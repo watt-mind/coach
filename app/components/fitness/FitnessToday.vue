@@ -14,7 +14,7 @@
           variant="subtle"
           size="xs"
           trailing-icon="i-ph-info-bold"
-          class="shrink-0 whitespace-nowrap font-semibold"
+          class="shrink-0 whitespace-nowrap"
           @click="showStatusModal = true"
         >
           {{ statusLabel }}
@@ -63,7 +63,7 @@
         <div v-if="latest.sleepHours">
           <dt class="text-sm text-muted">{{ t('chart_label_sleep') }}</dt>
           <dd class="text-2xl font-semibold tabular-nums text-highlighted">
-            {{ latest.sleepHours.toFixed(1) }}
+            {{ formatNumber(latest.sleepHours, 1) }}
             <span class="text-sm font-normal text-muted">h</span>
           </dd>
         </div>

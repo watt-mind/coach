@@ -79,12 +79,12 @@
               isOpen = false
             }
           "
-          >{{ t('banner_exit') }}</UButton
+          >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
         >
         <UButton
           color="primary"
           variant="solid"
-          class="font-semibold px-6"
+          class="px-6"
           :loading="loading"
           icon="i-ph-sparkle-bold"
           @click="

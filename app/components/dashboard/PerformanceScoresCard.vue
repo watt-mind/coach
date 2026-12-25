@@ -103,7 +103,6 @@
         variant="outline"
         size="sm"
         block
-        class="font-semibold"
         @click="
           () => {
             void $emit('open-training-load')
@@ -341,7 +340,8 @@
 
   function formatScoreValue(key: string) {
     const digits = ['ctl', 'tsb'].includes(key) ? 1 : 0
-    return getCurrentValue(key)?.toFixed(digits) || 'N/A'
+    const value = getCurrentValue(key)
+    return value == null ? 'N/A' : formatNumber(value, digits)
   }
 
   // Get history for a key

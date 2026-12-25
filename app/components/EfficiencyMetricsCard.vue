@@ -8,25 +8,25 @@
       {{ t('efficiency_title') }}
     </h3>
 
-    <div v-if="hasMetrics" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+    <div v-if="hasMetrics" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
       <!-- Variability Index -->
       <div
         v-if="metrics.variabilityIndex !== null && metrics.variabilityIndex !== undefined"
         data-mouse-shortcut
-        class="rounded-lg p-3 group cursor-pointer hover:bg-muted transition-colors"
+        class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
         @click="
           () => {
             emit('open-metric', {
               key: 'Variability Index',
               label: t('efficiency_vi'),
-              value: metrics.variabilityIndex!.toFixed(3),
+              value: formatNumber(metrics.variabilityIndex, 2),
               rating: getVIRating(metrics.variabilityIndex),
               ratingColor: getVIColor(metrics.variabilityIndex)
             })
           }
         "
       >
-        <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center justify-between gap-2 mb-1">
           <UTooltip
             :content="{ side: 'top' }"
             :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
@@ -34,7 +34,7 @@
           >
             <button
               type="button"
-              class="text-xs font-medium text-muted border-b border-dashed border-accented cursor-help"
+              class="text-sm text-muted border-b border-dashed border-accented cursor-help"
             >
               {{ t('efficiency_vi') }}
             </button>
@@ -47,20 +47,16 @@
               :color="getVIColor(metrics.variabilityIndex)"
               variant="soft"
               size="xs"
-              class="font-semibold capitalize text-xs"
+              class="font-medium"
             >
               {{ getVIRating(metrics.variabilityIndex) }}
             </UBadge>
-            <UIcon
-              name="i-ph-magnifying-glass-bold"
-              class="w-4 h-4 text-dimmed opacity-0 group-hover:opacity-100 transition-opacity"
-            />
           </div>
         </div>
-        <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
-          {{ metrics.variabilityIndex.toFixed(3) }}
+        <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
+          {{ formatNumber(metrics.variabilityIndex, 2) }}
         </div>
-        <p class="text-xs text-muted font-medium mt-2">
+        <p class="text-xs text-muted mt-1">
           {{ t('efficiency_vi_hint') }}
         </p>
       </div>
@@ -69,20 +65,18 @@
       <div
         v-if="metrics.efficiencyFactor !== null && metrics.efficiencyFactor !== undefined"
         data-mouse-shortcut
-        class="rounded-lg p-3 group cursor-pointer hover:bg-muted transition-colors"
+        class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
         @click="
           () => {
             emit('open-metric', {
               key: 'Efficiency Factor',
               label: t('efficiency_ef'),
-              value: metrics.efficiencyFactor!.toFixed(2),
-              rating: getEFRating(metrics.efficiencyFactor),
-              ratingColor: getEFColor(metrics.efficiencyFactor)
+              value: formatNumber(metrics.efficiencyFactor, 2)
             })
           }
         "
       >
-        <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center justify-between gap-2 mb-1">
           <UTooltip
             :content="{ side: 'top' }"
             :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
@@ -90,7 +84,7 @@
           >
             <button
               type="button"
-              class="text-xs font-medium text-muted border-b border-dashed border-accented cursor-help"
+              class="text-sm text-muted border-b border-dashed border-accented cursor-help"
             >
               {{ t('efficiency_ef') }}
             </button>
@@ -98,25 +92,11 @@
               <div class="text-left text-sm">{{ tt('efficiency_factor') }}</div>
             </template>
           </UTooltip>
-          <div class="flex items-center gap-2">
-            <UBadge
-              :color="getEFColor(metrics.efficiencyFactor)"
-              variant="soft"
-              size="xs"
-              class="font-semibold capitalize text-xs"
-            >
-              {{ getEFRating(metrics.efficiencyFactor) }}
-            </UBadge>
-            <UIcon
-              name="i-ph-magnifying-glass-bold"
-              class="w-4 h-4 text-dimmed opacity-0 group-hover:opacity-100 transition-opacity"
-            />
-          </div>
         </div>
-        <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
-          {{ metrics.efficiencyFactor.toFixed(2) }}
+        <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
+          {{ formatNumber(metrics.efficiencyFactor, 2) }}
         </div>
-        <p class="text-xs text-muted font-medium mt-2">
+        <p class="text-xs text-muted mt-1">
           {{ t('efficiency_ef_hint') }}
         </p>
       </div>
@@ -125,13 +105,13 @@
       <div
         v-if="metrics.decoupling !== null && metrics.decoupling !== undefined"
         data-mouse-shortcut
-        class="rounded-lg p-3 group cursor-pointer hover:bg-muted transition-colors"
+        class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
         @click="
           () => {
             emit('open-metric', {
               key: 'Aerobic Decoupling',
               label: t('efficiency_decoupling'),
-              value: metrics.decoupling!.toFixed(1),
+              value: formatNumber(metrics.decoupling, 1),
               unit: '%',
               rating: getDecouplingRating(metrics.decoupling),
               ratingColor: getDecouplingColor(metrics.decoupling)
@@ -139,7 +119,7 @@
           }
         "
       >
-        <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center justify-between gap-2 mb-1">
           <UTooltip
             :content="{ side: 'top' }"
             :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
@@ -147,7 +127,7 @@
           >
             <button
               type="button"
-              class="text-xs font-medium text-muted border-b border-dashed border-accented cursor-help"
+              class="text-sm text-muted border-b border-dashed border-accented cursor-help"
             >
               {{ t('efficiency_decoupling') }}
             </button>
@@ -160,20 +140,17 @@
               :color="getDecouplingColor(metrics.decoupling)"
               variant="soft"
               size="xs"
-              class="font-semibold capitalize text-xs"
+              class="font-medium"
             >
               {{ getDecouplingRating(metrics.decoupling) }}
             </UBadge>
-            <UIcon
-              name="i-ph-magnifying-glass-bold"
-              class="w-4 h-4 text-dimmed opacity-0 group-hover:opacity-100 transition-opacity"
-            />
           </div>
         </div>
-        <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
-          {{ metrics.decoupling.toFixed(1) }}<span class="text-xs font-medium text-muted">%</span>
+        <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
+          {{ formatNumber(metrics.decoupling, 1)
+          }}<span class="text-xs font-medium text-muted">%</span>
         </div>
-        <p class="text-xs text-muted font-medium mt-2">
+        <p class="text-xs text-muted mt-1">
           {{ t('efficiency_decoupling_hint') }}
         </p>
       </div>
@@ -182,18 +159,18 @@
       <div
         v-if="metrics.powerHrRatio !== null && metrics.powerHrRatio !== undefined"
         data-mouse-shortcut
-        class="rounded-lg p-3 group cursor-pointer hover:bg-muted transition-colors"
+        class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
         @click="
           () => {
             emit('open-metric', {
               key: 'Power/HR Ratio',
               label: t('efficiency_phr'),
-              value: metrics.powerHrRatio!.toFixed(2)
+              value: formatNumber(metrics.powerHrRatio, 2)
             })
           }
         "
       >
-        <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center justify-between gap-2 mb-1">
           <UTooltip
             :content="{ side: 'top' }"
             :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
@@ -201,7 +178,7 @@
           >
             <button
               type="button"
-              class="text-xs font-medium text-muted border-b border-dashed border-accented cursor-help"
+              class="text-sm text-muted border-b border-dashed border-accented cursor-help"
             >
               {{ t('efficiency_phr') }}
             </button>
@@ -209,15 +186,11 @@
               <div class="text-left text-sm">{{ tt('power_hr_ratio') }}</div>
             </template>
           </UTooltip>
-          <UIcon
-            name="i-ph-magnifying-glass-bold"
-            class="w-4 h-4 text-dimmed opacity-0 group-hover:opacity-100 transition-opacity"
-          />
         </div>
-        <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
-          {{ metrics.powerHrRatio.toFixed(2) }}
+        <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
+          {{ formatNumber(metrics.powerHrRatio, 2) }}
         </div>
-        <p class="text-xs text-muted font-medium mt-2">
+        <p class="text-xs text-muted mt-1">
           {{ t('efficiency_phr_hint') }}
         </p>
       </div>
@@ -226,18 +199,18 @@
       <div
         v-if="metrics.polarizationIndex !== null && metrics.polarizationIndex !== undefined"
         data-mouse-shortcut
-        class="rounded-lg p-3 group cursor-pointer hover:bg-muted transition-colors"
+        class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
         @click="
           () => {
             emit('open-metric', {
               key: 'Polarization Index',
               label: t('efficiency_pi'),
-              value: metrics.polarizationIndex!.toFixed(2)
+              value: formatNumber(metrics.polarizationIndex, 2)
             })
           }
         "
       >
-        <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center justify-between gap-2 mb-1">
           <UTooltip
             :content="{ side: 'top' }"
             :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
@@ -245,7 +218,7 @@
           >
             <button
               type="button"
-              class="text-xs font-medium text-muted border-b border-dashed border-accented cursor-help"
+              class="text-sm text-muted border-b border-dashed border-accented cursor-help"
             >
               {{ t('efficiency_pi') }}
             </button>
@@ -253,15 +226,11 @@
               <div class="text-left text-sm">{{ tt('polarization_index') }}</div>
             </template>
           </UTooltip>
-          <UIcon
-            name="i-ph-magnifying-glass-bold"
-            class="w-4 h-4 text-dimmed opacity-0 group-hover:opacity-100 transition-opacity"
-          />
         </div>
-        <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
-          {{ metrics.polarizationIndex.toFixed(2) }}
+        <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
+          {{ formatNumber(metrics.polarizationIndex, 2) }}
         </div>
-        <p class="text-xs text-muted font-medium mt-2">
+        <p class="text-xs text-muted mt-1">
           {{ t('efficiency_pi_hint') }}
         </p>
       </div>
@@ -270,13 +239,13 @@
       <div
         v-if="metrics.lrBalance !== null && metrics.lrBalance !== undefined"
         data-mouse-shortcut
-        class="rounded-lg p-3 group cursor-pointer hover:bg-muted transition-colors"
+        class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
         @click="
           () => {
             emit('open-metric', {
               key: 'L/R Balance',
               label: t('efficiency_lr'),
-              value: metrics.lrBalance!.toFixed(1),
+              value: formatNumber(metrics.lrBalance, 1),
               unit: '%',
               rating: getLRBalanceRating(metrics.lrBalance),
               ratingColor: getLRBalanceColor(metrics.lrBalance)
@@ -284,7 +253,7 @@
           }
         "
       >
-        <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center justify-between gap-2 mb-1">
           <UTooltip
             :content="{ side: 'top' }"
             :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
@@ -292,7 +261,7 @@
           >
             <button
               type="button"
-              class="text-xs font-medium text-muted border-b border-dashed border-accented cursor-help"
+              class="text-sm text-muted border-b border-dashed border-accented cursor-help"
             >
               {{ t('efficiency_lr') }}
             </button>
@@ -305,20 +274,17 @@
               :color="getLRBalanceColor(metrics.lrBalance)"
               variant="soft"
               size="xs"
-              class="font-semibold capitalize text-xs"
+              class="font-medium"
             >
               {{ getLRBalanceRating(metrics.lrBalance) }}
             </UBadge>
-            <UIcon
-              name="i-ph-magnifying-glass-bold"
-              class="w-4 h-4 text-dimmed opacity-0 group-hover:opacity-100 transition-opacity"
-            />
           </div>
         </div>
-        <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
-          {{ metrics.lrBalance.toFixed(1) }}<span class="text-xs font-medium text-muted">%</span>
+        <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
+          {{ formatNumber(metrics.lrBalance, 1)
+          }}<span class="text-xs font-medium text-muted">%</span>
         </div>
-        <p class="text-xs text-muted font-medium mt-2">
+        <p class="text-xs text-muted mt-1">
           {{ t('efficiency_lr_hint') }}
         </p>
       </div>
@@ -337,34 +303,30 @@
     </div>
 
     <!-- Info Section -->
-    <div v-if="hasMetrics" class="mt-8">
-      <h4 class="text-sm font-semibold text-default mb-4">
+    <div v-if="hasMetrics" class="mt-8 border-t border-default pt-5">
+      <h4 class="text-sm font-semibold text-highlighted mb-2">
         {{ t('efficiency_method') }}
       </h4>
-      <ul class="text-xs font-medium text-default space-y-3">
-        <li class="flex gap-2">
-          <span class="font-semibold text-dimmed">01</span>
+      <ul class="max-w-prose space-y-2 text-sm text-muted">
+        <li v-if="metrics.variabilityIndex != null">
           <span
             ><strong>{{ t('efficiency_method_vi_name') }}</strong>
             {{ t('efficiency_method_vi') }}</span
           >
         </li>
-        <li class="flex gap-2">
-          <span class="font-semibold text-dimmed">02</span>
+        <li v-if="metrics.efficiencyFactor != null">
           <span
             ><strong>{{ t('efficiency_method_ef_name') }}</strong>
             {{ t('efficiency_method_ef') }}</span
           >
         </li>
-        <li class="flex gap-2">
-          <span class="font-semibold text-dimmed">03</span>
+        <li v-if="metrics.decoupling != null">
           <span
             ><strong>{{ t('efficiency_method_decoupling_name') }}</strong>
             {{ t('efficiency_method_decoupling') }}</span
           >
         </li>
-        <li class="flex gap-2">
-          <span class="font-semibold text-dimmed">04</span>
+        <li v-if="metrics.lrBalance != null">
           <span
             ><strong>{{ t('efficiency_method_lr_name') }}</strong>
             {{ t('efficiency_method_lr') }}</span
@@ -410,8 +372,7 @@
   function getVIColor(vi: number | null | undefined): 'success' | 'warning' | 'error' | 'neutral' {
     if (vi == null) return 'neutral'
     if (vi <= 1.05) return 'success'
-    if (vi <= 1.1) return 'warning'
-    return 'error'
+    return 'neutral'
   }
 
   function getVIRating(vi: number | null | undefined): string {
@@ -421,29 +382,14 @@
     return t.value('rating_variable')
   }
 
-  // Efficiency Factor ratings (rough guidelines)
-  function getEFColor(ef: number | null | undefined): 'success' | 'warning' | 'error' | 'neutral' {
-    if (ef == null) return 'neutral'
-    if (ef >= 2.0) return 'success'
-    if (ef >= 1.5) return 'warning'
-    return 'error'
-  }
-
-  function getEFRating(ef: number | null | undefined): string {
-    if (ef == null) return t.value('rating_na')
-    if (ef >= 2.0) return t.value('rating_excellent')
-    if (ef >= 1.5) return t.value('rating_good')
-    return t.value('rating_fair')
-  }
-
   // Decoupling ratings
   function getDecouplingColor(
     dec: number | null | undefined
   ): 'success' | 'warning' | 'error' | 'neutral' {
     if (dec == null) return 'neutral'
     if (dec <= 5) return 'success'
-    if (dec <= 10) return 'warning'
-    return 'error'
+    if (dec <= 10) return 'neutral'
+    return 'warning'
   }
 
   function getDecouplingRating(dec: number | null | undefined): string {
@@ -460,8 +406,8 @@
     if (balance == null) return 'neutral'
     const deviation = Math.abs(balance - 50)
     if (deviation <= 2) return 'success'
-    if (deviation <= 4) return 'warning'
-    return 'error'
+    if (deviation <= 4) return 'neutral'
+    return 'warning'
   }
 
   function getLRBalanceRating(balance: number | null | undefined): string {

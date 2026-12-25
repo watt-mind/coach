@@ -5,88 +5,45 @@
     :title="t('hydration_modal_title')"
     :description="t('hydration_modal_description')"
   >
-    <template #content>
-      <div class="p-6 space-y-6">
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <UIcon name="i-ph-drop-bold" class="w-6 h-6 text-muted" />
-            <h3 class="text-base font-semibold text-highlighted">
-              {{ t('hydration_modal_title') }}
-            </h3>
-          </div>
-          <div class="text-right">
-            <div class="text-2xl font-semibold text-highlighted">
-              {{ actualLiters.toFixed(1) }}L
-            </div>
-            <div class="text-xs font-medium text-muted">
-              {{ t('hydration_modal_logged') }}
-            </div>
-          </div>
-        </div>
-
-        <div class="bg-muted p-4 rounded-xl border border-default">
-          <div class="flex justify-between items-center mb-1">
-            <span class="text-xs font-medium text-muted">{{
-              t('hydration_modal_daily_target')
-            }}</span>
-            <span class="text-sm font-semibold text-highlighted"
-              >{{ targetLiters.toFixed(1) }}L</span
+    <template #body>
+      <div class="space-y-4">
+        <div>
+          <p class="text-3xl font-semibold tabular-nums text-highlighted">
+            {{ formatNumber(actualLiters, 1) }} L
+          </p>
+          <p class="text-xs font-medium text-muted">{{ t('hydration_modal_logged') }}</p>
+          <div class="mt-3 flex items-center justify-between text-sm">
+            <span class="text-muted">{{ t('hydration_modal_daily_target') }}</span>
+            <span class="font-semibold text-highlighted"
+              >{{ formatNumber(targetLiters, 1) }} L</span
             >
           </div>
-          <div class="h-1.5 w-full bg-accented rounded-full overflow-hidden mt-2">
+          <div class="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-accented">
             <div
-              class="h-full bg-data-blue rounded-full"
+              class="h-full rounded-full bg-data-blue"
               :style="{ width: `${Math.min(progressPercent, 100)}%` }"
             />
           </div>
         </div>
 
-        <div class="space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted flex items-center gap-1">
-            <UIcon name="i-ph-calculator-bold" class="w-3.5 h-3.5" />
-            {{ t('hydration_modal_logic') }}
-          </h4>
-
+        <div class="divide-y divide-default">
           <div
             v-for="item in breakdown"
             :key="item.label"
-            class="flex items-start justify-between py-2 border-b border-default last:border-0"
+            class="flex items-start justify-between gap-3 py-3"
           >
-            <div class="space-y-0.5">
-              <div class="text-sm font-semibold text-default">{{ item.label }}</div>
-              <div class="text-2xs text-muted font-medium leading-tight max-w-[220px]">
-                {{ item.description }}
-              </div>
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-default">{{ item.label }}</p>
+              <p class="text-xs text-muted">{{ item.description }}</p>
             </div>
-            <div class="text-sm font-semibold text-highlighted whitespace-nowrap">
-              {{ item.value }}
-            </div>
+            <p class="whitespace-nowrap text-sm font-semibold text-highlighted">{{ item.value }}</p>
           </div>
         </div>
 
-        <div class="bg-muted p-4 rounded-xl">
-          <p class="text-sm font-semibold text-primary flex items-center gap-2">
-            <UIcon name="i-ph-lightbulb-bold" class="w-4 h-4" />
-            {{ t('hydration_modal_insight') }}
-          </p>
-          <p class="text-xs text-primary mt-1 leading-relaxed">
-            {{ coachTip }}
-          </p>
+        <div class="rounded-lg bg-primary/10 p-3">
+          <p class="text-xs font-semibold text-primary">{{ t('hydration_modal_insight') }}</p>
+          <p class="mt-1 text-sm leading-relaxed text-default">{{ coachTip }}</p>
         </div>
-
-        <UButton
-          color="neutral"
-          variant="outline"
-          block
-          class="font-semibold text-xs"
-          @click="
-            () => {
-              isOpen = false
-            }
-          "
-        >
-          {{ t('common_close') }}
-        </UButton>
       </div>
     </template>
   </UModal>
@@ -165,7 +122,7 @@
       {
         label: t.value('hydration_modal_baseline'),
         description: t.value('hydration_modal_baseline_desc'),
-        value: `+${(baseHydrationMl / 1000).toFixed(1)}L`
+        value: `+${formatNumber(baseHydrationMl / 1000, 1)} L`
       }
     ]
 
@@ -176,7 +133,7 @@
           sweatRateSource.value === 'manual'
             ? t.value('hydration_modal_replacement_manual')
             : t.value('hydration_modal_replacement_estimated'),
-        value: `+${(workoutReplacementMl.value / 1000).toFixed(1)}L`
+        value: `+${formatNumber(workoutReplacementMl.value / 1000, 1)} L`
       })
     }
 
@@ -184,16 +141,16 @@
       items.push({
         label: t.value('hydration_modal_sweat_rate'),
         description: t.value('hydration_modal_sweat_rate_desc', {
-          hours: workoutDurationHours.value.toFixed(1)
+          hours: formatNumber(workoutDurationHours.value, 1)
         }),
-        value: `${impliedSweatRate.value.toFixed(2)} L/hr`
+        value: `${formatNumber(impliedSweatRate.value, 2)} L/h`
       })
     }
 
     items.push({
       label: t.value('hydration_modal_intake'),
       description: t.value('hydration_modal_intake_desc'),
-      value: `${actualLiters.value.toFixed(1)}L`
+      value: `${formatNumber(actualLiters.value, 1)} L`
     })
 
     return items

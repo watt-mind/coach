@@ -10,8 +10,7 @@
     <div v-else class="space-y-4">
       <!-- Legend -->
       <div class="flex items-center gap-4 text-xs">
-        <div class="flex items-center gap-1.5">
-          <div class="w-3 h-3 rounded-xs bg-data-blue" />
+        <div>
           <span class="text-muted">{{
             t('chart_intensity', {
               unit:
@@ -26,7 +25,7 @@
       </div>
 
       <!-- Chart -->
-      <div class="relative bg-muted rounded-lg p-4 border border-default">
+      <div class="relative">
         <!-- Y-axis labels -->
         <div class="flex">
           <div
@@ -128,19 +127,9 @@
 
       <!-- Step breakdown -->
       <div class="space-y-2">
-        <div class="flex items-center justify-between border-b border-default pb-2 mb-4">
-          <h3 class="text-sm font-semibold text-highlighted">{{ t('chart_steps_title') }}</h3>
-          <UTabs
-            v-if="allowEdit"
-            v-model="activeStepsTab"
-            :items="[
-              { label: t('chart_view'), value: 'view', icon: 'i-ph-list-bullets-bold' },
-              { label: t('chart_edit'), value: 'edit', icon: 'i-ph-note-pencil-bold' }
-            ]"
-            size="xs"
-            :ui="{ list: 'w-auto' }"
-          />
-        </div>
+        <h3 class="border-b border-default pb-2 mb-4 text-sm font-semibold text-highlighted">
+          {{ t('chart_steps_title') }}
+        </h3>
 
         <div v-if="activeStepsTab === 'view'">
           <div
@@ -186,7 +175,9 @@
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 text-xs pl-5">
-                  <span class="text-muted">{{ enumLabel(step.type) }}</span>
+                  <span v-if="getStepTypeLabel(step)" class="text-muted">{{
+                    getStepTypeLabel(step)
+                  }}</span>
                   <span
                     v-if="showDistanceColumn && getStepDistanceLabel(step)"
                     class="px-1.5 py-0.5 rounded bg-elevated"
@@ -237,7 +228,9 @@
                 />
                 <div class="min-w-0">
                   <div class="text-sm font-medium truncate">{{ step.name }}</div>
-                  <div class="text-xs text-muted">{{ enumLabel(step.type) }}</div>
+                  <div v-if="getStepTypeLabel(step)" class="text-xs text-muted">
+                    {{ getStepTypeLabel(step) }}
+                  </div>
                 </div>
                 <div class="text-center">
                   <div class="text-sm font-semibold text-highlighted whitespace-nowrap">
@@ -310,7 +303,7 @@
       </div>
 
       <!-- Zone Distribution -->
-      <div class="pt-4 border-t border-default">
+      <div v-if="usedZones.length" class="pt-4 border-t border-default">
         <h4 class="text-sm font-semibold text-highlighted mb-3">{{ t('chart_time_in_zone') }}</h4>
 
         <!-- Stacked Horizontal Bar -->
@@ -331,22 +324,13 @@
         </div>
 
         <!-- Legend -->
-        <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 text-xs">
-          <div
-            v-for="zone in zoneDistribution"
-            :key="zone.name"
-            class="flex flex-col p-1.5 bg-muted rounded-lg"
-          >
-            <div class="flex items-center gap-1.5 mb-1">
-              <div
-                class="w-2 h-2 rounded-full flex-shrink-0"
-                :style="{ backgroundColor: zone.color }"
-              />
-              <span class="font-medium text-muted">{{ zone.name }}</span>
-            </div>
-            <span class="font-semibold pl-3.5">{{ formatDuration(zone.duration) }}</span>
-            <span class="text-2xs text-muted pl-3.5"
-              >{{ Math.round((zone.duration / totalDuration) * 100) }}%</span
+        <div class="flex flex-wrap gap-x-6 gap-y-1 text-sm tabular-nums">
+          <div v-for="zone in usedZones" :key="zone.name" class="flex items-center gap-1.5">
+            <div class="size-2 shrink-0 rounded-full" :style="{ backgroundColor: zone.color }" />
+            <span class="font-medium text-highlighted">{{ zone.name }}</span>
+            <span class="text-muted"
+              >{{ formatDuration(zone.duration) }} ·
+              {{ Math.round((zone.duration / totalDuration) * 100) }}%</span
             >
           </div>
         </div>
@@ -359,6 +343,7 @@
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
+  import { stepTypeRepeatsName } from '~/utils/step-type-label'
   import { formatCompactDuration } from '~/utils/duration'
   import { ZONE_COLORS } from '~/utils/zone-colors'
   import {
@@ -820,6 +805,11 @@
     return columns
   })
 
+  function getStepTypeLabel(step: any): string {
+    const label = enumLabel(step?.type)
+    return stepTypeRepeatsName(step?.name, step?.type, label) ? '' : label
+  }
+
   const stepTableGridTemplate = computed(() => {
     const widths = ['12px', 'minmax(0, 1fr)', ...stepTableColumns.value.map((col) => col.width)]
     return widths.join(' ')
@@ -848,6 +838,10 @@
     }
     return labels
   })
+
+  const usedZones = computed(() =>
+    zoneDistribution.value.filter((zone: { duration: number }) => zone.duration > 0)
+  )
 
   const zoneDistribution = computed(() => {
     // Default zones if settings are missing
@@ -1300,13 +1294,13 @@
     const normalizedPace = normalizeMetricTarget(target as any, 'pace')
     if (!normalizedPace) return null
     if (String(normalizedPace?.units || '').toLowerCase() === 'm/s' && normalizedPace?.range) {
-      return `${normalizedPace.range.start.toFixed(2)}-${normalizedPace.range.end.toFixed(2)} m/s`
+      return `${formatNumber(normalizedPace.range.start, 2)}-${formatNumber(normalizedPace.range.end, 2)} m/s`
     }
     if (
       String(normalizedPace?.units || '').toLowerCase() === 'm/s' &&
       typeof normalizedPace?.value === 'number'
     ) {
-      return `${normalizedPace.value.toFixed(2)} m/s`
+      return `${formatNumber(normalizedPace.value, 2)} m/s`
     }
 
     if (normalizedPace.range) {
@@ -1402,10 +1396,10 @@
     if (meters >= 1000) {
       const distanceUnits = userStore.profile?.distanceUnits
       if (usesImperialDistance(distanceUnits)) {
-        return `${Number(convertDistance(meters, distanceUnits).toFixed(2))} mi`
+        return `${formatNumber(convertDistance(meters, distanceUnits), 2, { trimZeros: true })} mi`
       }
-      if (meters % 1000 === 0) return `${meters / 1000} km`
-      return `${(meters / 1000).toFixed(1)} km`
+      if (meters % 1000 === 0) return `${formatNumber(meters / 1000)} km`
+      return `${formatNumber(meters / 1000, 1)} km`
     }
     return `${Math.round(meters)} m`
   }

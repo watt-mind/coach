@@ -1,26 +1,9 @@
 <template>
   <UDashboardPanel id="plan-overview">
     <template #header>
-      <UDashboardNavbar>
+      <UDashboardNavbar :ui="{ title: 'hidden!' }">
         <template #leading>
-          <div class="flex items-center gap-1">
-            <UDashboardSidebarCollapse />
-            <UButton
-              :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-              color="neutral"
-              variant="ghost"
-              icon="i-ph-caret-left-bold"
-              @click="
-                () => {
-                  void navigateTo('/library/plans')
-                }
-              "
-            />
-          </div>
-        </template>
-
-        <template #title>
-          <span>{{ plan?.name || t('overview_title') }}</span>
+          <UiBackButton to="/library/plans" />
         </template>
 
         <template #right>
@@ -49,7 +32,7 @@
                 }
               "
             >
-              {{ t('overview_use') }}
+              {{ t('overview_use_plan') }}
             </UButton>
             <UButton
               color="neutral"
@@ -93,16 +76,16 @@
               <UCard>
                 <template #header>
                   <div>
-                    <h2 class="text-lg font-semibold text-highlighted">
+                    <h1 class="text-2xl font-semibold tracking-tight text-highlighted break-words">
                       {{ plan.name || t('overview_untitled') }}
-                    </h2>
+                    </h1>
                     <p class="mt-1 text-sm text-muted">
                       {{ plan.description || t('overview_no_description') }}
                     </p>
                   </div>
                 </template>
 
-                <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                <div class="grid grid-cols-3 gap-4 lg:grid-cols-4">
                   <div>
                     <div class="text-xs font-medium text-muted">
                       {{ t('overview_blocks') }}
@@ -125,7 +108,7 @@
                       {{ totalWorkouts }}
                     </div>
                   </div>
-                  <div>
+                  <div v-if="sampleWeekCount">
                     <div class="text-xs font-medium text-muted">
                       {{ t('overview_sample_weeks') }}
                     </div>
@@ -219,7 +202,7 @@
                   >
                     <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div>
-                        <div class="text-lg font-semibold text-highlighted">{{ block.name }}</div>
+                        <h3 class="text-base font-semibold text-highlighted">{{ block.name }}</h3>
                         <p v-if="block.description" class="mt-1 text-sm text-muted">
                           {{ block.description }}
                         </p>
@@ -233,11 +216,8 @@
                       <div v-for="week in block.weeks" :key="week.id">
                         <div class="flex items-start justify-between gap-3">
                           <div>
-                            <div class="font-semibold text-highlighted">
+                            <div class="text-sm font-semibold text-highlighted">
                               {{ t('overview_week_number', { number: week.weekNumber }) }}
-                            </div>
-                            <div class="mt-1 text-xs text-muted">
-                              {{ formatDateRange(week.startDate, week.endDate) }}
                             </div>
                           </div>
                           <UBadge
@@ -250,16 +230,18 @@
                           </UBadge>
                         </div>
 
-                        <p v-if="week.focus" class="mt-3 text-sm text-muted">
+                        <p v-if="week.focus" class="mt-0.5 text-sm text-toned">
                           {{ week.focus }}
                         </p>
 
-                        <div class="mt-3 flex flex-wrap gap-3 text-xs text-muted">
+                        <div
+                          class="mt-0.5 flex flex-wrap gap-x-3 gap-y-1 text-sm tabular-nums text-muted"
+                        >
                           <span>{{
                             t('overview_week_workouts', { count: week.workouts?.length || 0 })
                           }}</span>
                           <span>{{ getWeekDuration(week) }}</span>
-                          <span>{{ getWeekTss(week) }} TSS</span>
+                          <span>{{ formatNumber(getWeekTss(week)) }} TSS</span>
                         </div>
                       </div>
                     </div>
@@ -292,6 +274,7 @@
                       }}
                     </UBadge>
                     <UBadge
+                      v-if="plan.visibility === 'PUBLIC'"
                       :color="
                         plan.accessState === 'FREE'
                           ? 'success'
@@ -309,34 +292,34 @@
                   </div>
 
                   <dl class="space-y-3 text-sm">
-                    <div class="flex items-start justify-between gap-4">
+                    <div v-if="sportLabel" class="flex items-start justify-between gap-4">
                       <dt class="text-muted">{{ t('overview_primary_sport') }}</dt>
                       <dd class="text-right text-highlighted">
-                        {{ sportLabel || t('overview_not_set') }}
+                        {{ sportLabel }}
                       </dd>
                     </div>
-                    <div class="flex items-start justify-between gap-4">
+                    <div v-if="plan.sportSubtype" class="flex items-start justify-between gap-4">
                       <dt class="text-muted">{{ t('overview_subtype') }}</dt>
                       <dd class="text-right text-highlighted">
-                        {{ plan.sportSubtype || t('overview_not_set') }}
+                        {{ plan.sportSubtype }}
                       </dd>
                     </div>
-                    <div class="flex items-start justify-between gap-4">
+                    <div v-if="plan.planLanguage" class="flex items-start justify-between gap-4">
                       <dt class="text-muted">{{ t('overview_language') }}</dt>
                       <dd class="text-right text-highlighted">
-                        {{ plan.planLanguage || t('overview_not_set') }}
+                        {{ plan.planLanguage }}
                       </dd>
                     </div>
-                    <div class="flex items-start justify-between gap-4">
+                    <div v-if="plan.daysPerWeek" class="flex items-start justify-between gap-4">
                       <dt class="text-muted">{{ t('overview_days_per_week') }}</dt>
                       <dd class="text-right text-highlighted">
-                        {{ plan.daysPerWeek || t('overview_not_set') }}
+                        {{ plan.daysPerWeek }}
                       </dd>
                     </div>
-                    <div class="flex items-start justify-between gap-4">
-                      <dt class="text-muted">{{ t('overview_slug') }}</dt>
-                      <dd class="max-w-[14rem] truncate text-right text-highlighted">
-                        {{ plan.slug || t('overview_not_set') }}
+                    <div v-if="publicPagePath" class="flex items-start justify-between gap-4">
+                      <dt class="shrink-0 text-muted">{{ t('overview_slug') }}</dt>
+                      <dd class="min-w-0 break-all text-right text-highlighted">
+                        {{ publicPagePath }}
                       </dd>
                     </div>
                   </dl>
@@ -356,7 +339,7 @@
                   </UButton>
                 </div>
               </UCard>
-              <UCard>
+              <UCard v-if="plan.visibility === 'PUBLIC'">
                 <template #header>
                   <div>
                     <h2 class="text-lg font-semibold text-highlighted">
@@ -484,12 +467,11 @@
   } from 'chart.js'
   import { Bar, Doughnut } from 'vue-chartjs'
 
-  const { activityTypeLabel } = useEnumLabel()
+  const { activityTypeLabel, enumLabel } = useEnumLabel()
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('library')
   const { t: tp } = useTranslate('plans')
-  const { formatLocalizedDate } = useLocalizedDate()
 
   ChartJS.register(
     Title,
@@ -505,7 +487,7 @@
   )
 
   const route = useRoute()
-  const { formatDateUTC, formatDuration, getUserLocalDate } = useFormat()
+  const { formatDuration, getUserLocalDate } = useFormat()
   const toast = useToast()
   const coachingStore = useCoachingStore()
 
@@ -615,6 +597,7 @@
           data: durationData,
           backgroundColor: chartColors.blue, // blue-500
           borderRadius: 4,
+          order: 1,
           yAxisID: 'y'
         },
         {
@@ -626,6 +609,7 @@
           tension: 0.3,
           pointRadius: 4,
           pointHoverRadius: 6,
+          order: 0,
           yAxisID: 'y1'
         }
       ]
@@ -734,7 +718,9 @@
     }
 
     return {
-      labels: labels.map((label) => (label === 'Other' ? t.value('overview_other') : label)),
+      labels: labels.map((label) =>
+        label === 'Other' ? t.value('overview_other') : enumLabel(label)
+      ),
       datasets: [
         {
           data,
@@ -778,13 +764,6 @@
   function skillLevelLabel(value: string) {
     const known = ['BEGINNER', 'INTERMEDIATE', 'ADVANCED'].includes(value)
     return known ? tp.value(`public_level_${value.toLowerCase()}`) : formatLabel(value)
-  }
-
-  function formatDateRange(start?: string | Date | null, end?: string | Date | null) {
-    if (!start || !end) return t.value('overview_dates_not_set')
-    const format = (value: string | Date) =>
-      formatLocalizedDate(value, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-    return `${format(start)} - ${format(end)}`
   }
 
   function getWeekDuration(week: any) {

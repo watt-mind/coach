@@ -27,6 +27,12 @@ describe('act-as global middleware (CW-639)', () => {
     }
   )
 
+  it('sends the pages that connect a provider to the app settings (CW-1250)', () => {
+    expect(run('/connect-strava')).toBe('/settings/apps')
+    store.isCoachingMode = false
+    expect(run('/connect-strava')).toBeUndefined()
+  })
+
   it.each(['/dashboard', '/coach/ada', '/coaching-tips', '/library/plans'])(
     'leaves %s open while acting as an athlete',
     (path) => {

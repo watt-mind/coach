@@ -5,7 +5,11 @@ import {
   CONCURRENT_UPDATE_CONFLICT,
   nutritionRepository
 } from '../../utils/repositories/nutritionRepository'
-import { normalizeFluidFields, recalculateNutritionTotals } from '../../utils/nutrition/totals'
+import {
+  normalizeFluidFields,
+  recalculateNutritionTotals,
+  recalculateTotalsAfterItemChange
+} from '../../utils/nutrition/totals'
 
 const quickAddSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -104,7 +108,7 @@ export default defineEventHandler(async (event) => {
     const expectedUpdatedAt = nutrition.updatedAt
     const currentSnacks = Array.isArray(nutrition.snacks) ? nutrition.snacks : []
     const snacks = [...currentSnacks, hydrationItem]
-    const totals = recalculateNutritionTotals({ ...nutrition, snacks })
+    const totals = recalculateTotalsAfterItemChange(nutrition, { snacks })
 
     const result = await nutritionRepository.updateWithVersionCheck(
       nutrition.id,

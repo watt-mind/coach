@@ -1,12 +1,8 @@
 <template>
-  <UCard>
-    <template #header>
-      <div class="flex items-center gap-2">
-        <UIcon name="i-ph-chart-pie-slice-bold" class="w-5 h-5 text-primary" />
-        <h2 class="text-lg font-semibold text-highlighted">{{ t('usage_analytics_title') }}</h2>
-      </div>
-    </template>
-
+  <UiFold
+    :title="t('usage_analytics_title')"
+    :summary="data ? t('usage_requests_count', { count: data.summary?.totalCalls ?? 0 }) : ''"
+  >
     <div ref="chartContainer" class="space-y-6 relative">
       <!-- Loading State -->
       <div v-if="loading" class="flex items-center justify-center py-12">
@@ -122,10 +118,11 @@
         ></div>
       </div>
     </div>
-  </UCard>
+  </UiFold>
 </template>
 
 <script setup lang="ts">
+  import { formatNumber as formatDecimal } from '~/utils/number-format'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
 
@@ -280,10 +277,10 @@
   function formatNumber(num: number | null | undefined): string {
     if (!num || num === 0) return '0'
     if (num >= 1000000) {
-      return (num / 1000000).toFixed(1) + 'M'
+      return formatDecimal(num / 1000000, 1) + 'M'
     } else if (num >= 1000) {
-      return (num / 1000).toFixed(1) + 'K'
+      return formatDecimal(num / 1000, 1) + 'K'
     }
-    return num.toLocaleString()
+    return formatDecimal(num)
   }
 </script>

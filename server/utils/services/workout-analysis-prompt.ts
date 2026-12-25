@@ -8,6 +8,7 @@
  * drifted apart (CW-392).
  */
 import { formatAthleteIdentity, type AthleteIdentity } from '../athlete-identity'
+import { getStressScore, getStressScoreUnit } from '../../../shared/training-load'
 import { formatUserDate } from '../date'
 import {
   formatPromptWeight,
@@ -464,6 +465,10 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
   // Training metrics
   if (workout.tss) data.tss = workout.tss
   if (workout.trainingLoad) data.training_load = workout.trainingLoad
+  if (!workout.tss && !workout.trainingLoad && getStressScore(workout) > 0) {
+    data.load = getStressScore(workout)
+    data.load_unit = getStressScoreUnit(workout)
+  }
   if (workout.intensity) data.intensity = workout.intensity
   if (workout.kilojoules) data.kilojoules = workout.kilojoules
 
@@ -1561,6 +1566,8 @@ When analyzing "Execution" and "Effort", specifically reference how well the ath
   if (workoutData.tss) prompt += `- TSS: ${formatMetric(workoutData.tss, 0)}\n`
   if (workoutData.training_load)
     prompt += `- Training Load: ${formatMetric(workoutData.training_load, 1)}\n`
+  if (workoutData.load)
+    prompt += `- ${workoutData.load_unit}: ${formatMetric(workoutData.load, 0)}\n`
   if (workoutData.kilojoules)
     prompt += `- Kilojoules: ${formatMetric(workoutData.kilojoules, 1)} kJ\n`
 

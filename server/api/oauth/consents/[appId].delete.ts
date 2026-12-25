@@ -3,6 +3,7 @@ import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { oauthRepository } from '../../../utils/repositories/oauthRepository'
 import { logAction } from '../../../utils/audit'
+import { APP_ACCESS_REVOKED_EVENT, sendToUser } from '../../../utils/ws-state'
 
 defineRouteMeta({
   openAPI: {
@@ -28,6 +29,12 @@ export default defineEventHandler(async (event) => {
   }
 
   const hadConsent = await oauthRepository.revokeAppAccess(userId, appId)
+  // Best effort: open sockets also check the app's access before each chat message.
+  try {
+    await sendToUser(userId, { type: APP_ACCESS_REVOKED_EVENT, appId })
+  } catch (error) {
+    console.error('Failed to announce the revoked app access:', error)
+  }
   if (!hadConsent) {
     throw createError({ statusCode: 404, message: 'Access record not found' })
   }

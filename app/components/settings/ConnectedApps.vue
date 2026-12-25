@@ -1,145 +1,129 @@
 <template>
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-    <!-- Intervals.icu -->
-    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
-      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
-        <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
+  <div class="space-y-8">
+    <UAlert
+      v-if="coachingStore.isCoachingMode"
+      color="warning"
+      variant="soft"
+      icon="i-ph-warning-bold"
+      :title="t('apps_coaching_mode')"
+    />
+    <section v-for="group in serviceGroups" :key="group.title" class="space-y-3">
+      <h2 class="text-lg font-semibold text-highlighted">{{ group.title }}</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
+        <UCard
+          v-for="service in group.services"
+          :key="service.id"
+          :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }"
         >
-          <img
-            src="/images/logos/intervals.png"
-            :alt="t('apps_logo_alt', { provider: 'Intervals.icu' })"
-            class="w-full h-full object-cover"
-          />
-        </div>
-        <div>
-          <h2 class="text-base font-semibold text-highlighted">Intervals.icu</h2>
-          <p class="text-sm text-muted">{{ t('apps_card_intervals_desc') }}</p>
-        </div>
-      </div>
-
-      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
-        <div v-if="!intervalsConnected" class="flex flex-col items-end gap-1">
-          <UButton
-            color="neutral"
-            variant="outline"
-            @click="
-              () => {
-                trackIntegrationConnectStart('intervals')
-                intervalsOauthEnabled
-                  ? connectAccount('intervals')
-                  : navigateTo('/connect-intervals')
-              }
-            "
-          >
-            {{ t('apps_button_connect') }}
-          </UButton>
-          <UButton
-            v-if="intervalsOauthEnabled"
-            color="neutral"
-            variant="link"
-            size="xs"
-            :padded="false"
-            @click="
-              () => {
-                trackIntegrationConnectStart('intervals')
-                navigateTo('/connect-intervals')
-              }
-            "
-          >
-            {{ t('apps_button_connect_manual') }}
-          </UButton>
-        </div>
-        <div v-else class="flex items-center gap-2">
-          <UButton
-            color="primary"
-            variant="solid"
-            size="sm"
-            class="font-semibold"
-            icon="i-ph-arrows-clockwise-bold"
-            :loading="syncingProviders.has('intervals')"
-            @click="
-              () => {
-                void $emit('sync', 'intervals')
-              }
-            "
-          >
-            {{ t('apps_button_sync_now') }}
-          </UButton>
-
-          <UDropdownMenu :items="intervalsActions">
-            <UButton
-              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              icon="i-ph-dots-three-bold"
-            />
-          </UDropdownMenu>
-        </div>
-      </div>
-    </UCard>
-
-    <!-- WHOOP -->
-    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
-      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
-        <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
-        >
-          <img
-            src="/images/logos/whoop_square.svg"
-            :alt="t('apps_logo_alt', { provider: 'WHOOP' })"
-            class="w-full h-full object-cover"
-          />
-        </div>
-        <div>
-          <h2 class="text-base font-semibold text-highlighted">WHOOP</h2>
-          <p class="text-sm text-muted">{{ t('apps_card_whoop_desc') }}</p>
-        </div>
-      </div>
-
-      <div class="ml-auto flex shrink-0 flex-col gap-2">
-        <div class="flex items-center justify-end gap-2">
-          <div v-if="!whoopConnected">
-            <UTooltip
-              :text="
-                isWhoopDisabled ? t('apps_integration_unavailable', { provider: 'WHOOP' }) : ''
-              "
-              :content="{ side: 'top' }"
+          <div class="flex min-w-0 flex-1 basis-60 items-center gap-3">
+            <div
+              class="w-12 h-12 rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
+              :class="service.id === 'ultrahuman' ? 'bg-black p-1.5' : 'bg-white'"
             >
-              <UButton
-                color="neutral"
-                variant="outline"
-                :disabled="isWhoopDisabled"
-                @click="
-                  () => {
-                    if (isWhoopDisabled) return
-                    trackIntegrationConnectStart('whoop')
-                    navigateTo('/connect-whoop')
-                  }
+              <UIcon
+                v-if="service.id === 'telegram'"
+                name="i-simple-icons-telegram"
+                class="w-8 h-8 text-[#26A5E4]"
+              />
+              <img
+                v-else
+                :src="`/images/logos/${service.logo}`"
+                :alt="t('apps_logo_alt', { provider: service.name })"
+                :class="service.contain ? 'w-8 h-8 object-contain' : 'w-full h-full object-cover'"
+              />
+            </div>
+            <div class="min-w-0 break-words">
+              <h3 class="text-base font-semibold text-highlighted">{{ service.name }}</h3>
+              <p class="text-sm text-muted">{{ t(`apps_card_${service.id}_desc`) }}</p>
+              <p v-if="service.failed" class="mt-1 text-sm font-medium text-warning">
+                {{ t('apps_last_sync_failed') }}
+              </p>
+              <p v-if="service.lastSyncAt" class="mt-1 text-xs text-muted">
+                {{ t('apps_last_synced', { time: formatRelativeTime(service.lastSyncAt) }) }}
+              </p>
+            </div>
+          </div>
+
+          <UAlert
+            v-if="
+              service.id === 'garmin' &&
+              garminConnected &&
+              garminErrorMessage === GARMIN_HISTORY_NOT_SHARED_MESSAGE
+            "
+            color="warning"
+            variant="subtle"
+            icon="i-ph-warning-bold"
+            :description="garminErrorMessage"
+          />
+
+          <div class="ml-auto flex shrink-0 items-center justify-end gap-2">
+            <template v-if="!service.connected">
+              <UTooltip
+                :text="
+                  service.disabled
+                    ? t('apps_integration_unavailable', { provider: service.name })
+                    : ''
                 "
+                :disabled="!service.disabled"
+                :content="{ side: 'top' }"
               >
-                {{ isWhoopDisabled ? t('apps_status_unavailable') : t('apps_button_connect') }}
-              </UButton>
-            </UTooltip>
-          </div>
-          <div v-else class="flex items-center gap-2">
+                <div class="flex flex-col items-end gap-1">
+                  <UButton
+                    color="neutral"
+                    variant="outline"
+                    :disabled="service.disabled || coachingStore.isCoachingMode"
+                    :icon="service.id === 'telegram' ? 'i-ph-paper-plane-tilt-bold' : undefined"
+                    @click="
+                      () => {
+                        connectService(service.id)
+                      }
+                    "
+                  >
+                    {{
+                      service.disabled
+                        ? t('apps_status_unavailable')
+                        : service.failed
+                          ? t('apps_button_reconnect')
+                          : service.id === 'telegram'
+                            ? t('apps_button_connect_bot')
+                            : t('apps_button_connect')
+                    }}
+                  </UButton>
+                  <UButton
+                    v-if="service.id === 'intervals' && intervalsOauthEnabled"
+                    color="neutral"
+                    variant="link"
+                    size="xs"
+                    :padded="false"
+                    :disabled="coachingStore.isCoachingMode"
+                    @click="
+                      () => {
+                        trackIntegrationConnectStart('intervals')
+                        navigateTo('/connect-intervals')
+                      }
+                    "
+                  >
+                    {{ t('apps_button_connect_manual') }}
+                  </UButton>
+                </div>
+              </UTooltip>
+            </template>
             <UButton
-              color="primary"
-              variant="solid"
+              v-else-if="service.id !== 'telegram'"
+              color="neutral"
+              variant="outline"
               size="sm"
-              class="font-semibold"
               icon="i-ph-arrows-clockwise-bold"
-              :loading="syncingProviders.has('whoop')"
+              :loading="syncingProviders.has(service.id)"
               @click="
                 () => {
-                  void $emit('sync', 'whoop')
+                  void $emit('sync', service.id)
                 }
               "
             >
               {{ t('apps_button_sync_now') }}
             </UButton>
-            <UDropdownMenu :items="whoopActions">
+            <UDropdownMenu v-if="service.connected || service.failed" :items="service.actions">
               <UButton
                 :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                 color="neutral"
@@ -149,824 +133,9 @@
               />
             </UDropdownMenu>
           </div>
-        </div>
+        </UCard>
       </div>
-    </UCard>
-
-    <!-- Oura -->
-    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
-      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
-        <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
-        >
-          <img
-            src="/images/logos/oura.svg"
-            :alt="t('apps_logo_alt', { provider: 'Oura' })"
-            class="w-full h-full object-cover"
-          />
-        </div>
-        <div>
-          <h2 class="text-base font-semibold text-highlighted">Oura</h2>
-          <p class="text-sm text-muted">{{ t('apps_card_oura_desc') }}</p>
-        </div>
-      </div>
-
-      <div class="ml-auto flex shrink-0 flex-col gap-2">
-        <div class="flex items-center justify-end gap-2">
-          <div v-if="!ouraConnected">
-            <UButton
-              color="neutral"
-              variant="outline"
-              @click="
-                () => {
-                  trackIntegrationConnectStart('oura')
-                  navigateTo('/connect-oura')
-                }
-              "
-            >
-              {{ t('apps_button_connect') }}
-            </UButton>
-          </div>
-          <div v-else class="flex items-center gap-2">
-            <UButton
-              color="primary"
-              variant="solid"
-              size="sm"
-              class="font-semibold"
-              icon="i-ph-arrows-clockwise-bold"
-              :loading="syncingProviders.has('oura')"
-              @click="
-                () => {
-                  void $emit('sync', 'oura')
-                }
-              "
-            >
-              {{ t('apps_button_sync_now') }}
-            </UButton>
-            <UDropdownMenu :items="ouraActions">
-              <UButton
-                :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-                color="neutral"
-                variant="outline"
-                size="sm"
-                icon="i-ph-dots-three-bold"
-              />
-            </UDropdownMenu>
-          </div>
-        </div>
-      </div>
-    </UCard>
-
-    <!-- Withings -->
-    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
-      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
-        <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
-        >
-          <img
-            src="/images/logos/withings.png"
-            :alt="t('apps_logo_alt', { provider: 'Withings' })"
-            class="w-8 h-8 object-contain"
-          />
-        </div>
-        <div>
-          <h2 class="text-base font-semibold text-highlighted">Withings</h2>
-          <p class="text-sm text-muted">{{ t('apps_card_withings_desc') }}</p>
-        </div>
-      </div>
-
-      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
-        <div v-if="!withingsConnected">
-          <UButton
-            color="neutral"
-            variant="outline"
-            @click="
-              () => {
-                trackIntegrationConnectStart('withings')
-                navigateTo('/connect-withings')
-              }
-            "
-          >
-            {{ t('apps_button_connect') }}
-          </UButton>
-        </div>
-        <div v-else class="flex items-center gap-2">
-          <UButton
-            color="primary"
-            variant="solid"
-            size="sm"
-            class="font-semibold"
-            icon="i-ph-arrows-clockwise-bold"
-            :loading="syncingProviders.has('withings')"
-            @click="
-              () => {
-                void $emit('sync', 'withings')
-              }
-            "
-          >
-            {{ t('apps_button_sync_now') }}
-          </UButton>
-          <UDropdownMenu :items="withingsActions">
-            <UButton
-              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              icon="i-ph-dots-three-bold"
-            />
-          </UDropdownMenu>
-        </div>
-      </div>
-    </UCard>
-
-    <!-- Yazio -->
-    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
-      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
-        <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
-        >
-          <img
-            src="/images/logos/yazio_square.webp"
-            :alt="t('apps_logo_alt', { provider: 'Yazio' })"
-            class="w-full h-full object-cover"
-          />
-        </div>
-        <div>
-          <h2 class="text-base font-semibold text-highlighted">Yazio</h2>
-          <p class="text-sm text-muted">{{ t('apps_card_yazio_desc') }}</p>
-        </div>
-      </div>
-
-      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
-        <div v-if="!yazioConnected">
-          <UButton
-            color="neutral"
-            variant="outline"
-            @click="
-              () => {
-                trackIntegrationConnectStart('yazio')
-                navigateTo('/connect-yazio')
-              }
-            "
-          >
-            {{ t('apps_button_connect') }}
-          </UButton>
-        </div>
-        <div v-else class="flex items-center gap-2">
-          <UButton
-            color="primary"
-            variant="solid"
-            size="sm"
-            class="font-semibold"
-            icon="i-ph-arrows-clockwise-bold"
-            :loading="syncingProviders.has('yazio')"
-            @click="
-              () => {
-                void $emit('sync', 'yazio')
-              }
-            "
-          >
-            {{ t('apps_button_sync_now') }}
-          </UButton>
-          <UDropdownMenu :items="yazioActions">
-            <UButton
-              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              icon="i-ph-dots-three-bold"
-            />
-          </UDropdownMenu>
-        </div>
-      </div>
-    </UCard>
-
-    <!-- Fitbit -->
-    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
-      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
-        <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
-        >
-          <img
-            src="/images/logos/fitbit_square.png"
-            :alt="t('apps_logo_alt', { provider: 'Fitbit' })"
-            class="w-full h-full object-cover"
-          />
-        </div>
-        <div>
-          <h2 class="text-base font-semibold text-highlighted">Fitbit</h2>
-          <p class="text-sm text-muted">{{ t('apps_card_fitbit_desc') }}</p>
-        </div>
-      </div>
-
-      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
-        <div v-if="!fitbitConnected">
-          <UButton
-            color="neutral"
-            variant="outline"
-            @click="
-              () => {
-                trackIntegrationConnectStart('fitbit')
-                navigateTo('/connect-fitbit')
-              }
-            "
-          >
-            {{ t('apps_button_connect') }}
-          </UButton>
-        </div>
-        <div v-else class="flex items-center gap-2">
-          <UButton
-            color="primary"
-            variant="solid"
-            size="sm"
-            class="font-semibold"
-            icon="i-ph-arrows-clockwise-bold"
-            :loading="syncingProviders.has('fitbit')"
-            @click="
-              () => {
-                void $emit('sync', 'fitbit')
-              }
-            "
-          >
-            {{ t('apps_button_sync_now') }}
-          </UButton>
-          <UDropdownMenu :items="fitbitActions">
-            <UButton
-              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              icon="i-ph-dots-three-bold"
-            />
-          </UDropdownMenu>
-        </div>
-      </div>
-    </UCard>
-
-    <!-- Hevy -->
-    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
-      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
-        <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
-        >
-          <img
-            src="/images/logos/hevy-icon.png"
-            :alt="t('apps_logo_alt', { provider: 'Hevy' })"
-            class="w-8 h-8 object-contain"
-          />
-        </div>
-        <div>
-          <h2 class="text-base font-semibold text-highlighted">Hevy</h2>
-          <p class="text-sm text-muted">{{ t('apps_card_hevy_desc') }}</p>
-        </div>
-      </div>
-
-      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
-        <div v-if="!hevyConnected">
-          <UButton
-            color="neutral"
-            variant="outline"
-            @click="
-              () => {
-                trackIntegrationConnectStart('hevy')
-                navigateTo('/connect-hevy')
-              }
-            "
-          >
-            {{ t('apps_button_connect') }}
-          </UButton>
-        </div>
-        <div v-else class="flex items-center gap-2">
-          <UButton
-            color="primary"
-            variant="solid"
-            size="sm"
-            class="font-semibold"
-            icon="i-ph-arrows-clockwise-bold"
-            :loading="syncingProviders.has('hevy')"
-            @click="
-              () => {
-                void $emit('sync', 'hevy')
-              }
-            "
-          >
-            {{ t('apps_button_sync_now') }}
-          </UButton>
-          <UDropdownMenu :items="hevyActions">
-            <UButton
-              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              icon="i-ph-dots-three-bold"
-            />
-          </UDropdownMenu>
-        </div>
-      </div>
-    </UCard>
-
-    <!-- Liftosaur -->
-    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
-      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
-        <div class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden rounded-lg">
-          <img
-            src="/images/logos/liftosaur.svg"
-            :alt="t('apps_logo_alt', { provider: 'Liftosaur' })"
-            class="w-full h-full object-cover"
-          />
-        </div>
-        <div>
-          <h2 class="text-base font-semibold text-highlighted">Liftosaur</h2>
-          <p class="text-sm text-muted">{{ t('apps_card_liftosaur_desc') }}</p>
-        </div>
-      </div>
-
-      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
-        <div v-if="!liftosaurConnected">
-          <UButton
-            color="neutral"
-            variant="outline"
-            @click="
-              () => {
-                trackIntegrationConnectStart('liftosaur')
-                navigateTo('/connect-liftosaur')
-              }
-            "
-          >
-            {{ t('apps_button_connect') }}
-          </UButton>
-        </div>
-        <div v-else class="flex items-center gap-2">
-          <UButton
-            color="primary"
-            variant="solid"
-            size="sm"
-            class="font-semibold"
-            icon="i-ph-arrows-clockwise-bold"
-            :loading="syncingProviders.has('liftosaur')"
-            @click="
-              () => {
-                void $emit('sync', 'liftosaur')
-              }
-            "
-          >
-            {{ t('apps_button_sync_now') }}
-          </UButton>
-          <UDropdownMenu :items="liftosaurActions">
-            <UButton
-              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              icon="i-ph-dots-three-bold"
-            />
-          </UDropdownMenu>
-        </div>
-      </div>
-    </UCard>
-
-    <!-- Garmin -->
-    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
-      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
-        <div class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden">
-          <img
-            src="/images/logos/Garmin_Connect_app_1024x1024.png"
-            :alt="t('apps_logo_alt', { provider: 'Garmin' })"
-            class="w-full h-full object-cover"
-          />
-        </div>
-        <div>
-          <h2 class="text-base font-semibold text-highlighted">Garmin</h2>
-          <p class="text-sm text-muted">
-            {{ t('apps_card_garmin_desc') }}
-          </p>
-        </div>
-      </div>
-
-      <UAlert
-        v-if="garminConnected && garminErrorMessage === GARMIN_HISTORY_NOT_SHARED_MESSAGE"
-        color="warning"
-        variant="subtle"
-        icon="i-ph-warning-bold"
-        :description="garminErrorMessage"
-      />
-
-      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
-        <div v-if="!garminConnected">
-          <UButton
-            color="neutral"
-            variant="outline"
-            @click="
-              () => {
-                trackIntegrationConnectStart('garmin')
-                navigateTo('/api/integrations/garmin/authorize', { external: true })
-              }
-            "
-          >
-            {{ t('apps_button_connect') }}
-          </UButton>
-        </div>
-        <div v-else class="flex items-center gap-2">
-          <UButton
-            color="primary"
-            variant="solid"
-            size="sm"
-            class="font-semibold"
-            icon="i-ph-arrows-clockwise-bold"
-            :loading="syncingProviders.has('garmin')"
-            @click="
-              () => {
-                void $emit('sync', 'garmin')
-              }
-            "
-          >
-            {{ t('apps_button_sync_now') }}
-          </UButton>
-          <UDropdownMenu :items="garminActions">
-            <UButton
-              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              icon="i-ph-dots-three-bold"
-            />
-          </UDropdownMenu>
-        </div>
-      </div>
-    </UCard>
-
-    <!-- Wahoo -->
-    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
-      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
-        <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
-        >
-          <img
-            src="/images/logos/wahoo_logo_square.jpeg"
-            :alt="t('apps_logo_alt', { provider: 'Wahoo' })"
-            class="w-full h-full object-cover"
-          />
-        </div>
-        <div>
-          <h2 class="text-base font-semibold text-highlighted">Wahoo</h2>
-          <p class="text-sm text-muted">{{ t('apps_card_wahoo_desc') }}</p>
-        </div>
-      </div>
-
-      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
-        <div v-if="!wahooConnected">
-          <UButton
-            color="neutral"
-            variant="outline"
-            @click="
-              () => {
-                trackIntegrationConnectStart('wahoo')
-                navigateTo('/api/integrations/wahoo/authorize', { external: true })
-              }
-            "
-          >
-            {{ t('apps_button_connect') }}
-          </UButton>
-        </div>
-        <div v-else class="flex items-center gap-2">
-          <UButton
-            color="primary"
-            variant="solid"
-            size="sm"
-            class="font-semibold"
-            icon="i-ph-arrows-clockwise-bold"
-            :loading="syncingProviders.has('wahoo')"
-            @click="
-              () => {
-                void $emit('sync', 'wahoo')
-              }
-            "
-          >
-            {{ t('apps_button_sync_now') }}
-          </UButton>
-          <UDropdownMenu :items="wahooActions">
-            <UButton
-              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              icon="i-ph-dots-three-bold"
-            />
-          </UDropdownMenu>
-        </div>
-      </div>
-    </UCard>
-
-    <!-- Polar -->
-    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
-      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
-        <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
-        >
-          <img
-            src="/images/logos/polar_logo_square.png"
-            :alt="t('apps_logo_alt', { provider: 'Polar' })"
-            class="w-8 h-8 object-contain"
-          />
-        </div>
-        <div>
-          <h2 class="text-base font-semibold text-highlighted">Polar</h2>
-          <p class="text-sm text-muted">{{ t('apps_card_polar_desc') }}</p>
-        </div>
-      </div>
-
-      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
-        <div v-if="!polarConnected">
-          <UButton
-            color="neutral"
-            variant="outline"
-            @click="
-              () => {
-                trackIntegrationConnectStart('polar')
-                navigateTo('/api/integrations/polar/authorize', { external: true })
-              }
-            "
-          >
-            {{ t('apps_button_connect') }}
-          </UButton>
-        </div>
-        <div v-else class="flex items-center gap-2">
-          <UButton
-            color="primary"
-            variant="solid"
-            size="sm"
-            class="font-semibold"
-            icon="i-ph-arrows-clockwise-bold"
-            :loading="syncingProviders.has('polar')"
-            @click="
-              () => {
-                void $emit('sync', 'polar')
-              }
-            "
-          >
-            {{ t('apps_button_sync_now') }}
-          </UButton>
-          <UDropdownMenu :items="polarActions">
-            <UButton
-              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              icon="i-ph-dots-three-bold"
-            />
-          </UDropdownMenu>
-        </div>
-      </div>
-    </UCard>
-
-    <!-- Strava -->
-    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
-      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
-        <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
-        >
-          <img
-            src="/images/logos/strava.svg"
-            :alt="t('apps_logo_alt', { provider: 'Strava' })"
-            class="w-full h-full object-cover"
-          />
-        </div>
-        <div>
-          <h2 class="text-base font-semibold text-highlighted">Strava</h2>
-          <p class="text-sm text-muted">{{ t('apps_card_strava_desc') }}</p>
-        </div>
-      </div>
-
-      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
-        <div v-if="!stravaConnected">
-          <UTooltip
-            :text="
-              isStravaDisabled ? t('apps_integration_unavailable', { provider: 'Strava' }) : ''
-            "
-            :content="{ side: 'top' }"
-          >
-            <UButton
-              color="neutral"
-              variant="outline"
-              :disabled="isStravaDisabled"
-              @click="
-                () => {
-                  if (isStravaDisabled) return
-                  trackIntegrationConnectStart('strava')
-                  connectAccount('strava')
-                }
-              "
-            >
-              {{ isStravaDisabled ? t('apps_status_unavailable') : t('apps_button_connect') }}
-            </UButton>
-          </UTooltip>
-        </div>
-        <div v-else class="flex items-center gap-2">
-          <UButton
-            color="primary"
-            variant="solid"
-            size="sm"
-            class="font-semibold"
-            icon="i-ph-arrows-clockwise-bold"
-            :loading="syncingProviders.has('strava')"
-            @click="
-              () => {
-                void $emit('sync', 'strava')
-              }
-            "
-          >
-            {{ t('apps_button_sync_now') }}
-          </UButton>
-          <UDropdownMenu :items="stravaActions">
-            <UButton
-              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              icon="i-ph-dots-three-bold"
-            />
-          </UDropdownMenu>
-        </div>
-      </div>
-    </UCard>
-
-    <!-- ROUVY -->
-    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
-      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
-        <div class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden">
-          <img
-            src="/images/logos/rouvy-symbol-rgb.svg"
-            :alt="t('apps_logo_alt', { provider: 'ROUVY' })"
-            class="w-full h-full object-contain"
-          />
-        </div>
-        <div>
-          <h2 class="text-base font-semibold text-highlighted">ROUVY</h2>
-          <p class="text-sm text-muted">{{ t('apps_card_rouvy_desc') }}</p>
-        </div>
-      </div>
-
-      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
-        <div v-if="!rouvyConnected">
-          <UButton
-            color="neutral"
-            variant="outline"
-            @click="
-              () => {
-                trackIntegrationConnectStart('rouvy')
-                navigateTo('/api/integrations/rouvy/authorize', { external: true })
-              }
-            "
-          >
-            {{ t('apps_button_connect') }}
-          </UButton>
-        </div>
-        <div v-else class="flex items-center gap-2">
-          <UButton
-            color="primary"
-            variant="solid"
-            size="sm"
-            class="font-semibold"
-            icon="i-ph-arrows-clockwise-bold"
-            :loading="syncingProviders.has('rouvy')"
-            @click="
-              () => {
-                void $emit('sync', 'rouvy')
-              }
-            "
-          >
-            {{ t('apps_button_sync_now') }}
-          </UButton>
-          <UDropdownMenu :items="rouvyActions">
-            <UButton
-              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              icon="i-ph-dots-three-bold"
-            />
-          </UDropdownMenu>
-        </div>
-      </div>
-    </UCard>
-
-    <!-- Ultrahuman -->
-    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
-      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
-        <div
-          class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden rounded-lg bg-black p-1.5"
-        >
-          <img
-            src="/images/logos/ultrahuman_logo.png"
-            :alt="t('apps_logo_alt', { provider: 'Ultrahuman' })"
-            class="w-full h-full object-cover"
-          />
-        </div>
-        <div>
-          <h2 class="text-base font-semibold text-highlighted">Ultrahuman</h2>
-          <p class="text-sm text-muted">{{ t('apps_card_ultrahuman_desc') }}</p>
-        </div>
-      </div>
-
-      <div class="ml-auto flex shrink-0 flex-col gap-2">
-        <div class="flex items-center justify-end gap-2">
-          <div v-if="!ultrahumanConnected">
-            <UButton
-              color="neutral"
-              variant="outline"
-              @click="
-                () => {
-                  trackIntegrationConnectStart('ultrahuman')
-                  navigateTo('/api/integrations/ultrahuman/authorize', { external: true })
-                }
-              "
-            >
-              {{ t('apps_button_connect') }}
-            </UButton>
-          </div>
-          <div v-else class="flex items-center gap-2">
-            <UButton
-              color="primary"
-              variant="solid"
-              size="sm"
-              class="font-semibold"
-              icon="i-ph-arrows-clockwise-bold"
-              :loading="syncingProviders.has('ultrahuman')"
-              @click="
-                () => {
-                  void $emit('sync', 'ultrahuman')
-                }
-              "
-            >
-              {{ t('apps_button_sync_now') }}
-            </UButton>
-            <UDropdownMenu :items="ultrahumanActions">
-              <UButton
-                :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-                color="neutral"
-                variant="outline"
-                size="sm"
-                icon="i-ph-dots-three-bold"
-              />
-            </UDropdownMenu>
-          </div>
-        </div>
-      </div>
-    </UCard>
-
-    <!-- Telegram -->
-    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
-      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
-        <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
-        >
-          <UIcon name="i-simple-icons-telegram" class="w-8 h-8 text-[#26A5E4]" />
-        </div>
-        <div>
-          <h2 class="text-base font-semibold text-highlighted">Telegram</h2>
-          <p class="text-sm text-muted">{{ t('apps_card_telegram_desc') }}</p>
-        </div>
-      </div>
-
-      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
-        <div v-if="!telegramConnected">
-          <UButton
-            color="neutral"
-            variant="outline"
-            icon="i-ph-paper-plane-tilt-bold"
-            @click="
-              () => {
-                trackIntegrationConnectStart('telegram')
-                $emit('connect-telegram')
-              }
-            "
-          >
-            {{ t('apps_button_connect_bot') }}
-          </UButton>
-        </div>
-        <div v-else class="flex items-center gap-2">
-          <UButton
-            color="primary"
-            variant="solid"
-            size="sm"
-            class="font-semibold"
-            icon="i-ph-check-circle-bold"
-          >
-            {{ t('apps_status_connected') }}
-          </UButton>
-
-          <UDropdownMenu :items="telegramActions">
-            <UButton
-              :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              icon="i-ph-dots-three-bold"
-            />
-          </UDropdownMenu>
-        </div>
-      </div>
-    </UCard>
+    </section>
 
     <UModal
       v-model:open="advancedSyncModalOpen"
@@ -1306,6 +475,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '#shared/garmin'
+  import type { IntegrationStatus } from '~/utils/integrations'
   type ProviderSettingOption =
     | {
         key: string
@@ -1365,11 +535,15 @@
     integrationSettings: Record<string, any>
     wahooConnected: boolean
     wahooIngestWorkouts: boolean
+    /** Raw statuses, for failed connections and the time of the last sync. */
+    integrations?: (IntegrationStatus & { lastSyncAt?: string | null })[]
   }>()
 
   const { t } = useTranslate('settings')
   const { signIn } = useAuth()
+  const coachingStore = useCoachingStore()
   const { trackIntegrationConnectStart } = useAnalytics()
+  const { formatRelativeTime } = useFormat()
   const advancedSyncModalOpen = ref(false)
   const advancedSyncProvider = ref<'intervals' | 'liftosaur'>('intervals')
   const advancedSyncProviderName = computed(() =>
@@ -1735,6 +909,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'intervals')
       }
     ]
@@ -1755,6 +930,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'wahoo')
       }
     ]
@@ -1773,6 +949,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'whoop')
       }
     ]
@@ -1791,6 +968,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'oura')
       }
     ]
@@ -1809,6 +987,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'withings')
       }
     ]
@@ -1827,6 +1006,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'yazio')
       }
     ]
@@ -1845,6 +1025,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'fitbit')
       }
     ]
@@ -1863,6 +1044,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'hevy')
       }
     ]
@@ -1889,6 +1071,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'liftosaur')
       }
     ]
@@ -1907,6 +1090,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'strava')
       }
     ]
@@ -1918,6 +1102,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'rouvy')
       }
     ]
@@ -1936,6 +1121,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'polar')
       }
     ]
@@ -1954,6 +1140,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'garmin')
       }
     ]
@@ -1979,6 +1166,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'ultrahuman')
       }
     ]
@@ -1990,6 +1178,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'telegram')
       }
     ]
@@ -2003,5 +1192,112 @@
   const isWhoopDisabled = computed(() => {
     const hostname = import.meta.client ? window.location.hostname : useRequestURL().hostname
     return hostname === 'coachwatts.com' || hostname === 'www.coachwatts.com'
+  })
+
+  const AUTHORIZE_PROVIDERS = ['garmin', 'wahoo', 'polar', 'rouvy', 'ultrahuman']
+
+  function connectService(provider: string) {
+    trackIntegrationConnectStart(provider)
+    if (provider === 'telegram') emit('connect-telegram')
+    else if (provider === 'strava') connectAccount('strava')
+    else if (provider === 'intervals' && intervalsOauthEnabled) connectAccount('intervals')
+    else if (AUTHORIZE_PROVIDERS.includes(provider))
+      navigateTo(`/api/integrations/${provider}/authorize`, { external: true })
+    else navigateTo(`/connect-${provider}`)
+  }
+
+  const serviceGroups = computed(() => {
+    const services = [
+      { id: 'intervals', name: 'Intervals.icu', logo: 'intervals.png', actions: intervalsActions },
+      {
+        id: 'whoop',
+        name: 'WHOOP',
+        logo: 'whoop_square.svg',
+        actions: whoopActions,
+        disabled: isWhoopDisabled.value
+      },
+      { id: 'oura', name: 'Oura', logo: 'oura.svg', actions: ouraActions },
+      {
+        id: 'withings',
+        name: 'Withings',
+        logo: 'withings.png',
+        contain: true,
+        actions: withingsActions
+      },
+      { id: 'yazio', name: 'Yazio', logo: 'yazio_square.webp', actions: yazioActions },
+      { id: 'fitbit', name: 'Fitbit', logo: 'fitbit_square.png', actions: fitbitActions },
+      { id: 'hevy', name: 'Hevy', logo: 'hevy-icon.png', contain: true, actions: hevyActions },
+      { id: 'liftosaur', name: 'Liftosaur', logo: 'liftosaur.svg', actions: liftosaurActions },
+      {
+        id: 'garmin',
+        name: 'Garmin',
+        logo: 'Garmin_Connect_app_1024x1024.png',
+        actions: garminActions
+      },
+      { id: 'wahoo', name: 'Wahoo', logo: 'wahoo_logo_square.jpeg', actions: wahooActions },
+      {
+        id: 'polar',
+        name: 'Polar',
+        logo: 'polar_logo_square.png',
+        contain: true,
+        actions: polarActions
+      },
+      {
+        id: 'strava',
+        name: 'Strava',
+        logo: 'strava.svg',
+        actions: stravaActions,
+        disabled: isStravaDisabled.value
+      },
+      {
+        id: 'rouvy',
+        name: 'ROUVY',
+        logo: 'rouvy-symbol-rgb.svg',
+        contain: true,
+        actions: rouvyActions
+      },
+      {
+        id: 'ultrahuman',
+        name: 'Ultrahuman',
+        logo: 'ultrahuman_logo.png',
+        actions: ultrahumanActions
+      },
+      { id: 'telegram', name: 'Telegram', logo: '', actions: telegramActions }
+    ].map((service) => {
+      const connected = Boolean(props[`${service.id}Connected` as keyof typeof props])
+      const status = props.integrations?.find((entry) => entry.provider === service.id)
+      // Not "connected" to the server, but the athlete did set it up.
+      const failed = !connected && status?.syncStatus === 'FAILED'
+      return {
+        ...service,
+        // An outage can fail a sync while the connection still works, so offer both ways out.
+        actions: failed
+          ? [
+              [
+                {
+                  label: t.value('apps_button_sync_now'),
+                  icon: 'i-ph-arrows-clockwise-bold',
+                  onSelect: () => emit('sync', service.id)
+                }
+              ],
+              ...service.actions.value
+            ]
+          : service.actions.value,
+        connected,
+        failed,
+        lastSyncAt: connected ? status?.lastSyncAt : null
+      }
+    })
+
+    return [
+      {
+        title: t.value('apps_status_connected'),
+        services: services.filter((service) => service.connected || service.failed)
+      },
+      {
+        title: t.value('apps_more_services'),
+        services: services.filter((service) => !service.connected && !service.failed)
+      }
+    ].filter((group) => group.services.length)
   })
 </script>

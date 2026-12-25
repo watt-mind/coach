@@ -1,50 +1,27 @@
 <template>
-  <UModal v-model:open="isOpen" class="sm:max-w-4xl" :title="t('training_load_title')">
-    <template #header>
-      <div class="flex w-full items-start justify-between gap-6">
-        <div class="min-w-0">
-          <div>{{ t('training_load_title') }}</div>
-          <p class="mt-2 text-sm text-muted">
-            {{ t('training_load_desc_period') }}
-          </p>
-        </div>
-
-        <div class="flex shrink-0 flex-col items-end gap-2">
-          <UButton
-            icon="i-ph-x-bold"
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            :aria-label="t('training_load_close')"
-            class="-mr-2"
-            @click="
-              () => {
-                isOpen = false
-              }
-            "
-          />
-
-          <div v-if="isGarminConnected" class="flex items-center gap-1.5 whitespace-nowrap">
-            <span class="text-xs font-medium text-muted">{{ t('training_load_includes') }}</span>
-            <img
-              src="/images/logos/Garmin-Tag-black-high-res.png"
-              class="h-4 w-auto dark:hidden"
-              alt="Garmin"
-            />
-            <img
-              src="/images/logos/Garmin-Tag-white-high-res.png"
-              class="hidden h-4 w-auto dark:block"
-              alt="Garmin"
-            />
-          </div>
-        </div>
-      </div>
-    </template>
-
+  <UModal
+    v-model:open="isOpen"
+    :ui="{ content: 'sm:max-w-4xl' }"
+    :title="t('training_load_title')"
+    :description="t('training_load_desc_period')"
+  >
     <template #body>
       <div class="space-y-6">
-        <div class="flex items-center justify-between">
-          <p class="text-sm text-muted">{{ t('training_load_desc_90') }}</p>
+        <div v-if="isGarminConnected" class="flex items-center justify-end gap-1.5">
+          <span class="text-xs font-medium text-muted">{{ t('training_load_includes') }}</span>
+          <img
+            src="/images/logos/Garmin-Tag-black-high-res.png"
+            class="h-4 w-auto dark:hidden"
+            alt="Garmin"
+          />
+          <img
+            src="/images/logos/Garmin-Tag-white-high-res.png"
+            class="hidden h-4 w-auto dark:block"
+            alt="Garmin"
+          />
+        </div>
+
+        <div class="flex justify-end">
           <USelect
             v-model="selectedPeriod"
             :aria-label="$t({ key: 'time_period', ns: 'a11y' })"
@@ -56,19 +33,18 @@
 
         <!-- PMC Chart -->
         <PMCChart :days="selectedPeriod" />
-
-        <!-- Actions -->
-        <div class="flex justify-end pt-4 border-t border-default">
-          <UButton
-            to="/performance"
-            color="primary"
-            variant="solid"
-            icon="i-ph-chart-bar-bold"
-            trailing
-            >{{ t('training_load_view_full') }}</UButton
-          >
-        </div>
       </div>
+    </template>
+
+    <template #footer>
+      <UButton
+        to="/performance"
+        color="primary"
+        variant="solid"
+        icon="i-ph-chart-bar-bold"
+        trailing
+        >{{ t('training_load_view_full') }}</UButton
+      >
     </template>
   </UModal>
 </template>

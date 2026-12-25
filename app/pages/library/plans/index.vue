@@ -21,7 +21,7 @@
 
     <template #body>
       <div class="space-y-6">
-        <div class="flex flex-col justify-between gap-4 px-1 md:flex-row md:items-center sm:px-0">
+        <div class="flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div>
             <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ $t({ key: 'navigation_library_plans', ns: 'common' }) }}
@@ -36,8 +36,8 @@
                 size="xs"
                 :aria-pressed="librarySource === option.value"
                 :color="librarySource === option.value ? 'primary' : 'neutral'"
-                :variant="librarySource === option.value ? 'solid' : 'ghost'"
-                class="shrink-0 rounded-xl px-3"
+                :variant="librarySource === option.value ? 'soft' : 'ghost'"
+                class="shrink-0 px-3"
                 @click="
                   () => {
                     librarySource = option.value
@@ -53,7 +53,7 @@
                 color="neutral"
                 variant="outline"
                 icon="i-ph-folder-open-bold"
-                class="min-w-0 flex-1 justify-start rounded-xl px-3 lg:hidden"
+                class="min-w-0 flex-1 justify-start px-3 lg:hidden"
                 @click="
                   () => {
                     showContextModal = true
@@ -81,7 +81,7 @@
                 color="neutral"
                 variant="outline"
                 icon="i-ph-folder-open-bold"
-                class="w-full justify-start rounded-xl px-3"
+                class="w-full justify-start px-3"
                 @click="
                   () => {
                     showContextModal = true
@@ -318,7 +318,9 @@
                       color="neutral"
                       variant="outline"
                       :label="
-                        canEditPlan(plan) ? tl('plans_architect') : tl('plans_add_to_library')
+                        canEditPlan(plan)
+                          ? tl('overview_edit_structure')
+                          : tl('plans_add_to_library')
                       "
                       icon="i-ph-note-pencil-bold"
                       :loading="importingPlanIds.includes(plan.id)"
@@ -459,7 +461,7 @@
           <UButton
             v-for="tab in planTabs"
             :key="tab.value"
-            class="w-full justify-start gap-3 rounded-xl border px-3 py-2 text-left"
+            class="w-full justify-start gap-3 border px-3 py-2 text-left"
             :aria-pressed="selectedTab === tab.value"
             :color="selectedTab === tab.value ? 'primary' : 'neutral'"
             :variant="selectedTab === tab.value ? 'soft' : 'ghost'"
@@ -487,7 +489,7 @@
                 :aria-pressed="librarySource === option.value"
                 :color="librarySource === option.value ? 'primary' : 'neutral'"
                 :variant="librarySource === option.value ? 'soft' : 'ghost'"
-                class="rounded-xl px-3"
+                class="px-3"
                 @click="
                   () => {
                     librarySource = option.value
@@ -712,9 +714,7 @@
     return `${selectedLibrarySourceLabel.value} • ${selectedFolderLabel.value}`
   })
   const contextButtonLabel = computed(() =>
-    selectedTab.value === 'my'
-      ? `${selectedTabLabel.value} • ${selectedFolderContextLabel.value}`
-      : selectedTabLabel.value
+    selectedTab.value === 'my' ? selectedFolderContextLabel.value : selectedTabLabel.value
   )
 
   const isFolderModalOpen = ref(false)

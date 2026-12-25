@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="profile-settings">
     <template #header>
-      <UDashboardNavbar :title="t('settings_title')">
+      <UDashboardNavbar :title="t('settings_title')" :ui="{ title: 'hidden!' }">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -18,8 +18,12 @@
     </template>
 
     <template #body>
-      <div class="flex-1 overflow-y-auto">
-        <div class="mx-auto max-w-4xl space-y-6 px-1 pt-3 sm:px-0">
+      <div class="w-full max-w-4xl pt-3 sm:pt-5">
+        <div class="space-y-6">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+            {{ activeTabLabel }}
+          </h1>
+
           <UAlert
             v-if="route.query.error === 'OAuthAccountNotLinked'"
             role="alert"
@@ -51,7 +55,7 @@
           />
 
           <div v-show="activeTab === 'availability'" class="space-y-4">
-            <UCard :ui="{ ...profileSettingsCardUi, body: 'p-0 sm:p-0' }">
+            <UCard :ui="{ ...profileSettingsCardUi, header: 'pb-4 sm:pb-4', body: 'p-0 sm:p-0' }">
               <template #header>
                 <h2 class="text-base font-semibold text-highlighted">
                   {{ t('availability_header_title') }}
@@ -71,7 +75,7 @@
                 <div
                   v-for="i in 7"
                   :key="i"
-                  class="h-48 w-full bg-muted rounded-xl border border-default animate-pulse"
+                  class="h-10 w-full bg-muted rounded-lg animate-pulse"
                 />
               </div>
             </UCard>
@@ -291,6 +295,9 @@
   const route = useRoute()
   const router = useRouter()
   const activeTab = ref((route.query.tab as string) || 'basic')
+  const activeTabLabel = computed(
+    () => tabs.value.find((tab) => tab.id === activeTab.value)?.label ?? t.value('settings_title')
+  )
   const focusSection = ref<MissingProfileSectionId | null>(null)
   const focusRequestId = ref(0)
   const highlightedSections = ref<MissingProfileSectionId[]>([])
@@ -307,8 +314,12 @@
   const deletedSportSettingIds = ref<string[]>([])
   const sportSettingsSaveWarnings = ref<Array<{ id: string; name: string; issues: string[] }>>([])
 
+  // Only on the two tabs that hold the missing fields.
   const showMissingFieldsGuide = computed(
-    () => missingFields.value.length > 0 && !missingFieldsGuideDismissed.value
+    () =>
+      missingFields.value.length > 0 &&
+      !missingFieldsGuideDismissed.value &&
+      ['basic', 'sports'].includes(activeTab.value)
   )
 
   function dismissMissingFieldsGuide() {

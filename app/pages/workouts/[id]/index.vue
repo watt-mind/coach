@@ -1,36 +1,12 @@
 <template>
-  <UDashboardPanel id="workout-detail" :ui="{ body: 'p-0' }">
+  <UDashboardPanel id="workout-detail">
     <template #header>
       <UDashboardNavbar
         :ui="{ title: 'hidden!' }"
         :title="workout ? t('detail_page_title', { title: workout.title }) : t('details_title')"
       >
         <template #leading>
-          <UButton
-            icon="i-ph-arrow-left-bold"
-            color="neutral"
-            variant="ghost"
-            class="hidden whitespace-nowrap sm:flex"
-            @click="
-              () => {
-                void goBack()
-              }
-            "
-          >
-            {{ t('back_to_data') }}
-          </UButton>
-          <UButton
-            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-ph-arrow-left-bold"
-            color="neutral"
-            variant="ghost"
-            class="sm:hidden"
-            @click="
-              () => {
-                void goBack()
-              }
-            "
-          />
+          <UiBackButton to="/workouts" history />
         </template>
 
         <template #right>
@@ -169,7 +145,6 @@
               :color="isAnalyzed ? 'primary' : 'neutral'"
               :variant="isAnalyzed ? 'solid' : 'outline'"
               size="sm"
-              class="font-semibold"
               :aria-label="t('controls_chat_about')"
               @click="
                 () => {
@@ -216,7 +191,7 @@
     </template>
 
     <template #body>
-      <div class="mx-auto w-full max-w-6xl overflow-x-hidden p-3 pb-10 sm:p-6">
+      <div class="mx-auto w-full max-w-6xl shrink-0 overflow-x-clip pt-3">
         <WorkoutDetailSkeleton v-if="loading" />
 
         <UAlert
@@ -585,6 +560,7 @@
           >
             <NotesEditor
               v-model="workout.notes"
+              hide-title
               :notes-updated-at="workout.notesUpdatedAt"
               :api-endpoint="`/api/workouts/${workout.id}/notes`"
               class="border-0! p-0!"
@@ -708,7 +684,7 @@
     <template #footer>
       <div class="flex justify-end gap-2">
         <UButton
-          :label="t('banner_exit')"
+          :label="$t({ key: 'common_cancel', ns: 'common' })"
           color="neutral"
           variant="outline"
           @click="
@@ -752,18 +728,6 @@
         @copy="copyToClipboard"
       />
     </template>
-    <template #footer>
-      <UButton
-        :label="t('banner_exit')"
-        color="neutral"
-        variant="outline"
-        @click="
-          () => {
-            isShareModalOpen = false
-          }
-        "
-      />
-    </template>
   </UModal>
 
   <!-- Stream Chart Modal -->
@@ -796,18 +760,6 @@
       />
       <div v-else class="text-sm text-muted py-4">{{ t('modal_extras_empty') }}</div>
     </template>
-    <template #footer>
-      <UButton
-        :label="t('banner_exit')"
-        color="neutral"
-        variant="outline"
-        @click="
-          () => {
-            isExtrasMetaModalOpen = false
-          }
-        "
-      />
-    </template>
   </UModal>
 
   <!-- Edit Workout Modal -->
@@ -825,45 +777,15 @@
     :title="t('modal_delete_title')"
     :description="t('modal_delete_desc')"
   >
-    <template #body>
-      <div class="space-y-4">
-        <div class="bg-error/5 p-4 rounded-lg">
-          <div class="flex items-start gap-3">
-            <UIcon name="i-ph-warning-bold" class="w-6 h-6 text-error flex-shrink-0" />
-            <div>
-              <h3 class="text-base font-semibold text-error">
-                {{ t('modal_delete_sure') }}
-              </h3>
-              <p class="text-sm text-error mt-1">
-                {{ t('modal_delete_action_desc') }}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div v-if="shouldShowSyncSourceNote(workout)" class="bg-warning/5 p-4 rounded-lg">
-          <div class="flex items-start gap-3">
-            <UIcon name="i-ph-arrows-clockwise-bold" class="w-6 h-6 text-muted flex-shrink-0" />
-            <div>
-              <h3 class="text-base font-semibold text-warning">
-                {{ t('modal_delete_sync_note_title') }}
-              </h3>
-              <p class="text-xs text-warning mt-1">
-                {{
-                  t('modal_delete_sync_note_desc', {
-                    source: getWorkoutSourceLabel(workout)
-                  })
-                }}
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
+    <template v-if="shouldShowSyncSourceNote(workout)" #body>
+      <p class="text-sm text-muted">
+        {{ t('modal_delete_sync_note_desc', { source: getWorkoutSourceLabel(workout) }) }}
+      </p>
     </template>
     <template #footer>
       <div class="flex justify-end gap-2">
         <UButton
-          :label="t('banner_exit')"
+          :label="$t({ key: 'common_cancel', ns: 'common' })"
           color="neutral"
           variant="outline"
           @click="
@@ -927,6 +849,7 @@
 </template>
 
 <script setup lang="ts">
+  import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useNow } from '@vueuse/core'
@@ -935,6 +858,7 @@
   import { isAnalysisInProgress } from '#shared/analysis-status'
   import type { ChartMetric } from '#shared/workout-render-model'
   import StreamChartModal from '~/components/charts/streams/StreamChartModal.vue'
+  import { personalBestLabel, personalBestOrder, personalBestTime } from '~/utils/personal-bests'
   import AnalysisFacts from '~/components/workouts/detail/AnalysisFacts.vue'
   import KeyNumbers from '~/components/workouts/detail/KeyNumbers.vue'
   import MetricList from '~/components/workouts/detail/MetricList.vue'
@@ -967,8 +891,11 @@
 
   const { t } = useTranslate('workout')
   const { t: tt } = useTranslate('workout-tooltips')
+  const { t: tPerformance } = useTranslate('performance')
+  const { t: tProfile } = useTranslate('profile')
 
-  const { units, distanceValue, distanceUnit, distanceText } = useDistanceUnits()
+  const { units, distanceValue, distanceUnit, distanceText, elevationValue, elevationUnit } =
+    useDistanceUnits()
   const { formatTime } = useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
   const { trackWorkoutViewDetail, trackWorkoutSectionView } = useAnalytics()
@@ -1120,10 +1047,16 @@
     computed(() => workout.value?.id)
   )
 
-  const copyToClipboard = () => {
+  const copyToClipboard = async () => {
     if (!shareLink.value) return
     if (import.meta.client) {
-      navigator.clipboard.writeText(shareLink.value)
+      try {
+        await navigator.clipboard.writeText(shareLink.value)
+      } catch {
+        // Without permission or a secure page the browser refuses.
+        toast.add({ title: t.value('detail_copy_failed'), color: 'error' })
+        return
+      }
       toast.add({
         title: t.value('detail_copied'),
         description: t.value('detail_link_copied'),
@@ -1224,27 +1157,18 @@
     return workout.value.personalBests
       .filter((pb: any) => pb && typeof pb.type === 'string' && pb.type.length > 0)
       .map((pb: any) => {
-        const isPace = pb.unit === 's'
-        let displayValue = pb.value.toString()
-        if (isPace) {
-          const mins = Math.floor(pb.value / 60)
-          const secs = Math.floor(pb.value % 60)
-          displayValue = `${mins}:${secs.toString().padStart(2, '0')}`
-        }
-
-        // Localize common PB types
-        let label = pb.type.replace(/_/g, ' ').replace('RUN ', '').replace('POWER ', 'Peak ')
-        const typeKey = `achievement_${pb.type.toLowerCase()}`
-        if (typeof t.value === 'function' && t.value(typeKey) !== typeKey) {
-          label = t.value(typeKey)
-        }
-
+        const isTime = pb.unit === 's'
         return {
           type: pb.type as string,
-          label: label as string,
-          text: `${displayValue}${isPace ? '' : ` ${pb.unit ?? ''}`}`.trim()
+          label: personalBestLabel(tProfile.value, pb.type),
+          text: isTime
+            ? personalBestTime(pb.value)
+            : `${pb.unit === 'm' ? formatNumber(elevationValue(pb.value)) : formatNumber(pb.value)} ${
+                pb.unit === 'm' ? elevationUnit.value : (pb.unit ?? '')
+              }`.trim()
         }
       })
+      .sort((a: any, b: any) => personalBestOrder(a.type) - personalBestOrder(b.type))
   })
 
   const isEditModalOpen = ref(false)
@@ -1292,21 +1216,21 @@
         key: 'tss',
         label: t.value('metrics_tss'),
         metricKey: 'TSS (Load)',
-        value: workout.value.tss.toFixed(1)
+        value: formatNumber(workout.value.tss, 1)
       })
     if (workout.value.intensity)
       metrics.push({
         key: 'intensity',
         label: t.value('detail_intensity_if'),
         metricKey: 'Intensity (IF)',
-        value: workout.value.intensity.toFixed(2)
+        value: formatNumber(workout.value.intensity, 2)
       })
     if (workout.value.trainingLoad)
       metrics.push({
         key: 'load',
         label: t.value('detail_training_load'),
         metricKey: 'Training Load',
-        value: workout.value.trainingLoad.toFixed(0)
+        value: formatNumber(workout.value.trainingLoad, 0)
       })
 
     // Heart Rate
@@ -1331,35 +1255,35 @@
         key: 'avgWatts',
         label: t.value('metrics_avg_power'),
         metricKey: 'Avg Power',
-        value: `${workout.value.averageWatts}W`
+        value: `${workout.value.averageWatts} W`
       })
     if (workout.value.maxWatts)
       metrics.push({
         key: 'maxWatts',
         label: t.value('metrics_max_power'),
         metricKey: 'Max Power',
-        value: `${workout.value.maxWatts}W`
+        value: `${workout.value.maxWatts} W`
       })
     if (workout.value.normalizedPower)
       metrics.push({
         key: 'np',
         label: t.value('metrics_np'),
         metricKey: 'Norm Power',
-        value: `${workout.value.normalizedPower}W`
+        value: `${workout.value.normalizedPower} W`
       })
     if (workout.value.variabilityIndex)
       metrics.push({
         key: 'vi',
         label: t.value('detail_vi'),
         metricKey: 'Variability Index (VI)',
-        value: workout.value.variabilityIndex.toFixed(2)
+        value: formatNumber(workout.value.variabilityIndex, 2)
       })
     if (workout.value.efficiencyFactor)
       metrics.push({
         key: 'ef',
         label: t.value('detail_ef'),
         metricKey: 'Efficiency Factor (EF)',
-        value: workout.value.efficiencyFactor.toFixed(2)
+        value: formatNumber(workout.value.efficiencyFactor, 2)
       })
 
     // Others
@@ -1375,7 +1299,7 @@
         key: 'calories',
         label: t.value('metrics_calories'),
         metricKey: 'Calories',
-        value: `${workout.value.calories} kcal`
+        value: `${formatNumber(workout.value.calories)} kcal`
       })
     if (workout.value.elevationGain)
       metrics.push({
@@ -1389,48 +1313,48 @@
         key: 'kj',
         label: t.value('detail_work_kj'),
         metricKey: 'Work (kJ)',
-        value: `${workout.value.kilojoules} kJ`
+        value: `${formatNumber(workout.value.kilojoules)} kJ`
       })
     if (workout.value.strainScore)
       metrics.push({
         key: 'strain',
         label: t.value('detail_strain_score'),
         metricKey: 'Strain Score',
-        value: workout.value.strainScore.toFixed(1)
+        value: formatNumber(workout.value.strainScore, 1)
       })
     if (workout.value.hrLoad)
       metrics.push({
         key: 'hrLoad',
         label: t.value('detail_hr_load'),
         metricKey: 'HR Load',
-        value: workout.value.hrLoad.toFixed(0)
+        value: formatNumber(workout.value.hrLoad, 0)
       })
     if (workout.value.workAboveFtp)
       metrics.push({
         key: 'workAboveFtp',
         label: t.value('metrics_work') + ' > FTP',
         metricKey: 'Work > FTP',
-        value: `${(workout.value.workAboveFtp / 1000).toFixed(1)} kJ`
+        value: `${formatNumber(workout.value.workAboveFtp / 1000, 1)} kJ`
       })
     if (workout.value.wBalDepletion)
       metrics.push({
         key: 'wBal',
         label: t.value('detail_wbal_depletion'),
         metricKey: "W' Bal Depletion",
-        value: `${(workout.value.wBalDepletion / 1000).toFixed(1)} kJ`
+        value: `${formatNumber(workout.value.wBalDepletion / 1000, 1)} kJ`
       })
     if (workout.value.wPrime)
       metrics.push({
         key: 'wPrime',
         label: "W'",
-        value: `${(workout.value.wPrime / 1000).toFixed(1)} kJ`
+        value: `${formatNumber(workout.value.wPrime / 1000, 1)} kJ`
       })
     if (workout.value.carbsUsed)
       metrics.push({
         key: 'carbs',
         label: t.value('metrics_carbs'),
         metricKey: 'Carbs Used',
-        value: `${workout.value.carbsUsed} g`
+        value: `${formatNumber(workout.value.carbsUsed)} g`
       })
 
     // Training status
@@ -1439,21 +1363,21 @@
         key: 'ctl',
         label: t.value('detail_ctl_fitness'),
         metricKey: 'CTL (Fitness)',
-        value: workout.value.ctl.toFixed(1)
+        value: formatNumber(workout.value.ctl, 1)
       })
     if (workout.value.atl)
       metrics.push({
         key: 'atl',
         label: t.value('detail_atl_fatigue'),
         metricKey: 'ATL (Fatigue)',
-        value: workout.value.atl.toFixed(1)
+        value: formatNumber(workout.value.atl, 1)
       })
     if (workout.value.ftp)
       metrics.push({
         key: 'ftp',
         label: t.value('detail_ftp_at_time'),
         metricKey: 'FTP at Time',
-        value: `${workout.value.ftp}W`
+        value: `${workout.value.ftp} W`
       })
 
     // Subjective metrics
@@ -1548,7 +1472,7 @@
           key: 'fitTotalCalories',
           label: t.value('metrics_calories'),
           metricKey: 'Calories',
-          value: `${Math.round(sessionSummary.totalCalories)} kcal`,
+          value: `${formatNumber(sessionSummary.totalCalories)} kcal`,
           source: 'fit'
         })
 
@@ -1561,7 +1485,7 @@
           key: 'fitAvgPower',
           label: t.value('metrics_avg_power'),
           metricKey: 'Avg Power',
-          value: `${Math.round(sessionSummary.avgPower)}W`,
+          value: `${Math.round(sessionSummary.avgPower)} W`,
           source: 'fit'
         })
 
@@ -1574,7 +1498,7 @@
           key: 'fitMaxPower',
           label: t.value('metrics_max_power'),
           metricKey: 'Max Power',
-          value: `${Math.round(sessionSummary.maxPower)}W`,
+          value: `${Math.round(sessionSummary.maxPower)} W`,
           source: 'fit'
         })
 
@@ -1599,7 +1523,7 @@
           key: 'fitTss',
           label: t.value('metrics_tss'),
           metricKey: 'TSS',
-          value: Number(sessionSummary.trainingStressScore).toFixed(1),
+          value: formatNumber(sessionSummary.trainingStressScore, 1),
           source: 'fit'
         })
     }
@@ -2345,10 +2269,7 @@
 
   function hasTrainingMetrics(workout: any) {
     if (!workout) return false
-    return (
-      (workout.tss !== null || workout.trainingLoad !== null) &&
-      (workout.ctl !== null || workout.atl !== null)
-    )
+    return getStressScore(workout) > 0 && (workout.ctl !== null || workout.atl !== null)
   }
 
   const averageSpeedText = computed(() => {
@@ -2375,9 +2296,9 @@
         value: distanceValue(w.distanceMeters),
         unit: distanceUnit.value
       },
-      (w.tss || w.trainingLoad) && {
-        label: t.value('detail_tss_load'),
-        value: Math.round(w.tss || w.trainingLoad)
+      getStressScore(w) > 0 && {
+        label: getStressScoreUnit(w) === 'TRIMP' ? 'TRIMP' : t.value('detail_tss_load'),
+        value: formatNumber(getStressScore(w))
       },
       isPaceSport.value && speedNumber,
       w.averageWatts && { label: t.value('metrics_avg_power'), value: w.averageWatts, unit: 'W' },
@@ -2385,11 +2306,11 @@
       w.averageHr && { label: t.value('metrics_avg_hr'), value: w.averageHr, unit: 'bpm' },
       w.elevationGain && {
         label: t.value('detail_gain'),
-        value: Math.round(convertElevation(w.elevationGain, units.value)),
+        value: formatNumber(convertElevation(w.elevationGain, units.value)),
         unit: getElevationUnitLabel(units.value)
       },
       !isPaceSport.value && speedNumber,
-      w.intensity && { label: t.value('metrics_if'), value: w.intensity.toFixed(2) },
+      w.intensity && { label: t.value('metrics_if'), value: formatNumber(w.intensity, 2) },
       w.maxWatts && { label: t.value('metrics_max_power'), value: w.maxWatts, unit: 'W' },
       w.maxHr && { label: t.value('metrics_max_hr'), value: w.maxHr, unit: 'bpm' },
       w.averageCadence && {
@@ -2397,13 +2318,20 @@
         value: w.averageCadence,
         unit: 'rpm'
       },
-      w.kilojoules && { label: t.value('metrics_work'), value: w.kilojoules, unit: 'kJ' },
-      w.calories && { label: t.value('metrics_calories'), value: w.calories, unit: 'kcal' },
+      w.kilojoules && {
+        label: t.value('metrics_work'),
+        value: formatNumber(w.kilojoules),
+        unit: 'kJ'
+      },
+      w.calories && {
+        label: t.value('metrics_calories'),
+        value: formatNumber(w.calories),
+        unit: 'kcal'
+      },
       w.rpe && { label: 'RPE', value: w.rpe, unit: '/10' }
     ].filter(Boolean) as { label: string; value: string | number; unit?: string }[]
   })
 
-  const { t: tPerformance } = useTranslate('performance')
   const scoreRows = computed(() => {
     const w = workout.value
     if (!w) return []
@@ -2420,7 +2348,7 @@
     const w = workout.value
     if (!w) return []
     const form = calculateForm(w)
-    const load = Math.round(w.tss || w.trainingLoad || 0)
+    const load = Math.round(getStressScore(w))
     return [
       {
         key: 'Fitness (CTL)',
@@ -2448,7 +2376,7 @@
         label: t.value('detail_load_tss'),
         help: tt.value('tss_load'),
         metric: load,
-        value: load
+        value: formatNumber(load)
       }
     ]
   })
@@ -2466,7 +2394,7 @@
   const fuelingSummary = computed(() => {
     const [calories, carbs] = nutritionEstimate.value ?? []
     return joinSummary(
-      calories && `${calories.value} ${calories.unit}`,
+      calories && `${formatNumber(calories.value)} ${calories.unit}`,
       carbs && `${carbs.label} ${carbs.value} ${carbs.unit}`
     )
   })
@@ -2482,7 +2410,7 @@
   const decouplingSummary = computed(() => {
     const decoupling = intervalAnalysis.value?.advanced?.decoupling
     return typeof decoupling === 'number'
-      ? `${t.value('metrics_decoupling')} ${decoupling.toFixed(1)}%`
+      ? `${t.value('metrics_decoupling')} ${formatNumber(decoupling, 1)}%`
       : undefined
   })
 
@@ -2506,8 +2434,8 @@
   const efficiencySummary = computed(() => {
     const { variabilityIndex, efficiencyFactor } = workout.value ?? {}
     return joinSummary(
-      variabilityIndex && `${t.value('metrics_vi')} ${variabilityIndex.toFixed(2)}`,
-      efficiencyFactor && `${t.value('metrics_efficiency')} ${efficiencyFactor.toFixed(2)}`
+      variabilityIndex && `${t.value('metrics_vi')} ${formatNumber(variabilityIndex, 2)}`,
+      efficiencyFactor && `${t.value('metrics_efficiency')} ${formatNumber(efficiencyFactor, 2)}`
     )
   })
 
@@ -2608,10 +2536,6 @@
       return acc
     }, {} as WorkoutSectionSettings)
   )
-
-  function goBack() {
-    router.back()
-  }
 
   const plannedKilojoules = computed(() => {
     const work = getPlannedKilojoules(getBlocks('power'))

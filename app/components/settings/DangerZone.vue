@@ -1,5 +1,40 @@
 <template>
   <div class="space-y-6">
+    <!-- Data Portability -->
+    <UCard :ui="profileSettingsCardUi">
+      <template #header>
+        <div class="flex items-center gap-2">
+          <UIcon name="i-ph-download-simple-bold" class="w-5 h-5 text-primary" />
+          <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_export_header') }}</h2>
+        </div>
+      </template>
+
+      <div class="space-y-4">
+        <div>
+          <h3 class="text-base font-semibold text-highlighted mb-1">
+            {{ t('danger_export_title') }}
+          </h3>
+          <p class="text-sm text-muted mb-3">
+            {{ t('danger_export_desc') }}
+          </p>
+          <UButton
+            color="neutral"
+            variant="outline"
+            icon="i-ph-download-simple-bold"
+            :loading="exportingData"
+            :disabled="coachingStore.isCoachingMode"
+            @click="
+              () => {
+                void executeExportData()
+              }
+            "
+          >
+            {{ t('danger_button_export') }}
+          </UButton>
+        </div>
+      </div>
+    </UCard>
+
     <!-- Training Data Management -->
     <UCard :ui="profileSettingsCardUi">
       <template #header>
@@ -244,41 +279,6 @@
       </div>
     </UCard>
 
-    <!-- Data Portability -->
-    <UCard :ui="profileSettingsCardUi">
-      <template #header>
-        <div class="flex items-center gap-2">
-          <UIcon name="i-ph-download-simple-bold" class="w-5 h-5 text-primary" />
-          <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_export_header') }}</h2>
-        </div>
-      </template>
-
-      <div class="space-y-4">
-        <div>
-          <h3 class="text-base font-semibold text-highlighted mb-1">
-            {{ t('danger_export_title') }}
-          </h3>
-          <p class="text-sm text-muted mb-3">
-            {{ t('danger_export_desc') }}
-          </p>
-          <UButton
-            color="neutral"
-            variant="outline"
-            icon="i-ph-download-simple-bold"
-            :loading="exportingData"
-            :disabled="coachingStore.isCoachingMode"
-            @click="
-              () => {
-                void executeExportData()
-              }
-            "
-          >
-            {{ t('danger_button_export') }}
-          </UButton>
-        </div>
-      </div>
-    </UCard>
-
     <!-- Clear Schedule Confirmation Modal -->
     <UModal
       v-model:open="isClearScheduleModalOpen"
@@ -301,10 +301,10 @@
                 isClearScheduleModalOpen = false
               }
             "
-            >{{ t('banner_exit') }}</UButton
+            >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
-            color="warning"
+            color="error"
             :loading="clearingSchedule"
             @click="
               () => {
@@ -339,10 +339,10 @@
                 isClearPastScheduleModalOpen = false
               }
             "
-            >{{ t('banner_exit') }}</UButton
+            >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
-            color="warning"
+            color="error"
             :loading="clearingPastSchedule"
             @click="
               () => {
@@ -377,10 +377,10 @@
                 isClearOrphanedScheduleModalOpen = false
               }
             "
-            >{{ t('banner_exit') }}</UButton
+            >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
-            color="warning"
+            color="error"
             :loading="clearingOrphanedSchedule"
             @click="
               () => {
@@ -414,10 +414,10 @@
                 isWipeProfilesModalOpen = false
               }
             "
-            >{{ t('banner_exit') }}</UButton
+            >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
-            color="warning"
+            color="error"
             :loading="wipingProfiles"
             @click="
               () => {
@@ -451,10 +451,10 @@
                 isWipeAnalysisModalOpen = false
               }
             "
-            >{{ t('banner_exit') }}</UButton
+            >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
-            color="warning"
+            color="error"
             :loading="wipingAnalysis"
             @click="
               () => {
@@ -491,10 +491,10 @@
                 isWipeSyncedActivitiesModalOpen = false
               }
             "
-            >{{ t('banner_exit') }}</UButton
+            >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
-            color="warning"
+            color="error"
             :loading="wipingSyncedActivities"
             @click="
               () => {
@@ -531,10 +531,10 @@
                 isWipeWellnessModalOpen = false
               }
             "
-            >{{ t('banner_exit') }}</UButton
+            >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
-            color="warning"
+            color="error"
             :loading="wipingWellness"
             @click="
               () => {
@@ -571,10 +571,10 @@
                 isWipeNutritionModalOpen = false
               }
             "
-            >{{ t('banner_exit') }}</UButton
+            >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
-            color="warning"
+            color="error"
             :loading="wipingNutrition"
             @click="
               () => {
@@ -618,7 +618,7 @@
                 isDeleteAccountModalOpen = false
               }
             "
-            >{{ t('banner_exit') }}</UButton
+            >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
             color="error"

@@ -3,12 +3,14 @@
   import {
     ANALYTICS_PRESET_CATEGORIES,
     ANALYTICS_SYSTEM_PRESETS,
+    RANGE_LABEL_KEYS,
     type AnalyticsOverlayOption,
     type AnalyticsPresetCategory
   } from '~/utils/analytics-presets'
   import WidgetSettingsModal from '~/components/analytics/WidgetSettingsModal.vue'
 
   const { t } = useTranslate('analytics')
+  const { t: tp } = useTranslate('performance')
   const { presetText, categoryText, chartTypeText } = usePresetText()
   definePageMeta({
     middleware: 'auth'
@@ -147,7 +149,7 @@
     athletes.value.filter((athlete) => selectedAthleteIds.value.includes(athlete.athleteId))
   )
   const selectedAudienceLabel = computed(() => {
-    if (selectedAthletes.value.length === 0) return t.value('browse_personal_data')
+    if (selectedAthletes.value.length === 0) return t.value('my_data')
     if (selectedAthletes.value.length === 1)
       return selectedAthletes.value[0]?.athlete?.name || t.value('athlete')
     return `${selectedAthletes.value[0]?.athlete?.name || t.value('athletes')} +${selectedAthletes.value.length - 1}`
@@ -223,21 +225,26 @@
 
   const effectiveTimeRange = computed(() => resolveEffectiveTimeRange())
 
+  const { formatDateUTC } = useFormat()
+
+  function rangeText(value: string) {
+    const key = RANGE_LABEL_KEYS[value]
+    return key ? tp.value(key) : value.toUpperCase()
+  }
+
+  // The range in effect, which is the preset's own until another one is chosen.
+  const activeRangeKey = computed(() => {
+    if (selectedRangeKey.value !== 'preset') return selectedRangeKey.value
+    const range = presetDefaultTimeRange.value
+    return range?.type === 'ytd' ? 'ytd' : String(range?.value || '')
+  })
+
   const rangeLabel = computed(() => {
     if (selectedRangeKey.value === 'custom' && customStartDate.value && customEndDate.value) {
-      return `${customStartDate.value} - ${customEndDate.value}`
+      return `${formatDateUTC(customStartDate.value, 'MMM d, yyyy')} – ${formatDateUTC(customEndDate.value, 'MMM d, yyyy')}`
     }
 
-    if (selectedRangeKey.value === 'preset') {
-      const presetRange = presetDefaultTimeRange.value
-      if (presetRange?.type === 'rolling' && presetRange.value) {
-        return `${String(presetRange.value).toUpperCase()}`
-      }
-      if (presetRange?.type === 'ytd') return 'YTD'
-      return t.value('default')
-    }
-
-    return selectedRangeKey.value.toUpperCase()
+    return activeRangeKey.value ? rangeText(activeRangeKey.value) : t.value('default')
   })
 
   const previewConfig = computed(() => {
@@ -344,12 +351,7 @@
   }
 
   function editWidget() {
-    if (selectedWidget.value?.isCustom) {
-      router.push(`/analytics/builder?id=${selectedWidget.value.id}`)
-      return
-    }
-
-    toast.add({ title: t.value('toast_preset_readonly'), color: 'warning' })
+    router.push(`/analytics/builder?id=${selectedWidget.value.id}`)
   }
 
   function selectSingleAthlete(athleteId: string | null) {
@@ -428,7 +430,10 @@
 <template>
   <UDashboardPanel id="analytics-browse" :ui="{ body: 'p-0 sm:p-0 lg:p-0' }">
     <template #header>
-      <UDashboardNavbar>
+      <UDashboardNavbar
+        :ui="{ title: 'hidden!' }"
+        :title="$t({ key: 'navigation_charts', ns: 'common' })"
+      >
         <template #leading>
           <UDashboardSidebarCollapse />
           <UButton
@@ -444,7 +449,6 @@
             "
           />
         </template>
-        <template #title>{{ $t({ key: 'navigation_charts', ns: 'common' }) }}</template>
         <template #right>
           <ClientOnly>
             <div class="flex items-center gap-2">
@@ -455,16 +459,16 @@
                 icon="i-ph-chart-bar-bold"
                 :label="$t({ key: 'navigation_analytics', ns: 'common' })"
                 size="sm"
-                class="hidden font-semibold sm:flex"
+                class="hidden sm:flex"
               />
               <UButton
-                v-if="selectedWidget"
+                v-if="selectedWidget?.isCustom"
                 color="neutral"
                 variant="outline"
                 icon="i-ph-pencil-simple-bold"
                 :label="t('browse_edit_source')"
                 size="sm"
-                class="hidden font-semibold md:flex"
+                class="hidden md:flex"
                 @click="
                   () => {
                     void editWidget()
@@ -479,7 +483,6 @@
                 icon="i-ph-push-pin-bold"
                 :aria-label="t('pin_to_dashboard')"
                 size="sm"
-                class="font-semibold"
                 :loading="saving"
                 @click="
                   () => {
@@ -519,8 +522,13 @@
         </aside>
 
         <!-- Mobile Sidebar (Drawer) -->
-        <USlideover v-model:open="isLibraryOpen" side="left" :title="t('browse_drawer_title')">
-          <template #content>
+        <USlideover
+          v-model:open="isLibraryOpen"
+          side="left"
+          :title="$t({ key: 'navigation_charts', ns: 'common' })"
+          :ui="{ body: 'p-0 sm:p-0' }"
+        >
+          <template #body>
             <AnalyticsBrowseSelector
               v-model:left-rail-tab="leftRailTab"
               v-model:athlete-search="athleteSearch"
@@ -552,6 +560,11 @@
         </USlideover>
 
         <div class="min-w-0 flex-1 overflow-y-auto bg-canvas px-4 pb-8 pt-3 sm:px-6 lg:px-8">
+          <h1
+            class="mx-auto mb-4 w-full max-w-5xl text-2xl font-semibold tracking-tight text-highlighted"
+          >
+            {{ $t({ key: 'navigation_charts', ns: 'common' }) }}
+          </h1>
           <div v-if="selectedWidget" class="mx-auto flex h-full max-w-5xl flex-col">
             <div class="mb-4 border border-default bg-default p-4 sm:mb-6 rounded-xl sm:p-6">
               <div class="space-y-3">
@@ -560,9 +573,6 @@
                     {{ presetText(selectedWidget.name) }}
                   </h2>
                   <div class="flex flex-wrap gap-1">
-                    <UBadge v-if="selectedWidget.flagship" color="warning" variant="soft" size="xs">
-                      {{ t('flagship') }}
-                    </UBadge>
                     <UBadge color="primary" variant="soft" size="xs">{{
                       selectedCategoryLabel
                     }}</UBadge>
@@ -584,7 +594,7 @@
                 <div
                   class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 text-xs font-medium text-muted"
                 >
-                  <div class="flex items-center gap-1.5">
+                  <div v-if="athletes.length" class="flex items-center gap-1.5">
                     <UIcon name="i-ph-user-bold" class="h-3.5 w-3.5" />
                     {{ t('viewing') }}
                     <span class="text-primary">{{ selectedAudienceLabel }}</span>
@@ -604,7 +614,7 @@
                           variant="ghost"
                           icon="i-ph-calendar-dots-bold"
                           size="xs"
-                          class="h-auto px-0 py-0 font-semibold text-muted hover:bg-transparent hover:text-toned"
+                          class="h-auto px-0 py-0 text-muted hover:bg-transparent hover:text-toned"
                         >
                           {{ t('date') }}
                           <span class="text-toned">{{ rangeLabel }}</span>
@@ -623,65 +633,16 @@
 
                             <div class="flex flex-wrap gap-2">
                               <UButton
+                                v-for="range in ['14d', '30d', '90d', '180d', 'ytd'] as const"
+                                :key="range"
                                 size="xs"
-                                :variant="selectedRangeKey === '14d' ? 'soft' : 'outline'"
-                                :aria-pressed="selectedRangeKey === '14d'"
-                                color="neutral"
-                                @click="
-                                  () => {
-                                    void applyQuickRange('14d')
-                                  }
-                                "
-                                >14D</UButton
+                                :variant="activeRangeKey === range ? 'soft' : 'outline'"
+                                :color="activeRangeKey === range ? 'primary' : 'neutral'"
+                                :aria-pressed="activeRangeKey === range"
+                                @click="applyQuickRange(range)"
                               >
-                              <UButton
-                                size="xs"
-                                :variant="selectedRangeKey === '30d' ? 'soft' : 'outline'"
-                                :aria-pressed="selectedRangeKey === '30d'"
-                                color="neutral"
-                                @click="
-                                  () => {
-                                    void applyQuickRange('30d')
-                                  }
-                                "
-                                >30D</UButton
-                              >
-                              <UButton
-                                size="xs"
-                                :variant="selectedRangeKey === '90d' ? 'soft' : 'outline'"
-                                :aria-pressed="selectedRangeKey === '90d'"
-                                color="neutral"
-                                @click="
-                                  () => {
-                                    void applyQuickRange('90d')
-                                  }
-                                "
-                                >90D</UButton
-                              >
-                              <UButton
-                                size="xs"
-                                :variant="selectedRangeKey === '180d' ? 'soft' : 'outline'"
-                                :aria-pressed="selectedRangeKey === '180d'"
-                                color="neutral"
-                                @click="
-                                  () => {
-                                    void applyQuickRange('180d')
-                                  }
-                                "
-                                >180D</UButton
-                              >
-                              <UButton
-                                size="xs"
-                                :variant="selectedRangeKey === 'ytd' ? 'soft' : 'outline'"
-                                :aria-pressed="selectedRangeKey === 'ytd'"
-                                color="neutral"
-                                @click="
-                                  () => {
-                                    void applyQuickRange('ytd')
-                                  }
-                                "
-                                >YTD</UButton
-                              >
+                                {{ rangeText(range) }}
+                              </UButton>
                               <UButton
                                 size="xs"
                                 :variant="selectedRangeKey === 'custom' ? 'soft' : 'outline'"
@@ -746,7 +707,7 @@
                           variant="ghost"
                           icon="i-ph-sliders-horizontal-bold"
                           size="xs"
-                          class="h-auto px-0 py-0 font-semibold text-muted hover:bg-transparent hover:text-toned"
+                          class="h-auto px-0 py-0 text-muted hover:bg-transparent hover:text-toned"
                         >
                           {{ t('browse_overlays_label') }}
                           <span class="text-toned">{{ overlayLabel }}</span>
@@ -839,15 +800,14 @@
                         variant="ghost"
                         icon="i-ph-sliders-horizontal-bold"
                         size="xs"
-                        class="h-auto px-0 py-0 font-semibold text-muted hover:bg-transparent hover:text-toned"
+                        class="h-auto px-0 py-0 text-muted hover:bg-transparent hover:text-toned"
                         @click="
                           () => {
                             isSettingsModalOpen = true
                           }
                         "
                       >
-                        {{ t('browse_settings') }}
-                        <span class="text-toned">{{ t('browse_config') }}</span>
+                        {{ t('settings_title') }}
                       </UButton>
                     </div>
                   </ClientOnly>

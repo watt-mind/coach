@@ -1,31 +1,36 @@
 <template>
   <div class="bg-default rounded-xl p-4 sm:p-5 border border-default">
-    <div class="flex items-center justify-between gap-3 mb-4">
-      <h2 class="text-base font-semibold text-highlighted flex items-center gap-2">
+    <div
+      v-if="!hideTitle || hasNotes || isEditing"
+      class="flex items-center justify-between gap-3 mb-4"
+      :class="hideTitle && 'justify-end'"
+    >
+      <h2
+        v-if="!hideTitle"
+        class="text-base font-semibold text-highlighted flex items-center gap-2"
+      >
         <UIcon name="i-ph-file-text-bold" class="w-5 h-5 text-primary" />
         {{ title || t('notes_title') }}
       </h2>
       <UButton
-        v-if="!isEditing"
+        v-if="!isEditing && hasNotes"
         icon="i-ph-pencil-simple-bold"
         color="neutral"
         variant="ghost"
         size="sm"
-        class="font-semibold text-xs"
         @click="
           () => {
             void startEditing()
           }
         "
       >
-        {{ t(hasNotes ? 'notes_edit' : 'notes_add') }}
+        {{ t('notes_edit') }}
       </UButton>
-      <div v-else class="flex gap-2">
+      <div v-else-if="isEditing" class="flex gap-2">
         <UButton
           icon="i-ph-check-bold"
           color="primary"
           size="sm"
-          class="font-semibold text-xs"
           :loading="saving"
           :disabled="saving"
           @click="
@@ -41,7 +46,6 @@
           color="neutral"
           variant="ghost"
           size="sm"
-          class="font-semibold text-xs"
           :disabled="saving"
           @click="
             () => {
@@ -55,18 +59,18 @@
     </div>
 
     <!-- Empty State (not editing, no notes) -->
-    <div v-if="!isEditing && !hasNotes" class="text-center py-4">
+    <div v-if="!isEditing && !hasNotes" :class="hideTitle ? '' : 'text-center py-4'">
       <p class="text-sm font-semibold text-highlighted">
         {{ t('notes_empty_title') }}
       </p>
-      <p class="text-xs mt-1 text-muted max-w-xs mx-auto">
+      <p class="mt-1 max-w-prose text-sm text-muted">
         {{ t('notes_empty_hint') }}
       </p>
       <UButton
         size="xs"
         color="neutral"
         variant="outline"
-        class="mt-3 font-semibold text-xs"
+        class="mt-3"
         @click="
           () => {
             void startEditing()
@@ -258,6 +262,8 @@
   const { formatLocalizedDate } = useLocalizedDate()
 
   const props = defineProps<{
+    /** The section around the editor already names it. */
+    hideTitle?: boolean
     modelValue?: string | null
     notesUpdatedAt?: string | Date | null
     apiEndpoint: string

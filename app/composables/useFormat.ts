@@ -220,7 +220,7 @@ export const useFormat = () => {
       value = weightKg / LBS_TO_KG
     }
 
-    const formatted = value.toFixed(1)
+    const formatted = formatNumber(value, 1)
     return includeUnit ? `${formatted} ${unit === 'Pounds' ? 'lbs' : 'kg'}` : formatted
   }
 

@@ -52,4 +52,26 @@ describe('public pages', () => {
     expect(alternates.at(-1)).toEqual({ hreflang: 'x-default', path: '/pricing' })
     expect(publicPathAlternates('/terms')).toEqual([])
   })
+
+  it('take titles and main buttons from public.css', () => {
+    const parts = ['public', 'share', 'landing', 'docs', 'auth'].flatMap((dir) =>
+      readdirSync(join(app, 'components', dir), { recursive: true, encoding: 'utf8' })
+        .filter((file) => file.endsWith('.vue') && !file.includes('EditorRail'))
+        .map((file) => ({ file, source: readFileSync(join(app, 'components', dir, file), 'utf8') }))
+    )
+    const signedOut = pages.filter(({ source }) =>
+      /layout: '(public|share|simple|docs)'/.test(source)
+    )
+    expect(signedOut.length).toBeGreaterThan(20)
+
+    const found = [...parts, ...signedOut].flatMap(({ file, source }) => {
+      const template = source.slice(source.indexOf('<template>'))
+      const titles = [...template.matchAll(/<h1\b[^>]*>/g)].map(([tag]) => tag)
+      return [
+        ...(file === 'Hero.vue' ? [] : titles).filter((tag) => !/public-title|sr-only/.test(tag)),
+        ...(template.match(/\bmin-h-1[234]\b[^"]*px-\d/g) ?? [])
+      ].map((what) => `${file}: ${what}`)
+    })
+    expect(found).toEqual([])
+  })
 })

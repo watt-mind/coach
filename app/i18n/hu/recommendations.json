@@ -36,10 +36,8 @@
   "page_clear": "Törlés",
   "page_clear_all": "Összes törlése",
   "page_clear_modal_body": "Biztosan törlöd az összes aktív és korábbi ajánlást? Ez nem vonható vissza.",
-  "page_clear_modal_description": "Erősítsd meg az összes edzésajánlás eltávolítását az irányítópultról.",
   "page_clear_modal_heading": "Törlöd az összes ajánlást?",
-  "page_clear_modal_title": "Összes ajánlás törlése",
-  "page_confirm_clear": "Igen, mindet törlöm",
+  "page_confirm_clear": "Mindet törlöm",
   "page_current": "Aktuális ajánlások",
   "page_empty": "Nincs aktív ajánlás. Újakat a fenti „Frissítés” gombbal kérhetsz.",
   "page_focus_area": "Fókuszterület",
@@ -76,5 +74,7 @@
   "card_generated": "Létrehozva: {date}",
   "card_mark_done": "Megjelölés készként",
   "card_restore": "Visszaállítás aktívra",
-  "card_view_details": "Részletek és előzmények"
+  "card_view_details": "Részletek és előzmények",
+  "source_nutrition": "Táplálkozás",
+  "source_workout": "Edzés"
 }

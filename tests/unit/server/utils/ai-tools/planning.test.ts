@@ -1,6 +1,7 @@
 import { asSchema } from 'ai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { planningTools } from '../../../../../server/utils/ai-tools/planning'
+import { labelTargetUnits } from '../../../../../server/utils/ai-tools/step-target-units'
 import { plannedWorkoutRepository } from '../../../../../server/utils/repositories/plannedWorkoutRepository'
 import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
 import { trainingWeekRepository } from '../../../../../server/utils/repositories/trainingWeekRepository'
@@ -15,6 +16,7 @@ import {
   buildPlannedWorkoutOperationalContext,
   syncManualPlannedWorkoutStructureToIntervalsIfSynced
 } from '../../../../../server/utils/planned-workout-manual-structure-edit'
+import { updatePlannedWorkoutForUser } from '../../../../../server/utils/planned-workout-service'
 import { publishPlannedWorkoutToIntervals } from '../../../../../server/utils/planned-workout-intervals-publish'
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -25,8 +27,18 @@ vi.mock('../../../../../server/utils/db', () => ({
   }
 }))
 
+vi.mock('../../../../../server/utils/nutrition/feature', () => ({
+  isNutritionTrackingEnabled: async () => true
+}))
+
 vi.mock('../../../../../server/utils/planned-workout-intervals-publish', () => ({
   publishPlannedWorkoutToIntervals: vi.fn()
+}))
+
+vi.mock('../../../../../server/utils/planned-workout-service', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  takeOverPlannedWorkout: vi.fn(),
+  updatePlannedWorkoutForUser: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/repositories/trainingPlanRepository', () => ({
@@ -476,6 +488,13 @@ describe('planningTools', () => {
       })
       expect(read({ mode: 'percentFtp', value: 95 })).toEqual({ mode: 'percentFtp', value: 95 })
       expect(read(undefined)).toBeUndefined()
+
+      const labelled = (power: unknown) => {
+        const step = { power: read(power) }
+        return labelTargetUnits({ steps: [step] }) ?? step.power
+      }
+      expect(labelled({ value: '95%' })).toEqual({ units: '%', value: 95 })
+      expect(labelled({ value: '95%', units: 'w' })).toContain('has no known units')
     })
 
     describe('units of the targets', () => {
@@ -1115,10 +1134,9 @@ describe('planningTools', () => {
         startTime: '08:00',
         syncStatus: 'SYNCED'
       } as any)
-      vi.mocked(plannedWorkoutRepository.update).mockResolvedValueOnce({
-        id: 'pw-r1',
-        date: new Date('2026-02-21T00:00:00Z'),
-        startTime: '09:30'
+      vi.mocked(updatePlannedWorkoutForUser).mockResolvedValueOnce({
+        workout: { id: 'pw-r1', date: new Date('2026-02-21T00:00:00Z'), startTime: '09:30' },
+        syncStatus: 'pending'
       } as any)
 
       const result = await tools.reschedule_planned_workout.execute(
@@ -1130,15 +1148,11 @@ describe('planningTools', () => {
         { toolCallId: '1', messages: [], context: {} }
       )
 
-      expect(plannedWorkoutRepository.update).toHaveBeenCalledWith(
-        'pw-r1',
+      expect(updatePlannedWorkoutForUser).toHaveBeenCalledWith(
         userId,
-        expect.objectContaining({
-          modifiedLocally: true,
-          syncStatus: 'PENDING',
-          syncError: null,
-          startTime: '09:30'
-        })
+        'pw-r1',
+        { date: new Date('2026-02-21T00:00:00Z'), startTime: '09:30' },
+        { publishLocal: false }
       )
       expect(result).toEqual(
         expect.objectContaining({
@@ -1149,6 +1163,30 @@ describe('planningTools', () => {
           status: 'QUEUED_FOR_SYNC'
         })
       )
+    })
+
+    it('looks only at the asked day, whatever the timezone', async () => {
+      vi.mocked(plannedWorkoutRepository.list).mockResolvedValue([])
+      const day = new Date('2026-02-20T00:00:00Z')
+      for (const zone of ['America/Los_Angeles', 'Pacific/Auckland']) {
+        const zoned = planningTools(userId, zone, { aiRequireToolApproval: false } as any)
+        await zoned.reschedule_planned_workout.execute!(
+          { current_date: '2026-02-20', new_date: '2026-02-21' },
+          { toolCallId: '1', messages: [], context: {} }
+        )
+        expect(plannedWorkoutRepository.list).toHaveBeenLastCalledWith(
+          userId,
+          expect.objectContaining({ startDate: day, endDate: day })
+        )
+        await zoned.get_planned_workouts.execute!(
+          { start_date: '2026-02-20', end_date: '2026-02-20', limit: 20 },
+          { toolCallId: '1', messages: [], context: {} }
+        )
+        expect(plannedWorkoutRepository.list).toHaveBeenLastCalledWith(
+          userId,
+          expect.objectContaining({ startDate: day, endDate: day })
+        )
+      }
     })
 
     it('returns matches when lookup is ambiguous', async () => {
@@ -1228,7 +1266,7 @@ describe('planningTools', () => {
       )
 
       expect(plannedWorkoutRepository.getById).toHaveBeenCalledWith('pw-del', userId, {
-        select: { id: true, date: true }
+        include: { publishTargets: expect.anything() }
       })
       expect(plannedWorkoutRepository.delete).toHaveBeenCalledWith('pw-del', userId)
       expect(metabolicService.calculateFuelingPlanForDate).toHaveBeenCalledWith(

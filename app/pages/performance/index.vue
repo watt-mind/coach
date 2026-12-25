@@ -29,7 +29,7 @@
       <div class="relative space-y-4 sm:space-y-6">
         <PerformanceSettingsModal v-model:open="isPerformanceSettingsModalOpen" />
 
-        <div class="flex flex-col gap-3 px-1 sm:flex-row sm:items-end sm:justify-between sm:px-0">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ t('branding_title') }}
@@ -265,8 +265,10 @@
   import PerformanceBestsSummary from '~/components/performance/PerformanceBestsSummary.vue'
 
   const { serverError } = useServerMessage()
+  const { showQuotaPaywall } = useQuotaPaywall()
 
   const { t } = useTranslate('performance')
+  const { activityTypeLabel } = useEnumLabel()
   const { t: tCommon } = useTranslate('common')
 
   const userStore = useUserStore()
@@ -421,7 +423,7 @@
     const options = [{ label: t.value('highlights_all_sports'), value: 'all' }]
     if (sportsData.value) {
       sportsData.value.forEach((sport: string) => {
-        options.push({ label: sport, value: sport })
+        options.push({ label: activityTypeLabel(sport), value: sport })
       })
     }
     return options
@@ -730,6 +732,10 @@
       nutritionExplanations.value = {}
     } catch (error: any) {
       generatingExplanations.value = false
+      if ((error?.statusCode ?? error?.status) === 429) {
+        await showQuotaPaywall({ operation: 'score_explanations', reason: 'quota_exceeded' })
+        return
+      }
       toast.add({
         title: t.value('generation_failed'),
         description: serverError(error) || tCommon.value('please_try_again'),
@@ -836,7 +842,9 @@
   })
 
   const scoreSummary = (score?: number | null) =>
-    score ? `${t.value('fold_overall_score', { score })} · ${periodLabel.value}` : periodLabel.value
+    score
+      ? `${t.value('fold_overall_score', { score: formatNumber(score, 1, { trimZeros: true }) })} · ${periodLabel.value}`
+      : periodLabel.value
 
   function openProfileModal(key: string) {
     const item = PROFILE_SCORES.find((score) => score.key === key)!

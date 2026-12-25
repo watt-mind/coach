@@ -31,9 +31,7 @@
       >
         <div class="w-16 shrink-0 leading-tight sm:w-24">
           <div class="text-base font-semibold text-highlighted">{{ formatMonthDay(event) }}</div>
-          <div class="text-xs text-muted">
-            {{ formatDayName(event.date) }} {{ formatYear(event.date) }}
-          </div>
+          <div class="text-xs text-muted">{{ formatDayName(event.date) }}</div>
           <div
             v-if="daysUntil(event.date) > 0 && !isRunning(event)"
             class="mt-1 text-sm font-semibold tabular-nums text-highlighted sm:hidden"
@@ -61,7 +59,7 @@
             v-if="event.websiteUrl"
             :href="event.websiteUrl"
             target="_blank"
-            class="relative hidden max-w-80 truncate text-sm text-info hover:underline sm:block"
+            class="relative hidden max-w-80 truncate text-sm text-primary hover:underline sm:block"
           >
             {{ event.websiteUrl }}
           </a>
@@ -74,7 +72,7 @@
         >
           {{ event.priority }}
         </span>
-        <div class="hidden w-20 shrink-0 text-right text-sm sm:block">
+        <div class="hidden w-24 shrink-0 text-right text-sm sm:block">
           <span
             v-if="daysUntil(event.date) > 0 && !isRunning(event)"
             class="font-semibold tabular-nums text-highlighted"
@@ -149,7 +147,7 @@
   const itemsPerPage = 20
 
   function formatDayName(date: string) {
-    return formatDate(date, { weekday: 'long' })
+    return `${formatDate(date, { weekday: 'short' })} ${formatDate(date, { year: 'numeric' })}`
   }
 
   function formatMonthDay(event: any) {
@@ -158,10 +156,6 @@
       day: 'numeric',
       timeZone: 'UTC'
     })
-  }
-
-  function formatYear(date: string) {
-    return formatDate(date, { year: 'numeric' })
   }
 
   function daysUntil(dateString: string) {
@@ -194,7 +188,7 @@
     if (event.city) parts.push(event.city)
     if (event.country) parts.push(event.country)
     if (parts.length === 0 && event.location) return event.location
-    return parts.join(', ')
+    return parts.join(',\u00A0')
   }
 
   function details(event: any) {
@@ -202,14 +196,18 @@
       eventTypeLabel(t.value, event.type),
       event.subType ? eventTypeLabel(t.value, event.subType) : null,
       event.isVirtual ? t.value('table_virtual') : null,
-      event.distance ? `${eventDistanceValue(event.distance)} ${distanceUnit.value}` : null,
+      event.distance
+        ? `${formatNumber(eventDistanceValue(event.distance), 1, { trimZeros: true })} ${distanceUnit.value}`
+        : null,
       event.elevation
         ? t.value('table_elevation', {
-            value: elevationValue(event.elevation),
+            value: formatNumber(elevationValue(event.elevation)),
             unit: elevationUnit.value
           })
         : null,
-      event.expectedDuration ? `${event.expectedDuration} h` : null,
+      event.expectedDuration
+        ? `${formatNumber(event.expectedDuration, 2, { trimZeros: true })} h`
+        : null,
       formatLocation(event)
     ]
       .filter(Boolean)

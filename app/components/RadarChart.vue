@@ -115,7 +115,7 @@
         bodyFont: { size: 12 },
         callbacks: {
           label: (context: any) => {
-            return `${context.label}: ${context.parsed.r.toFixed(1)}/10`
+            return `${context.label}: ${formatNumber(context.parsed.r, 1)}/10`
           }
         }
       }

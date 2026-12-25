@@ -36,10 +36,8 @@
   "page_clear": "清除",
   "page_clear_all": "全部清除",
   "page_clear_modal_body": "确定要删除所有进行中和历史建议吗？此操作无法撤销。",
-  "page_clear_modal_description": "确认从仪表盘中移除所有训练建议。",
   "page_clear_modal_heading": "要清除全部建议吗？",
-  "page_clear_modal_title": "清除全部建议",
-  "page_confirm_clear": "确定全部清除",
+  "page_confirm_clear": "全部清除",
   "page_current": "当前建议",
   "page_empty": "暂无进行中的建议。点击上方的更新按钮获取新建议。",
   "page_focus_area": "重点关注",
@@ -76,5 +74,7 @@
   "card_generated": "生成于 {date}",
   "card_mark_done": "标记完成",
   "card_restore": "恢复为进行中",
-  "card_view_details": "查看详情和历史"
+  "card_view_details": "查看详情和历史",
+  "source_nutrition": "营养",
+  "source_workout": "训练"
 }

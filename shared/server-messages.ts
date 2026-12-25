@@ -51,6 +51,8 @@ export const SERVER_MESSAGES = {
   memory_saved_one: 'Saved 1 memory from this conversation.',
   memory_saved_many: 'Saved {count} memories from this conversation.',
   chat_quota_exceeded: 'Chat quota exceeded.',
+  ai_feature_quota_exceeded:
+    'You have used up the AI allowance for this feature. Try again later or upgrade your plan.',
   quota_exceeded: 'Quota exceeded for {operation}. Upgrade your plan for higher limits.',
   transcribe_quota_exceeded:
     'Chat quota exceeded. Voice transcription is unavailable until your limit resets.',
@@ -109,6 +111,7 @@ export const SERVER_MESSAGES = {
   acting_delete_account: 'Account deletion is disabled while acting on behalf of another user',
   acting_api_keys: 'API keys cannot be created while acting as an athlete',
   acting_telegram: 'Telegram cannot be linked while acting as an athlete',
+  acting_not_available: 'This is not available while acting as an athlete',
   athlete_slug_taken: 'That athlete slug is already in use.',
   coach_slug_taken: 'That coach slug is already in use.',
   plan_slug_taken: 'That plan slug is already in use.',

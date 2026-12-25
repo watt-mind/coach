@@ -27,7 +27,7 @@
     }
   )
 
-  const emit = defineEmits(['tool-approval'])
+  const emit = defineEmits(['tool-approval', 'image-error'])
 
   // Ensure parts always exists for unified rendering
   const normalizedParts = computed(() => {
@@ -55,7 +55,7 @@
             (p.toolCallId === approvalId || p.approvalId === approvalId)
         )
         if (part) {
-          return part.result || (part.approved ? 'Approved' : 'Denied')
+          return part.result || (part.approved ? 'Approved' : t.value('approval_denied'))
         }
       }
     }
@@ -269,6 +269,7 @@
             :src="part.url"
             :alt="part.filename || t('message_uploaded_image')"
             class="max-h-80 w-full object-cover"
+            @error="emit('image-error', part.url)"
           />
         </a>
 

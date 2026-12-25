@@ -36,7 +36,7 @@
 
   function display(score?: number | null) {
     if (score == null) return '–'
-    return Number.isInteger(score) ? `${score}` : score.toFixed(1)
+    return formatNumber(score, Number.isInteger(score) ? 0 : 1)
   }
 
   // Colour only where it asks for attention: a good score needs none.

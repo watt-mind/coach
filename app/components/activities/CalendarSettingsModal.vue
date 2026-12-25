@@ -4,168 +4,146 @@
     :title="t('calendar_settings_title')"
     :description="t('calendar_settings_desc')"
   >
-    <template #content>
-      <UCard>
-        <template #header>
-          <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold text-highlighted">
-              {{ t('calendar_settings_heading') }}
-            </h3>
-            <UButton
-              :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-ph-x-bold"
-              color="neutral"
-              variant="ghost"
-              @click="
-                () => {
-                  isOpen = false
-                }
-              "
+    <template #body>
+      <div class="space-y-6">
+        <div class="divide-y divide-default">
+          <h3 class="pb-2 text-sm font-semibold text-highlighted">
+            {{ t('calendar_settings_visual') }}
+          </h3>
+
+          <div class="flex items-center justify-between gap-4 py-3">
+            <div class="space-y-0.5">
+              <div class="text-sm font-medium text-highlighted">
+                {{ t('calendar_settings_horizon') }}
+              </div>
+              <div class="text-xs text-muted">{{ t('calendar_settings_horizon_desc') }}</div>
+            </div>
+            <USwitch
+              v-model="settings.showMetabolicWave"
+              :aria-label="t('calendar_settings_horizon')"
             />
           </div>
-        </template>
 
-        <div class="space-y-6">
-          <div class="space-y-4">
-            <h3 class="text-sm font-semibold text-highlighted">
-              {{ t('calendar_settings_visual') }}
-            </h3>
-
-            <div class="flex items-center justify-between">
-              <div class="space-y-0.5">
-                <div class="text-sm font-medium text-highlighted">
-                  {{ t('calendar_settings_horizon') }}
-                </div>
-                <div class="text-xs text-muted">{{ t('calendar_settings_horizon_desc') }}</div>
+          <div class="flex items-center justify-between gap-4 py-3">
+            <div class="space-y-0.5">
+              <div class="text-sm font-medium text-highlighted">
+                {{ t('calendar_settings_fuel_dot') }}
               </div>
-              <USwitch
-                v-model="settings.showMetabolicWave"
-                :aria-label="t('calendar_settings_horizon')"
-              />
-            </div>
-
-            <div class="flex items-center justify-between">
-              <div class="space-y-0.5">
-                <div class="text-sm font-medium text-highlighted">
-                  {{ t('calendar_settings_fuel_dot') }}
-                </div>
-                <div class="text-xs text-muted">
-                  {{ t('calendar_settings_fuel_dot_desc') }}
-                </div>
+              <div class="text-xs text-muted">
+                {{ t('calendar_settings_fuel_dot_desc') }}
               </div>
-              <USwitch
-                v-model="settings.showFuelState"
-                :aria-label="t('calendar_settings_fuel_dot')"
-              />
             </div>
-
-            <div class="flex items-center justify-between">
-              <div class="space-y-0.5">
-                <div class="text-sm font-medium text-highlighted">
-                  {{ t('calendar_settings_separator') }}
-                </div>
-                <div class="text-xs text-muted">{{ t('calendar_settings_separator_desc') }}</div>
-              </div>
-              <USwitch
-                v-model="settings.showWeekSeparator"
-                :aria-label="t('calendar_settings_separator')"
-              />
-            </div>
-
-            <div class="flex items-center justify-between">
-              <div class="space-y-0.5">
-                <div class="text-sm font-medium text-highlighted">
-                  {{ t('calendar_settings_current_top') }}
-                </div>
-                <div class="text-xs text-muted">{{ t('calendar_settings_current_top_desc') }}</div>
-              </div>
-              <USwitch
-                v-model="settings.reverseWeekOrder"
-                :aria-label="t('calendar_settings_current_top')"
-              />
-            </div>
-
-            <div class="flex items-center justify-between">
-              <div class="space-y-0.5">
-                <div class="text-sm font-medium text-highlighted">
-                  {{ t('calendar_settings_time_aligned') }}
-                </div>
-                <div class="text-xs text-muted">
-                  {{ t('calendar_settings_time_aligned_desc') }}
-                </div>
-              </div>
-              <USwitch
-                v-model="settings.alignActivitiesByTime"
-                :aria-label="t('calendar_settings_time_aligned')"
-              />
-            </div>
+            <USwitch
+              v-model="settings.showFuelState"
+              :aria-label="t('calendar_settings_fuel_dot')"
+            />
           </div>
 
-          <div class="border-t border-default" />
-
-          <div class="space-y-4">
-            <h3 class="text-sm font-semibold text-highlighted">
-              {{ t('calendar_settings_cell_info') }}
-            </h3>
-
-            <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-4 py-3">
+            <div class="space-y-0.5">
               <div class="text-sm font-medium text-highlighted">
-                {{ t('calendar_settings_wellness') }}
+                {{ t('calendar_settings_separator') }}
               </div>
-              <USwitch
-                v-model="settings.showWellness"
-                :aria-label="t('calendar_settings_wellness')"
-              />
+              <div class="text-xs text-muted">{{ t('calendar_settings_separator_desc') }}</div>
             </div>
+            <USwitch
+              v-model="settings.showWeekSeparator"
+              :aria-label="t('calendar_settings_separator')"
+            />
+          </div>
 
-            <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-4 py-3">
+            <div class="space-y-0.5">
               <div class="text-sm font-medium text-highlighted">
-                {{ t('calendar_settings_nutrition') }}
+                {{ t('calendar_settings_current_top') }}
               </div>
-              <USwitch
-                v-model="settings.showNutrition"
-                :aria-label="t('calendar_settings_nutrition')"
-              />
+              <div class="text-xs text-muted">{{ t('calendar_settings_current_top_desc') }}</div>
             </div>
+            <USwitch
+              v-model="settings.reverseWeekOrder"
+              :aria-label="t('calendar_settings_current_top')"
+            />
+          </div>
 
-            <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-4 py-3">
+            <div class="space-y-0.5">
               <div class="text-sm font-medium text-highlighted">
-                {{ t('calendar_settings_tsb') }}
+                {{ t('calendar_settings_time_aligned') }}
               </div>
-              <USwitch
-                v-model="settings.showTrainingStress"
-                :aria-label="t('calendar_settings_tsb')"
-              />
+              <div class="text-xs text-muted">
+                {{ t('calendar_settings_time_aligned_desc') }}
+              </div>
             </div>
+            <USwitch
+              v-model="settings.alignActivitiesByTime"
+              :aria-label="t('calendar_settings_time_aligned')"
+            />
           </div>
         </div>
 
-        <template #footer>
-          <div class="flex justify-end gap-3">
-            <UButton
-              color="neutral"
-              variant="ghost"
-              @click="
-                () => {
-                  void resetDefaults()
-                }
-              "
-            >
-              {{ t('calendar_settings_reset') }}
-            </UButton>
-            <UButton
-              color="primary"
-              @click="
-                () => {
-                  isOpen = false
-                }
-              "
-            >
-              {{ t('calendar_settings_done') }}
-            </UButton>
+        <div class="border-t border-default" />
+
+        <div class="divide-y divide-default">
+          <h3 class="pb-2 text-sm font-semibold text-highlighted">
+            {{ t('calendar_settings_cell_info') }}
+          </h3>
+
+          <div class="flex items-center justify-between gap-4 py-3">
+            <div class="text-sm font-medium text-highlighted">
+              {{ t('calendar_settings_wellness') }}
+            </div>
+            <USwitch
+              v-model="settings.showWellness"
+              :aria-label="t('calendar_settings_wellness')"
+            />
           </div>
-        </template>
-      </UCard>
+
+          <div class="flex items-center justify-between gap-4 py-3">
+            <div class="text-sm font-medium text-highlighted">
+              {{ t('calendar_settings_nutrition') }}
+            </div>
+            <USwitch
+              v-model="settings.showNutrition"
+              :aria-label="t('calendar_settings_nutrition')"
+            />
+          </div>
+
+          <div class="flex items-center justify-between gap-4 py-3">
+            <div class="text-sm font-medium text-highlighted">
+              {{ t('calendar_settings_tsb') }}
+            </div>
+            <USwitch
+              v-model="settings.showTrainingStress"
+              :aria-label="t('calendar_settings_tsb')"
+            />
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <template #footer>
+      <UButton
+        color="neutral"
+        variant="ghost"
+        class="me-auto"
+        @click="
+          () => {
+            void resetDefaults()
+          }
+        "
+      >
+        {{ t('calendar_settings_reset') }}
+      </UButton>
+      <UButton
+        color="primary"
+        @click="
+          () => {
+            isOpen = false
+          }
+        "
+      >
+        {{ t('calendar_settings_done') }}
+      </UButton>
     </template>
   </UModal>
 </template>

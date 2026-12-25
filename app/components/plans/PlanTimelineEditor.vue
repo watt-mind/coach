@@ -1,9 +1,6 @@
 <template>
-  <div class="space-y-6 p-1">
-    <div class="flex items-center justify-between">
-      <h3 class="text-base font-semibold text-highlighted">
-        {{ t('dashboard_edit_plan_structure') }}
-      </h3>
+  <div class="space-y-4">
+    <div class="flex justify-end">
       <UButton
         color="neutral"
         variant="outline"
@@ -19,7 +16,7 @@
       </UButton>
     </div>
 
-    <div class="space-y-4 max-h-[60vh] overflow-y-auto px-1">
+    <div class="space-y-4">
       <div
         v-for="(block, index) in localBlocks"
         :key="block.id"
@@ -111,7 +108,9 @@
       </div>
     </div>
 
-    <div class="flex justify-end gap-3 pt-4 border-t border-default">
+    <div
+      class="sticky -bottom-4 z-10 -mx-4 -mb-4 flex justify-end gap-2 border-t border-default bg-default p-4 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6"
+    >
       <UButton
         color="neutral"
         variant="outline"

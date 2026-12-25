@@ -13,7 +13,7 @@
           <div
             v-for="channel in channels"
             :key="channel.id"
-            class="flex flex-col items-start rounded-xl border border-default bg-default p-6"
+            class="flex flex-col items-start rounded-xl border border-default bg-default p-4 sm:p-5"
           >
             <h2 class="text-lg font-semibold text-highlighted">{{ t(`${channel.id}.title`) }}</h2>
             <p class="mt-2 mb-6 text-muted">{{ t(`${channel.id}.desc`) }}</p>
@@ -24,14 +24,16 @@
               color="neutral"
               variant="outline"
               size="xl"
-              class="mt-auto"
+              class="public-action mt-auto"
             >
               {{ t(`${channel.id}.btn`) }}
             </UButton>
           </div>
         </div>
 
-        <div class="mt-4 rounded-xl border border-default bg-default p-6 lg:p-10">
+        <div
+          class="mt-4 grid gap-6 rounded-xl border border-default bg-default p-5 sm:p-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-10"
+        >
           <h2 class="text-lg font-semibold text-highlighted">{{ t('form.title') }}</h2>
 
           <UForm
@@ -39,7 +41,7 @@
             :validate="validate"
             :validate-on="['input']"
             novalidate
-            class="mt-6 grid max-w-3xl grid-cols-1 gap-6 md:grid-cols-2"
+            class="grid grid-cols-1 gap-6 md:grid-cols-2"
             @submit="sendMessage"
             @error="focusFirstError"
           >
@@ -86,7 +88,9 @@
             </UFormField>
 
             <div class="md:col-span-2">
-              <UButton type="submit" :loading="loading" size="xl">{{ t('form.submit') }}</UButton>
+              <UButton type="submit" :loading="loading" size="xl" class="public-action">{{
+                t('form.submit')
+              }}</UButton>
             </div>
           </UForm>
         </div>

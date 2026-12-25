@@ -1,61 +1,36 @@
 <template>
-  <UModal v-model:open="isOpen" class="sm:max-w-2xl" :title="t('wellness_modal_title')">
-    <template #header>
-      <div class="flex w-full items-start justify-between gap-6">
-        <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <span>{{ t('wellness_modal_title') }}</span>
-            <UTooltip v-if="isStale" :text="staleLabel">
-              <UIcon
-                name="i-ph-warning-bold"
-                class="w-5 h-5 text-warning"
-                tabindex="0"
-                role="img"
-                aria-hidden="false"
-                :aria-label="staleLabel"
-              />
-            </UTooltip>
-          </div>
-          <p class="mt-2 text-sm text-muted">
-            {{ formattedDate }}
-          </p>
-        </div>
-
-        <div class="flex shrink-0 flex-col items-end gap-2">
-          <UButton
-            icon="i-ph-x-bold"
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            :aria-label="t('common_close')"
-            class="-mr-2"
-            @click="
-              () => {
-                isOpen = false
-              }
-            "
+  <UModal
+    v-model:open="isOpen"
+    :ui="{ content: 'sm:max-w-2xl' }"
+    :title="t('wellness_modal_title')"
+    :description="formattedDate"
+  >
+    <template #body>
+      <div
+        v-if="isStale || isGarminConnected"
+        class="mb-4 flex flex-wrap items-center justify-between gap-2"
+      >
+        <p v-if="isStale" class="flex items-center gap-1.5 text-xs font-medium text-warning">
+          <UIcon name="i-ph-warning-bold" class="size-4 shrink-0" />
+          {{ staleLabel }}
+        </p>
+        <div v-if="isGarminConnected" class="ms-auto flex items-center gap-1.5">
+          <span class="text-xs font-medium text-muted">
+            {{ t('wellness_modal_includes_data') }}
+          </span>
+          <img
+            src="/images/logos/Garmin-Tag-black-high-res.png"
+            class="h-4 w-auto dark:hidden"
+            alt="Garmin"
           />
-
-          <div v-if="isGarminConnected" class="flex items-center gap-1.5 whitespace-nowrap">
-            <span class="text-xs font-medium text-muted">
-              {{ t('wellness_modal_includes_data') }}
-            </span>
-            <img
-              src="/images/logos/Garmin-Tag-black-high-res.png"
-              class="h-4 w-auto dark:hidden"
-              alt="Garmin"
-            />
-            <img
-              src="/images/logos/Garmin-Tag-white-high-res.png"
-              class="hidden h-4 w-auto dark:block"
-              alt="Garmin"
-            />
-          </div>
+          <img
+            src="/images/logos/Garmin-Tag-white-high-res.png"
+            class="hidden h-4 w-auto dark:block"
+            alt="Garmin"
+          />
         </div>
       </div>
-    </template>
 
-    <template #body>
       <div v-if="loading" class="flex items-center justify-center py-12">
         <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-muted" />
       </div>
@@ -93,7 +68,7 @@
               }}</span>
             </div>
             <div class="text-2xl font-semibold text-highlighted">
-              {{ wellnessData.hoursSlept.toFixed(1) }}
+              {{ formatNumber(wellnessData.hoursSlept, 1) }}
               <span class="text-xs font-medium text-muted">{{
                 t('wellness_modal_hours_unit')
               }}</span>
@@ -200,7 +175,7 @@
               <span class="text-xs font-semibold text-default">SpO2</span>
             </div>
             <div class="text-2xl font-semibold text-highlighted">
-              {{ wellnessData.spO2.toFixed(0) }}
+              {{ formatNumber(wellnessData.spO2) }}
               <span class="text-xs font-medium text-muted">%</span>
             </div>
             <div v-if="trendData.length > 0" class="mt-2">
@@ -303,7 +278,7 @@
               color="neutral"
               variant="link"
               size="xs"
-              class="p-0 text-muted hover:text-primary transition-colors font-medium"
+              class="p-0 text-muted hover:text-primary transition-colors"
               :loading="analyzingWellness"
               :disabled="analyzingWellness"
               @click="
@@ -443,13 +418,13 @@
                     <span
                       class="absolute -top-5 left-1/2 -translate-x-1/2 text-2xs font-semibold text-toned whitespace-nowrap"
                     >
-                      {{ day.hrv ? Math.round(day.hrv) + 'ms' : '—' }}
+                      {{ day.hrv ? formatNumber(day.hrv) + ' ms' : '—' }}
                     </span>
                     <div
                       class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
                       {{ formatShortDate(day.date) }}:
-                      {{ day.hrv ? Math.round(day.hrv) + 'ms' : 'N/A' }}
+                      {{ day.hrv ? formatNumber(day.hrv) + ' ms' : 'N/A' }}
                     </div>
                   </div>
                 </div>
@@ -487,13 +462,13 @@
                     <span
                       class="absolute -top-5 left-1/2 -translate-x-1/2 text-2xs font-semibold text-toned whitespace-nowrap"
                     >
-                      {{ day.hoursSlept ? day.hoursSlept.toFixed(1) + 'h' : '—' }}
+                      {{ day.hoursSlept ? formatNumber(day.hoursSlept, 1) + ' h' : '—' }}
                     </span>
                     <div
                       class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
                       {{ formatShortDate(day.date) }}:
-                      {{ day.hoursSlept ? day.hoursSlept.toFixed(1) + 'h' : 'N/A' }}
+                      {{ day.hoursSlept ? formatNumber(day.hoursSlept, 1) + ' h' : 'N/A' }}
                     </div>
                   </div>
                 </div>
@@ -531,13 +506,13 @@
                     <span
                       class="absolute -top-5 left-1/2 -translate-x-1/2 text-2xs font-semibold text-toned whitespace-nowrap"
                     >
-                      {{ day.restingHr ? day.restingHr + 'bpm' : '—' }}
+                      {{ day.restingHr ? day.restingHr + ' bpm' : '—' }}
                     </span>
                     <div
                       class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
                       {{ formatShortDate(day.date) }}:
-                      {{ day.restingHr ? day.restingHr + 'bpm' : 'N/A' }}
+                      {{ day.restingHr ? day.restingHr + ' bpm' : 'N/A' }}
                     </div>
                   </div>
                 </div>
@@ -746,21 +721,6 @@
               :rows="3"
             />
           </UFormField>
-
-          <div class="flex justify-end gap-3">
-            <UButton
-              color="primary"
-              :label="t('wellness_modal_save_logs')"
-              icon="i-ph-check-bold"
-              :loading="savingWellness"
-              :disabled="!hasChanges"
-              @click="
-                () => {
-                  void saveWellness()
-                }
-              "
-            />
-          </div>
         </div>
       </div>
 
@@ -788,6 +748,21 @@
           {{ t('wellness_modal_no_data') }}
         </p>
       </div>
+    </template>
+
+    <template v-if="!loading && wellnessData?.id" #footer>
+      <UButton
+        color="primary"
+        :label="t('wellness_modal_save_logs')"
+        icon="i-ph-check-bold"
+        :loading="savingWellness"
+        :disabled="!hasChanges"
+        @click="
+          () => {
+            void saveWellness()
+          }
+        "
+      />
     </template>
   </UModal>
 </template>

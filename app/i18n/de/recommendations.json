@@ -36,10 +36,8 @@
   "page_clear": "Löschen",
   "page_clear_all": "Alle löschen",
   "page_clear_modal_body": "Möchtest du wirklich alle aktiven und früheren Empfehlungen löschen? Das lässt sich nicht rückgängig machen.",
-  "page_clear_modal_description": "Bestätige das Entfernen aller Trainingsempfehlungen von deinem Dashboard.",
   "page_clear_modal_heading": "Alle Empfehlungen löschen?",
-  "page_clear_modal_title": "Alle Empfehlungen löschen",
-  "page_confirm_clear": "Ja, alle löschen",
+  "page_confirm_clear": "Alle löschen",
   "page_current": "Aktuelle Empfehlungen",
   "page_empty": "Keine aktiven Empfehlungen. Hole dir oben über die Aktualisieren-Schaltfläche neue.",
   "page_focus_area": "Fokusbereich",
@@ -76,5 +74,7 @@
   "card_generated": "Erstellt: {date}",
   "card_mark_done": "Als erledigt markieren",
   "card_restore": "Wieder aktivieren",
-  "card_view_details": "Details und Verlauf ansehen"
+  "card_view_details": "Details und Verlauf ansehen",
+  "source_nutrition": "Ernährung",
+  "source_workout": "Workout"
 }

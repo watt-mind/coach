@@ -6,34 +6,15 @@
       content: 'z-[9999]',
       overlay: 'z-[9998]'
     }"
-    :description="t('food_modal_desc')"
+    :description="isEditing ? t('food_modal_desc') : t('food_add_desc')"
   >
-    <template #header>
-      <div class="flex items-center justify-between w-full">
-        <h3 class="text-base font-semibold text-highlighted">
-          {{ isEditing ? t('food_edit_title') : t('food_add_title') }}
-        </h3>
-        <UButton
-          :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-          color="neutral"
-          variant="ghost"
-          icon="i-ph-x-bold"
-          @click="
-            () => {
-              isOpen = false
-            }
-          "
-        />
-      </div>
-    </template>
-
     <template #body>
-      <UForm :schema="schema" :state="state" class="space-y-4" @submit="onSubmit">
+      <UForm :id="formId" :schema="schema" :state="state" class="space-y-4" @submit="onSubmit">
         <UFormField :label="t('field_meal_type')" name="mealType">
           <USelect v-model="state.mealType" :items="mealTypes" class="w-full" />
         </UFormField>
 
-        <div class="flex items-end gap-2">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-end">
           <UFormField :label="t('field_food_name')" name="name" class="flex-1">
             <UInput v-model="state.name" :placeholder="t('food_name_placeholder')" class="w-full" />
           </UFormField>
@@ -41,7 +22,7 @@
             color="neutral"
             variant="outline"
             icon="i-ph-magnifying-glass-bold"
-            class="mb-[2px]"
+            class="justify-center sm:mb-0.5"
             @click="
               () => {
                 isSearchModalOpen = true
@@ -92,45 +73,34 @@
     </template>
 
     <template #footer>
-      <div class="flex justify-between w-full">
-        <UButton
-          v-if="isEditing"
-          color="error"
-          variant="soft"
-          icon="i-ph-trash-bold"
-          @click="
-            () => {
-              void onDelete()
-            }
-          "
-        >
-          {{ $t({ key: 'a11y_delete', ns: 'common' }) }}
-        </UButton>
-        <div class="flex gap-2 ml-auto">
-          <UButton
-            color="neutral"
-            variant="outline"
-            @click="
-              () => {
-                isOpen = false
-              }
-            "
-          >
-            {{ $t({ key: 'library_cancel', ns: 'common' }) }}
-          </UButton>
-          <UButton
-            color="primary"
-            :loading="loading"
-            @click="
-              () => {
-                void onSubmit()
-              }
-            "
-          >
-            {{ isEditing ? t('save_changes') : t('add_item') }}
-          </UButton>
-        </div>
-      </div>
+      <UButton
+        v-if="isEditing"
+        color="error"
+        variant="soft"
+        icon="i-ph-trash-bold"
+        class="me-auto"
+        @click="
+          () => {
+            void onDelete()
+          }
+        "
+      >
+        {{ $t({ key: 'a11y_delete', ns: 'common' }) }}
+      </UButton>
+      <UButton
+        color="neutral"
+        variant="outline"
+        @click="
+          () => {
+            isOpen = false
+          }
+        "
+      >
+        {{ $t({ key: 'library_cancel', ns: 'common' }) }}
+      </UButton>
+      <UButton type="submit" :form="formId" color="primary" :loading="loading">
+        {{ isEditing ? t('save_changes') : t('add_item') }}
+      </UButton>
     </template>
   </UModal>
 
@@ -162,6 +132,7 @@
   const isOpen = defineModel<boolean>('open', { default: false })
   const isSearchModalOpen = ref(false)
   const loading = ref(false)
+  const formId = useId()
 
   function handleSelectFoodFromSearch(food: FoodItemPayload) {
     state.value.name = food.name
@@ -199,8 +170,8 @@
       protein: z.coerce.number().min(0),
       fat: z.coerce.number().min(0),
       amount: z.coerce.number().optional(),
-      unit: z.string().optional(),
-      logged_at: z.string().optional(),
+      unit: z.string().nullish(),
+      logged_at: z.string().nullish(),
       absorptionType: z.string()
     })
   )

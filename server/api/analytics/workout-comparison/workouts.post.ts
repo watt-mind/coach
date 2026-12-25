@@ -1,3 +1,4 @@
+import { WORKOUT_LOAD_SELECT } from '../../../../shared/training-load'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
 import { resolveAccessibleWorkoutIds } from '../../../utils/analyticsScope'
@@ -32,8 +33,7 @@ export default defineEventHandler(async (event) => {
       date: true,
       durationSec: true,
       distanceMeters: true,
-      tss: true,
-      trainingLoad: true,
+      ...WORKOUT_LOAD_SELECT,
       averageWatts: true,
       normalizedPower: true,
       averageHr: true,

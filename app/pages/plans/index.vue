@@ -7,7 +7,7 @@
     <template #body>
       <div class="space-y-4 sm:space-y-6">
         <!-- Page Header -->
-        <div class="px-1 sm:px-0">
+        <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('index_plans') }}
           </h1>
@@ -15,13 +15,10 @@
 
         <!-- Templates Section -->
         <div>
-          <h2
-            class="text-lg font-semibold text-highlighted mb-4 flex items-center gap-2 px-1 sm:px-0"
-          >
-            <UIcon name="i-ph-bookmark-simple-bold" class="w-5 h-5 text-muted" />
+          <h2 class="text-lg font-semibold text-highlighted mb-4">
             {{ t('index_templates') }}
           </h2>
-          <div v-if="templates.length === 0" class="text-muted text-sm px-1 sm:px-0">
+          <div v-if="templates.length === 0" class="text-muted text-sm">
             {{ t('index_no_templates') }}
           </div>
           <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
@@ -40,7 +37,7 @@
               <template #header>
                 <div class="flex justify-between items-start gap-2">
                   <div class="flex-1 min-w-0">
-                    <button type="button" class="block w-full truncate text-left font-semibold">
+                    <button type="button" class="line-clamp-2 w-full text-left font-semibold">
                       {{ plan.name || t('index_untitled_template') }}
                     </button>
                     <div v-if="plan.goal?.title" class="text-xs text-muted mt-1 truncate">
@@ -106,9 +103,8 @@
 
         <!-- Past Plans Section -->
         <div>
-          <div class="flex items-center justify-between mb-4 px-1 sm:px-0">
+          <div class="flex items-center justify-between mb-4">
             <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-              <UIcon name="i-ph-clock-bold" class="w-5 h-5 text-muted" />
               {{ t('index_history') }}
             </h2>
             <div v-if="history.length > 3 && !showAllHistory" class="text-sm text-muted">
@@ -117,7 +113,7 @@
               }}
             </div>
           </div>
-          <div v-if="history.length === 0" class="text-muted text-sm px-1 sm:px-0">
+          <div v-if="history.length === 0" class="text-muted text-sm">
             {{ t('index_no_history') }}
           </div>
           <div v-else class="space-y-3 sm:space-y-3">
@@ -147,7 +143,7 @@
             </UCard>
 
             <!-- Show More / Pagination -->
-            <div v-if="history.length > 3" class="flex justify-center pt-2 px-1 sm:px-0">
+            <div v-if="history.length > 3" class="flex justify-center pt-2">
               <UButton
                 v-if="!showAllHistory"
                 color="neutral"
@@ -242,7 +238,17 @@
     :loading="loadingPlanDetail"
   >
     <template #footer-actions>
-      <div class="flex justify-between items-center w-full">
+      <div class="flex w-full justify-end gap-2">
+        <UButton
+          :label="t('page_close')"
+          color="neutral"
+          variant="outline"
+          @click="
+            () => {
+              isPlanDetailOpen = false
+            }
+          "
+        />
         <UButton
           v-if="selectedPlanDetail?.isTemplate"
           :label="t('index_use_template')"
@@ -251,16 +257,6 @@
           @click="
             () => {
               void useTemplateFromDetail()
-            }
-          "
-        />
-        <UButton
-          :label="t('page_close')"
-          color="neutral"
-          variant="outline"
-          @click="
-            () => {
-              isPlanDetailOpen = false
             }
           "
         />

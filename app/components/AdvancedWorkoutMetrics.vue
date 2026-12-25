@@ -9,26 +9,26 @@
     </div>
 
     <!-- Data Display -->
-    <div v-else-if="data && data.advanced" class="space-y-10">
-      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+    <div v-else-if="data && data.advanced" class="space-y-6">
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-8">
         <!-- 1. Aerobic Decoupling (Drift) & EF Decay -->
         <div
           data-mouse-shortcut
-          class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
+          class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
           @click="
             () => {
               data.advanced.decoupling !== null &&
                 emit('open-metric', {
                   key: 'Aerobic Decoupling',
                   label: t('advanced_decoupling'),
-                  value: data.advanced.decoupling.toFixed(1),
+                  value: formatNumber(data.advanced.decoupling, 1),
                   unit: '%'
                 })
             }
           "
         >
-          <div class="flex items-center justify-between mb-6">
-            <h3 class="text-base font-semibold text-highlighted">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <h3 class="text-sm font-semibold text-highlighted">
               <button type="button" class="text-left" :disabled="data.advanced.decoupling === null">
                 {{ t('advanced_decoupling') }}
               </button>
@@ -44,23 +44,19 @@
                   <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
                 </button>
                 <template #content>
-                  <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
+                  <div class="p-3 text-sm leading-relaxed max-w-xs">
                     {{ t('advanced_decoupling_info') }}
                   </div>
                 </template>
               </UPopover>
-              <UIcon
-                name="i-ph-magnifying-glass-bold"
-                class="w-4 h-4 text-dimmed opacity-0 group-hover:opacity-100 transition-opacity"
-              />
             </div>
           </div>
 
           <div v-if="data.advanced.decoupling !== null">
-            <div class="text-3xl font-semibold text-highlighted tracking-tight">
-              {{ (data.advanced.decoupling || 0).toFixed(1) }}%
+            <div class="text-2xl font-semibold text-highlighted tracking-tight">
+              {{ formatNumber(data.advanced.decoupling || 0, 1) }}%
             </div>
-            <div class="text-xs font-semibold mt-2">
+            <div class="text-xs font-medium mt-1">
               <span v-if="data.advanced.decoupling < 5" class="text-success">{{
                 t('advanced_finish_good')
               }}</span>
@@ -70,7 +66,7 @@
             <!-- EF Decay Chart -->
             <div
               v-if="data.chartData && data.chartData.ef && data.chartData.ef.length > 0"
-              class="mt-6 h-24 bg-default rounded-lg p-2"
+              class="mt-3 h-24"
             >
               <Line
                 v-if="isChartActive"
@@ -89,7 +85,7 @@
         <!-- 2. W' Balance (Anaerobic Battery) -->
         <div
           data-mouse-shortcut
-          class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
+          class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
           @click="
             () => {
               emit('open-metric', {
@@ -101,9 +97,9 @@
             }
           "
         >
-          <div class="flex items-center justify-between mb-6">
+          <div class="flex items-center justify-between gap-2 mb-1">
             <div class="flex flex-col">
-              <h3 class="text-base font-semibold text-highlighted">
+              <h3 class="text-sm font-semibold text-highlighted">
                 <button type="button" class="text-left">{{ t('advanced_wprime_title') }}</button>
               </h3>
               <div v-if="data.advanced.ftpUsed" class="text-2xs text-muted font-semibold mt-0.5">
@@ -121,31 +117,27 @@
                   <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
                 </button>
                 <template #content>
-                  <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
+                  <div class="p-3 text-sm leading-relaxed max-w-xs">
                     {{ t('advanced_wprime_info') }}
                   </div>
                 </template>
               </UPopover>
-              <UIcon
-                name="i-ph-magnifying-glass-bold"
-                class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
-              />
             </div>
           </div>
 
           <div v-if="data.advanced.wPrime">
-            <div class="text-3xl font-semibold text-highlighted tracking-tight tabular-nums">
+            <div class="text-2xl font-semibold text-highlighted tracking-tight tabular-nums">
               {{ Math.round(data.advanced.wPrime.minWPrimeBalance / 1000) }}
               <span class="text-xs font-medium text-muted">kJ</span>
             </div>
-            <div class="text-xs font-semibold text-muted mt-2">
+            <div class="text-xs font-medium text-muted mt-1">
               {{ t('advanced_wprime_peak') }}
             </div>
 
             <!-- W' Balance Chart -->
             <div
               v-if="data.chartData && data.chartData.wPrime && data.chartData.wPrime.length > 0"
-              class="mt-6 h-24 bg-default rounded-lg p-2"
+              class="mt-3 h-24"
             >
               <Line
                 v-if="isChartActive"
@@ -164,7 +156,7 @@
         <!-- 3. Quadrant Analysis (Pedaling Style) -->
         <div
           data-mouse-shortcut
-          class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
+          class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
           @click="
             () => {
               void emit('open-metric', {
@@ -175,8 +167,8 @@
             }
           "
         >
-          <div class="flex items-center justify-between mb-6">
-            <h3 class="text-base font-semibold text-highlighted">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <h3 class="text-sm font-semibold text-highlighted">
               <button type="button" class="text-left">{{ t('advanced_quadrant_title') }}</button>
             </h3>
             <div class="flex items-center gap-2">
@@ -190,28 +182,24 @@
                   <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
                 </button>
                 <template #content>
-                  <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
+                  <div class="p-3 text-sm leading-relaxed max-w-xs">
                     {{ t('advanced_quadrant_info') }}
                   </div>
                 </template>
               </UPopover>
-              <UIcon
-                name="i-ph-magnifying-glass-bold"
-                class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
-              />
             </div>
           </div>
 
           <div
             v-if="data.advanced.quadrants && data.advanced.quadrants.distribution"
-            class="space-y-4"
+            class="mt-3 space-y-3"
           >
             <!-- Q1: Sprint -->
             <div class="space-y-1.5">
               <div class="flex justify-between text-xs font-semibold">
                 <span class="text-muted">{{ t('advanced_quadrant_sprint') }}</span>
                 <span class="text-highlighted"
-                  >{{ (data.advanced.quadrants.distribution.q1 || 0).toFixed(1) }}%</span
+                  >{{ formatNumber(data.advanced.quadrants.distribution.q1 || 0, 1) }}%</span
                 >
               </div>
               <div class="w-full bg-accented rounded-full h-1">
@@ -227,7 +215,7 @@
               <div class="flex justify-between text-xs font-semibold">
                 <span class="text-muted">{{ t('advanced_quadrant_grind') }}</span>
                 <span class="text-highlighted"
-                  >{{ (data.advanced.quadrants.distribution.q2 || 0).toFixed(1) }}%</span
+                  >{{ formatNumber(data.advanced.quadrants.distribution.q2 || 0, 1) }}%</span
                 >
               </div>
               <div class="w-full bg-accented rounded-full h-1">
@@ -243,7 +231,7 @@
               <div class="flex justify-between text-xs font-semibold">
                 <span class="text-muted">{{ t('advanced_quadrant_spin') }}</span>
                 <span class="text-highlighted"
-                  >{{ (data.advanced.quadrants.distribution.q4 || 0).toFixed(1) }}%</span
+                  >{{ formatNumber(data.advanced.quadrants.distribution.q4 || 0, 1) }}%</span
                 >
               </div>
               <div class="w-full bg-accented rounded-full h-1">
@@ -257,7 +245,7 @@
             <div class="text-xs font-medium text-muted text-right pt-2">
               {{
                 t('advanced_quadrant_recovery', {
-                  value: (data.advanced.quadrants.distribution.q3 || 0).toFixed(1)
+                  value: formatNumber(data.advanced.quadrants.distribution.q3 || 0, 1)
                 })
               }}
             </div>
@@ -270,7 +258,7 @@
         <!-- 4. Coasting Analysis -->
         <div
           data-mouse-shortcut
-          class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
+          class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
           @click="
             () => {
               data.advanced.coasting &&
@@ -278,14 +266,14 @@
                 emit('open-metric', {
                   key: 'Coasting Efficiency',
                   label: t('advanced_coasting_title'),
-                  value: data.advanced.coasting.percentTime.toFixed(1),
+                  value: formatNumber(data.advanced.coasting.percentTime, 1),
                   unit: '%'
                 })
             }
           "
         >
-          <div class="flex items-center justify-between mb-6">
-            <h3 class="text-base font-semibold text-highlighted">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <h3 class="text-sm font-semibold text-highlighted">
               <button type="button" class="text-left">{{ t('advanced_coasting_title') }}</button>
             </h3>
             <div class="flex items-center gap-2">
@@ -299,25 +287,21 @@
                   <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
                 </button>
                 <template #content>
-                  <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
+                  <div class="p-3 text-sm leading-relaxed max-w-xs">
                     {{ t('advanced_coasting_info') }}
                   </div>
                 </template>
               </UPopover>
-              <UIcon
-                name="i-ph-magnifying-glass-bold"
-                class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
-              />
             </div>
           </div>
 
           <div v-if="data.advanced.coasting">
             <div class="flex items-baseline gap-2">
-              <span class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
+              <span class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
                 {{ formatDuration(data.advanced.coasting.totalTime) }}
               </span>
-              <span class="text-xs font-semibold text-info">
-                ({{ (data.advanced.coasting.percentTime || 0).toFixed(1) }}%)
+              <span class="text-sm font-normal text-muted">
+                ({{ formatNumber(data.advanced.coasting.percentTime || 0, 1) }}%)
               </span>
             </div>
 
@@ -340,7 +324,7 @@
         <!-- 5. Matches Burnt -->
         <div
           data-mouse-shortcut
-          class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
+          class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
           @click="
             () => {
               void emit('open-metric', {
@@ -351,8 +335,8 @@
             }
           "
         >
-          <div class="flex items-center justify-between mb-6">
-            <h3 class="text-base font-semibold text-highlighted">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <h3 class="text-sm font-semibold text-highlighted">
               <button type="button" class="text-left">{{ t('advanced_surges_title') }}</button>
             </h3>
             <div class="flex items-center gap-2">
@@ -366,38 +350,33 @@
                   <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
                 </button>
                 <template #content>
-                  <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
+                  <div class="p-3 text-sm leading-relaxed max-w-xs">
                     {{ t('advanced_surges_info') }}
                   </div>
                 </template>
               </UPopover>
-              <UIcon
-                name="i-ph-magnifying-glass-bold"
-                class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
-              />
             </div>
           </div>
 
           <div v-if="data.advanced.surges">
             <div class="flex items-baseline gap-2">
-              <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
+              <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
                 {{ data.advanced.surges.length }}
               </div>
-              <div class="text-xs font-semibold text-error">
+              <div class="text-sm text-muted">
                 {{ t('advanced_surges_matches') }}
               </div>
             </div>
 
             <div v-if="data.advanced.surges.length > 0" class="mt-4 text-xs font-medium text-muted">
-              {{ t('advanced_surges_mean_duration') }}
-              <span class="text-highlighted tabular-nums"
-                >{{
-                  Math.round(
+              {{
+                t('advanced_surges_mean_duration', {
+                  seconds: Math.round(
                     data.advanced.surges.reduce((a: any, b: any) => a + b.duration, 0) /
                       data.advanced.surges.length
                   )
-                }}s</span
-              >
+                })
+              }}
             </div>
           </div>
           <div v-else class="text-muted text-xs font-medium py-4">
@@ -408,7 +387,7 @@
         <!-- 6. Fatigue Sensitivity (Late Fade) -->
         <div
           data-mouse-shortcut
-          class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
+          class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
           @click="
             () => {
               data.advanced.fatigueSensitivity &&
@@ -416,14 +395,14 @@
                 emit('open-metric', {
                   key: 'Durability (Late Fade)',
                   label: t('advanced_fade_title'),
-                  value: data.advanced.fatigueSensitivity.decay.toFixed(1),
+                  value: formatNumber(data.advanced.fatigueSensitivity.decay, 1),
                   unit: '%'
                 })
             }
           "
         >
-          <div class="flex items-center justify-between mb-6">
-            <h3 class="text-base font-semibold text-highlighted">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <h3 class="text-sm font-semibold text-highlighted">
               <button type="button" class="text-left">{{ t('advanced_fade_title') }}</button>
             </h3>
             <div class="flex items-center gap-2">
@@ -437,23 +416,19 @@
                   <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
                 </button>
                 <template #content>
-                  <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
+                  <div class="p-3 text-sm leading-relaxed max-w-xs">
                     {{ t('advanced_fade_info') }}
                   </div>
                 </template>
               </UPopover>
-              <UIcon
-                name="i-ph-magnifying-glass-bold"
-                class="w-4 h-4 text-dimmed opacity-0 group-hover:opacity-100 transition-opacity"
-              />
             </div>
           </div>
 
           <div v-if="data.advanced.fatigueSensitivity">
-            <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
-              {{ data.advanced.fatigueSensitivity.decay.toFixed(1) }}%
+            <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
+              {{ formatNumber(data.advanced.fatigueSensitivity.decay, 1) }}%
             </div>
-            <div class="text-xs font-semibold mt-2">
+            <div class="text-xs font-medium mt-1">
               <span v-if="data.advanced.fatigueSensitivity.decay < 5" class="text-success">{{
                 t('advanced_fade_elite')
               }}</span>
@@ -469,11 +444,11 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6 border-t border-default">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6 pt-6 border-t border-default">
         <!-- 7. Stability Metrics -->
         <div>
-          <div class="flex items-center justify-between mb-8">
-            <h3 class="text-base font-semibold text-highlighted">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <h3 class="text-sm font-semibold text-highlighted">
               {{ t('advanced_stability_title') }}
             </h3>
             <UPopover mode="hover">
@@ -486,7 +461,7 @@
                 <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
               </button>
               <template #content>
-                <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
+                <div class="p-3 text-sm leading-relaxed max-w-xs">
                   {{ t('advanced_stability_info') }}
                 </div>
               </template>
@@ -494,18 +469,18 @@
           </div>
 
           <div v-if="data.advanced.powerStability || data.advanced.paceStability">
-            <div class="flex items-baseline gap-10">
+            <div class="flex items-baseline gap-8">
               <div v-if="data.advanced.powerStability">
-                <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
-                  {{ data.advanced.powerStability.overallCoV.toFixed(1) }}%
+                <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
+                  {{ formatNumber(data.advanced.powerStability.overallCoV, 1) }}%
                 </div>
                 <div class="text-xs font-medium text-muted mt-1">
                   {{ t('advanced_stability_power') }}
                 </div>
               </div>
               <div v-if="data.advanced.paceStability">
-                <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
-                  {{ data.advanced.paceStability.overallCoV.toFixed(1) }}%
+                <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
+                  {{ formatNumber(data.advanced.paceStability.overallCoV, 1) }}%
                 </div>
                 <div class="text-xs font-medium text-muted mt-1">
                   {{ t('advanced_stability_pace') }}
@@ -513,18 +488,20 @@
               </div>
             </div>
 
-            <div class="mt-6 flex gap-1.5 h-10">
+            <div class="mt-3 flex h-12 items-end gap-1.5">
               <div
                 v-for="i in (
                   data.advanced.powerStability || data.advanced.paceStability
                 ).intervalStability.slice(0, 10)"
                 :key="i.index"
-                class="flex-1 rounded-sm transition-all hover:scale-y-110 cursor-help"
-                :class="i.cov < 5 ? 'bg-success' : i.cov < 10 ? 'bg-warning' : 'bg-error'"
-                :title="t('advanced_stability_bar', { label: i.label, value: i.cov.toFixed(1) })"
+                class="flex-1 cursor-help rounded-t-sm bg-data-blue"
+                :style="{ height: `${Math.min(100, Math.max(8, i.cov * 5))}%` }"
+                :title="
+                  t('advanced_stability_bar', { label: i.label, value: formatNumber(i.cov, 1) })
+                "
               />
             </div>
-            <div class="text-xs font-medium text-muted mt-3">
+            <div class="text-xs font-medium text-muted mt-2">
               {{ t('advanced_stability_spectrum') }}
             </div>
           </div>
@@ -535,8 +512,8 @@
 
         <!-- 8. Recovery Rate Trend -->
         <div v-if="data.advanced.recoveryTrend && data.advanced.recoveryTrend.length > 0">
-          <div class="flex items-center justify-between mb-8">
-            <h3 class="text-base font-semibold text-highlighted">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <h3 class="text-sm font-semibold text-highlighted">
               {{ t('advanced_recovery_title') }}
             </h3>
             <UPopover mode="hover">
@@ -549,7 +526,7 @@
                 <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
               </button>
               <template #content>
-                <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
+                <div class="p-3 text-sm leading-relaxed max-w-xs">
                   {{ t('advanced_recovery_info') }}
                 </div>
               </template>
@@ -580,7 +557,7 @@
           "
         >
           <div class="flex items-center gap-2">
-            <h3 class="text-base font-semibold text-highlighted">
+            <h3 class="text-sm font-semibold text-highlighted">
               <button type="button" class="text-left" :aria-expanded="showMatches">
                 {{ t('advanced_ledger_title') }}
               </button>
@@ -755,7 +732,7 @@
           mode: 'index' as const,
           intersect: false,
           callbacks: {
-            label: (ctx: any) => `${label}: ${ctx.parsed.y.toFixed(precision)}`
+            label: (ctx: any) => `${label}: ${formatNumber(ctx.parsed.y, precision)}`
           }
         }
       },

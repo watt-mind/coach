@@ -8,32 +8,8 @@
     }"
     :description="t('ai_logger_desc')"
   >
-    <template #header>
-      <div class="flex items-center justify-between w-full">
-        <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-          <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary" />
-          {{ t('ai_logger_title') }}
-        </h3>
-        <UButton
-          :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-          color="neutral"
-          variant="ghost"
-          icon="i-ph-x-bold"
-          @click="
-            () => {
-              isOpen = false
-            }
-          "
-        />
-      </div>
-    </template>
-
     <template #body>
       <div class="space-y-4">
-        <p class="text-xs text-muted font-medium">
-          {{ t('ai_logger_intro') }}
-        </p>
-
         <UTextarea
           v-model="query"
           :aria-label="t('ai_logger_placeholder')"
@@ -63,33 +39,31 @@
     </template>
 
     <template #footer>
-      <div class="flex justify-end gap-2 w-full">
-        <UButton
-          color="neutral"
-          variant="outline"
-          @click="
-            () => {
-              isOpen = false
-            }
-          "
-        >
-          {{ $t({ key: 'library_cancel', ns: 'common' }) }}
-        </UButton>
-        <UButton
-          color="primary"
-          icon="i-ph-sparkle-bold"
-          :loading="loading"
-          :disabled="!query.trim()"
-          @click="
-            () => {
-              void onLog()
-            }
-          "
-        >
-          <span class="hidden sm:inline">{{ t('log_with_ai') }}</span>
-          <span class="sm:hidden">{{ t('log_short') }}</span>
-        </UButton>
-      </div>
+      <UButton
+        color="neutral"
+        variant="outline"
+        @click="
+          () => {
+            isOpen = false
+          }
+        "
+      >
+        {{ $t({ key: 'library_cancel', ns: 'common' }) }}
+      </UButton>
+      <UButton
+        color="primary"
+        icon="i-ph-sparkle-bold"
+        :loading="loading"
+        :disabled="!query.trim()"
+        @click="
+          () => {
+            void onLog()
+          }
+        "
+      >
+        <span class="hidden sm:inline">{{ t('log_with_ai') }}</span>
+        <span class="sm:hidden">{{ t('log_short') }}</span>
+      </UButton>
     </template>
   </UModal>
 </template>

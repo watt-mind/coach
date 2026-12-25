@@ -209,9 +209,9 @@
   )
 
   function formatStat(value: number) {
-    if (isDistanceStream.value) return value.toFixed(2)
-    if (showVelocityAsSpeed.value) return value.toFixed(1)
-    return Number.isInteger(value) ? value.toString() : value.toFixed(1)
+    if (isDistanceStream.value) return formatNumber(value, 2)
+    if (showVelocityAsSpeed.value) return formatNumber(value, 1)
+    return formatNumber(value, Number.isInteger(value) ? 0 : 1)
   }
 
   const average = computed(() => {

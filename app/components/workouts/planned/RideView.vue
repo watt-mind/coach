@@ -1,7 +1,7 @@
 <template>
   <div
     :class="[
-      'p-4 sm:p-6 transition-colors',
+      'p-4 sm:p-5 transition-colors',
       isBlueprint
         ? 'bg-default border border-default rounded-xl shadow-sm'
         : 'bg-default rounded-xl shadow-sm border border-default'
@@ -11,6 +11,7 @@
       <h2 class="text-base font-semibold text-highlighted">{{ t('view_power_profile') }}</h2>
       <WorkoutStructureActions
         :editing="activeTab === 'edit'"
+        :can-edit="allowEdit"
         :generating="generating"
         messages
         @add-messages="$emit('add-messages')"

@@ -6,7 +6,7 @@
     </div>
 
     <div v-else-if="error" class="text-center">
-      <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+      <h1 class="public-title-small">
         {{ t('oauth_error_title') }}
       </h1>
       <p role="alert" class="mt-2 text-sm text-muted">{{ error }}</p>
@@ -31,7 +31,7 @@
           size="3xl"
           icon="i-ph-package-bold"
         />
-        <h1 class="mt-4 break-words text-2xl font-semibold tracking-tight text-highlighted">
+        <h1 class="public-title-small mt-4 break-words">
           {{ t('oauth_authorize_app', { app: app.name }) }}
         </h1>
         <p class="mt-1 text-sm text-muted">{{ t('oauth_wants_access') }}</p>
@@ -90,7 +90,7 @@
           name="action"
           value="approve"
           :disabled="processing"
-          class="inline-flex min-h-11 w-full items-center justify-center rounded-lg px-4 py-2.5 text-base font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-70 bg-primary text-inverted hover:bg-primary/90"
+          class="public-action inline-flex w-full items-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-70 bg-primary text-inverted hover:bg-primary/90"
         >
           <UIcon v-if="processing" name="i-ph-circle-notch-bold" class="mr-2 size-4 animate-spin" />
           <span>{{ t('oauth_authorize') }}</span>
@@ -101,7 +101,7 @@
           value="deny"
           :formaction="denyActionUrl"
           :disabled="processing"
-          class="inline-flex min-h-11 w-full items-center justify-center rounded-lg px-4 py-2.5 text-base font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-70 border border-accented text-highlighted hover:bg-muted"
+          class="public-action inline-flex w-full items-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-70 border border-accented text-highlighted hover:bg-muted"
         >
           <span>{{ t('oauth_cancel') }}</span>
         </button>

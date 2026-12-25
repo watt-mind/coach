@@ -16,7 +16,13 @@
         role="separator"
         aria-orientation="vertical"
         :aria-label="t('architect_resize_drawer')"
+        tabindex="0"
+        :aria-valuenow="drawerHeight"
+        :aria-valuemin="minDrawerHeight"
+        :aria-valuemax="getMaxDrawerHeight()"
         @pointerdown.stop.prevent="startResize"
+        @keydown.up.prevent="drawerHeight = clampDrawerHeight(drawerHeight + 40)"
+        @keydown.down.prevent="drawerHeight = clampDrawerHeight(drawerHeight - 40)"
       >
         <div class="h-1.5 w-16 rounded-full bg-default" />
       </div>
@@ -35,11 +41,11 @@
         <div class="flex min-w-0 items-center gap-3">
           <UIcon name="i-ph-stack-bold" class="size-5 shrink-0 text-muted" />
           <div class="min-w-0">
-            <div class="text-xs font-semibold text-primary">
+            <div class="text-sm font-semibold text-highlighted">
               {{ t('architect_workouts_drawer') }}
             </div>
-            <div class="truncate text-sm font-semibold text-highlighted">
-              {{ t('architect_drag_items_from', { folder: selectedFolderLabel.toLowerCase() }) }}
+            <div class="truncate text-xs text-muted">
+              {{ t('architect_drag_items_from') }}
             </div>
           </div>
         </div>
@@ -75,7 +81,7 @@
                   color="neutral"
                   variant="ghost"
                   icon="i-ph-dots-three-bold"
-                  class="h-9 w-9 shrink-0 justify-center rounded-xl p-0"
+                  class="h-9 w-9 shrink-0 justify-center p-0"
                   :title="t('architect_workout_actions')"
                   :aria-label="t('architect_workout_actions')"
                 />
@@ -88,7 +94,7 @@
                 color="neutral"
                 variant="outline"
                 icon="i-ph-folder-open-bold"
-                class="h-9 min-w-0 flex-1 justify-start rounded-xl px-3"
+                class="h-9 min-w-0 flex-1 justify-start px-3"
                 @click="
                   () => {
                     showFolderPicker = true
@@ -104,7 +110,7 @@
                   color="neutral"
                   variant="outline"
                   icon="i-ph-funnel-bold"
-                  class="h-9 shrink-0 rounded-xl px-3"
+                  class="h-9 shrink-0 px-3"
                 >
                   {{ filtersButtonLabel }}
                 </UButton>
@@ -189,8 +195,8 @@
                 size="xs"
                 :aria-pressed="librarySource === option.value"
                 :color="librarySource === option.value ? 'primary' : 'neutral'"
-                :variant="librarySource === option.value ? 'solid' : 'ghost'"
-                class="h-8 shrink-0 justify-start rounded-xl px-3"
+                :variant="librarySource === option.value ? 'soft' : 'ghost'"
+                class="h-8 shrink-0 justify-start px-3"
                 @click="
                   () => {
                     void $emit('update:librarySource', option.value)
@@ -205,9 +211,9 @@
               size="xs"
               :aria-pressed="selectedScope === 'all'"
               :color="selectedScope === 'all' ? 'primary' : 'neutral'"
-              :variant="selectedScope === 'all' ? 'solid' : 'ghost'"
+              :variant="selectedScope === 'all' ? 'soft' : 'ghost'"
               icon="i-ph-squares-four-bold"
-              class="h-8 shrink-0 justify-start rounded-xl px-3"
+              class="h-8 shrink-0 justify-start px-3"
               :disabled="librarySource === 'all'"
               @click="
                 () => {
@@ -223,7 +229,7 @@
               color="neutral"
               variant="outline"
               icon="i-ph-folder-open-bold"
-              class="min-w-0 max-w-[220px] shrink-0 justify-start rounded-xl px-3 h-8"
+              class="min-w-0 max-w-[220px] shrink-0 justify-start px-3 h-8"
               :disabled="librarySource === 'all'"
               @click="
                 () => {
@@ -243,9 +249,9 @@
                   size="xs"
                   :aria-pressed="selectedType === 'all'"
                   :color="selectedType === 'all' ? 'primary' : 'neutral'"
-                  :variant="selectedType === 'all' ? 'solid' : 'ghost'"
+                  :variant="selectedType === 'all' ? 'soft' : 'ghost'"
                   icon="i-ph-squares-four-bold"
-                  class="h-8 shrink-0 rounded-xl px-2.5"
+                  class="h-8 shrink-0 px-2.5"
                   @click="
                     () => {
                       selectedType = 'all'
@@ -259,9 +265,9 @@
                   size="xs"
                   :aria-pressed="selectedType === type.value"
                   :color="selectedType === type.value ? 'primary' : 'neutral'"
-                  :variant="selectedType === type.value ? 'solid' : 'ghost'"
+                  :variant="selectedType === type.value ? 'soft' : 'ghost'"
                   :icon="type.icon"
-                  class="h-8 shrink-0 rounded-xl px-2.5"
+                  class="h-8 shrink-0 px-2.5"
                   @click="
                     () => {
                       selectedType = type.value
@@ -278,8 +284,8 @@
                 size="xs"
                 :aria-pressed="selectedDuration === range.value"
                 :color="selectedDuration === range.value ? 'primary' : 'neutral'"
-                :variant="selectedDuration === range.value ? 'solid' : 'ghost'"
-                class="h-8 shrink-0 rounded-xl px-3 text-xs font-semibold"
+                :variant="selectedDuration === range.value ? 'soft' : 'ghost'"
+                class="h-8 shrink-0 px-3"
                 @click="
                   () => {
                     selectedDuration = range.value
@@ -296,7 +302,7 @@
                 color="neutral"
                 variant="ghost"
                 icon="i-ph-plus-bold"
-                class="h-8 w-8 shrink-0 justify-center rounded-xl p-0"
+                class="h-8 w-8 shrink-0 justify-center p-0"
                 :title="t('architect_create_item')"
                 @click="
                   () => {
@@ -310,7 +316,7 @@
                 color="neutral"
                 variant="ghost"
                 :icon="open ? 'i-ph-caret-down-bold' : 'i-ph-caret-up-bold'"
-                class="h-8 w-8 shrink-0 justify-center rounded-xl p-0"
+                class="h-8 w-8 shrink-0 justify-center p-0"
                 @click="
                   () => {
                     void $emit('toggle')
@@ -335,7 +341,7 @@
                   color="neutral"
                   variant="ghost"
                   icon="i-ph-magnifying-glass-bold"
-                  class="h-9 w-9 rounded-xl p-0"
+                  class="h-9 w-9 p-0"
                   @click="
                     () => {
                       mobileSearchOpen = !mobileSearchOpen
@@ -348,7 +354,7 @@
                   color="neutral"
                   variant="ghost"
                   icon="i-ph-folder-open-bold"
-                  class="h-9 w-9 rounded-xl p-0"
+                  class="h-9 w-9 p-0"
                   @click="
                     () => {
                       showFolderPicker = true
@@ -362,7 +368,7 @@
                     color="neutral"
                     variant="ghost"
                     icon="i-ph-dots-three-bold"
-                    class="h-9 w-9 rounded-xl p-0"
+                    class="h-9 w-9 p-0"
                   />
                 </UDropdownMenu>
                 <UButton
@@ -370,7 +376,7 @@
                   color="neutral"
                   variant="ghost"
                   :icon="open ? 'i-ph-caret-down-bold' : 'i-ph-caret-up-bold'"
-                  class="h-9 w-9 rounded-xl p-0"
+                  class="h-9 w-9 p-0"
                   :aria-label="open ? t('architect_collapse_drawer') : t('architect_expand_drawer')"
                   @click.stop="$emit('toggle')"
                 />
@@ -394,9 +400,9 @@
                   size="xs"
                   :aria-pressed="selectedType === 'all'"
                   :color="selectedType === 'all' ? 'primary' : 'neutral'"
-                  :variant="selectedType === 'all' ? 'solid' : 'ghost'"
+                  :variant="selectedType === 'all' ? 'soft' : 'ghost'"
                   icon="i-ph-squares-four-bold"
-                  class="h-9 shrink-0 rounded-xl px-2.5"
+                  class="h-9 shrink-0 px-2.5"
                   @click="
                     () => {
                       selectedType = 'all'
@@ -410,9 +416,9 @@
                   size="xs"
                   :aria-pressed="selectedType === type.value"
                   :color="selectedType === type.value ? 'primary' : 'neutral'"
-                  :variant="selectedType === type.value ? 'solid' : 'ghost'"
+                  :variant="selectedType === type.value ? 'soft' : 'ghost'"
                   :icon="type.icon"
-                  class="h-9 shrink-0 rounded-xl px-2.5"
+                  class="h-9 shrink-0 px-2.5"
                   @click="
                     () => {
                       selectedType = type.value
@@ -429,8 +435,8 @@
                 size="xs"
                 :aria-pressed="selectedDuration === range.value"
                 :color="selectedDuration === range.value ? 'primary' : 'neutral'"
-                :variant="selectedDuration === range.value ? 'solid' : 'ghost'"
-                class="h-9 shrink-0 rounded-xl px-3 text-xs font-semibold"
+                :variant="selectedDuration === range.value ? 'soft' : 'ghost'"
+                class="h-9 shrink-0 px-3"
                 @click="
                   () => {
                     selectedDuration = range.value
@@ -488,7 +494,7 @@
                     {{ template.title }}
                   </div>
                   <div class="mt-1 text-xs font-medium text-muted">
-                    {{ displayTemplateLabel(template) }}
+                    {{ activityTypeLabel(getTemplateLabel(template)) }}
                   </div>
                   <div
                     v-if="librarySource === 'all' && template.ownerScope"
@@ -515,7 +521,7 @@
                       color="neutral"
                       variant="outline"
                       icon="i-ph-plus-bold"
-                      class="h-8 w-8 justify-center rounded-xl p-0 opacity-0 transition-opacity group-hover/card:opacity-100 focus-visible:opacity-100 max-lg:opacity-100 sm:h-7 sm:w-7"
+                      class="h-8 w-8 justify-center p-0 opacity-0 transition-opacity group-hover/card:opacity-100 focus-visible:opacity-100 max-lg:opacity-100 sm:h-7 sm:w-7"
                       :title="t('architect_add_to_calendar')"
                       @click.stop
                     />
@@ -655,6 +661,7 @@
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('plans')
+  const { activityTypeLabel } = useEnumLabel()
 
   defineOptions({
     inheritAttrs: false
@@ -667,6 +674,7 @@
     loading?: boolean
     error?: boolean
     allowCalendarTarget?: boolean
+    calendarTargetLabel?: string
     librarySource?: 'athlete' | 'coach' | 'all'
     isCoachingMode?: boolean
     scheduleTargets?: Array<{
@@ -693,7 +701,9 @@
   const isRailSurface = computed(() => !isBottomSurface.value)
   const surfaceOpen = computed(() => (isBottomSurface.value ? props.open : true))
   const rootContainerClass = computed(() =>
-    isBottomSurface.value ? 'fixed inset-x-0 bottom-0 z-[70] sm:inset-x-4 sm:bottom-4' : 'h-full'
+    isBottomSurface.value
+      ? 'fixed inset-x-0 bottom-[var(--tab-bar,0px)] z-[70] sm:inset-x-4 sm:bottom-[calc(1rem+var(--tab-bar,0px))]'
+      : 'h-full'
   )
   const shellClass = computed(() =>
     isBottomSurface.value
@@ -815,23 +825,6 @@
     return isNoteTemplate(template) ? 'Note' : template?.type || template?.category || 'Workout'
   }
 
-  // Translated form of getTemplateLabel, for display only
-  function displayTemplateLabel(template: any) {
-    const label = getTemplateLabel(template)
-    const keys: Record<string, string> = {
-      Note: 'architect_note',
-      Ride: 'activity_ride',
-      Run: 'activity_run',
-      Swim: 'activity_swim',
-      Gym: 'activity_gym',
-      WeightTraining: 'activity_weight_training',
-      Workout: 'activity_workout',
-      Recovery: 'dashboard_recovery'
-    }
-    const key = keys[label]
-    return key ? t.value(key) : label
-  }
-
   function scheduleMenuItems(template: any) {
     const items = (props.scheduleTargets || []).map((target) => ({
       label: target.label,
@@ -846,7 +839,7 @@
 
     if (props.allowCalendarTarget) {
       items.push({
-        label: t.value('architect_choose_from_calendar'),
+        label: props.calendarTargetLabel || t.value('architect_choose_from_calendar'),
         icon: 'i-ph-calendar-blank-bold',
         onSelect: () => emit('open-calendar-picker', { template })
       })

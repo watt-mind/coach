@@ -336,6 +336,8 @@ describe('POST /api/integrations/telegram/webhook tool-approval sanitization (CW
       'user',
       'assistant',
       'tool',
+      // The stored answer was written after the tool's result.
+      'assistant',
       'user'
     ])
 

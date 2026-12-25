@@ -3,19 +3,7 @@
     <template #header>
       <UDashboardNavbar :ui="{ title: 'hidden!' }">
         <template #leading>
-          <UButton
-            color="neutral"
-            variant="ghost"
-            icon="i-ph-arrow-left-bold"
-            class="hidden sm:flex"
-            @click="
-              () => {
-                void goBack()
-              }
-            "
-          >
-            {{ t('workout_back') }}
-          </UButton>
+          <UiBackButton to="/library/workouts" history />
         </template>
         <template #right>
           <TriggerMonitorButton />
@@ -25,7 +13,6 @@
             color="neutral"
             variant="outline"
             size="sm"
-            class="font-semibold"
             icon="i-ph-note-pencil-bold"
             @click="
               () => {
@@ -43,7 +30,6 @@
             color="primary"
             variant="solid"
             size="sm"
-            class="font-semibold"
             @click="
               () => {
                 void chatAboutWorkout()
@@ -95,7 +81,6 @@
               size="sm"
               color="primary"
               variant="solid"
-              class="font-semibold text-xs"
               :loading="generating"
               :disabled="generating"
               @click="
@@ -283,7 +268,6 @@
   })
 
   const route = useRoute()
-  const router = useRouter()
   const toast = useToast()
 
   const loading = ref(true)
@@ -351,7 +335,7 @@
   }
 
   function goBack() {
-    router.back()
+    void goBackOr('/library/workouts')
   }
 
   function formatDuration(seconds: number | null | undefined) {

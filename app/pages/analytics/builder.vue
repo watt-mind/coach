@@ -100,6 +100,17 @@
 
   const saving = ref(false)
 
+  const { data: coachedAthletes } = await useFetch<any[]>('/api/coaching/athletes', {
+    key: 'analytics-browse-roster'
+  })
+
+  const sourceLabel = computed(
+    () => sourceOptions.value.find((option) => option.value === state.value.source)?.label
+  )
+  const groupingLabel = computed(
+    () => groupingOptions.value.find((option) => option.value === state.value.grouping)?.label
+  )
+
   watch(
     () => state.value.source,
     (source) => {
@@ -182,20 +193,7 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <div class="flex items-center gap-1">
-            <UDashboardSidebarCollapse />
-            <UButton
-              :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-              color="neutral"
-              variant="ghost"
-              icon="i-ph-arrow-left-bold"
-              @click="
-                () => {
-                  void router.back()
-                }
-              "
-            />
-          </div>
+          <UiBackButton to="/analytics/browse" history icon-only />
         </template>
         <template #title>{{ t('chart_builder') }}</template>
         <template #right>
@@ -208,7 +206,7 @@
               class="hidden sm:inline-flex"
               @click="
                 () => {
-                  void router.back()
+                  void goBackOr('/analytics/browse')
                 }
               "
             />
@@ -218,7 +216,6 @@
               :label="widgetId ? t('builder_update') : t('builder_save')"
               icon="i-ph-floppy-disk-bold"
               size="sm"
-              class="font-semibold"
               :loading="saving"
               @click="
                 () => {
@@ -238,7 +235,7 @@
           class="w-full shrink-0 md:w-1/3 lg:w-1/4 md:h-full md:overflow-y-auto border-b md:border-b-0 md:border-r border-default p-6 space-y-8 bg-muted"
         >
           <div class="space-y-6">
-            <div class="space-y-4">
+            <div v-if="coachedAthletes?.length" class="space-y-4">
               <h2 class="text-base font-semibold text-highlighted">
                 {{ t('builder_data_scope') }}
               </h2>
@@ -248,14 +245,14 @@
               <AnalyticsScopeSelector v-model="state.scope" class="w-full" />
             </div>
 
-            <div class="border-t border-default" />
+            <div v-if="coachedAthletes?.length" class="border-t border-default" />
 
             <div>
               <h2 class="text-base font-semibold text-highlighted mb-4">
                 {{ t('builder_core_definition') }}
               </h2>
               <div class="space-y-4">
-                <UFormField :label="t('builder_name')" :help="t('builder_name_help')">
+                <UFormField :label="t('builder_name')">
                   <UInput
                     v-model="state.name"
                     :placeholder="t('builder_name_placeholder')"
@@ -263,11 +260,11 @@
                   />
                 </UFormField>
 
-                <UFormField :label="t('builder_source')" :help="t('builder_source_help')">
+                <UFormField :label="t('builder_source')">
                   <USelect v-model="state.source" :items="sourceOptions" class="w-full" />
                 </UFormField>
 
-                <UFormField :label="t('chart_type')" :help="t('builder_type_help')">
+                <UFormField :label="t('chart_type')">
                   <USelect v-model="state.type" :items="typeOptions" class="w-full" />
                 </UFormField>
               </div>
@@ -280,7 +277,7 @@
                 {{ t('builder_time_aggregation') }}
               </h2>
               <div class="space-y-4">
-                <UFormField :label="t('builder_time_range')" :help="t('builder_time_range_help')">
+                <UFormField :label="t('builder_time_range')">
                   <USelect
                     v-model="state.timeRange.value"
                     :items="timeRangeOptions"
@@ -288,7 +285,7 @@
                   />
                 </UFormField>
 
-                <UFormField :label="t('builder_grouping')" :help="t('builder_grouping_help')">
+                <UFormField :label="t('builder_grouping')">
                   <USelect v-model="state.grouping" :items="groupingOptions" class="w-full" />
                 </UFormField>
               </div>
@@ -297,7 +294,7 @@
             <div class="border-t border-default" />
 
             <div>
-              <div class="flex items-center justify-between mb-4">
+              <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <h2 class="text-base font-semibold text-highlighted">
                   {{ t('builder_metrics') }}
                 </h2>
@@ -326,7 +323,7 @@
                 <div
                   v-for="(metric, index) in state.metrics"
                   :key="index"
-                  class="p-3 bg-default border border-default rounded-xl space-y-3 relative group"
+                  class="relative space-y-3 rounded-xl border border-default bg-default p-3"
                 >
                   <UButton
                     :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
@@ -334,7 +331,7 @@
                     variant="ghost"
                     icon="i-ph-x-bold"
                     size="xs"
-                    class="absolute -top-2 -right-2 hidden group-hover:flex bg-default rounded-full"
+                    class="absolute -top-2 -right-2 rounded-full bg-default"
                     @click="
                       () => {
                         void removeMetric(index)
@@ -374,21 +371,11 @@
                   {{ state.name || t('builder_untitled') }}
                 </h2>
                 <div class="flex items-center gap-2 mt-1">
-                  <UBadge
-                    color="neutral"
-                    variant="subtle"
-                    size="xs"
-                    class="font-semibold capitalize"
-                  >
-                    {{ state.source }}
+                  <UBadge color="neutral" variant="subtle" size="xs" class="font-semibold">
+                    {{ sourceLabel }}
                   </UBadge>
-                  <UBadge
-                    color="primary"
-                    variant="subtle"
-                    size="xs"
-                    class="font-semibold capitalize"
-                  >
-                    {{ state.grouping }}
+                  <UBadge color="primary" variant="subtle" size="xs" class="font-semibold">
+                    {{ groupingLabel }}
                   </UBadge>
                 </div>
               </div>

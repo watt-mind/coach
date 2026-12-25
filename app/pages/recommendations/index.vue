@@ -16,7 +16,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold"
               :loading="clearing"
               @click="
                 () => {
@@ -32,7 +31,6 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-semibold"
               :loading="refreshingAdvice"
               @click="
                 () => {
@@ -51,7 +49,7 @@
     <template #body>
       <div class="space-y-8">
         <!-- Dashboard Branding -->
-        <div class="px-1 sm:px-0">
+        <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('page_title_short') }}
           </h1>
@@ -60,15 +58,10 @@
 
         <!-- Pinned / Focus Section -->
         <section v-if="hasRecommendations">
-          <div class="flex items-center gap-2 mb-4 px-1 sm:px-0">
-            <UIcon name="i-ph-paperclip-bold" class="w-5 h-5 text-primary" />
-            <h2 class="text-lg font-semibold text-highlighted">
-              {{ t('page_focus_area') }}
-            </h2>
-          </div>
+          <h2 class="mb-4 text-lg font-semibold text-highlighted">{{ t('page_focus_area') }}</h2>
           <div
             v-if="sortedPinnedRecs && sortedPinnedRecs.length > 0"
-            class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-3 md:gap-4"
+            class="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4"
           >
             <RecommendationCard
               v-for="rec in sortedPinnedRecs"
@@ -78,33 +71,25 @@
               @update-status="updateStatus"
             />
           </div>
-          <p v-else class="px-1 text-sm text-muted sm:px-0">
+          <p v-else class="text-sm text-muted">
             {{ t('page_pin_hint') }}
           </p>
         </section>
 
-        <!-- Filter Toolbar -->
-        <div
-          v-if="hasRecommendations"
-          class="flex items-center justify-between pb-4 border-b border-default px-1 sm:px-0"
-        >
-          <div class="flex items-center gap-2">
+        <!-- Current Advices Section -->
+        <section>
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-lg font-semibold text-highlighted">{{ t('page_current') }}</h2>
             <USelectMenu
+              v-if="hasRecommendations"
               v-model="selectedCategory"
               :items="categories"
               :placeholder="t('page_all_categories')"
               :aria-label="t('page_all_categories')"
+              :ui="{ placeholder: 'text-default' }"
               class="w-48"
               clear
             />
-          </div>
-        </div>
-
-        <!-- Current Advices Section -->
-        <section>
-          <div class="flex items-center gap-2 mb-4 px-1 sm:px-0">
-            <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary" />
-            <h2 class="text-lg font-semibold text-highlighted">{{ t('page_current') }}</h2>
           </div>
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
             <div v-if="activePending" class="col-span-full py-8 flex justify-center">
@@ -132,7 +117,7 @@
         <section v-if="sortedHistoryRecs?.length > 0 || historyPending">
           <div
             data-mouse-shortcut
-            class="flex items-center justify-between gap-2 mb-4 pt-4 border-t border-default cursor-pointer select-none px-1 sm:px-0"
+            class="flex items-center justify-between gap-2 mb-4 pt-4 border-t border-default cursor-pointer select-none"
             @click="
               () => {
                 isHistoryOpen = !isHistoryOpen
@@ -140,7 +125,6 @@
             "
           >
             <div class="flex items-center gap-2">
-              <UIcon name="i-ph-clock-bold" class="w-5 h-5 text-primary" />
               <h2 class="text-lg font-semibold text-highlighted">
                 <button type="button" class="text-left" :aria-expanded="isHistoryOpen">
                   {{ t('page_history') }}
@@ -183,63 +167,31 @@
         <!-- Clear Confirmation Modal -->
         <UModal
           v-model:open="showClearModal"
-          :title="t('page_clear_modal_title')"
-          :description="t('page_clear_modal_description')"
+          :title="t('page_clear_modal_heading')"
+          :description="t('page_clear_modal_body')"
         >
-          <template #content>
-            <UCard :ui="{ root: 'divide-y divide-default' }">
-              <template #header>
-                <div class="flex items-center justify-between">
-                  <h3 class="text-base font-semibold text-highlighted">
-                    {{ t('page_clear_modal_heading') }}
-                  </h3>
-                  <UButton
-                    :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-                    color="neutral"
-                    variant="ghost"
-                    icon="i-ph-x-bold"
-                    class="-my-1"
-                    @click="
-                      () => {
-                        showClearModal = false
-                      }
-                    "
-                  />
-                </div>
-              </template>
-
-              <div class="p-4">
-                <p class="text-sm text-muted">
-                  {{ t('page_clear_modal_body') }}
-                </p>
-              </div>
-
-              <template #footer>
-                <div class="flex justify-end gap-3">
-                  <UButton
-                    color="neutral"
-                    variant="outline"
-                    @click="
-                      () => {
-                        showClearModal = false
-                      }
-                    "
-                    >{{ t('page_cancel') }}</UButton
-                  >
-                  <UButton
-                    color="error"
-                    variant="solid"
-                    :loading="clearing"
-                    @click="
-                      () => {
-                        void confirmClearAll()
-                      }
-                    "
-                    >{{ t('page_confirm_clear') }}</UButton
-                  >
-                </div>
-              </template>
-            </UCard>
+          <template #footer>
+            <UButton
+              color="neutral"
+              variant="outline"
+              @click="
+                () => {
+                  showClearModal = false
+                }
+              "
+              >{{ t('page_cancel') }}</UButton
+            >
+            <UButton
+              color="error"
+              variant="solid"
+              :loading="clearing"
+              @click="
+                () => {
+                  void confirmClearAll()
+                }
+              "
+              >{{ t('page_confirm_clear') }}</UButton
+            >
           </template>
         </UModal>
       </div>

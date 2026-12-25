@@ -1,16 +1,17 @@
 <template>
   <div
     :class="[
-      'p-4 sm:p-6 transition-colors',
+      'p-4 sm:p-5 transition-colors',
       isBlueprint
         ? 'bg-default border border-default rounded-xl shadow-sm'
         : 'bg-default rounded-xl shadow-sm border border-default'
     ]"
   >
     <div class="flex justify-between items-center mb-4">
-      <h3 class="text-base font-semibold text-highlighted">{{ t('view_run_details') }}</h3>
+      <h2 class="text-base font-semibold text-highlighted">{{ t('view_run_details') }}</h2>
       <WorkoutStructureActions
         :editing="activeTab === 'edit'"
+        :can-edit="allowEdit"
         :generating="generating"
         @view="$emit('view')"
         @adjust="$emit('adjust')"
@@ -20,20 +21,23 @@
     </div>
 
     <!-- Summary Stats -->
-    <div v-if="hasStructure" class="grid grid-cols-2 gap-4 mb-6">
-      <div class="p-3 bg-muted rounded-lg">
-        <div class="text-xs text-muted mb-1">{{ t('view_total_distance') }}</div>
-        <div class="text-xl font-semibold">{{ distanceText(totalDistance) }}</div>
+    <dl v-if="hasStructure" class="mb-5 flex flex-wrap gap-x-8 gap-y-2">
+      <div>
+        <dt class="text-sm text-muted">{{ t('view_total_distance') }}</dt>
+        <dd class="text-lg font-semibold tabular-nums text-highlighted">
+          {{ distanceText(totalDistance) }}
+        </dd>
       </div>
-      <div class="p-3 bg-muted rounded-lg">
-        <div class="text-xs text-muted mb-1">{{ t('view_avg_intensity') }}</div>
-        <div class="text-xl font-semibold">{{ Math.round(avgIntensity * 100) }}%</div>
+      <div>
+        <dt class="text-sm text-muted">{{ t('view_avg_intensity') }}</dt>
+        <dd class="text-lg font-semibold tabular-nums text-highlighted">
+          {{ Math.round(avgIntensity * 100) }}%
+        </dd>
       </div>
-    </div>
+    </dl>
 
     <!-- Structure Chart & Editor -->
-    <div v-if="hasStructure" class="mb-6">
-      <h4 class="text-sm font-semibold text-highlighted mb-3">{{ t('view_structure_profile') }}</h4>
+    <div v-if="hasStructure">
       <WorkoutRunChart
         v-model:steps-tab="activeTab"
         :workout="workout"

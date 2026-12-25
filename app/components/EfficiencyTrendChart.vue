@@ -60,6 +60,7 @@
 
   const theme = useTheme()
   const { formatDateTime } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
 
   const chartSettings = computed(() => ({
     smooth: true,
@@ -122,7 +123,7 @@
         anchor: 'end' as const,
         offset: 4,
         font: { size: 12, weight: 500 },
-        formatter: (value: any) => value?.y?.toFixed(2) ?? ''
+        formatter: (value: any) => (value?.y == null ? '' : formatNumber(value.y, 2))
       },
       tooltip: {
         ...theme.colors.value.chartTooltip,
@@ -139,7 +140,7 @@
             return timestamp ? formatDateTime(timestamp, 'MMM d, yyyy h:mm a') : ''
           },
           label: function (context: any) {
-            return t.value('chart_efficiency_value', { value: context.parsed.y.toFixed(2) })
+            return t.value('chart_efficiency_value', { value: formatNumber(context.parsed.y, 2) })
           }
         }
       }
@@ -160,6 +161,8 @@
         ticks: {
           font: { size: 12, weight: 500 },
           maxRotation: 0,
+          callback: (value: number | string) =>
+            formatLocalizedDate(new Date(Number(value)), { month: 'short', day: 'numeric' }),
           autoSkip: true,
           maxTicksLimit: 8
         },

@@ -1,4 +1,5 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
+import { formatStressScore, getStressScore } from '../shared/training-load'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
@@ -58,6 +59,7 @@ import {
 import { TSS_PER_HOUR } from '../server/utils/plans/week-targets'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
+import { refreshStoredFuelingPlans } from '../server/utils/nutrition/refresh-stored-fueling'
 
 const weeklyPlanSchema = {
   type: 'object',
@@ -473,7 +475,7 @@ export async function runGenerateWeeklyPlan(payload: {
   const availabilitySummary = availabilityRepository.formatForPrompt(availability)
 
   // Calculate recent training load
-  const recentTSS = recentWorkouts.reduce((sum, w) => sum + (w.tss || 0), 0)
+  const recentTSS = recentWorkouts.reduce((sum, w) => sum + getStressScore(w), 0)
   const avgRecovery =
     recentWellness.length > 0
       ? recentWellness.reduce((sum, w) => sum + (w.recoveryScore || 50), 0) / recentWellness.length
@@ -737,7 +739,7 @@ ${
     .slice(0, 3)
     .map(
       (w) =>
-        `${formatUserDate(w.date, timezone)}: ${w.title} (TSS: ${w.tss || 'N/A'}, ${Math.round(w.durationSec / 60)}min)`
+        `${formatUserDate(w.date, timezone)}: ${w.title} (${formatStressScore(w) ?? 'TSS: N/A'}, ${Math.round(w.durationSec / 60)}min)`
     )
     .join(', ') || 'No recent workouts'
 }
@@ -1230,6 +1232,16 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   })
 
   await removeReplacedPlannedWorkoutsFromIntervals(userId, replaced)
+
+  // Every day of the planned range can have lost or gained a session.
+  await refreshStoredFuelingPlans(
+    userId,
+    Array.from(
+      { length: effectiveDaysToPlan },
+      (_, day) => new Date(calendarStart.getTime() + day * 86400000)
+    ),
+    'GenerateWeeklyPlan'
+  )
 
   const createdExternalIds = workoutsToCreate.map((w: any) => w?.externalId).filter(Boolean)
   if (createdExternalIds.length > 0) {

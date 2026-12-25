@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <header class="px-1 sm:px-0">
+    <header>
       <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
         {{ t('ai_coach_header') }}
       </h1>
@@ -70,6 +70,7 @@
       ]"
     />
 
+    <!-- Settings first, then what was used of them. -->
     <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
       <div class="flex min-w-0 flex-col gap-6">
         <SettingsAiCoachSettings
@@ -83,26 +84,19 @@
           :settings="aiSettings"
           @save="saveAiSettings"
         />
-        <ClientOnly>
-          <SettingsAiUsageCharts />
-        </ClientOnly>
       </div>
 
-      <div class="flex min-w-0 flex-col gap-6">
-        <SettingsAiAutomationSettings
-          v-if="aiSettings"
-          :settings="aiSettings as any"
-          :force-unlocked="hasSuccessBypass"
-          @save="saveAiSettings"
-        />
-        <ClientOnly>
-          <SettingsAiQuotas />
-        </ClientOnly>
-      </div>
+      <SettingsAiAutomationSettings
+        v-if="aiSettings"
+        :settings="aiSettings as any"
+        :force-unlocked="hasSuccessBypass"
+        @save="saveAiSettings"
+      />
     </div>
 
-    <!-- Full-width history table below -->
     <ClientOnly>
+      <SettingsAiQuotas />
+      <SettingsAiUsageCharts />
       <SettingsAiUsageHistory />
     </ClientOnly>
   </div>

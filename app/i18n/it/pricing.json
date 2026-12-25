@@ -48,8 +48,9 @@
     "upgrade_warning": "Ti verrà addebitata subito la differenza proporzionale per il resto del periodo di fatturazione in corso, poi {price} a ogni rinnovo.",
     "warning": "Stai passando a un piano inferiore. Alcune funzionalità (come l'analisi IA approfondita) saranno limitate una volta elaborata la modifica.",
     "interval_confirm": "Conferma modifica",
+    "interval_credit_warning": "Passerai alla fatturazione {interval} a {price}. Il tempo non utilizzato del piano attuale sarà accreditato sulle prossime fatture.",
     "interval_title": "Conferma cambio di fatturazione",
-    "interval_warning": "Passerai alla fatturazione {interval} a {price}. L'eventuale differenza proporzionale sarà applicata alla prossima fattura: non ti verrà addebitato nulla subito."
+    "interval_warning": "Passerai alla fatturazione {interval} a {price}. Paghi ora il nuovo periodo di fatturazione, meno un credito per il tempo non utilizzato del piano attuale. L'eventuale credito residuo sarà applicato alle prossime fatture."
   },
   "plan": {
     "free": {
@@ -88,8 +89,8 @@
     "maybe_later": "Magari più tardi",
     "reassurance": "Accesso immediato. Annulla o passa a un piano inferiore quando vuoi."
   },
-  "plan_card_popular": "POPOLARE",
-  "plan_card_current": "ATTUALE",
+  "plan_card_popular": "Popolare",
+  "plan_card_current": "Attuale",
   "plan_card_unavailable": "Non disponibile",
   "plan_card_current_plan": "Piano attuale",
   "plan_card_upgrade": "Passa al piano superiore",

@@ -81,5 +81,9 @@
   "bullet_wellness_analysis_2": "Alertes en cas de valeurs de bien-être inhabituelles",
   "operation_chat_tts": "Lecture à voix haute du chat",
   "operation_nutrition_log": "Saisie des repas par IA",
+  "operation_score_explanations": "Explications des scores",
+  "operation_trend_explanation": "Explications des tendances",
+  "operation_nutrition_photo_estimate": "Estimations à partir de photos de repas",
+  "operation_automatic_workout_analysis": "Analyse automatique des séances",
   "operation_LOG_NUTRITION_AI": "Saisie des repas par IA"
 }

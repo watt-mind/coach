@@ -3,6 +3,7 @@ import * as Sentry from '@sentry/nuxt'
 import { prisma } from '../db'
 import { expandStoredChatMessages, truncateMessages } from '../chat/history'
 import { shouldExcludeAssistantMessageFromHistory } from '../chat/message-state'
+import { attachTurnSkillSelections } from '../chat/turn-skill-selection'
 import { resolveSavedChange } from '../chat/uncertain-changes'
 import { getJsonObject, toPrismaInputJsonValue } from '../prisma-json'
 import {
@@ -401,6 +402,7 @@ class ChatTurnService {
     turnId: string
     roomId: string
     status: ChatTurnStatus
+    runId?: string
     existingMessageId?: string | null
   }) {
     if (params.existingMessageId) {
@@ -418,6 +420,7 @@ class ChatTurnService {
             isDraft: true,
             turnId: params.turnId,
             turnStatus: params.status,
+            runId: params.runId,
             hideUntilContent: true,
             hiddenBecauseEmptyFailure: false
           } as any,
@@ -437,6 +440,7 @@ class ChatTurnService {
           isDraft: true,
           turnId: params.turnId,
           turnStatus: params.status,
+          runId: params.runId,
           hideUntilContent: true,
           hiddenBecauseEmptyFailure: false
         } as any
@@ -586,7 +590,6 @@ class ChatTurnService {
           select: {
             id: true,
             userMessageId: true,
-            metadata: true,
             status: true,
             failureReason: true,
             startedAt: true,
@@ -627,7 +630,11 @@ class ChatTurnService {
       return !isActiveChatTurnStatus(message.turn.status)
     })
 
-    return truncateMessages(expandStoredChatMessages(stableMessages), limit)
+    const recentMessages = await attachTurnSkillSelections(stableMessages.slice(-limit))
+    return truncateMessages(
+      expandStoredChatMessages([...stableMessages.slice(0, -limit), ...recentMessages]),
+      limit
+    )
   }
 
   private async recoverTurn(

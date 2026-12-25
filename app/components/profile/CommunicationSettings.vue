@@ -267,7 +267,7 @@
                       v-for="day in days"
                       :key="day.value"
                       :aria-pressed="isDaySelected(day.value)"
-                      :variant="isDaySelected(day.value) ? 'solid' : 'outline'"
+                      :variant="isDaySelected(day.value) ? 'soft' : 'outline'"
                       :color="isDaySelected(day.value) ? 'primary' : 'neutral'"
                       size="xs"
                       @click="
@@ -300,20 +300,21 @@
               />
             </UFormField>
             <UFormField name="planUpdates">
-              <template #label>
-                <div class="flex items-center gap-2">
-                  <span>{{ t('comm_label_plan_updates') }}</span>
-                  <UBadge color="neutral" variant="subtle" size="xs">{{
-                    t('comm_coming_soon')
-                  }}</UBadge>
-                </div>
-              </template>
               <UCheckbox
                 v-model="state.planUpdates"
                 :aria-label="t('comm_label_plan_updates')"
                 :description="t('comm_desc_plan_updates')"
                 :disabled="state.globalUnsubscribe"
-              />
+              >
+                <template #label>
+                  <span class="inline-flex flex-wrap items-center gap-2">
+                    {{ t('comm_label_plan_updates') }}
+                    <UBadge color="neutral" variant="subtle" size="xs">{{
+                      t('comm_coming_soon')
+                    }}</UBadge>
+                  </span>
+                </template>
+              </UCheckbox>
             </UFormField>
             <UFormField name="retentionNudges">
               <UCheckbox
@@ -339,20 +340,21 @@
 
           <div class="space-y-6">
             <UFormField name="productUpdates">
-              <template #label>
-                <div class="flex items-center gap-2">
-                  <span>{{ t('comm_label_product_updates') }}</span>
-                  <UBadge color="neutral" variant="subtle" size="xs">{{
-                    t('comm_coming_soon')
-                  }}</UBadge>
-                </div>
-              </template>
               <UCheckbox
                 v-model="state.productUpdates"
                 :aria-label="t('comm_label_product_updates')"
                 :description="t('comm_desc_product_updates')"
                 :disabled="state.globalUnsubscribe"
-              />
+              >
+                <template #label>
+                  <span class="inline-flex flex-wrap items-center gap-2">
+                    {{ t('comm_label_product_updates') }}
+                    <UBadge color="neutral" variant="subtle" size="xs">{{
+                      t('comm_coming_soon')
+                    }}</UBadge>
+                  </span>
+                </template>
+              </UCheckbox>
             </UFormField>
             <UFormField name="marketing">
               <UCheckbox
@@ -366,7 +368,7 @@
         </UCard>
 
         <!-- Required Card -->
-        <UCard :ui="{ ...profileSettingsCardUi, body: 'px-0 py-4 opacity-75 sm:px-6 sm:py-6' }">
+        <UCard :ui="profileSettingsCardUi">
           <template #header>
             <div class="flex items-center gap-2">
               <UIcon name="i-ph-credit-card-bold" class="w-5 h-5 text-primary" />

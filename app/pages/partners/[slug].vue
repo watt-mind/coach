@@ -327,7 +327,7 @@
         <template v-else-if="error || !campaign">
           <h1 class="public-title">{{ t('offer_unavailable_title') }}</h1>
           <p class="public-lead mt-4">{{ error }}</p>
-          <UButton :to="localePath('/')" size="lg" class="mt-6 min-h-11">{{
+          <UButton :to="localePath('/')" size="lg" class="public-action mt-6">{{
             t('back_to_home')
           }}</UButton>
         </template>
@@ -350,13 +350,13 @@
               v-if="session && hasRedeemed"
               to="/dashboard"
               size="lg"
-              class="min-h-12 justify-center px-6 font-semibold"
+              class="public-action"
               >{{ t('go_to_dashboard') }}</UButton
             >
             <UButton
               v-else
               size="lg"
-              class="min-h-12 justify-center px-6 font-semibold"
+              class="public-action"
               :loading="redeeming || autoRedeeming"
               :disabled="Boolean(session) && !canRedeem"
               @click="redeemOffer"
@@ -368,7 +368,7 @@
               color="neutral"
               variant="ghost"
               size="lg"
-              class="min-h-12 justify-center"
+              class="public-action"
               >{{ t('already_have_account') }}</UButton
             >
           </div>

@@ -14,6 +14,8 @@ All work is tracked in **Linear**, team key **`CW`**. Issue IDs look like `CW-10
 
 Task state lives in Linear, never in git-tracked markdown. Do not commit issue files, progress trackers, audit reports, prompts, screenshots for validation, or plans for finished work.
 
+**Read [`docs/04-guides/frontend-patterns.md`](docs/04-guides/frontend-patterns.md) before changing anything a user sees.** It holds the design guidelines for signed-in and public pages: text, surfaces, colours, dialogs, forms, wording. When a rule changes, change it there in the same pull request.
+
 ## Non-negotiables for agents
 
 1. **One git worktree per ticket, created by `bin/worktree-up.sh`.** Never work on two tickets in the same checkout, and **never hand-roll a worktree** — no bare `git worktree add`, no hand-edited `.env`, no improvised port, no `pnpm dev` on whatever port is free. See [Worktrees](#worktrees).

@@ -17,7 +17,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold text-xs"
               :aria-label="t('header_upload')"
             >
               <span class="hidden md:inline">{{ t('header_upload') }}</span>
@@ -38,7 +37,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold text-xs"
               :loading="status === 'pending' || integrationStore.syncingData"
               :aria-label="t('header_refresh')"
               @click="
@@ -56,7 +54,6 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-semibold text-xs"
               :aria-label="t('header_new_chat')"
             >
               <span class="hidden md:inline">{{ t('header_new_chat') }}</span>
@@ -96,7 +93,7 @@
             <!-- Legend (Calendar Only) -->
             <div
               v-if="viewMode === 'calendar'"
-              class="hidden md:flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-muted"
+              class="hidden lg:flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-muted"
             >
               <div class="flex items-center gap-1.5">
                 <div class="w-2 h-2 rounded-full bg-success" />
@@ -114,10 +111,7 @@
                 <div class="w-2 h-2 rounded-full bg-error" />
                 <span>{{ tl('missed') }}</span>
               </div>
-              <div
-                v-if="nutritionEnabled"
-                class="flex items-center gap-3 border-l border-accented pl-4 ml-1"
-              >
+              <div v-if="nutritionEnabled" class="flex items-center gap-3">
                 <div class="flex items-center gap-1">
                   <div
                     class="w-1.5 h-1.5 rounded-full bg-data-blue"
@@ -164,7 +158,6 @@
                 variant="outline"
                 trailing-icon="i-ph-caret-down-bold"
                 size="sm"
-                class="font-semibold text-xs"
                 :aria-label="t('page_toggle_columns')"
                 :disabled="columnMenuItems.length === 0"
               />
@@ -209,7 +202,7 @@
                 color="neutral"
                 :variant="viewMode === 'calendar' ? 'soft' : 'ghost'"
                 size="sm"
-                class="size-11 min-h-11 min-w-11 rounded-lg"
+                class="size-11 min-h-11 min-w-11 justify-center"
                 :aria-label="t('controls_view_calendar')"
                 @click="
                   () => {
@@ -222,7 +215,7 @@
                 color="neutral"
                 :variant="viewMode === 'list' ? 'soft' : 'ghost'"
                 size="sm"
-                class="size-11 min-h-11 min-w-11 rounded-lg"
+                class="size-11 min-h-11 min-w-11 justify-center"
                 :aria-label="t('controls_view_list')"
                 @click="
                   () => {
@@ -240,7 +233,7 @@
                 size="sm"
                 variant="ghost"
                 color="neutral"
-                class="font-semibold text-xs hidden sm:flex"
+                class="hidden sm:flex"
                 @click="
                   () => {
                     void goToToday()
@@ -251,7 +244,7 @@
                 icon="i-ph-caret-left-bold"
                 variant="ghost"
                 size="sm"
-                class="size-11 min-h-11 min-w-11 rounded-lg"
+                class="size-11 min-h-11 min-w-11 justify-center"
                 :aria-label="t('controls_previous_month')"
                 @click="
                   () => {
@@ -268,7 +261,7 @@
                 icon="i-ph-caret-right-bold"
                 variant="ghost"
                 size="sm"
-                class="size-11 min-h-11 min-w-11 rounded-lg"
+                class="size-11 min-h-11 min-w-11 justify-center"
                 :aria-label="t('controls_next_month')"
                 @click="
                   () => {
@@ -348,7 +341,7 @@
                     <div class="mt-2 text-2xs space-y-0.5">
                       <!-- Header -->
                       <div
-                        class="grid grid-cols-[40px_1fr_1fr] gap-x-0.5 font-semibold text-muted text-right mb-1"
+                        class="grid grid-cols-[auto_1fr_1fr] gap-x-2 font-semibold text-muted text-right mb-1"
                       >
                         <span />
                         <span>{{ t('page_summary_plan') }}</span>
@@ -357,7 +350,7 @@
 
                       <!-- Time -->
                       <div
-                        class="grid grid-cols-[40px_1fr_1fr] gap-x-0.5 items-center whitespace-nowrap"
+                        class="grid grid-cols-[auto_1fr_1fr] gap-x-2 items-center whitespace-nowrap"
                       >
                         <span class="text-muted">{{ t('page_summary_time') }}</span>
                         <span class="font-semibold text-muted text-right">{{
@@ -370,29 +363,29 @@
 
                       <!-- Distance -->
                       <div
-                        class="grid grid-cols-[40px_1fr_1fr] gap-x-0.5 items-center whitespace-nowrap"
+                        class="grid grid-cols-[auto_1fr_1fr] gap-x-2 items-center whitespace-nowrap"
                       >
-                        <span class="text-muted">{{ t('page_summary_distance') }}</span>
+                        <span class="text-muted">{{ distanceUnit }}</span>
                         <span class="font-semibold text-muted text-right">{{
                           formatWeekDistance(summary.distance + summary.plannedDistance).split(
                             ' '
                           )[0]
                         }}</span>
                         <span class="font-semibold text-right">{{
-                          formatWeekDistance(summary.distance)
+                          formatWeekDistance(summary.distance).split(' ')[0]
                         }}</span>
                       </div>
 
                       <!-- TSS -->
                       <div
-                        class="grid grid-cols-[40px_1fr_1fr] gap-x-0.5 items-center whitespace-nowrap"
+                        class="grid grid-cols-[auto_1fr_1fr] gap-x-2 items-center whitespace-nowrap"
                       >
-                        <span class="text-muted">TSS:</span>
+                        <span class="text-muted">TSS</span>
                         <span class="font-semibold text-muted text-right">{{
-                          Math.round(summary.tss + summary.plannedTss)
+                          formatNumber(summary.tss + summary.plannedTss)
                         }}</span>
-                        <span class="font-semibold text-success text-right">{{
-                          Math.round(summary.tss)
+                        <span class="font-semibold text-right">{{
+                          formatNumber(summary.tss)
                         }}</span>
                       </div>
 
@@ -490,7 +483,7 @@
                       <span>{{ formatWeekDistance(getWeekSummary(week).distance) }}</span>
                       <span class="font-semibold text-highlighted"
                         >{{
-                          Math.round(getWeekSummary(week).tss || getWeekSummary(week).plannedTss)
+                          formatNumber(getWeekSummary(week).tss || getWeekSummary(week).plannedTss)
                         }}
                         TSS</span
                       >
@@ -567,7 +560,9 @@
                                     v-for="(item, i) in [
                                       getStressScore(activity) || activity.plannedTss
                                         ? {
-                                            label: `${Math.round(getStressScore(activity) || activity.plannedTss || 0)} TSS`
+                                            label:
+                                              formatStressScore(activity) ??
+                                              `${Math.round(activity.plannedTss)} TSS`
                                           }
                                         : null,
                                       activity.duration || activity.plannedDuration
@@ -628,7 +623,7 @@
                               size="sm"
                               class="size-11 min-h-11 min-w-11 touch-none text-dimmed"
                               :aria-label="t('controls_drag_reschedule')"
-                              @click.stop.prevent
+                              @click.stop.prevent="openActivity(activity)"
                               @touchstart.stop.prevent="onMobileActivityDragStart($event, activity)"
                               @touchmove.stop.prevent="onMobileActivityDragMove($event)"
                               @touchend.stop.prevent="onMobileActivityDragEnd"
@@ -650,7 +645,7 @@
                           "
                         >
                           <UIcon :name="markerIcon(marker)!" class="size-4 shrink-0 text-muted" />
-                          <span class="truncate">{{ marker.title }}</span>
+                          <span class="truncate">{{ milestoneTitle(marker) }}</span>
                         </button>
                         <details
                           v-if="dayBests(day).length > 1"
@@ -675,7 +670,7 @@
                               }
                             "
                           >
-                            {{ best.title }}
+                            {{ milestoneTitle(best) }}
                           </button>
                         </details>
 
@@ -714,7 +709,7 @@
                             "
                           >
                             {{
-                              Math.round(
+                              formatNumber(
                                 day.activities.find((a) => a.nutrition)?.nutrition?.calories || 0
                               )
                             }}
@@ -846,7 +841,7 @@
 
                 <template #intensity-cell="{ row }">
                   <span v-if="row.original.intensity != null">
-                    {{ (row.original.intensity * 100).toFixed(0) }}%
+                    {{ formatNumber(row.original.intensity * 100) }}%
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
@@ -865,7 +860,7 @@
 
                 <template #trainingLoad-cell="{ row }">
                   <span v-if="row.original.trainingLoad">
-                    {{ Math.round(row.original.trainingLoad) }}
+                    {{ formatNumber(row.original.trainingLoad) }}
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
@@ -890,35 +885,35 @@
                 </template>
                 <template #averageWatts-cell="{ row }">
                   <span v-if="row.original.averageWatts" class="font-medium">
-                    {{ Math.round(row.original.averageWatts) }}W
+                    {{ Math.round(row.original.averageWatts) }} W
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #normalizedPower-cell="{ row }">
                   <span v-if="row.original.normalizedPower" class="font-medium">
-                    {{ Math.round(row.original.normalizedPower) }}W
+                    {{ Math.round(row.original.normalizedPower) }} W
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #weightedAvgWatts-cell="{ row }">
                   <span v-if="row.original.weightedAvgWatts" class="font-medium">
-                    {{ Math.round(row.original.weightedAvgWatts) }}W
+                    {{ Math.round(row.original.weightedAvgWatts) }} W
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #kilojoules-cell="{ row }">
                   <span v-if="row.original.kilojoules">
-                    {{ Math.round(row.original.kilojoules) }} kJ
+                    {{ formatNumber(row.original.kilojoules) }} kJ
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #calories-cell="{ row }">
                   <span v-if="row.original.calories">
-                    {{ Math.round(row.original.calories) }} kcal
+                    {{ formatNumber(row.original.calories) }} kcal
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
@@ -1129,13 +1124,12 @@
     :ui="{ content: 'sm:max-w-4xl' }"
   >
     <template #body>
-      <div class="p-3 sm:p-6">
-        <WorkoutMatcher
-          :completed-workouts="unlinkedCompletedWorkouts"
-          :planned-workouts="unlinkedPlannedWorkouts"
-          @matched="onWorkoutsMatched"
-        />
-      </div>
+      <WorkoutMatcher
+        :completed-workouts="unlinkedCompletedWorkouts"
+        :planned-workouts="unlinkedPlannedWorkouts"
+        @matched="onWorkoutsMatched"
+        @cancel="showMatcherModal = false"
+      />
     </template>
   </UModal>
 
@@ -1223,7 +1217,7 @@
   import { useStorage } from '@vueuse/core'
   import { CalendarDate, getLocalTimeZone, type DateValue } from '@internationalized/date'
   import type { CalendarActivity } from '~/types/calendar'
-  import { getStressScore } from '~~/shared/training-load'
+  import { formatStressScore, getStressScore } from '~~/shared/training-load'
   import { getWeekSummary } from '~/composables/useWeekSummary'
   import WorkoutMatcher from '~/components/workouts/WorkoutMatcher.vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
@@ -1246,13 +1240,19 @@
     getStructuredWorkoutObject,
     hasStructuredWorkoutPreviewData
   } from '~/utils/structuredWorkout'
-  import { formatDistance as formatDist } from '~/utils/metrics'
+  import {
+    convertDistance,
+    formatDistance as formatDist,
+    getDistanceUnitLabel
+  } from '~/utils/metrics'
 
   const { activityTypeLabel } = useEnumLabel()
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('activities')
+  const { milestoneTitle } = useMilestoneText()
   const { t: tl } = useTranslate('legend')
+  const { distanceUnit } = useDistanceUnits()
   const { formatLocalizedDate } = useLocalizedDate()
 
   definePageMeta({
@@ -1968,16 +1968,17 @@
   }
 
   function formatDuration(seconds: number): string {
-    if (!seconds) return '0.0h'
+    if (!seconds) return `${formatNumber(0, 1)} h`
     const hours = seconds / 3600
-    return `${hours.toFixed(1)}h`
+    return `${formatNumber(hours, 1)} h`
   }
 
   // The week column is narrow: "109 km", not "108.78 km". Short weeks keep a decimal: "2.5 km".
   function formatWeekDistance(meters: number): string {
-    const [value, unit] = formatDistance(meters).split(' ')
-    const distance = Number(value)
-    return `${distance < 10 ? Number(distance.toFixed(1)) : Math.round(distance)} ${unit}`
+    const units = userStore.profile?.distanceUnits || 'Kilometers'
+    const distance = convertDistance(meters, units)
+    const value = formatNumber(distance, distance < 10 ? 1 : 0, { trimZeros: true })
+    return `${value} ${getDistanceUnitLabel(units)}`
   }
 
   function formatDistance(meters: number): string {

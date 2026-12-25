@@ -33,6 +33,7 @@
   })
 
   const loading = ref(false)
+  const formId = useId()
   const toast = useToast()
   const apiBase = computed(() => props.apiBase || '/api/issues')
   const updateMethod = computed(() => props.updateMethod || 'PATCH')
@@ -90,84 +91,61 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    :title="t('issues_form_report_issue')"
+    :title="isEditing ? t('issues_form_edit_heading') : t('issues_form_new_heading')"
     :description="t('issues_form_intro')"
   >
-    <template #content>
-      <div class="max-h-[85vh] overflow-y-auto">
-        <UCard :ui="{ body: 'p-0 sm:p-6' }">
-          <template #header>
-            <div class="flex items-center justify-between">
-              <h3 class="text-base font-semibold text-highlighted">
-                {{ isEditing ? t('issues_form_edit_heading') : t('issues_form_new_heading') }}
-              </h3>
-              <UButton
-                :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-                color="neutral"
-                variant="ghost"
-                icon="i-ph-x-bold"
-                class="-my-1"
-                @click="
-                  () => {
-                    isOpen = false
-                  }
-                "
-              />
-            </div>
-          </template>
+    <template #body>
+      <UForm :id="formId" :schema="schema" :state="state" class="space-y-4" @submit="onSubmit">
+        <UFormField
+          :label="t('issues_form_title_label')"
+          name="title"
+          required
+          :help="t('issues_form_title_help')"
+          class="w-full"
+        >
+          <UInput
+            v-model="state.title"
+            :placeholder="t('issues_form_title_placeholder')"
+            autofocus
+            class="w-full"
+          />
+        </UFormField>
 
-          <UForm :schema="schema" :state="state" class="space-y-4 p-4 sm:p-0" @submit="onSubmit">
-            <UFormField
-              :label="t('issues_form_title_label')"
-              name="title"
-              required
-              :help="t('issues_form_title_help')"
-              class="w-full"
-            >
-              <UInput
-                v-model="state.title"
-                :placeholder="t('issues_form_title_placeholder')"
-                autofocus
-                class="w-full"
-              />
-            </UFormField>
+        <UFormField
+          :label="t('issues_form_description_label')"
+          name="description"
+          required
+          :help="t('issues_form_description_help')"
+          class="w-full"
+        >
+          <UTextarea
+            v-model="state.description"
+            :placeholder="t('issues_form_description_placeholder')"
+            :rows="6"
+            class="w-full max-h-[40vh] overflow-y-auto resize-y"
+          />
+        </UFormField>
+      </UForm>
+    </template>
 
-            <UFormField
-              :label="t('issues_form_description_label')"
-              name="description"
-              required
-              :help="t('issues_form_description_help')"
-              class="w-full"
-            >
-              <UTextarea
-                v-model="state.description"
-                :placeholder="t('issues_form_description_placeholder')"
-                :rows="6"
-                class="w-full max-h-[40vh] overflow-y-auto resize-y"
-              />
-            </UFormField>
-
-            <div class="flex justify-end gap-3 pt-4">
-              <UButton
-                :label="t('issues_form_cancel')"
-                color="neutral"
-                variant="outline"
-                @click="
-                  () => {
-                    isOpen = false
-                  }
-                "
-              />
-              <UButton
-                type="submit"
-                color="primary"
-                :loading="loading"
-                :label="isEditing ? t('issues_form_save') : t('issues_form_submit')"
-              />
-            </div>
-          </UForm>
-        </UCard>
-      </div>
+    <template #footer>
+      <UButton
+        :label="t('issues_form_cancel')"
+        color="neutral"
+        variant="outline"
+        @click="
+          () => {
+            isOpen = false
+          }
+        "
+      />
+      <UButton
+        type="submit"
+        :form="formId"
+        color="primary"
+        :loading="loading"
+        :label="isEditing ? t('issues_form_save') : t('issues_form_submit')"
+      />
     </template>
   </UModal>
 </template>

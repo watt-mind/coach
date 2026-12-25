@@ -8,117 +8,55 @@
     <template #body>
       <div class="space-y-6">
         <!-- Header: Value & Rating -->
-        <div class="flex items-center justify-between">
-          <div class="flex flex-col">
-            <span class="text-xs font-medium text-muted mb-1">
-              {{ t('metric_modal_current_value') }}
-            </span>
-            <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
+        <div>
+          <p class="text-sm text-muted">{{ t('metric_modal_current_value') }}</p>
+          <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p class="text-3xl font-semibold tabular-nums tracking-tight text-highlighted">
               {{ displayValue
-              }}<span v-if="displayUnit" class="text-lg ml-1 text-muted">{{ displayUnit }}</span>
-            </div>
-            <div
-              v-if="hasComparisonStats"
-              class="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"
-            >
-              <div class="rounded-lg border border-default px-3 py-2 bg-muted">
-                <div class="text-xs font-medium text-muted">
-                  {{ t('metric_modal_avg_7d') }}
-                </div>
-                <div class="mt-1 flex items-center gap-2">
-                  <span class="text-sm font-semibold text-highlighted">
-                    {{ formatComparisonValue(avg7d) }}
-                  </span>
-                  <span
-                    v-if="delta7d !== null"
-                    class="text-xs font-semibold"
-                    :class="delta7d >= 0 ? 'text-success' : 'text-error'"
-                  >
-                    {{ delta7d >= 0 ? '↑' : '↓' }} {{ formatPercent(delta7d) }}
-                  </span>
-                </div>
-              </div>
-              <div class="rounded-lg border border-default px-3 py-2 bg-muted">
-                <div class="text-xs font-medium text-muted">
-                  {{ t('metric_modal_avg_45d') }}
-                </div>
-                <div class="mt-1 flex items-center gap-2">
-                  <span class="text-sm font-semibold text-highlighted">
-                    {{ formatComparisonValue(avg45d) }}
-                  </span>
-                  <span
-                    v-if="delta45d !== null"
-                    class="text-xs font-semibold"
-                    :class="delta45d >= 0 ? 'text-success' : 'text-error'"
-                  >
-                    {{ delta45d >= 0 ? '↑' : '↓' }} {{ formatPercent(delta45d) }}
-                  </span>
-                </div>
-              </div>
-              <div class="rounded-lg border border-default px-3 py-2 bg-muted">
-                <div class="text-xs font-medium text-muted">
-                  {{ t('metric_modal_min_45d') }}
-                </div>
-                <div class="mt-1 flex items-center gap-2">
-                  <span class="text-sm font-semibold text-highlighted">
-                    {{ formatComparisonValue(min45d) }}
-                  </span>
-                </div>
-              </div>
-              <div class="rounded-lg border border-default px-3 py-2 bg-muted">
-                <div class="text-xs font-medium text-muted">
-                  {{ t('metric_modal_max_45d') }}
-                </div>
-                <div class="mt-1 flex items-center gap-2">
-                  <span class="text-sm font-semibold text-highlighted">
-                    {{ formatComparisonValue(max45d) }}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div v-if="rating" class="text-right">
-            <UBadge
-              :color="ratingColor"
-              variant="soft"
-              size="md"
-              class="font-semibold capitalize text-xs px-3 py-1"
-            >
+              }}<span v-if="displayUnit" class="ml-1 text-lg text-muted">{{ displayUnit }}</span>
+            </p>
+            <UBadge v-if="rating" :color="ratingColor" variant="soft" class="capitalize">
               {{ rating }}
             </UBadge>
-            <div class="text-xs font-medium text-muted mt-2">
-              {{ t('metric_modal_assessment') }}
-            </div>
           </div>
+          <dl
+            v-if="hasComparisonStats"
+            class="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-default pt-4 sm:grid-cols-4"
+          >
+            <div v-for="stat in comparisonStats" :key="stat.label">
+              <dt class="text-xs text-muted">{{ stat.label }}</dt>
+              <dd class="mt-0.5 text-base font-semibold tabular-nums text-highlighted">
+                {{ formatComparisonValue(stat.value) }}
+              </dd>
+              <dd v-if="stat.delta != null" class="text-xs tabular-nums text-muted">
+                {{ stat.delta >= 0 ? '↑' : '↓' }} {{ formatPercent(stat.delta) }}
+              </dd>
+            </div>
+          </dl>
         </div>
 
         <!-- Metric Explanation -->
-        <div class="bg-muted rounded-xl p-5 border border-default">
-          <h4 class="text-sm font-semibold text-primary mb-3 flex items-center gap-2">
-            <UIcon name="i-ph-info-bold" class="w-4 h-4" />
+        <div v-if="metricInfo.description" class="max-w-prose space-y-2">
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ t('metric_modal_understanding') }}
           </h4>
-          <p class="text-sm font-medium text-default leading-relaxed">
+          <p class="text-sm leading-relaxed text-default">
             {{ metricInfo.description }}
           </p>
-          <div v-if="metricInfo.coachingTip" class="mt-4 pt-4 border-t border-default">
-            <p class="text-2xs text-muted">
-              <span class="font-medium mr-1 text-xs text-muted">Coach Watts:</span>
-              {{ metricInfo.coachingTip }}
-            </p>
-          </div>
+          <p v-if="metricInfo.coachingTip" class="text-sm leading-relaxed text-muted">
+            {{ metricInfo.coachingTip }}
+          </p>
         </div>
 
         <!-- Dynamic Visualization (Chart) -->
         <div v-if="hasStreamData && streamData.length > 0" class="space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
-            <UIcon name="i-ph-chart-bar-bold" class="w-4 h-4" />
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ t('metric_modal_timeline') }}
           </h4>
-          <div class="h-[280px] w-full bg-default rounded-xl border border-default p-4">
+          <div class="h-[280px] w-full">
             <ClientOnly>
               <BaseStreamChart
-                :label="metricInfo.label"
+                :label="streamLabel"
                 :data-points="displayStreamData"
                 :labels="timeData"
                 :color="chartColor"
@@ -135,23 +73,22 @@
 
         <!-- Historical Comparison -->
         <div v-if="history.points.length > 0" class="space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
-            <UIcon name="i-ph-clock-bold" class="w-4 h-4" />
+          <h4 class="text-sm font-semibold text-highlighted">
             {{
               history.activityType
-                ? t('metric_modal_previous', { type: history.activityType })
+                ? t('metric_modal_previous', { type: activityTypeLabel(history.activityType) })
                 : t('metric_modal_previous_same_type')
             }}
           </h4>
           <div class="space-y-4">
-            <div class="h-[220px] w-full bg-default rounded-xl border border-default p-4">
+            <div class="h-[220px] w-full">
               <ClientOnly>
                 <BaseStreamChart
                   :label="t('metric_modal_trend', { metric: metricInfo.label })"
                   :data-points="historyChartValues"
                   :labels="historyChartLabels"
                   :color="chartColor"
-                  :y-axis-label="chartUnit"
+                  :y-axis-label="historyUnit"
                   height-class="h-full"
                   :x-axis-label="t('metric_modal_date')"
                   x-axis-type="category"
@@ -159,12 +96,12 @@
               </ClientOnly>
             </div>
 
-            <div class="bg-muted rounded-xl border border-default divide-y divide-default">
+            <div class="divide-y divide-default border-t border-default">
               <NuxtLink
                 v-for="point in history.points"
                 :key="point.workoutId"
                 :to="`/workouts/${point.workoutId}`"
-                class="px-4 py-3 flex items-center justify-between hover:bg-muted transition-colors"
+                class="flex items-center gap-4 py-3 justify-between hover:bg-muted transition-colors"
               >
                 <div class="min-w-0">
                   <div class="text-sm font-semibold text-highlighted truncate">
@@ -188,23 +125,12 @@
         </div>
       </div>
     </template>
-    <template #footer>
-      <UButton
-        :label="t('metric_modal_close')"
-        color="neutral"
-        variant="outline"
-        class="font-semibold text-xs"
-        @click="
-          () => {
-            isOpen = false
-          }
-        "
-      />
-    </template>
   </UModal>
 </template>
 
 <script setup lang="ts">
+  import { currentDateLocale } from '~/utils/date-locale'
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import {
@@ -217,6 +143,7 @@
   import { metricTooltipKeys, metricTooltips } from '~/utils/tooltips'
   import BaseStreamChart from '../charts/streams/BaseStreamChart.vue'
   const { t } = useTranslate('workout')
+  const { activityTypeLabel } = useEnumLabel()
   const { t: tt } = useTranslate('workout-tooltips')
   const { formatLocalizedDate } = useLocalizedDate()
   const userStore = useUserStore()
@@ -286,7 +213,7 @@
 
     return {
       label: props.metricKey || t.value('metric_modal_fallback_label'),
-      description: tooltipKey ? tt.value(tooltipKey) : t.value('metric_modal_no_context'),
+      description: tooltipKey ? tt.value(tooltipKey) : '',
       coachingTip: undefined
     }
   })
@@ -297,7 +224,7 @@
   }))
 
   const modalDescription = computed(() =>
-    t.value('metric_modal_description', { metric: metricInfo.value.label })
+    hasComparisonStats.value ? t.value('metric_modal_description') : undefined
   )
 
   const streamKey = computed(() => {
@@ -328,6 +255,14 @@
     }
 
     return !!streamKey.value
+  })
+
+  /** What the timeline draws, which is not always the metric: TSS shows the power behind it. */
+  const streamLabel = computed(() => {
+    if (streamKey.value === 'watts') return t.value('timeline_watts')
+    if (streamKey.value === 'heartrate') return t.value('timeline_heartrate')
+    if (streamKey.value === 'cadence') return t.value('timeline_cadence')
+    return metricInfo.value.label
   })
 
   const streamData = computed(() => {
@@ -372,7 +307,7 @@
 
   function formatConvertedValue(value: number) {
     const normalized = showVelocityAsSpeed.value ? normalizeVelocityValue(value) : value
-    return Number.isInteger(normalized) ? normalized.toString() : normalized.toFixed(1)
+    return formatNumber(normalized, Number.isInteger(normalized) ? 0 : 1)
   }
 
   const chartUnit = computed(() => {
@@ -386,6 +321,12 @@
     if (streamKey.value === 'cadence') return 'rpm'
     return ''
   })
+
+  /** The load metrics are points. They are drawn from watts or heart rate, but not measured in them. */
+  const isLoadMetric = computed(() => /tss|load|trimp/.test(normalizedMetricKey.value))
+  const historyUnit = computed(
+    () => displayUnit.value || (isLoadMetric.value ? '' : chartUnit.value)
+  )
 
   const chartColor = computed(() => {
     if (isPowerHrRatioMetric.value) return chartColors.orange // orange
@@ -412,6 +353,13 @@
     points: []
   })
 
+  const comparisonStats = computed(() => [
+    { label: t.value('metric_modal_avg_7d'), value: avg7d.value, delta: delta7d.value },
+    { label: t.value('metric_modal_avg_45d'), value: avg45d.value, delta: delta45d.value },
+    { label: t.value('metric_modal_min_45d'), value: min45d.value, delta: null },
+    { label: t.value('metric_modal_max_45d'), value: max45d.value, delta: null }
+  ])
+
   const historyChartPoints = computed(() => [...history.value.points].reverse())
   const historyChartValues = computed(() =>
     historyChartPoints.value.map((p) =>
@@ -430,13 +378,18 @@
 
   function formatHistoryValue(value: number) {
     const rounded = formatConvertedValue(value)
-    return chartUnit.value ? `${rounded} ${chartUnit.value}` : rounded
+    return historyUnit.value ? `${rounded} ${historyUnit.value}` : rounded
   }
 
   function parseCurrentValue(raw: string | number): number | null {
     if (typeof raw === 'number' && Number.isFinite(raw)) return raw
     if (typeof raw !== 'string') return null
-    const numeric = Number(raw.replace(/[^0-9.+-]/g, ''))
+    // The text is written the way the interface language writes numbers: 1.234,5 in German.
+    const parts = new Intl.NumberFormat(currentDateLocale().code).formatToParts(1234567.8)
+    const group = parts.find((part) => part.type === 'group')?.value ?? ','
+    const decimal = parts.find((part) => part.type === 'decimal')?.value ?? '.'
+    const plain = raw.replaceAll(group, '').replaceAll(decimal, '.')
+    const numeric = Number(plain.replace(/[^0-9.+-]/g, ''))
     return Number.isFinite(numeric) ? numeric : null
   }
 
@@ -505,11 +458,11 @@
   function formatComparisonValue(value: number | null) {
     if (value === null) return '-'
     const rounded = formatConvertedValue(value)
-    return chartUnit.value ? `${rounded} ${chartUnit.value}` : rounded
+    return historyUnit.value ? `${rounded} ${historyUnit.value}` : rounded
   }
 
   function formatPercent(value: number) {
-    return `${Math.abs(value).toFixed(1)}%`
+    return `${formatNumber(Math.abs(value), 1)}%`
   }
 
   async function fetchMetricHistory() {

@@ -91,7 +91,14 @@
 
   const theme = useTheme()
   const { units: distanceUnits } = useDistanceUnits()
-  const axisTitle = (unit: string) => localizeChartValue(0, unit, distanceUnits.value).unit
+  // Internal names of values without a unit; the legend already names what is shown.
+  const UNITLESS = ['load', 'score', 'duration', 'sessions']
+  const axisTitle = (unit = '') =>
+    UNITLESS.includes(unit)
+      ? ''
+      : unit === 'tss'
+        ? 'TSS'
+        : localizeChartValue(0, unit, distanceUnits.value).unit
   const isZoomLoaded = ref(false)
   const chartRef = ref<any>(null)
 
@@ -167,19 +174,19 @@
     const { value, unit: shown } = localizeChartValue(Number(rawValue), unit, distanceUnits.value)
 
     if (unit === 'duration') {
-      if (Math.abs(value) >= 3600) return `${(value / 3600).toFixed(1)}h`
+      if (Math.abs(value) >= 3600) return `${formatNumber(value / 3600, 1)} h`
       if (Math.abs(value) >= 60) return `${Math.round(value / 60)}m`
       return `${Math.round(value)}s`
     }
 
     if (shown === 'm' && unit !== 'elevation') {
-      if (Math.abs(value) >= 1000) return `${(value / 1000).toFixed(1)}km`
-      return `${Math.round(value)}m`
+      if (Math.abs(value) >= 1000) return `${formatNumber(value / 1000, 1)} km`
+      return `${formatNumber(value)} m`
     }
 
     if (unit === 'ml') {
-      if (Math.abs(value) >= 1000) return `${(value / 1000).toFixed(1)}L`
-      return `${Math.round(value)}ml`
+      if (Math.abs(value) >= 1000) return `${formatNumber(value / 1000, 1)} L`
+      return `${formatNumber(value)} ml`
     }
 
     if (unit === '%') return `${Math.round(value)}%`
@@ -187,8 +194,8 @@
   }
 
   function roundValue(value: number) {
-    if (Math.abs(value) >= 100 || Number.isInteger(value)) return String(Math.round(value))
-    return value.toFixed(1)
+    if (Math.abs(value) >= 100 || Number.isInteger(value)) return formatNumber(value)
+    return formatNumber(value, 1)
   }
 
   function formatAxisTick(value: number | string, rawUnit = '') {
@@ -204,12 +211,12 @@
 
     if (unit === 'm' && rawUnit !== 'elevation') {
       if (Math.abs(numeric) >= 1000) return `${roundValue(numeric / 1000)} km`
-      return `${Math.round(numeric)} m`
+      return `${formatNumber(numeric)} m`
     }
 
     if (unit === 'ml') {
       if (Math.abs(numeric) >= 1000) return `${roundValue(numeric / 1000)} L`
-      return `${Math.round(numeric)} ml`
+      return `${formatNumber(numeric)} ml`
     }
 
     if (unit === '%') return `${Math.round(numeric)}%`
@@ -234,8 +241,8 @@
       maintainAspectRatio: false,
       layout: {
         padding: isMobile.value
-          ? { left: 0, right: 0, top: 0, bottom: 0 }
-          : { left: 8, right: 8, top: 8, bottom: 8 }
+          ? { left: 0, right: 0, top: props.wellnessEvents?.length ? 18 : 0, bottom: 0 }
+          : { left: 8, right: 8, top: props.wellnessEvents?.length ? 18 : 8, bottom: 8 }
       },
       indexAxis: isHorizontal ? ('y' as const) : ('x' as const),
       onHover: (event: any, elements: any[]) => {
@@ -377,7 +384,7 @@
                 },
                 title: {
                   display:
-                    Boolean(props.axisUnits.x) &&
+                    Boolean(axisTitle(props.axisUnits.x)) &&
                     (isScatter || isHorizontal || props.config.scales?.x?.type === 'linear'),
                   text: axisTitle(props.axisUnits.x)
                 },
@@ -404,7 +411,7 @@
                       : formatAxisTick(value, props.axisUnits.y)
                 },
                 title: {
-                  display: Boolean(props.axisUnits.y) && !isHorizontal,
+                  display: Boolean(axisTitle(props.axisUnits.y)) && !isHorizontal,
                   text: axisTitle(props.axisUnits.y)
                 },
                 border: { display: false }
@@ -421,7 +428,7 @@
                           formatAxisTick(value, props.axisUnits.y1 || props.axisUnits.y)
                       },
                       title: {
-                        display: Boolean(props.axisUnits.y1),
+                        display: Boolean(axisTitle(props.axisUnits.y1)),
                         text: axisTitle(props.axisUnits.y1)
                       },
                       border: { display: false }

@@ -3,15 +3,7 @@
     <template #header>
       <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('bests_page_title')">
         <template #leading>
-          <UButton
-            icon="i-ph-arrow-left-bold"
-            color="neutral"
-            variant="ghost"
-            to="/performance"
-            :aria-label="t('bests_back')"
-          >
-            <span class="hidden sm:inline">{{ t('bests_back') }}</span>
-          </UButton>
+          <UiBackButton to="/performance" :label="t('bests_back')" />
         </template>
         <template #right>
           <ClientOnly>
@@ -24,16 +16,14 @@
     <template #body>
       <div class="space-y-4 sm:space-y-6">
         <!-- Header Branding -->
-        <div class="px-1 sm:px-0">
+        <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
-            {{ t('bests_trophy_case') }}
+            {{ t('bests_page_title') }}
           </h1>
           <UiGarminCredit />
         </div>
 
-        <div v-if="pending" class="flex justify-center py-24">
-          <UIcon name="i-ph-circle-notch-bold" class="w-10 h-10 animate-spin text-muted" />
-        </div>
+        <UiPageSkeleton v-if="pending" />
 
         <ProfileTrophyCase v-else-if="data" :personal-bests="data.personalBests || []" />
 

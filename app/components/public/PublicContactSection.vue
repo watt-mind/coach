@@ -79,7 +79,7 @@
 
         <div class="flex flex-wrap items-center justify-between gap-4">
           <p class="text-sm text-muted">{{ t('pp_email_required_note') }}</p>
-          <UButton size="xl" class="min-h-12 px-6" type="submit" :loading="sending">
+          <UButton size="xl" class="public-action" type="submit" :loading="sending">
             {{ submitLabel }}
           </UButton>
         </div>

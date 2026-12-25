@@ -1,8 +1,8 @@
 <template>
   <div class="space-y-6 animate-fade-in">
-    <UCard :ui="{ ...profileSettingsCardUi, body: 'p-0 sm:p-0' }">
+    <UCard :ui="{ ...profileSettingsCardUi, header: 'pb-4 sm:pb-4', body: 'p-0 sm:p-0' }">
       <template #header>
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <h2 class="text-base font-semibold text-highlighted">
               {{ t('sports_header') }}
@@ -11,7 +11,7 @@
               {{ t('sports_description') }}
             </p>
           </div>
-          <div class="flex gap-2 shrink-0">
+          <div class="flex flex-wrap gap-2 lg:shrink-0">
             <UButton
               icon="i-ph-arrows-clockwise-bold"
               size="sm"
@@ -19,7 +19,7 @@
               color="neutral"
               :loading="autodetecting"
               :label="t('sports_autodetect')"
-              class="flex-1 sm:flex-none justify-center"
+              class="flex-auto sm:flex-none justify-center"
               @click="
                 () => {
                   void autodetectProfile()
@@ -32,7 +32,7 @@
               variant="outline"
               color="neutral"
               :label="t('sports_add_sport')"
-              class="flex-1 sm:flex-none justify-center"
+              class="flex-auto sm:flex-none justify-center"
               @click="
                 () => {
                   void openAddModal()
@@ -120,7 +120,7 @@
                     v-if="item.content.name"
                     class="text-sm font-semibold text-highlighted flex items-center gap-2"
                   >
-                    {{ item.content.name }}
+                    {{ profileLabel(item.content) }}
                     <UBadge
                       v-if="item.content.isDefault"
                       color="primary"
@@ -130,7 +130,7 @@
                     >
                   </h3>
                 </div>
-                <div class="flex gap-2 shrink-0 self-end sm:self-auto">
+                <div class="flex flex-wrap justify-end gap-2 self-end sm:shrink-0 sm:self-auto">
                   <template v-if="editingIndex !== index">
                     <UButton
                       v-if="!item.content.isDefault"
@@ -223,7 +223,8 @@
                 <UFormField :label="t('sports_form_assign_types')" name="types" required>
                   <USelectMenu
                     v-model="editForm.types"
-                    :items="availableSports"
+                    :items="sportOptions"
+                    value-key="value"
                     multiple
                     :placeholder="t('sports_form_assign_types_placeholder')"
                     class="w-full"
@@ -621,7 +622,9 @@
                     <template v-else>
                       <div class="text-xs text-muted mb-1">W'</div>
                       <div class="text-xl font-semibold h-7">
-                        {{ item.content.wPrime ? (item.content.wPrime / 1000).toFixed(1) : '-' }}
+                        {{
+                          item.content.wPrime ? formatNumber(item.content.wPrime / 1000, 1) : '-'
+                        }}
                         <span v-if="item.content.wPrime" class="text-xs text-muted">kJ</span>
                       </div>
                       <div class="text-2xs text-muted mt-1">
@@ -1044,9 +1047,7 @@
             >
               <div class="flex items-center gap-2 mb-2">
                 <UIcon :name="getIconForTypes(sport.types)" class="w-4 h-4 text-primary" />
-                <span class="font-semibold text-highlighted">{{
-                  sport.name || sport.types.join(', ')
-                }}</span>
+                <span class="font-semibold text-highlighted">{{ profileLabel(sport) }}</span>
                 <UBadge v-if="!sport.id" color="success" variant="subtle" size="xs" class="ml-auto">
                   {{ t('sports_badge_new_profile') }}
                 </UBadge>
@@ -1058,16 +1059,18 @@
               <div class="grid grid-cols-2 gap-2 text-xs text-toned pl-6">
                 <div v-if="sport.ftp" class="flex justify-between">
                   <span>FTP:</span>
-                  <span class="tabular-nums font-medium text-highlighted">{{ sport.ftp }}W</span>
+                  <span class="tabular-nums font-medium text-highlighted">{{ sport.ftp }} W</span>
                 </div>
                 <div v-if="sport.lthr" class="flex justify-between">
                   <span>LTHR:</span>
-                  <span class="tabular-nums font-medium text-highlighted">{{ sport.lthr }}bpm</span>
+                  <span class="tabular-nums font-medium text-highlighted"
+                    >{{ sport.lthr }} bpm</span
+                  >
                 </div>
                 <div v-if="sport.maxHr" class="flex justify-between">
                   <span>{{ t('sports_max_hr_label') }}</span>
                   <span class="tabular-nums font-medium text-highlighted"
-                    >{{ sport.maxHr }}bpm</span
+                    >{{ sport.maxHr }} bpm</span
                   >
                 </div>
                 <div v-if="sport.powerZones" class="flex justify-between col-span-2">
@@ -1239,424 +1242,424 @@
       :title="t('sports_button_create')"
       :description="t('sports_description')"
     >
-      <template #content>
-        <div class="flex-1 overflow-y-auto p-6 bg-default">
-          <UForm :state="addForm" class="space-y-8" @submit="addSport">
-            <!-- Activity Types -->
-            <section class="space-y-4">
-              <h3 class="text-sm font-semibold text-highlighted border-b pb-2">
-                {{ t('sports_section_general') }}
+      <template #body>
+        <UForm :id="addFormId" :state="addForm" class="space-y-8" @submit="addSport">
+          <!-- Activity Types -->
+          <section class="space-y-4">
+            <h3 class="text-sm font-semibold text-highlighted border-b pb-2">
+              {{ t('sports_section_general') }}
+            </h3>
+            <UFormField
+              :label="t('sports_form_profile_name')"
+              name="name"
+              :help="t('sports_form_profile_name_placeholder')"
+            >
+              <UInput
+                v-model="addForm.name"
+                :placeholder="t('sports_form_profile_name_placeholder')"
+              />
+            </UFormField>
+            <UFormField
+              :label="t('sports_form_assign_types')"
+              name="types"
+              required
+              :help="t('sports_form_assign_types')"
+            >
+              <USelectMenu
+                v-model="addForm.types"
+                :items="sportOptions"
+                value-key="value"
+                multiple
+                :placeholder="t('sports_form_assign_types_placeholder')"
+                class="w-full"
+                :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
+              />
+            </UFormField>
+          </section>
+
+          <!-- Power Settings -->
+          <section class="space-y-4">
+            <div class="flex items-center justify-between border-b pb-2">
+              <h3 class="text-sm font-semibold text-highlighted flex items-center gap-2">
+                <UIcon name="i-ph-lightning-bold" class="w-4 h-4 text-primary" />
+                {{ t('sports_section_power') }}
               </h3>
+            </div>
+            <div class="grid grid-cols-2 gap-4">
               <UFormField
-                :label="t('sports_form_profile_name')"
-                name="name"
-                :help="t('sports_form_profile_name_placeholder')"
+                :label="t('sports_form_ftp')"
+                name="ftp"
+                :help="t('sports_form_ftp_help')"
               >
                 <UInput
-                  v-model="addForm.name"
-                  :placeholder="t('sports_form_profile_name_placeholder')"
+                  v-model.number="addForm.ftp"
+                  type="number"
+                  :placeholder="t('sports_example', { value: '229' })"
+                  @update:model-value="handleThresholdChange('power', 'add')"
                 />
               </UFormField>
               <UFormField
-                :label="t('sports_form_assign_types')"
-                name="types"
-                required
-                :help="t('sports_form_assign_types')"
+                :label="t('sports_form_indoor_ftp')"
+                name="indoorFtp"
+                :help="t('sports_form_indoor_ftp_help')"
               >
-                <USelectMenu
-                  v-model="addForm.types"
-                  :items="availableSports"
-                  multiple
-                  :placeholder="t('sports_form_assign_types_placeholder')"
-                  class="w-full"
-                  :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
+                <UInput v-model.number="addForm.indoorFtp" type="number" />
+              </UFormField>
+            </div>
+
+            <!-- Power Zones (Calculated) -->
+            <div class="mt-4">
+              <ProfileZoneEditor
+                v-model="addForm.powerZones"
+                :title="t('zones_title_power')"
+                units="W"
+                icon="i-ph-lightning-bold"
+                icon-color="text-data-amber"
+              >
+                <template #actions>
+                  <UButton
+                    color="neutral"
+                    size="xs"
+                    variant="outline"
+                    @click="
+                      () => {
+                        void recalculateZones('power', 'add')
+                      }
+                    "
+                    >{{ t('sports_button_recalculate') }}</UButton
+                  >
+                </template>
+              </ProfileZoneEditor>
+            </div>
+          </section>
+
+          <!-- Heart Rate Settings -->
+          <section class="space-y-4">
+            <div class="flex items-center justify-between border-b pb-2">
+              <h3 class="text-sm font-semibold text-highlighted flex items-center gap-2">
+                <UIcon name="i-ph-heart-bold" class="w-4 h-4 text-primary" />
+                {{ t('sports_section_hr') }}
+              </h3>
+            </div>
+            <div class="grid grid-cols-2 gap-4">
+              <UFormField
+                :label="t('sports_form_lthr')"
+                name="lthr"
+                :help="t('sports_form_lthr_help')"
+              >
+                <UInput
+                  v-model.number="addForm.lthr"
+                  type="number"
+                  :placeholder="t('sports_example', { value: '168' })"
+                  @update:model-value="handleThresholdChange('hr', 'add')"
                 />
               </UFormField>
-            </section>
-
-            <!-- Power Settings -->
-            <section class="space-y-4">
-              <div class="flex items-center justify-between border-b pb-2">
-                <h3 class="text-sm font-semibold text-highlighted flex items-center gap-2">
-                  <UIcon name="i-ph-lightning-bold" class="w-4 h-4 text-primary" />
-                  {{ t('sports_section_power') }}
-                </h3>
-              </div>
-              <div class="grid grid-cols-2 gap-4">
-                <UFormField
-                  :label="t('sports_form_ftp')"
-                  name="ftp"
-                  :help="t('sports_form_ftp_help')"
-                >
-                  <UInput
-                    v-model.number="addForm.ftp"
-                    type="number"
-                    :placeholder="t('sports_example', { value: '229' })"
-                    @update:model-value="handleThresholdChange('power', 'add')"
-                  />
-                </UFormField>
-                <UFormField
-                  :label="t('sports_form_indoor_ftp')"
-                  name="indoorFtp"
-                  :help="t('sports_form_indoor_ftp_help')"
-                >
-                  <UInput v-model.number="addForm.indoorFtp" type="number" />
-                </UFormField>
-              </div>
-
-              <!-- Power Zones (Calculated) -->
-              <div class="mt-4">
-                <ProfileZoneEditor
-                  v-model="addForm.powerZones"
-                  :title="t('zones_title_power')"
-                  units="W"
-                  icon="i-ph-lightning-bold"
-                  icon-color="text-data-amber"
-                >
-                  <template #actions>
-                    <UButton
-                      color="neutral"
-                      size="xs"
-                      variant="outline"
-                      @click="
-                        () => {
-                          void recalculateZones('power', 'add')
-                        }
-                      "
-                      >{{ t('sports_button_recalculate') }}</UButton
-                    >
-                  </template>
-                </ProfileZoneEditor>
-              </div>
-            </section>
-
-            <!-- Heart Rate Settings -->
-            <section class="space-y-4">
-              <div class="flex items-center justify-between border-b pb-2">
-                <h3 class="text-sm font-semibold text-highlighted flex items-center gap-2">
-                  <UIcon name="i-ph-heart-bold" class="w-4 h-4 text-primary" />
-                  {{ t('sports_section_hr') }}
-                </h3>
-              </div>
-              <div class="grid grid-cols-2 gap-4">
-                <UFormField
-                  :label="t('sports_form_lthr')"
-                  name="lthr"
-                  :help="t('sports_form_lthr_help')"
-                >
-                  <UInput
-                    v-model.number="addForm.lthr"
-                    type="number"
-                    :placeholder="t('sports_example', { value: '168' })"
-                    @update:model-value="handleThresholdChange('hr', 'add')"
-                  />
-                </UFormField>
-                <UFormField
-                  :label="t('sports_form_max_hr')"
-                  name="maxHr"
-                  :help="t('sports_form_max_hr_help')"
-                >
-                  <UInput
-                    v-model.number="addForm.maxHr"
-                    type="number"
-                    :placeholder="t('sports_example', { value: '185' })"
-                    @update:model-value="handleThresholdChange('hr', 'add')"
-                  />
-                </UFormField>
-              </div>
-
-              <!-- HR Zones (Calculated) -->
-              <div class="mt-4">
-                <ProfileZoneEditor
-                  v-model="addForm.hrZones"
-                  :title="t('zones_title_hr')"
-                  units="bpm"
-                  icon="i-ph-heart-bold"
-                  icon-color="text-data-red"
-                >
-                  <template #actions>
-                    <UButton
-                      color="neutral"
-                      size="xs"
-                      variant="outline"
-                      @click="
-                        () => {
-                          void recalculateZones('hr', 'add')
-                        }
-                      "
-                      >{{ t('sports_button_recalculate') }}</UButton
-                    >
-                  </template>
-                </ProfileZoneEditor>
-              </div>
-            </section>
-
-            <!-- Advanced Metrics (Collapsible) -->
-            <UAccordion
-              :items="[
-                {
-                  label: t('sports_section_advanced'),
-                  slot: 'advanced',
-                  icon: 'i-ph-sliders-horizontal-bold'
-                }
-              ]"
-              size="sm"
-            >
-              <template #advanced>
-                <div class="pt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-6 text-xs">
-                  <UFormField
-                    :label="t('sports_form_eftp')"
-                    name="eFtp"
-                    :help="t('sports_form_eftp_help')"
-                  >
-                    <UInput v-model.number="addForm.eFtp" type="number" />
-                  </UFormField>
-                  <UFormField
-                    :label="t('sports_form_pmax')"
-                    name="pMax"
-                    :help="t('sports_form_pmax_help')"
-                  >
-                    <UInput v-model.number="addForm.pMax" type="number" />
-                  </UFormField>
-                  <UFormField
-                    :label="t('sports_form_wprime')"
-                    name="wPrime"
-                    :help="t('sports_form_wprime_help')"
-                  >
-                    <UInput v-model.number="addForm.wPrime" type="number" />
-                  </UFormField>
-                  <UFormField
-                    :label="t('sports_form_spikes')"
-                    name="powerSpikeThreshold"
-                    :help="t('sports_form_spikes_help')"
-                  >
-                    <UInput
-                      v-model.number="addForm.powerSpikeThreshold"
-                      type="number"
-                      placeholder="30"
-                    />
-                  </UFormField>
-                  <UFormField
-                    :label="t('sports_form_resting_hr')"
-                    name="restingHr"
-                    :help="t('sports_form_resting_hr_help')"
-                  >
-                    <UInput v-model.number="addForm.restingHr" type="number" />
-                  </UFormField>
-                  <UFormField
-                    :label="t('sports_form_hr_load_type')"
-                    name="hrLoadType"
-                    :help="t('sports_form_hr_load_type_help')"
-                  >
-                    <USelectMenu
-                      v-model="addForm.hrLoadType"
-                      :items="['HRSS', 'AVG_HR', 'HR_ZONES']"
-                      class="w-full"
-                    />
-                  </UFormField>
-                  <UFormField
-                    :label="t('sports_form_threshold_pace')"
-                    name="thresholdPace"
-                    :help="t('sports_form_threshold_pace_help')"
-                  >
-                    <div class="flex gap-2">
-                      <UInput
-                        :model-value="addThresholdPaceInput"
-                        :placeholder="t('sports_example', { value: '4:10' })"
-                        @update:model-value="onThresholdPaceInputChange('add', $event as string)"
-                      />
-                      <USelectMenu
-                        :model-value="getPaceUnitForForm(addForm)"
-                        :items="[...PACE_DISPLAY_UNITS]"
-                        value-key="value"
-                        label-key="label"
-                        class="w-28"
-                        @update:model-value="
-                          (val) => onThresholdPaceUnitChange('add', val as PaceDisplayUnit)
-                        "
-                      />
-                    </div>
-                  </UFormField>
-                  <UFormField
-                    :label="t('sports_primary_metric')"
-                    name="targetPolicy.primaryMetric"
-                    :help="t('sports_primary_metric_help')"
-                  >
-                    <USelectMenu
-                      v-model="addForm.targetPolicy.primaryMetric"
-                      :items="TARGET_METRICS"
-                      class="w-full"
-                      @update:model-value="syncTargetingPolicy(addForm, 'primaryMetric')"
-                    />
-                  </UFormField>
-                  <UFormField
-                    :label="t('sports_default_target_style')"
-                    name="targetPolicy.defaultTargetStyle"
-                    :help="t('sports_default_target_style_help')"
-                  >
-                    <USelectMenu
-                      v-model="addForm.targetPolicy.defaultTargetStyle"
-                      :items="TARGET_STYLES"
-                      class="w-full"
-                    />
-                  </UFormField>
-                  <UFormField
-                    :label="t('sports_strict_primary')"
-                    name="targetPolicy.strictPrimary"
-                    :help="t('sports_strict_primary_help')"
-                  >
-                    <div class="h-10 flex items-center">
-                      <USwitch v-model="addForm.targetPolicy.strictPrimary" />
-                    </div>
-                  </UFormField>
-                  <UFormField
-                    :label="t('sports_mixed_targets')"
-                    name="targetPolicy.allowMixedTargetsPerStep"
-                    :help="t('sports_mixed_targets_help')"
-                  >
-                    <div class="h-10 flex items-center">
-                      <USwitch v-model="addForm.targetPolicy.allowMixedTargetsPerStep" />
-                    </div>
-                  </UFormField>
-                  <UFormField
-                    :label="t('sports_prefer_ranges')"
-                    name="targetPolicy.preferRangesForSteady"
-                    :help="t('sports_prefer_ranges_help')"
-                  >
-                    <div class="h-10 flex items-center">
-                      <USwitch v-model="addForm.targetPolicy.preferRangesForSteady" />
-                    </div>
-                  </UFormField>
-                  <UFormField
-                    :label="t('sports_hr_format')"
-                    name="targetFormatPolicy.heartRate.mode"
-                    :help="t('sports_hr_format_help')"
-                  >
-                    <USelectMenu
-                      v-model="addForm.targetFormatPolicy.heartRate.mode"
-                      :items="HR_TARGET_FORMATS"
-                      class="w-full"
-                    />
-                  </UFormField>
-                  <UFormField
-                    :label="t('sports_power_format')"
-                    name="targetFormatPolicy.power.mode"
-                    :help="t('sports_power_format_help')"
-                  >
-                    <USelectMenu
-                      v-model="addForm.targetFormatPolicy.power.mode"
-                      :items="POWER_TARGET_FORMATS"
-                      class="w-full"
-                    />
-                  </UFormField>
-                  <UFormField
-                    :label="t('sports_pace_format')"
-                    name="targetFormatPolicy.pace.mode"
-                    :help="t('sports_pace_format_help')"
-                  >
-                    <USelectMenu
-                      v-model="addForm.targetFormatPolicy.pace.mode"
-                      :items="PACE_TARGET_FORMATS"
-                      class="w-full"
-                    />
-                  </UFormField>
-                  <UFormField
-                    :label="t('sports_cadence_format')"
-                    name="targetFormatPolicy.cadence.mode"
-                    :help="t('sports_cadence_format_help')"
-                  >
-                    <USelectMenu
-                      v-model="addForm.targetFormatPolicy.cadence.mode"
-                      :items="CADENCE_TARGET_FORMATS"
-                      class="w-full"
-                    />
-                  </UFormField>
-                  <UFormField
-                    :label="t('sports_form_load_priority')"
-                    name="loadPreference"
-                    :help="t('sports_form_load_priority_help')"
-                  >
-                    <USelectMenu
-                      v-model="addForm.loadPreference"
-                      :items="LOAD_PREFERENCES"
-                      class="w-full"
-                      @update:model-value="syncTargetingPolicy(addForm, 'loadPreference')"
-                    />
-                  </UFormField>
-                  <UFormField
-                    :label="t('sports_form_warmup')"
-                    name="warmupTime"
-                    :help="t('sports_form_warmup_help')"
-                  >
-                    <UInput v-model.number="addForm.warmupTime" type="number" />
-                  </UFormField>
-                  <UFormField
-                    :label="t('sports_form_cooldown')"
-                    name="cooldownTime"
-                    :help="t('sports_form_cooldown_help')"
-                  >
-                    <UInput v-model.number="addForm.cooldownTime" type="number" />
-                  </UFormField>
-                </div>
-                <div class="pt-4">
-                  <ProfileZoneEditor
-                    v-model="addForm.paceZones"
-                    :title="t('sports_pace_zones')"
-                    units="m/s"
-                    :display-units="formatPaceUnitSuffix(getPaceUnitForForm(addForm))"
-                    icon="i-ph-gauge-bold"
-                    icon-color="text-data-green"
-                    :format-value="
-                      (value) => formatThresholdPaceForInput(value, getPaceUnitForForm(addForm))
-                    "
-                    :parse-value="(value) => parsePaceTextToMps(value, getPaceUnitForForm(addForm))"
-                  >
-                    <template #actions>
-                      <USelectMenu
-                        :aria-label="$t({ key: 'pace_unit', ns: 'a11y' })"
-                        :model-value="getPaceUnitForForm(addForm)"
-                        :items="[...PACE_DISPLAY_UNITS]"
-                        value-key="value"
-                        label-key="label"
-                        size="xs"
-                        class="w-28"
-                        @update:model-value="
-                          (val) => onThresholdPaceUnitChange('add', val as PaceDisplayUnit)
-                        "
-                      />
-                      <UButton
-                        color="neutral"
-                        size="xs"
-                        variant="outline"
-                        @click="
-                          () => {
-                            void recalculateZones('pace', 'add')
-                          }
-                        "
-                      >
-                        {{ t('sports_button_recalculate') }}
-                      </UButton>
-                    </template>
-                  </ProfileZoneEditor>
-                </div>
-              </template>
-            </UAccordion>
-
-            <div class="pt-6 flex justify-end gap-3 border-t sticky bottom-0 bg-default pb-2 z-10">
-              <UButton
-                color="neutral"
-                variant="outline"
-                @click="
-                  () => {
-                    showAddModal = false
-                  }
-                "
-                >{{ t('sports_cancel') }}</UButton
+              <UFormField
+                :label="t('sports_form_max_hr')"
+                name="maxHr"
+                :help="t('sports_form_max_hr_help')"
               >
-              <UButton type="submit" color="primary">{{ t('sports_button_create') }}</UButton>
+                <UInput
+                  v-model.number="addForm.maxHr"
+                  type="number"
+                  :placeholder="t('sports_example', { value: '185' })"
+                  @update:model-value="handleThresholdChange('hr', 'add')"
+                />
+              </UFormField>
             </div>
-          </UForm>
-        </div>
+
+            <!-- HR Zones (Calculated) -->
+            <div class="mt-4">
+              <ProfileZoneEditor
+                v-model="addForm.hrZones"
+                :title="t('zones_title_hr')"
+                units="bpm"
+                icon="i-ph-heart-bold"
+                icon-color="text-data-red"
+              >
+                <template #actions>
+                  <UButton
+                    color="neutral"
+                    size="xs"
+                    variant="outline"
+                    @click="
+                      () => {
+                        void recalculateZones('hr', 'add')
+                      }
+                    "
+                    >{{ t('sports_button_recalculate') }}</UButton
+                  >
+                </template>
+              </ProfileZoneEditor>
+            </div>
+          </section>
+
+          <!-- Advanced Metrics (Collapsible) -->
+          <UAccordion
+            :items="[
+              {
+                label: t('sports_section_advanced'),
+                slot: 'advanced',
+                icon: 'i-ph-sliders-horizontal-bold'
+              }
+            ]"
+            size="sm"
+          >
+            <template #advanced>
+              <div class="pt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-6 text-xs">
+                <UFormField
+                  :label="t('sports_form_eftp')"
+                  name="eFtp"
+                  :help="t('sports_form_eftp_help')"
+                >
+                  <UInput v-model.number="addForm.eFtp" type="number" />
+                </UFormField>
+                <UFormField
+                  :label="t('sports_form_pmax')"
+                  name="pMax"
+                  :help="t('sports_form_pmax_help')"
+                >
+                  <UInput v-model.number="addForm.pMax" type="number" />
+                </UFormField>
+                <UFormField
+                  :label="t('sports_form_wprime')"
+                  name="wPrime"
+                  :help="t('sports_form_wprime_help')"
+                >
+                  <UInput v-model.number="addForm.wPrime" type="number" />
+                </UFormField>
+                <UFormField
+                  :label="t('sports_form_spikes')"
+                  name="powerSpikeThreshold"
+                  :help="t('sports_form_spikes_help')"
+                >
+                  <UInput
+                    v-model.number="addForm.powerSpikeThreshold"
+                    type="number"
+                    placeholder="30"
+                  />
+                </UFormField>
+                <UFormField
+                  :label="t('sports_form_resting_hr')"
+                  name="restingHr"
+                  :help="t('sports_form_resting_hr_help')"
+                >
+                  <UInput v-model.number="addForm.restingHr" type="number" />
+                </UFormField>
+                <UFormField
+                  :label="t('sports_form_hr_load_type')"
+                  name="hrLoadType"
+                  :help="t('sports_form_hr_load_type_help')"
+                >
+                  <USelectMenu
+                    v-model="addForm.hrLoadType"
+                    :items="['HRSS', 'AVG_HR', 'HR_ZONES']"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField
+                  :label="t('sports_form_threshold_pace')"
+                  name="thresholdPace"
+                  :help="t('sports_form_threshold_pace_help')"
+                >
+                  <div class="flex gap-2">
+                    <UInput
+                      :model-value="addThresholdPaceInput"
+                      :placeholder="t('sports_example', { value: '4:10' })"
+                      @update:model-value="onThresholdPaceInputChange('add', $event as string)"
+                    />
+                    <USelectMenu
+                      :model-value="getPaceUnitForForm(addForm)"
+                      :items="[...PACE_DISPLAY_UNITS]"
+                      value-key="value"
+                      label-key="label"
+                      class="w-28"
+                      @update:model-value="
+                        (val) => onThresholdPaceUnitChange('add', val as PaceDisplayUnit)
+                      "
+                    />
+                  </div>
+                </UFormField>
+                <UFormField
+                  :label="t('sports_primary_metric')"
+                  name="targetPolicy.primaryMetric"
+                  :help="t('sports_primary_metric_help')"
+                >
+                  <USelectMenu
+                    v-model="addForm.targetPolicy.primaryMetric"
+                    :items="TARGET_METRICS"
+                    class="w-full"
+                    @update:model-value="syncTargetingPolicy(addForm, 'primaryMetric')"
+                  />
+                </UFormField>
+                <UFormField
+                  :label="t('sports_default_target_style')"
+                  name="targetPolicy.defaultTargetStyle"
+                  :help="t('sports_default_target_style_help')"
+                >
+                  <USelectMenu
+                    v-model="addForm.targetPolicy.defaultTargetStyle"
+                    :items="TARGET_STYLES"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField
+                  :label="t('sports_strict_primary')"
+                  name="targetPolicy.strictPrimary"
+                  :help="t('sports_strict_primary_help')"
+                >
+                  <div class="h-10 flex items-center">
+                    <USwitch v-model="addForm.targetPolicy.strictPrimary" />
+                  </div>
+                </UFormField>
+                <UFormField
+                  :label="t('sports_mixed_targets')"
+                  name="targetPolicy.allowMixedTargetsPerStep"
+                  :help="t('sports_mixed_targets_help')"
+                >
+                  <div class="h-10 flex items-center">
+                    <USwitch v-model="addForm.targetPolicy.allowMixedTargetsPerStep" />
+                  </div>
+                </UFormField>
+                <UFormField
+                  :label="t('sports_prefer_ranges')"
+                  name="targetPolicy.preferRangesForSteady"
+                  :help="t('sports_prefer_ranges_help')"
+                >
+                  <div class="h-10 flex items-center">
+                    <USwitch v-model="addForm.targetPolicy.preferRangesForSteady" />
+                  </div>
+                </UFormField>
+                <UFormField
+                  :label="t('sports_hr_format')"
+                  name="targetFormatPolicy.heartRate.mode"
+                  :help="t('sports_hr_format_help')"
+                >
+                  <USelectMenu
+                    v-model="addForm.targetFormatPolicy.heartRate.mode"
+                    :items="HR_TARGET_FORMATS"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField
+                  :label="t('sports_power_format')"
+                  name="targetFormatPolicy.power.mode"
+                  :help="t('sports_power_format_help')"
+                >
+                  <USelectMenu
+                    v-model="addForm.targetFormatPolicy.power.mode"
+                    :items="POWER_TARGET_FORMATS"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField
+                  :label="t('sports_pace_format')"
+                  name="targetFormatPolicy.pace.mode"
+                  :help="t('sports_pace_format_help')"
+                >
+                  <USelectMenu
+                    v-model="addForm.targetFormatPolicy.pace.mode"
+                    :items="PACE_TARGET_FORMATS"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField
+                  :label="t('sports_cadence_format')"
+                  name="targetFormatPolicy.cadence.mode"
+                  :help="t('sports_cadence_format_help')"
+                >
+                  <USelectMenu
+                    v-model="addForm.targetFormatPolicy.cadence.mode"
+                    :items="CADENCE_TARGET_FORMATS"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField
+                  :label="t('sports_form_load_priority')"
+                  name="loadPreference"
+                  :help="t('sports_form_load_priority_help')"
+                >
+                  <USelectMenu
+                    v-model="addForm.loadPreference"
+                    :items="LOAD_PREFERENCES"
+                    class="w-full"
+                    @update:model-value="syncTargetingPolicy(addForm, 'loadPreference')"
+                  />
+                </UFormField>
+                <UFormField
+                  :label="t('sports_form_warmup')"
+                  name="warmupTime"
+                  :help="t('sports_form_warmup_help')"
+                >
+                  <UInput v-model.number="addForm.warmupTime" type="number" />
+                </UFormField>
+                <UFormField
+                  :label="t('sports_form_cooldown')"
+                  name="cooldownTime"
+                  :help="t('sports_form_cooldown_help')"
+                >
+                  <UInput v-model.number="addForm.cooldownTime" type="number" />
+                </UFormField>
+              </div>
+              <div class="pt-4">
+                <ProfileZoneEditor
+                  v-model="addForm.paceZones"
+                  :title="t('sports_pace_zones')"
+                  units="m/s"
+                  :display-units="formatPaceUnitSuffix(getPaceUnitForForm(addForm))"
+                  icon="i-ph-gauge-bold"
+                  icon-color="text-data-green"
+                  :format-value="
+                    (value) => formatThresholdPaceForInput(value, getPaceUnitForForm(addForm))
+                  "
+                  :parse-value="(value) => parsePaceTextToMps(value, getPaceUnitForForm(addForm))"
+                >
+                  <template #actions>
+                    <USelectMenu
+                      :aria-label="$t({ key: 'pace_unit', ns: 'a11y' })"
+                      :model-value="getPaceUnitForForm(addForm)"
+                      :items="[...PACE_DISPLAY_UNITS]"
+                      value-key="value"
+                      label-key="label"
+                      size="xs"
+                      class="w-28"
+                      @update:model-value="
+                        (val) => onThresholdPaceUnitChange('add', val as PaceDisplayUnit)
+                      "
+                    />
+                    <UButton
+                      color="neutral"
+                      size="xs"
+                      variant="outline"
+                      @click="
+                        () => {
+                          void recalculateZones('pace', 'add')
+                        }
+                      "
+                    >
+                      {{ t('sports_button_recalculate') }}
+                    </UButton>
+                  </template>
+                </ProfileZoneEditor>
+              </div>
+            </template>
+          </UAccordion>
+        </UForm>
+      </template>
+      <template #footer>
+        <UButton
+          color="neutral"
+          variant="outline"
+          @click="
+            () => {
+              showAddModal = false
+            }
+          "
+          >{{ t('sports_cancel') }}</UButton
+        >
+        <UButton type="submit" :form="addFormId" color="primary">{{
+          t('sports_button_create')
+        }}</UButton>
       </template>
     </USlideover>
   </div>
@@ -1670,6 +1673,7 @@
   import { getWorkoutIcon, WORKOUT_ICONS } from '~/utils/activity-types'
 
   const { t } = useTranslate('profile')
+  const { activityTypeLabel } = useEnumLabel()
 
   const props = defineProps<{
     settings: any[]
@@ -1686,6 +1690,7 @@
   const editForm = ref<any>({})
   const editThresholdPaceInput = ref('')
 
+  const addFormId = useId()
   const showAddModal = ref(false)
   const openItems = ref<string[]>(['0']) // Open the first item (Default) by default
   const addThresholdPaceInput = ref('')
@@ -1747,7 +1752,19 @@
     recalculateHrZones: true
   })
 
-  const availableSports = Object.keys(WORKOUT_ICONS).sort()
+  const sportOptions = computed(() =>
+    Object.keys(WORKOUT_ICONS)
+      .sort()
+      .map((value) => ({ value, label: activityTypeLabel(value) }))
+  )
+
+  /** Profiles without a name of their own are stored as their sport types. */
+  function profileLabel(sport: any) {
+    if (sport.isDefault) return t.value('sports_default_profile')
+    const types: string[] = sport.types || []
+    if (sport.name && sport.name !== types.join(', ')) return sport.name
+    return types.map(activityTypeLabel).join(', ')
+  }
 
   const accordionItems = computed(() => {
     // Sort: Default first, then others
@@ -1758,7 +1775,7 @@
     })
 
     return sorted.map((s, i) => ({
-      label: s.name || (s.isDefault ? t.value('sports_default_profile') : s.types.join(', ')),
+      label: profileLabel(s),
       icon: isImplausibleThresholdPace(s)
         ? 'i-ph-warning-bold'
         : s.isDefault
@@ -2070,8 +2087,7 @@
     toast.add({
       title: t.value('sports_toast_settings_copied_title'),
       description: t.value('sports_toast_settings_copied_desc', {
-        name:
-          sourceProfile.name || sourceProfile.types?.join(', ') || t.value('sports_another_profile')
+        name: profileLabel(sourceProfile) || t.value('sports_another_profile')
       }),
       color: 'primary'
     })
@@ -2089,7 +2105,7 @@
 
     return [
       otherSports.map((s) => ({
-        label: s.name || (s.isDefault ? t.value('sports_default_profile') : s.types.join(', ')),
+        label: profileLabel(s),
         icon: isImplausibleThresholdPace(s)
           ? 'i-ph-warning-bold'
           : s.isDefault
@@ -2391,7 +2407,7 @@
 
   function formatDetectedMetricValue(metric: string, value: number | null | undefined) {
     if (value === null || value === undefined) return '-'
-    if (metric === 'ftp') return `${Math.round(value)}W`
+    if (metric === 'ftp') return `${formatNumber(value)} W`
     if (metric === 'lthr' || metric === 'maxHr') return `${Math.round(value)} bpm`
     if (metric === 'thresholdPace') {
       const detectUnit =
@@ -2585,7 +2601,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('sports_toast_autodetect_failed_title'),
-        description: error.message || t.value('sports_toast_autodetect_failed_desc'),
+        description: t.value('sports_toast_autodetect_failed_desc'),
         color: 'error'
       })
     } finally {

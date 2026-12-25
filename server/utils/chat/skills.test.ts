@@ -567,7 +567,6 @@ describe('resolveApprovalToolNamesForSelection', () => {
         update_workout: { needsApproval: async () => true }
       },
       {
-        aiRequireToolApproval: true,
         useTools: true
       }
     )
@@ -581,7 +580,6 @@ describe('resolveApprovalToolNamesForSelection', () => {
         ticket_create: { needsApproval: async () => true }
       },
       {
-        aiRequireToolApproval: true,
         useTools: false
       }
     )

@@ -2,15 +2,10 @@
   <aside
     :aria-label="$t({ key: 'quick_capture', ns: 'a11y' })"
     :inert="!isVisible"
-    class="fixed z-40 max-sm:hidden transition-[width,opacity,transform,bottom,border-radius] ease-[cubic-bezier(0.4,0,0.2,1)] flex flex-col items-end max-w-2xl"
+    class="fixed bottom-4 right-2 z-40 max-xl:hidden transition-[width,opacity,transform,bottom,border-radius] ease-[cubic-bezier(0.4,0,0.2,1)] flex flex-col items-end max-w-2xl"
     :class="[
       !isVisible ? 'opacity-0 translate-y-10 pointer-events-none' : 'opacity-100 translate-y-0',
-      shouldBeWide
-        ? 'w-[calc(100%-2rem)] sm:w-full duration-700 delay-0'
-        : 'w-11 duration-700 delay-300',
-      isMobile && (isExpanded || isFocused)
-        ? 'bottom-0 right-0 w-full max-w-full px-0'
-        : 'right-2 bottom-4'
+      shouldBeWide ? 'w-full duration-700 delay-0' : 'w-11 duration-700 delay-300'
     ]"
     @mouseenter="onMouseEnter"
     @mouseleave="onMouseLeave"
@@ -26,9 +21,7 @@
     >
       <div
         v-if="isExpanded"
-        class="w-full mb-4 bg-default border border-default overflow-hidden flex flex-col ring-1 ring-black/5 dark:ring-white/10 origin-bottom transition-[max-height,border-radius] duration-500"
-        :class="[isMobile ? 'mb-0 rounded-t-xl border-b-0' : 'rounded-xl']"
-        :style="{ maxHeight: chatMaxHeight }"
+        class="w-full max-h-[60vh] mb-4 rounded-xl bg-default border border-default overflow-hidden flex flex-col ring-1 ring-black/5 dark:ring-white/10 origin-bottom transition-[max-height,border-radius] duration-500"
       >
         <!-- Header -->
         <div
@@ -42,13 +35,12 @@
           </div>
           <div class="flex items-center gap-1">
             <UButton
-              to="/chat"
+              :to="currentRoomId ? `/chat?room=${currentRoomId}` : '/chat'"
               :label="t('quick_capture_full_chat')"
               icon="i-ph-arrows-out-bold"
               color="neutral"
               variant="ghost"
               size="xs"
-              class="font-semibold"
             />
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
@@ -72,11 +64,7 @@
           aria-live="off"
           class="flex-1 overflow-y-auto p-4 space-y-4 scroll-smooth"
         >
-          <div v-if="loadingMessages" class="flex justify-center py-12">
-            <UIcon name="i-ph-circle-notch-bold" class="w-6 h-6 animate-spin text-muted" />
-          </div>
-
-          <template v-else>
+          <template v-if="chatMessages.length">
             <div
               v-for="message in chatMessages"
               :key="message.id"
@@ -104,7 +92,7 @@
             <!-- Typing Indicator -->
 
             <div
-              v-if="chatStatus === 'streaming'"
+              v-if="isAnswering"
               class="flex items-center gap-2 text-xs text-muted font-medium px-2"
             >
               <UIcon name="i-ph-dots-three-bold" class="w-4 h-4 animate-pulse" />
@@ -119,13 +107,8 @@
 
     <!-- Animated Pill / Input Container -->
     <div
-      class="w-full bg-default backdrop-blur-xl border border-default p-1.5 shadow-lg transition-all duration-700 ease-[cubic-bezier(0.4,0,0.2,1)] relative group overflow-hidden h-11"
-      :class="[
-        shouldBeWide ? '' : 'cursor-pointer hover:bg-default',
-        isMobile && (isExpanded || isFocused)
-          ? 'rounded-none border-x-0 border-b-0'
-          : 'rounded-full'
-      ]"
+      class="w-full bg-default backdrop-blur-xl border border-default p-1.5 shadow-lg transition-all duration-700 ease-[cubic-bezier(0.4,0,0.2,1)] relative group overflow-hidden h-11 rounded-full"
+      :class="shouldBeWide ? '' : 'cursor-pointer hover:bg-default'"
     >
       <!-- Expanded Input View -->
       <div
@@ -145,7 +128,7 @@
           size="lg"
           variant="none"
           class="w-full"
-          :loading="chatStatus === 'streaming'"
+          :loading="isAnswering"
           :ui="{
             base: 'pe-16 sm:pe-20',
             leading:
@@ -190,8 +173,8 @@
                 color="primary"
                 variant="solid"
                 size="sm"
-                class="rounded-xl px-2.5 sm:px-4 font-semibold"
-                :loading="chatStatus === 'streaming'"
+                class="px-2.5 sm:px-4"
+                :loading="isAnswering"
                 @click="
                   () => {
                     void handleSubmit()
@@ -221,42 +204,19 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { Chat } from '@ai-sdk/vue'
-  import { DefaultChatTransport } from 'ai'
-  import { useBreakpoints, breakpointsTailwind, useEventListener } from '@vueuse/core'
 
   const { t } = useTranslate('common')
-  const breakpoints = useBreakpoints(breakpointsTailwind)
-  const isMobile = breakpoints.smaller('sm')
-
-  const viewportHeight = ref(
-    typeof window !== 'undefined' ? window.visualViewport?.height || window.innerHeight : 0
-  )
-
-  if (import.meta.client && typeof window !== 'undefined' && window.visualViewport) {
-    useEventListener(window.visualViewport, 'resize', () => {
-      viewportHeight.value = window.visualViewport?.height || window.innerHeight
-    })
-  }
-
-  const chatMaxHeight = computed(() => {
-    if (!isMobile.value) return '60vh'
-    // On mobile, leave some space for the input and status bar
-    const height = (viewportHeight.value || (import.meta.client ? window.innerHeight : 800)) - 100
-    return `${height}px`
-  })
 
   const input = ref('')
   const isVisible = ref(false)
   const isExpanded = ref(false)
   const isHovered = ref(false)
   const isFocused = ref(false)
-  const currentRoomId = ref('')
-  const loadingMessages = ref(false)
   const scrollContainer = ref<HTMLElement | null>(null)
 
   const route = useRoute()
   const toast = useToast()
+  const { errorText } = useServerMessage()
   const { refresh: refreshRuns } = useUserRuns()
 
   // Sticky Hover Logic
@@ -271,19 +231,21 @@
     }, 3000) // Keep it expanded for 3s after mouse leaves
   }
 
-  // Initialize Chat class (shallowRef to avoid interfering with internal SDK reactivity)
-  const chatInstance = shallowRef<any>(null)
-  const chatMessages = computed(() => chatInstance.value?.messages || [])
-  const chatStatus = computed(() => chatInstance.value?.status || 'idle')
+  const {
+    roomId: currentRoomId,
+    messages: chatMessages,
+    isAnswering,
+    send: sendQuestion,
+    reset: resetChat
+  } = useQuickChat()
 
   // Screen readers get a new answer once, when it is complete, not while it streams.
   const answerAnnouncement = ref('')
-  watch(chatStatus, (status, previous) => {
-    if (status === 'submitted' || status === 'streaming') {
+  watch(isAnswering, (answering) => {
+    if (answering) {
       answerAnnouncement.value = ''
       return
     }
-    if (status !== 'ready' || (previous !== 'submitted' && previous !== 'streaming')) return
     const last = chatMessages.value.at(-1)
     if (last?.role !== 'assistant') return
     const text = (last.parts || [])
@@ -300,7 +262,7 @@
       isHovered.value ||
       isFocused.value ||
       isExpanded.value ||
-      chatStatus.value === 'streaming' ||
+      isAnswering.value ||
       !!input.value.trim()
     )
   })
@@ -341,8 +303,7 @@
     isExpanded.value = false
     // Reset state so the next interaction starts a fresh room
     setTimeout(() => {
-      currentRoomId.value = ''
-      chatInstance.value = null
+      resetChat()
     }, 500) // Wait for transition to finish
   }
 
@@ -353,54 +314,24 @@
   }
 
   async function handleSubmit() {
-    if (!input.value.trim() || chatStatus.value === 'streaming') return
+    const text = input.value.trim()
+    if (!text || isAnswering.value) return
 
-    const text = input.value
     input.value = ''
-
-    if (!isExpanded.value) {
-      isExpanded.value = true
-    }
+    isExpanded.value = true
 
     try {
-      // 1. Create a room if we don't have one for this "session"
-      if (!currentRoomId.value) {
-        loadingMessages.value = true
-        const room = await $fetch<{ roomId: string }, string & {}>('/api/chat/rooms', {
-          method: 'POST'
-        })
-        currentRoomId.value = room.roomId
-
-        // 2. Initialize Chat SDK
-        chatInstance.value = new Chat({
-          transport: new DefaultChatTransport({
-            api: '/api/chat/messages',
-            body: () => ({
-              roomId: currentRoomId.value
-            })
-          }),
-          onFinish: () => {
-            refreshRuns()
-          },
-          onError: (err) => {
-            console.error('[QuickCapture] Chat Error:', err)
-          }
-        })
-        loadingMessages.value = false
-      }
-
-      // 3. Send message
-      chatInstance.value.sendMessage({
-        text
-      })
+      await sendQuestion(text)
+      refreshRuns()
     } catch (e: any) {
       console.error('[QuickCapture] Error:', e)
+      input.value = [text, input.value].filter(Boolean).join(' ')
       toast.add({
         title: t.value('quick_capture_error_title'),
-        description: t.value('quick_capture_error_desc'),
+        description: errorText(e) || t.value('quick_capture_error_desc'),
         color: 'error'
       })
-      isExpanded.value = false
+      if (chatMessages.value.length === 0) isExpanded.value = false
     }
   }
 </script>

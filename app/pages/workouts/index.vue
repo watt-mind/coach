@@ -28,7 +28,6 @@
               variant="outline"
               size="sm"
               icon="i-ph-sparkle-bold"
-              class="font-semibold"
               @click="
                 () => {
                   void analyzeAllWorkouts()
@@ -44,7 +43,6 @@
               variant="solid"
               icon="i-ph-sparkle-bold"
               size="sm"
-              class="font-semibold"
               @click="
                 () => {
                   void generateExplanations()
@@ -77,7 +75,7 @@
     <template #body>
       <div class="relative space-y-4 sm:space-y-6">
         <!-- Dashboard Branding -->
-        <div class="px-1 sm:px-0">
+        <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('index_title') }}
           </h1>
@@ -183,7 +181,7 @@
             <UCard
               :ui="{
                 root: 'rounded-xl ',
-                body: 'p-4 sm:p-6'
+                body: 'p-4 sm:p-5'
               }"
             >
               <template #header>
@@ -404,134 +402,61 @@
 
         <UModal
           v-model:open="showRelativeEffortExplain"
-          :ui="{ content: 'sm:max-w-lg' }"
-          :title="t('index_effort_explained')"
-          :description="t('index_effort_explained_desc')"
+          :title="relativeEffortExplainTitle"
+          :description="relativeEffortExplainSummary"
         >
-          <template #content>
-            <div class="p-5 space-y-4">
+          <template #body>
+            <dl class="space-y-3">
               <div>
-                <h2 class="text-base font-semibold text-highlighted">
-                  {{ relativeEffortExplainTitle }}
-                </h2>
-                <p class="text-sm text-toned mt-2">
-                  {{ relativeEffortExplainSummary }}
-                </p>
+                <dt class="text-xs text-muted">{{ t('index_computation') }}</dt>
+                <dd class="mt-0.5 text-sm text-highlighted">
+                  {{ relativeEffortExplainComputation }}
+                </dd>
               </div>
-
-              <div class="space-y-2">
-                <div class="rounded-md border border-default p-3">
-                  <p class="text-xs text-muted">
-                    {{ t('index_computation') }}
-                  </p>
-                  <p class="text-sm text-highlighted mt-1">
-                    {{ relativeEffortExplainComputation }}
-                  </p>
-                </div>
-                <div class="rounded-md border border-default p-3">
-                  <p class="text-xs text-muted">
-                    {{ t('index_data_window') }}
-                  </p>
-                  <p class="text-sm text-highlighted mt-1">
-                    {{ relativeEffortExplainWindow }}
-                  </p>
-                </div>
+              <div>
+                <dt class="text-xs text-muted">{{ t('index_data_window') }}</dt>
+                <dd class="mt-0.5 text-sm text-highlighted">{{ relativeEffortExplainWindow }}</dd>
               </div>
-
-              <div class="flex justify-end">
-                <UButton
-                  color="neutral"
-                  variant="outline"
-                  @click="
-                    () => {
-                      showRelativeEffortExplain = false
-                    }
-                  "
-                >
-                  {{ t('index_close') }}
-                </UButton>
-              </div>
-            </div>
+            </dl>
           </template>
         </UModal>
 
         <UModal
           v-model:open="showSummaryMetricModal"
-          :ui="{ content: 'sm:max-w-lg' }"
-          :title="t('index_comparison_detail')"
-          :description="t('index_comparison_detail_desc')"
+          :title="selectedSummaryMetricConfig.title"
+          :description="selectedSummaryMetricConfig.description"
         >
-          <template #content>
-            <div class="p-5 space-y-4">
+          <template #body>
+            <dl class="grid grid-cols-2 gap-x-4 gap-y-3">
               <div>
-                <h2 class="text-base font-semibold text-highlighted">
-                  {{ selectedSummaryMetricConfig.title }}
-                </h2>
-                <p class="text-sm text-toned mt-2">
-                  {{ selectedSummaryMetricConfig.description }}
-                </p>
+                <dt class="text-xs text-muted">{{ t('index_current_period') }}</dt>
+                <dd class="mt-0.5 text-2xl font-semibold tabular-nums text-highlighted">
+                  {{ selectedSummaryMetricComparison.currentLabel }}
+                </dd>
               </div>
-
-              <div class="grid grid-cols-2 gap-2">
-                <div class="rounded-md border border-default p-3">
-                  <p class="text-xs text-muted">
-                    {{ t('index_current_period') }}
-                  </p>
-                  <p class="text-lg font-semibold text-highlighted mt-1">
-                    {{ selectedSummaryMetricComparison.currentLabel }}
-                  </p>
-                </div>
-                <div class="rounded-md border border-default p-3">
-                  <p class="text-xs text-muted">
-                    {{ t('index_previous_period') }}
-                  </p>
-                  <p class="text-lg font-semibold text-highlighted mt-1">
-                    {{ selectedSummaryMetricComparison.previousLabel }}
-                  </p>
-                </div>
+              <div>
+                <dt class="text-xs text-muted">{{ t('index_previous_period') }}</dt>
+                <dd class="mt-0.5 text-2xl font-semibold tabular-nums text-highlighted">
+                  {{ selectedSummaryMetricComparison.previousLabel }}
+                </dd>
               </div>
-
-              <div class="space-y-2">
-                <div class="rounded-md border border-default p-3">
-                  <p class="text-xs text-muted">
-                    {{ t('index_trend') }}
-                  </p>
-                  <p class="text-sm text-highlighted mt-1">
-                    {{ selectedSummaryMetricComparison.percentDeltaLabel }}
-                  </p>
-                </div>
-                <div class="rounded-md border border-default p-3">
-                  <p class="text-xs text-muted">
-                    {{ t('index_absolute_delta') }}
-                  </p>
-                  <p class="text-sm text-highlighted mt-1">
-                    {{ selectedSummaryMetricComparison.absoluteDeltaLabel }}
-                  </p>
-                </div>
-                <div class="rounded-md border border-default p-3">
-                  <p class="text-xs text-muted">
-                    {{ t('index_comparison_window') }}
-                  </p>
-                  <p class="text-sm text-highlighted mt-1">
-                    {{ summaryWindowLabel }}
-                  </p>
-                </div>
+              <div>
+                <dt class="text-xs text-muted">{{ t('index_trend') }}</dt>
+                <dd class="mt-0.5 text-sm text-highlighted">
+                  {{ selectedSummaryMetricComparison.percentDeltaLabel }}
+                </dd>
               </div>
-
-              <div class="flex justify-end">
-                <UButton
-                  color="neutral"
-                  variant="outline"
-                  @click="
-                    () => {
-                      showSummaryMetricModal = false
-                    }
-                  "
-                >
-                  {{ t('index_close') }}
-                </UButton>
+              <div>
+                <dt class="text-xs text-muted">{{ t('index_absolute_delta') }}</dt>
+                <dd class="mt-0.5 text-sm text-highlighted">
+                  {{ selectedSummaryMetricComparison.absoluteDeltaLabel }}
+                </dd>
               </div>
-            </div>
+              <div>
+                <dt class="text-xs text-muted">{{ t('index_comparison_window') }}</dt>
+                <dd class="mt-0.5 text-sm text-highlighted">{{ summaryWindowLabel }}</dd>
+              </div>
+            </dl>
           </template>
         </UModal>
       </div>
@@ -540,6 +465,7 @@
 </template>
 
 <script setup lang="ts">
+  import { getStressScore } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
@@ -575,6 +501,7 @@
 
   const { activityTypeLabel } = useEnumLabel()
   const { errorText } = useServerMessage()
+  const { showQuotaPaywall } = useQuotaPaywall()
 
   // Register Chart.js components
   ChartJS.register(
@@ -929,8 +856,8 @@
   function formatNumericDelta(current: number, previous: number, unit = ''): string {
     const delta = current - previous
     const sign = delta > 0 ? '+' : ''
-    if (unit) return `${sign}${delta.toFixed(1)} ${unit}`
-    return `${sign}${Math.round(delta)}`
+    if (unit) return `${sign}${formatNumber(delta, 1)} ${unit}`
+    return `${sign}${formatNumber(delta)}`
   }
 
   function formatPercentDeltaLabel(current: number, previous: number): string {
@@ -938,7 +865,7 @@
     if (delta === null) return t.value('index_no_prior_baseline')
     const sign = delta > 0 ? '+' : ''
     if (Math.abs(delta) < 0.1) return t.value('index_zero_vs_previous')
-    return t.value('index_percent_vs_previous', { percent: `${sign}${delta.toFixed(0)}` })
+    return t.value('index_percent_vs_previous', { percent: `${sign}${formatNumber(delta)}` })
   }
 
   function formatSummaryValue(
@@ -946,9 +873,9 @@
     value: number | null
   ): string {
     if (value === null || Number.isNaN(value)) return t.value('index_na')
-    if (metric === 'avgScore') return `${value.toFixed(1)}`
-    if (metric === 'totalHours') return `${Math.round(value)}h`
-    return `${Math.round(value)}`
+    if (metric === 'avgScore') return formatNumber(value, 1)
+    if (metric === 'totalHours') return `${formatNumber(value)} h`
+    return formatNumber(value)
   }
 
   function openSummaryMetricModal(
@@ -1167,6 +1094,10 @@
       })
     } catch (error: any) {
       generatingExplanations.value = false
+      if ((error?.statusCode ?? error?.status) === 429) {
+        await showQuotaPaywall({ operation: 'score_explanations', reason: 'quota_exceeded' })
+        return
+      }
       toast.add({
         title: t.value('index_generation_failed'),
         description: errorText(error) || t.value('index_generate_failed_desc'),
@@ -1319,7 +1250,7 @@
   }
 
   function workloadScore(workout: any): number {
-    return Number(workout.trainingLoad ?? workout.tss ?? 0) || 0
+    return getStressScore(workout)
   }
 
   function percentile(values: number[], p: number): number {
@@ -1344,7 +1275,7 @@
     if (!Number.isFinite(previous) || previous <= 0) return t.value('index_no_baseline')
     const delta = ((current - previous) / previous) * 100
     const sign = delta >= 0 ? '+' : ''
-    return `${sign}${delta.toFixed(0)}%${unit}`
+    return `${sign}${formatNumber(delta)}%${unit}`
   }
 
   const relativeEffortBandOptions = computed(() => [
@@ -1772,7 +1703,7 @@
       anchor: 'end' as const,
       offset: 4,
       font: { size: 12, weight: 'bold' as const },
-      formatter: (value: any) => Math.round(value)
+      formatter: (value: any) => formatNumber(value)
     }
 
     opts.plugins.tooltip = {
@@ -1780,9 +1711,9 @@
       callbacks: {
         label: (context: any) => {
           if (context.dataset.label === t.value('index_7d_average')) {
-            return t.value('index_7d_avg_tooltip', { value: context.parsed.y.toFixed(0) })
+            return t.value('index_7d_avg_tooltip', { value: formatNumber(context.parsed.y) })
           }
-          return t.value('index_load_tooltip', { value: context.parsed.y.toFixed(0) })
+          return t.value('index_load_tooltip', { value: formatNumber(context.parsed.y) })
         }
       }
     }
@@ -1806,7 +1737,7 @@
       anchor: 'end' as const,
       offset: 4,
       font: { size: 12, weight: 'bold' as const },
-      formatter: (value: any) => value.toFixed(1)
+      formatter: (value: any) => formatNumber(value, 1)
     }
 
     opts.plugins.tooltip = {
@@ -1839,7 +1770,7 @@
         anchor: 'end' as const,
         offset: 4,
         font: { size: 12, weight: 'bold' as const },
-        formatter: (value: any) => Math.round(value)
+        formatter: (value: any) => formatNumber(value)
       },
       tooltip: {
         ...theme.colors.value.chartTooltip,
@@ -1847,7 +1778,7 @@
         callbacks: {
           label: (context: any) => {
             if (context.dataset.label !== t.value('index_weekly_score')) return null
-            return t.value('index_score_tooltip', { value: Math.round(context.parsed.y) })
+            return t.value('index_score_tooltip', { value: formatNumber(context.parsed.y) })
           },
           afterLabel: (context: any) => {
             if (context.dataset.label !== t.value('index_weekly_score')) return null

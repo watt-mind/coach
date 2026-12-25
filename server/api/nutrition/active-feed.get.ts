@@ -1,6 +1,6 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { metabolicService } from '../../utils/services/metabolicService'
-import { getUserTimezone, getUserLocalDate, buildZonedDateTimeFromUtcDate } from '../../utils/date'
+import { getUserTimezone, getUserLocalDate, parseDateTimeInTimezone } from '../../utils/date'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { getProfileForItem, getAbsorbedInInterval } from '../../utils/nutrition-domain/absorption'
 
@@ -69,16 +69,10 @@ export default defineEventHandler(async (event) => {
         items.forEach((item) => {
           // Attempt to parse logged_at or date
           const timeVal = item.logged_at || item.date
-          let loggedAt: Date | null = null
-          if (typeof timeVal === 'string' && /^\d{1,2}:\d{2}$/.test(timeVal)) {
-            // It's a HH:mm string, anchor it to the record's date
-            const recordDate = new Date(record.date)
-            loggedAt = buildZonedDateTimeFromUtcDate(recordDate, timeVal, timezone)
-          } else if (timeVal) {
-            loggedAt = new Date(timeVal)
-          }
+          // Times without an offset (HH:mm, Yazio) are the athlete's local time
+          const loggedAt = parseDateTimeInTimezone(timeVal, timezone, record.date)
 
-          if (loggedAt && !isNaN(loggedAt.getTime())) {
+          if (loggedAt) {
             const itemName = resolveItemName(item)
             allLoggedItems.push({
               id: item.id || `${record.id}-${meal}-${itemName}`,

@@ -30,12 +30,12 @@
             <UiStatCard
               v-if="wellness.sleepHours"
               :label="t('wellness_sleep_duration')"
-              :value="`${wellness.sleepHours.toFixed(1)}h`"
+              :value="`${formatNumber(wellness.sleepHours, 1)} h`"
             />
             <UiStatCard
               v-if="wellness.hrv"
               label="HRV (rMSSD)"
-              :value="Math.round(wellness.hrv)"
+              :value="formatNumber(wellness.hrv)"
               unit="ms"
             />
           </div>
@@ -112,24 +112,24 @@
             <WellnessMetricRow
               v-if="wellness.hrv"
               label="HRV (rMSSD)"
-              :value="`${Math.round(wellness.hrv)} ms`"
+              :value="`${formatNumber(wellness.hrv)} ms`"
             />
             <WellnessMetricRow
               v-if="wellness.hrvSdnn"
               label="HRV SDNN"
-              :value="`${Math.round(wellness.hrvSdnn)} ms`"
+              :value="`${formatNumber(wellness.hrvSdnn)} ms`"
             />
             <WellnessMetricRow
               v-if="wellness.spO2"
               :label="t('wellness_spo2')"
-              :value="`${wellness.spO2.toFixed(1)}%`"
+              :value="`${formatNumber(wellness.spO2, 1)}%`"
             />
 
             <!-- Sleep -->
             <WellnessMetricRow
               v-if="wellness.sleepHours"
               :label="t('wellness_sleep_duration')"
-              :value="`${wellness.sleepHours.toFixed(1)}h`"
+              :value="`${formatNumber(wellness.sleepHours, 1)} h`"
             />
             <WellnessMetricRow
               v-if="wellness.sleepScore"
@@ -151,12 +151,12 @@
             <WellnessMetricRow
               v-if="wellness.ctl"
               :label="t('wellness_ctl')"
-              :value="wellness.ctl.toFixed(1)"
+              :value="formatNumber(wellness.ctl, 1)"
             />
             <WellnessMetricRow
               v-if="wellness.atl"
               :label="t('wellness_atl')"
-              :value="wellness.atl.toFixed(1)"
+              :value="formatNumber(wellness.atl, 1)"
             />
 
             <!-- Subjective -->

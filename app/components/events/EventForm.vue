@@ -67,7 +67,7 @@
       </UFormField>
 
       <!-- Options -->
-      <div class="flex items-center gap-6 pt-4">
+      <div class="flex flex-wrap items-center gap-x-6 gap-y-3 pt-4">
         <UCheckbox
           v-model="state.isVirtual"
           :label="t('form_virtual')"
@@ -95,7 +95,7 @@
       <h3 class="text-sm font-semibold text-highlighted">
         {{ t('form_course_profile') }}
       </h3>
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
+      <div class="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">
         <UFormField :label="t('form_distance', { unit: distanceUnit })" name="distance">
           <UInputNumber
             v-model="state.distance"
@@ -324,7 +324,14 @@
     Other: ['Other']
   }
 
-  const subTypeOptions = computed(() => (subTypesByMainType[state.type] || ['Other']).map(toOption))
+  const subTypeOptions = computed(() => {
+    const known = subTypesByMainType[state.type] || ['Other']
+    const options = known.map(toOption)
+    // Synced races can carry a value of their own, such as `gran_fondo`.
+    return state.subType && !known.includes(state.subType)
+      ? [{ label: enumLabel(state.subType), value: state.subType }, ...options]
+      : options
+  })
 
   // Watch type change to reset subType if not compatible
   watch(

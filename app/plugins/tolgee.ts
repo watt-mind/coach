@@ -205,7 +205,10 @@ export default defineNuxtPlugin(async (nuxtApp) => {
   })
 
   if (import.meta.client) {
-    setDateLanguageSource(() => tolgee.getLanguage())
+    // Reactive, so that dates and numbers on screen follow a change of language.
+    const language = shallowRef(tolgee.getLanguage())
+    tolgee.on('language', () => (language.value = tolgee.getLanguage()))
+    setDateLanguageSource(() => language.value)
 
     // A switch waits only for the messages in use; add the rest too, so pages opened later
     // don't show English first.

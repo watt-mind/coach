@@ -625,4 +625,26 @@ describe('POST /api/nutrition/:id/log', () => {
       )
     })
   })
+
+  it('does not add text-read water when the model returned items (CW-1271)', async () => {
+    const existing = {
+      id: 'n1',
+      date: new Date('2026-07-21T00:00:00Z'),
+      updatedAt: new Date('2026-07-21T10:00:00Z'),
+      lunch: [],
+      snacks: []
+    }
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(existing as any)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(existing as any)
+
+    const handler = await getHandler()
+    await handler({
+      params: { id: '2026-07-21' },
+      body: { query: 'a banana and a glass of water', mealType: 'lunch' }
+    } as any)
+
+    const [, , data] = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]!
+    expect(data.lunch).toHaveLength(1)
+    expect(data.snacks).toBeUndefined()
+  })
 })

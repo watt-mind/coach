@@ -1,137 +1,40 @@
 <template>
-  <UDashboardPanel>
-    <template #header>
-      <UDashboardNavbar :title="p('title', 'Connect Fitbit')">
-        <template #leading>
-          <UButton
-            icon="i-ph-arrow-left-bold"
-            variant="ghost"
-            color="neutral"
-            @click="
-              () => {
-                void goBack()
-              }
-            "
-          >
-            {{ back() }}
-          </UButton>
-        </template>
-      </UDashboardNavbar>
-    </template>
-
-    <template #body>
-      <div class="w-full max-w-2xl mx-auto">
-        <UCard>
-          <template #header>
-            <div class="flex items-center gap-4">
-              <div
-                class="w-12 h-12 bg-white/10 rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-white/20"
-              >
-                <img
-                  src="/images/logos/fitbit_square.png"
-                  :alt="tr('connect_logo_alt', '{provider} Logo', { provider: 'Fitbit' })"
-                  class="w-8 h-8 object-contain"
-                />
-              </div>
-              <div>
-                <h2 class="text-lg font-semibold text-highlighted">
-                  {{ p('title', 'Connect Fitbit') }}
-                </h2>
-                <p class="text-sm text-muted">
-                  {{
-                    p(
-                      'subtitle',
-                      'Connect your Fitbit account to sync nutrition, sleep, and heart-rate trends.'
-                    )
-                  }}
-                </p>
-              </div>
-            </div>
-          </template>
-
-          <div class="space-y-6">
-            <div>
-              <h3 class="text-base font-semibold text-highlighted mb-2">
-                {{ tr('connect_what_youll_get', `What you'll get:`) }}
-              </h3>
-              <ul class="text-sm text-muted space-y-2">
-                <li>• {{ p('get_calories', 'Daily calories and macros') }}</li>
-                <li>• {{ p('get_foods', 'Logged foods and meal entries') }}</li>
-                <li>• {{ p('get_water', 'Water intake summaries') }}</li>
-                <li>• {{ p('get_sleep', 'Sleep duration and stage summaries') }}</li>
-                <li>• {{ p('get_hrv', 'HRV and resting heart-rate trends') }}</li>
-              </ul>
-            </div>
-
-            <div>
-              <div class="flex gap-3">
-                <UIcon name="i-ph-info-bold" class="w-5 h-5 text-muted flex-shrink-0 mt-0.5" />
-                <div class="text-sm">
-                  <p class="font-medium text-default mb-1">
-                    {{ secureOAuthTitle() }}
-                  </p>
-                  <p class="text-default">
-                    {{
-                      tr(
-                        'connect_redirect_secure',
-                        `You'll be redirected to {provider}'s secure login page. We never see your password. You can revoke access anytime from your {provider} account settings.`,
-                        { provider: 'Fitbit' }
-                      )
-                    }}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div class="space-y-3">
-              <h3 class="text-base font-semibold text-highlighted">
-                {{ tr('connect_permissions_title', `Permissions we'll request:`) }}
-              </h3>
-              <div class="space-y-2 text-sm text-muted">
-                <div class="flex items-center gap-2">
-                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
-                  <span>{{ p('perm_nutrition', 'Read nutrition and food logs') }}</span>
-                </div>
-                <div class="flex items-center gap-2">
-                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
-                  <span>{{ p('perm_sleep', 'Read sleep and recovery metrics') }}</span>
-                </div>
-                <div class="flex items-center gap-2">
-                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
-                  <span>{{ p('perm_hr', 'Read heart-rate and HRV summaries') }}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <template #footer>
-            <div class="flex justify-end gap-3">
-              <UButton to="/settings/apps" color="neutral" variant="outline">{{
-                cancel()
-              }}</UButton>
-              <UButton
-                :loading="connecting"
-                color="primary"
-                @click="
-                  () => {
-                    void connect()
-                  }
-                "
-              >
-                {{ p('button', 'Connect Fitbit') }}
-              </UButton>
-            </div>
-          </template>
-        </UCard>
-      </div>
-    </template>
-  </UDashboardPanel>
+  <SettingsConnectServiceCard
+    :title="p('title', 'Connect Fitbit')"
+    provider="Fitbit"
+    logo="/images/logos/fitbit_square.png"
+    :description="
+      p('subtitle', 'Connect your Fitbit account to sync nutrition, sleep, and heart-rate trends.')
+    "
+    back-to="/settings/apps"
+    :submit-text="p('button', 'Connect Fitbit')"
+    :loading="connecting"
+    :features="[
+      p('get_calories', 'Daily calories and macros'),
+      p('get_foods', 'Logged foods and meal entries'),
+      p('get_water', 'Water intake summaries'),
+      p('get_sleep', 'Sleep duration and stage summaries'),
+      p('get_hrv', 'HRV and resting heart-rate trends')
+    ]"
+    :permissions="[
+      p('perm_nutrition', 'Read nutrition and food logs'),
+      p('perm_sleep', 'Read sleep and recovery metrics'),
+      p('perm_hr', 'Read heart-rate and HRV summaries')
+    ]"
+    :info="
+      tr(
+        'connect_redirect_secure',
+        'You sign in at {provider} itself. We never see your password. You can revoke access there at any time.',
+        { provider: 'Fitbit' }
+      )
+    "
+    @connect="connect"
+  />
 </template>
 
 <script setup lang="ts">
   const toast = useToast()
-  const router = useRouter()
-  const { p, tr, back, cancel, failedTitle, secureOAuthTitle } = useConnectI18n('fitbit')
+  const { p, tr, failedTitle } = useConnectI18n('fitbit')
 
   definePageMeta({
     middleware: 'auth'
@@ -149,10 +52,6 @@
   })
 
   const connecting = ref(false)
-
-  const goBack = () => {
-    router.push('/settings/apps')
-  }
 
   const connect = async () => {
     connecting.value = true

@@ -48,8 +48,9 @@
     "upgrade_warning": "Ahora se te cobrará la diferencia prorrateada del resto del periodo de facturación actual y, después, {price} en cada renovación.",
     "warning": "Vas a pasar a un nivel inferior. Algunas funciones (como el análisis profundo de IA) quedarán restringidas cuando se aplique el cambio.",
     "interval_confirm": "Confirmar cambio",
+    "interval_credit_warning": "Pasarás a la facturación {interval} por {price}. El tiempo no utilizado de tu plan actual se abona en tus próximas facturas.",
     "interval_title": "Confirmar cambio de facturación",
-    "interval_warning": "Pasarás a la facturación {interval} por {price}. La diferencia prorrateada se aplica a tu próxima factura; no se te cobrará de inmediato."
+    "interval_warning": "Pasarás a la facturación {interval} por {price}. Ahora pagas el nuevo periodo de facturación, menos un crédito por el tiempo no utilizado de tu plan actual. Si queda crédito, se aplica a tus próximas facturas."
   },
   "plan": {
     "free": {
@@ -88,8 +89,8 @@
     "maybe_later": "Quizá más tarde",
     "reassurance": "Acceso inmediato. Cancela o cambia a un plan inferior cuando quieras."
   },
-  "plan_card_popular": "POPULAR",
-  "plan_card_current": "ACTUAL",
+  "plan_card_popular": "Popular",
+  "plan_card_current": "Actual",
   "plan_card_unavailable": "No disponible",
   "plan_card_current_plan": "Plan actual",
   "plan_card_upgrade": "Mejorar plan",

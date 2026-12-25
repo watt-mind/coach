@@ -3,12 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import handler from '../../../../server/api/websocket'
 import {
   ACCOUNT_DEACTIVATED_EVENT,
+  APP_ACCESS_REVOKED_EVENT,
   peerContext,
   sendToUserLocal
 } from '../../../../server/utils/ws-state'
 
 const h = vi.hoisted(() => ({
   findUnique: vi.fn(),
+  findAppToken: vi.fn(),
   saveUserMessage: vi.fn(),
   createTurn: vi.fn(),
   enqueueTurn: vi.fn()
@@ -16,11 +18,16 @@ const h = vi.hoisted(() => ({
 
 vi.mock('h3', () => ({ defineWebSocketHandler: (hooks: unknown) => hooks }))
 vi.mock('../../../../server/utils/db', () => ({
-  prisma: { user: { findUnique: h.findUnique }, chatMessage: { update: vi.fn() } }
+  prisma: {
+    user: { findUnique: h.findUnique },
+    oAuthToken: { findFirst: h.findAppToken },
+    chatMessage: { update: vi.fn() }
+  }
 }))
 vi.mock('../../../../server/utils/ws-auth', () => ({
   verifyWsToken: (token: string) => {
     if (token === 'acting') return { userId: 'user-1', scopes: null, actorId: 'coach-1' }
+    if (token === 'app') return { userId: 'user-1', scopes: ['chat:write'], appId: 'app-1' }
     return token === 'valid' ? { userId: 'user-1', scopes: null } : null
   },
   wsAuthHasScopes: () => true
@@ -166,5 +173,51 @@ describe('websocket account state (CW-819)', () => {
 
     expect(socket.peer.close).toHaveBeenCalled()
     expect(h.createTurn).not.toHaveBeenCalled()
+  })
+})
+
+describe('websocket of a connected app (CW-910)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    peerContext.clear()
+    h.findUnique.mockResolvedValue(active)
+    h.findAppToken.mockResolvedValue({ id: 'token-1' })
+    h.saveUserMessage.mockResolvedValue({ id: 'message-1', content: 'Hi', createdAt: 'now' })
+    h.createTurn.mockResolvedValue({ id: 'turn-1', status: 'QUEUED' })
+  })
+
+  it('works while the app has access', async () => {
+    const socket = open('app')
+    await socket.authenticate()
+    await socket.chat()
+    expect(h.findAppToken).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: 'user-1', appId: 'app-1' } })
+    )
+    expect(h.createTurn).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['authenticate', 'chat'])('refuses %s once the app is revoked', async (stage) => {
+    const socket = open('app')
+    if (stage === 'chat') await socket.authenticate()
+    h.findAppToken.mockResolvedValue(null)
+    await (stage === 'chat' ? socket.chat() : socket.authenticate())
+
+    expect(socket.sent().at(-1)).toMatchObject({ type: 'error', code: 'ACCESS_REVOKED' })
+    expect(socket.peer.close).toHaveBeenCalledExactlyOnceWith(1008, 'Access revoked')
+    expect(h.createTurn).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [{ type: APP_ACCESS_REVOKED_EVENT, appId: 'app-1' }],
+    [{ type: ACCOUNT_DEACTIVATED_EVENT }]
+  ])('closes a socket that is authenticating when %j arrives', async (event) => {
+    const socket = open('app')
+    const pending = socket.authenticate()
+    sendToUserLocal('user-1', event)
+    await pending
+
+    expect(socket.peer.close).toHaveBeenCalledTimes(1)
+    expect(socket.sent().map((message) => message.type)).not.toContain('authenticated')
+    expect(peerContext.has(socket.peer)).toBe(false)
   })
 })

@@ -20,8 +20,8 @@ import {
   getUserLocalDate,
   formatDateUTC,
   calculateAge,
-  getEndOfDayUTC,
-  getStartOfDaysAgoUTC,
+  getEndOfLocalDateUTC,
+  getStartOfLocalDateUTC,
   getTimestampDateKey,
   daysUntilStoredDay
 } from '../server/utils/date'
@@ -284,8 +284,12 @@ export async function runRecommendTodayActivity(
     // Use effectiveDate for all subsequent queries
     const today = effectiveDate
 
-    const recentWorkoutsStartDate = getStartOfDaysAgoUTC(userTimezone, 6, today)
-    const recentWorkoutsEndDate = getEndOfDayUTC(userTimezone, today)
+    // `today` is a calendar date (UTC midnight), not an instant: take its local day bounds.
+    const recentWorkoutsStartDate = getStartOfLocalDateUTC(
+      userTimezone,
+      formatDateUTC(new Date(today.getTime() - 6 * 24 * 60 * 60 * 1000))
+    )
+    const recentWorkoutsEndDate = getEndOfLocalDateUTC(userTimezone, formatDateUTC(today))
 
     // Fetch remaining data
     const [
@@ -1240,12 +1244,15 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     })
 
     if (recommendationId && !willRetryTask(error, context)) {
-      const failureMessage =
-        error instanceof Error ? error.message : 'Recommendation generation failed'
+      // The card shows `reasoning`, so the raw error stays in the log.
+      logger.error('Recommendation generation failed permanently', {
+        recommendationId,
+        reason: error instanceof Error ? error.message : String(error)
+      })
       try {
         await activityRecommendationRepository.update(recommendationId, userId, {
           status: 'FAILED',
-          reasoning: failureMessage
+          reasoning: 'We could not generate your recommendation. Please try again.'
         })
       } catch (updateError) {
         logger.error('Failed to mark recommendation as FAILED', {

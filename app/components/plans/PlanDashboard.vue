@@ -49,7 +49,7 @@
                   showAbandonModal = false
                 }
               "
-              >{{ t('dashboard_cancel') }}</UButton
+              >{{ t('dashboard_keep_plan') }}</UButton
             >
             <UButton
               color="error"
@@ -165,24 +165,6 @@
             </UButton>
             <p class="text-2xs text-muted text-center px-4">
               {{ t('dashboard_recalculate_hint') }}
-            </p>
-
-            <UButton
-              block
-              variant="outline"
-              color="neutral"
-              icon="i-ph-arrow-circle-right-bold"
-              :loading="adapting === 'PUSH_FORWARD'"
-              @click="
-                () => {
-                  void adaptPlan('PUSH_FORWARD')
-                }
-              "
-            >
-              {{ t('dashboard_push_forward') }}
-            </UButton>
-            <p class="text-2xs text-muted text-center px-4">
-              {{ t('dashboard_push_forward_hint') }}
             </p>
           </div>
 
@@ -848,8 +830,11 @@
       target: formatDuration(targetSeconds)
     })
     const load = tss
-      ? t.value('dashboard_tss_of_target', { planned: tss, target: week.tssTarget })
-      : t.value('dashboard_tss_target_only', { target: week.tssTarget })
+      ? t.value('dashboard_tss_of_target', {
+          planned: formatNumber(tss),
+          target: formatNumber(week.tssTarget)
+        })
+      : t.value('dashboard_tss_target_only', { target: formatNumber(week.tssTarget) })
     return `${volume} · ${load}`
   })
 
@@ -861,7 +846,7 @@
     const isOver = (planned: number, target: number) => target > 0 && planned > target * 1.15
     const amount = [
       isOver(seconds, targetSeconds) && formatDuration(seconds - targetSeconds),
-      isOver(tss, targetTss) && `${Math.round(tss - targetTss)} TSS`
+      isOver(tss, targetTss) && `${formatNumber(tss - targetTss)} TSS`
     ]
       .filter(Boolean)
       .join(' · ')
@@ -1012,7 +997,7 @@
     try {
       await $fetch<any, string & {}>(`/api/workouts/planned/${sourceId}/move`, {
         method: 'POST',
-        body: { targetDate: targetDate }
+        body: { targetDate: targetDate, targetWorkoutId: targetWorkout.id }
       })
       toast.add({ title: t.value('dashboard_workout_moved'), color: 'success' })
       emit('refresh')

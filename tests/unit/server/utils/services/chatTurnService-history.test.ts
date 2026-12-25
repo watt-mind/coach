@@ -5,7 +5,7 @@ import { chatTurnService } from '../../../../../server/utils/services/chatTurnSe
 const mocks = vi.hoisted(() => ({ findMany: vi.fn() }))
 
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { chatMessage: { findMany: mocks.findMany } }
+  prisma: { chatMessage: { findMany: mocks.findMany }, $queryRaw: async () => [] }
 }))
 vi.mock('@sentry/nuxt', () => ({ captureMessage: vi.fn() }))
 

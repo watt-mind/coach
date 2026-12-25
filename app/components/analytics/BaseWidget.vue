@@ -102,6 +102,13 @@
     chartColors.orange
   ]
 
+  // The same colours as on /performance (PMCChart).
+  const metricColors: Record<string, string> = {
+    ctl: chartColors.blue,
+    atl: chartColors.orange,
+    tsb: chartColors.amber
+  }
+
   const metricUnits: Record<string, string> = {
     durationSec: 'duration',
     elapsedTimeSec: 'duration',
@@ -353,7 +360,9 @@
             ? index === 0
               ? 'bar'
               : 'line'
-            : props.config.type || 'line')
+            : ['bar', 'stackedBar', 'horizontalBar'].includes(visualType.value)
+              ? 'bar'
+              : props.config.type || 'line')
     const color = ds.color || ds.borderColor || seriesColors[index % seriesColors.length]
     const isBarDataset = datasetType === 'bar'
     const settings = props.config.settings || {}
@@ -728,9 +737,17 @@
       const labels = (response?.labels || []).map((label: any) =>
         typeof label === 'string' ? seriesText(label) : label
       )
-      const datasets = (response?.datasets || []).map((ds: WidgetDataset, index: number) =>
-        normalizeDataset({ ...ds, label: seriesText(ds.label) }, index, labels.length)
-      )
+      // With several athletes a series stands for a person, so its colour must not be the metric's.
+      const byMetric = props.config.scope?.target !== 'athletes'
+      const taken = byMetric
+        ? (props.config.metrics || []).map((metric: any) => metricColors[metric.field])
+        : []
+      const freeColors = seriesColors.filter((color) => !taken.includes(color))
+      const datasets = (response?.datasets || []).map((ds: WidgetDataset, index: number) => {
+        const field = byMetric ? props.config.metrics?.[index]?.field : undefined
+        const color = (field && metricColors[field]) || ds.color || freeColors.shift()
+        return normalizeDataset({ ...ds, color, label: seriesText(ds.label) }, index, labels.length)
+      })
 
       const enhanced = enhanceDatasets(response, datasets, previousResponse)
 

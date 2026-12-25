@@ -7,6 +7,7 @@ import { plannedWorkoutRepository } from '../../../../server/utils/repositories/
 import { nutritionTools } from '../../../../server/utils/ai-tools/nutrition'
 import { wellnessTools } from '../../../../server/utils/ai-tools/wellness'
 import { metabolicService } from '../../../../server/utils/services/metabolicService'
+import { getEndOfLocalDateUTC } from '../../../../server/utils/date'
 import { calculateEnergyTimeline } from '../../../../server/utils/nutrition-domain'
 
 // Mock dependencies
@@ -226,6 +227,10 @@ describe('Nutrition Timezone Handling', () => {
 
     expect(metabolicService.getMetabolicStateForDate).toHaveBeenCalledOnce()
     expect(metabolicService.getDailyTimeline).toHaveBeenCalledOnce()
+    // The end of the asked day in the athlete's timezone, not of the day before.
+    expect(vi.mocked(metabolicService.getDailyTimeline).mock.lastCall![4]).toEqual(
+      getEndOfLocalDateUTC(timezone, '2026-01-29')
+    )
     expect(result.fuel_tank.level).toBe(2)
     expect(result.fuel_tank.breakdown.baseline).toBe(3)
     expect(result.fuel_tank.breakdown.replenished).toBe(19)

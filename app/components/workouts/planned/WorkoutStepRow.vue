@@ -34,6 +34,12 @@
           </div>
           <!-- Type & Reps -->
           <div class="flex items-center gap-1.5">
+            <UiReorderButtons
+              :index="index"
+              :length="count"
+              :label="localName || t('steps_name_placeholder')"
+              @move="$emit('move', $event)"
+            />
             <USelect
               v-model="localType"
               :aria-label="`${localName || t('steps_name_placeholder')}: ${$t({ key: 'step_type', ns: 'a11y' })}`"
@@ -134,7 +140,7 @@
                 v-if="localType !== 'Rest'"
                 variant="ghost"
                 size="xs"
-                class="p-0 h-auto text-2xs font-semibold"
+                class="p-0 h-auto"
                 :color="localIsRamp ? 'primary' : 'neutral'"
                 @click="
                   () => {
@@ -157,7 +163,7 @@
 
         <!-- Col 7: Actions -->
         <div
-          class="flex items-center justify-end opacity-0 group-hover:opacity-100 transition-opacity pt-0.5"
+          class="flex items-center justify-end opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity pt-0.5"
         >
           <UDropdownMenu
             :items="[
@@ -215,6 +221,12 @@
             />
           </div>
           <div class="flex items-center gap-2">
+            <UiReorderButtons
+              :index="index"
+              :length="count"
+              :label="localName || t('steps_name_placeholder')"
+              @move="$emit('move', $event)"
+            />
             <UInput
               v-if="!hasNestedSteps"
               v-model.number="localDurationMin"
@@ -277,7 +289,7 @@
               v-if="localType !== 'Rest'"
               variant="ghost"
               size="xs"
-              class="p-0 h-auto text-2xs font-semibold"
+              class="p-0 h-auto"
               :color="localIsRamp ? 'primary' : 'neutral'"
               @click="
                 () => {
@@ -334,6 +346,7 @@
         item-key="uid"
         handle=".drag-handle"
         ghost-class="opacity-50"
+        data-reorder-list
         @update:model-value="updateStepsOrder"
         @change="$emit('update:duration')"
       >
@@ -341,6 +354,7 @@
           <WorkoutStepRow
             :step="child"
             :index="cIdx"
+            :count="step.steps.length"
             :depth="depth + 1"
             :metric="metric"
             :user-ftp="userFtp"
@@ -351,6 +365,7 @@
             @add-nested="addNestedToChild(child)"
             @add-after="addStepAfterNested(cIdx)"
             @update:step="updateChildStep(cIdx, $event)"
+            @move="moveNested(cIdx, $event)"
           />
         </template>
       </draggable>
@@ -363,6 +378,8 @@
   import { useTranslate } from '@tolgee/vue'
 
   import draggable from 'vuedraggable'
+  import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
+  import { moveItem } from '~/utils/reorder'
   import { safeRandomUUID } from '~/utils/uuid'
   import { ZONE_COLORS } from '~/utils/zone-colors'
 
@@ -371,6 +388,7 @@
   const props = defineProps<{
     step: any
     index: number
+    count: number
     depth: number
     metric: 'power' | 'hr' | 'pace'
     userFtp?: number
@@ -383,7 +401,8 @@
     'update:power',
     'add-nested',
     'add-after',
-    'update:step'
+    'update:step',
+    'move'
   ])
 
   const typeOptions = computed(() =>
@@ -607,6 +626,11 @@
     const updatedStep = { ...props.step }
     updatedStep.steps = newSteps
     emit('update:step', updatedStep)
+  }
+
+  function moveNested(from: number, to: number) {
+    updateStepsOrder(moveItem(props.step.steps, from, to))
+    emit('update:duration')
   }
 
   function updateChildStep(idx: number, child: any) {

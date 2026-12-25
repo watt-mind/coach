@@ -27,7 +27,7 @@ const mount = async (page: any) => {
   })
   await vi.waitFor(async () => {
     await flushPromises()
-    expect(wrapper.text()).toMatch(/My (key|app)/)
+    expect(wrapper.text()).toMatch(/My (key|app)|dev_keys_coaching_mode/)
   })
   return wrapper
 }
@@ -43,7 +43,7 @@ describe('revoking access in athlete mode', () => {
   ])('athlete mode %s: revoking an API key is offered: %s', async (athleteMode, offered) => {
     coaching.isCoachingMode = athleteMode
     const wrapper = await mount(DeveloperPage)
-    expect(wrapper.find('tbody button').exists()).toBe(offered)
+    expect(wrapper.find('[data-testid="api-keys"] button').exists()).toBe(offered)
   })
 
   it.each([

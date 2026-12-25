@@ -1,7 +1,7 @@
 <template>
-  <UDashboardPanel id="feed" class="overflow-x-hidden" :ui="{ body: 'p-0' }">
+  <UDashboardPanel id="feed" class="overflow-x-hidden">
     <template #header>
-      <UDashboardNavbar :title="t('feed_title')">
+      <UDashboardNavbar :title="t('feed_title')" :ui="{ title: 'hidden!' }">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -17,7 +17,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="max-lg:size-11 max-lg:min-h-11 max-lg:min-w-11 font-semibold text-xs"
+              class="max-md:size-11 max-md:justify-center"
               :aria-label="t('feed_filters')"
               @click="
                 () => {
@@ -33,7 +33,7 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="max-sm:hidden font-semibold text-xs"
+              class="max-sm:hidden"
               :aria-label="t('header_chat')"
             >
               <span class="hidden sm:inline">{{ t('header_chat') }}</span>
@@ -44,9 +44,13 @@
     </template>
 
     <template #body>
-      <div class="mx-auto w-full max-w-3xl px-3 py-3 sm:py-6">
+      <div class="mx-auto w-full max-w-3xl space-y-4">
+        <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+          {{ t('feed_title') }}
+        </h1>
+
         <!-- Optional Filters Row -->
-        <div v-if="showFilters" class="mb-4">
+        <div v-if="showFilters">
           <UCard :ui="{ body: 'p-4' }">
             <div class="flex flex-wrap items-center gap-4">
               <USelectMenu
@@ -135,7 +139,7 @@
           </UButton>
         </UiEmptyState>
 
-        <div v-else class="space-y-4 pb-24">
+        <div v-else class="space-y-4">
           <ActivityFeedCard
             v-for="workout in filteredWorkouts"
             :key="workout.id"
@@ -154,7 +158,7 @@
               color="neutral"
               variant="outline"
               icon="i-ph-arrows-clockwise-bold"
-              class="font-semibold text-xs px-8 py-3"
+              class="px-8 py-3"
               @click="
                 () => {
                   void loadMore()

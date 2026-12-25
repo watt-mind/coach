@@ -1,3 +1,4 @@
+import { getStressScore } from '../../../shared/training-load'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { subDays } from 'date-fns'
@@ -51,7 +52,8 @@ defineRouteMeta({
                   properties: {
                     acuteLoad: { type: 'number' },
                     chronicLoad: { type: 'number' },
-                    workloadRatio: { type: 'number' }
+                    workloadRatio: { type: 'number' },
+                    hasEnoughHistory: { type: 'boolean' }
                   }
                 }
               }
@@ -104,7 +106,7 @@ export default defineEventHandler(async (event) => {
   workouts.forEach((w) => {
     totalDuration += w.durationSec || 0
     totalDistance += w.distanceMeters || 0
-    totalTSS += w.tss || 0
+    totalTSS += getStressScore(w)
   })
 
   // Calculate Load Ratios (ACWR) - also respecting sport filter
@@ -127,8 +129,16 @@ export default defineEventHandler(async (event) => {
     where: sport ? { type: sport } : undefined
   })
 
-  const acuteLoad = acuteWorkouts.reduce((sum, w) => sum + (w.tss || 0), 0) / 7
-  const chronicLoad = chronicWorkouts.reduce((sum, w) => sum + (w.tss || 0), 0) / 42
+  const acuteLoad = acuteWorkouts.reduce((sum, w) => sum + getStressScore(w), 0) / 7
+  const chronicLoad = chronicWorkouts.reduce((sum, w) => sum + getStressScore(w), 0) / 42
+
+  // The ratio compares a week with six; below four recorded weeks it only shows the start.
+  const hasEnoughHistory =
+    (await workoutRepository.count(userId, {
+      endDate: subDays(now, 28),
+      tags,
+      where: sport ? { type: sport } : undefined
+    })) > 0
 
   const workloadRatio = chronicLoad > 0 ? acuteLoad / chronicLoad : 0
 
@@ -144,7 +154,8 @@ export default defineEventHandler(async (event) => {
     load: {
       acuteLoad,
       chronicLoad,
-      workloadRatio
+      workloadRatio,
+      hasEnoughHistory
     }
   }
 })

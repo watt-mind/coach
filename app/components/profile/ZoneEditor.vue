@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-3">
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-2">
       <h4 class="text-sm font-medium text-default flex items-center gap-2">
         <UIcon :name="icon" class="w-4 h-4" :class="iconColor" />
         {{ title }}
@@ -27,10 +27,10 @@
     >
       <!-- Header -->
       <div class="grid grid-cols-12 gap-2 bg-muted p-2 text-xs font-medium text-muted">
-        <div class="col-span-5 pl-1">{{ t('zones_header_name') }}</div>
+        <div class="col-span-4 pl-1">{{ t('zones_header_name') }}</div>
         <div class="col-span-3">{{ t('zones_header_min', { unit: displayUnits || units }) }}</div>
         <div class="col-span-3">{{ t('zones_header_max', { unit: displayUnits || units }) }}</div>
-        <div class="col-span-1 text-center"></div>
+        <div class="col-span-2"></div>
       </div>
 
       <!-- Rows -->
@@ -41,12 +41,13 @@
         handle=".drag-handle"
         :animation="200"
         ghost-class="opacity-50"
+        data-reorder-list
       >
         <template #item="{ element: zone, index }">
           <div
             class="grid grid-cols-12 gap-2 p-2 items-center group hover:bg-muted transition-colors"
           >
-            <div class="col-span-5 flex items-center gap-2">
+            <div class="col-span-4 flex items-center gap-2">
               <UIcon
                 name="i-ph-dots-six-vertical-bold"
                 class="drag-handle w-4 h-4 text-dimmed cursor-move opacity-0 group-hover:opacity-100 transition-opacity"
@@ -83,7 +84,13 @@
                 @keydown.enter.prevent="commitDraftValue(index, 'max')"
               />
             </div>
-            <div class="col-span-1 flex justify-center">
+            <div class="col-span-2 flex items-center justify-end">
+              <UiReorderButtons
+                :index="index"
+                :length="zones.length"
+                :label="zone.name || String(index + 1)"
+                @move="zones = moveItem(zones, index, $event)"
+              />
               <UButton
                 :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                 icon="i-ph-trash-bold"
@@ -112,6 +119,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import draggable from 'vuedraggable'
+  import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
+  import { moveItem } from '~/utils/reorder'
 
   const { t } = useTranslate('profile')
 

@@ -20,7 +20,17 @@
 
   const { data, pending: loading, refresh } = await useFetch('/api/goals')
 
-  const goals = computed(() => data.value?.goals || [])
+  const PRIORITY_RANK: Record<string, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 }
+  const goalDay = (goal: any) => goal.eventDate || goal.targetDate || '9999'
+
+  // Highest priority first, then the nearest date.
+  const goals = computed(() =>
+    [...(data.value?.goals || [])].sort(
+      (a: any, b: any) =>
+        (PRIORITY_RANK[a.priority] ?? 1) - (PRIORITY_RANK[b.priority] ?? 1) ||
+        String(goalDay(a)).localeCompare(String(goalDay(b)))
+    )
+  )
   const activeGoals = computed(() => goals.value.filter((g: any) => g.status === 'ACTIVE'))
   const editingGoal = computed(() => goals.value.find((g: any) => g.id === editingGoalId.value))
 
@@ -405,7 +415,6 @@
             variant="solid"
             icon="i-ph-plus-bold"
             size="sm"
-            class="font-semibold"
             @click="
               () => {
                 void openNewGoal()
@@ -422,10 +431,7 @@
     <template #body>
       <div class="space-y-4 sm:space-y-6">
         <!-- Page Header -->
-        <div
-          v-if="!showWizard"
-          class="flex flex-wrap items-center justify-between gap-3 px-1 sm:px-0"
-        >
+        <div v-if="!showWizard" class="flex flex-wrap items-center justify-between gap-3">
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('page_title') }}
           </h1>
@@ -435,7 +441,6 @@
               variant="outline"
               icon="i-ph-sparkle-bold"
               size="sm"
-              class="font-semibold"
               :loading="suggestionsLoading"
               @click="
                 () => {
@@ -451,7 +456,6 @@
               variant="outline"
               icon="i-ph-seal-check-bold"
               size="sm"
-              class="font-semibold"
               :loading="reviewLoading"
               @click="
                 () => {
@@ -468,7 +472,7 @@
           <!-- AI Suggestions Section -->
           <UCard
             v-if="showSuggestions && !showWizard"
-            :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6', header: 'px-4 py-4 sm:px-6' }"
+            :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5', header: 'px-4 py-4 sm:px-5' }"
             class="overflow-hidden bg-default"
           >
             <template #header>
@@ -664,7 +668,7 @@
           <!-- Goal Review Section -->
           <UCard
             v-if="showReview && !showWizard"
-            :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6', header: 'px-4 py-4 sm:px-6' }"
+            :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5', header: 'px-4 py-4 sm:px-5' }"
             class="overflow-hidden bg-default"
           >
             <template #header>

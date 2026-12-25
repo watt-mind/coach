@@ -8,7 +8,7 @@
   "page_add_desc": "Create a new race or event record.",
   "page_meta_description": "Manage your racing calendar and training milestones.",
   "page_delete_title": "Delete event",
-  "page_delete_desc": "Are you sure you want to delete this event? This action cannot be undone.",
+  "page_delete_desc": "This cannot be undone.",
   "page_delete_confirm": "Are you sure you want to delete {title}?",
   "page_cancel": "Cancel",
   "page_toast_success": "Success",
@@ -21,11 +21,9 @@
   "page_detail_title": "Event details",
   "page_detail_meta_description": "Details for {title}",
   "page_detail_load_failed": "Failed to load event",
-  "page_detail_back": "Back",
   "page_detail_data_error": "Data error",
   "page_detail_general_event": "General event",
   "page_detail_priority": "Priority {priority}",
-  "page_detail_target_event": "Target event",
   "page_detail_distance": "Distance",
   "page_detail_elevation": "Elevation",
   "page_detail_duration": "Duration",
@@ -87,7 +85,7 @@
   "table_type": "Type",
   "table_priority": "Priority",
   "table_actions": "Actions",
-  "table_days_left": "{count}d",
+  "table_days_left": "{count, plural, one {in # day} other {in # days}}",
   "table_done": "Done",
   "table_virtual": "Virtual",
   "table_elevation": "{value} {unit} elev.",
@@ -134,5 +132,6 @@
   "form_end_date": "Last day",
   "form_end_date_help": "Only for events over several days",
   "form_end_date_early": "The last day can't be before the first",
-  "table_running": "In progress"
+  "table_running": "In progress",
+  "page_detail_link_goal": "Link a goal"
 }

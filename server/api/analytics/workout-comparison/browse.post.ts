@@ -1,3 +1,4 @@
+import { WORKOUT_LOAD_SELECT } from '../../../../shared/training-load'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
 import { coachingRepository } from '../../../utils/repositories/coachingRepository'
@@ -90,13 +91,11 @@ export default defineEventHandler(async (event) => {
       averageWatts: true,
       normalizedPower: true,
       averageHr: true,
-      tss: true,
-      trainingLoad: true,
+      ...WORKOUT_LOAD_SELECT,
       user: {
         select: {
           id: true,
           name: true,
-          email: true,
           image: true
         }
       }
@@ -108,14 +107,12 @@ export default defineEventHandler(async (event) => {
       {
         id: user.id,
         name: 'My Data',
-        email: user.email,
         image: null,
         isSelf: true
       },
       ...accessibleAthletes.map((athlete: any) => ({
         id: athlete.id,
         name: athlete.name,
-        email: athlete.email,
         image: athlete.image,
         isSelf: athlete.id === user.id
       }))

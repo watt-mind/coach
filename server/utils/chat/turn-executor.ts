@@ -18,6 +18,7 @@ import { dispatchTask } from '../task-dispatcher'
 import {
   CHAT_TURN_EVENT_TYPE,
   CHAT_TURN_EXECUTION_TIMEOUT_MS,
+  CHAT_TURN_TOTAL_TIMEOUT_MS,
   CHAT_TURN_SLOW_RESPONSE_THRESHOLD_MS,
   CHAT_TURN_STATUS,
   CHAT_TURN_TIMEOUT_REASON,
@@ -55,6 +56,9 @@ const CHAT_TURN_HEARTBEAT_INTERVAL_MS = Number(
 const CHAT_TURN_EXECUTION_TIMEOUT_LIMIT_MS = Number(
   process.env.CHAT_TURN_EXECUTION_TIMEOUT_MS || CHAT_TURN_EXECUTION_TIMEOUT_MS
 )
+const CHAT_TURN_TOTAL_TIMEOUT_LIMIT_MS = Number(
+  process.env.CHAT_TURN_TOTAL_TIMEOUT_MS || CHAT_TURN_TOTAL_TIMEOUT_MS
+)
 const CHAT_TURN_SLOW_RESPONSE_LIMIT_MS = Number(
   process.env.CHAT_TURN_SLOW_RESPONSE_THRESHOLD_MS || CHAT_TURN_SLOW_RESPONSE_THRESHOLD_MS
 )
@@ -65,7 +69,10 @@ function createAbortError(message: string) {
   return error
 }
 
+const DRAFT_PERSIST_INTERVAL_MS = 250
+
 /** Shown to the athlete. The technical error goes to the log and the usage record only. */
+const TOOL_FAILED_MESSAGE = 'This step could not be completed.'
 const TURN_FAILED_MESSAGE = 'The coach could not finish this answer. Please try again.'
 
 function getTimeoutFailureMessage(reason: string) {
@@ -204,7 +211,6 @@ export async function buildTurnExecutionSkillConfig(input: {
   })
   const selectedToolNames = Object.keys(tools)
   const approvalToolNames = await resolveApprovalToolNamesForSelection(tools, {
-    aiRequireToolApproval: input.aiRequireToolApproval,
     useTools: input.skillSelection.useTools
   })
 
@@ -270,6 +276,53 @@ export function stripAssistantToolOutputsWhenCanonicalToolMessagesExist(messages
       })
     }
   })
+}
+
+/**
+ * An answer to another approval from the same message stands between the call and its result, so
+ * the normalizer drops both. They are put back at the end, where the model has to react to them.
+ */
+export function ensureApprovedToolResult(
+  messages: any[],
+  approved: { call: any; result: any } | null
+) {
+  if (!approved) return messages
+  const { toolCallId, toolName, input, providerOptions } = approved.call
+  const isAnswered = messages.some(
+    ({ role, content }) =>
+      role === 'tool' && content.some((part: any) => part.toolCallId === toolCallId)
+  )
+  if (isAnswered) return messages
+
+  const call = {
+    type: 'tool-call',
+    toolCallId,
+    toolName,
+    input,
+    ...(providerOptions ? { providerOptions } : {})
+  }
+  const last = messages.at(-1)
+  const before =
+    last?.role !== 'assistant'
+      ? []
+      : typeof last.content === 'string'
+        ? [{ type: 'text', text: last.content }]
+        : last.content
+  return [
+    ...(last?.role === 'assistant' ? messages.slice(0, -1) : messages),
+    { role: 'assistant', content: [...before, call] },
+    {
+      role: 'tool',
+      content: [
+        {
+          type: 'tool-result',
+          toolCallId,
+          toolName,
+          output: { type: 'json', value: JSON.parse(JSON.stringify(approved.result ?? null)) }
+        }
+      ]
+    }
+  ]
 }
 
 export function findApprovedToolContinuation(messages: any[]) {
@@ -414,6 +467,28 @@ export function buildReadRepairSystemInstruction(systemInstruction: string) {
 - Write a prose coaching reply the athlete can read without tables or UI cards. Lead with the answer, then 3-6 short bullets with numbers.
 - If get_workout_analysis shows aiAnalysisStatus NOT_STARTED, PENDING, PROCESSING, or FAILED, say that clearly and summarize available metrics from get_workout_details.
 - If tools already answered the question, summarize the key guidance now.`
+}
+
+/** Results of one step. A call that failed is a `tool-error`, which the SDK leaves out of `toolResults`. */
+function collectStepToolResults(content: readonly any[] = []) {
+  return content.flatMap((part) => {
+    if (part.type !== 'tool-result' && part.type !== 'tool-error') return []
+    const { toolCallId, toolName, input } = part
+    const result =
+      part.type === 'tool-result' ? part.output : { success: false, error: TOOL_FAILED_MESSAGE }
+    return [{ toolCallId, toolName, args: input, result }]
+  })
+}
+
+/** Calls that wait for the athlete. A call without a result can also be one that failed. */
+function collectPendingApprovals(content: readonly any[] = []) {
+  return content
+    .filter((part) => part.type === 'tool-approval-request' && !part.isAutomatic)
+    .map(({ toolCall }) => ({
+      toolCallId: toolCall.toolCallId,
+      toolName: toolCall.toolName,
+      args: toolCall.input
+    }))
 }
 
 function truncateFallbackText(value: string, maxChars: number) {
@@ -1052,18 +1127,28 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       })
   }, CHAT_TURN_HEARTBEAT_INTERVAL_MS)
 
-  const executionTimeoutTimer = setTimeout(() => {
+  const stopForTimeout = () => {
+    if (executionAbortController.signal.aborted) return
     terminalTimeoutReason = firstVisibleOutputAt
       ? CHAT_TURN_TIMEOUT_REASON.EXECUTION_TIMEOUT
       : CHAT_TURN_TIMEOUT_REASON.FIRST_OUTPUT_TIMEOUT
     terminalFailureReason = getTimeoutFailureMessage(terminalTimeoutReason)
     executionAbortController.abort(terminalFailureReason)
-  }, CHAT_TURN_EXECUTION_TIMEOUT_LIMIT_MS)
+  }
+  // An answer with several tool steps can take longer than the limit, so only a pause that long
+  // ends it. The total limit frees the worker in any case.
+  let executionTimeoutTimer = setTimeout(stopForTimeout, CHAT_TURN_EXECUTION_TIMEOUT_LIMIT_MS)
+  const totalTimeoutTimer = setTimeout(stopForTimeout, CHAT_TURN_TOTAL_TIMEOUT_LIMIT_MS)
+  const markProgress = () => {
+    clearTimeout(executionTimeoutTimer)
+    executionTimeoutTimer = setTimeout(stopForTimeout, CHAT_TURN_EXECUTION_TIMEOUT_LIMIT_MS)
+  }
 
   let slowResponseTimer: ReturnType<typeof setTimeout> | undefined
   const clearExecutionTimers = () => {
     clearInterval(heartbeatTimer)
     clearTimeout(executionTimeoutTimer)
+    clearTimeout(totalTimeoutTimer)
     if (slowResponseTimer !== undefined) {
       clearTimeout(slowResponseTimer)
     }
@@ -1077,6 +1162,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         turnId: turn.id,
         roomId: turn.roomId,
         status: CHAT_TURN_STATUS.RUNNING,
+        runId: ownedRunId,
         existingMessageId: turn.assistantMessageId
       })
 
@@ -1124,7 +1210,8 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         messages: submittedMessages,
         roomMetadata,
         requireToolApproval: !!aiSettings?.aiRequireToolApproval,
-        nutritionTrackingEnabled: aiSettings?.nutritionTrackingEnabled !== false
+        nutritionTrackingEnabled: aiSettings?.nutritionTrackingEnabled !== false,
+        abortSignal: executionAbortController.signal
       })
       const skillSelection = expandSkillSelectionForRequest(routedSkillSelection, content || '')
       ensureTurnNotAborted()
@@ -1198,6 +1285,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
 
       let historyMessages = await readHistoryMessages()
 
+      let refusedApprovalText: string | null = null
       const approvedContinuation = findApprovedToolContinuation(historyMessages)
       if (
         approvedContinuation?.toolName &&
@@ -1243,11 +1331,18 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         allToolResults.push(directDetailedResult)
         await persistToolResultMessages(allToolResults)
 
+        // The result takes the place of the approval, which would reach the model as the result
+        const { parts, content, ...approvalMessage } = historyMessages.at(-1)
+        const otherParts = (Array.isArray(parts) ? parts : content).filter(
+          (part: any) => (part?.toolCallId || part?.approvalId) !== approvedContinuation.toolCallId
+        )
         historyMessages = [
-          ...historyMessages,
+          ...historyMessages.slice(0, -1),
           {
+            ...approvalMessage,
             role: 'tool',
             parts: [
+              ...otherParts,
               {
                 type: 'tool-result',
                 toolCallId: approvedContinuation.toolCallId,
@@ -1258,7 +1353,15 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           }
         ]
 
-        if (isMutatingChatTool(approvedContinuation.toolName) || quotaError) {
+        // The model can correct a refused change and ask for approval again, or say what is missing
+        const isRefused = !!getToolResultError(directResult)
+        if (isRefused) {
+          refusedApprovalText = buildApprovedContinuationConfirmation(
+            approvedContinuation.toolName,
+            directResult
+          )
+        }
+        if ((isMutatingChatTool(approvedContinuation.toolName) && !isRefused) || quotaError) {
           currentPhase = 'completed'
           await markFirstVisibleOutput('tool_step', {
             toolCallCount: 1,
@@ -1274,7 +1377,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           const finishedAt = new Date()
           const executionDurationMs = Math.max(0, finishedAt.getTime() - startedAt.getTime())
 
-          await persistDraft(CHAT_TURN_STATUS.COMPLETED, true, {
+          const completedDraft = await persistDraft(CHAT_TURN_STATUS.COMPLETED, true, {
             hideUntilContent: false,
             hiddenBecauseEmptyFailure: false,
             executionPhase: currentPhase,
@@ -1310,7 +1413,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               content: assistantText,
               createdAt: draft.createdAt,
               metadata: {
-                ...((draft.metadata as any) || {}),
+                ...((completedDraft?.metadata as any) || {}),
                 isDraft: false
               }
             },
@@ -1372,7 +1475,15 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         await transformHistoryToCoreMessages(historyMessages)
       )
       ensureTurnNotAborted()
-      const normalizedMessages = normalizeCoreMessagesForGemini(coreMessages)
+      const normalizedMessages = ensureApprovedToolResult(
+        normalizeCoreMessagesForGemini(coreMessages),
+        approvedContinuation && allToolResults[0]
+          ? {
+              call: historyToolCalls.get(approvedContinuation.toolCallId),
+              result: allToolResults[0].result
+            }
+          : null
+      )
 
       async function broadcastAssistantMessage(
         message: { id: string; content: string; createdAt: Date; metadata?: any },
@@ -1408,6 +1519,9 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           turnId: activeTurn.id,
           messageId: draft.id,
           textDelta,
+          // Lets the client drop a piece that its copy of the message already has.
+          textLength: assistantText.length,
+          runId: ownedRunId,
           status
         })
       }
@@ -1563,7 +1677,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         extraMetadata: Record<string, any> = {}
       ) {
         const now = Date.now()
-        if (!force && assistantText === persistedText && now - lastPersistAt < 250) return
+        if (!force && now - lastPersistAt < DRAFT_PERSIST_INTERVAL_MS) return
 
         const toolCallsUsed = buildPersistedToolCalls(
           Array.from(currentTurnToolCalls.values()),
@@ -1599,6 +1713,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
             isDraft: status !== CHAT_TURN_STATUS.COMPLETED,
             turnId: activeTurn.id,
             turnStatus: status,
+            runId: ownedRunId,
             toolCalls: toolCallsUsed,
             toolsUsed: toolCallsUsed.map((entry: any) => entry.name),
             toolCallCount: toolCallsUsed.length,
@@ -1628,6 +1743,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           failureReason:
             typeof extraMetadata.failureReason === 'string' ? extraMetadata.failureReason : null
         })
+        return updatedDraft
       }
 
       const markSlowResponse = async () => {
@@ -1702,6 +1818,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         let turnCompleted = false
         let providerError: unknown
         let endError: unknown
+        let startsNewStep = false
         // The AI SDK swallows errors from its callbacks, so `onEnd` keeps its own.
         const keepEndError = async (finish: () => Promise<void>) => {
           try {
@@ -1747,7 +1864,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               error: formatErrorForLog(error)
             })
           },
-          experimental_repairToolCall: async ({ toolCall, error }) => {
+          repairToolCall: async ({ toolCall, error }) => {
             if (!NoSuchToolError.isInstance(error)) {
               return null
             }
@@ -1770,27 +1887,35 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               toolName: repair.repairedName
             }
           },
-          stopWhen: isStepCount(opSettings.maxSteps),
+          // One more step than the setting allows, without tools, so that a turn that used all its
+          // steps on tools still ends with an answer.
+          stopWhen: isStepCount(opSettings.maxSteps + 1),
+          prepareStep: ({ stepNumber }) =>
+            stepNumber >= opSettings.maxSteps ? { toolChoice: 'none' } : undefined,
           providerOptions: attemptProviderOptions,
           onChunk: async ({ chunk }) => {
+            markProgress()
             if (chunk.type === 'text-delta') {
-              const deltaText = chunk.text
+              if (!chunk.text) return
+              const deltaText = startsNewStep && assistantText ? `\n\n${chunk.text}` : chunk.text
+              startsNewStep = false
               await markFirstVisibleOutput('text_delta')
               assistantText += deltaText
               currentPhase = 'streaming'
               await broadcastAssistantTextDelta(deltaText, CHAT_TURN_STATUS.STREAMING)
               await persistDraft(CHAT_TURN_STATUS.STREAMING)
-              await chatTurnService.recordEvent(
-                activeTurn.id,
-                CHAT_TURN_EVENT_TYPE.ASSISTANT_TEXT_DELTA,
-                {
-                  textDelta: deltaText
-                } as any
-              )
             }
           },
-          onStepEnd: async ({ toolCalls, toolResults, usage, finishReason }) => {
+          onStepEnd: async ({
+            content: stepContent,
+            toolCalls,
+            toolResults,
+            usage,
+            finishReason
+          }) => {
+            markProgress()
             latestUsage = usage
+            startsNewStep = true
             // The SDK can go on after a step that failed. Only an error with no good step after it
             // leaves the answer unfinished.
             if (finishReason !== 'error') providerError = undefined
@@ -1800,16 +1925,8 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
                 currentTurnToolCalls.set(tc.toolCallId, tc)
               })
             }
-            if (toolResults) {
-              const detailed = toolResults.map((tr: any) => {
-                const call = historyToolCalls.get(tr.toolCallId)
-                return {
-                  ...tr,
-                  args: (tr as any).args || (tr as any).input || call?.args || call?.input,
-                  toolName: tr.toolName || call?.toolName,
-                  result: (tr as any).result || (tr as any).output
-                }
-              })
+            const detailed = collectStepToolResults(stepContent)
+            if (detailed.length > 0) {
               allToolResults.push(...detailed)
               await persistToolResultMessages(allToolResults)
             }
@@ -1837,29 +1954,15 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           onEnd: (event) =>
             keepEndError(async () => {
               responseEnded = true
-              const {
-                text,
-                toolResults: finalStepResults,
-                usage,
-                toolCalls: finalCalls,
-                finishReason
-              } = event
+              // `content` and `toolCalls` cover all steps, but `text` is only the last step's. The
+              // answer is everything that was streamed.
+              const { usage, toolCalls: finalCalls, finishReason } = event
               latestUsage = usage
-              assistantText = text || assistantText
+              if (!assistantText.trim()) assistantText = event.text || ''
               currentPhase = 'completed'
               const hasMeaningfulText =
                 typeof assistantText === 'string' && assistantText.trim().length > 0
-              const executedToolCallIds = new Set([
-                ...(finalStepResults || []).map((result: any) => result.toolCallId),
-                ...allToolResults.map((result: any) => result.toolCallId)
-              ])
-              const pendingApprovals = (finalCalls || [])
-                .filter((call: any) => !executedToolCallIds.has(call.toolCallId))
-                .map((call: any) => ({
-                  toolCallId: call.toolCallId,
-                  toolName: call.toolName,
-                  args: call.args || call.input
-                }))
+              const pendingApprovals = collectPendingApprovals(event.content)
               const shouldFallbackForEmptyResponse =
                 !hasMeaningfulText && pendingApprovals.length === 0
 
@@ -1931,6 +2034,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
 
               if (shouldFallbackForEmptyResponse) {
                 assistantText =
+                  (hasSuccessfulMutatingToolResult(allToolResults) ? null : refusedApprovalText) ||
                   buildEmptyResponseFallbackFromToolResults(allToolResults) ||
                   EMPTY_RESPONSE_FALLBACK
               }
@@ -1938,35 +2042,19 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               const recoveredEmptyResponse =
                 shouldFallbackForEmptyResponse && assistantText !== EMPTY_RESPONSE_FALLBACK
 
-              if (finalStepResults?.length) {
-                const finalDetailedResults = finalStepResults.map((tr: any) => {
-                  const call =
-                    finalCalls?.find((tc: any) => tc.toolCallId === tr.toolCallId) ||
-                    historyToolCalls.get(tr.toolCallId)
-                  return {
-                    ...tr,
-                    args: tr.args || call?.args || call?.input,
-                    toolName: tr.toolName || call?.toolName,
-                    result: tr.result || tr.output
-                  }
-                })
-                allToolResults.push(...finalDetailedResults)
-                await persistToolResultMessages(allToolResults)
-              }
-
               if (
                 !firstVisibleOutputAt &&
                 hasVisibleAssistantArtifacts({
                   assistantText,
                   toolCalls: finalCalls,
-                  toolResults: finalStepResults
+                  toolResults: allToolResults
                 })
               ) {
                 await markFirstVisibleOutput(
                   assistantText.trim().length > 0 ? 'text_delta' : 'tool_step',
                   {
                     toolCallCount: finalCalls?.length || 0,
-                    toolResultCount: finalStepResults?.length || 0
+                    toolResultCount: allToolResults.length
                   }
                 )
               }
@@ -1974,8 +2062,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               const finishedAt = new Date()
               const executionDurationMs = Math.max(0, finishedAt.getTime() - startedAt.getTime())
 
-              // Detect tool calls blocked by needsApproval: present in finalCalls but absent from results
-              await persistDraft(CHAT_TURN_STATUS.COMPLETED, true, {
+              const completedDraft = await persistDraft(CHAT_TURN_STATUS.COMPLETED, true, {
                 hideUntilContent: false,
                 hiddenBecauseEmptyFailure: false,
                 executionPhase: currentPhase,
@@ -2016,7 +2103,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
                   content: assistantText || ' ',
                   createdAt: draft.createdAt,
                   metadata: {
-                    ...((draft.metadata as any) || {}),
+                    ...((completedDraft?.metadata as any) || {}),
                     isDraft: false
                   }
                 },
@@ -2220,6 +2307,8 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               (error?.name === 'AbortError' ? 'Turn aborted.' : TURN_FAILED_MESSAGE)
         if (savedChange?.confirmation) {
           assistantText = savedChange.confirmation
+        } else if (refusedApprovalText && !assistantText.trim()) {
+          assistantText = refusedApprovalText
         }
         const finishedAt = new Date()
         const executionDurationMs = Math.max(0, finishedAt.getTime() - startedAt.getTime())
@@ -2235,7 +2324,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           currentPhase = 'failed'
         }
 
-        await persistDraft(terminalStatus, true, {
+        const terminalDraft = await persistDraft(terminalStatus, true, {
           interrupted: terminalStatus === CHAT_TURN_STATUS.INTERRUPTED,
           failureReason: reason,
           timeoutReason: terminalTimeoutReason,
@@ -2274,7 +2363,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
             content: assistantText || ' ',
             createdAt: draft.createdAt,
             metadata: {
-              ...((draft.metadata as any) || {}),
+              ...(((terminalDraft ?? draft).metadata as any) || {}),
               isDraft: false,
               interrupted: terminalStatus === CHAT_TURN_STATUS.INTERRUPTED,
               failureReason: reason

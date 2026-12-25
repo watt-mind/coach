@@ -135,6 +135,13 @@
     (props.data || []).some((item) => metrics.value.some((metric) => item[metric.key]))
   )
 
+  const scoredDays = computed(
+    () =>
+      (props.data || []).filter(
+        (item) => !item.isGhost && metrics.value.some((metric) => item[metric.key])
+      ).length
+  )
+
   const chartData = computed(() => {
     if (!props.data || props.data.length === 0) {
       return { labels: [], datasets: [] }
@@ -146,36 +153,23 @@
     const datasets = metrics.value.map((metric) => ({
       type: (isBar ? 'bar' : 'line') as 'bar' | 'line',
       label: metric.label,
-      data: props.data.map((item) => item[metric.key] || 0),
+      // Days without a workout or a meal repeat the last score; the line passes over them.
+      data: props.data.map((item) => (item.isGhost ? null : item[metric.key] || null)),
+      spanGaps: true,
       borderColor: metric.color,
       backgroundColor: isBar ? `${metric.color}33` : 'transparent',
       fill: false,
       tension: isBar ? 0 : chartSettings.value.smooth ? 0.4 : 0,
       borderWidth: isBar ? 1 : 2,
       borderRadius: isBar ? 3 : 0,
-      pointRadius: (ctx: any) => {
+      pointRadius: () => {
         if (isBar) return 0
-        const isGhost = props.data[ctx.dataIndex]?.isGhost
-        if (isGhost) return 0
-        return chartSettings.value.showPoints ? 3 : 0
+        return chartSettings.value.showPoints || scoredDays.value < 2 ? 3 : 0
       },
       pointHoverRadius: isBar ? 0 : 6,
       pointBackgroundColor: metric.color,
       pointBorderColor: theme.colors.value.chartTooltip.backgroundColor,
-      pointBorderWidth: 1.5,
-      // For ghost data (synthetic/backfilled), show dashed line
-      segment: isBar
-        ? undefined
-        : {
-            borderDash: (ctx: any) => {
-              const point = props.data[ctx.p1DataIndex]
-              return point?.isGhost ? [4, 4] : undefined
-            },
-            borderColor: (ctx: any) => {
-              const point = props.data[ctx.p1DataIndex]
-              return point?.isGhost ? `${metric.color}80` : metric.color
-            }
-          }
+      pointBorderWidth: 1.5
     }))
 
     return { labels, datasets } as any
@@ -225,7 +219,7 @@
           size: 12,
           weight: 500
         },
-        formatter: (value: any) => value.toFixed(1)
+        formatter: (value: any) => (value == null ? '' : formatNumber(value, 1))
       },
       tooltip: {
         ...theme.colors.value.chartTooltip,
@@ -235,9 +229,8 @@
         boxPadding: 4,
         callbacks: {
           label: (context: any) => {
-            const isGhost = props.data[context.dataIndex]?.isGhost
-            const suffix = isGhost ? ' (Predicted)' : ''
-            return `${context.dataset.label}: ${context.parsed.y.toFixed(1)}/10${suffix}`
+            if (context.parsed.y == null) return ''
+            return `${context.dataset.label}: ${formatNumber(context.parsed.y, 1)}/10`
           }
         }
       }

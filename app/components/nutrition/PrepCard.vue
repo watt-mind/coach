@@ -1,17 +1,9 @@
 <template>
-  <div v-bind="attrs" class="bg-default border border-default rounded-xl p-4 sm:p-5 space-y-4">
-    <div class="flex items-center justify-between">
-      <div class="flex items-center gap-3">
-        <UIcon name="i-ph-flask-bold" class="size-5 shrink-0 text-muted" />
-        <div>
-          <h3 class="text-base font-semibold text-highlighted">
-            {{ t('prep_title') }}
-          </h3>
-          <div class="text-sm text-muted">
-            {{ fuelingPlan.notes?.[0] || t('prep_default_note') }}
-          </div>
-        </div>
-      </div>
+  <div v-bind="attrs" class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <p class="text-sm text-muted">
+        {{ fuelingPlan.notes?.[0] || t('prep_default_note') }}
+      </p>
 
       <div class="flex items-center gap-2">
         <USelectMenu
@@ -34,7 +26,6 @@
           color="neutral"
           variant="ghost"
           size="xs"
-          class="font-semibold text-xs"
           @click="
             () => {
               showFuelStateModal = true
@@ -45,37 +36,34 @@
         </UButton>
 
         <!-- Gut Training Badge -->
-        <UBadge
-          v-if="isGutTraining"
-          color="primary"
-          variant="solid"
-          class="animate-pulse font-semibold text-xs"
-        >
+        <UBadge v-if="isGutTraining" color="primary" variant="soft">
           {{ t('gut_session') }}
         </UBadge>
       </div>
     </div>
 
-    <!-- Hydration & Sodium Grid -->
-    <div class="grid grid-cols-2 gap-4">
+    <!-- Only workouts with a fuelling window during the session have these targets -->
+    <div v-if="hasFluidTargets" class="grid grid-cols-2 gap-4">
       <div class="">
         <div class="text-xs font-medium text-muted mb-1">
           {{ t('target_fluid') }}
         </div>
         <div class="text-xl font-semibold text-highlighted">
-          {{ (intraWindow?.targetFluid / 1000).toFixed(1) }} L
+          {{ formatNumber(intraWindow?.targetFluid / 1000, 1) }} L
         </div>
       </div>
       <div class="">
         <div class="text-xs font-medium text-muted mb-1">
           {{ t('target_sodium') }}
         </div>
-        <div class="text-xl font-semibold text-highlighted">{{ intraWindow?.targetSodium }} mg</div>
+        <div class="text-xl font-semibold text-highlighted">
+          {{ intraWindow?.targetSodium ?? 0 }} mg
+        </div>
       </div>
     </div>
 
     <!-- Intra-Workout Script -->
-    <div v-if="intraWindow?.targetCarbs > 0" class="space-y-2 pt-2 border-t border-warning/25">
+    <div v-if="intraWindow?.targetCarbs > 0" class="space-y-2 border-t border-default pt-4">
       <div class="flex items-center justify-between">
         <div class="text-xs font-medium text-muted flex items-center gap-1">
           <UIcon name="i-ph-list-bullets-bold" class="w-4 h-4" />
@@ -87,7 +75,6 @@
           color="primary"
           size="xs"
           class="font-semibold text-2xs"
-          :class="{ 'animate-pulse': fuelState === 3 }"
         >
           {{ strategyLabel }}
         </UBadge>
@@ -110,7 +97,7 @@
     </div>
 
     <!-- Pre & Post Workout Targets -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-warning/25">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-default pt-4">
       <!-- Pre-Workout -->
       <div v-if="preWindow" class="space-y-2">
         <div class="text-xs font-medium text-muted flex items-center gap-1">
@@ -118,14 +105,12 @@
           {{ t('pre_target') }}
         </div>
         <div class="flex items-center gap-4">
-          <div class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
-            <UIcon name="i-ph-bread-bold" class="w-4 h-4 text-muted" />
-            {{ preWindow.targetCarbs }}g
-          </div>
-          <div class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
-            <UIcon name="i-ph-egg-bold" class="w-4 h-4 text-muted" />
-            {{ preWindow.targetProtein }}g
-          </div>
+          <span class="text-sm font-semibold text-highlighted">{{
+            t('prep_carbs', { grams: preWindow.targetCarbs })
+          }}</span>
+          <span class="text-sm font-semibold text-highlighted">{{
+            t('prep_protein', { grams: preWindow.targetProtein })
+          }}</span>
         </div>
       </div>
 
@@ -136,14 +121,12 @@
           {{ t('window_post') }}
         </div>
         <div class="flex items-center gap-4">
-          <div class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
-            <UIcon name="i-ph-bread-bold" class="w-4 h-4 text-muted" />
-            {{ postWindow.targetCarbs }}g
-          </div>
-          <div class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
-            <UIcon name="i-ph-egg-bold" class="w-4 h-4 text-muted" />
-            {{ postWindow.targetProtein }}g
-          </div>
+          <span class="text-sm font-semibold text-highlighted">{{
+            t('prep_carbs', { grams: postWindow.targetCarbs })
+          }}</span>
+          <span class="text-sm font-semibold text-highlighted">{{
+            t('prep_protein', { grams: postWindow.targetProtein })
+          }}</span>
         </div>
       </div>
     </div>
@@ -155,117 +138,65 @@
       content: 'sm:max-w-lg z-[9999]',
       overlay: 'z-[9998]'
     }"
-    :title="t('breakdown_title')"
+    :title="t('breakdown_heading', { state: fuelState })"
     :description="t('breakdown_desc')"
   >
-    <template #content>
-      <div class="p-6 space-y-5">
-        <div class="flex items-start justify-between gap-3">
-          <div>
-            <h3 class="text-base font-semibold text-highlighted">
-              {{ t('breakdown_heading', { state: fuelState }) }}
-            </h3>
-            <p class="text-xs text-muted mt-1">
-              {{ t('breakdown_how') }}
+    <template #body>
+      <div class="space-y-4">
+        <p class="text-3xl font-semibold text-highlighted">{{ stateLabel }}</p>
+
+        <div class="divide-y divide-default">
+          <div class="flex items-start justify-between gap-3 py-3">
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-default">{{ t('workout_intensity') }}</p>
+              <p class="text-xs text-muted">{{ t('intensity_desc') }}</p>
+            </div>
+            <p class="whitespace-pre-line text-right text-sm font-semibold text-highlighted">
+              IF {{ intensityDisplay }}
             </p>
           </div>
-          <UBadge color="primary" variant="soft" class="font-semibold text-xs">
-            {{ stateLabel }}
-          </UBadge>
-        </div>
-
-        <div class="space-y-3">
-          <div class="flex items-start justify-between gap-3 py-2 border-b border-default">
-            <div>
-              <p class="text-sm font-semibold text-default">
-                {{ t('workout_intensity') }}
-              </p>
-              <p class="text-2xs text-muted">
-                {{ t('intensity_desc') }}
-              </p>
+          <div class="flex items-start justify-between gap-3 py-3">
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-default">{{ t('your_thresholds') }}</p>
+              <p class="text-xs text-muted">{{ t('thresholds_desc') }}</p>
             </div>
-            <p class="text-sm font-semibold text-highlighted">IF {{ intensityDisplay }}</p>
-          </div>
-
-          <div class="flex items-start justify-between gap-3 py-2 border-b border-default">
-            <div>
-              <p class="text-sm font-semibold text-default">
-                {{ t('your_thresholds') }}
-              </p>
-              <p class="text-2xs text-muted">
-                {{ t('thresholds_desc') }}
-              </p>
-            </div>
-            <p class="text-sm font-semibold text-highlighted whitespace-pre-line">
+            <p class="whitespace-pre-line text-right text-sm font-semibold text-highlighted">
               {{ thresholdsDisplay }}
             </p>
           </div>
-
-          <div class="flex items-start justify-between gap-3 py-2 border-b border-default">
-            <div>
-              <p class="text-sm font-semibold text-default">
-                {{ t('selected_rule') }}
-              </p>
-              <p class="text-2xs text-muted">
-                {{ t('selected_rule_desc') }}
-              </p>
+          <div class="flex items-start justify-between gap-3 py-3">
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-default">{{ t('selected_rule') }}</p>
+              <p class="text-xs text-muted">{{ t('selected_rule_desc') }}</p>
             </div>
-            <p class="text-sm font-semibold text-highlighted text-right whitespace-pre-line">
+            <p class="whitespace-pre-line text-right text-sm font-semibold text-highlighted">
               {{ selectedRule }}
             </p>
           </div>
-
-          <div class="flex items-start justify-between gap-3 py-2 border-b border-default">
-            <div>
-              <p class="text-sm font-semibold text-default">
-                {{ t('workout_context') }}
-              </p>
-              <p class="text-2xs text-muted">
-                {{ t('workout_context_desc') }}
-              </p>
+          <div class="flex items-start justify-between gap-3 py-3">
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-default">{{ t('workout_context') }}</p>
+              <p class="text-xs text-muted">{{ t('workout_context_desc') }}</p>
             </div>
-            <p class="text-sm font-semibold text-highlighted text-right">
+            <p class="whitespace-pre-line text-right text-sm font-semibold text-highlighted">
               {{ workoutContextDisplay }}
             </p>
           </div>
-
-          <div class="flex items-start justify-between gap-3 py-2 border-b border-default">
-            <div>
-              <p class="text-sm font-semibold text-default">
-                {{ t('intra_target') }}
-              </p>
-              <p class="text-2xs text-muted">
-                {{ t('intra_target_desc') }}
-              </p>
+          <div class="flex items-start justify-between gap-3 py-3">
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-default">{{ t('intra_target') }}</p>
+              <p class="text-xs text-muted">{{ t('intra_target_desc') }}</p>
             </div>
-            <p class="text-sm font-semibold text-highlighted text-right">
+            <p class="whitespace-pre-line text-right text-sm font-semibold text-highlighted">
               {{ intraTargetDisplay }}
             </p>
           </div>
         </div>
 
-        <div class="bg-muted p-4 rounded-xl">
-          <p class="text-xs font-semibold text-primary">
-            {{ t('what_to_change') }}
-          </p>
-          <p class="text-xs text-primary mt-1 leading-relaxed">
-            {{ t('what_to_change_desc') }}
-          </p>
+        <div class="rounded-lg bg-primary/10 p-3">
+          <p class="text-xs font-semibold text-primary">{{ t('what_to_change') }}</p>
+          <p class="mt-1 text-sm leading-relaxed text-default">{{ t('what_to_change_desc') }}</p>
         </div>
-
-        <UButton
-          color="neutral"
-          variant="outline"
-          block
-          class="font-semibold text-xs"
-          @click="
-            () => {
-              showFuelStateModal = false
-            }
-          "
-        >
-          {{ $t({ key: 'a11y_close', ns: 'common' }) }}
-        </UButton>
       </div>
     </template>
   </UModal>
@@ -321,6 +252,7 @@
   const intraWindow = computed(() =>
     props.fuelingPlan?.windows?.find((w: any) => w.type === 'INTRA_WORKOUT')
   )
+  const hasFluidTargets = computed(() => Number.isFinite(intraWindow.value?.targetFluid))
   const preWindow = computed(() =>
     props.fuelingPlan?.windows?.find((w: any) => w.type === 'PRE_WORKOUT')
   )
@@ -360,11 +292,11 @@
     return Math.max(0.01, resolvedSettings.value.fuelState1Trigger - 0.01)
   })
 
-  const intensityDisplay = computed(() => resolvedIntensity.value.toFixed(2))
+  const intensityDisplay = computed(() => formatNumber(resolvedIntensity.value, 2))
 
   const thresholdsDisplay = computed(
     () =>
-      `S1<${resolvedSettings.value.fuelState1Trigger.toFixed(2)}\nS2<${resolvedSettings.value.fuelState2Trigger.toFixed(2)}\nS3>${resolvedSettings.value.fuelState2Trigger.toFixed(2)}`
+      `S1<${formatNumber(resolvedSettings.value.fuelState1Trigger, 2)}\nS2<${formatNumber(resolvedSettings.value.fuelState2Trigger, 2)}\nS3>${formatNumber(resolvedSettings.value.fuelState2Trigger, 2)}`
   )
 
   const selectedRule = computed(() => {
@@ -372,19 +304,25 @@
     const s1 = resolvedSettings.value.fuelState1Trigger
     const s2 = resolvedSettings.value.fuelState2Trigger
     if (intensity > s2)
-      return t.value('rule_state3', { intensity: intensity.toFixed(2), s2: s2.toFixed(2) })
+      return t.value('rule_state3', {
+        intensity: formatNumber(intensity, 2),
+        s2: formatNumber(s2, 2)
+      })
     if (intensity > s1)
       return t.value('rule_state2', {
-        intensity: intensity.toFixed(2),
-        s1: s1.toFixed(2),
-        s2: s2.toFixed(2)
+        intensity: formatNumber(intensity, 2),
+        s1: formatNumber(s1, 2),
+        s2: formatNumber(s2, 2)
       })
-    return t.value('rule_state1', { intensity: intensity.toFixed(2), s1: s1.toFixed(2) })
+    return t.value('rule_state1', {
+      intensity: formatNumber(intensity, 2),
+      s1: formatNumber(s1, 2)
+    })
   })
 
   const workoutContextDisplay = computed(() => {
     const hours = Math.max(0, Number(props.durationSec || 0) / 3600)
-    const durationLabel = `${hours.toFixed(1)}h`
+    const durationLabel = `${formatNumber(hours, 1)} h`
     const strategy = props.strategyOverride
       ? String(props.strategyOverride).replaceAll('_', ' ')
       : 'STANDARD'
@@ -395,6 +333,6 @@
     const carbs = Math.round(Number(intraWindow.value?.targetCarbs || 0))
     const fluid = Math.round(Number(intraWindow.value?.targetFluid || 0))
     const sodium = Math.round(Number(intraWindow.value?.targetSodium || 0))
-    return `${carbs}g • ${fluid}ml • ${sodium}mg`
+    return `${formatNumber(carbs)} g • ${formatNumber(fluid)} ml • ${formatNumber(sodium)} mg`
   })
 </script>

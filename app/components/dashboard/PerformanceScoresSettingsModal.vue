@@ -4,94 +4,72 @@
     :title="t('performance_scores_settings_title')"
     :description="t('performance_scores_settings_description')"
   >
-    <template #content>
-      <UCard>
-        <template #header>
-          <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold text-highlighted">
-              {{ t('performance_scores_settings_heading') }}
-            </h3>
-            <UButton
-              :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-ph-x-bold"
-              color="neutral"
-              variant="ghost"
-              @click="
-                () => {
-                  isOpen = false
-                }
-              "
-            />
-          </div>
-        </template>
-
-        <div class="space-y-6">
-          <div class="space-y-4">
-            <h4 class="text-sm font-semibold text-highlighted">
-              {{ t('performance_scores_settings_general') }}
-            </h4>
-            <div class="flex items-center justify-between">
-              <div class="space-y-0.5">
-                <div class="text-sm font-medium text-highlighted">
-                  {{ t('performance_scores_settings_show_trends') }}
-                </div>
-                <div class="text-xs text-muted">
-                  {{ t('performance_scores_settings_show_trends_help') }}
-                </div>
-              </div>
-              <USwitch
-                v-model="settings.showTrends"
-                :aria-label="t('performance_scores_settings_show_trends')"
-              />
-            </div>
-          </div>
-
-          <div class="border-t border-default" />
-
-          <div class="space-y-4">
-            <h4 class="text-sm font-semibold text-highlighted">
-              {{ t('performance_scores_settings_visible') }}
-            </h4>
-
-            <div
-              v-for="option in scoreOptions"
-              :key="option.key"
-              class="flex items-center justify-between"
-            >
+    <template #body>
+      <div class="space-y-6">
+        <div class="divide-y divide-default">
+          <h4 class="pb-1 text-sm font-semibold text-highlighted">
+            {{ t('performance_scores_settings_general') }}
+          </h4>
+          <div class="flex items-center justify-between gap-4 py-3">
+            <div class="space-y-0.5">
               <div class="text-sm font-medium text-highlighted">
-                {{ option.label }}
+                {{ t('performance_scores_settings_show_trends') }}
               </div>
-              <USwitch v-model="settings.visibleScores[option.key]" :aria-label="option.label" />
+              <div class="text-xs text-muted">
+                {{ t('performance_scores_settings_show_trends_help') }}
+              </div>
             </div>
+            <USwitch
+              v-model="settings.showTrends"
+              :aria-label="t('performance_scores_settings_show_trends')"
+            />
           </div>
         </div>
 
-        <template #footer>
-          <div class="flex justify-end gap-3">
-            <UButton
-              color="neutral"
-              variant="ghost"
-              @click="
-                () => {
-                  void resetDefaults()
-                }
-              "
-            >
-              {{ t('athlete_profile_reset_defaults') }}
-            </UButton>
-            <UButton
-              color="primary"
-              @click="
-                () => {
-                  isOpen = false
-                }
-              "
-            >
-              {{ t('athlete_profile_done') }}
-            </UButton>
+        <div class="border-t border-default" />
+
+        <div class="divide-y divide-default">
+          <h4 class="pb-1 text-sm font-semibold text-highlighted">
+            {{ t('performance_scores_settings_visible') }}
+          </h4>
+
+          <div
+            v-for="option in scoreOptions"
+            :key="option.key"
+            class="flex items-center justify-between gap-4 py-3"
+          >
+            <div class="text-sm font-medium text-highlighted">
+              {{ option.label }}
+            </div>
+            <USwitch v-model="settings.visibleScores[option.key]" :aria-label="option.label" />
           </div>
-        </template>
-      </UCard>
+        </div>
+      </div>
+    </template>
+
+    <template #footer>
+      <UButton
+        color="neutral"
+        variant="ghost"
+        class="me-auto"
+        @click="
+          () => {
+            void resetDefaults()
+          }
+        "
+      >
+        {{ t('athlete_profile_reset_defaults') }}
+      </UButton>
+      <UButton
+        color="primary"
+        @click="
+          () => {
+            isOpen = false
+          }
+        "
+      >
+        {{ t('athlete_profile_done') }}
+      </UButton>
     </template>
   </UModal>
 </template>

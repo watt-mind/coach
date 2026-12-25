@@ -43,6 +43,7 @@ vi.mock('../../../../../server/utils/db', () => {
     Object.entries(where).every(([key, value]) => row[key] === value)
   const client: any = {
     $queryRaw: vi.fn(),
+    $executeRaw: vi.fn(),
     fitFile: { deleteMany: vi.fn() },
     personalBest: {
       findMany: vi.fn(async ({ where }) => db.bests.filter((b) => matches(b, where))),

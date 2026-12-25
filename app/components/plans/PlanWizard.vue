@@ -903,7 +903,7 @@
                         :class="anchorWorkoutIds.includes(workout.id) ? 'text-primary' : ''"
                         >{{ workout.title }}</span
                       >
-                      <span class="text-xs text-muted font-mono">{{
+                      <span class="text-xs text-muted tabular-nums">{{
                         formatDay(workout.date, { year: 'numeric' })
                       }}</span>
                     </div>
@@ -1241,7 +1241,7 @@
     error: any,
     featureTitle: string,
     featureDescription: string,
-    operation: 'weekly_plan_generation' = 'weekly_plan_generation'
+    operation: 'weekly_plan_generation' | 'plan_structure' = 'weekly_plan_generation'
   ) {
     if (error.statusCode === 429 || error.message?.toLowerCase().includes('quota exceeded')) {
       void (async () => {
@@ -1590,7 +1590,8 @@
       // Adjust to end of that day
       finalEndDate = d.toISOString().split('T')[0] + 'T23:59:59'
     } else if (finalEndDate) {
-      finalEndDate = finalEndDate.split('T')[0] + 'T23:59:59'
+      // Event days are stored as UTC days, so the browser's time zone must not shift them.
+      finalEndDate = finalEndDate.split('T')[0] + 'T00:00:00.000Z'
     }
 
     // Map volume hours to bucket for backend (temporary until backend supports direct hours)
@@ -1605,6 +1606,7 @@
           goalId: selectedGoal.value.id,
           startDate: startDate.value,
           endDate: finalEndDate ? new Date(finalEndDate).toISOString() : undefined,
+          durationWeeks: isEventBased.value ? undefined : durationWeeks.value,
           volumePreference: volumeBucket,
           volumeHours: volumeHours.value,
           strategy: strategy.value,
@@ -1624,7 +1626,8 @@
         handleQuotaError(
           error,
           t.value('wizard_plan_initialization'),
-          t.value('wizard_initialization_upgrade')
+          t.value('wizard_initialization_upgrade'),
+          'plan_structure'
         )
       ) {
         return

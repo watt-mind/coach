@@ -8,6 +8,7 @@ import {
   recomputeCanonicalSubscription
 } from './provider-subscriptions'
 import { keepOldStripePlan, type OldStripePlanResult, readStripeCustomer } from './old-stripe-plan'
+import { resolveStripePlanTier } from './stripe-plan-tier'
 import { stripeSyncTime } from './stripe-subscription-sync'
 
 type BillingUser = {
@@ -26,7 +27,13 @@ type EnsureStripeCustomerOptions = {
   createIfMissing?: boolean
 }
 
-async function listCandidateCustomersByEmail(email: string) {
+/**
+ * Customers that can be linked to the user, best first. The Stripe account is shared with other
+ * applications, so a customer counts only with one of our plans, our user id, or nothing at all
+ * that says whose it is.
+ */
+async function listCandidateCustomersByEmail(email: string, userId: string) {
+  const config = useRuntimeConfig()
   const customers = await stripe.customers.list({
     email,
     limit: 10
@@ -42,18 +49,25 @@ async function listCandidateCustomersByEmail(email: string) {
           limit: 20
         })
 
-        const hasRecoverableSubscription = subscriptions.data.some((subscription) =>
-          ['active', 'trialing', 'past_due', 'incomplete', 'unpaid'].includes(subscription.status)
-        )
+        const plans: typeof subscriptions.data = []
+        for (const subscription of subscriptions.data) {
+          if (await resolveStripePlanTier(stripe, subscription, config)) plans.push(subscription)
+        }
 
+        const metadata = customer.metadata ?? {}
+        const isBlank = subscriptions.data.length === 0 && Object.keys(metadata).length === 0
         return {
           customer,
-          hasRecoverableSubscription
+          hasRecoverableSubscription: plans.some((subscription) =>
+            ['active', 'trialing', 'past_due', 'incomplete', 'unpaid'].includes(subscription.status)
+          ),
+          isOurs: plans.length > 0 || metadata.userId === userId || isBlank
         }
       })
   )
 
-  scoredCustomers.sort((left, right) => {
+  const ownCustomers = scoredCustomers.filter((entry) => entry.isOurs)
+  ownCustomers.sort((left, right) => {
     if (left.hasRecoverableSubscription !== right.hasRecoverableSubscription) {
       return left.hasRecoverableSubscription ? -1 : 1
     }
@@ -61,7 +75,7 @@ async function listCandidateCustomersByEmail(email: string) {
     return right.customer.created - left.customer.created
   })
 
-  return scoredCustomers
+  return ownCustomers
 }
 
 /** End what a customer that is gone paid for, and unlink it. True when a kept plan remains. */
@@ -150,7 +164,7 @@ export async function ensureStripeCustomerForUser(
   if (customerId && !oldPlan && (await endPlansOfCustomer(user.id))) oldPlan = { plan: 'kept' }
 
   // Next to a kept plan, a customer without a subscription has nothing to show or to sync.
-  const existingCustomer = (await listCandidateCustomersByEmail(user.email)).find(
+  const existingCustomer = (await listCandidateCustomersByEmail(user.email, user.id)).find(
     (entry) => createIfMissing || !oldPlan || entry.hasRecoverableSubscription
   )?.customer
 

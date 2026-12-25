@@ -2,11 +2,11 @@
   <div class="relative h-full w-full p-2 sm:p-4 flex flex-col gap-2 overflow-hidden">
     <div class="flex items-center justify-between px-2">
       <div class="text-xs font-medium text-muted">
-        {{ config.name || t('density_title') }}
+        {{ presetText(config.name) || t('density_title') }}
       </div>
       <div class="flex items-center gap-4 text-2xs font-semibold text-muted">
         <div class="flex items-center gap-1.5">
-          <div class="h-2 w-2 rounded-full bg-elevated" />
+          <div class="h-2 w-2 rounded-full bg-data-blue" />
           {{ t('density_low') }}
         </div>
         <div class="flex items-center gap-1.5">
@@ -19,7 +19,7 @@
     <div class="relative flex-1 min-h-0 bg-muted rounded-xl border border-default overflow-hidden">
       <!-- Y-Axis (Power) -->
       <div
-        class="absolute left-0 top-0 bottom-8 w-12 flex flex-col justify-between py-2 text-2xs font-semibold text-muted z-10 bg-default backdrop-blur-sm border-r border-default"
+        class="absolute left-0 top-0 bottom-8 w-12 flex flex-col justify-between py-2 text-2xs font-semibold text-muted z-10 bg-default border-r border-default"
       >
         <div v-for="tick in yTicks" :key="tick" class="px-1 text-right truncate">
           {{ tick }}
@@ -33,7 +33,7 @@
 
       <!-- X-Axis (Cadence) -->
       <div
-        class="absolute left-12 right-0 bottom-0 h-8 flex justify-between px-4 items-center text-2xs font-semibold text-muted z-10 bg-default backdrop-blur-sm border-t border-default"
+        class="absolute left-12 right-0 bottom-0 h-8 flex justify-between px-4 items-center text-2xs font-semibold text-muted z-10 bg-default border-t border-default"
       >
         <div v-for="tick in xTicks" :key="tick">
           {{ tick }}
@@ -44,7 +44,7 @@
 </template>
 
 <script setup lang="ts">
-  import { chartAlpha } from '~/utils/chart-colors'
+  import { chartAlpha, type ChartColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
 
   const props = defineProps<{
@@ -53,6 +53,7 @@
   }>()
 
   const { t } = useTranslate('analytics')
+  const { presetText } = usePresetText()
   const containerRef = ref<HTMLElement | null>(null)
   const canvasRef = ref<HTMLCanvasElement | null>(null)
   const theme = useTheme()
@@ -75,7 +76,11 @@
         ns: 'a11y',
         params: { from: ticks[0] ?? '', to: ticks[ticks.length - 1] ?? '' }
       })
-    return [props.config.name || t.value('density_title'), range(xTicks.value), range(yTicks.value)]
+    return [
+      presetText(props.config.name) || t.value('density_title'),
+      range(xTicks.value),
+      range(yTicks.value)
+    ]
       .filter(Boolean)
       .join('. ')
   })
@@ -120,9 +125,8 @@
       if (col === -1 || row === -1 || !point.value) return
 
       const intensity = point.value / max
-      // Blue -> Purple -> Red gradient
-      const hue = 220 - intensity * 220 // 220 (blue) to 0 (red)
-      ctx.fillStyle = `hsla(${hue}, 80%, 50%, ${0.2 + intensity * 0.8})`
+      const color: ChartColor = intensity < 0.34 ? 'blue' : intensity < 0.67 ? 'purple' : 'red'
+      ctx.fillStyle = chartAlpha(color, 0.2 + intensity * 0.8)
 
       // Invert row because Y axis goes bottom-up visually
       const drawRow = rows - 1 - row
@@ -146,7 +150,7 @@
     ctx.stroke()
     ctx.setLineDash([])
 
-    ctx.font = '600 9px system-ui, sans-serif'
+    ctx.font = '600 12px system-ui, sans-serif'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = chartAlpha('gray', 0.9)
@@ -173,7 +177,7 @@
         ]
 
     quadrants.forEach(({ x, y, label }) => {
-      ctx.fillText(label, x, y)
+      ctx.fillText(label, x, y, midX - 8)
     })
 
     ctx.restore()

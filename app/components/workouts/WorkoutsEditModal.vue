@@ -3,391 +3,329 @@
     v-model:open="isOpen"
     :title="t('editor_title')"
     :description="t('editor_description')"
-    :ui="{ content: 'sm:max-w-2xl', body: 'p-0' }"
+    :ui="{ content: 'sm:max-w-2xl', footer: 'flex-wrap' }"
   >
-    <template #content>
-      <UForm :schema="schema" :state="state" @submit="onSubmit">
-        <div class="p-6 space-y-8 max-h-[70vh] overflow-y-auto">
-          <!-- Section: Basic Info -->
-          <section class="space-y-4">
-            <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-ph-info-bold" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-semibold text-highlighted">
-                {{ t('editor_section_details') }}
-              </h4>
-            </div>
+    <template #body>
+      <UForm :id="formId" :schema="schema" :state="state" class="space-y-8" @submit="onSubmit">
+        <!-- Section: Basic Info -->
+        <section class="space-y-4">
+          <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
+            <h4 class="text-sm font-semibold text-highlighted">
+              {{ t('editor_section_details') }}
+            </h4>
+          </div>
 
-            <UFormField
-              :label="t('editor_activity_title')"
-              name="title"
-              required
-              :description="t('editor_activity_title_help')"
-            >
-              <UInput
-                v-model="state.title"
-                :placeholder="t('editor_activity_title_placeholder')"
-                size="lg"
-                icon="i-ph-pencil-simple-bold"
-                class="w-full"
-              />
-            </UFormField>
+          <UFormField :label="t('editor_activity_title')" name="title" required>
+            <UInput
+              v-model="state.title"
+              :placeholder="t('editor_activity_title_placeholder')"
+              size="lg"
+              class="w-full"
+            />
+          </UFormField>
 
-            <UFormField
-              :label="t('editor_activity_type')"
-              name="type"
-              required
-              :description="t('editor_activity_type_help')"
-            >
-              <USelectMenu
-                v-model="state.type as any"
-                :items="activityOptions"
-                value-key="value"
-                label-key="label"
-                searchable
-                :placeholder="t('editor_activity_type_placeholder')"
-                size="lg"
-                class="w-full"
-              />
-            </UFormField>
+          <UFormField :label="t('editor_activity_type')" name="type" required>
+            <USelectMenu
+              v-model="state.type as any"
+              :items="activityOptions"
+              value-key="value"
+              label-key="label"
+              searchable
+              :placeholder="t('editor_activity_type_placeholder')"
+              size="lg"
+              class="w-full"
+            />
+          </UFormField>
 
-            <UFormField
-              :label="t('editor_local_tags')"
-              name="localTags"
-              :description="t('editor_local_tags_help')"
-            >
-              <UInputTags
-                v-model="localTags"
-                :placeholder="t('editor_local_tags_placeholder')"
-                size="lg"
-                color="neutral"
-                variant="outline"
-                class="w-full"
-              />
-            </UFormField>
-
-            <div v-if="intervalsTags.length > 0" class="space-y-2">
-              <div class="text-xs font-medium text-muted">
-                {{ t('editor_intervals_tags') }}
-              </div>
-              <div class="flex flex-wrap gap-2">
-                <UBadge
-                  v-for="tag in intervalsTags"
-                  :key="tag"
-                  color="neutral"
-                  variant="subtle"
-                  size="sm"
-                  class="font-semibold lowercase"
-                >
-                  {{ tag }}
-                </UBadge>
-              </div>
-              <p class="text-xs font-medium text-muted">
-                {{ t('editor_intervals_tags_hint') }}
-              </p>
-            </div>
-          </section>
-
-          <!-- Section: Time & Distance -->
-          <section class="space-y-4">
-            <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-ph-clock-bold" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-semibold text-highlighted">
-                {{ t('editor_section_time') }}
-              </h4>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <UFormField
-                :label="t('editor_date')"
-                name="date"
-                required
-                :hint="t('editor_date_hint')"
-              >
-                <UInput
-                  v-model="state.date"
-                  type="date"
-                  size="lg"
-                  icon="i-ph-calendar-blank-bold"
-                  class="w-full"
-                />
-              </UFormField>
-
-              <UFormField
-                :label="t('editor_start_time')"
-                name="startTime"
-                :hint="t('editor_start_time_hint')"
-              >
-                <UInput
-                  v-model="state.startTime"
-                  type="time"
-                  size="lg"
-                  icon="i-ph-clock-bold"
-                  class="w-full"
-                />
-              </UFormField>
-
-              <UFormField
-                :label="t('editor_duration')"
-                name="duration"
-                :description="t('editor_duration_help')"
-                class="md:col-span-2"
-              >
-                <div class="flex gap-2 items-center">
-                  <UInput
-                    v-model.number="durationHours"
-                    type="number"
-                    placeholder="0"
-                    :min="0"
-                    size="lg"
-                    class="w-24"
-                  >
-                    <template #trailing>
-                      <span class="text-xs font-semibold text-muted">h</span>
-                    </template>
-                  </UInput>
-                  <UInput
-                    v-model.number="durationMinutes"
-                    type="number"
-                    placeholder="0"
-                    :min="0"
-                    :max="59"
-                    size="lg"
-                    class="w-24"
-                  >
-                    <template #trailing>
-                      <span class="text-xs font-semibold text-muted">m</span>
-                    </template>
-                  </UInput>
-                  <UInput
-                    v-model.number="durationSeconds"
-                    type="number"
-                    placeholder="0"
-                    :min="0"
-                    :max="59"
-                    size="lg"
-                    class="w-24"
-                  >
-                    <template #trailing>
-                      <span class="text-xs font-semibold text-muted">s</span>
-                    </template>
-                  </UInput>
-                </div>
-              </UFormField>
-
-              <UFormField
-                :label="t('editor_distance')"
-                name="distanceKm"
-                :description="t('editor_distance_help')"
-              >
-                <UInput
-                  v-model.number="state.distanceKm"
-                  type="number"
-                  step="0.01"
-                  placeholder="0.00"
-                  size="lg"
-                  icon="i-ph-map-trifold-bold"
-                  class="w-full"
-                >
-                  <template #trailing>
-                    <span class="text-xs font-semibold text-muted">{{ distanceUnit }}</span>
-                  </template>
-                </UInput>
-              </UFormField>
-
-              <UFormField
-                :label="t('editor_elevation')"
-                name="elevationGain"
-                :description="t('editor_elevation_help')"
-              >
-                <UInput
-                  v-model.number="state.elevationGain"
-                  type="number"
-                  placeholder="0"
-                  size="lg"
-                  icon="i-ph-trend-up-bold"
-                  class="w-full"
-                >
-                  <template #trailing>
-                    <span class="text-xs font-semibold text-muted">{{ elevationUnit }}</span>
-                  </template>
-                </UInput>
-              </UFormField>
-            </div>
-          </section>
-
-          <!-- Section: Impact & Load -->
-          <section class="space-y-4">
-            <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-ph-gauge-bold" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-semibold text-highlighted">
-                {{ t('editor_section_impact') }}
-              </h4>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <UFormField
-                :label="t('editor_training_load')"
-                name="trainingLoad"
-                :description="t('editor_training_load_help')"
-              >
-                <UInput
-                  v-model.number="state.trainingLoad"
-                  type="number"
-                  step="1"
-                  placeholder="0"
-                  size="lg"
-                  icon="i-ph-fire-bold"
-                  class="w-full"
-                >
-                  <template #trailing>
-                    <UButton
-                      color="neutral"
-                      variant="link"
-                      size="xs"
-                      icon="i-ph-sparkle-bold"
-                      class="font-semibold text-xs"
-                      @click="
-                        () => {
-                          void estimateTSS()
-                        }
-                      "
-                    >
-                      {{ t('editor_estimate') }}
-                    </UButton>
-                  </template>
-                </UInput>
-              </UFormField>
-
-              <UFormField
-                :label="t('editor_calories')"
-                name="calories"
-                :description="t('editor_calories_help')"
-              >
-                <UInput
-                  v-model.number="state.calories"
-                  type="number"
-                  placeholder="0"
-                  size="lg"
-                  icon="i-ph-flask-bold"
-                  class="w-full"
-                >
-                  <template #trailing>
-                    <UButton
-                      color="neutral"
-                      variant="link"
-                      size="xs"
-                      icon="i-ph-sparkle-bold"
-                      class="font-semibold text-xs"
-                      @click="
-                        () => {
-                          void estimateCalories()
-                        }
-                      "
-                    >
-                      {{ t('editor_estimate') }}
-                    </UButton>
-                  </template>
-                </UInput>
-              </UFormField>
-            </div>
-          </section>
-
-          <!-- Section: Custom Metrics -->
-          <section v-if="customFieldDefinitions.length > 0" class="space-y-4">
-            <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-ph-puzzle-piece-bold" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-semibold text-highlighted">
-                {{ t('editor_section_custom') }}
-              </h4>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <UFormField
-                v-for="field in customFieldDefinitions"
-                :key="field.id"
-                :label="field.label"
-                :help="field.unit ? t('editor_custom_unit', { unit: field.unit }) : undefined"
-              >
-                <UInput
-                  v-if="field.dataType === 'NUMBER'"
-                  v-model.number="customMetrics[field.fieldKey]"
-                  type="number"
-                  class="w-full"
-                  size="lg"
-                />
-                <UInput
-                  v-else-if="field.dataType === 'STRING'"
-                  v-model="customMetrics[field.fieldKey]"
-                  class="w-full"
-                  size="lg"
-                />
-                <UCheckbox
-                  v-else-if="field.dataType === 'BOOLEAN'"
-                  v-model="customMetrics[field.fieldKey]"
-                />
-              </UFormField>
-            </div>
-          </section>
-
-          <!-- Section: Additional Info -->
-          <section class="space-y-4">
-            <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-ph-chat-text-bold" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-semibold text-highlighted">
-                {{ t('editor_section_additional') }}
-              </h4>
-            </div>
-
-            <UFormField
-              :label="t('editor_notes')"
-              name="description"
-              :description="t('editor_notes_help')"
-            >
-              <UTextarea
-                v-model="state.description"
-                :placeholder="t('editor_notes_placeholder')"
-                :rows="4"
-                size="lg"
-                class="w-full"
-              />
-            </UFormField>
-          </section>
-        </div>
-
-        <div class="flex justify-between items-center p-6 border-t border-default bg-muted">
-          <UButton
-            :label="t('editor_delete')"
-            color="error"
-            variant="ghost"
-            icon="i-ph-trash-bold"
-            class="font-semibold"
-            @click="
-              () => {
-                void $emit('delete')
-              }
-            "
-          />
-          <div class="flex gap-3">
-            <UButton
-              :label="t('editor_cancel')"
+          <UFormField
+            :label="t('editor_local_tags')"
+            name="localTags"
+            :description="t('editor_local_tags_help')"
+          >
+            <UInputTags
+              v-model="localTags"
+              :placeholder="t('editor_local_tags_placeholder')"
+              size="lg"
               color="neutral"
               variant="outline"
-              @click="
-                () => {
-                  isOpen = false
-                }
-              "
+              class="w-full"
             />
-            <UButton
-              type="submit"
-              :label="t('editor_save')"
-              color="primary"
-              class="px-6 font-semibold"
-              :loading="saving"
-            />
+          </UFormField>
+
+          <div v-if="intervalsTags.length > 0" class="space-y-2">
+            <div class="text-xs font-medium text-muted">
+              {{ t('editor_intervals_tags') }}
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <UBadge
+                v-for="tag in intervalsTags"
+                :key="tag"
+                color="neutral"
+                variant="subtle"
+                size="sm"
+                class="font-semibold lowercase"
+              >
+                {{ tag }}
+              </UBadge>
+            </div>
+            <p class="text-xs font-medium text-muted">
+              {{ t('editor_intervals_tags_hint') }}
+            </p>
           </div>
-        </div>
+        </section>
+
+        <!-- Section: Time & Distance -->
+        <section class="space-y-4">
+          <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
+            <h4 class="text-sm font-semibold text-highlighted">
+              {{ t('editor_section_time') }}
+            </h4>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <UFormField :label="t('editor_date')" name="date" required>
+              <UInput v-model="state.date" type="date" size="lg" class="w-full" />
+            </UFormField>
+
+            <UFormField :label="t('editor_start_time')" name="startTime">
+              <UInput v-model="state.startTime" type="time" size="lg" class="w-full" />
+            </UFormField>
+
+            <UFormField :label="t('editor_duration')" name="duration" class="md:col-span-2">
+              <div class="flex gap-2 items-center">
+                <UInput
+                  v-model.number="durationHours"
+                  type="number"
+                  placeholder="0"
+                  :min="0"
+                  size="lg"
+                  class="w-24"
+                >
+                  <template #trailing>
+                    <span class="text-xs font-semibold text-muted">h</span>
+                  </template>
+                </UInput>
+                <UInput
+                  v-model.number="durationMinutes"
+                  type="number"
+                  placeholder="0"
+                  :min="0"
+                  :max="59"
+                  size="lg"
+                  class="w-24"
+                >
+                  <template #trailing>
+                    <span class="text-xs font-semibold text-muted">m</span>
+                  </template>
+                </UInput>
+                <UInput
+                  v-model.number="durationSeconds"
+                  type="number"
+                  placeholder="0"
+                  :min="0"
+                  :max="59"
+                  size="lg"
+                  class="w-24"
+                >
+                  <template #trailing>
+                    <span class="text-xs font-semibold text-muted">s</span>
+                  </template>
+                </UInput>
+              </div>
+            </UFormField>
+
+            <UFormField :label="t('editor_distance')" name="distanceKm">
+              <UInput
+                v-model.number="state.distanceKm"
+                type="number"
+                step="0.01"
+                placeholder="0.00"
+                size="lg"
+                class="w-full"
+              >
+                <template #trailing>
+                  <span class="text-xs font-semibold text-muted">{{ distanceUnit }}</span>
+                </template>
+              </UInput>
+            </UFormField>
+
+            <UFormField :label="t('editor_elevation')" name="elevationGain">
+              <UInput
+                v-model.number="state.elevationGain"
+                type="number"
+                placeholder="0"
+                size="lg"
+                class="w-full"
+              >
+                <template #trailing>
+                  <span class="text-xs font-semibold text-muted">{{ elevationUnit }}</span>
+                </template>
+              </UInput>
+            </UFormField>
+          </div>
+        </section>
+
+        <!-- Section: Impact & Load -->
+        <section class="space-y-4">
+          <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
+            <h4 class="text-sm font-semibold text-highlighted">
+              {{ t('editor_section_impact') }}
+            </h4>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <UFormField
+              :label="t('editor_training_load')"
+              name="trainingLoad"
+              :description="t('editor_training_load_help')"
+            >
+              <UInput
+                v-model.number="state.trainingLoad"
+                type="number"
+                step="1"
+                placeholder="0"
+                size="lg"
+                class="w-full"
+              >
+                <template #trailing>
+                  <UButton
+                    color="neutral"
+                    variant="link"
+                    size="xs"
+                    icon="i-ph-sparkle-bold"
+                    @click="
+                      () => {
+                        void estimateTSS()
+                      }
+                    "
+                  >
+                    {{ t('editor_estimate') }}
+                  </UButton>
+                </template>
+              </UInput>
+            </UFormField>
+
+            <UFormField
+              :label="t('editor_calories')"
+              name="calories"
+              :description="t('editor_calories_help')"
+            >
+              <UInput
+                v-model.number="state.calories"
+                type="number"
+                placeholder="0"
+                size="lg"
+                class="w-full"
+              >
+                <template #trailing>
+                  <UButton
+                    color="neutral"
+                    variant="link"
+                    size="xs"
+                    icon="i-ph-sparkle-bold"
+                    @click="
+                      () => {
+                        void estimateCalories()
+                      }
+                    "
+                  >
+                    {{ t('editor_estimate') }}
+                  </UButton>
+                </template>
+              </UInput>
+            </UFormField>
+          </div>
+        </section>
+
+        <!-- Section: Custom Metrics -->
+        <section v-if="customFieldDefinitions.length > 0" class="space-y-4">
+          <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
+            <h4 class="text-sm font-semibold text-highlighted">
+              {{ t('editor_section_custom') }}
+            </h4>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <UFormField
+              v-for="field in customFieldDefinitions"
+              :key="field.id"
+              :label="field.label"
+              :help="field.unit ? t('editor_custom_unit', { unit: field.unit }) : undefined"
+            >
+              <UInput
+                v-if="field.dataType === 'NUMBER'"
+                v-model.number="customMetrics[field.fieldKey]"
+                type="number"
+                class="w-full"
+                size="lg"
+              />
+              <UInput
+                v-else-if="field.dataType === 'STRING'"
+                v-model="customMetrics[field.fieldKey]"
+                class="w-full"
+                size="lg"
+              />
+              <UCheckbox
+                v-else-if="field.dataType === 'BOOLEAN'"
+                v-model="customMetrics[field.fieldKey]"
+              />
+            </UFormField>
+          </div>
+        </section>
+
+        <!-- Section: Additional Info -->
+        <section class="space-y-4">
+          <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
+            <h4 class="text-sm font-semibold text-highlighted">
+              {{ t('editor_section_additional') }}
+            </h4>
+          </div>
+
+          <UFormField :label="t('editor_notes')" name="description">
+            <UTextarea
+              v-model="state.description"
+              :placeholder="t('editor_notes_placeholder')"
+              :rows="4"
+              size="lg"
+              class="w-full"
+            />
+          </UFormField>
+        </section>
       </UForm>
+    </template>
+
+    <template #footer>
+      <UButton
+        :aria-label="t('editor_delete')"
+        color="error"
+        variant="ghost"
+        icon="i-ph-trash-bold"
+        class="me-auto"
+        @click="
+          () => {
+            void $emit('delete')
+          }
+        "
+      >
+        <span class="hidden sm:inline">{{ t('editor_delete') }}</span>
+      </UButton>
+      <UButton
+        :label="t('editor_cancel')"
+        color="neutral"
+        variant="outline"
+        @click="
+          () => {
+            isOpen = false
+          }
+        "
+      />
+      <UButton
+        type="submit"
+        :form="formId"
+        :label="t('editor_save')"
+        color="primary"
+        :loading="saving"
+      />
     </template>
   </UModal>
 </template>
@@ -414,6 +352,7 @@
 
   const isOpen = defineModel<boolean>('open', { default: false })
   const saving = ref(false)
+  const formId = useId()
   const toast = useToast()
   const { formatUserDate, timezone, getUserDateFromLocal } = useFormat()
   const { units, distanceUnit, elevationUnit } = useDistanceUnits()

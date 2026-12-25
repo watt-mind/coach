@@ -3,19 +3,7 @@
     <template #header>
       <UDashboardNavbar :ui="{ title: 'hidden!' }">
         <template #leading>
-          <UButton
-            color="neutral"
-            variant="ghost"
-            icon="i-ph-arrow-left-bold"
-            class="hidden sm:flex"
-            @click="
-              () => {
-                void goBack()
-              }
-            "
-          >
-            {{ t('detail_back') }}
-          </UButton>
+          <UiBackButton to="/activities" history />
         </template>
         <template #right>
           <TriggerMonitorButton />
@@ -194,7 +182,7 @@
             </template>
           </UAlert>
           <!-- What the session is, why, and how hard -->
-          <section class="rounded-xl border border-default bg-default p-4 sm:p-6">
+          <section class="rounded-xl border border-default bg-default p-4 sm:p-5">
             <div class="flex items-center gap-1 text-sm text-muted">
               <UButton
                 :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
@@ -339,7 +327,6 @@
                   size="sm"
                   color="primary"
                   variant="solid"
-                  class="font-semibold text-xs"
                   :loading="generating"
                   :disabled="generating"
                   @click="
@@ -377,7 +364,6 @@
               :nutrition-settings="nutritionSettings"
               :can-edit-strategy="Boolean(workout?.id)"
               :updating-strategy="updatingFuelingStrategy"
-              class="-mx-4 ring-0 sm:-mx-5"
               @change-fueling-strategy="updateFuelingStrategy"
             />
           </UiFold>
@@ -757,18 +743,6 @@
         />
       </div>
     </template>
-    <template #footer>
-      <UButton
-        :label="t('detail_close')"
-        color="neutral"
-        variant="outline"
-        @click="
-          () => {
-            showDownloadModal = false
-          }
-        "
-      />
-    </template>
   </UModal>
 
   <UModal
@@ -913,6 +887,16 @@
     </template>
     <template #footer>
       <UButton
+        :label="t('detail_cancel')"
+        color="neutral"
+        variant="outline"
+        @click="
+          () => {
+            showEjectModal = false
+          }
+        "
+      />
+      <UButton
         :label="t('detail_eject_button')"
         color="error"
         :loading="ejecting"
@@ -988,18 +972,6 @@
         @update:expiry-value="shareExpiryValue = $event"
         @generate="generateShareLink"
         @copy="copyToClipboard"
-      />
-    </template>
-    <template #footer>
-      <UButton
-        :label="t('detail_close')"
-        color="neutral"
-        variant="outline"
-        @click="
-          () => {
-            isShareModalOpen = false
-          }
-        "
       />
     </template>
   </UModal>
@@ -2759,6 +2731,11 @@
       showMessageModal.value = false
     } catch (error: any) {
       generatingMessages.value = false
+      if ((error?.statusCode ?? error?.status) === 429) {
+        const { showQuotaPaywall } = useQuotaPaywall()
+        await showQuotaPaywall({ operation: 'generate_workout_messages', reason: 'quota_exceeded' })
+        return
+      }
       toast.add({
         title: t.value('detail_generation_failed'),
         description: serverError(error) || t.value('detail_toast_messages_failed'),
@@ -2998,7 +2975,7 @@
   }
 
   function goBack() {
-    router.back()
+    void goBackOr('/activities')
   }
 
   function navigateToNeighbor(direction: 'previous' | 'next') {

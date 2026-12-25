@@ -2,7 +2,10 @@ import { z } from 'zod/v3'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { requireCoachAccessToAthlete } from '../../../../utils/coaching-auth'
+import { templateWeekday, templateWorkoutDate } from '../../../../utils/plans/template-dates'
+import { hasNoDuration } from '../../../../utils/planned-workout-kind'
 import {
+  assertPlannedWorkoutCanBeCreated,
   createPlannedWorkoutForUser,
   deletePlannedWorkoutForUser
 } from '../../../../utils/planned-workout-service'
@@ -85,6 +88,55 @@ export default defineEventHandler(async (event) => {
   let deletedCount = 0
   let createdCount = 0
 
+  const newWorkouts = []
+  for (const block of template.blocks) {
+    let weeksBefore = 0
+    for (const candidate of template.blocks) {
+      if (candidate.order < block.order) weeksBefore += candidate.durationWeeks
+    }
+
+    const blockStartDate = new Date(startDate)
+    blockStartDate.setUTCDate(blockStartDate.getUTCDate() + weeksBefore * 7)
+
+    for (const week of block.weeks) {
+      const weekStartDate = new Date(blockStartDate)
+      weekStartDate.setUTCDate(weekStartDate.getUTCDate() + (week.weekNumber - 1) * 7)
+
+      for (const workout of week.workouts) {
+        const workoutDate = templateWorkoutDate(weekStartDate, templateWeekday(workout))
+
+        newWorkouts.push({
+          week: weeksBefore + week.weekNumber,
+          data: {
+            date: workoutDate.toISOString(),
+            startTime: workout.startTime,
+            title: workout.title,
+            description: workout.description || '',
+            type: workout.type || 'Ride',
+            category: workout.category || 'Workout',
+            durationSec: workout.durationSec || 0,
+            tss: workout.tss,
+            workIntensity: workout.workIntensity,
+            structuredWorkout: workout.structuredWorkout || undefined,
+            fuelingStrategy: workout.fuelingStrategy || undefined
+          }
+        })
+      }
+    }
+  }
+
+  // Nothing may be deleted for a template that cannot be scheduled in full.
+  for (const { week, data } of newWorkouts) {
+    try {
+      await assertPlannedWorkoutCanBeCreated(targetUserId, data)
+    } catch (error: any) {
+      throw createError({
+        statusCode: 422,
+        message: `The plan was not applied. "${data.title}" in week ${week} cannot be scheduled: ${error.message}`
+      })
+    }
+  }
+
   if (body.replaceFutureWorkouts) {
     const futureWorkouts = await prisma.plannedWorkout.findMany({
       where: {
@@ -101,47 +153,9 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  for (const block of template.blocks) {
-    let weeksBefore = 0
-    for (const candidate of template.blocks) {
-      if (candidate.order < block.order) weeksBefore += candidate.durationWeeks
-    }
-
-    const blockStartDate = new Date(startDate)
-    blockStartDate.setUTCDate(blockStartDate.getUTCDate() + weeksBefore * 7)
-
-    for (const week of block.weeks) {
-      const weekStartDate = new Date(blockStartDate)
-      weekStartDate.setUTCDate(weekStartDate.getUTCDate() + (week.weekNumber - 1) * 7)
-
-      for (const workout of week.workouts) {
-        const dayOffset =
-          workout.dayIndex !== null && workout.dayIndex !== undefined
-            ? workout.dayIndex
-            : (() => {
-                const jsDay = new Date(workout.date).getUTCDay()
-                return jsDay === 0 ? 6 : jsDay - 1
-              })()
-
-        const workoutDate = new Date(weekStartDate)
-        workoutDate.setUTCDate(workoutDate.getUTCDate() + dayOffset)
-
-        await createPlannedWorkoutForUser(targetUserId, {
-          date: workoutDate.toISOString(),
-          startTime: workout.startTime,
-          title: workout.title,
-          description: workout.description || '',
-          type: workout.type || 'Ride',
-          category: workout.category || 'Workout',
-          durationSec: workout.durationSec || 0,
-          tss: workout.tss,
-          workIntensity: workout.workIntensity,
-          structuredWorkout: workout.structuredWorkout || undefined,
-          fuelingStrategy: workout.fuelingStrategy || undefined
-        })
-        createdCount += 1
-      }
-    }
+  for (const { data } of newWorkouts) {
+    await createPlannedWorkoutForUser(targetUserId, data, { publish: !hasNoDuration(data) })
+    createdCount += 1
   }
 
   return {

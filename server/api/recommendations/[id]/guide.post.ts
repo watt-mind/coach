@@ -1,3 +1,5 @@
+import { assertQuotaAllowed } from '../../../utils/quotas/http'
+import { AI_FEATURE_QUOTA_MESSAGE } from '../../../utils/quotas/messages'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { dispatchTask } from '../../../utils/task-dispatcher'
@@ -44,12 +46,20 @@ export default defineEventHandler(async (event) => {
 
   if (!user) throw createError({ statusCode: 404, message: 'User not found' })
 
+  await assertQuotaAllowed(
+    user.id,
+    'generate_implementation_guide',
+    AI_FEATURE_QUOTA_MESSAGE,
+    event
+  )
+
   // Trigger the generation task
   const handle = await dispatchTask(
     'generate-implementation-guide',
     {
       userId: user.id,
-      recommendationId: id!
+      recommendationId: id!,
+      requestedAt: new Date().toISOString()
     },
     {
       concurrencyKey: user.id,

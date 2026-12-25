@@ -69,64 +69,28 @@
     <UModal
       v-model:open="showExplanation"
       :ui="{ content: 'sm:max-w-lg' }"
-      :title="t('pmc_modal_title')"
-      :description="t('pmc_modal_description')"
+      :title="activeExplanation.title"
     >
-      <template #content>
-        <div class="p-6 space-y-4">
-          <div class="flex items-center gap-3">
-            <div class="p-2 rounded-lg bg-elevated">
-              <UIcon
-                :name="activeExplanation.icon"
-                class="size-6"
-                :class="activeExplanation.color"
-              />
-            </div>
-            <div>
-              <h3 class="text-base font-semibold text-highlighted">
-                {{ activeExplanation.title }}
-              </h3>
-              <p class="text-xs text-muted font-medium">
-                {{ t('pmc_modal_subtitle') }}
-              </p>
-            </div>
+      <template #body>
+        <div class="space-y-4">
+          <p class="flex flex-wrap items-baseline gap-x-2">
+            <span class="text-2xl font-semibold tabular-nums text-highlighted">{{
+              activeExplanation.value
+            }}</span>
+            <span v-if="activeExplanation.note" class="text-sm text-muted">{{
+              activeExplanation.note
+            }}</span>
+          </p>
+          <p class="text-sm leading-relaxed text-default">{{ activeExplanation.description }}</p>
+
+          <div v-if="activeExplanation.formula" class="space-y-1">
+            <p class="text-xs font-medium text-muted">{{ t('pmc_modal_formula') }}</p>
+            <p class="text-sm text-default">{{ activeExplanation.formula }}</p>
           </div>
 
-          <div class="space-y-4">
-            <div class="p-4 bg-muted rounded-xl border border-default">
-              <p class="text-sm leading-relaxed text-default font-medium">
-                {{ activeExplanation.description }}
-              </p>
-            </div>
-
-            <div v-if="activeExplanation.formula" class="space-y-1.5">
-              <span class="text-xs font-medium text-muted">{{ t('pmc_modal_formula') }}</span>
-              <div class="p-3 bg-elevated rounded-lg border border-default">
-                <code class="text-xs font-semibold text-info">{{ activeExplanation.formula }}</code>
-              </div>
-            </div>
-
-            <div class="space-y-1.5">
-              <span class="text-xs font-medium text-muted">{{ t('pmc_modal_tip') }}</span>
-              <p class="text-xs text-toned leading-relaxed">
-                {{ activeExplanation.tip }}
-              </p>
-            </div>
-          </div>
-
-          <div class="flex justify-end pt-2">
-            <UButton
-              color="neutral"
-              variant="outline"
-              class="font-semibold text-xs"
-              @click="
-                () => {
-                  showExplanation = false
-                }
-              "
-            >
-              {{ t('pmc_modal_close') }}
-            </UButton>
+          <div class="space-y-1">
+            <p class="text-xs font-medium text-muted">{{ t('pmc_modal_tip') }}</p>
+            <p class="text-sm leading-relaxed text-default">{{ activeExplanation.tip }}</p>
           </div>
         </div>
       </template>
@@ -229,7 +193,7 @@
     return current - start
   })
 
-  const signed = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}`
+  const signed = (value: number) => `${value > 0 ? '+' : ''}${formatNumber(value, 1)}`
 
   const statement = computed(() => {
     const days = props.days || 90
@@ -259,7 +223,7 @@
       {
         type: 'fatigue' as const,
         label: t.value('pmc_fatigue'),
-        value: (summary.currentATL ?? 0).toFixed(1),
+        value: formatNumber(summary.currentATL ?? 0, 1),
         valueClass: 'text-highlighted',
         note: atlChange.value ? t.value('pmc_change', { change: signed(atlChange.value) }) : ''
       },
@@ -273,7 +237,7 @@
       {
         type: 'tss' as const,
         label: t.value('pmc_card_avg_tss'),
-        value: (summary.avgTSS ?? 0).toFixed(1),
+        value: formatNumber(summary.avgTSS ?? 0, 1),
         valueClass: 'text-highlighted',
         note: t.value('pmc_per_session')
       }
@@ -287,39 +251,42 @@
   const explanations = computed(() => ({
     fitness: {
       title: t.value('pmc_card_fitness'),
-      icon: 'i-ph-chart-line-up-bold',
-      color: 'text-info',
       description: t.value('pmc_fitness_description'),
       formula: t.value('pmc_fitness_formula'),
       tip: t.value('pmc_fitness_tip')
     },
     fatigue: {
       title: t.value('pmc_card_fatigue'),
-      icon: 'i-ph-fire-bold',
-      color: 'text-warning',
       description: t.value('pmc_fatigue_description'),
       formula: t.value('pmc_fatigue_formula'),
       tip: t.value('pmc_fatigue_tip')
     },
     form: {
       title: t.value('pmc_card_form'),
-      icon: 'i-ph-scales-bold',
-      color: 'text-warning',
       description: t.value('pmc_form_description'),
       formula: t.value('pmc_form_formula'),
       tip: t.value('pmc_form_tip')
     },
     tss: {
       title: t.value('pmc_tss_title'),
-      icon: 'i-ph-calculator-bold',
-      color: 'text-muted',
       description: t.value('pmc_tss_description'),
       formula: 'TSS = (sec * NP * IF) / (FTP * 3600) * 100',
       tip: t.value('pmc_tss_tip')
     }
   }))
 
-  const activeExplanation = computed(() => explanations.value[explanationType.value])
+  const activeExplanation = computed(() => {
+    const metric = metrics.value.find((item) => item.type === explanationType.value)
+    return {
+      ...explanations.value[explanationType.value],
+      value: metric?.value ?? formatNumber(pmcData.value?.summary?.currentCTL ?? 0, 1),
+      note: metric
+        ? metric.note
+        : ctlChange.value
+          ? t.value('pmc_change', { change: signed(ctlChange.value) })
+          : ''
+    }
+  })
 
   function openExplanation(type: 'fitness' | 'fatigue' | 'form' | 'tss') {
     explanationType.value = type
@@ -371,7 +338,7 @@
       pointHoverRadius: 4,
       tension: chartSettings.value.smooth ? 0.4 : 0,
       fill: false,
-      endLabel: (value: number) => `${Math.round(value)}`
+      endLabel: (value: number) => formatNumber(value)
     }
   }
 
@@ -388,7 +355,7 @@
     datasets: [
       {
         ...line('tsb', t.value('pmc_dataset_tsb'), theme.colors.value.get('amber', 400), 2),
-        endLabel: (value: number) => `${value > 0 ? '+' : ''}${Math.round(value)}`,
+        endLabel: (value: number) => `${value > 0 ? '+' : ''}${formatNumber(value)}`,
         endLabelColor: theme.colors.value.chartText
       }
     ]
@@ -400,7 +367,7 @@
     bodyFont: { size: 12 },
     displayColors: true,
     callbacks: {
-      label: (context: any) => `${context.dataset.label}: ${context.parsed.y.toFixed(1)}`,
+      label: (context: any) => `${context.dataset.label}: ${formatNumber(context.parsed.y, 1)}`,
       afterBody: (items: any[]) => {
         const events = getWellnessEventsForDate(
           filteredWellnessEvents.value,
@@ -428,6 +395,8 @@
 
   const loadOptions = computed(() => ({
     ...baseOptions.value,
+    // Room for the names of the marked days.
+    layout: { padding: { top: 20, right: 36 } },
     plugins: {
       legend: { display: false },
       datalabels: {
@@ -440,7 +409,7 @@
         anchor: 'end' as const,
         offset: 4,
         font: { size: 12, weight: 500 },
-        formatter: (value: any) => Math.round(value)
+        formatter: (value: any) => formatNumber(value)
       },
       tooltip: tooltip.value,
       wellnessOverlays:

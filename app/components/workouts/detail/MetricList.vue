@@ -29,7 +29,7 @@
           ? tt(metricTooltipKeys[metric.metricKey ?? metric.label]!)
           : undefined
       "
-      class="flex justify-between py-2.5 border-b border-default group cursor-pointer hover:bg-muted px-2 -mx-2 transition-colors"
+      class="flex justify-between py-2.5 border-b border-default group cursor-pointer hover:bg-muted transition-colors"
       @click="
         () => {
           void emit('open-metric', {
@@ -75,10 +75,6 @@
       </div>
       <div class="flex items-center gap-2">
         <span class="text-sm font-semibold text-highlighted">{{ metric.value }}</span>
-        <UIcon
-          name="i-ph-magnifying-glass-bold"
-          class="w-3.5 h-3.5 text-dimmed opacity-0 group-hover:opacity-100"
-        />
       </div>
     </div>
   </div>

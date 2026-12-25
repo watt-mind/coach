@@ -3,15 +3,7 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <UDashboardSidebarCollapse />
-          <UButton
-            icon="i-ph-arrow-left-bold"
-            color="neutral"
-            variant="ghost"
-            to="/reports"
-            size="sm"
-            :aria-label="tr('back_aria', 'Back to reports')"
-          />
+          <UiBackButton to="/reports" :label="tr('back_aria', 'Back to reports')" />
         </template>
       </UDashboardNavbar>
     </template>
@@ -20,7 +12,7 @@
       <div class="w-full max-w-4xl mx-auto space-y-4 sm:space-y-6">
         <div v-if="pending && !report" class="space-y-4 sm:space-y-6">
           <!-- Header Skeleton -->
-          <div class="mb-6 px-1 sm:px-0">
+          <div class="mb-6">
             <div class="space-y-2 mb-4">
               <USkeleton class="h-8 w-64" />
               <div class="flex items-center gap-2">
@@ -46,7 +38,7 @@
 
         <div v-else-if="report" class="space-y-4 sm:space-y-6">
           <!-- Header -->
-          <div class="mb-6 px-1 sm:px-0">
+          <div class="mb-6">
             <div class="mb-4">
               <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
                 {{ reportTitle }}
@@ -607,7 +599,7 @@
                   class="text-center"
                 >
                   <div class="text-2xl font-semibold text-primary">
-                    {{ Math.round(report.analysisJson.metrics_summary.total_duration_minutes) }}
+                    {{ formatNumber(report.analysisJson.metrics_summary.total_duration_minutes) }}
                   </div>
                   <div class="text-sm text-toned mt-1">
                     {{ tr('minutes', 'Minutes') }}
@@ -616,7 +608,7 @@
 
                 <div v-if="report.analysisJson.metrics_summary.total_tss" class="text-center">
                   <div class="text-2xl font-semibold text-primary">
-                    {{ Math.round(report.analysisJson.metrics_summary.total_tss) }}
+                    {{ formatNumber(report.analysisJson.metrics_summary.total_tss) }}
                   </div>
                   <div class="text-sm text-toned mt-1">
                     {{ tr('total_tss', 'Total TSS') }}
@@ -625,7 +617,7 @@
 
                 <div v-if="report.analysisJson.metrics_summary.avg_power" class="text-center">
                   <div class="text-2xl font-semibold text-primary">
-                    {{ Math.round(report.analysisJson.metrics_summary.avg_power) }}W
+                    {{ Math.round(report.analysisJson.metrics_summary.avg_power) }} W
                   </div>
                   <div class="text-sm text-toned mt-1">
                     {{ tr('avg_power', 'Avg Power') }}
@@ -708,7 +700,9 @@
                   <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-2 text-sm text-toned">
                     <span v-if="rn.nutrition.calories">
                       {{
-                        tr('nutrition_calories', '{value} cal', { value: rn.nutrition.calories })
+                        tr('nutrition_calories', '{value} cal', {
+                          value: formatNumber(rn.nutrition.calories)
+                        })
                       }}
                       <span v-if="rn.nutrition.caloriesGoal" class="text-xs">
                         ({{
@@ -718,17 +712,27 @@
                     </span>
                     <span v-if="rn.nutrition.protein">
                       {{
-                        tr('nutrition_protein', '{value}g protein', { value: rn.nutrition.protein })
+                        tr('nutrition_protein', '{value} g protein', {
+                          value: formatNumber(rn.nutrition.protein, 1, { trimZeros: true })
+                        })
                       }}
                       <span v-if="rn.nutrition.proteinGoal" class="text-xs">
                         ({{ Math.round((rn.nutrition.protein / rn.nutrition.proteinGoal) * 100) }}%)
                       </span>
                     </span>
                     <span v-if="rn.nutrition.carbs">
-                      {{ tr('nutrition_carbs', '{value}g carbs', { value: rn.nutrition.carbs }) }}
+                      {{
+                        tr('nutrition_carbs', '{value} g carbs', {
+                          value: formatNumber(rn.nutrition.carbs, 1, { trimZeros: true })
+                        })
+                      }}
                     </span>
                     <span v-if="rn.nutrition.fat">
-                      {{ tr('nutrition_fat', '{value}g fat', { value: rn.nutrition.fat }) }}
+                      {{
+                        tr('nutrition_fat', '{value} g fat', {
+                          value: formatNumber(rn.nutrition.fat, 1, { trimZeros: true })
+                        })
+                      }}
                     </span>
                   </div>
                 </div>
@@ -786,10 +790,12 @@
                     </span>
                     <span v-if="rw.workout.averageWatts">
                       {{
-                        tr('workout_avg_watts', '{value}W avg', { value: rw.workout.averageWatts })
+                        tr('workout_avg_watts', '{value} W avg', { value: rw.workout.averageWatts })
                       }}
                     </span>
-                    <span v-if="rw.workout.tss"> {{ Math.round(rw.workout.tss) }} TSS </span>
+                    <span v-if="formatStressScore(rw.workout)">
+                      {{ formatStressScore(rw.workout) }}
+                    </span>
                     <span v-if="rw.workout.distanceMeters">
                       {{ formatDistance(rw.workout.distanceMeters) }}
                     </span>
@@ -829,7 +835,7 @@
               <div class="flex items-center justify-between text-sm text-toned">
                 <span>{{
                   tr('confidence', 'Confidence: {value}%', {
-                    value: (report.suggestions.confidence * 100).toFixed(0)
+                    value: formatNumber(report.suggestions.confidence * 100)
                   })
                 }}</span>
                 <span>{{ tr('model', 'Model: {version}', { version: report.modelVersion }) }}</span>
@@ -875,6 +881,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatStressScore } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { formatDistance as formatDist } from '~/utils/metrics'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'

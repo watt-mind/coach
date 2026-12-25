@@ -96,7 +96,7 @@ describe(`POST /api/plans/:id/activate start date (TZ=${process.env.TZ})`, () =>
     const plan = await activate(input)
 
     expect(plan.startDate).toEqual(day)
-    expect(plan.blocks.create[0].weeks.create[0].workouts.create[0].date).toEqual(day)
+    expect(plan.blocks.create[0].weeks.create[0].startDate).toEqual(day)
     expect(clearPlan).toHaveBeenCalledWith(tx, 'user-1', 'old-plan', day)
   })
 

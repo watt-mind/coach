@@ -1,5 +1,9 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
+import { formatStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import './init'
+import { checkQuota } from '../server/utils/quotas/engine'
+import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
+import { quotaUsageOperations } from '../server/utils/quotas/registry'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
@@ -112,7 +116,8 @@ async function generateUnifiedNutritionAnalysis(
   userId: string,
   period: number,
   summary: any,
-  timezone: string
+  timezone: string,
+  unit: RunUnit
 ): Promise<{ analysis: BatchedAnalysisResponse; usageId?: string }> {
   // Fetch recent nutrition data for context
   const startDate = getStartOfDaysAgoUTC(timezone, period)
@@ -177,9 +182,11 @@ For each metric, provide:
       userId,
       operation: 'nutrition_score_explanation_batch',
       entityType: 'ScoreTrendExplanation',
-      entityId: undefined, // Multiple entities
+      entityId: unit.runId,
+      counted: !unit.isTaken,
       onUsageLogged: (id) => {
         usageId = id
+        unit.isTaken = true
       }
     }
   )
@@ -191,7 +198,8 @@ async function generateUnifiedWorkoutAnalysis(
   userId: string,
   period: number,
   summary: any,
-  timezone: string
+  timezone: string,
+  unit: RunUnit
 ): Promise<{ analysis: BatchedAnalysisResponse; usageId?: string }> {
   // Fetch recent workout data for context
   const startDate = getStartOfDaysAgoUTC(timezone, period)
@@ -206,7 +214,7 @@ async function generateUnifiedWorkoutAnalysis(
         title: true,
         type: true,
         durationSec: true,
-        tss: true,
+        ...WORKOUT_LOAD_SELECT,
         averageWatts: true,
         averageHr: true,
         rpe: true,
@@ -239,7 +247,7 @@ ${formatAthleteIdentity(user)}
 RECENT WORKOUTS:
 ${workouts
   .map((w) => {
-    return `- ${formatUserDate(w.date, timezone)}: ${w.title} (${w.type}) - ${Math.round(w.durationSec / 60)}min, TSS: ${w.tss?.toFixed(0) || 'N/A'}, Power: ${w.averageWatts || 'N/A'}W, HR: ${w.averageHr || 'N/A'}bpm, RPE: ${w.rpe || 'N/A'}, Feel: ${w.feel ? w.feel * 2 : 'N/A'}/10`
+    return `- ${formatUserDate(w.date, timezone)}: ${w.title} (${w.type}) - ${Math.round(w.durationSec / 60)}min, ${formatStressScore(w) ?? 'TSS: N/A'}, Power: ${w.averageWatts || 'N/A'}W, HR: ${w.averageHr || 'N/A'}bpm, RPE: ${w.rpe || 'N/A'}, Feel: ${w.feel ? w.feel * 2 : 'N/A'}/10`
   })
   .join('\n')}
 
@@ -260,9 +268,11 @@ For each metric, provide:
       userId,
       operation: 'workout_score_explanation_batch',
       entityType: 'ScoreTrendExplanation',
-      entityId: undefined,
+      entityId: unit.runId,
+      counted: !unit.isTaken,
       onUsageLogged: (id) => {
         usageId = id
+        unit.isTaken = true
       }
     }
   )
@@ -323,13 +333,16 @@ async function calculateWorkoutSummary(userId: string, period: number, timezone:
   }
 }
 
-type GenerateScoreExplanationsPayload = { userId: string; force?: boolean }
+type GenerateScoreExplanationsPayload = { userId: string; force?: boolean; requestedAt?: string }
+
+/** One run takes one unit of the allowance, however many batches it generates. */
+type RunUnit = { runId?: string; isTaken: boolean }
 
 export async function runGenerateScoreExplanations(
   payload: GenerateScoreExplanationsPayload,
-  context?: { runId?: string }
+  context?: { runId?: string; attemptNumber?: number }
 ) {
-  const { userId, force } = payload
+  const { userId, force, requestedAt } = payload
   // A failed period is skipped, but nothing more may start once the task's deadline has passed.
   const stopAtDeadline = () => getCurrentTaskExecution()?.signal?.throwIfAborted()
 
@@ -337,6 +350,29 @@ export async function runGenerateScoreExplanations(
   logger.log('🎯 GENERATING SCORE EXPLANATIONS (BATCHED)')
   logger.log('='.repeat(60))
   logger.log(`User ID: ${userId}`)
+
+  const unit: RunUnit = {
+    runId: context?.runId,
+    // A retry goes on with the unit that the earlier attempt took.
+    isTaken:
+      !!context?.runId &&
+      (await hasRetriedRunUsage({
+        userId,
+        entityId: context.runId,
+        operation: quotaUsageOperations('score_explanations'),
+        requestedAt,
+        attemptNumber: context.attemptNumber
+      }))
+  }
+  try {
+    if (!unit.isTaken) await checkQuota(userId, 'score_explanations')
+  } catch (quotaError: any) {
+    if (quotaError.statusCode === 429) {
+      logger.warn('Score explanation quota exceeded', { userId })
+      return { success: false, reason: 'QUOTA_EXCEEDED' }
+    }
+    throw quotaError
+  }
 
   const timezone = await getUserTimezone(userId)
   const results = { generated: 0, skipped: 0, failed: 0, details: [] as any[] }
@@ -377,7 +413,8 @@ export async function runGenerateScoreExplanations(
         userId,
         period,
         summary,
-        timezone
+        timezone,
+        unit
       )
 
       // Save results
@@ -452,7 +489,8 @@ export async function runGenerateScoreExplanations(
         userId,
         period,
         summary,
-        timezone
+        timezone,
+        unit
       )
 
       for (const metric of WORKOUT_METRICS) {
@@ -524,5 +562,8 @@ export const generateScoreExplanationsTask = task({
   maxDuration: 2100,
   queue: userReportsQueue,
   run: (payload: GenerateScoreExplanationsPayload, { ctx }) =>
-    runGenerateScoreExplanations(payload, { runId: ctx.run.id })
+    runGenerateScoreExplanations(payload, {
+      runId: ctx.run.id,
+      attemptNumber: ctx.attempt?.number
+    })
 })

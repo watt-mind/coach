@@ -66,6 +66,7 @@
   let webcamRecorder: MediaRecorder | null = null
   let webcamVideoChunks: Blob[] = []
   let recordingStartedAt = 0
+  let isUnmounted = false
   let recordingInterval: ReturnType<typeof setInterval> | null = null
   let webcamRecordingInterval: ReturnType<typeof setInterval> | null = null
   let webcamRecordingStopTimeout: ReturnType<typeof setTimeout> | null = null
@@ -156,8 +157,8 @@
   const formatFileSize = (bytes?: number) => {
     if (!bytes) return ''
     if (bytes < 1024) return `${bytes} B`
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+    if (bytes < 1024 * 1024) return `${formatNumber(bytes / 1024, 1)} KB`
+    return `${formatNumber(bytes / (1024 * 1024), 1)} MB`
   }
 
   const resetImageInput = (input: HTMLInputElement | null) => {
@@ -389,7 +390,7 @@
 
     try {
       stopWebcam()
-      webcamStream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: 'user',
           width: { ideal: 1280 },
@@ -397,6 +398,11 @@
         },
         audio: mode === 'video'
       })
+      if (isUnmounted || !isWebcamModalOpen.value) {
+        stream.getTracks().forEach((track) => track.stop())
+        return
+      }
+      webcamStream = stream
 
       await nextTick()
 
@@ -582,7 +588,13 @@
     }
 
     try {
-      mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      // The page may have been left while the microphone prompt was open
+      if (isUnmounted) {
+        stream.getTracks().forEach((track) => track.stop())
+        return
+      }
+      mediaStream = stream
       const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
         ? 'audio/webm;codecs=opus'
         : MediaRecorder.isTypeSupported('audio/webm')
@@ -722,6 +734,7 @@
   })
 
   onBeforeUnmount(() => {
+    isUnmounted = true
     if (attachedTextarea) {
       attachedTextarea.removeEventListener('keydown', handleTextareaKeydown, true)
       attachedTextarea.removeEventListener('paste', handlePaste, true)
@@ -736,6 +749,11 @@
   })
 
   defineExpose({
+    restoreAttachments: (restored: Array<Omit<ChatAttachment, 'id'>>) => {
+      attachments.value.unshift(
+        ...restored.map((attachment) => ({ ...attachment, id: crypto.randomUUID() }))
+      )
+    },
     clearAttachments: () => {
       attachments.value = []
     },
@@ -823,7 +841,7 @@
         </div>
       </div>
 
-      <div class="min-h-5 flex items-center text-xs text-muted">
+      <div class="flex items-center text-xs text-muted empty:hidden">
         <span v-if="uploadingCount > 0">{{ t('input_uploading_attachment') }}</span>
         <span v-else-if="isRecording">{{ t('input_recording_voice') }}</span>
         <span v-else-if="isTranscribing">{{ t('input_transcribing') }}</span>

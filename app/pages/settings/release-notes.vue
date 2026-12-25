@@ -1,24 +1,21 @@
 <template>
   <div class="space-y-6">
-    <header class="px-1 sm:px-0">
-      <div class="flex items-center gap-4">
-        <UButton
-          :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-          to="/settings/developer"
-          color="neutral"
-          variant="ghost"
-          icon="i-ph-arrow-left-bold"
-          size="sm"
-        />
-        <div>
-          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
-            {{ t('release_notes_header') }}
-          </h1>
-          <p class="text-sm text-muted">
-            {{ t('release_notes_description') }}
-          </p>
-        </div>
-      </div>
+    <header>
+      <UButton
+        to="/settings/developer"
+        color="neutral"
+        variant="link"
+        icon="i-ph-arrow-left-bold"
+        class="mb-2 px-0"
+      >
+        {{ t('dev_header') }}
+      </UButton>
+      <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+        {{ t('release_notes_header') }}
+      </h1>
+      <p class="text-sm text-muted">
+        {{ t('release_notes_description') }}
+      </p>
     </header>
 
     <div v-if="pending" class="space-y-6">

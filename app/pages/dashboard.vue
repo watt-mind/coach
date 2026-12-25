@@ -73,13 +73,11 @@
     <template #body>
       <div>
         <ClientOnly>
-          <!-- Loading State -->
-          <div
-            v-if="isLoading || onboardingStatusLoading"
-            class="flex justify-center items-center py-24 min-h-[60vh]"
-          >
-            <UIcon name="i-ph-circle-notch-bold" class="w-10 h-10 animate-spin text-muted" />
-          </div>
+          <template #fallback>
+            <DashboardTodaySkeleton />
+          </template>
+
+          <DashboardTodaySkeleton v-if="isLoading || onboardingStatusLoading" />
 
           <!-- Onboarding View (New User) -->
           <div
@@ -96,7 +94,7 @@
           <!-- Dashboard Grid -->
           <template v-else>
             <div class="mx-auto max-w-7xl space-y-3 sm:space-y-5">
-              <header class="px-4 pt-2 sm:px-0">
+              <header>
                 <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
                   {{ $t({ key: 'navigation_section_today', ns: 'common' }) }}
                 </h1>
@@ -105,6 +103,15 @@
               </header>
 
               <DashboardSystemMessageCard />
+
+              <!-- Without data the cards below are empty, so finishing the setup comes first. -->
+              <DashboardSetupProgressCard
+                v-if="showCompactSetupCard && onboardingStatus"
+                :status="onboardingStatus"
+                @sync="handleSync"
+                @complete="handleCompleteSetup"
+                @dismiss="handleCompleteSetup"
+              />
 
               <div class="grid grid-cols-1 gap-3 sm:gap-5 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
                 <div class="lg:col-span-2">
@@ -138,24 +145,16 @@
                 />
               </div>
 
-              <DashboardSetupProgressCard
-                v-if="showCompactSetupCard && onboardingStatus"
-                :status="onboardingStatus"
-                @sync="handleSync"
-                @complete="handleCompleteSetup"
-                @dismiss="handleCompleteSetup"
-              />
-
               <!-- One notice at a time: missing details can wait for the setup. -->
               <DashboardMissingDataBanner
-                v-else-if="missingFields.length > 0"
+                v-if="!showCompactSetupCard && missingFields.length > 0"
                 :missing-fields="missingFields"
               />
 
               <DashboardThresholdPaceNotice />
 
               <UCard
-                v-if="userStore.isTrialActive"
+                v-if="userStore.losesAccessAfterTrial"
                 :ui="{ root: 'rounded-xl', body: 'p-4 sm:px-5 sm:py-4' }"
               >
                 <div class="flex flex-col justify-between gap-4 md:flex-row md:items-center">
@@ -250,7 +249,7 @@
                   color="neutral"
                   size="xs"
                   :padded="false"
-                  class="text-muted font-normal hover:text-toned transition-colors"
+                  class="text-muted hover:text-toned transition-colors"
                 >
                   {{ buildVersionDisplay }}
                 </UButton>

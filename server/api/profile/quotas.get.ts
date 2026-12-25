@@ -1,20 +1,13 @@
 import { requireAuth } from '../../utils/auth-guard'
-import { getQuotaSummary } from '../../utils/quotas/engine'
+import { getQuotaSummary, resolveEffectiveTierForUser } from '../../utils/quotas/engine'
 import {
   getNextTier,
   quotaFeatureCode,
   resolveUpgradeForOperation
 } from '../../utils/quotas/registry'
+import { isTrialActive } from '../../../shared/effective-tier'
 import type { SubscriptionTier } from '@prisma/client'
 import type { QuotaStatus } from '~~/app/types/quotas'
-
-function resolveEffectiveTier(user: {
-  subscriptionTier: SubscriptionTier
-  trialEndsAt: Date | null
-}): SubscriptionTier {
-  const isTrialActive = user.trialEndsAt && new Date(user.trialEndsAt) > new Date()
-  return user.subscriptionTier === 'FREE' && isTrialActive ? 'SUPPORTER' : user.subscriptionTier
-}
 
 function enrichQuotasWithNextTier(
   quotas: QuotaStatus[],
@@ -86,23 +79,27 @@ export default defineEventHandler(async (event) => {
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { subscriptionTier: true, trialEndsAt: true }
+    select: {
+      subscriptionTier: true,
+      subscriptionStatus: true,
+      subscriptionPeriodEnd: true,
+      trialEndsAt: true
+    }
   })
 
-  if (!user) {
+  const effectiveTier = await resolveEffectiveTierForUser(userId)
+  if (!user || !effectiveTier) {
     throw createError({ statusCode: 404, message: 'User not found' })
   }
 
   // Clients show every entry as a limit, so allowances that are only measured stay out.
   const quotas = (await getQuotaSummary(userId)).filter((quota) => quota.enforcement === 'STRICT')
-  const effectiveTier = resolveEffectiveTier(user)
   const enrichedQuotas = enrichQuotasWithNextTier(quotas, effectiveTier)
-  const isTrialActive = Boolean(user.trialEndsAt && new Date(user.trialEndsAt) > new Date())
 
   return {
     tier: user.subscriptionTier,
     trialEndsAt: user.trialEndsAt,
-    isTrialActive,
+    isTrialActive: isTrialActive(user),
     showQuotaMeter: user.subscriptionTier === 'FREE',
     effectiveTier,
     quotas: enrichedQuotas

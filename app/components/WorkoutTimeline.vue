@@ -57,7 +57,7 @@
             selectedMetrics.includes(metric.key) ? (executionMetric ? 'soft' : 'solid') : 'ghost'
           "
           size="xs"
-          class="shrink-0 font-semibold text-xs px-3"
+          class="shrink-0 px-3"
           :aria-pressed="selectedMetrics.includes(metric.key)"
           @click="
             () => {
@@ -161,7 +161,7 @@
     publicToken: undefined,
     executionMetric: undefined,
     plannedBlocks: () => [],
-    formatValue: (value: number) => String(Math.round(value))
+    formatValue: (value: number) => formatNumber(value)
   })
   const userStore = useUserStore()
 
@@ -394,8 +394,8 @@
 
     const numeric = Number(value)
     if (Number.isNaN(numeric)) return '-'
-    if (metricKey === 'distance') return numeric.toFixed(2)
-    return Math.round(numeric).toString()
+    if (metricKey === 'distance') return formatNumber(numeric, 2)
+    return formatNumber(numeric)
   }
 
   function getMetricStreamValues(metricKey: string): any[] {
@@ -553,9 +553,9 @@
             },
             callback: function (value: any) {
               if (metricKey === 'distance') {
-                return Number(value).toFixed(1)
+                return formatNumber(value, 1)
               }
-              return value.toFixed(0)
+              return formatNumber(value)
             }
           },
           grid: {

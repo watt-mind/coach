@@ -26,7 +26,7 @@
 
     <div class="public-gutter flex flex-col justify-center bg-default py-10">
       <div class="mx-auto w-full max-w-[420px]">
-        <h1 class="text-4xl font-semibold tracking-tight text-highlighted">{{ title }}</h1>
+        <h1 class="public-title-small">{{ title }}</h1>
         <p class="mt-3 text-lg text-muted">{{ text }}</p>
         <slot />
       </div>

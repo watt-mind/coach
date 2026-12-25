@@ -22,7 +22,7 @@
 
     <template #body>
       <div class="space-y-6">
-        <div class="flex flex-col justify-between gap-4 px-1 md:flex-row md:items-center sm:px-0">
+        <div class="flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div>
             <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ t('exercises_title') }}
@@ -37,8 +37,8 @@
                 size="xs"
                 :aria-pressed="librarySource === option.value"
                 :color="librarySource === option.value ? 'primary' : 'neutral'"
-                :variant="librarySource === option.value ? 'solid' : 'ghost'"
-                class="shrink-0 rounded-xl px-3"
+                :variant="librarySource === option.value ? 'soft' : 'ghost'"
+                class="shrink-0 px-3"
                 @click="
                   () => {
                     librarySource = option.value
@@ -94,7 +94,7 @@
               size="xs"
               :aria-pressed="selectedPattern === 'all'"
               :color="selectedPattern === 'all' ? 'primary' : 'neutral'"
-              :variant="selectedPattern === 'all' ? 'solid' : 'ghost'"
+              :variant="selectedPattern === 'all' ? 'soft' : 'ghost'"
               icon="i-ph-squares-four-bold"
               @click="
                 () => {
@@ -110,7 +110,7 @@
               size="xs"
               :aria-pressed="selectedPattern === option.value"
               :color="selectedPattern === option.value ? 'primary' : 'neutral'"
-              :variant="selectedPattern === option.value ? 'solid' : 'ghost'"
+              :variant="selectedPattern === option.value ? 'soft' : 'ghost'"
               @click="
                 () => {
                   selectedPattern = option.value
@@ -130,7 +130,7 @@
               size="xs"
               :aria-pressed="selectedIntent === option.value"
               :color="selectedIntent === option.value ? 'primary' : 'neutral'"
-              :variant="selectedIntent === option.value ? 'solid' : 'ghost'"
+              :variant="selectedIntent === option.value ? 'soft' : 'ghost'"
               @click="
                 () => {
                   selectedIntent = option.value
@@ -209,7 +209,7 @@
             :ui="{
               ...mobileListCardUi,
               header: 'px-4 py-3 sm:px-4',
-              body: 'flex flex-1 flex-col px-4 py-3 sm:px-4',
+              body: 'flex flex-1 flex-col px-4 pt-0 pb-3 sm:px-4 sm:pt-0',
               footer: 'px-4 py-3 sm:px-4'
             }"
             @click="
@@ -223,7 +223,7 @@
                 <div class="min-w-0">
                   <button
                     type="button"
-                    class="block w-full truncate text-left text-sm font-semibold leading-snug text-highlighted"
+                    class="line-clamp-2 w-full text-left text-sm font-semibold leading-snug text-highlighted"
                   >
                     {{ exercise.title }}
                   </button>
@@ -297,12 +297,6 @@
             <div class="flex h-full flex-col space-y-3">
               <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
                 <span>{{ t('exercises_set_count', { count: getSetCount(exercise) }) }}</span>
-                <span class="text-dimmed" aria-hidden="true">•</span>
-                <span>{{ prescriptionColumnLabel(exercise.prescriptionMode) }}</span>
-                <template v-if="exercise.loadMode && exercise.loadMode !== 'none'">
-                  <span class="text-dimmed" aria-hidden="true">•</span>
-                  <span>{{ loadModeLabel(exercise.loadMode) }}</span>
-                </template>
                 <template v-if="exercise.defaultRest || exercise.rest">
                   <span class="text-dimmed" aria-hidden="true">•</span>
                   <span>{{
@@ -366,16 +360,16 @@
                     v-if="exercise.loadMode && exercise.loadMode !== 'none'"
                     class="border-b border-default px-3 py-3 text-highlighted"
                   >
-                    {{ row.loadValue || '--' }}
+                    {{ row.loadValue || '–' }}
                   </div>
                   <div class="border-b border-default px-3 py-3 text-highlighted">
-                    {{ row.value || '--' }}
+                    {{ row.value || '–' }}
                   </div>
                   <div
                     v-if="exercise.showRestColumn"
                     class="border-b border-default px-3 py-3 text-highlighted"
                   >
-                    {{ row.restOverride || exercise.defaultRest || '--' }}
+                    {{ row.restOverride || exercise.defaultRest || '–' }}
                   </div>
                 </div>
 
@@ -397,7 +391,12 @@
                     t('exercises_updated', {
                       date: formatLocalizedDate(
                         exercise.updatedAt || exercise.createdAt || new Date(),
-                        { month: 'short', day: 'numeric', year: 'numeric' }
+                        {
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric',
+                          timeZone: timezone
+                        }
                       )
                     })
                   }}
@@ -424,24 +423,10 @@
     :title="t('exercises_filter_title')"
     side="bottom"
     class="md:hidden"
+    :ui="{ content: 'max-h-[85dvh]' }"
   >
-    <template #content>
-      <div class="flex max-h-[85dvh] flex-col gap-6 overflow-y-auto p-4 pb-6">
-        <div class="flex items-center justify-between gap-3">
-          <h2 class="text-lg font-semibold text-highlighted">{{ t('exercises_filter_title') }}</h2>
-          <UButton
-            color="neutral"
-            variant="ghost"
-            icon="i-ph-x-bold"
-            :aria-label="t('exercises_close_filters')"
-            @click="
-              () => {
-                isMobileFilterOpen = false
-              }
-            "
-          />
-        </div>
-
+    <template #body>
+      <div class="space-y-6">
         <div class="space-y-2">
           <p class="text-xs font-medium text-muted">
             {{ t('exercises_movement_pattern_short') }}
@@ -451,7 +436,7 @@
               size="xs"
               :aria-pressed="selectedPattern === 'all'"
               :color="selectedPattern === 'all' ? 'primary' : 'neutral'"
-              :variant="selectedPattern === 'all' ? 'solid' : 'ghost'"
+              :variant="selectedPattern === 'all' ? 'soft' : 'ghost'"
               icon="i-ph-squares-four-bold"
               @click="
                 () => {
@@ -467,7 +452,7 @@
               size="xs"
               :aria-pressed="selectedPattern === option.value"
               :color="selectedPattern === option.value ? 'primary' : 'neutral'"
-              :variant="selectedPattern === option.value ? 'solid' : 'ghost'"
+              :variant="selectedPattern === option.value ? 'soft' : 'ghost'"
               @click="
                 () => {
                   selectedPattern = option.value
@@ -490,7 +475,7 @@
               size="xs"
               :aria-pressed="selectedIntent === option.value"
               :color="selectedIntent === option.value ? 'primary' : 'neutral'"
-              :variant="selectedIntent === option.value ? 'solid' : 'ghost'"
+              :variant="selectedIntent === option.value ? 'soft' : 'ghost'"
               @click="
                 () => {
                   selectedIntent = option.value
@@ -516,223 +501,178 @@
         <UFormField :label="t('exercises_sort')">
           <USelect v-model="sortBy" :items="sortOptions" class="w-full" />
         </UFormField>
-
-        <div class="flex gap-2 pt-2">
-          <UButton
-            color="neutral"
-            variant="outline"
-            class="min-h-11 flex-1"
-            @click="
-              () => {
-                selectedPattern = 'all'
-                selectedIntent = 'all'
-                selectedMuscleGroups = []
-                sortBy = 'updated'
-              }
-            "
-          >
-            {{ t('exercises_reset') }}
-          </UButton>
-          <UButton
-            color="primary"
-            class="min-h-11 flex-1"
-            @click="
-              () => {
-                isMobileFilterOpen = false
-              }
-            "
-          >
-            {{ t('exercises_show_results') }}
-          </UButton>
-        </div>
       </div>
+    </template>
+    <template #footer>
+      <UButton
+        color="neutral"
+        variant="ghost"
+        class="me-auto min-h-11"
+        @click="
+          () => {
+            selectedPattern = 'all'
+            selectedIntent = 'all'
+            selectedMuscleGroups = []
+            sortBy = 'updated'
+          }
+        "
+      >
+        {{ t('exercises_reset') }}
+      </UButton>
+      <UButton
+        color="primary"
+        class="min-h-11"
+        @click="
+          () => {
+            isMobileFilterOpen = false
+          }
+        "
+      >
+        {{ t('exercises_show_results') }}
+      </UButton>
     </template>
   </USlideover>
 
   <USlideover
     v-model:open="isPreviewOpen"
     :title="previewItem?.title || t('exercises_details')"
+    :description="t('exercises_saved')"
     side="right"
   >
-    <template #content>
-      <div class="flex h-full flex-col">
-        <div class="border-b border-default px-5 py-4">
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <p class="text-xs font-medium text-muted">
-                {{ t('exercises_saved') }}
-              </p>
-              <h2 class="text-lg font-semibold text-highlighted mt-1">
-                {{ previewItem?.title || t('exercises_details') }}
-              </h2>
-              <div class="mt-3 flex flex-wrap items-center gap-1.5">
-                <UBadge v-if="previewItem?.ownerScope" color="primary" variant="outline" size="xs">
-                  {{
-                    previewItem.ownerScope === 'coach'
-                      ? t('exercises_owner_coach')
-                      : t('exercises_owner_athlete')
-                  }}
-                </UBadge>
-                <UBadge
-                  v-if="previewItem?.movementPattern"
-                  color="neutral"
-                  variant="soft"
-                  size="xs"
-                >
-                  {{ formatTokenLabel(previewItem.movementPattern) }}
-                </UBadge>
-                <UBadge v-if="previewItem?.intent" color="primary" variant="soft" size="xs">
-                  {{ formatTokenLabel(previewItem.intent) }}
-                </UBadge>
-                <UBadge
-                  v-for="muscle in previewItem?.targetMuscleGroups || []"
-                  :key="muscle"
-                  color="warning"
-                  variant="subtle"
-                  size="xs"
-                >
-                  {{ formatTokenLabel(muscle) }}
-                </UBadge>
-              </div>
-            </div>
-
-            <div class="flex items-center gap-1">
-              <UButton
-                :aria-label="$t({ key: 'a11y_youtube', ns: 'common' })"
-                color="neutral"
-                variant="ghost"
-                size="sm"
-                icon="i-ph-youtube-logo-bold"
-                class="text-error"
-                @click.stop="openYouTubeSearch(previewItem?.title || '')"
-              />
-              <UButton
-                :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
-                color="neutral"
-                variant="ghost"
-                size="sm"
-                icon="i-ph-note-pencil-bold"
-                @click="
-                  () => {
-                    previewItem && openEditModal(previewItem)
-                  }
-                "
-              />
-            </div>
+    <template #body>
+      <div class="space-y-5">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+            <UBadge v-if="previewItem?.ownerScope" color="primary" variant="outline" size="xs">
+              {{
+                previewItem.ownerScope === 'coach'
+                  ? t('exercises_owner_coach')
+                  : t('exercises_owner_athlete')
+              }}
+            </UBadge>
+            <UBadge v-if="previewItem?.movementPattern" color="neutral" variant="soft" size="xs">
+              {{ formatTokenLabel(previewItem.movementPattern) }}
+            </UBadge>
+            <UBadge v-if="previewItem?.intent" color="neutral" variant="soft" size="xs">
+              {{ formatTokenLabel(previewItem.intent) }}
+            </UBadge>
+            <UBadge
+              v-for="muscle in previewItem?.targetMuscleGroups || []"
+              :key="muscle"
+              color="neutral"
+              variant="soft"
+              size="xs"
+            >
+              {{ formatTokenLabel(muscle) }}
+            </UBadge>
+          </div>
+          <div class="flex items-center gap-1">
+            <UButton
+              :aria-label="$t({ key: 'a11y_youtube', ns: 'common' })"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              icon="i-ph-youtube-logo-bold"
+              @click.stop="openYouTubeSearch(previewItem?.title || '')"
+            />
+            <UButton
+              :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              icon="i-ph-note-pencil-bold"
+              @click="
+                () => {
+                  previewItem && openEditModal(previewItem)
+                }
+              "
+            />
           </div>
         </div>
 
-        <div class="flex-1 space-y-5 overflow-y-auto px-5 py-5">
-          <div v-if="previewItem" class="grid gap-3 rounded-lg bg-muted p-4 sm:grid-cols-3">
-            <div>
-              <div class="text-xs font-medium text-muted">
-                {{ t('exercises_sets') }}
-              </div>
-              <div class="mt-1 text-lg font-semibold text-highlighted">
-                {{ getSetCount(previewItem) }}
-              </div>
-            </div>
-            <div>
-              <div class="text-xs font-medium text-muted">
-                {{ t('exercises_primary_metric') }}
-              </div>
-              <div class="mt-1 text-sm font-medium text-highlighted">
-                {{ prescriptionColumnLabel(previewItem.prescriptionMode) }}
-              </div>
-            </div>
-            <div>
-              <div class="text-xs font-medium text-muted">
-                {{ t('exercises_load') }}
-              </div>
-              <div class="mt-1 text-sm font-medium text-highlighted">
-                {{
-                  previewItem.loadMode && previewItem.loadMode !== 'none'
-                    ? loadModeLabel(previewItem.loadMode)
-                    : t('exercises_none')
-                }}
-              </div>
-            </div>
-          </div>
+        <p v-if="previewItem" class="text-base text-highlighted">
+          {{ t('exercises_set_count', { count: getSetCount(previewItem) }) }}
+          <template v-if="previewItem.defaultRest || previewItem.rest">
+            •
+            {{ t('exercises_rest_value', { value: previewItem.defaultRest || previewItem.rest }) }}
+          </template>
+        </p>
 
-          <div v-if="previewEmbedUrl" class="space-y-2">
-            <div class="text-xs font-medium text-muted">
-              {{ t('exercises_video_label') }}
+        <div v-if="previewEmbedUrl" class="space-y-2">
+          <div class="text-xs font-medium text-muted">
+            {{ t('exercises_video_label') }}
+          </div>
+          <div class="overflow-hidden rounded-xl border border-default bg-default">
+            <iframe
+              :src="previewEmbedUrl"
+              :title="t('exercises_video')"
+              class="aspect-video w-full"
+              allow="
+                accelerometer;
+                autoplay;
+                clipboard-write;
+                encrypted-media;
+                gyroscope;
+                picture-in-picture;
+              "
+              allowfullscreen
+            />
+          </div>
+        </div>
+
+        <div v-if="previewItem && hasPreviewValues(previewItem)" class="overflow-hidden">
+          <div
+            class="grid text-xs font-medium text-muted"
+            :style="gridTemplateColumns(previewItem)"
+          >
+            <div class="border-b border-default px-3 py-3">{{ t('exercises_set') }}</div>
+            <div
+              v-if="previewItem.loadMode && previewItem.loadMode !== 'none'"
+              class="border-b border-default px-3 py-3"
+            >
+              {{ loadModeLabel(previewItem.loadMode) }}
             </div>
-            <div class="overflow-hidden rounded-xl border border-default bg-default">
-              <iframe
-                :src="previewEmbedUrl"
-                :title="t('exercises_video')"
-                class="aspect-video w-full"
-                allow="
-                  accelerometer;
-                  autoplay;
-                  clipboard-write;
-                  encrypted-media;
-                  gyroscope;
-                  picture-in-picture;
-                "
-                allowfullscreen
-              />
+            <div class="border-b border-default px-3 py-3">
+              {{ prescriptionColumnLabel(previewItem.prescriptionMode) }}
+            </div>
+            <div v-if="previewItem.showRestColumn" class="border-b border-default px-3 py-3">
+              {{ t('exercises_rest') }}
             </div>
           </div>
 
           <div
-            v-if="previewItem"
-            class="overflow-hidden rounded-xl border border-default bg-default"
+            v-for="row in previewRows(previewItem)"
+            :key="row.id"
+            class="grid text-sm"
+            :style="gridTemplateColumns(previewItem)"
           >
-            <div
-              class="grid text-xs font-medium text-muted"
-              :style="gridTemplateColumns(previewItem)"
-            >
-              <div class="border-b border-default px-3 py-3">{{ t('exercises_set') }}</div>
-              <div
-                v-if="previewItem.loadMode && previewItem.loadMode !== 'none'"
-                class="border-b border-default px-3 py-3"
-              >
-                {{ loadModeLabel(previewItem.loadMode) }}
-              </div>
-              <div class="border-b border-default px-3 py-3">
-                {{ prescriptionColumnLabel(previewItem.prescriptionMode) }}
-              </div>
-              <div v-if="previewItem.showRestColumn" class="border-b border-default px-3 py-3">
-                {{ t('exercises_rest') }}
-              </div>
+            <div class="border-b border-default px-3 py-3 font-semibold text-highlighted">
+              {{ row.index }}
             </div>
-
             <div
-              v-for="row in previewRows(previewItem)"
-              :key="row.id"
-              class="grid text-sm"
-              :style="gridTemplateColumns(previewItem)"
+              v-if="previewItem.loadMode && previewItem.loadMode !== 'none'"
+              class="border-b border-default px-3 py-3 text-highlighted"
             >
-              <div class="border-b border-default px-3 py-3 font-semibold text-highlighted">
-                {{ row.index }}
-              </div>
-              <div
-                v-if="previewItem.loadMode && previewItem.loadMode !== 'none'"
-                class="border-b border-default px-3 py-3 text-highlighted"
-              >
-                {{ row.loadValue || '--' }}
-              </div>
-              <div class="border-b border-default px-3 py-3 text-highlighted">
-                {{ row.value || '--' }}
-              </div>
-              <div
-                v-if="previewItem.showRestColumn"
-                class="border-b border-default px-3 py-3 text-highlighted"
-              >
-                {{ row.restOverride || previewItem.defaultRest || '--' }}
-              </div>
+              {{ row.loadValue || '–' }}
+            </div>
+            <div class="border-b border-default px-3 py-3 text-highlighted">
+              {{ row.value || '–' }}
+            </div>
+            <div
+              v-if="previewItem.showRestColumn"
+              class="border-b border-default px-3 py-3 text-highlighted"
+            >
+              {{ row.restOverride || previewItem.defaultRest || '–' }}
             </div>
           </div>
+        </div>
 
-          <div v-if="previewItem?.notes" class="space-y-2">
-            <div class="text-xs font-medium text-muted">
-              {{ t('exercises_notes') }}
-            </div>
-            <div class="rounded-lg bg-muted p-4 text-sm text-muted">
-              {{ previewItem.notes }}
-            </div>
+        <div v-if="previewItem?.notes" class="space-y-2">
+          <div class="text-xs font-medium text-muted">
+            {{ t('exercises_notes') }}
+          </div>
+          <div class="text-sm whitespace-pre-wrap">
+            {{ previewItem.notes }}
           </div>
         </div>
       </div>
@@ -742,356 +682,340 @@
   <UModal
     v-model:open="isEditorOpen"
     :title="editorMode === 'create' ? t('exercises_create') : t('exercises_edit')"
-    :ui="{ content: 'w-[calc(100vw-1rem)] max-w-5xl max-h-[100dvh] overflow-hidden' }"
+    :description="t('exercises_editor_desc')"
+    :ui="{ content: 'w-[calc(100vw-1rem)] max-w-5xl max-h-[100dvh]' }"
   >
-    <template #content>
-      <div class="flex max-h-[100dvh] min-h-0 flex-col overflow-hidden">
-        <div class="shrink-0 border-b border-default px-5 py-4">
-          <h2 class="text-lg font-semibold text-highlighted">
-            {{ editorMode === 'create' ? t('exercises_create') : t('exercises_edit') }}
-          </h2>
-          <p class="mt-1 text-sm text-muted">
-            {{ t('exercises_editor_desc') }}
-          </p>
-        </div>
-
-        <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">
-          <div class="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,0.95fr)]">
-            <div class="space-y-5">
-              <div class="grid gap-4 md:grid-cols-2">
-                <div class="md:col-span-2">
-                  <label class="mb-2 block text-xs font-medium text-muted">
-                    {{ t('exercises_field_title') }}
-                  </label>
-                  <div class="flex items-center gap-2">
-                    <UInput
-                      v-model="form.title"
-                      :aria-label="t('exercises_field_title')"
-                      :placeholder="t('exercises_title_placeholder')"
-                      class="w-full"
-                    />
-                    <UButton
-                      :aria-label="$t({ key: 'a11y_youtube', ns: 'common' })"
-                      color="neutral"
-                      variant="outline"
-                      size="sm"
-                      icon="i-ph-youtube-logo-bold"
-                      class="shrink-0 text-error"
-                      :disabled="!form.title.trim()"
-                      @click="
-                        () => {
-                          void openYouTubeSearch(form.title)
-                        }
-                      "
-                    />
-                  </div>
-                </div>
-
-                <div class="md:col-span-2">
-                  <label class="mb-2 block text-xs font-medium text-muted">
-                    {{ t('exercises_aliases') }}
-                  </label>
-                  <UInput
-                    v-model="form.aliasesText"
-                    :aria-label="t('exercises_aliases')"
-                    :placeholder="t('exercises_aliases_placeholder')"
-                    class="w-full"
-                  />
-                  <p class="mt-2 text-xs text-muted">
-                    {{ t('exercises_aliases_help') }}
-                  </p>
-                </div>
-
-                <div>
-                  <label class="mb-2 block text-xs font-medium text-muted">
-                    {{ t('exercises_sort_pattern') }}
-                  </label>
-                  <USelect
-                    v-model="movementPatternSelectValue"
-                    :aria-label="t('exercises_sort_pattern')"
-                    :items="movementPatternOptions"
-                    class="w-full"
-                  />
-                </div>
-
-                <div>
-                  <label class="mb-2 block text-xs font-medium text-muted">
-                    {{ t('exercises_intent') }}
-                  </label>
-                  <USelect
-                    v-model="intentSelectValue"
-                    :aria-label="t('exercises_intent')"
-                    :items="intentOptions"
-                    class="w-full"
-                  />
-                </div>
-
-                <div class="md:col-span-2">
-                  <label class="mb-2 block text-xs font-medium text-muted">
-                    {{ t('exercises_target_muscles') }}
-                  </label>
-                  <USelectMenu
-                    v-model="form.targetMuscleGroups"
-                    :aria-label="t('exercises_target_muscles')"
-                    multiple
-                    :items="muscleGroupOptions"
-                    value-key="value"
-                    :placeholder="t('exercises_select_muscles')"
-                    class="w-full"
-                  />
-                </div>
-              </div>
-
-              <div class="border-t border-default">
-                <div
-                  class="flex items-center justify-between gap-3 border-b border-default px-4 py-3"
-                >
-                  <div>
-                    <div class="text-sm font-semibold text-highlighted">
-                      {{ t('exercises_set_table') }}
-                    </div>
-                    <div class="text-xs text-muted">
-                      {{ t('exercises_set_table_desc') }}
-                    </div>
-                  </div>
-                  <div class="flex items-center gap-2">
-                    <UButton
-                      :aria-label="$t({ key: 'a11y_decrease', ns: 'common' })"
-                      size="xs"
-                      color="neutral"
-                      variant="ghost"
-                      icon="i-ph-minus-bold"
-                      :disabled="form.setRows.length <= 1"
-                      @click="
-                        () => {
-                          void removeSetRow()
-                        }
-                      "
-                    />
-                    <div class="min-w-[56px] text-center text-sm font-semibold text-highlighted">
-                      {{ t('exercises_set_count', { count: form.setRows.length }) }}
-                    </div>
-                    <UButton
-                      :aria-label="$t({ key: 'a11y_increase', ns: 'common' })"
-                      size="xs"
-                      color="neutral"
-                      variant="ghost"
-                      icon="i-ph-plus-bold"
-                      @click="
-                        () => {
-                          void addSetRow()
-                        }
-                      "
-                    />
-                  </div>
-                </div>
-
-                <div class="overflow-x-auto">
-                  <div
-                    class="grid min-w-0 text-xs font-medium text-muted sm:min-w-[520px]"
-                    :style="gridTemplateColumns(form)"
-                  >
-                    <div class="border-b border-default px-3 py-3">{{ t('exercises_set') }}</div>
-                    <div v-if="form.loadMode !== 'none'" class="border-b border-default px-3 py-3">
-                      {{ loadModeLabel(form.loadMode) }}
-                    </div>
-                    <div class="border-b border-default px-3 py-3">
-                      {{ prescriptionColumnLabel(form.prescriptionMode) }}
-                    </div>
-                    <div v-if="form.showRestColumn" class="border-b border-default px-3 py-3">
-                      {{ t('exercises_rest') }}
-                    </div>
-                  </div>
-
-                  <div
-                    v-for="row in form.setRows"
-                    :key="row.id"
-                    class="grid min-w-0 sm:min-w-[520px]"
-                    :style="gridTemplateColumns(form)"
-                  >
-                    <div class="border-b border-default px-3 py-3 font-semibold text-highlighted">
-                      {{ row.index }}
-                    </div>
-                    <div v-if="form.loadMode !== 'none'" class="border-b border-default px-3 py-2">
-                      <UInput
-                        v-model="row.loadValue"
-                        :aria-label="`${t('exercises_set')} ${row.index}, ${loadModeLabel(form.loadMode)}`"
-                        :placeholder="loadModePlaceholder(form.loadMode)"
-                        class="w-full"
-                      />
-                    </div>
-                    <div class="border-b border-default px-3 py-2">
-                      <UInput
-                        v-model="row.value"
-                        :aria-label="`${t('exercises_set')} ${row.index}, ${prescriptionColumnLabel(form.prescriptionMode)}`"
-                        :placeholder="prescriptionPlaceholder(form.prescriptionMode)"
-                        class="w-full"
-                      />
-                    </div>
-                    <div v-if="form.showRestColumn" class="border-b border-default px-3 py-2">
-                      <UInput
-                        v-model="row.restOverride"
-                        :aria-label="`${t('exercises_set')} ${row.index}, ${t('exercises_rest')}`"
-                        :placeholder="t('exercises_rest_example')"
-                        class="w-full"
-                      />
-                    </div>
-                  </div>
-                </div>
+    <template #body>
+      <div class="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,0.95fr)]">
+        <div class="space-y-5">
+          <div class="grid gap-4 md:grid-cols-2">
+            <div class="md:col-span-2">
+              <label class="mb-2 block text-xs font-medium text-muted">
+                {{ t('exercises_field_title') }}
+              </label>
+              <div class="flex items-center gap-2">
+                <UInput
+                  v-model="form.title"
+                  :aria-label="t('exercises_field_title')"
+                  :placeholder="t('exercises_title_placeholder')"
+                  class="w-full"
+                />
+                <UButton
+                  :aria-label="$t({ key: 'a11y_youtube', ns: 'common' })"
+                  color="neutral"
+                  variant="outline"
+                  size="sm"
+                  icon="i-ph-youtube-logo-bold"
+                  class="shrink-0 text-error"
+                  :disabled="!form.title.trim()"
+                  @click="
+                    () => {
+                      void openYouTubeSearch(form.title)
+                    }
+                  "
+                />
               </div>
             </div>
 
-            <div class="space-y-4">
-              <UCard :ui="{ body: 'space-y-4 p-4' }">
-                <div>
-                  <div class="text-sm font-semibold text-highlighted">
-                    {{ t('exercises_options') }}
-                  </div>
-                  <div class="text-xs text-muted">
-                    {{ t('exercises_options_desc') }}
-                  </div>
-                </div>
+            <div class="md:col-span-2">
+              <label class="mb-2 block text-xs font-medium text-muted">
+                {{ t('exercises_aliases') }}
+              </label>
+              <UInput
+                v-model="form.aliasesText"
+                :aria-label="t('exercises_aliases')"
+                :placeholder="t('exercises_aliases_placeholder')"
+                class="w-full"
+              />
+              <p class="mt-2 text-xs text-muted">
+                {{ t('exercises_aliases_help') }}
+              </p>
+            </div>
 
-                <div v-if="isCoachingMode && editorMode === 'create'" class="space-y-2">
-                  <label class="block text-xs font-medium text-muted">
-                    {{ t('exercises_library_owner') }}
-                  </label>
-                  <USelect
-                    v-model="form.ownerScope"
-                    :aria-label="t('exercises_library_owner')"
-                    :items="createScopeOptions"
-                    class="w-full"
-                  />
-                </div>
+            <div>
+              <label class="mb-2 block text-xs font-medium text-muted">
+                {{ t('exercises_sort_pattern') }}
+              </label>
+              <USelect
+                v-model="movementPatternSelectValue"
+                :aria-label="t('exercises_sort_pattern')"
+                :items="movementPatternOptions"
+                class="w-full"
+              />
+            </div>
 
-                <div class="space-y-2">
-                  <label class="block text-xs font-medium text-muted">
-                    {{ t('exercises_primary_metric') }}
-                  </label>
-                  <USelect
-                    :aria-label="t('exercises_primary_metric')"
-                    :model-value="getParameterTokens(form)[0]"
-                    :items="primaryParameterOptions"
-                    class="w-full"
-                    @update:model-value="updateParameter(0, $event)"
-                  />
-                </div>
+            <div>
+              <label class="mb-2 block text-xs font-medium text-muted">
+                {{ t('exercises_intent') }}
+              </label>
+              <USelect
+                v-model="intentSelectValue"
+                :aria-label="t('exercises_intent')"
+                :items="intentOptions"
+                class="w-full"
+              />
+            </div>
 
-                <div
-                  v-for="(token, index) in getParameterTokens(form).slice(1)"
-                  :key="`${token}-${index}`"
-                  class="space-y-2"
-                >
-                  <div class="flex items-center justify-between gap-2">
-                    <label class="block text-xs font-medium text-muted">
-                      {{ t('exercises_additional_metric') }}
-                    </label>
-                    <UButton
-                      :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-                      color="neutral"
-                      variant="ghost"
-                      size="xs"
-                      icon="i-ph-x-bold"
-                      @click="
-                        () => {
-                          void removeParameter(index + 1)
-                        }
-                      "
-                    />
-                  </div>
-                  <USelect
-                    :aria-label="t('exercises_additional_metric')"
-                    :model-value="token"
-                    :items="secondaryParameterOptions(form, index + 1)"
-                    class="w-full"
-                    @update:model-value="updateParameter(index + 1, $event)"
-                  />
-                </div>
+            <div class="md:col-span-2">
+              <label class="mb-2 block text-xs font-medium text-muted">
+                {{ t('exercises_target_muscles') }}
+              </label>
+              <USelectMenu
+                v-model="form.targetMuscleGroups"
+                :aria-label="t('exercises_target_muscles')"
+                multiple
+                :items="muscleGroupOptions"
+                value-key="value"
+                :placeholder="t('exercises_select_muscles')"
+                class="w-full"
+              />
+            </div>
+          </div>
 
+          <div class="border-t border-default">
+            <div class="flex items-center justify-between gap-3 border-b border-default px-4 py-3">
+              <div>
+                <div class="text-sm font-semibold text-highlighted">
+                  {{ t('exercises_set_table') }}
+                </div>
+                <div class="text-xs text-muted">
+                  {{ t('exercises_set_table_desc') }}
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
                 <UButton
-                  size="sm"
+                  :aria-label="$t({ key: 'a11y_decrease', ns: 'common' })"
+                  size="xs"
                   color="neutral"
-                  variant="outline"
-                  icon="i-ph-plus-bold"
-                  :disabled="!canAddParameter(form)"
+                  variant="ghost"
+                  icon="i-ph-minus-bold"
+                  :disabled="form.setRows.length <= 1"
                   @click="
                     () => {
-                      void addParameter()
+                      void removeSetRow()
                     }
                   "
-                >
-                  {{ t('exercises_add_metric') }}
-                </UButton>
+                />
+                <div class="min-w-[56px] text-center text-sm font-semibold text-highlighted">
+                  {{ t('exercises_set_count', { count: form.setRows.length }) }}
+                </div>
+                <UButton
+                  :aria-label="$t({ key: 'a11y_increase', ns: 'common' })"
+                  size="xs"
+                  color="neutral"
+                  variant="ghost"
+                  icon="i-ph-plus-bold"
+                  @click="
+                    () => {
+                      void addSetRow()
+                    }
+                  "
+                />
+              </div>
+            </div>
 
-                <div class="space-y-2">
-                  <label class="block text-xs font-medium text-muted">
-                    {{ t('exercises_default_rest') }}
-                  </label>
+            <div class="overflow-x-auto">
+              <div
+                class="grid min-w-0 text-xs font-medium text-muted sm:min-w-[520px]"
+                :style="gridTemplateColumns(form)"
+              >
+                <div class="border-b border-default px-3 py-3">{{ t('exercises_set') }}</div>
+                <div v-if="form.loadMode !== 'none'" class="border-b border-default px-3 py-3">
+                  {{ loadModeLabel(form.loadMode) }}
+                </div>
+                <div class="border-b border-default px-3 py-3">
+                  {{ prescriptionColumnLabel(form.prescriptionMode) }}
+                </div>
+                <div v-if="form.showRestColumn" class="border-b border-default px-3 py-3">
+                  {{ t('exercises_rest') }}
+                </div>
+              </div>
+
+              <div
+                v-for="row in form.setRows"
+                :key="row.id"
+                class="grid min-w-0 sm:min-w-[520px]"
+                :style="gridTemplateColumns(form)"
+              >
+                <div class="border-b border-default px-3 py-3 font-semibold text-highlighted">
+                  {{ row.index }}
+                </div>
+                <div v-if="form.loadMode !== 'none'" class="border-b border-default px-3 py-2">
                   <UInput
-                    v-model="form.defaultRest"
-                    :aria-label="t('exercises_default_rest')"
-                    :placeholder="t('exercises_default_rest_example')"
+                    v-model="row.loadValue"
+                    :aria-label="`${t('exercises_set')} ${row.index}, ${loadModeLabel(form.loadMode)}`"
+                    :placeholder="loadModePlaceholder(form.loadMode)"
                     class="w-full"
                   />
                 </div>
-              </UCard>
-
-              <UCard :ui="{ body: 'space-y-4 p-4' }">
-                <div class="space-y-2">
-                  <label class="block text-xs font-medium text-muted">
-                    {{ t('exercises_video_url') }}
-                  </label>
+                <div class="border-b border-default px-3 py-2">
                   <UInput
-                    v-model="form.videoUrl"
-                    :aria-label="t('exercises_video_url')"
-                    placeholder="https://www.youtube.com/watch?v=..."
+                    v-model="row.value"
+                    :aria-label="`${t('exercises_set')} ${row.index}, ${prescriptionColumnLabel(form.prescriptionMode)}`"
+                    :placeholder="prescriptionPlaceholder(form.prescriptionMode)"
                     class="w-full"
                   />
                 </div>
-
-                <div class="space-y-2">
-                  <label class="block text-xs font-medium text-muted">
-                    {{ t('exercises_notes') }}
-                  </label>
-                  <UTextarea
-                    v-model="form.notes"
-                    :aria-label="t('exercises_notes')"
-                    :rows="6"
-                    :placeholder="t('exercises_notes_placeholder')"
+                <div v-if="form.showRestColumn" class="border-b border-default px-3 py-2">
+                  <UInput
+                    v-model="row.restOverride"
+                    :aria-label="`${t('exercises_set')} ${row.index}, ${t('exercises_rest')}`"
+                    :placeholder="t('exercises_rest_example')"
                     class="w-full"
                   />
                 </div>
-              </UCard>
+              </div>
             </div>
           </div>
         </div>
 
-        <div
-          class="sticky bottom-0 flex shrink-0 items-center justify-end gap-2 border-t border-default bg-default px-5 py-4"
-        >
-          <UButton
-            color="neutral"
-            variant="outline"
-            @click="
-              () => {
-                isEditorOpen = false
-              }
-            "
-            >{{ t('exercises_cancel') }}</UButton
-          >
-          <UButton
-            color="primary"
-            :loading="saving"
-            @click="
-              () => {
-                void saveExercise()
-              }
-            "
-          >
-            {{ editorMode === 'create' ? t('exercises_create') : t('exercises_save_changes') }}
-          </UButton>
+        <div class="space-y-4">
+          <div class="space-y-4 border-t border-default pt-4 lg:border-t-0 lg:pt-0">
+            <div>
+              <div class="text-sm font-semibold text-highlighted">
+                {{ t('exercises_options') }}
+              </div>
+              <div class="text-xs text-muted">
+                {{ t('exercises_options_desc') }}
+              </div>
+            </div>
+
+            <div v-if="isCoachingMode && editorMode === 'create'" class="space-y-2">
+              <label class="block text-xs font-medium text-muted">
+                {{ t('exercises_library_owner') }}
+              </label>
+              <USelect
+                v-model="form.ownerScope"
+                :aria-label="t('exercises_library_owner')"
+                :items="createScopeOptions"
+                class="w-full"
+              />
+            </div>
+
+            <div class="space-y-2">
+              <label class="block text-xs font-medium text-muted">
+                {{ t('exercises_primary_metric') }}
+              </label>
+              <USelect
+                :aria-label="t('exercises_primary_metric')"
+                :model-value="getParameterTokens(form)[0]"
+                :items="primaryParameterOptions"
+                class="w-full"
+                @update:model-value="updateParameter(0, $event)"
+              />
+            </div>
+
+            <div
+              v-for="(token, index) in getParameterTokens(form).slice(1)"
+              :key="`${token}-${index}`"
+              class="space-y-2"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <label class="block text-xs font-medium text-muted">
+                  {{ t('exercises_additional_metric') }}
+                </label>
+                <UButton
+                  :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
+                  color="neutral"
+                  variant="ghost"
+                  size="xs"
+                  icon="i-ph-x-bold"
+                  @click="
+                    () => {
+                      void removeParameter(index + 1)
+                    }
+                  "
+                />
+              </div>
+              <USelect
+                :aria-label="t('exercises_additional_metric')"
+                :model-value="token"
+                :items="secondaryParameterOptions(form, index + 1)"
+                class="w-full"
+                @update:model-value="updateParameter(index + 1, $event)"
+              />
+            </div>
+
+            <UButton
+              size="sm"
+              color="neutral"
+              variant="outline"
+              icon="i-ph-plus-bold"
+              :disabled="!canAddParameter(form)"
+              @click="
+                () => {
+                  void addParameter()
+                }
+              "
+            >
+              {{ t('exercises_add_metric') }}
+            </UButton>
+
+            <div class="space-y-2">
+              <label class="block text-xs font-medium text-muted">
+                {{ t('exercises_default_rest') }}
+              </label>
+              <UInput
+                v-model="form.defaultRest"
+                :aria-label="t('exercises_default_rest')"
+                :placeholder="t('exercises_default_rest_example')"
+                class="w-full"
+              />
+            </div>
+          </div>
+
+          <div class="space-y-4 border-t border-default pt-4">
+            <div class="space-y-2">
+              <label class="block text-xs font-medium text-muted">
+                {{ t('exercises_video_url') }}
+              </label>
+              <UInput
+                v-model="form.videoUrl"
+                :aria-label="t('exercises_video_url')"
+                placeholder="https://www.youtube.com/watch?v=..."
+                class="w-full"
+              />
+            </div>
+
+            <div class="space-y-2">
+              <label class="block text-xs font-medium text-muted">
+                {{ t('exercises_notes') }}
+              </label>
+              <UTextarea
+                v-model="form.notes"
+                :aria-label="t('exercises_notes')"
+                :rows="6"
+                :placeholder="t('exercises_notes_placeholder')"
+                class="w-full"
+              />
+            </div>
+          </div>
         </div>
       </div>
+    </template>
+
+    <template #footer>
+      <UButton
+        color="neutral"
+        variant="outline"
+        @click="
+          () => {
+            isEditorOpen = false
+          }
+        "
+        >{{ t('exercises_cancel') }}</UButton
+      >
+      <UButton
+        color="primary"
+        :loading="saving"
+        @click="
+          () => {
+            void saveExercise()
+          }
+        "
+      >
+        {{ editorMode === 'create' ? t('exercises_create') : t('exercises_save_changes') }}
+      </UButton>
     </template>
   </UModal>
 </template>
@@ -1123,6 +1047,7 @@
 
   const { t } = useTranslate('library')
   const { formatLocalizedDate } = useLocalizedDate()
+  const { timezone } = useFormat()
 
   useHead(computed(() => ({ title: t.value('exercises_title') })))
 
