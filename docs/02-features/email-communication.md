@@ -37,7 +37,7 @@ The Coach Watts Email Communication System is a centralized, compliant, and bran
 ### 2. Training Guidance (Engagement)
 
 - **Workout Analysis**: Triggered automatically after a workout sync if "Auto-analyze Workouts" is enabled.
-- **Daily Recommendation**: Sent on user-selected days and only during the user-selected local send-time window if "Auto-analyze Readiness" is enabled.
+- **Daily Recommendation**: `daily-recommendation-email-cron` runs every 15 minutes and serves athletes on their selected days, from 15 minutes before to 59 minutes after their preferred local time. It needs a workout or a measured wellness entry in the last 7 days. A completed recommendation of the day is emailed; without one, the job starts one if "Auto-analyze Readiness" is enabled (at most once a day) and the email follows when it is done. A recommendation that a sync generates within 59 minutes of the preferred time is emailed too. The idempotency key `daily-recommendation:{userId}:{day}` keeps it at one email a day.
 
 ### 3. Subscription (Transactional)
 

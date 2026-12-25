@@ -126,7 +126,7 @@
   "comm_day_sat": "Szo",
   "comm_day_sun": "V",
   "comm_desc_billing": "Értesítések az előfizetésedről, a nyugtákról és a fizetési állapotról.",
-  "comm_desc_daily_coach": "Minden reggel e-mailben kapod meg az AI-alapú edzési útmutatódat.",
+  "comm_desc_daily_coach": "A kiválasztott napokon e-mailben kapod meg az AI-alapú edzési útmutatódat. Ehhez be kell kapcsolnod a „Készenlét automatikus elemzése” beállítást az AI-beállításoknál, vagy aznap magadnak kell ajánlást készítened.",
   "comm_desc_marketing": "Alkalmankénti e-mailek edzési tippekkel, sportolói történetekkel és közösségi érdekességekkel.",
   "comm_desc_plan_updates": "Értesítést kapsz, ha az edzésterved módosul vagy frissül.",
   "comm_desc_product_updates": "Elsőként értesülhetsz az új funkciókról és a jelentősebb fejlesztésekről.",

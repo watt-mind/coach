@@ -126,7 +126,7 @@
   "comm_day_sat": "Sa",
   "comm_day_sun": "So",
   "comm_desc_billing": "Benachrichtigungen zu deinem Abonnement, Belegen und Zahlungsstatus.",
-  "comm_desc_daily_coach": "Erhalte jeden Morgen eine E-Mail mit deinen KI-gestützten Trainingsempfehlungen.",
+  "comm_desc_daily_coach": "Erhalte an den gewählten Tagen eine E-Mail mit deinen KI-gestützten Trainingsempfehlungen. Dafür muss „Bereitschaft automatisch analysieren“ in den KI-Einstellungen aktiv sein, oder du hast an dem Tag selbst eine Empfehlung erstellt.",
   "comm_desc_marketing": "Gelegentliche E-Mails mit Trainingstipps, Athletengeschichten und Neuigkeiten aus der Community.",
   "comm_desc_plan_updates": "Erhalte Benachrichtigungen, wenn dein Trainingsplan angepasst oder aktualisiert wird.",
   "comm_desc_product_updates": "Erfahre als Erster von neuen Funktionen und wichtigen Verbesserungen.",

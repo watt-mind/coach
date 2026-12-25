@@ -126,7 +126,7 @@
   "comm_day_sat": "周六",
   "comm_day_sun": "周日",
   "comm_desc_billing": "订阅、收据和付款状态的通知。",
-  "comm_desc_daily_coach": "每天早上你都会收到一封包含 AI 训练指导的电子邮件。",
+  "comm_desc_daily_coach": "在你选择的日期，你会收到一封包含 AI 训练指导的电子邮件。需要在 AI 设置中开启“自动分析准备度”，或当天自行生成过建议。",
   "comm_desc_marketing": "偶尔会发送包含训练技巧、运动员故事和社区亮点等内容的电子邮件。",
   "comm_desc_plan_updates": "当你的训练计划进行调整或更新时，你将收到通知。",
   "comm_desc_product_updates": "抢先了解新功能和重大改进。",

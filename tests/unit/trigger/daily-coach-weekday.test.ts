@@ -222,3 +222,69 @@ describe.each(Object.entries(runs))('%s email weekday', (_name, run) => {
     expect(await emailAt(timezone, sunday)).toBeUndefined()
   })
 })
+
+describe('a recommendation that was started for the daily email', () => {
+  const runAt = async (now: string, extra: object = { emailForDay: '2026-11-09' }) => {
+    vi.setSystemTime(new Date(now))
+    await (recommendTodayActivityTask as any).run({
+      userId: 'user-1',
+      date: new Date(now),
+      source: 'AUTOMATIC',
+      ...extra
+    })
+    return vi.mocked(dispatchTask).mock.calls.filter(([name]) => name === 'send-email')
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      timezone: 'UTC',
+      aiAutoAnalyzeReadiness: true
+    } as any)
+    vi.mocked(prisma.emailPreference.findUnique).mockResolvedValue({
+      dailyCoach: true,
+      globalUnsubscribe: false,
+      dailyCoachDays: ['MONDAY', 'TUESDAY'],
+      dailyCoachTime: '07:00'
+    } as any)
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.goal.findMany).mockResolvedValue([])
+    vi.mocked(prisma.event.findMany).mockResolvedValue([])
+    activityRecommendationCreate.mockResolvedValue({ id: 'rec-1' })
+    generateStructuredAnalysis.mockResolvedValue({
+      recommendation: 'modify',
+      confidence: 0.9,
+      reasoning: 'Fresh'
+    })
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('is emailed when it is finished, also after the window', async () => {
+    const emails = await runAt('2026-11-09T08:20:00Z')
+
+    expect(emails).toHaveLength(1)
+    expect(emails[0]![1]).toMatchObject({
+      idempotencyKey: 'daily-recommendation:user-1:2026-11-09',
+      subject: "Today's Training: OPTIONAL SESSION"
+    })
+  })
+
+  it('is not emailed for the next day when it ends after midnight', async () => {
+    expect(await runAt('2026-11-10T00:05:00Z')).toEqual([])
+  })
+
+  it('is not emailed after the athlete switched the email off', async () => {
+    vi.mocked(prisma.emailPreference.findUnique).mockResolvedValue({
+      dailyCoach: false,
+      globalUnsubscribe: false,
+      dailyCoachDays: ['MONDAY'],
+      dailyCoachTime: '07:00'
+    } as any)
+    expect(await runAt('2026-11-09T08:20:00Z')).toEqual([])
+  })
+
+  it('leaves a recommendation from a sync outside the window to the job', async () => {
+    expect(await runAt('2026-11-09T08:20:00Z', {})).toEqual([])
+  })
+})

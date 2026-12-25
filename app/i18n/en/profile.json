@@ -126,7 +126,7 @@
   "comm_day_sat": "Sat",
   "comm_day_sun": "Sun",
   "comm_desc_billing": "Notifications about your subscription, receipts, and payment status.",
-  "comm_desc_daily_coach": "Receive an email every morning with your AI-powered training guidance.",
+  "comm_desc_daily_coach": "Receive an email with your AI-powered training guidance on the days you choose. It needs “Auto-analyze readiness” in your AI settings, or a recommendation you created yourself that day.",
   "comm_desc_marketing": "Occasional emails with training tips, athlete stories, and community highlights.",
   "comm_desc_plan_updates": "Receive notifications when your training plan is adapted or updated.",
   "comm_desc_product_updates": "Be the first to know about new features and major improvements.",

@@ -126,7 +126,7 @@
   "comm_day_sat": "Sam",
   "comm_day_sun": "Dim",
   "comm_desc_billing": "Notifications concernant votre abonnement, vos reçus et l'état de vos paiements.",
-  "comm_desc_daily_coach": "Recevez chaque matin un e-mail avec vos conseils d'entraînement basés sur l'IA.",
+  "comm_desc_daily_coach": "Recevez un e-mail avec vos conseils d'entraînement basés sur l'IA les jours de votre choix. Il faut activer « Analyse automatique de la disponibilité » dans les paramètres IA ou avoir créé vous-même une recommandation ce jour-là.",
   "comm_desc_marketing": "E-mails occasionnels avec des conseils d'entraînement, des récits d'athlètes et les moments forts de la communauté.",
   "comm_desc_plan_updates": "Recevez des notifications lorsque votre plan d'entraînement est adapté ou mis à jour.",
   "comm_desc_product_updates": "Soyez les premiers informés des nouvelles fonctionnalités et des améliorations majeures.",
