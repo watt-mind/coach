@@ -35,12 +35,15 @@ function withResolvedModelId(settings: LlmOperationSettings): LlmOperationSettin
  */
 export async function getLlmOperationSettings(
   userId?: string,
-  operation?: string
+  operation?: string,
+  modelPreference?: string | null
 ): Promise<LlmOperationSettings> {
   // 1. Resolve Analysis Level
   let level = 'flash'
 
-  if (userId) {
+  if (modelPreference) {
+    level = modelPreference
+  } else if (userId) {
     const user = await prisma.user.findUnique({
       where: { id: userId },
       select: {

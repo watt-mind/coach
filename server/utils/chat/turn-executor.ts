@@ -71,6 +71,10 @@ function createAbortError(message: string) {
 }
 
 const DRAFT_PERSIST_INTERVAL_MS = 250
+/** Coalesce streaming text deltas for at most 50 ms to reduce WebSocket/Redis chatter. */
+export const TEXT_DELTA_COALESCE_MS = 50
+/** Periodic full-draft upsert cadence during pure streaming so dropped frames still self-heal. */
+const STREAMING_DRAFT_BROADCAST_INTERVAL_MS = 1_500
 
 /** Shown to the athlete. The technical error goes to the log and the usage record only. */
 const TOOL_FAILED_MESSAGE = 'This step could not be completed.'
@@ -1156,12 +1160,17 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
   }
 
   let slowResponseTimer: ReturnType<typeof setTimeout> | undefined
+  let textDeltaFlushTimer: ReturnType<typeof setTimeout> | null = null
   const clearExecutionTimers = () => {
     clearInterval(heartbeatTimer)
     clearTimeout(executionTimeoutTimer)
     clearTimeout(totalTimeoutTimer)
     if (slowResponseTimer !== undefined) {
       clearTimeout(slowResponseTimer)
+    }
+    if (textDeltaFlushTimer !== null) {
+      clearTimeout(textDeltaFlushTimer)
+      textDeltaFlushTimer = null
     }
   }
 
@@ -1177,13 +1186,17 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         existingMessageId: turn.assistantMessageId
       })
 
-      const { systemInstruction: baseSystemInstruction } = await buildAthleteContext(turn.userId, {
+      const {
+        systemInstruction: baseSystemInstruction,
+        userProfile: contextUserProfile,
+        aiSettings: contextAiSettings
+      } = await buildAthleteContext(turn.userId, {
         includeDomainToolInstructions: false
       })
       ensureTurnNotAborted()
-      const timezone = await getUserTimezone(turn.userId)
+      const timezone = contextUserProfile?.timezone || (await getUserTimezone(turn.userId))
       ensureTurnNotAborted()
-      const aiSettings = await getUserAiSettings(turn.userId)
+      const aiSettings = contextAiSettings || (await getUserAiSettings(turn.userId))
       ensureTurnNotAborted()
       const roomMetadata = (turn.room.metadata as any) || {}
       const { globalBlock: globalMemoryBlock, roomBlock: roomMemoryBlock } =
@@ -1205,7 +1218,11 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         .join('\n\n')
 
       const google = createGeminiProvider()
-      const opSettings = await getLlmOperationSettings(turn.userId, 'chat')
+      const opSettings = await getLlmOperationSettings(
+        turn.userId,
+        'chat',
+        aiSettings?.aiModelPreference
+      )
       ensureTurnNotAborted()
       const modelName = opSettings.modelId
       const allTools = getToolsWithContext(turn.userId, timezone, aiSettings, turn.roomId, {
@@ -1276,6 +1293,11 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       let assistantText = ''
       let persistedText = draft.content || ' '
       let lastPersistAt = 0
+      let lastDraftBroadcastAt = 0
+      let pendingTextDelta = ''
+      let pendingTextDeltaStatus: string = CHAT_TURN_STATUS.STREAMING
+      let firstDeltaSent = false
+      let textDeltaFlushChain: Promise<void> = Promise.resolve()
       let latestUsage: any = null
       const persistToolResultMessages = async (toolResults: any[]) => {
         if (!toolResults.length) return
@@ -1523,7 +1545,11 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         })
       }
 
-      async function broadcastAssistantTextDelta(textDelta: string, status: string) {
+      async function broadcastAssistantTextDelta(
+        textDelta: string,
+        status: string,
+        textLength = assistantText.length
+      ) {
         await sendToUser(activeTurn.userId, {
           type: 'chat_assistant_text_delta',
           roomId: activeTurn.roomId,
@@ -1531,10 +1557,41 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           messageId: draft.id,
           textDelta,
           // Lets the client drop a piece that its copy of the message already has.
-          textLength: assistantText.length,
+          textLength,
           runId: ownedRunId,
           status
         })
+      }
+
+      function flushPendingTextDelta(): Promise<void> {
+        if (textDeltaFlushTimer !== null) {
+          clearTimeout(textDeltaFlushTimer)
+          textDeltaFlushTimer = null
+        }
+        if (!pendingTextDelta) return textDeltaFlushChain
+        const delta = pendingTextDelta
+        const status = pendingTextDeltaStatus
+        const textLength = assistantText.length
+        pendingTextDelta = ''
+        textDeltaFlushChain = textDeltaFlushChain.then(() =>
+          broadcastAssistantTextDelta(delta, status, textLength)
+        )
+        return textDeltaFlushChain
+      }
+
+      function queueAssistantTextDelta(textDelta: string, status: string): Promise<void> | void {
+        pendingTextDelta += textDelta
+        pendingTextDeltaStatus = status
+        if (!firstDeltaSent) {
+          firstDeltaSent = true
+          return flushPendingTextDelta()
+        }
+        if (textDeltaFlushTimer === null) {
+          textDeltaFlushTimer = setTimeout(() => {
+            textDeltaFlushTimer = null
+            void flushPendingTextDelta()
+          }, TEXT_DELTA_COALESCE_MS)
+        }
       }
 
       async function broadcastTurnStatus(reason: string, extra: Record<string, any> = {}) {
@@ -1712,7 +1769,8 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         persistedText = assistantText || ' '
         lastPersistAt = now
 
-        const lease = await chatTurnService.heartbeat(activeTurn.id, undefined, ownedRunId)
+        // Single heartbeat both verifies ownership before writing the draft and updates status.
+        const lease = await chatTurnService.heartbeat(activeTurn.id, status as any, ownedRunId)
         if (lease.count === 0) {
           throw createAbortError('Turn ownership changed while persisting the response.')
         }
@@ -1742,18 +1800,20 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           } as any
         })
 
-        const statusHeartbeat = await chatTurnService.heartbeat(
-          activeTurn.id,
-          status as any,
-          ownedRunId
-        )
-        if (statusHeartbeat.count === 0) {
-          throw createAbortError('Turn ownership changed while updating response status.')
+        // Always broadcast forced transitions (start, tool steps, slow, terminal). During pure
+        // streaming, text deltas carry live updates while the DB draft is still persisted every
+        // 250 ms for reconnects and periodic upserts self-heal any dropped frames.
+        const shouldBroadcastDraft =
+          force ||
+          status !== CHAT_TURN_STATUS.STREAMING ||
+          now - lastDraftBroadcastAt >= STREAMING_DRAFT_BROADCAST_INTERVAL_MS
+        if (shouldBroadcastDraft) {
+          lastDraftBroadcastAt = now
+          await broadcastAssistantMessage(updatedDraft, status, {
+            failureReason:
+              typeof extraMetadata.failureReason === 'string' ? extraMetadata.failureReason : null
+          })
         }
-        await broadcastAssistantMessage(updatedDraft, status, {
-          failureReason:
-            typeof extraMetadata.failureReason === 'string' ? extraMetadata.failureReason : null
-        })
         return updatedDraft
       }
 
@@ -1913,7 +1973,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               await markFirstVisibleOutput('text_delta')
               assistantText += deltaText
               currentPhase = 'streaming'
-              await broadcastAssistantTextDelta(deltaText, CHAT_TURN_STATUS.STREAMING)
+              await queueAssistantTextDelta(deltaText, CHAT_TURN_STATUS.STREAMING)
               await persistDraft(CHAT_TURN_STATUS.STREAMING)
             }
           },
@@ -1925,6 +1985,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
             finishReason
           }) => {
             markProgress()
+            await flushPendingTextDelta()
             latestUsage = usage
             startsNewStep = true
             // The SDK can go on after a step that failed. Only an error with no good step after it
@@ -1965,6 +2026,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           onEnd: (event) =>
             keepEndError(async () => {
               responseEnded = true
+              await flushPendingTextDelta()
               // `content` and `toolCalls` cover all steps, but `text` is only the last step's. The
               // answer is everything that was streamed.
               const { usage, toolCalls: finalCalls, finishReason } = event
@@ -2281,6 +2343,9 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           assistantText = ''
           persistedText = draft.content || ' '
           lastPersistAt = 0
+          lastDraftBroadcastAt = 0
+          pendingTextDelta = ''
+          firstDeltaSent = false
           latestUsage = null
           currentPhase = 'awaiting_first_output'
         }
@@ -2335,6 +2400,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           currentPhase = 'failed'
         }
 
+        await flushPendingTextDelta().catch(() => null)
         const terminalDraft = await persistDraft(terminalStatus, true, {
           interrupted: terminalStatus === CHAT_TURN_STATUS.INTERRUPTED,
           failureReason: reason,

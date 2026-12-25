@@ -716,4 +716,24 @@ describe('the answer of a chat turn with several steps (CW-1270)', () => {
 
     await expect(executeChatTurn('turn-1', 'run-1')).resolves.toMatchObject({ success: true })
   })
+
+  it('coalesces rapid text deltas within 50 ms without losing the last chunk and persists draft for reconnects (Finding 18)', async () => {
+    const pieces = ['One ', 'two ', 'three ', 'four ', 'five.']
+    h.model = scriptedModel([
+      { type: 'text-start', id: '1' },
+      ...pieces.map((delta) => ({ type: 'text-delta', id: '1', delta })),
+      { type: 'text-end', id: '1' },
+      finish('stop')
+    ])
+
+    await executeChatTurn('turn-1', 'run-1')
+
+    const deltas = sentDeltas()
+    // First chunk flushes immediately for 0 ms TTFT; the remaining rapid chunks coalesce into 1 flush before onEnd.
+    expect(deltas.length).toBeLessThan(pieces.length)
+    expect(deltas.map((d) => d.textDelta).join('')).toBe('One two three four five.')
+    expect(deltas.at(-1)!.textLength).toBe('One two three four five.'.length)
+    // DB draft holds the full text so reconnecting mid-answer or at completion sees it.
+    expect(h.drafts.at(-1)!.content).toBe('One two three four five.')
+  })
 })

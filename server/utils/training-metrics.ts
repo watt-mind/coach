@@ -388,33 +388,17 @@ export async function calculateLoadTrends(
   return Array.from(trendMap.values()).sort((a, b) => a.date.getTime() - b.date.getTime())
 }
 
-/**
- * Calculate activity type breakdown
- */
-export async function calculateActivityBreakdown(
-  userId: string,
-  startDate: Date,
-  endDate: Date,
-  prismaClient: typeof prisma = prisma
-): Promise<ActivityBreakdown[]> {
-  const workouts = await prismaClient.workout.findMany({
-    where: {
-      userId,
-      date: { gte: startDate, lte: endDate },
-      durationSec: { gt: 0 },
-      isDuplicate: false
-    },
-    select: {
-      type: true,
-      durationSec: true,
-      distanceMeters: true,
-      tss: true,
-      trainingLoad: true,
-      hrLoad: true,
-      trimp: true
-    }
-  })
-
+function computeActivityBreakdownFromWorkouts(
+  workouts: Array<{
+    type: string | null
+    durationSec: number
+    distanceMeters: number | null
+    tss?: number | null
+    trainingLoad?: number | null
+    hrLoad?: number | null
+    trimp?: number | null
+  }>
+): ActivityBreakdown[] {
   const breakdown = new Map<string, ActivityBreakdown>()
 
   for (const workout of workouts) {
@@ -448,14 +432,14 @@ export async function calculateActivityBreakdown(
 }
 
 /**
- * Calculate intensity distribution based on Intensity Factor (IF)
+ * Calculate activity type breakdown
  */
-export async function calculateIntensityDistribution(
+export async function calculateActivityBreakdown(
   userId: string,
   startDate: Date,
   endDate: Date,
   prismaClient: typeof prisma = prisma
-): Promise<TrainingContext['intensityDistribution']> {
+): Promise<ActivityBreakdown[]> {
   const workouts = await prismaClient.workout.findMany({
     where: {
       userId,
@@ -464,15 +448,26 @@ export async function calculateIntensityDistribution(
       isDuplicate: false
     },
     select: {
-      id: true,
       type: true,
-      intensity: true,
-      tss: true,
       durationSec: true,
-      date: true
+      distanceMeters: true,
+      tss: true,
+      trainingLoad: true,
+      hrLoad: true,
+      trimp: true
     }
   })
 
+  return computeActivityBreakdownFromWorkouts(workouts)
+}
+
+function computeIntensityDistributionFromWorkouts(
+  workouts: Array<{
+    intensity: number | null
+    tss: number | null
+    durationSec: number
+  }>
+): TrainingContext['intensityDistribution'] {
   const distribution = {
     recovery: 0,
     endurance: 0,
@@ -537,6 +532,35 @@ export async function calculateIntensityDistribution(
 }
 
 /**
+ * Calculate intensity distribution based on Intensity Factor (IF)
+ */
+export async function calculateIntensityDistribution(
+  userId: string,
+  startDate: Date,
+  endDate: Date,
+  prismaClient: typeof prisma = prisma
+): Promise<TrainingContext['intensityDistribution']> {
+  const workouts = await prismaClient.workout.findMany({
+    where: {
+      userId,
+      date: { gte: startDate, lte: endDate },
+      durationSec: { gt: 0 },
+      isDuplicate: false
+    },
+    select: {
+      id: true,
+      type: true,
+      intensity: true,
+      tss: true,
+      durationSec: true,
+      date: true
+    }
+  })
+
+  return computeIntensityDistributionFromWorkouts(workouts)
+}
+
+/**
  * Generate comprehensive training context for LLM prompts
  */
 export async function generateTrainingContext(
@@ -559,30 +583,37 @@ export async function generateTrainingContext(
     prismaClient = prisma
   } = options
 
-  // Fetch workouts
-  const workouts = await prismaClient.workout.findMany({
-    where: {
-      userId,
-      date: { gte: startDate, lte: endDate },
-      durationSec: { gt: 0 },
-      isDuplicate: false
-    },
-    select: {
-      id: true,
-      date: true,
-      durationSec: true,
-      distanceMeters: true,
-      tss: true,
-      trainingLoad: true,
-      hrLoad: true,
-      trimp: true,
-      ctl: true,
-      atl: true,
-      intensity: true,
-      type: true
-    },
-    orderBy: { date: 'desc' }
-  })
+  // Fetch workouts and current fitness summary in parallel; reuse workouts for
+  // activity breakdown and intensity distribution instead of querying Workout three times.
+  const [workouts, fitness] = await Promise.all([
+    prismaClient.workout.findMany({
+      where: {
+        userId,
+        date: { gte: startDate, lte: endDate },
+        durationSec: { gt: 0 },
+        isDuplicate: false
+      },
+      select: {
+        id: true,
+        date: true,
+        durationSec: true,
+        distanceMeters: true,
+        tss: true,
+        trainingLoad: true,
+        hrLoad: true,
+        trimp: true,
+        ctl: true,
+        atl: true,
+        intensity: true,
+        type: true
+      },
+      orderBy: { date: 'desc' }
+    }),
+    getCurrentFitnessSummary(userId, prismaClient, {
+      adjustForTodayUncompletedPlannedTSS,
+      timezone
+    })
+  ])
 
   // Calculate summary stats
   const summary = {
@@ -595,10 +626,6 @@ export async function generateTrainingContext(
   summary.avgTSS = summary.totalWorkouts > 0 ? summary.totalTSS / summary.totalWorkouts : 0
 
   // The same values as the dashboard summary; without any stored loads they are unknown, not zero.
-  const fitness = await getCurrentFitnessSummary(userId, prismaClient, {
-    adjustForTodayUncompletedPlannedTSS,
-    timezone
-  })
   const currentCTL = fitness.day ? fitness.ctl : null
   const currentATL = fitness.day ? fitness.atl : null
   const currentTSB = calculateTSB(currentCTL, currentATL)
@@ -620,21 +647,9 @@ export async function generateTrainingContext(
     }
   }
 
-  // Get activity breakdown
-  const activityBreakdown = await calculateActivityBreakdown(
-    userId,
-    startDate,
-    endDate,
-    prismaClient
-  )
-
-  // Get intensity distribution
-  const intensityDistribution = await calculateIntensityDistribution(
-    userId,
-    startDate,
-    endDate,
-    prismaClient
-  )
+  // Compute activity breakdown and intensity distribution from the already-fetched workouts.
+  const activityBreakdown = computeActivityBreakdownFromWorkouts(workouts)
+  const intensityDistribution = computeIntensityDistributionFromWorkouts(workouts)
 
   // Optionally get zone distribution (expensive operation)
   let hrZoneDistribution: ZoneDistribution | undefined
