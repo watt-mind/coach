@@ -1,3 +1,4 @@
+import { isAnalysisOutdated } from '../../../shared/analysis-status'
 import { getPreferredAthleteName } from '../athlete-identity'
 import {
   getStressScore,
@@ -536,7 +537,7 @@ export async function buildAthleteContext(
       if (workout.overallScore) athleteContext += ` | Score: ${workout.overallScore}/10`
       athleteContext += '\n'
 
-      if (workout.aiAnalysisJson && workout.aiAnalysisStatus !== 'OUTDATED') {
+      if (workout.aiAnalysisJson && !isAnalysisOutdated(workout)) {
         const analysis = workout.aiAnalysisJson as any
         athleteContext += `  - Key Insight: ${analysis.executive_summary || analysis.quick_take || 'Analysis available'}\n`
       }

@@ -170,7 +170,8 @@ describe('POST /api/recommendations/[id]/accept', () => {
     expect(tasks.trigger).not.toHaveBeenCalled()
     expect(result).toEqual({
       success: true,
-      message: 'Workout updated successfully'
+      message: 'Workout updated successfully',
+      plannedWorkoutId: 'planned-1'
     })
   })
 
@@ -222,7 +223,8 @@ describe('POST /api/recommendations/[id]/accept', () => {
 
     await expect(handler({ context: { params: { id: 'rec-legacy' } } } as any)).resolves.toEqual({
       success: true,
-      message: 'Workout updated successfully'
+      message: 'Workout updated successfully',
+      plannedWorkoutId: 'planned-1'
     })
 
     expect(prisma.plannedWorkout.findFirst).toHaveBeenCalledWith({
@@ -243,6 +245,52 @@ describe('POST /api/recommendations/[id]/accept', () => {
     })
   })
 
+  it('makes a rest day of a session when the advice gives no details', async () => {
+    const { enqueuePlannedWorkoutStructureGeneration } =
+      await import('../../../../../server/utils/planned-workout-structure-trigger')
+    vi.mocked(prisma.activityRecommendation.findUnique).mockResolvedValue({
+      id: 'rec-1',
+      userId: 'user-1',
+      date: new Date('2026-03-12T00:00:00Z'),
+      userAccepted: false,
+      plannedWorkoutId: 'planned-1',
+      recommendation: 'rest',
+      analysisJson: {
+        recommendation: 'rest',
+        guardrails: {
+          targetPlannedWorkout: { id: 'planned-1', updatedAt: '2026-03-12T06:00:00.000Z' }
+        },
+        suggested_modifications: { description: 'Recover today.' }
+      },
+      plannedWorkout: {
+        id: 'planned-1',
+        title: 'Intervals',
+        type: 'Run',
+        completed: false,
+        completionStatus: 'PENDING',
+        completedWorkouts: [],
+        updatedAt: new Date('2026-03-12T06:00:00.000Z'),
+        syncStatus: 'LOCAL_ONLY'
+      }
+    } as any)
+    vi.mocked(prisma.plannedWorkout.updateManyAndReturn).mockImplementation((async ({
+      data
+    }: any) => [{ id: 'planned-1', ...data }]) as any)
+
+    const handler = await getHandler()
+    await handler({ context: { params: { id: 'rec-1' } } } as any)
+
+    expect(
+      vi.mocked(prisma.plannedWorkout.updateManyAndReturn).mock.calls[0]![0].data
+    ).toMatchObject({
+      type: 'Rest',
+      title: 'Rest Day',
+      durationSec: 0,
+      tss: 0
+    })
+    expect(enqueuePlannedWorkoutStructureGeneration).not.toHaveBeenCalled()
+  })
+
   it.each(['queued', 'failed'] as const)(
     'removes the old steps of a changed session when the new ones are %s',
     async (status) => {
@@ -251,7 +299,10 @@ describe('POST /api/recommendations/[id]/accept', () => {
         await import('../../../../../server/utils/planned-workout-structure-trigger')
       const { isIntervalsEventId } = await import('../../../../../server/utils/intervals')
       vi.mocked(isIntervalsEventId).mockReturnValue(true)
-      vi.mocked(enqueuePlannedWorkoutStructureGeneration).mockResolvedValue({ status } as any)
+      vi.mocked(enqueuePlannedWorkoutStructureGeneration).mockResolvedValue({
+        status,
+        runId: 'run-1'
+      } as any)
       const workout = {
         id: 'planned-1',
         title: 'Intervals',
@@ -302,6 +353,7 @@ describe('POST /api/recommendations/[id]/accept', () => {
         })
       })
       expect(result).toMatchObject({ success: true, structureGeneration: status })
+      expect((result as any).structureJobId).toBe(status === 'queued' ? 'run-1' : undefined)
       // The generation publishes the change itself, so only a failed one is published here.
       expect(syncPlannedWorkoutToIntervals).toHaveBeenCalledTimes(status === 'failed' ? 1 : 0)
       vi.mocked(isIntervalsEventId).mockReturnValue(false)
@@ -501,7 +553,8 @@ describe('POST /api/recommendations/[id]/accept', () => {
     expect(tasks.trigger).not.toHaveBeenCalled()
     expect(result).toEqual({
       success: true,
-      message: 'Workout updated successfully'
+      message: 'Workout updated successfully',
+      plannedWorkoutId: 'planned-1'
     })
   })
 })

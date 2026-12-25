@@ -6,7 +6,12 @@ import {
 } from '../../../utils/repositories/nutritionRepository'
 import { generateStructuredAnalysis } from '../../../utils/gemini'
 import { z } from 'zod/v3'
-import { getUserTimezone, buildZonedDateTimeFromUtcDate, formatUserDate } from '../../../utils/date'
+import {
+  getEntryTimeOnDay,
+  getUserTimezone,
+  buildZonedDateTimeFromUtcDate,
+  formatUserDate
+} from '../../../utils/date'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
 import { getUserNutritionSettings } from '../../../utils/nutrition/settings'
@@ -292,6 +297,7 @@ export default defineEventHandler(async (event) => {
       }
     }
 
+    const loggedAt = getEntryTimeOnDay(new Date(`${dateStr}T00:00:00Z`), timezone).toISOString()
     // Add as a discrete item instead of just a scalar update
     itemsByDate[dateStr]!.items.push(
       normalizeFluidFields({
@@ -303,13 +309,13 @@ export default defineEventHandler(async (event) => {
         carbs: 0,
         fat: 0,
         entryType: 'HYDRATION',
-        logged_at: new Date().toISOString(),
+        logged_at: loggedAt,
         source: 'ai'
       })
     )
     itemsByDate[dateStr]!.mealTypes.add('snacks')
     itemsByDate[dateStr]!.hydrationMl += inferredFluidMl
-    itemsByDate[dateStr]!.hydrationLoggedAt = new Date().toISOString()
+    itemsByDate[dateStr]!.hydrationLoggedAt = loggedAt
   }
 
   // Process each date group

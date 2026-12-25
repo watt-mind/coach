@@ -1,4 +1,5 @@
 import './init'
+import { Prisma } from '@prisma/client'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { userIngestionQueue } from './queues'
@@ -13,10 +14,20 @@ import {
   extractFitExtrasMeta,
   splitFitSessions
 } from '../server/utils/fit'
-import { mergeRefreshedStreams, mergeRefreshedSummary } from '../server/utils/workout-refresh'
+import {
+  mergeRefreshedStreams,
+  mergeRefreshedSummary,
+  powerReadingsAfterRefresh
+} from '../server/utils/workout-refresh'
 import { omitUnstatedSessionTotals } from '../server/utils/fit-session-totals'
 import { normalizeWahooSport } from '../server/utils/activity-mapping'
 import { restoreWahooIdentity } from '../server/utils/wahoo-identity'
+import {
+  beginFitFileReplacement,
+  finishFitFileReplacement,
+  removeOutdatedFitFile
+} from '../server/utils/fit-file-versions'
+import { waitForSharedLock } from '../server/utils/shared-lock'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
 import { triggerWorkoutDeduplicationIfEnabled } from '../server/utils/trigger-workout-deduplication'
 import { createUserNotification } from '../server/utils/notifications'
@@ -35,18 +46,25 @@ function getRecordsStart(records: any[] | undefined): string | null {
 }
 
 /** The start of the stored streams. Those from before it was kept have only their file to tell. */
-async function getStoredRecordsStart(workoutId: string, extrasMeta: unknown) {
+async function getStoredRecordsStart(fitFileId: string | null, extrasMeta: unknown) {
   const known = (extrasMeta as { recordsStart?: string } | null)?.recordsStart
   if (known) return known
-  const file = await prisma.fitFile.findUnique({ where: { workoutId }, select: { fileData: true } })
+  if (!fitFileId) return null
+  const file = await prisma.fitFile.findUnique({
+    where: { id: fitFileId },
+    select: { fileData: true }
+  })
   if (!file) return null
   try {
     return getRecordsStart((await parseFitFile(Buffer.from(file.fileData))).records)
   } catch (error) {
-    logger.warn('The stored FIT file could not be read', { error, workoutId })
+    logger.warn('The stored FIT file could not be read', { error, fitFileId })
     return null
   }
 }
+
+/** Longer than an import saves its data; the run is tried again after that. */
+const IMPORT_LOCK_WAIT_MS = 120_000
 
 /**
  * Result for a file that holds no usable activity. Parsing the same bytes again cannot
@@ -78,6 +96,12 @@ async function rejectFitFile(
   return { success: false, message, filename: fitFile.filename }
 }
 
+/** A newer file replaced it, or the workout was deleted. Trying again would not bring it back. */
+function missingFitFile(fitFileId: string) {
+  logger.warn('The FIT file is gone', { fitFileId })
+  return { success: false, message: 'The file no longer exists.' }
+}
+
 export async function runIngestFitFile(payload: {
   userId: string
   fitFileId: string
@@ -86,8 +110,6 @@ export async function runIngestFitFile(payload: {
   oauthAppId?: string
   externalId?: string
   source?: string
-  /** The file replaces the one of the stored workout. */
-  refresh?: boolean
 }) {
   const {
     userId,
@@ -96,9 +118,11 @@ export async function runIngestFitFile(payload: {
     rawJson,
     oauthAppId,
     externalId: providedExternalId,
-    refresh,
     source
   } = payload
+  // The health apps send a workout again when it changes, and until it is processed. Such a file
+  // completes the stored workout instead of overwriting it, and can't go without its load.
+  const isHealthFile = Boolean(providedExternalId?.startsWith('health_'))
 
   logger.log('Starting FIT file ingestion', {
     userId,
@@ -113,15 +137,14 @@ export async function runIngestFitFile(payload: {
     where: { id: fitFileId }
   })
 
-  if (!fitFile) {
-    throw new Error(`FitFile not found: ${fitFileId}`)
-  }
+  if (!fitFile) return missingFitFile(fitFileId)
 
   // A file is linked once everything of it is saved, so a repeated request has nothing to add.
-  if (refresh && fitFile.workoutId) {
+  if (isHealthFile && fitFile.workoutId) {
     return { success: true, workoutId: fitFile.workoutId, filename: fitFile.filename }
   }
 
+  let releaseLock: Awaited<ReturnType<typeof waitForSharedLock>> = null
   try {
     // Parse file content
     logger.log(`Parsing FIT file ${fitFile.id}`)
@@ -159,8 +182,40 @@ export async function runIngestFitFile(payload: {
         ? normalizeFitSession(fitData.sessions[0], userId, fitFile.filename).externalId
         : undefined)
 
-    // The health apps upload a file again until it is processed, so it can't miss its load.
-    const requireLoad = refresh || Boolean(providedExternalId?.startsWith('health_'))
+    // One import of a workout at a time. Everything that depends on what is stored is decided inside
+    // the lock: an upload can't know which other files are still waiting.
+    const firstSession = normalizeFitSession(parts[0]!.session, userId, fitFile.filename)
+    const identity = {
+      source: source === 'wahoo' ? source : firstSession.source,
+      externalId: baseExternalId || firstSession.externalId
+    }
+    releaseLock = await waitForSharedLock(
+      `fit-import:${userId}:${identity.source}:${identity.externalId}`,
+      {
+        waitMs: IMPORT_LOCK_WAIT_MS,
+        busyError: () => new Error('Another file of this workout is still being imported.')
+      }
+    )
+    const current = await prisma.fitFile.findUnique({
+      where: { id: fitFileId },
+      select: { id: true, workoutId: true, createdAt: true }
+    })
+    if (!current) return missingFitFile(fitFileId)
+    if (isHealthFile && current.workoutId) {
+      return { success: true, workoutId: current.workoutId, filename: fitFile.filename }
+    }
+    const known = await workoutRepository.getByExternalId(
+      userId,
+      identity.source,
+      identity.externalId
+    )
+    const turn = known ? await beginFitFileReplacement(known.id, current) : { replacedId: null }
+    if (known && !turn) {
+      logger.log('A newer file of this workout is stored already', { fitFileId })
+      await removeOutdatedFitFile(fitFileId, current.createdAt)
+      return { success: true, workoutId: known.id, filename: fitFile.filename }
+    }
+    const replacedFileId = turn?.replacedId ?? null
 
     // Last session first, so that the file is linked only after the later sessions are stored.
     let firstWorkoutId = ''
@@ -189,7 +244,7 @@ export async function runIngestFitFile(payload: {
       let streams = extractFitStreams(part.fitData.records)
       let recordsStart = getRecordsStart(part.fitData.records)
 
-      const storedWorkout = refresh
+      const storedWorkout = isHealthFile
         ? await workoutRepository.getByExternalId(
             userId,
             workoutData.source,
@@ -199,11 +254,13 @@ export async function runIngestFitFile(payload: {
       const storedStreams = storedWorkout
         ? await workoutStreamRepository.findByWorkoutIdOrThrow(storedWorkout.id)
         : null
-      const workoutUpdate = refresh
+      const workoutUpdate = storedWorkout
         ? mergeRefreshedSummary(workoutData, streams, storedStreams)
         : workoutData
+      const fileMeta = extractFitExtrasMeta(part.fitData)
+      const powerReadings = powerReadingsAfterRefresh(streams, storedStreams, fileMeta)
       if (storedWorkout && storedStreams) {
-        const storedStart = await getStoredRecordsStart(storedWorkout.id, storedStreams.extrasMeta)
+        const storedStart = await getStoredRecordsStart(replacedFileId, storedStreams.extrasMeta)
         recordsStart ??= storedStart
         const start = recordsStart ? Date.parse(recordsStart) : 0
         const merged = mergeRefreshedStreams(
@@ -216,7 +273,7 @@ export async function runIngestFitFile(payload: {
           recordsStart = new Date(start - merged.startShiftSec * 1000).toISOString()
         }
       }
-      const extrasMeta = { ...extractFitExtrasMeta(part.fitData), recordsStart }
+      const extrasMeta = { ...fileMeta, powerReadings, recordsStart }
 
       // Calculate derived metrics from streams if not present in session
       // For Zwift workouts, TSS and normalized power might be missing
@@ -270,7 +327,7 @@ export async function runIngestFitFile(payload: {
 
       // Upsert workout
       // The load of a refreshed workout is worked out again from the new data.
-      const load = refresh
+      const load = storedWorkout
         ? { tss: workoutData.tss ?? null, tssEstimate: null, trainingLoad: null, hrLoad: null }
         : {}
       // A Wahoo file adds to the summary. A session of a multisport file replaces the whole.
@@ -296,47 +353,26 @@ export async function runIngestFitFile(payload: {
         paceVariability,
         avgPacePerKm,
         pacingStrategy,
-        surges
+        surges,
+        // Counted from the replaced streams. They are worked out again when they are needed.
+        ...(storedWorkout ? { hrZoneTimes: Prisma.DbNull, powerZoneTimes: Prisma.DbNull } : {})
       })
 
       // Calculate stress metrics
       try {
-        await calculateWorkoutStress(upsertedWorkout.id, userId, { requireLoad })
+        await calculateWorkoutStress(upsertedWorkout.id, userId, { requireLoad: isHealthFile })
         logger.log(`Calculated workout stress for ${upsertedWorkout.id}`)
       } catch (error) {
-        if (requireLoad) throw error
+        if (isHealthFile) throw error
         logger.error(`Failed to calculate workout stress for ${upsertedWorkout.id}:`, { error })
       }
 
-      if (refresh) await workoutRepository.markAnalysisOutdated(upsertedWorkout.id)
+      if (storedWorkout) await workoutRepository.markAnalysisOutdated(upsertedWorkout.id)
 
       // The file can link to one workout only: the first session's. The link also tells that the
       // file is processed, so it comes last.
       if (index === 0) {
-        // Link the canonical workout to one file. Concurrent/retried uploads may
-        // create a second FitFile before either task finishes; keep the first
-        // linked file and remove the now-redundant copy instead of failing the
-        // ingestion on FitFile.workoutId's unique constraint.
-        const linkedFitFile = await prisma.fitFile.findUnique({
-          where: { workoutId: upsertedWorkout.id },
-          select: { id: true }
-        })
-        if (linkedFitFile && linkedFitFile.id !== fitFileId && refresh) {
-          await prisma.$transaction([
-            prisma.fitFile.delete({ where: { id: linkedFitFile.id } }),
-            prisma.fitFile.update({
-              where: { id: fitFileId },
-              data: { workoutId: upsertedWorkout.id }
-            })
-          ])
-        } else if (linkedFitFile && linkedFitFile.id !== fitFileId) {
-          await prisma.fitFile.delete({ where: { id: fitFileId } })
-        } else {
-          await prisma.fitFile.update({
-            where: { id: fitFileId },
-            data: { workoutId: upsertedWorkout.id }
-          })
-        }
+        await finishFitFileReplacement(upsertedWorkout.id, fitFileId, replacedFileId)
       }
 
       firstWorkoutId = upsertedWorkout.id
@@ -356,6 +392,8 @@ export async function runIngestFitFile(payload: {
   } catch (error) {
     logger.error('Error processing FIT file', { error, fitFileId })
     throw error
+  } finally {
+    await releaseLock?.()
   }
 }
 

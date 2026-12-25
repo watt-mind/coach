@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { bodyMeasurementService } from '../../../server/utils/services/bodyMeasurementService'
 import { ingestWithingsTask } from '../../../trigger/ingest-withings'
 
 const mocks = vi.hoisted(() => ({
@@ -142,6 +143,23 @@ describe('Withings ingest', () => {
       time: [60],
       heartrate: [130]
     })
+  })
+
+  it('records body composition only where cleared values are left out', async () => {
+    const scale = weighIn(1, '2026-01-12T07:00:00Z', 70)
+    mocks.measures = [{ ...scale, measures: [...scale.measures, { type: 6, value: 20, unit: 0 }] }]
+
+    await run()
+
+    expect(bodyMeasurementService.recordWellnessMetrics).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({
+        rawJson: { withings: expect.objectContaining({ fatRatio: 20 }) },
+        stored: day('2026-01-12')
+      }),
+      'withings'
+    )
+    expect(bodyMeasurementService.recordEntry).not.toHaveBeenCalled()
   })
 
   it('finishes the run when a single record cannot be saved', async () => {

@@ -1,3 +1,5 @@
+import { prisma } from './db'
+import { releaseRunUsage } from './quotas/run-usage'
 import { publishTaskRunStartedEvent } from './task-run-events'
 import { isQuotaExceededError } from './quotas/engine'
 import { dispatchTask } from './task-dispatcher'
@@ -7,7 +9,9 @@ import type { StructuredWorkoutGeneratorMode } from './structured-workout-genera
 import {
   beginStructureGenerationRun,
   attachTriggerRunId,
-  markStructureGenerationRunFailed
+  markStructureGenerationRunFailed,
+  type findActiveStructureGenerationRun,
+  type StructureGenerationMode
 } from './structure-generation-run'
 
 export type StructureGenerationStatus = 'queued' | 'skipped' | 'failed' | 'exists'
@@ -15,6 +19,9 @@ export type StructureGenerationStatus = 'queued' | 'skipped' | 'failed' | 'exist
 export type StructureEnqueueResult =
   | { status: 'queued'; runId: string; generationRunId: string; generationRevision: number }
   | { status: 'failed'; error: string }
+
+const structureUsageOperation = (mode: StructureGenerationMode) =>
+  mode === 'adjust' ? 'adjust_structured_workout' : 'generate_structured_workout'
 
 function formatTriggerError(error: unknown): string {
   if (error instanceof Error && error.message) return error.message
@@ -108,6 +115,49 @@ export async function enqueuePlannedWorkoutStructureGeneration(options: {
     await markEnqueueRunFailed(generationRunId, error)
     console.error('Failed to trigger structured workout generation:', error)
     return { status: 'failed', error: formatTriggerError(error) }
+  }
+}
+
+/**
+ * Generates a workout again whose edit superseded `run`. The earlier run has no result, so the unit
+ * it took goes to the new one. Never throws: the edit itself is saved.
+ */
+export async function restartStructureGeneration(options: {
+  userId: string
+  plannedWorkoutId: string
+  run: NonNullable<Awaited<ReturnType<typeof findActiveStructureGenerationRun>>>
+  /** Targets and generator chosen for the earlier run do not fit another sport. */
+  keepOverrides: boolean
+}) {
+  const { userId, plannedWorkoutId, run, keepOverrides } = options
+  try {
+    const operation = structureUsageOperation(run.mode as StructureGenerationMode)
+    const usage =
+      run.startedAt &&
+      (await prisma.llmUsage.findFirst({
+        where: {
+          userId,
+          entityId: plannedWorkoutId,
+          operation,
+          success: true,
+          counted: true,
+          createdAt: { gte: run.startedAt }
+        },
+        select: { id: true }
+      }))
+    if (usage) await releaseRunUsage({ userId, operation, usageId: usage.id })
+
+    const request = (keepOverrides ? run.requestSnapshot : null) as Record<string, any> | null
+    await enqueuePlannedWorkoutStructureGeneration({
+      userId,
+      plannedWorkoutId,
+      targetingOverride: request?.targetingOverride,
+      generatorOverride: request?.generatorOverride,
+      source: run.source as StructureRunSource,
+      quotaCheckedAtEnqueue: true
+    })
+  } catch (error) {
+    console.error('Failed to restart structure generation after an edit:', error)
   }
 }
 

@@ -88,7 +88,7 @@ describe('POST /api/plans/initialize goal ownership (CW-1146)', () => {
     h.findGoal.mockResolvedValue(goalOf('user-1'))
     const plans: { createdAt: Date }[] = []
     h.createPlan.mockImplementation(async (plan: any) => {
-      plans.push(plan)
+      plans.push({ id: 'newer', ...plan })
       return { id: `plan-${plans.length}` }
     })
     h.findNewerPlan.mockImplementation(
@@ -104,7 +104,10 @@ describe('POST /api/plans/initialize goal ownership (CW-1146)', () => {
     h.deletePlans.mockClear()
     finishFirst({ rationale: 'ok', blocks: [] })
 
-    await expect(first).rejects.toMatchObject({ statusCode: 409 })
+    await expect(first).rejects.toMatchObject({
+      statusCode: 409,
+      data: { newerPlanId: 'newer', newerPlanStatus: 'DRAFT' }
+    })
     expect(h.deletePlans).not.toHaveBeenCalled()
     expect(plans).toHaveLength(1)
     h.findNewerPlan.mockReset()

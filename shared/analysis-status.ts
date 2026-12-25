@@ -25,3 +25,33 @@ export function isAnalysisInProgress(
   if (status !== 'PENDING') return isAnalysisProcessing(status, updatedAt)
   return !(updatedAt && Date.now() - new Date(updatedAt).getTime() >= STALE_PENDING_MS)
 }
+
+/** What a run writes to a workout together with its analysis, and an invalidation takes away. */
+const SCORES = {
+  overall: 'overallScore',
+  technical: 'technicalScore',
+  effort: 'effortScore',
+  pacing: 'pacingScore',
+  execution: 'executionScore'
+} as const
+
+/**
+ * Whether new data invalidated the stored analysis of a workout and no analysis succeeded since.
+ * The status alone can't tell: a new attempt that fails turns OUTDATED into FAILED. But only an
+ * invalidation takes the scores of an analysis off the workout and leaves the analysis itself.
+ */
+export function isAnalysisOutdated(
+  workout: { aiAnalysisStatus?: string | null; aiAnalysisJson?: unknown } & {
+    [Field in (typeof SCORES)[keyof typeof SCORES]]?: number | null
+  }
+): boolean {
+  if (workout.aiAnalysisStatus === 'OUTDATED') return true
+  if (workout.aiAnalysisStatus === 'COMPLETED') return false
+  const scores = (workout.aiAnalysisJson as { scores?: Record<string, unknown> } | null)?.scores
+  if (!scores) return false
+  const keys = Object.keys(SCORES) as Array<keyof typeof SCORES>
+  return (
+    keys.some((key) => typeof scores[key] === 'number') &&
+    keys.every((key) => workout[SCORES[key]] == null)
+  )
+}

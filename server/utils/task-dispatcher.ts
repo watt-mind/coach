@@ -595,15 +595,14 @@ export async function getTaskStatus(
   }
 }
 
-async function isRedisTaskActiveForUser(
-  taskIdentifier: string,
-  userId: string,
-  requestedId?: string
-): Promise<boolean> {
+async function listActiveRedisRuns(taskIdentifier: string, userId: string, requestedId?: string) {
   // The list below is limited, and in a long queue the job in question may be beyond it.
   const jobId = buildRedisJobId(taskIdentifier, requestedId)
   const job = jobId && (await mainTaskQueue.getJob(jobId))
-  if (job && ACTIVE_RUN_STATUSES.has(normalizeRedisStatus(await job.getState()))) return true
+  if (job) {
+    const run = await redisJobToRun(job)
+    if (ACTIVE_RUN_STATUSES.has(run.status)) return [run]
+  }
 
   // One call for all states: BullMQ reads them in one step, so a job that moves between two
   // states meanwhile is not missed.
@@ -611,19 +610,27 @@ async function isRedisTaskActiveForUser(
   const candidates = jobs.filter(
     (job) => job?.name === taskIdentifier && redisJobTags(job).includes(`user:${userId}`)
   )
-  const states = await Promise.all(candidates.map((job) => job.getState()))
-  return states.some((state) => ACTIVE_RUN_STATUSES.has(normalizeRedisStatus(state)))
+  return Promise.all(candidates.map(redisJobToRun))
 }
 
 const TASK_RUNNING_CHECK_MAX_ATTEMPTS = 3
 const TASK_RUNNING_CHECK_RETRY_DELAY_MS = 250
 
+/** Reports whether a task is currently running for a user, under the rules of listActiveTaskRuns. */
+export async function isTaskRunningForUser(
+  taskIdentifier: string,
+  userId: string,
+  requestedId?: string
+): Promise<boolean> {
+  return (await listActiveTaskRuns(taskIdentifier, userId, requestedId)).length > 0
+}
+
 /**
- * Reports whether a task is currently running for a user.
+ * The runs of a task that are queued or running for a user.
  *
  * This backs sync/dispatch guards (see integration-sync-guard.ts), so a
  * transient Trigger.dev/Redis API error must never be reported as "not
- * running" here: a caller that saw `false` would treat it as safe to
+ * running" here: a caller that saw none would treat it as safe to
  * dispatch and could enqueue a duplicate task during an API blip. We retry a
  * few times with a short backoff, and if we still can't get a confident
  * answer we throw so the caller fails closed (treats "couldn't determine"
@@ -631,22 +638,22 @@ const TASK_RUNNING_CHECK_RETRY_DELAY_MS = 250
  *
  * `requestedId`: the `id` its run was dispatched with, if known.
  */
-export async function isTaskRunningForUser(
+export async function listActiveTaskRuns(
   taskIdentifier: string,
   userId: string,
   requestedId?: string
-): Promise<boolean> {
+): Promise<TaskRunRecord[]> {
   let lastError: unknown
   for (let attempt = 1; attempt <= TASK_RUNNING_CHECK_MAX_ATTEMPTS; attempt++) {
     try {
-      if (getTaskDriver() === 'redis') {
-        return await isRedisTaskActiveForUser(taskIdentifier, userId, requestedId)
-      }
+      const driver = getTaskDriver()
       const runsForUser =
-        getTaskDriver() === 'trigger'
-          ? await listTriggerRunsForUser(userId, 100, taskIdentifier)
-          : await listTaskRunsForUser(userId, 100)
-      return runsForUser.some(
+        driver === 'redis'
+          ? await listActiveRedisRuns(taskIdentifier, userId, requestedId)
+          : driver === 'trigger'
+            ? await listTriggerRunsForUser(userId, 100, taskIdentifier)
+            : await listTaskRunsForUser(userId, 100)
+      return runsForUser.filter(
         (run) =>
           run.taskIdentifier === taskIdentifier &&
           ACTIVE_RUN_STATUSES.has(run.status) &&
@@ -656,7 +663,7 @@ export async function isTaskRunningForUser(
       lastError = error
       if (attempt < TASK_RUNNING_CHECK_MAX_ATTEMPTS) {
         console.warn(
-          `[TaskDispatcher] isTaskRunningForUser check failed for "${taskIdentifier}" ` +
+          `[TaskDispatcher] run status check failed for "${taskIdentifier}" ` +
             `(attempt ${attempt}/${TASK_RUNNING_CHECK_MAX_ATTEMPTS}), retrying`,
           error
         )

@@ -26,13 +26,16 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 404, message: 'Job not found' })
     }
     const outcome = getTaskRunOutcome(run.status)
-    const failed = outcome === 'failed'
+    const hasFailed = outcome === 'failed'
+    // A job can also end normally without having done its work, as when the allowance is used up.
+    const output = run.output as { success?: boolean } | null | undefined
+    const failed = hasFailed || (outcome === 'completed' && output?.success === false)
     return {
       // Clients know the names of the usual failures; a rarer one, such as EXPIRED, reads as FAILED.
-      status: failed && !KNOWN_FAILURES.includes(run.status) ? 'FAILED' : run.status,
+      status: hasFailed && !KNOWN_FAILURES.includes(run.status) ? 'FAILED' : run.status,
       completed: failed || outcome === 'completed',
       failed,
-      output: run.output
+      output
     }
   } catch (error: any) {
     if (error?.statusCode) throw error

@@ -16,10 +16,19 @@ defineRouteMeta({
               properties: {
                 success: { type: 'boolean' },
                 message: { type: 'string' },
+                plannedWorkoutId: {
+                  type: 'string',
+                  description: 'The planned workout that was changed or created.'
+                },
                 structureGeneration: {
                   type: 'string',
                   enum: ['queued', 'failed'],
                   description: 'Whether new steps are being generated. Not set for a rest day.'
+                },
+                structureJobId: {
+                  type: 'string',
+                  description:
+                    'The job that generates the new steps, when it is queued. /api/plans/status tells how it ends.'
                 }
               }
             }
@@ -52,6 +61,8 @@ export default defineEventHandler(async (event) => {
   return {
     success: true,
     message: 'Workout updated successfully',
-    ...(result.structureGeneration ? { structureGeneration: result.structureGeneration } : {})
+    plannedWorkoutId: result.planned_workout_id,
+    ...(result.structureGeneration ? { structureGeneration: result.structureGeneration } : {}),
+    ...(result.structureJobId ? { structureJobId: result.structureJobId } : {})
   }
 })

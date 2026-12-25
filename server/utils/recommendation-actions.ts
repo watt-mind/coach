@@ -13,6 +13,7 @@ import {
 import { supersedeActiveStructureGenerationRuns } from './structure-generation-run'
 import {
   OPEN_PLANNED_WORKOUT_WHERE,
+  buildAcceptedWorkoutFields,
   TARGET_WORKOUT_CHANGED_MESSAGE,
   validateRecommendationAcceptanceTarget
 } from './recommendation-guardrails'
@@ -93,19 +94,10 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
         })
       : null)
 
-  const newDescription = `${modifications.description || ''}${modifications.zone_adjustments ? `\n\nZone Adjustments: ${modifications.zone_adjustments}` : ''}`
-  // Without a new sport the session keeps its own; advice to rest replaces it.
-  const type: string | null =
-    modifications.new_type === 'Gym'
-      ? 'WeightTraining'
-      : modifications.new_type ||
-        (recommendation.recommendation === 'rest' ? 'Rest' : (targetWorkout?.type ?? null))
-  const title =
-    modifications.new_title?.trim() ||
-    (type === 'Rest' ? 'Rest Day' : targetWorkout?.title || 'Updated Workout')
-  // A rest day without numbers must not keep the length and load of the old session.
-  const newDurationMin = modifications.new_duration_min ?? (type === 'Rest' ? 0 : undefined)
-  const durationSec = newDurationMin === undefined ? undefined : Math.round(newDurationMin * 60)
+  const workoutFields = buildAcceptedWorkoutFields(
+    { ...analysis, recommendation: recommendation.recommendation },
+    targetWorkout
+  )
 
   const activeWorkoutCountForDate = await prisma.plannedWorkout.count({
     where: {
@@ -132,7 +124,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
     }
   }
 
-  if (!targetWorkout && !type) {
+  if (!targetWorkout && !workoutFields.type) {
     return {
       error: 'This recommendation does not name a sport, so no workout could be created.',
       code: 'conflict'
@@ -140,16 +132,13 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   }
 
   const changes = {
-    title,
-    durationSec,
-    tss: type === 'Rest' ? (modifications.new_tss ?? 0) : modifications.new_tss,
-    description: newDescription,
+    ...workoutFields,
     modifiedLocally: true,
     syncError: null
   }
   const startTime = targetWorkout
     ? null
-    : resolveNewWorkoutStartTime(null, type, await getDefaultWorkoutStartTime(userId))
+    : resolveNewWorkoutStartTime(null, workoutFields.type, await getDefaultWorkoutStartTime(userId))
 
   // Only the request that claims the recommendation changes the workout and starts the work after it.
   let updatedWorkout: PlannedWorkout | null
@@ -173,7 +162,6 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
           where: { id: targetWorkout.id, userId, updatedAt: targetWorkout.updatedAt },
           data: {
             ...changes,
-            type,
             syncStatus: targetWorkout.syncStatus === 'LOCAL_ONLY' ? 'LOCAL_ONLY' : 'PENDING',
             // The old steps belong to the old session, also when no new ones can be generated.
             ...buildStructureClearFields()
@@ -185,7 +173,6 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
         workout = await tx.plannedWorkout.create({
           data: {
             ...changes,
-            type,
             userId,
             externalId: `recommendation-${recommendationId}`,
             date: recommendation.date,
@@ -240,6 +227,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
 
   // The generation task is responsible for syncing the final structure to Intervals.
   let structureGenerationRunId: string | undefined
+  let structureJobId: string | undefined
   let structureGeneration: 'queued' | 'failed' | undefined
 
   if (requiresStructure) {
@@ -251,6 +239,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
     structureGeneration = queued.status
     if (queued.status === 'queued') {
       structureGenerationRunId = queued.generationRunId
+      structureJobId = queued.runId
     } else {
       console.error(
         'Failed to trigger structure generation after recommendation accept:',
@@ -295,7 +284,8 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
     source: 'activity_recommendation' as const,
     planned_workout_id: targetPlannedWorkoutId,
     generation_run_id: structureGenerationRunId,
-    ...(structureGeneration ? { structureGeneration } : {})
+    ...(structureGeneration ? { structureGeneration } : {}),
+    ...(structureJobId ? { structureJobId } : {})
   }
 }
 

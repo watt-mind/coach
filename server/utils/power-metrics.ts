@@ -40,6 +40,56 @@ export function resampleToSeconds(watts: number[], time?: number[] | null): numb
   })
 }
 
+/** Sensors report at least this often. In a longer gap nothing was measured. */
+const MAX_READING_SEC = 60
+
+/** For how many seconds each sample stands. */
+export function sampleSeconds(time: number[]): number[] {
+  return time.map((at, i) => {
+    const seconds = Math.round((time[i + 1] ?? 0) - at)
+    return seconds > 1 && seconds <= MAX_READING_SEC ? seconds : 1
+  })
+}
+
+/**
+ * How much of a workout the power meter measured, taken from the recording itself: the stored
+ * streams hold a zero both for coasting and for a missing reading.
+ */
+export type PowerReadings = {
+  /** Time with a reading. Zero watts is one. */
+  readingSec: number
+  /** Time without a reading in which the athlete stood still. */
+  stoppedSec: number
+}
+
+/**
+ * Whether the power stream tells the load of the whole workout, or the power meter was off for so
+ * much of the moving time that another source has to.
+ */
+export function coversWorkoutWithPower(
+  streams: { watts?: unknown; time?: unknown; extrasMeta?: unknown } | null | undefined,
+  durationSec?: number | null
+): boolean {
+  const watts = streams?.watts
+  if (!Array.isArray(watts) || watts.length === 0) return false
+
+  const readings = (streams?.extrasMeta as { powerReadings?: PowerReadings } | null | undefined)
+    ?.powerReadings
+  if (readings) {
+    const movingSec = (durationSec || readings.readingSec) - readings.stoppedSec
+    return readings.readingSec >= movingSec / 2
+  }
+
+  // Other streams don't tell a missing reading from coasting, but no ride coasts for three quarters
+  // of its time.
+  const time = streams?.time
+  const isTimed = Array.isArray(time) && time.length === watts.length
+  const seconds = isTimed ? sampleSeconds(time) : watts.map(() => 1)
+  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
+  const poweredSec = sum(seconds.filter((_, i) => Number(watts[i]) > 0))
+  return poweredSec >= ((isTimed && durationSec) || sum(seconds)) / 4
+}
+
 export function calculateNormalizedPower(wattsArray: number[]): number {
   if (wattsArray.length < 30) {
     const avg = wattsArray.reduce((sum, w) => sum + w, 0) / wattsArray.length

@@ -3,6 +3,10 @@ import { prisma } from '../db'
 
 const PREVIEW_STATUS = 'PREVIEW'
 
+export const DRAFT_PREVIEW = {
+  status: PREVIEW_STATUS
+} satisfies Prisma.WeeklyTrainingPlanWhereInput
+
 /** Leaves out draft previews when reading the weekly plans of the live calendar. */
 export const NOT_A_DRAFT_PREVIEW = {
   status: { not: PREVIEW_STATUS }

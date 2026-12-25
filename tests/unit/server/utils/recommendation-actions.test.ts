@@ -101,14 +101,23 @@ describe('acceptActivityRecommendation structure', () => {
   it.each(['queued', 'failed'] as const)(
     'removes the old steps of a changed session when the new ones are %s (CW-1327)',
     async (status) => {
-      vi.mocked(enqueuePlannedWorkoutStructureGeneration).mockResolvedValueOnce({ status } as any)
+      vi.mocked(enqueuePlannedWorkoutStructureGeneration).mockResolvedValueOnce({
+        status,
+        runId: 'job-1'
+      } as any)
       stubRecommendation('Run')
 
       const result: any = await acceptActivityRecommendation('user-1', 'rec-1')
 
       const { data } = vi.mocked(prisma.plannedWorkout.updateManyAndReturn).mock.calls[0]![0]
       expect(data).toMatchObject({ structuredWorkout: Prisma.JsonNull, structureHash: null })
-      expect(result).toMatchObject({ success: true, structureGeneration: status })
+      expect(prisma.workoutStructureGenerationRun.updateMany).toHaveBeenCalled()
+      expect(result).toMatchObject({
+        success: true,
+        planned_workout_id: 'planned-1',
+        structureGeneration: status
+      })
+      expect(result.structureJobId).toBe(status === 'queued' ? 'job-1' : undefined)
       expect(result.message.includes('could not be created')).toBe(status === 'failed')
     }
   )
@@ -126,6 +135,24 @@ describe('acceptActivityRecommendation sport (CW-1327)', () => {
 
   it('turns the workout into a rest day for rest advice without a sport', async () => {
     expect((await accept(undefined, { recommendation: 'rest' })).type).toBe('Rest')
+  })
+
+  it('lets rest advice win over a session named next to it', async () => {
+    const data = await accept('Ride', {
+      recommendation: 'rest',
+      analysisJson: {
+        guardrails: {
+          targetPlannedWorkout: { id: 'planned-1', updatedAt: UPDATED_AT.toISOString() }
+        },
+        suggested_modifications: {
+          new_type: 'Ride',
+          new_title: 'Easy spin',
+          new_duration_min: 45,
+          new_tss: 30
+        }
+      }
+    })
+    expect(data).toMatchObject({ type: 'Rest', title: 'Rest Day', durationSec: 0, tss: 0 })
   })
 
   it('does not create a new workout without a sport', async () => {

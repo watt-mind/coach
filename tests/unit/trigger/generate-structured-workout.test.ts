@@ -7,6 +7,7 @@ import {
 } from '../../../trigger/utils/structure-generation-prompt'
 import { normalizeTargetFormatPolicy } from '../../../server/utils/workout-target-format-policy'
 import { WorkoutConverter } from '../../../server/utils/workout-converter'
+import { writeCanonicalPlannedWorkoutStructure } from '../../../server/utils/canonical-planned-workout-write'
 import { runGenerateStructuredWorkout } from '../../../trigger/generate-structured-workout'
 import { runGenerateAdHocWorkout } from '../../../trigger/generate-ad-hoc-workout'
 
@@ -510,6 +511,30 @@ describe('publishing a generated structure to Intervals.icu', () => {
     structuredWorkout: null,
     user: { ftp: null }
   }
+
+  it('gives back the unit of a run that an edit superseded meanwhile', async () => {
+    mocks.releaseUsage.mockReset()
+    mocks.sync.mockReset()
+    mocks.sportSettings.mockResolvedValue({ ftp: null, powerZones })
+    mocks.generateStructuredAnalysis
+      .mockReset()
+      .mockImplementation(async (_prompt, _schema, _model, tracking) => {
+        await tracking.onUsageLogged('usage-1')
+        return ride(active({ power: { value: 0.7, units: '%' } }))
+      })
+    mocks.findPlanned.mockResolvedValue(planned)
+    vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValueOnce({ stale: true } as any)
+
+    const result = await runGenerateStructuredWorkout({
+      plannedWorkoutId: 'planned-1',
+      generatorOverride: 'legacy_json',
+      quotaCheckedAtEnqueue: true
+    })
+
+    expect(result).toMatchObject({ success: false, stale: true })
+    expect(mocks.releaseUsage).toHaveBeenCalledOnce()
+    expect(mocks.sync).not.toHaveBeenCalled()
+  })
 
   it.each([
     ['takes the event back when the workout was deleted meanwhile', true],

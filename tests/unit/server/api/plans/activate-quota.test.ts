@@ -57,6 +57,11 @@ const activate = (await import('../../../../../server/api/plans/[id]/activate.po
 
 const startDate = new Date('2026-01-05T00:00:00Z')
 
+const blockJobs = [
+  { blockId: 'block-1', jobId: 'run' },
+  { blockId: 'block-2', jobId: 'run' }
+]
+
 describe('plan activation generation quota', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -101,7 +106,12 @@ describe('plan activation generation quota', () => {
     await expect(activate({ body: {} })).resolves.toEqual({
       success: true,
       jobId: 'run-1',
-      jobIds: ['run-1', 'run-2']
+      jobIds: ['run-1', 'run-2'],
+      blockJobs: [
+        { blockId: 'block-1', jobId: 'run-1' },
+        { blockId: 'block-2', jobId: 'run-2' }
+      ],
+      failedBlockIds: []
     })
   })
 
@@ -109,7 +119,9 @@ describe('plan activation generation quota', () => {
     await expect(activate({ body: {} })).resolves.toEqual({
       success: true,
       jobId: 'run',
-      jobIds: ['run', 'run']
+      jobIds: ['run', 'run'],
+      blockJobs,
+      failedBlockIds: []
     })
 
     expect(dispatchTask.mock.calls.map((call) => call[1].countsTowardQuota)).toEqual([true, false])
@@ -131,7 +143,9 @@ describe('plan activation generation quota', () => {
     await expect(activate({ body: {} })).resolves.toEqual({
       success: true,
       jobId: 'run',
-      jobIds: ['run', 'run']
+      jobIds: ['run', 'run'],
+      blockJobs,
+      failedBlockIds: []
     })
     expect(dispatchTask.mock.calls.map((call) => call[1].countsTowardQuota)).toEqual([false, false])
   })
@@ -159,13 +173,18 @@ describe('plan activation generation quota', () => {
     await expect(activate({ body: {} })).resolves.toEqual({
       success: true,
       jobId: 'run',
-      jobIds: ['run']
+      jobIds: ['run'],
+      blockJobs: [{ blockId: 'block-1', jobId: 'run' }],
+      failedBlockIds: ['block-2']
     })
     expect(repo.archiveAllExcept).toHaveBeenCalled()
   })
 
   it('queues nothing for the second of two simultaneous requests', async () => {
     repo.activateDraft.mockResolvedValue(false)
+    repo.getById
+      .mockResolvedValueOnce({ id: 'plan-1', status: 'DRAFT', startDate, blocks: [] })
+      .mockResolvedValueOnce({ id: 'plan-1', status: 'ACTIVE' })
 
     await expect(activate({ body: {} })).resolves.toMatchObject({ success: true })
     expect(dispatchTask).not.toHaveBeenCalled()
@@ -178,7 +197,9 @@ describe('plan activation generation quota', () => {
     await expect(activate({ body: {} })).resolves.toEqual({
       success: true,
       jobId: 'run',
-      jobIds: ['run', 'run']
+      jobIds: ['run', 'run'],
+      blockJobs,
+      failedBlockIds: []
     })
 
     expect(dispatchTask).toHaveBeenCalledTimes(2)
@@ -191,7 +212,9 @@ describe('plan activation generation quota', () => {
     await expect(activate({ body: {} })).resolves.toEqual({
       success: true,
       jobId: 'run',
-      jobIds: ['run', 'run']
+      jobIds: ['run', 'run'],
+      blockJobs,
+      failedBlockIds: []
     })
     expect(prisma.$queryRaw).toHaveBeenCalledOnce()
     expect(repo.archiveAllExcept).not.toHaveBeenCalled()
@@ -203,5 +226,17 @@ describe('plan activation generation quota', () => {
 
     await expect(activate({ body: {} })).resolves.toMatchObject({ success: true })
     expect(repo.archiveAllExcept).not.toHaveBeenCalled()
+  })
+
+  it.each(['ABANDONED', 'ARCHIVED'])('refuses a plan that is %s', async (status) => {
+    const ended = { id: 'plan-1', status, startDate, blocks: [] }
+    repo.getById.mockResolvedValueOnce(ended)
+    await expect(activate({ body: {} })).rejects.toMatchObject({ statusCode: 409 })
+
+    // Or that ends while it is being activated
+    repo.activateDraft.mockResolvedValue(false)
+    repo.getById.mockResolvedValueOnce({ ...ended, status: 'DRAFT' }).mockResolvedValueOnce(ended)
+    await expect(activate({ body: {} })).rejects.toMatchObject({ statusCode: 409 })
+    expect(dispatchTask).not.toHaveBeenCalled()
   })
 })

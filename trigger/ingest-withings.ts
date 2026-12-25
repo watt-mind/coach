@@ -203,25 +203,6 @@ export const ingestWithingsTask = task({
             'withings'
           )
 
-          const entries = [
-            ['body_fat_pct', reading.fatRatio, 'pct'],
-            ['muscle_mass_kg', reading.muscleMass, 'kg'],
-            ['bone_mass_kg', reading.boneMass, 'kg']
-          ] as const
-          for (const [metricKey, value, unit] of entries) {
-            if (value === null) continue
-            await bodyMeasurementService.recordEntry({
-              userId,
-              recordedAt: record.date,
-              metricKey,
-              value,
-              unit,
-              source: 'withings',
-              sourceRefType: 'wellness',
-              sourceRefId: record.id
-            })
-          }
-
           // Also update the User profile weight if this is the most recent measurement
           const isRecent = new Date().getTime() - record.date.getTime() < 7 * 24 * 60 * 60 * 1000 // within 7 days
           if (isRecent && cleanWellness.weight) {

@@ -3,6 +3,7 @@ import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import crypto from 'crypto'
 import { dispatchTask } from '../../utils/task-dispatcher'
+import { acceptFitFileAgain, isCurrentFitFile } from '../../utils/fit-file-versions'
 
 defineRouteMeta({
   openAPI: {
@@ -35,6 +36,12 @@ defineRouteMeta({
                 enum: ['true', 'false'],
                 description:
                   'With "true", a file for a health platform session that is stored already is processed again into the same workout. Fields the athlete edited are kept.'
+              },
+              confirmOnly: {
+                type: 'string',
+                enum: ['true', 'false'],
+                description:
+                  'With "true", only tells whether the same file is processed. Nothing is stored or queued.'
               }
             }
           }
@@ -51,10 +58,14 @@ defineRouteMeta({
               properties: {
                 success: { type: 'boolean' },
                 message: { type: 'string' },
+                confirmOnly: {
+                  type: 'boolean',
+                  description: 'Set for a confirmOnly upload.'
+                },
                 refreshed: {
                   type: 'boolean',
                   description:
-                    'Set for a refreshExisting upload whose file is fully processed. Until then the answer is "queued", and uploading the same file again tells when it is done.'
+                    'Set for a refreshExisting or confirmOnly upload whose file is fully processed. Until then the answer is "queued", and uploading the same file again tells when it is done.'
                 },
                 results: {
                   type: 'object',
@@ -70,7 +81,10 @@ defineRouteMeta({
                         type: 'object',
                         properties: {
                           filename: { type: 'string' },
-                          state: { type: 'string', enum: ['queued', 'stored', 'failed'] },
+                          state: {
+                            type: 'string',
+                            enum: ['queued', 'stored', 'failed', 'unknown']
+                          },
                           fitFileId: { type: 'string' },
                           workoutId: { type: 'string' },
                           jobId: { type: 'string' },
@@ -122,7 +136,7 @@ export default defineEventHandler(async (event) => {
     errors: [] as string[],
     items: [] as Array<{
       filename: string
-      state: 'queued' | 'stored' | 'failed'
+      state: 'queued' | 'stored' | 'failed' | 'unknown'
       fitFileId?: string
       workoutId?: string
       jobId?: string
@@ -160,9 +174,10 @@ export default defineEventHandler(async (event) => {
       ? `health_${healthSource}_${platformSessionId}`.slice(0, 500)
       : undefined
 
-  const refreshExisting = body.some(
-    (part) => part.name === 'refreshExisting' && part.data.toString().trim() === 'true'
-  )
+  const hasFlag = (name: string) =>
+    body.some((part) => part.name === name && part.data.toString().trim() === 'true')
+  const refreshExisting = hasFlag('refreshExisting')
+  const confirmOnly = hasFlag('confirmOnly')
 
   // Process each file
   for (const [index, filePart] of fileParts.entries()) {
@@ -181,14 +196,46 @@ export default defineEventHandler(async (event) => {
                 externalId: stableExternalId
               }
             },
-            select: { id: true, fitFile: { select: { hash: true } } }
+            select: { id: true, fitFile: { select: { id: true, hash: true, createdAt: true } } }
           })
         : null
-      // A file is linked to its workout once its streams and load are saved.
-      const isProcessed = existingWorkout?.fitFile?.hash === hash
+      const currentFile = isCurrentFitFile(existingWorkout?.fitFile)
+        ? existingWorkout?.fitFile
+        : null
+      const processedFile = currentFile?.hash === hash ? currentFile : null
+
+      if (confirmOnly) {
+        const file =
+          processedFile && existingWorkout
+            ? { id: processedFile.id, workoutId: existingWorkout.id }
+            : await prisma.fitFile.findFirst({
+                where: {
+                  userId: user.id,
+                  hash,
+                  ...(existingWorkout ? { workoutId: null } : {})
+                },
+                orderBy: { workoutId: { sort: 'asc', nulls: 'last' } },
+                select: { id: true, workoutId: true }
+              })
+        const workoutId = file?.workoutId
+        results.items.push({
+          filename,
+          state: workoutId ? 'stored' : file ? 'queued' : 'unknown',
+          ...(file ? { fitFileId: file.id } : {}),
+          ...(workoutId ? { workoutId, refreshed: true } : {})
+        })
+        continue
+      }
+
+      // Also a processed file counts as the latest one again, before those still waiting.
+      const isProcessed = Boolean(
+        processedFile &&
+        existingWorkout &&
+        (await acceptFitFileAgain(processedFile.id, existingWorkout.id))
+      )
 
       // Check if file already exists for this user
-      const existing = isProcessed
+      let existing = isProcessed
         ? null
         : await prisma.fitFile.findFirst({
             where: {
@@ -199,7 +246,7 @@ export default defineEventHandler(async (event) => {
               ...(existingWorkout ? { workoutId: null } : {})
             }
           })
-      const isUnfinishedImport = Boolean(existingWorkout && !existingWorkout.fitFile && existing)
+      const isUnfinishedImport = Boolean(existingWorkout && !currentFile && existing)
 
       if (existingWorkout && (isProcessed || (!refreshExisting && !isUnfinishedImport))) {
         results.duplicates++
@@ -212,6 +259,8 @@ export default defineEventHandler(async (event) => {
         continue
       }
       const refreshedWorkoutId = refreshExisting ? existingWorkout?.id : undefined
+
+      if (existing && !(await acceptFitFileAgain(existing.id))) existing = null
 
       if (existing && !refreshedWorkoutId) {
         let jobId: string | undefined
@@ -257,7 +306,8 @@ export default defineEventHandler(async (event) => {
             userId: user.id,
             filename,
             fileData: Buffer.from(filePart.data),
-            hash: hash
+            hash: hash,
+            createdAt: new Date()
           }
         }))
 
@@ -273,6 +323,7 @@ export default defineEventHandler(async (event) => {
           rawJson,
           oauthAppId,
           externalId: stableExternalId,
+          // Only workers of the previous release go by it.
           ...(refreshedWorkoutId ? { refresh: true } : {})
         },
         {
@@ -300,7 +351,8 @@ export default defineEventHandler(async (event) => {
   }
 
   return {
-    success: results.processed > 0 || results.duplicates > 0,
+    success: results.processed > 0 || results.duplicates > 0 || (confirmOnly && !results.failed),
+    ...(confirmOnly ? { confirmOnly: true } : {}),
     ...(results.items.some((item) => item.refreshed) ? { refreshed: true } : {}),
     message: `Processed ${results.processed} files. ${results.duplicates} duplicates. ${results.failed} failed.`,
     results

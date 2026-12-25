@@ -99,13 +99,76 @@ export function withoutPlannedWorkout<
   return { ...rest, recommendation: 'rest', suggested_modifications: undefined }
 }
 
+const isRestAdvice = (analysis: any) =>
+  analysis.recommendation === 'rest' || analysis.suggested_modifications?.new_type === 'Rest'
+
+/** The title of a rest day, unless the advice names a session: then the title is that session's. */
+function restTitle(modifications: any): string {
+  const isSportNamed = modifications.new_type && modifications.new_type !== 'Rest'
+  return (!isSportNamed && modifications.new_title?.trim()) || 'Rest Day'
+}
+
+/** Advice to rest can come with the details of a session, which accepting it would not save. */
+function withoutSessionOfRestAdvice(analysis: Record<string, unknown>) {
+  const modifications = analysis.suggested_modifications as Record<string, unknown> | undefined
+  if (!modifications || !isRestAdvice(analysis)) return analysis
+  const { zone_adjustments: _zones, ...advice } = modifications
+  return {
+    ...analysis,
+    suggested_modifications: {
+      ...advice,
+      new_title: restTitle(modifications),
+      new_type: 'Rest',
+      new_duration_min: 0,
+      new_tss: 0
+    }
+  }
+}
+
+/** What accepting a recommendation saves on the planned workout, or on a new one without `current`. */
+export function buildAcceptedWorkoutFields(
+  analysis: any,
+  current: { title?: string | null; type?: string | null } | null | undefined
+) {
+  const modifications = analysis.suggested_modifications
+  const description = `${modifications.description || ''}${modifications.zone_adjustments ? `\n\nZone Adjustments: ${modifications.zone_adjustments}` : ''}`
+
+  // The advice to rest stands on its own: the details next to it are optional.
+  if (isRestAdvice(analysis)) {
+    return {
+      title: restTitle(modifications),
+      type: 'Rest',
+      durationSec: 0,
+      tss: 0,
+      description
+    }
+  }
+  // Without a new sport the session keeps its own. A new session without one has no type.
+  const type: string | null =
+    modifications.new_type === 'Gym'
+      ? 'WeightTraining'
+      : modifications.new_type || (current?.type ?? null)
+  // A rest day that stays one has no length and load of its own.
+  const unchanged = type === 'Rest' ? 0 : undefined
+  const durationMin: number | undefined = modifications.new_duration_min ?? unchanged
+  return {
+    title:
+      modifications.new_title?.trim() ||
+      (type === 'Rest' ? 'Rest Day' : current?.title || 'Updated Workout'),
+    type,
+    durationSec: durationMin === undefined ? undefined : Math.round(durationMin * 60),
+    tss: (modifications.new_tss ?? unchanged) as number | undefined,
+    description
+  }
+}
+
 export function attachRecommendationGuardrails(
   analysis: Record<string, unknown>,
   primaryWorkout: WorkoutPromptSnapshot | null | undefined,
   plannedWorkouts: WorkoutPromptSnapshot[]
 ) {
   return {
-    ...analysis,
+    ...withoutSessionOfRestAdvice(analysis),
     guardrails: {
       calendarSourceOfTruth: true,
       consentRequiredForWorkoutMutation: true,

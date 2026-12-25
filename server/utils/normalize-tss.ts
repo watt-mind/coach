@@ -15,7 +15,11 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
 import { attachStreamToWorkout } from './repositories/workoutStreamRepository'
 import { userRepository } from './repositories/userRepository'
-import { calculateNormalizedPower, resampleToSeconds } from './power-metrics'
+import {
+  calculateNormalizedPower,
+  coversWorkoutWithPower,
+  resampleToSeconds
+} from './power-metrics'
 import { hasEditedTss } from './workout-edits'
 
 export interface TSSNormalizationResult {
@@ -258,7 +262,14 @@ export async function normalizeTSS(
   // 3. Try to calculate from power stream
   // The FTP of the workout's own day, so that the result does not depend on when it is imported.
   const wattsData = workout.streams ? parseStreamData((workout.streams as any).watts) : null
-  if (wattsData && wattsData.length > 0) {
+  const wattsTime = workout.streams ? parseStreamData((workout.streams as any).time) : null
+  if (
+    wattsData &&
+    coversWorkoutWithPower(
+      { ...workout.streams, watts: wattsData, time: wattsTime },
+      workout.durationSec
+    )
+  ) {
     const ftp =
       workout.ftp && workout.ftp > 0
         ? workout.ftp
@@ -292,7 +303,7 @@ export async function normalizeTSS(
       }
 
       const tss = await calculateTSSFromPowerStream(
-        resampleToSeconds(wattsData, parseStreamData((workout.streams as any).time)),
+        resampleToSeconds(wattsData, wattsTime),
         workout.durationSec,
         effectiveFtp
       )

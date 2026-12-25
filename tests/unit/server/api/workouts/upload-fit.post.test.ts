@@ -17,7 +17,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     workout: { findUnique: vi.fn(), updateMany: vi.fn() },
-    fitFile: { findFirst: vi.fn(), create: vi.fn() }
+    fitFile: { findFirst: vi.fn(), create: vi.fn(), updateMany: vi.fn() }
   }
 }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
@@ -35,7 +35,10 @@ const upload = async (refreshExisting?: string) => {
   return (await handler({ context: {} } as any)) as any
 }
 const stored = (hash: string) =>
-  vi.mocked(prisma.workout.findUnique).mockResolvedValue({ id: 'w1', fitFile: { hash } } as any)
+  vi.mocked(prisma.workout.findUnique).mockResolvedValue({
+    id: 'w1',
+    fitFile: { id: 'f1', hash, createdAt: new Date() }
+  } as any)
 
 describe('POST /api/workouts/upload-fit for a stored session', () => {
   beforeEach(() => {
@@ -43,6 +46,7 @@ describe('POST /api/workouts/upload-fit for a stored session', () => {
     stored('old')
     vi.mocked(prisma.fitFile.findFirst).mockResolvedValue(null)
     vi.mocked(prisma.fitFile.create).mockResolvedValue({ id: 'f2' } as any)
+    vi.mocked(prisma.fitFile.updateMany).mockResolvedValue({ count: 1 })
     vi.mocked(dispatchTask).mockResolvedValue({ id: 'job-1' } as any)
   })
 
@@ -95,6 +99,11 @@ describe('POST /api/workouts/upload-fit for a stored session', () => {
       results: { items: [{ state: 'queued', fitFileId: 'f2', workoutId: 'w1' }] }
     })
     expect(prisma.fitFile.create).not.toHaveBeenCalled()
+    // It counts as the latest file again
+    expect(prisma.fitFile.updateMany).toHaveBeenCalledWith({
+      where: { id: 'f2' },
+      data: { createdAt: expect.any(Date) }
+    })
     expect(dispatchTask).toHaveBeenCalledOnce()
   })
 
