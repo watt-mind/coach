@@ -556,6 +556,8 @@
   "error_page_failed_title": "No se pudo cargar esta página",
   "error_page_failed_text": "Inténtalo de nuevo en un momento. Si vuelve a ocurrir, escríbenos.",
   "error_page_reload": "Recargar la página",
+  "page_part_failed_title": "No se pudo cargar una parte de la página",
+  "page_part_failed_description": "Puede que Coach Watts se haya actualizado. Guarda lo que estés haciendo y recarga la página.",
   "error_page_home": "Ir a la página de inicio",
   "share_link_failed": "No se pudo crear el enlace para compartir. Inténtalo de nuevo.",
   "quick_capture_error_desc": "No se pudo conectar con el entrenador. Inténtalo de nuevo.",

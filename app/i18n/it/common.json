@@ -556,6 +556,8 @@
   "error_page_failed_title": "Impossibile caricare questa pagina",
   "error_page_failed_text": "Riprova tra un momento. Se succede di nuovo, scrivici.",
   "error_page_reload": "Ricarica la pagina",
+  "page_part_failed_title": "Una parte della pagina non è stata caricata",
+  "page_part_failed_description": "Coach Watts potrebbe essere stato aggiornato. Salva quello che stai facendo e ricarica la pagina.",
   "error_page_home": "Vai alla pagina iniziale",
   "share_link_failed": "Impossibile creare il link di condivisione. Riprova.",
   "quick_capture_error_desc": "Impossibile connettersi al coach. Riprova.",

@@ -1,40 +1,46 @@
+/**
+ * Nuxt reloads by itself when the next page can't be loaded. This is for the parts a page loads on
+ * demand, such as a dialog: a reload there would lose what the athlete has typed, so ask first.
+ */
 export default defineNuxtPlugin((nuxtApp) => {
-  // Only run on client-side
-  if (import.meta.server) return
+  const toast = useToast()
+  const router = useRouter()
+  let navigating = false
+  router.beforeEach(() => {
+    navigating = true
+  })
+  router.afterEach(() => {
+    navigating = false
+  })
+  router.onError(() => {
+    navigating = false
+  })
 
-  const handleReload = (error: any) => {
-    // Check if we already tried to reload in the last 10 seconds to avoid infinite loops
-    const lastReload = sessionStorage.getItem('chunk-error-reload')
-    const now = Date.now()
+  nuxtApp.hook('app:chunkError', ({ error }) => {
+    if (navigating) return
+    console.warn('[ChunkError] A part of the page could not be loaded:', error)
 
-    if (lastReload && now - parseInt(lastReload) < 10000) {
-      console.error(
-        '[ChunkError] Chunk failed to load after reload. Stopping to avoid infinite loop.',
-        error
-      )
+    // Nothing is typed yet; reloadNuxtApp doesn't repeat itself within ten seconds
+    if (nuxtApp.isHydrating) {
+      reloadNuxtApp()
       return
     }
 
-    sessionStorage.setItem('chunk-error-reload', now.toString())
-
-    console.warn(
-      '[ChunkError] Chunk failed to load. Reloading page to get latest version...',
-      error
-    )
-
-    // A hard reload is the most reliable way to fix chunk loading issues after a deployment
-    // We use a query parameter to bypass the browser cache, which is especially aggressive on Safari
-    const url = new URL(window.location.href)
-    // Remove any existing reload param to avoid stacking
-    if (url.searchParams.has('reload')) {
-      url.searchParams.delete('reload')
-    }
-    url.searchParams.set('reload', now.toString())
-    window.location.href = url.toString()
-  }
-
-  // Hook into Nuxt's chunk error handling (generic script errors are handled by the inline head script)
-  nuxtApp.hook('app:chunkError', ({ error }) => {
-    handleReload(error)
+    const { $tolgee } = nuxtApp as any
+    toast.add({
+      id: 'page-part-failed',
+      title: $tolgee.t({ key: 'page_part_failed_title', ns: 'common' }),
+      description: $tolgee.t({ key: 'page_part_failed_description', ns: 'common' }),
+      color: 'warning',
+      duration: 0,
+      actions: [
+        {
+          label: $tolgee.t({ key: 'error_page_reload', ns: 'common' }),
+          color: 'neutral',
+          variant: 'outline',
+          onClick: () => reloadNuxtApp({ force: true })
+        }
+      ]
+    })
   })
 })
