@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { prisma } from '../../../utils/db'
 import { chatService } from '../../../utils/services/chatService'
 import { sendTelegramMessage, sendTelegramAction } from '../../../utils/telegram'
+import { secretsMatch } from '../../../utils/secret-compare'
 import { generateText, isStepCount } from 'ai'
 import { buildPersistedToolCalls, expandStoredChatMessages } from '../../../utils/chat/history'
 import { signChatMessages } from '../../../utils/chat-files'
@@ -90,14 +91,15 @@ export default defineEventHandler(async (event) => {
     console.error('[Telegram] TELEGRAM_WEBHOOK_SECRET is not set, so every message is rejected')
   }
   const secretToken = getHeader(event, 'x-telegram-bot-api-secret-token')
-  if (!expectedSecret || secretToken !== expectedSecret) {
+  if (!expectedSecret || !secretsMatch(secretToken, expectedSecret)) {
     throw createError({ statusCode: 403, message: 'Invalid secret token' })
   }
 
   const body = await readBody(event)
   const message = body.message
 
-  if (!message || !message.text) return { status: 'ignored' }
+  // Answer only in private chats.
+  if (!message || !message.text || message.chat?.type !== 'private') return { status: 'ignored' }
 
   const logId = await claimUpdate(body.update_id, message.text)
   if (!logId) {
