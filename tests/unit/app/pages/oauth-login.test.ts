@@ -7,10 +7,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import OAuthLoginPage from '../../../../app/pages/oauth/login.vue'
 
-const { navigateToMock, signInMock, routeQuery } = vi.hoisted(() => ({
+const { navigateToMock, signInMock, routeQuery, authStatus, authUser } = vi.hoisted(() => ({
   routeQuery: {} as Record<string, unknown>,
   navigateToMock: vi.fn(),
-  signInMock: vi.fn()
+  signInMock: vi.fn(),
+  authStatus: { value: 'authenticated' as 'authenticated' | 'unauthenticated' },
+  authUser: {
+    value: {
+      id: 'athlete-1',
+      name: 'Test Athlete',
+      email: 'athlete@example.test',
+      image: null
+    } as Record<string, unknown> | null
+  }
 }))
 
 const callbackUrl =
@@ -25,15 +34,8 @@ vi.mock('@tolgee/vue', async () => {
 
 mockNuxtImport('navigateTo', () => navigateToMock)
 mockNuxtImport('useAuth', () => () => ({
-  status: ref('authenticated'),
-  data: ref({
-    user: {
-      id: 'athlete-1',
-      name: 'Test Athlete',
-      email: 'athlete@example.test',
-      image: null
-    }
-  }),
+  status: ref(authStatus.value),
+  data: ref(authUser.value ? { user: authUser.value } : null),
   signIn: signInMock
 }))
 mockNuxtImport('useRoute', () => () => ({ query: routeQuery }))
@@ -69,6 +71,13 @@ describe('OAuth login existing-account continuation (CW-734)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     routeQuery.callbackUrl = callbackUrl
+    authStatus.value = 'authenticated'
+    authUser.value = {
+      id: 'athlete-1',
+      name: 'Test Athlete',
+      email: 'athlete@example.test',
+      image: null
+    }
     vi.stubGlobal(
       '$fetch',
       vi.fn().mockResolvedValue({ name: 'Coach Watts Mobile', logoUrl: null })
@@ -139,5 +148,18 @@ describe('OAuth login existing-account continuation (CW-734)', () => {
   it('returns a cancellation to the authorize endpoint', async () => {
     await click('Cancel')
     expect(navigateToMock).toHaveBeenCalledWith(`${callbackUrl}&action=deny`, { external: true })
+  })
+
+  it('renders app details immediately during setup for both signed-in and signed-out visitors', async () => {
+    const signedIn = await mountPage()
+    expect(signedIn.text()).toContain('Coach Watts Mobile')
+    expect(signedIn.text()).toContain('Continue with this account')
+
+    authStatus.value = 'unauthenticated'
+    authUser.value = null
+    const signedOut = await mountPage()
+    expect(signedOut.text()).toContain('Coach Watts Mobile')
+    expect(signedOut.text()).not.toContain('Continue with this account')
+    expect(signedOut.text()).toContain('Sign in with Google')
   })
 })

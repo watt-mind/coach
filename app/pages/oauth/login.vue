@@ -115,6 +115,8 @@
             <img
               src="/images/logos/intervals.png"
               :alt="t('oauth_intervals_logo')"
+              width="20"
+              height="20"
               class="size-5"
             />
           </template>
@@ -186,41 +188,37 @@
   })
 
   const user = computed(() => authData.value?.user)
-  const loadingApp = ref(true)
   const loadingApple = ref(false)
   const loadingGoogle = ref(false)
   const loadingIntervals = ref(false)
-  const app = ref<any>(null)
 
   const callbackUrl = sanitizeCallbackUrl(route.query.callbackUrl)
 
-  // Extract client_id from callbackUrl if possible
+  // Extract client_id from callbackUrl on both server and client.
   const clientId = computed(() => {
     try {
-      const url = new URL(callbackUrl, window.location.origin)
+      const url = new URL(callbackUrl, 'https://placeholder.local')
       return url.searchParams.get('client_id')
     } catch {
       return null
     }
   })
 
-  async function fetchAppDetails() {
-    if (!clientId.value) {
-      loadingApp.value = false
-      return
-    }
-
-    try {
-      const data: any = await $fetch<any, string & {}>('/api/oauth/authorize-details', {
-        params: { client_id: clientId.value }
-      })
-      app.value = data
-    } catch (err: any) {
-      console.error('Failed to load app details:', err)
-    } finally {
-      loadingApp.value = false
-    }
-  }
+  const { data: app, pending: loadingApp } = await useAsyncData<any>(
+    () => `oauth-login-app-${clientId.value ?? 'none'}`,
+    async () => {
+      if (!clientId.value) return null
+      try {
+        return await $fetch<any, string & {}>('/api/oauth/authorize-details', {
+          params: { client_id: clientId.value }
+        })
+      } catch (err: any) {
+        console.error('Failed to load app details:', err)
+        return null
+      }
+    },
+    { watch: [clientId] }
+  )
 
   async function handleLogin(provider: 'apple' | 'google' | 'intervals') {
     if (provider === 'apple') loadingApple.value = true
@@ -266,10 +264,6 @@
     }
     await navigateTo('/dashboard')
   }
-
-  onMounted(() => {
-    fetchAppDetails()
-  })
 
   useHead({
     title: () => t.value('oauth_login_page_title'),

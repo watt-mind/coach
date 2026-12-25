@@ -159,9 +159,12 @@ export default defineNuxtConfig({
 
   icon: {
     clientBundle: {
-      // The menu and the sport tiles would otherwise stand empty until their figures arrive.
+      // Bundle statically referenced icons plus dynamic nav and sport icons; server-sent
+      // icon names (such as legacy notifications) still resolve from the local collections.
+      scan: true,
+      sizeLimitKb: 512,
       icons: [...new Set([...Object.values(WORKOUT_ICONS), ...NAV_ICONS])].map((name) =>
-        name.replace(/^i-(material-symbols|ph)-/, '$1:')
+        name.replace(/^i-(material-symbols|ph|simple-icons)-/, '$1:')
       )
     }
   },
@@ -187,8 +190,6 @@ export default defineNuxtConfig({
         { name: 'apple-mobile-web-app-status-bar-style', content: 'default' }
       ],
       link: [
-        { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
-        { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
         { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' },
         { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
         { rel: 'manifest', href: '/manifest.json' }
@@ -285,7 +286,12 @@ export default defineNuxtConfig({
       '/stories': { redirect: { to: '/', statusCode: 301 } },
       '/media/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
       '/images/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
-      '/_nuxt/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } }
+      '/_nuxt/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
+      '/favicon.ico': { headers: { 'cache-control': 'public, max-age=86400' } },
+      '/manifest.json': { headers: { 'cache-control': 'public, max-age=86400' } },
+      '/apple-touch-icon.png': { headers: { 'cache-control': 'public, max-age=86400' } },
+      '/icon.png': { headers: { 'cache-control': 'public, max-age=86400' } },
+      '/api/_nuxt_icon/**': { headers: { 'cache-control': 'public, max-age=86400' } }
     },
     prerender: {
       crawlLinks: false,
@@ -359,7 +365,7 @@ export default defineNuxtConfig({
       type: 'authjs'
     },
     sessionRefresh: {
-      enablePeriodically: true,
+      enablePeriodically: 5 * 60 * 1000,
       enableOnWindowFocus: true
     }
   },

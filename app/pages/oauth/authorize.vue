@@ -131,12 +131,30 @@
   const route = useRoute()
 
   const user = computed(() => authData.value?.user)
-  const loading = ref(true)
   const processing = ref(false)
-  const error = ref<string | null>(null)
-  const app = ref<any>(null)
-
   const query = route.query as any
+  const clientId = computed(() => (query.client_id ? String(query.client_id) : null))
+
+  const {
+    data: app,
+    pending: loading,
+    error: appError
+  } = await useAsyncData<any>(
+    () => `oauth-authorize-app-${clientId.value ?? 'missing'}`,
+    async () => {
+      if (!clientId.value) return null
+      return await $fetch<any, string & {}>('/api/oauth/authorize-details', {
+        params: { client_id: clientId.value }
+      })
+    },
+    { watch: [clientId] }
+  )
+
+  const error = computed<string | null>(() => {
+    if (!clientId.value) return t.value('oauth_missing_client')
+    if (appError.value) return serverError(appError.value) || t.value('oauth_load_failed')
+    return null
+  })
   const authorizeQuery = computed(() => {
     const params = new URLSearchParams()
 
@@ -188,29 +206,6 @@
 
     await logout(callbackUrl)
   }
-
-  async function fetchAppDetails() {
-    if (!query.client_id) {
-      error.value = t.value('oauth_missing_client')
-      loading.value = false
-      return
-    }
-
-    try {
-      const data: any = await $fetch<any, string & {}>('/api/oauth/authorize-details', {
-        params: { client_id: query.client_id }
-      })
-      app.value = data
-    } catch (err: any) {
-      error.value = serverError(err) || t.value('oauth_load_failed')
-    } finally {
-      loading.value = false
-    }
-  }
-
-  onMounted(() => {
-    fetchAppDetails()
-  })
 
   useHead({
     title: () => t.value('oauth_page_title'),
