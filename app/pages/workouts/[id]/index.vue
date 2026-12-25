@@ -516,6 +516,7 @@
             <PacingAnalysis
               :workout-id="workout.id"
               :activity-type="workout.type"
+              :stream-data="workout.streams"
               class="border-0! p-0!"
               @open-metric="handleOpenMetric"
             />

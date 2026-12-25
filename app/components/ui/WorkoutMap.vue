@@ -285,9 +285,20 @@
     return modes
   })
 
-  // Fetch splits if workoutId is provided
+  watch(
+    () => props.streams?.lapSplits,
+    (splits) => {
+      if (Array.isArray(splits)) {
+        lapSplits.value = splits
+      }
+    },
+    { immediate: true }
+  )
+
+  // Fetch splits only when the parent did not already supply stream splits
   if (props.workoutId) {
     onMounted(async () => {
+      if (Array.isArray(props.streams?.lapSplits)) return
       try {
         const data = await ($fetch as any)(`/api/workouts/${props.workoutId}/streams`)
         if (data?.lapSplits) {

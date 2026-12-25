@@ -3,11 +3,94 @@ import { sportSettingsRepository } from '../../utils/repositories/sportSettingsR
 import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
 import { isAnalysisOutdated } from '../../../shared/analysis-status'
 import { withSportRecordTypes } from '../../../shared/personal-best-types'
-import { withLapPaceUnits } from '../../utils/pacing'
+import { analyzePacingStrategy, withLapPaceUnits } from '../../utils/pacing'
 import {
   buildWorkoutAnalysisFacts,
   buildWorkoutAnalysisFactsV2
 } from '../../utils/workout-analysis-facts'
+
+const OAUTH_APP_SELECT = {
+  id: true,
+  name: true,
+  sourceName: true,
+  clientId: true
+} as const
+
+const LINKED_VERSION_SELECT = {
+  id: true,
+  title: true,
+  date: true,
+  source: true,
+  deviceName: true,
+  type: true,
+  durationSec: true,
+  distanceMeters: true,
+  tss: true,
+  isDuplicate: true,
+  duplicateOf: true,
+  externalId: true,
+  oauthApp: {
+    select: OAUTH_APP_SELECT
+  }
+} as const
+
+const DETAIL_PLANNED_WORKOUT_SELECT = {
+  id: true,
+  userId: true,
+  externalId: true,
+  date: true,
+  title: true,
+  description: true,
+  type: true,
+  category: true,
+  durationSec: true,
+  distanceMeters: true,
+  tss: true,
+  workIntensity: true,
+  completed: true,
+  completionStatus: true,
+  startTime: true,
+  structuredWorkout: true,
+  fuelingStrategy: true,
+  targetArea: true,
+  managedBy: true,
+  trainingWeekId: true,
+  syncStatus: true,
+  modifiedLocally: true
+} as const
+
+const WORKOUT_DETAIL_INCLUDE = {
+  oauthApp: {
+    select: OAUTH_APP_SELECT
+  },
+  duplicates: {
+    select: LINKED_VERSION_SELECT
+  },
+  canonicalWorkout: {
+    select: LINKED_VERSION_SELECT
+  },
+  plannedWorkout: {
+    select: DETAIL_PLANNED_WORKOUT_SELECT
+  },
+  planAdherence: true,
+  metricHistory: {
+    orderBy: { createdAt: 'desc' as const }
+  },
+  personalBests: true,
+  exercises: {
+    include: {
+      exercise: true,
+      sets: {
+        orderBy: {
+          order: 'asc' as const
+        }
+      }
+    },
+    orderBy: {
+      order: 'asc' as const
+    }
+  }
+} as const
 
 defineRouteMeta({
   openAPI: {
@@ -67,59 +150,7 @@ export default defineEventHandler(async (event) => {
           isDuplicate: false
         },
         orderBy: { createdAt: 'desc' },
-        include: {
-          oauthApp: {
-            select: {
-              id: true,
-              name: true,
-              sourceName: true,
-              clientId: true
-            }
-          },
-          duplicates: {
-            include: {
-              oauthApp: {
-                select: {
-                  id: true,
-                  name: true,
-                  sourceName: true,
-                  clientId: true
-                }
-              }
-            }
-          },
-          canonicalWorkout: {
-            include: {
-              oauthApp: {
-                select: {
-                  id: true,
-                  name: true,
-                  sourceName: true,
-                  clientId: true
-                }
-              }
-            }
-          },
-          plannedWorkout: true,
-          planAdherence: true,
-          metricHistory: {
-            orderBy: { createdAt: 'desc' }
-          },
-          personalBests: true,
-          exercises: {
-            include: {
-              exercise: true,
-              sets: {
-                orderBy: {
-                  order: 'asc'
-                }
-              }
-            },
-            orderBy: {
-              order: 'asc'
-            }
-          }
-        }
+        include: WORKOUT_DETAIL_INCLUDE
       })
     }
   }
@@ -127,59 +158,7 @@ export default defineEventHandler(async (event) => {
   // Fallback to searching by UUID if not found by date or if not a date string
   if (!workout) {
     workout = await workoutRepository.getById(id, user.id, {
-      include: {
-        oauthApp: {
-          select: {
-            id: true,
-            name: true,
-            sourceName: true,
-            clientId: true
-          }
-        },
-        duplicates: {
-          include: {
-            oauthApp: {
-              select: {
-                id: true,
-                name: true,
-                sourceName: true,
-                clientId: true
-              }
-            }
-          }
-        },
-        canonicalWorkout: {
-          include: {
-            oauthApp: {
-              select: {
-                id: true,
-                name: true,
-                sourceName: true,
-                clientId: true
-              }
-            }
-          }
-        },
-        plannedWorkout: true,
-        planAdherence: true,
-        metricHistory: {
-          orderBy: { createdAt: 'desc' }
-        },
-        personalBests: true,
-        exercises: {
-          include: {
-            exercise: true,
-            sets: {
-              orderBy: {
-                order: 'asc'
-              }
-            }
-          },
-          orderBy: {
-            order: 'asc'
-          }
-        }
-      }
+      include: WORKOUT_DETAIL_INCLUDE
     })
   }
 
@@ -252,6 +231,10 @@ export default defineEventHandler(async (event) => {
     plannedWorkout: (workout as any).plannedWorkout,
     userProfile: userProfile || undefined
   })
+
+  if (streams && Array.isArray(storedStreams?.lapSplits) && storedStreams.lapSplits.length > 0) {
+    streams.pacingStrategy = analyzePacingStrategy(storedStreams.lapSplits, analysisFactsV2) as any
+  }
 
   return {
     ...workout,

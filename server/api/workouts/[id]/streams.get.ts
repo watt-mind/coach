@@ -107,7 +107,10 @@ export default defineEventHandler(async (event) => {
 
     const user = workout.user
 
-    const workoutStream = await workoutStreamRepository.findByWorkoutId(workoutId)
+    const [workoutStream, sportSettings] = await Promise.all([
+      workoutStreamRepository.findByWorkoutId(workoutId),
+      sportSettingsRepository.getForActivityType(workout.userId, workout.type || '')
+    ])
 
     // CW-436: the pacing card and the AI analysis must agree about whether this
     // session's pacing was gradeable at all, so both are gated on the same v2
@@ -125,10 +128,7 @@ export default defineEventHandler(async (event) => {
       try {
         analysisFactsV2 = buildWorkoutAnalysisFactsV2({
           workout: { ...workout, streams: workoutStream } as any,
-          sportSettings: await sportSettingsRepository.getForActivityType(
-            workout.userId,
-            workout.type || ''
-          ),
+          sportSettings,
           plannedWorkout: (workout as any).plannedWorkout,
           userProfile: user || undefined
         })
@@ -177,6 +177,10 @@ export default defineEventHandler(async (event) => {
       }
 
       // Check if HR zones are missing but we have HR data
+      const hrZones = (sportSettings?.hrZones as any[]) || DEFAULT_HR_ZONES
+      const powerZones = (sportSettings?.powerZones as any[]) || DEFAULT_POWER_ZONES
+
+      // Check if HR zones are missing but we have HR data
       if (
         (!workoutStream.hrZoneTimes ||
           (Array.isArray(workoutStream.hrZoneTimes) && workoutStream.hrZoneTimes.length === 0)) &&
@@ -184,13 +188,6 @@ export default defineEventHandler(async (event) => {
         Array.isArray(workoutStream.heartrate) &&
         workoutStream.heartrate.length > 0
       ) {
-        // Get settings for activity type
-        const settings = await sportSettingsRepository.getForActivityType(
-          workout.userId,
-          workout.type || ''
-        )
-        const hrZones = (settings?.hrZones as any[]) || DEFAULT_HR_ZONES
-
         if (hrZones.length > 0) {
           const hrZoneTimes = calculateZoneSeconds(
             workoutStream.time,
@@ -213,12 +210,6 @@ export default defineEventHandler(async (event) => {
         Array.isArray(workoutStream.watts) &&
         workoutStream.watts.length > 0
       ) {
-        const settings = await sportSettingsRepository.getForActivityType(
-          workout.userId,
-          workout.type || ''
-        )
-        const powerZones = (settings?.powerZones as any[]) || DEFAULT_POWER_ZONES
-
         if (powerZones.length > 0) {
           const powerZoneTimes = calculateZoneSeconds(
             workoutStream.time,
@@ -231,17 +222,10 @@ export default defineEventHandler(async (event) => {
         }
       }
 
-      // Add zones to response for frontend mapping
-      const settings = await sportSettingsRepository.getForActivityType(
-        workout.userId,
-        workout.type || ''
-      )
+      const processedStream: any = { ...workoutStream }
 
-      // Use JSON parse/stringify to get a clean plain object without Prisma internal state (COACH-WATTS-14)
-      const processedStream: any = JSON.parse(JSON.stringify(workoutStream))
-
-      processedStream.hrZones = (settings?.hrZones as any[]) || DEFAULT_HR_ZONES
-      processedStream.powerZones = (settings?.powerZones as any[]) || DEFAULT_POWER_ZONES
+      processedStream.hrZones = hrZones
+      processedStream.powerZones = powerZones
 
       // Athlete-level HR references for interval detection, sourced from the PROFILE (the
       // sport settings loaded above, then the user record) exactly as
@@ -251,15 +235,20 @@ export default defineEventHandler(async (event) => {
       // `intensity_zone` (CW-400). Never scale these here - `resolveHrWorkThreshold` is the
       // single place that scaling happens (CW-383/CW-418).
       const hrRefs = {
-        lthr: settings?.lthr ?? user.lthr,
-        maxHr: settings?.maxHr ?? user.maxHr
+        lthr: sportSettings?.lthr ?? user.lthr,
+        maxHr: sportSettings?.maxHr ?? user.maxHr
       }
       const hrWorkThreshold = resolveHrWorkThreshold({
         ...hrRefs,
         sessionMaxHr: workout.maxHr
       })
 
-      if (Array.isArray(workoutStream.heartrate) && processedStream.hrZones.length > 0) {
+      if (
+        !updates.hrZoneTimes &&
+        (!Array.isArray(workoutStream.hrZoneTimes) || workoutStream.hrZoneTimes.length === 0) &&
+        Array.isArray(workoutStream.heartrate) &&
+        processedStream.hrZones.length > 0
+      ) {
         const recalculatedHrZoneTimes = calculateZoneSeconds(
           workoutStream.time,
           workoutStream.heartrate as number[],
@@ -268,14 +257,8 @@ export default defineEventHandler(async (event) => {
         )
 
         processedStream.hrZoneTimes = recalculatedHrZoneTimes
-
-        if (
-          JSON.stringify(workoutStream.hrZoneTimes || []) !==
-          JSON.stringify(recalculatedHrZoneTimes)
-        ) {
-          updates.hrZoneTimes = recalculatedHrZoneTimes
-          zonesUpdated = true
-        }
+        updates.hrZoneTimes = recalculatedHrZoneTimes
+        zonesUpdated = true
       }
 
       // Persist calculated zones if needed
@@ -303,7 +286,7 @@ export default defineEventHandler(async (event) => {
       if (workoutStream.lapSplits && Array.isArray(workoutStream.lapSplits)) {
         const strategy = analyzePacingStrategy(
           workoutStream.lapSplits,
-          await resolveAnalysisFactsV2()
+          workoutStream.lapSplits.length > 0 ? await resolveAnalysisFactsV2() : undefined
         )
 
         // Downsample high-frequency streams to reduce payload size (Fixes COACH-WATTS-B)
