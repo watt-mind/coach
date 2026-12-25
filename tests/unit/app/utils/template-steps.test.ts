@@ -48,3 +48,16 @@ describe('steps of a workout template', () => {
     expect(steps[1]).toEqual({ type: 'Active', duration: 600, power: { value: 0.8 } })
   })
 })
+
+it('lets a typed time replace the distance, but not an emptied or equal one', () => {
+  const step = () => ({ durationSeconds: 270, distance: 1000 }) as any
+  const typed = step()
+  setStepMinutes(typed, 5)
+  expect(typed).toEqual({ durationSeconds: 300 })
+
+  for (const minutes of [0, 4.5]) {
+    const kept = step()
+    setStepMinutes(kept, minutes)
+    expect(kept.distance).toBe(1000)
+  }
+})

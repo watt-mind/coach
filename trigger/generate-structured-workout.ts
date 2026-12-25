@@ -189,7 +189,7 @@ const workoutStructureSchema = {
                   description: 'Target cadence range for this step (e.g. 85-95 RPM).'
                 }
               },
-              required: ['type', 'name', 'durationSeconds']
+              required: ['type', 'name']
             }
           },
           reps: {
