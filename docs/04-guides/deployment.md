@@ -72,6 +72,7 @@ https://your-domain.com/api/integrations/whoop/callback
 - [ ] `NUXT_AUTH_ORIGIN` - Set to production URL
 - [ ] `NUXT_PUBLIC_SITE_URL` - Set to production URL
 - [ ] `DATABASE_URL` - Set to production database
+- [ ] `DB_POOL_MAX` / `DB_POOL_IDLE_TIMEOUT_MS` / `DB_POOL_CONNECTION_TIMEOUT_MS` - Optional `pg.Pool` tuning for `@prisma/adapter-pg` (defaults: `20`, `30000`, `10000`; no `statement_timeout` because syncs and migrations share this client)
 - [ ] `NUXT_AUTH_SECRET` - Set to a secure random string
 - [ ] `GOOGLE_CLIENT_ID` - Production OAuth client
 - [ ] `GOOGLE_CLIENT_SECRET` - Production OAuth secret
