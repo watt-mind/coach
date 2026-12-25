@@ -65,6 +65,18 @@ function isNamedAfterMeal(windows: any[], mealType: string, at: Date) {
   )
 }
 
+/** Whether another slot that is named in the athlete's words starts at this time. */
+function isStartOfOtherSlot(windows: any[], own: any, at: Date) {
+  const startsNow = (window: any) => new Date(window.startTime).getTime() === at.getTime()
+  return (
+    !startsNow(own) &&
+    windows.some(
+      (window) =>
+        window?.type === 'DAILY_BASE' && !mealTypeForSlotName(window.slotName) && startsNow(window)
+    )
+  )
+}
+
 function normalizeIngredientName(value: unknown) {
   return String(value || '')
     .trim()
@@ -897,7 +909,13 @@ export const nutritionPlanService = {
         // does, unless another slot of that hour is named after the logged meal.
         const slotMealType = mealTypeForSlotName(relevantWindow.slotName || dailyBaseSlot)
         if (slotMealType === normalizedMealType) return true
-        if (!slotMealType && !isNamedAfterMeal(windows, normalizedMealType, item.at)) return true
+        if (
+          !slotMealType &&
+          !isNamedAfterMeal(windows, normalizedMealType, item.at) &&
+          !isStartOfOtherSlot(windows, relevantWindow, item.at)
+        ) {
+          return true
+        }
 
         const itemName = String(item.name || '')
           .trim()

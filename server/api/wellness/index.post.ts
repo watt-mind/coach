@@ -4,7 +4,6 @@ import { requireAuth } from '../../utils/auth-guard'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 import { bodyMeasurementService } from '../../utils/services/bodyMeasurementService'
 import { normalizeWellnessFields } from '../../utils/wellnessNormalization'
-import { isAthleteWrite } from '../../utils/wellness-edits'
 import { prisma } from '../../utils/db'
 
 const wellnessUploadSchema = z.object({
@@ -229,7 +228,8 @@ export default defineEventHandler(async (event) => {
       bodyFat: data.bodyFat,
       rawJson,
       stored: record,
-      athleteEntry: athleteEntry || isAthleteWrite(writeSource)
+      // A script with an API key writes as 'manual' too, but only the web app is the athlete.
+      athleteEntry: athleteEntry || event.context.authType === 'session'
     },
     writeSource
   )

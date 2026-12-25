@@ -104,6 +104,20 @@ describe('POST /api/wellness measurement attribution', () => {
     expect(recorded()).toEqual([['muscle_mass_kg', 33, 'manual']])
   })
 
+  it.each([
+    ['session', true],
+    ['api_key', false]
+  ])('counts a value sent with %s as the athlete’s: %s', async (authType, athleteEntry) => {
+    const { bodyMeasurementService } =
+      await import('../../../../../server/utils/services/bodyMeasurementService')
+    const record = vi.spyOn(bodyMeasurementService, 'recordWellnessMetrics')
+
+    await upload({ weight: 71 }, { authType })
+
+    expect(record.mock.calls[0]![1].athleteEntry).toBe(athleteEntry)
+    record.mockRestore()
+  })
+
   it('records rawJson-only body composition from the request', async () => {
     await upload({ rawJson: { muscleMass: 33 } })
 

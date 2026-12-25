@@ -846,6 +846,33 @@ describe('nutritionPlanService', () => {
       })
     })
 
+    it('gives a meal logged when the next slot starts to that slot only', () => {
+      const slot = (slotName: string, from: string, to: string) => ({
+        type: 'DAILY_BASE',
+        windowKey: `DAILY_BASE:${slotName.toLowerCase()}`,
+        slotName,
+        startTime: `2026-02-15T${from}:00.000Z`,
+        endTime: `2026-02-15T${to}:00.000Z`
+      })
+      const windows = [slot('Délutáni', '17:00', '18:00'), slot('Vacsi', '18:00', '19:00')]
+      const dinner = {
+        id: 'dinner',
+        mealType: 'dinner',
+        name: 'Pasta',
+        at: new Date('2026-02-15T18:00:00.000Z')
+      }
+      const match = (window: any) =>
+        nutritionPlanService.matchLoggedItemToPlanMeal(
+          { windowType: window.windowKey },
+          windows,
+          [dinner],
+          new Set()
+        )
+
+      expect(match(windows[0])).toBeNull()
+      expect(match(windows[1])).toMatchObject({ id: 'dinner' })
+    })
+
     it('still rejects items outside the window or of an unrelated meal type', () => {
       const planMeal = { windowType: 'DAILY_BASE:snack' }
       const outsideWindow = {
