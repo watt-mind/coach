@@ -40,6 +40,42 @@ async function restoreRouvyIdentity(userId: string, activityId: string, external
   }
 }
 
+// The largest page the ROUVY API returns.
+const ROUVY_PAGE_SIZE = 100
+
+type RouvyActivity = Awaited<ReturnType<typeof fetchRouvyActivities>>[number]
+
+/** Fetches every page of the date range. An activity can move to the next page meanwhile. */
+export async function fetchAllRouvyActivities(
+  integration: Parameters<typeof fetchRouvyActivities>[0],
+  startDate: string,
+  endDate: string
+): Promise<RouvyActivity[]> {
+  const activities = new Map<string, RouvyActivity>()
+  let offset = 0
+
+  while (true) {
+    const page = await fetchRouvyActivities(
+      integration,
+      startDate,
+      endDate,
+      ROUVY_PAGE_SIZE,
+      offset
+    )
+    const known = activities.size
+    for (const activity of page) activities.set(activity.activityId, activity)
+    offset += page.length
+
+    if (page.length < ROUVY_PAGE_SIZE) break
+    if (activities.size === known) {
+      logger.warn('ROUVY returned the same page again; stopping', { offset })
+      break
+    }
+  }
+
+  return [...activities.values()]
+}
+
 export const ingestRouvyTask = task({
   id: 'ingest-rouvy',
   queue: userIngestionQueue,
@@ -73,8 +109,7 @@ export const ingestRouvyTask = task({
 
     try {
       logger.log('Fetching activities from ROUVY...')
-      // ROUVY API expects ISO format or similar
-      const activities = await fetchRouvyActivities(integration, startDate, endDate)
+      const activities = await fetchAllRouvyActivities(integration, startDate, endDate)
       logger.log(`Fetched ${activities.length} activity summaries from ROUVY`)
 
       let workoutsUpserted = 0

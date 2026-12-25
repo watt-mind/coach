@@ -2,6 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchUltrahumanDaily, fetchUltrahumanProfile } from '../../../../server/utils/ultrahuman'
 import { IntegrationProviderError } from '../../../../server/utils/integration-errors'
 
+const { findUnique } = vi.hoisted(() => ({ findUnique: vi.fn() }))
+vi.mock('../../../../server/utils/db', () => ({
+  prisma: {
+    integration: { findUnique },
+    $transaction: (run: (tx: unknown) => unknown) =>
+      run({ $queryRaw: vi.fn(), integration: { findUnique, update: vi.fn() } })
+  }
+}))
+
 const integration = {
   id: 'integration-1',
   accessToken: 'token',
@@ -13,6 +22,7 @@ const respondWith = (status: number) =>
 
 describe('Ultrahuman data fetch failures', () => {
   beforeEach(() => {
+    findUnique.mockResolvedValue(integration)
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
   afterEach(() => vi.unstubAllGlobals())
@@ -50,6 +60,7 @@ describe('Ultrahuman token refresh failures', () => {
     expiresAt: new Date('2000-01-01')
   }
   beforeEach(() => {
+    findUnique.mockResolvedValue(expired)
     vi.spyOn(console, 'log').mockImplementation(() => {})
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.stubEnv('ULTRAHUMAN_CLIENT_ID', 'id')

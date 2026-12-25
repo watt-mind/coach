@@ -1,5 +1,9 @@
 import type { Integration } from '@prisma/client'
-import { prisma } from './db'
+import {
+  ensureCurrentToken,
+  refreshRotatingToken,
+  TOKEN_REQUEST_TIMEOUT_MS
+} from './integration-token-refresh'
 import { excerptUpstreamBody } from './upstream-error'
 
 interface RouvyTokenResponse {
@@ -13,10 +17,6 @@ interface RouvyTokenResponse {
  * Refreshes an expired ROUVY access token using the refresh token
  */
 export async function refreshRouvyToken(integration: Integration): Promise<Integration> {
-  if (!integration.refreshToken) {
-    throw new Error('No refresh token available for ROUVY integration')
-  }
-
   const clientId = process.env.ROUVY_CLIENT_ID
   const clientSecret = process.env.ROUVY_CLIENT_SECRET
 
@@ -24,52 +24,53 @@ export async function refreshRouvyToken(integration: Integration): Promise<Integ
     throw new Error('ROUVY credentials not configured')
   }
 
-  console.log('Refreshing ROUVY token for integration:', integration.id)
+  return refreshRotatingToken(integration, async ({ id: integrationId, refreshToken }) => {
+    if (!refreshToken) {
+      throw new Error('No refresh token available for ROUVY integration')
+    }
 
-  const formData = new URLSearchParams()
-  formData.append('client_id', clientId)
-  formData.append('client_secret', clientSecret)
-  formData.append('grant_type', 'refresh_token')
-  formData.append('refresh_token', integration.refreshToken)
+    console.log('Refreshing ROUVY token for integration:', integrationId)
 
-  const response = await fetch('https://api.rouvy.com/oauth/token', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded'
-    },
-    body: formData
-  })
+    const formData = new URLSearchParams()
+    formData.append('client_id', clientId)
+    formData.append('client_secret', clientSecret)
+    formData.append('grant_type', 'refresh_token')
+    formData.append('refresh_token', refreshToken)
 
-  if (!response.ok) {
-    const errorText = await response.text()
-    console.error('ROUVY token refresh failed:', excerptUpstreamBody(errorText))
-    throw new Error(`Failed to refresh ROUVY token: ${response.status} ${response.statusText}`)
-  }
+    const response = await fetch('https://api.rouvy.com/oauth/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: formData,
+      signal: AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS)
+    })
 
-  const tokenData: RouvyTokenResponse = await response.json()
+    if (!response.ok) {
+      const errorText = await response.text()
+      console.error('ROUVY token refresh failed:', excerptUpstreamBody(errorText))
+      throw new Error(`Failed to refresh ROUVY token: ${response.status} ${response.statusText}`)
+    }
 
-  // Robust expiresAt calculation
-  let expiresAt: Date
-  if (tokenData.expires_at) {
-    expiresAt = new Date(tokenData.expires_at * 1000)
-  } else if (tokenData.expires_in) {
-    expiresAt = new Date(Date.now() + tokenData.expires_in * 1000)
-  } else {
-    // Default to 1 hour if both missing
-    expiresAt = new Date(Date.now() + 3600 * 1000)
-  }
+    const tokenData: RouvyTokenResponse = await response.json()
 
-  // Update the integration in the database
-  const updatedIntegration = await prisma.integration.update({
-    where: { id: integration.id },
-    data: {
+    // Robust expiresAt calculation
+    let expiresAt: Date
+    if (tokenData.expires_at) {
+      expiresAt = new Date(tokenData.expires_at * 1000)
+    } else if (tokenData.expires_in) {
+      expiresAt = new Date(Date.now() + tokenData.expires_in * 1000)
+    } else {
+      // Default to 1 hour if both missing
+      expiresAt = new Date(Date.now() + 3600 * 1000)
+    }
+
+    return {
       accessToken: tokenData.access_token,
       refreshToken: tokenData.refresh_token,
       expiresAt
     }
   })
-
-  return updatedIntegration
 }
 
 /**
@@ -89,11 +90,7 @@ function isTokenExpired(integration: Integration): boolean {
  * Ensures the integration has a valid access token, refreshing if necessary
  */
 async function ensureValidToken(integration: Integration): Promise<Integration> {
-  if (isTokenExpired(integration)) {
-    console.log('ROUVY token expired or expiring soon, refreshing...')
-    return await refreshRouvyToken(integration)
-  }
-  return integration
+  return ensureCurrentToken(integration, isTokenExpired, refreshRouvyToken)
 }
 
 interface RouvyAggregate {
