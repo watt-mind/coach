@@ -6,6 +6,7 @@ import {
   fetchWhoopSleep,
   fetchWhoopWorkouts,
   normalizeWhoopRecovery,
+  resolveWhoopRecoveryDay,
   normalizeWhoopWorkout,
   extractWhoopHrZones
 } from '../server/utils/whoop'
@@ -18,6 +19,7 @@ import { shouldIngestActivities, shouldIngestWellness } from '../server/utils/in
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { workoutStreamRepository } from '../server/utils/repositories/workoutStreamRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
+import { getUserTimezone } from '../server/utils/date'
 import { normalizeTSS } from '../server/utils/normalize-tss'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
 import { buildAuthFailureResult } from '../server/utils/ingestion-failure'
@@ -93,18 +95,21 @@ export async function runIngestWhoop(payload: IngestWhoopPayload): Promise<Inges
     let skippedCount = 0
 
     if (wellnessEnabled) {
+      const timezone = await getUserTimezone(userId)
       for (const recovery of recoveryData) {
         let sleepData = null
         if (recovery.sleep_id) {
           sleepData = await fetchWhoopSleep(updatedIntegration, recovery.sleep_id)
         }
 
-        const wellness = normalizeWhoopRecovery(recovery, userId, sleepData)
+        const wellness = normalizeWhoopRecovery(recovery, userId, sleepData, timezone)
 
         if (!wellness) {
           skippedCount++
           continue
         }
+
+        wellness.date = await resolveWhoopRecoveryDay(userId, recovery, wellness.date)
 
         await wellnessRepository.upsert(
           userId,

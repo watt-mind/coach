@@ -1,3 +1,4 @@
+import { keepManualEdits } from '../workout-edits'
 import { prisma } from '../db'
 import { shouldIngestActivities } from '../integration-settings'
 import { secretsMatch } from '../secret-compare'
@@ -90,6 +91,17 @@ export async function processWahooWebhookEvent(payload: any) {
 
     const normalized = normalizeWahooWorkout(wahooWorkout, integration.userId)
 
+    const existing = await prisma.workout.findUnique({
+      where: {
+        userId_source_externalId: {
+          userId: integration.userId,
+          source: 'wahoo',
+          externalId: normalized.externalId
+        }
+      },
+      select: { manuallyEditedFields: true }
+    })
+
     // Upsert the workout
     await prisma.workout.upsert({
       where: {
@@ -100,7 +112,7 @@ export async function processWahooWebhookEvent(payload: any) {
         }
       },
       create: normalized,
-      update: normalized
+      update: keepManualEdits(normalized, existing)
     })
 
     return { handled: true, message: `Processed workout_summary ${workout_summary.id}` }

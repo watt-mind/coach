@@ -4,7 +4,8 @@ import {
   fetchWhoopRecoveryBySleepId,
   fetchWhoopSleep,
   normalizeWhoopWorkout,
-  normalizeWhoopRecovery
+  normalizeWhoopRecovery,
+  resolveWhoopRecoveryDay
 } from '../whoop'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
 import { normalizeTSS } from '../normalize-tss'
@@ -146,14 +147,19 @@ export const WhoopService = {
     const sleep = await fetchWhoopSleep(integration, sleepId)
 
     // 3. Normalize
-    const normalizedWellness = normalizeWhoopRecovery(recovery, userId, sleep)
+    const timezone = await getUserTimezone(userId)
+    const normalizedWellness = normalizeWhoopRecovery(recovery, userId, sleep, timezone)
     if (!normalizedWellness) {
       console.log(`[WhoopService] Wellness skipped for sleep ${sleepId} (unscored?)`)
       return
     }
 
     // 4. Upsert
-    // normalizeWhoopRecovery returns 'date' which is the recovery date (UTC midnight)
+    normalizedWellness.date = await resolveWhoopRecoveryDay(
+      userId,
+      recovery,
+      normalizedWellness.date
+    )
     await wellnessRepository.upsert(
       userId,
       normalizedWellness.date,

@@ -53,6 +53,7 @@ vi.mock('../../../../../server/utils/db', () => {
         return { count: rows.length }
       })
     },
+    personalBest: { updateMany: vi.fn() },
     plannedWorkout: {
       findMany: vi.fn(async () => (db.planned.completed ? [] : [db.planned])),
       update: vi.fn(async ({ data }) => Object.assign(db.planned, data)),

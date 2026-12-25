@@ -70,3 +70,36 @@ describe('fueling after a workout edit', () => {
     expect(metabolicService.refreshFuelingPlanForWorkout).not.toHaveBeenCalled()
   })
 })
+
+describe('remembering what the athlete corrected', () => {
+  const stored = { ...workout, title: 'Ride', trainingLoad: null, description: null }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(workoutRepository.getById).mockResolvedValue(stored as any)
+    vi.mocked(workoutRepository.update).mockImplementation(
+      async (_id, data) => ({ ...stored, ...data }) as any
+    )
+  })
+
+  const saved = () => vi.mocked(workoutRepository.update).mock.calls[0]![1] as any
+
+  it('names only the changed values of a form that sends everything back', async () => {
+    await patch({
+      title: 'Morning ride',
+      description: '',
+      durationSec: 3600,
+      date: '2026-03-10T08:00:00.000Z',
+      tss: 50,
+      trainingLoad: 50
+    })
+
+    expect(saved().manuallyEditedFields).toEqual(['title'])
+  })
+
+  it('protects both load fields after a corrected load', async () => {
+    await patch({ tss: 80, trainingLoad: 80 })
+
+    expect(saved().manuallyEditedFields).toEqual(['tss', 'trainingLoad'])
+  })
+})

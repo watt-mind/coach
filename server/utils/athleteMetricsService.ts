@@ -1,4 +1,5 @@
 import { prisma } from './db'
+import { athleteEditedFields } from './wellness-edits'
 import { userRepository } from './repositories/userRepository'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { calculatePowerZones, calculateHrZones, calculatePaceZones } from './zones'
@@ -42,6 +43,19 @@ export const athleteMetricsService = {
     const { sportType, weightUpdateSource = 'manual' } = options
     const user = await userRepository.getById(userId)
     if (!user) throw new Error('User not found')
+
+    // A sync must not replace a weight the athlete corrected for that day.
+    if (weightUpdateSource === 'sync' && metrics.weight != null) {
+      const day = new Date(metrics.date || new Date())
+      day.setUTCHours(0, 0, 0, 0)
+      const stored = await prisma.wellness.findUnique({
+        where: { userId_date: { userId, date: day } },
+        select: { weight: true, history: true }
+      })
+      if (athleteEditedFields(stored?.history).has('weight')) {
+        metrics = { ...metrics, weight: stored?.weight ?? undefined }
+      }
+    }
 
     const userUpdateData: any = {}
     const sportUpdateData: any = {}

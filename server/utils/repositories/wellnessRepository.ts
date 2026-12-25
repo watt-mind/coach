@@ -2,6 +2,7 @@ import { prisma } from '../db'
 import { Prisma } from '@prisma/client'
 import { getWellnessAnalysisInputs } from '../wellness'
 import { normalizeWellnessFields } from '../wellnessNormalization'
+import { athleteEditedFields, isAthleteWrite } from '../wellness-edits'
 
 function areEquivalentValues(left: unknown, right: unknown) {
   if (left instanceof Date && right instanceof Date) {
@@ -154,6 +155,8 @@ export const wellnessRepository = {
       /** Set to null when the provider's last record had a value and this one has none. */
       clearFields?: string[]
       replaceRawJson?: boolean
+      /** The athlete entered these values through a client that writes under another source. */
+      athleteEntry?: boolean
     } = {}
   ) {
     // Some provider normalizers include a `source` field for traceability,
@@ -172,6 +175,14 @@ export const wellnessRepository = {
         }
       }
     })
+
+    const isAthlete = options.athleteEntry === true || isAthleteWrite(source)
+    // An import leaves what the athlete entered or corrected alone, also a cleared value.
+    if (!isAthlete) {
+      for (const field of athleteEditedFields(existing?.history)) {
+        Reflect.deleteProperty(sanitizedUpdateData, field)
+      }
+    }
 
     // 2. If it exists, filter updateData to only include non-null values
     let finalUpdateData: Prisma.WellnessUncheckedUpdateInput = sanitizedUpdateData
@@ -242,7 +253,18 @@ export const wellnessRepository = {
     const historyEntry = {
       timestamp: new Date().toISOString(),
       source,
-      changes: existing ? changes : 'created'
+      changes: existing ? changes : 'created',
+      ...(options.athleteEntry ? { athleteEntry: true } : {}),
+      // A new record lists no changes, so name what the athlete entered.
+      ...(!existing && isAthlete
+        ? {
+            changedFields: Object.entries(sanitizedCreateData)
+              .filter(
+                ([key, value]) => value != null && !['userId', 'date', 'rawJson'].includes(key)
+              )
+              .map(([key]) => key)
+          }
+        : {})
     }
 
     // Only add history if it's a new record OR there are actual changes

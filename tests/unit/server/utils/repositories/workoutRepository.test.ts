@@ -111,4 +111,22 @@ describe('workoutRepository', () => {
       })
     })
   })
+
+  describe('upsert', () => {
+    it('leaves the values the athlete corrected out of the update', async () => {
+      vi.mocked(prisma.workout.findUnique).mockResolvedValue({
+        ...mockWorkout,
+        isDuplicate: true,
+        manuallyEditedFields: ['title', 'tss', 'trainingLoad']
+      } as any)
+      vi.mocked(prisma.workout.upsert).mockResolvedValue(mockWorkout as any)
+      const update = { title: 'Provider', description: 'New', tss: null, trainingLoad: null }
+
+      await workoutRepository.upsert(userId, 'strava', '1', {} as any, update)
+
+      expect(vi.mocked(prisma.workout.upsert).mock.calls[0]![0].update).toEqual({
+        description: 'New'
+      })
+    })
+  })
 })

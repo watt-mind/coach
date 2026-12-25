@@ -1,0 +1,196 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { ingestWithingsTask } from '../../../trigger/ingest-withings'
+
+const mocks = vi.hoisted(() => ({
+  timezone: 'UTC',
+  rows: new Map<string, any>(),
+  measures: [] as any[],
+  sleeps: [] as any[],
+  workouts: [] as any[],
+  intraday: {} as Record<string, { heart_rate: number }>,
+  writeSyncStatus: vi.fn(async (..._args: any[]) => true),
+  wellnessUpsert: vi.fn(),
+  workoutUpsert: vi.fn(),
+  streamUpsert: vi.fn()
+}))
+
+vi.mock('../../../trigger/init', () => ({}))
+vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@trigger.dev/sdk/v3')>()),
+  task: vi.fn((config) => config),
+  logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() }
+}))
+vi.mock('../../../server/utils/withings', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/withings')>()),
+  fetchWithingsMeasures: vi.fn(async () => mocks.measures),
+  fetchWithingsSleep: vi.fn(async () => mocks.sleeps),
+  fetchWithingsWorkouts: vi.fn(async () => mocks.workouts),
+  fetchWithingsIntraday: vi.fn(async () => mocks.intraday)
+}))
+vi.mock('../../../server/utils/db', () => ({
+  prisma: {
+    integration: { findUnique: vi.fn(async () => ({ id: 'int-1', settings: {} })) },
+    wellness: {
+      findUnique: vi.fn(
+        async ({ where }: any) => mocks.rows.get(where.userId_date.date.toISOString()) ?? null
+      )
+    }
+  }
+}))
+vi.mock('../../../server/utils/integration-sync-status', () => ({
+  integrationDisconnectedResult: vi.fn(),
+  writeSyncStatus: mocks.writeSyncStatus
+}))
+vi.mock('../../../server/utils/integration-settings', () => ({
+  shouldIngestWellness: () => true,
+  shouldIngestActivities: () => true
+}))
+vi.mock('../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/date')>()),
+  getUserTimezone: vi.fn(async () => mocks.timezone)
+}))
+vi.mock('../../../server/utils/repositories/wellnessRepository', () => ({
+  wellnessRepository: { upsert: mocks.wellnessUpsert }
+}))
+vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: { upsert: mocks.workoutUpsert }
+}))
+vi.mock('../../../server/utils/repositories/workoutStreamRepository', () => ({
+  workoutStreamRepository: { upsert: mocks.streamUpsert }
+}))
+vi.mock('../../../server/utils/normalize-tss', () => ({
+  normalizeTSS: vi.fn(async () => ({ tss: null }))
+}))
+vi.mock('../../../server/utils/calculate-workout-stress', () => ({
+  calculateWorkoutStress: vi.fn()
+}))
+vi.mock('../../../server/utils/services/wellness-analysis', () => ({
+  triggerReadinessCheckIfNeeded: vi.fn()
+}))
+vi.mock('../../../server/utils/athleteMetricsService', () => ({
+  athleteMetricsService: { updateMetrics: vi.fn() }
+}))
+vi.mock('../../../server/utils/services/bodyMeasurementService', () => ({
+  bodyMeasurementService: { recordWellnessMetrics: vi.fn(), recordEntry: vi.fn() }
+}))
+
+const at = (iso: string) => Date.parse(iso) / 1000
+const weighIn = (grpid: number, iso: string, kg: number) => ({
+  grpid,
+  date: at(iso),
+  created: at(iso),
+  measures: [{ type: 1, value: kg, unit: 0 }]
+})
+const session = (id: number, iso: string) => ({
+  id,
+  category: 2,
+  startdate: at(iso),
+  enddate: at(iso) + 1800,
+  data: {}
+})
+const run = () =>
+  (ingestWithingsTask as any).run({
+    userId: 'user-1',
+    startDate: '2026-01-10T00:00:00.000Z',
+    endDate: '2026-01-17T00:00:00.000Z'
+  })
+const day = (date: string) => mocks.rows.get(`${date}T00:00:00.000Z`)
+
+describe('Withings ingest', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.timezone = 'UTC'
+    mocks.rows.clear()
+    mocks.measures = []
+    mocks.sleeps = []
+    mocks.workouts = []
+    mocks.intraday = {}
+    mocks.wellnessUpsert.mockImplementation(async (_userId, date: Date, data) => {
+      const key = date.toISOString()
+      const record = { ...mocks.rows.get(key), ...data, id: key, date, updatedAt: new Date() }
+      mocks.rows.set(key, record)
+      return { record }
+    })
+    mocks.workoutUpsert.mockImplementation(async (_user, _source, externalId) => ({
+      record: { id: externalId }
+    }))
+  })
+
+  it('stores sleep under the fields of the wellness record', async () => {
+    mocks.sleeps = [{ date: '2026-01-12', data: { total_sleep_time: 25200, sleep_score: 80 } }]
+
+    await run()
+
+    expect(day('2026-01-12')).toMatchObject({ sleepSecs: 25200, sleepHours: 7, sleepScore: 80 })
+    expect(day('2026-01-12')).not.toHaveProperty('sleepSeconds')
+  })
+
+  it('writes heart rate streams apart from the workout', async () => {
+    mocks.workouts = [session(1, '2026-01-12T08:00:00Z')]
+    mocks.intraday = { [at('2026-01-12T08:01:00Z')]: { heart_rate: 130 } }
+
+    await run()
+
+    expect(mocks.workoutUpsert.mock.calls[0]![3]).not.toHaveProperty('streams')
+    expect(mocks.streamUpsert).toHaveBeenCalledWith('withings-1', {
+      time: [60],
+      heartrate: [130]
+    })
+  })
+
+  it('saves the other records and fails the run when one cannot be saved', async () => {
+    mocks.workouts = [session(1, '2026-01-12T08:00:00Z'), session(2, '2026-01-13T08:00:00Z')]
+    mocks.workoutUpsert.mockRejectedValueOnce(new Error('invalid input'))
+
+    await expect(run()).rejects.toThrow('1 Withings records could not be saved')
+
+    expect(mocks.workoutUpsert).toHaveBeenCalledTimes(2)
+    expect(mocks.writeSyncStatus).toHaveBeenLastCalledWith(
+      'int-1',
+      expect.objectContaining({ syncStatus: 'FAILED' }),
+      { ingestionFailed: true }
+    )
+  })
+
+  it('keeps the latest weight of a day in any order', async () => {
+    mocks.measures = [
+      weighIn(2, '2026-01-12T17:00:00Z', 71),
+      weighIn(1, '2026-01-12T07:00:00Z', 70)
+    ]
+    await run()
+    mocks.measures = [weighIn(1, '2026-01-12T07:00:00Z', 70)]
+    await run()
+
+    expect(day('2026-01-12').weight).toBe(71)
+  })
+
+  it('files a measurement under the local day', async () => {
+    mocks.timezone = 'Asia/Tokyo'
+    mocks.measures = [weighIn(1, '2026-01-11T21:15:00Z', 70)]
+
+    await run()
+
+    expect(day('2026-01-12').weight).toBe(70)
+    expect(day('2026-01-11')).toBeUndefined()
+  })
+
+  it('leaves measurements stored under the UTC day where they are', async () => {
+    mocks.timezone = 'Asia/Tokyo'
+    // Two readings of one morning, of which the earlier import kept only the last
+    mocks.measures = [
+      weighIn(1, '2026-01-11T21:00:00Z', 70),
+      weighIn(2, '2026-01-11T21:15:00Z', 71)
+    ]
+    mocks.rows.set('2026-01-11T00:00:00.000Z', {
+      weight: 71,
+      rawJson: { withings: { grpid: 2 } },
+      updatedAt: new Date('2026-01-11T22:00:00Z')
+    })
+
+    await run()
+
+    expect([...mocks.rows.keys()]).toEqual(['2026-01-11T00:00:00.000Z'])
+    expect(day('2026-01-11').weight).toBe(71)
+  })
+})

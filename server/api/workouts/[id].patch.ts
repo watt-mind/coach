@@ -12,6 +12,8 @@ import {
   normalizeTagList
 } from '../../utils/workout-tags'
 import { getStressScore } from '../../../shared/training-load'
+import { changedWorkoutFields } from '../../utils/workout-edits'
+import { pbDetectionService, sportCategory } from '../../utils/services/pbDetectionService'
 
 const patchSchema = z.object({
   title: z.string().optional(),
@@ -177,8 +179,20 @@ export default defineEventHandler(async (event) => {
     return { success: true, workout }
   }
 
+  const editedFields = changedWorkoutFields(workout, updateData)
+  if (editedFields.length > 0) {
+    updateData.manuallyEditedFields = [
+      ...new Set([...(workout.manuallyEditedFields ?? []), ...editedFields])
+    ]
+  }
+
   try {
     const updatedWorkout = await workoutRepository.update(workoutId, updateData)
+
+    const isOtherSport = sportCategory(updatedWorkout.type) !== sportCategory(workout.type)
+    if (!workout.isDuplicate && (isOtherSport || editedFields.includes('elevationGain'))) {
+      await pbDetectionService.reconcileWorkout(userId, workoutId)
+    }
 
     // Fitness and fatigue depend on the date and load of every non-duplicate workout
     const dateChanged = updatedWorkout.date.getTime() !== workout.date.getTime()

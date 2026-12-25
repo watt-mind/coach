@@ -29,10 +29,17 @@ function isBetter(candidate: { value: number; unit: string }, value: number) {
   return candidate.unit === 's' ? candidate.value < value : candidate.value > value
 }
 
-function sportCategory(workoutType?: string | null): 'RUN' | 'CYCLE' | 'OTHER' {
+export function sportCategory(workoutType?: string | null): 'RUN' | 'CYCLE' | 'OTHER' {
   const type = (workoutType || '').toLowerCase()
   if (/ride|bike|cycl/.test(type)) return 'CYCLE'
   return type.includes('run') ? 'RUN' : 'OTHER'
+}
+
+/** Whether the streams could hold an effort of this type, so that a missing one is really gone. */
+function canSupport(type: string, streams: any) {
+  if (!streams?.time?.length) return false
+  if (parseSportRecordType(type)?.baseType.startsWith('POWER_')) return !!streams.watts?.length
+  return /^RUN_(400M|1K|1MI|5K|10K|HM|MARATHON)$/.test(type) && !!streams.distance?.length
 }
 
 export const pbDetectionService = {
@@ -86,7 +93,7 @@ export const pbDetectionService = {
         achievements.push(candidate)
       }
     }
-    await this.rebuildOutdated(userId, workout.id, candidates, prisma)
+    await this.rebuildOutdated(userId, workout.id, candidates, prisma, workout.streams)
 
     return achievements
   },
@@ -115,7 +122,10 @@ export const pbDetectionService = {
       if (!workout || workout.isDuplicate) return
 
       const candidates = this.collectCandidates({ ...workout, streams })
-      if (candidates.length === 0) return
+      if (candidates.length === 0) {
+        await this.rebuildOutdated(workout.userId, workoutId, candidates, undefined, streams)
+        return
+      }
       await this.separateSports(workout.userId, candidates)
 
       const records = await globalPrisma.personalBest.findMany({
@@ -147,7 +157,7 @@ export const pbDetectionService = {
           isHistoryKnown
         )
       }
-      await this.rebuildOutdated(workout.userId, workoutId, candidates)
+      await this.rebuildOutdated(workout.userId, workoutId, candidates, undefined, streams)
     } catch (error) {
       console.error('[PBDetection] Failed to check a saved workout for personal bests', {
         workoutId,
@@ -345,14 +355,15 @@ export const pbDetectionService = {
 
   /**
    * Work out again the records that name this workout with a better value than it has now,
-   * because its streams were corrected or the value came from a merged copy. Another workout
-   * may hold the record then.
+   * because its streams were corrected or the value came from a merged copy, or an effort its
+   * streams no longer cover. Another workout may hold the record then.
    */
   async rebuildOutdated(
     userId: string,
     workoutId: string,
     candidates: PersonalBestCandidate[],
-    prismaOverride?: any
+    prismaOverride?: any,
+    streams?: any
   ): Promise<void> {
     const prisma = prismaOverride || globalPrisma
     const records = await prisma.personalBest.findMany({
@@ -360,19 +371,30 @@ export const pbDetectionService = {
       select: { type: true, value: true }
     })
     const outdated = records
-      .filter((record: { type: string; value: number }) =>
-        candidates.some(
-          (candidate) =>
-            candidate.type === record.type &&
-            candidate.value !== record.value &&
-            !isBetter(candidate, record.value)
-        )
-      )
+      .filter((record: { type: string; value: number }) => {
+        const candidate = candidates.find((c) => c.type === record.type)
+        if (!candidate) return canSupport(record.type, streams)
+        return candidate.value !== record.value && !isBetter(candidate, record.value)
+      })
       .map((record: { type: string }) => record.type)
     if (outdated.length === 0) return
 
     await prisma.personalBest.deleteMany({ where: { userId, workoutId, type: { in: outdated } } })
     await this.rebuildPBs(userId, outdated)
+  },
+
+  /** Work the records of a workout out again after an edit of its sport or climbing. */
+  async reconcileWorkout(userId: string, workoutId: string): Promise<void> {
+    try {
+      const types = await this.removeForWorkout(userId, workoutId, globalPrisma)
+      await this.rebuildPBs(userId, types)
+      await this.detectPBs(workoutId)
+    } catch (error) {
+      console.error('[PBDetection] Failed to update the records of an edited workout', {
+        workoutId,
+        error
+      })
+    }
   },
 
   /**
