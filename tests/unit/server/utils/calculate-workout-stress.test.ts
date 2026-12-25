@@ -213,7 +213,7 @@ describe('calculate-workout-stress', () => {
       })
 
       it.each([{ speed: 15 }, {}])('allows silence without pedalling (%o)', async (rest) => {
-        const part = [...seconds(400, { power: 200, cadence: 85 }), ...seconds(200, rest)]
+        const part = [...seconds(240, { power: 200, cadence: 85 }), ...seconds(360, rest)]
         const ride = rideOf(Array(6).fill(part).flat())
         expect(await derive(ride, hour)).toBeGreaterThan(0)
       })

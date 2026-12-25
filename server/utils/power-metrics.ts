@@ -86,10 +86,11 @@ export function coversWorkoutWithPower(
   if (readings) {
     const { readingSec, stoppedSec, coastingSec } = readings
     const totalSec = durationSec || readingSec
+    const movingSec = totalSec - stoppedSec
+    if (coastingSec === undefined) return readingSec >= movingSec / 2
     // The load counts for the whole duration, so little of it may be left without an explanation.
-    const isExplained =
-      coastingSec === undefined || readingSec + stoppedSec + coastingSec >= (totalSec * 3) / 4
-    return isExplained && readingSec >= (totalSec - stoppedSec) / 2
+    const knownSec = readingSec + stoppedSec + coastingSec
+    return knownSec >= (totalSec * 3) / 4 && readingSec >= movingSec / 4
   }
 
   // Other streams don't tell a missing reading from coasting. But descents have short stretches of
