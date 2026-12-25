@@ -336,11 +336,17 @@ describe('intervals-sync helpers', () => {
     )
 
     expect(createIntervalsPlannedWorkout).toHaveBeenCalled()
-    expect(prisma.plannedWorkout.updateMany).toHaveBeenCalledWith({
+    // The ID and who created the event are saved in one write.
+    expect(prisma.plannedWorkout.update).toHaveBeenCalledWith({
       where: { id: 'planned-1' },
       data: {
         externalId: '98765',
-        syncError: null
+        syncError: null,
+        publishTargets: expect.objectContaining({
+          upsert: expect.objectContaining({
+            update: expect.objectContaining({ externalId: '98765', createdByCoachWatts: true })
+          })
+        })
       }
     })
     expect(result).toEqual(

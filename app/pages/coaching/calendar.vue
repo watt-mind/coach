@@ -540,9 +540,11 @@
                 </div>
               </div>
               <div class="rounded-xl border border-default p-3">
-                <div class="text-xs font-medium text-muted">TSS</div>
+                <div class="text-xs font-medium text-muted">
+                  {{ getStressScoreUnit(selectedWorkout) }}
+                </div>
                 <div class="mt-1 text-base font-semibold">
-                  {{ Math.round(selectedWorkout.tss || 0) }}
+                  {{ Math.round(getStressScore(selectedWorkout)) }}
                 </div>
               </div>
               <div class="rounded-xl border border-default p-3">
@@ -704,6 +706,7 @@
 </template>
 
 <script setup lang="ts">
+  import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useTranslate } from '@tolgee/vue'
   import { CalendarDate, getLocalTimeZone } from '@internationalized/date'
   import { useMediaQuery } from '@vueuse/core'

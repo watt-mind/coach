@@ -19,7 +19,11 @@ import { metabolicService } from '../services/metabolicService'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { enqueueWorkoutAnalysis } from '../workout-analysis-enqueue'
 import { isAnalysisInProgress } from '../../../shared/analysis-status'
-import { getStressScore } from '../../../shared/training-load'
+import {
+  getStressScore,
+  getStressScoreFields,
+  WORKOUT_LOAD_SELECT
+} from '../../../shared/training-load'
 import { getQuotaStatus } from '../quotas/engine'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { resolveIntervalArbitrationRefs } from '../services/workout-analysis-prompt'
@@ -237,7 +241,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
           sport: w.source === 'strava' ? w.type : w.type, // Map types if needed
           tags: w.tags,
           duration: w.durationSec,
-          tss: w.tss,
+          ...getStressScoreFields(w),
           intensity: w.intensity,
           calories: w.calories,
           rpe: w.rpe,
@@ -288,7 +292,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
         sport: w.type,
         tags: w.tags,
         duration: w.durationSec,
-        tss: w.tss,
+        ...getStressScoreFields(w),
         calories: w.calories
       }))
     }
@@ -344,7 +348,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
             type: true,
             tags: true,
             durationSec: true,
-            tss: true,
+            ...WORKOUT_LOAD_SELECT,
             intensity: true,
             calories: true,
             rpe: true,

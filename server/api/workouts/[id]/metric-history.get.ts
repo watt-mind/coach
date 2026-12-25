@@ -1,3 +1,4 @@
+import { getStressScore } from '../../../../shared/training-load'
 import { getServerSession } from '../../../utils/session'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
 import { recordedActivityTypes } from '../../../../shared/ski-types'
@@ -52,7 +53,7 @@ function extractMetricValue(workout: any, metricKey: string): number | null {
   if (key === 'feel') return workout.feel ?? null
   if (key === 'trimp') return workout.trimp ?? null
   if (key === 'avg temperature') return workout.avgTemp ?? null
-  if (key === 'training load' || key === 'tss (load)') return workout.trainingLoad ?? workout.tss
+  if (key === 'training load' || key === 'tss (load)') return getStressScore(workout) || null
 
   const sessionSummaryValue = getSessionSummaryValue(workout, key)
   if (sessionSummaryValue !== null) return sessionSummaryValue

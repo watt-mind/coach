@@ -461,7 +461,7 @@
                     <span v-if="workout.distanceMeters">{{
                       distanceText(workout.distanceMeters)
                     }}</span>
-                    <span v-if="workout.tss">{{ Math.round(workout.tss) }} TSS</span>
+                    <span v-if="formatStressScore(workout)">{{ formatStressScore(workout) }}</span>
                   </div>
                 </div>
                 <div v-if="selectedWorkoutId === workout.id" class="ml-2">
@@ -842,6 +842,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatStressScore } from '~~/shared/training-load'
   import { useTranslate } from '@tolgee/vue'
 
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'

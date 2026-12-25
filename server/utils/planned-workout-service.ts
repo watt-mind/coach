@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client'
+import { createError } from 'h3'
 import { prisma } from './db'
 import { getDefaultWorkoutStartTime, resolveNewWorkoutStartTime } from './default-start-time'
 import { createIntervalsPlannedWorkout, isIntervalsEventId } from './intervals'
@@ -9,6 +10,7 @@ import {
   syncPlannedWorkoutToIntervals
 } from './intervals-sync'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
+import { deletePlannedWorkoutsAndQueueRemovals } from './published-event-removal'
 import { dispatchTask } from './task-dispatcher'
 import { NOT_COMPLETED } from './plan-logic'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
@@ -326,44 +328,7 @@ export async function removeGeneratedPlannedWorkouts(
     ...(from ? { date: { gte: from } } : {}),
     ...NOT_COMPLETED
   } satisfies Prisma.PlannedWorkoutWhereInput
-  const candidates = await tx.plannedWorkout.findMany({
-    where,
-    select: {
-      id: true,
-      externalId: true,
-      managedBy: true,
-      publishTargets: PUBLISHED_EVENT_TARGETS
-    }
-  })
-  if (candidates.length === 0) return 0
-
-  const ids = candidates.map((w) => w.id)
-  await tx.plannedWorkout.deleteMany({ where: { ...where, id: { in: ids } } })
-  // Published events are removed whether or not planned workouts are synchronized.
-  const { integration } = await getPlannedWorkoutSyncSettings(userId, tx)
-  if (!integration) return 0
-
-  // A workout that was completed in the meantime survives the delete.
-  const survivors = await tx.plannedWorkout.findMany({
-    where: { id: { in: ids } },
-    select: { id: true }
-  })
-  const removals = candidates.flatMap((workout) => {
-    if (survivors.some((s) => s.id === workout.id)) return []
-    const externalId = getPublishedEventId(workout)
-    if (!externalId) return []
-    return {
-      userId,
-      entityType: 'planned_workout',
-      entityId: workout.id,
-      operation: 'DELETE',
-      payload: { externalId },
-      status: 'PENDING',
-      attempts: 0
-    }
-  })
-  if (removals.length > 0) await tx.syncQueue.createMany({ data: removals })
-  return removals.length
+  return (await deletePlannedWorkoutsAndQueueRemovals(tx, userId, where)).queued
 }
 
 /**
@@ -543,7 +508,11 @@ export async function updatePlannedWorkoutForUser(userId: string, workoutId: str
   }
 }
 
-export async function deletePlannedWorkoutForUser(userId: string, workoutId: string) {
+export async function deletePlannedWorkoutForUser(
+  userId: string,
+  workoutId: string,
+  { publishedOnly = false }: { publishedOnly?: boolean } = {}
+) {
   const workout = await plannedWorkoutRepository.getById(workoutId, userId, {
     include: { publishTargets: PUBLISHED_EVENT_TARGETS }
   })
@@ -555,7 +524,7 @@ export async function deletePlannedWorkoutForUser(userId: string, workoutId: str
   // The setting only decides about imported events.
   const eventId =
     getPublishedEventId(workout as Parameters<typeof getPublishedEventId>[0]) ??
-    (importPlannedWorkouts ? workout.externalId : null)
+    (importPlannedWorkouts && !publishedOnly ? workout.externalId : null)
   let removalPending = false
   if (integration && eventId) {
     if (isIntervalsEventId(eventId)) {

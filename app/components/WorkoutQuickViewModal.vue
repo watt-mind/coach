@@ -85,10 +85,12 @@
               }}</span>
             </div>
 
-            <div v-if="workout.tss" class="p-4 bg-muted">
-              <span class="block text-xs font-medium text-muted mb-1">TSS</span>
+            <div v-if="getStressScore(workout)" class="p-4 bg-muted">
+              <span class="block text-xs font-medium text-muted mb-1">{{
+                getStressScoreUnit(workout)
+              }}</span>
               <span class="text-base font-semibold text-success tabular-nums">{{
-                Math.round(workout.tss)
+                Math.round(getStressScore(workout))
               }}</span>
             </div>
 
@@ -261,9 +263,16 @@
                 </span>
                 <span
                   class="text-right text-sm font-semibold tabular-nums"
-                  :class="getComplianceColor(workout.tss, workout.plannedWorkout.tss)"
+                  :class="
+                    getStressScoreUnit(workout) === 'TSS' &&
+                    getComplianceColor(getStressScore(workout), workout.plannedWorkout.tss)
+                  "
                 >
-                  {{ workout.tss ? Math.round(workout.tss) : '—' }}
+                  {{
+                    getStressScoreUnit(workout) === 'TRIMP'
+                      ? formatStressScore(workout)
+                      : Math.round(getStressScore(workout)) || '—'
+                  }}
                 </span>
               </div>
             </div>
@@ -428,6 +437,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatStressScore, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
