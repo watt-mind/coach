@@ -375,10 +375,11 @@ export async function loadRowsForRange(
 /** Read what the calculations below need for many athletes at once, instead of one by one. */
 export async function loadRowsForUsers(
   userIds: string[],
-  prismaClient?: any
+  prismaClient?: any,
+  completeFromOverride?: Date
 ): Promise<Map<string, LoadRows>> {
   const prisma = prismaClient || (await import('./db')).prisma
-  const completeFrom = addDays(getUserLocalDate('UTC'), -LOAD_ROWS_DAYS)
+  const completeFrom = completeFromOverride ?? addDays(getUserLocalDate('UTC'), -LOAD_ROWS_DAYS)
   const rows = new Map<string, LoadRows>(
     userIds.map((userId) => [
       userId,

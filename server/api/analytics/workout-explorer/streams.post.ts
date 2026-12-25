@@ -2,7 +2,10 @@ import { z } from 'zod/v3'
 import type { ChartColor } from '#shared/colors/chart-color'
 import { requireAuth } from '../../../utils/auth-guard'
 import { getAccessibleWorkout } from '../../../utils/analyticsScope'
-import { attachStreamToWorkout } from '../../../utils/repositories/workoutStreamRepository'
+import {
+  attachStreamToWorkout,
+  type WorkoutStreamSeriesField
+} from '../../../utils/repositories/workoutStreamRepository'
 import { lttb } from '../../../utils/analytics/lttb'
 import { calculateVirtualStream, type VirtualField } from '../../../utils/analytics/virtual-streams'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
@@ -147,11 +150,40 @@ export default defineEventHandler(async (event) => {
   }
 
   const { analysis } = result.data
+  const rawFields = ['watts', 'heartrate', 'cadence', 'velocity', 'altitude', 'grade']
+  const requestedFields =
+    Array.isArray(analysis.fields) && analysis.fields.length > 0
+      ? analysis.fields
+      : [analysis.field]
+
+  const requiredSeries = new Set<WorkoutStreamSeriesField>(['time', 'latlng', 'lapSplits'])
+  if (analysis.alignment === 'distance' || analysis.range?.alignment === 'distance') {
+    requiredSeries.add('distance')
+  }
+  for (const field of requestedFields) {
+    if (rawFields.includes(field)) {
+      requiredSeries.add(field as WorkoutStreamSeriesField)
+    } else if (field === 'torque') {
+      requiredSeries.add('watts')
+      requiredSeries.add('cadence')
+    } else if (field === 'vam') {
+      requiredSeries.add('altitude')
+    } else if (field === 'decoupling_ratio' || field === 'power_hr_ratio') {
+      requiredSeries.add('watts')
+      requiredSeries.add('heartrate')
+    } else if (field === 'w_balance') {
+      requiredSeries.add('watts')
+    }
+  }
+
+  // Always load sport settings when power or HR fields are requested (needed for FTP/LTHR annotations)
+  const needsSportSettings =
+    requestedFields.some((field) => !rawFields.includes(field)) ||
+    requestedFields.includes('watts') ||
+    requestedFields.includes('heartrate') ||
+    requestedFields.includes('w_balance')
+
   // 1. Fetch Workout and Streams
-  // CW-379: `streams` selects the legacy V1 table only, so the whole workout
-  // explorer 404'd with "Workout streams not found" for athletes whose series
-  // live in WorkoutStreamV2. attachStreamToWorkout prefers V2 and falls back
-  // to V1.
   const workoutRecord = await getAccessibleWorkout(user.id, analysis.workoutId, {
     select: {
       id: true,
@@ -163,9 +195,22 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  const workout = workoutRecord ? await attachStreamToWorkout(workoutRecord) : null
+  if (!workoutRecord) {
+    throw createError({ statusCode: 404, statusMessage: 'Workout streams not found' })
+  }
 
-  if (!workout || !workout.streams) {
+  // FTP and LTHR are the workout owner's, not those of the coach viewing it.
+  const [workout, sportSettings] = await Promise.all([
+    attachStreamToWorkout(workoutRecord, { series: [...requiredSeries] }),
+    needsSportSettings
+      ? sportSettingsRepository.getForActivityType(
+          workoutRecord.userId,
+          workoutRecord.type || 'Cycling'
+        )
+      : Promise.resolve(null)
+  ])
+
+  if (!workout.streams) {
     throw createError({ statusCode: 404, statusMessage: 'Workout streams not found' })
   }
 
@@ -180,22 +225,6 @@ export default defineEventHandler(async (event) => {
     grade: toNumberArray(workout.streams.grade)
   }
 
-  const rawFields = ['watts', 'heartrate', 'cadence', 'velocity', 'altitude', 'grade']
-  const requestedFields =
-    Array.isArray(analysis.fields) && analysis.fields.length > 0
-      ? analysis.fields
-      : [analysis.field]
-
-  // Always load sport settings when power or HR fields are requested (needed for FTP/LTHR annotations)
-  const needsSportSettings =
-    requestedFields.some((field) => !rawFields.includes(field)) ||
-    requestedFields.includes('watts') ||
-    requestedFields.includes('heartrate') ||
-    requestedFields.includes('w_balance')
-  // FTP and LTHR are the workout owner's, not those of the coach viewing it.
-  const sportSettings = needsSportSettings
-    ? await sportSettingsRepository.getForActivityType(workout.userId, workout.type || 'Cycling')
-    : null
   const ftp = sportSettings?.ftp || null
   const lthr = sportSettings?.lthr || null
   const wPrime = sportSettings?.wPrime || 20000

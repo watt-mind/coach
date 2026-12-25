@@ -350,36 +350,34 @@ export const analyticsRepository = {
     userIds: string[],
     options: AnalyticsQueryOptions
   ) {
-    const [users, seriesResults] = await Promise.all([
-      prisma.user.findMany({
-        where: { id: { in: userIds } },
-        select: { id: true, name: true, email: true }
-      }),
-      Promise.all(
-        userIds.map(async (targetUserId) => ({
-          userId: targetUserId,
-          results: await this.executeAggregatedQuery(requestingUserId, [targetUserId], options)
-        }))
-      )
-    ])
+    const users = await prisma.user.findMany({
+      where: { id: { in: userIds } },
+      select: { id: true, name: true, email: true, timezone: true }
+    })
+
+    const aggregatedRows = (await this.executeAggregatedQuery(requestingUserId, userIds, options, {
+      groupByUser: true,
+      athletes: users
+    })) as any[]
+
+    const rowsByUser = new Map<string, any[]>()
+    for (const userId of userIds) rowsByUser.set(userId, [])
+    for (const row of aggregatedRows) {
+      rowsByUser.get(row.userId)?.push(row)
+    }
 
     const labels = Array.from(
-      new Set(
-        seriesResults.flatMap((entry) =>
-          (entry.results as any[]).map((row: any) => toDateKey(row.bucket))
-        )
-      )
+      new Set(aggregatedRows.map((row: any) => toDateKey(row.bucket)))
     ).sort()
 
     const namesById = new Map(
       users.map((user) => [user.id, user.name || user.email || 'Unknown athlete'])
     )
 
-    const datasets = seriesResults.flatMap((entry) => {
-      const valuesByLabel = new Map(
-        (entry.results as any[]).map((row: any) => [toDateKey(row.bucket), row])
-      )
-      const athleteLabel = namesById.get(entry.userId) || 'Unknown athlete'
+    const datasets = userIds.flatMap((targetUserId) => {
+      const results = rowsByUser.get(targetUserId) || []
+      const valuesByLabel = new Map(results.map((row: any) => [toDateKey(row.bucket), row]))
+      const athleteLabel = namesById.get(targetUserId) || 'Unknown athlete'
 
       return options.metrics.map((metric, metricIndex) => ({
         label:
@@ -470,53 +468,54 @@ export const analyticsRepository = {
   },
 
   async fetchComparisonWorkouts(requestingUserId: string, workoutIds: string[]) {
-    const customFields = await prisma.customFieldDefinition.findMany({
-      where: {
-        ownerId: requestingUserId,
-        dataType: 'NUMBER',
-        entityType: 'WORKOUT'
-      },
-      select: { fieldKey: true }
-    })
-    const allowedCustomFields = new Set(customFields.map((field) => field.fieldKey))
-
-    const workouts = await prisma.workout.findMany({
-      where: {
-        id: { in: workoutIds }
-      },
-      select: {
-        id: true,
-        userId: true,
-        date: true,
-        title: true,
-        type: true,
-        durationSec: true,
-        distanceMeters: true,
-        averageWatts: true,
-        normalizedPower: true,
-        averageHr: true,
-        tss: true,
-        intensity: true,
-        calories: true,
-        trainingLoad: true,
-        efficiencyFactor: true,
-        decoupling: true,
-        powerHrRatio: true,
-        elapsedTimeSec: true,
-        kilojoules: true,
-        variabilityIndex: true,
-        trimp: true,
-        hrLoad: true,
-        workAboveFtp: true,
-        customMetrics: true,
-        user: {
-          select: {
-            name: true,
-            email: true
+    const [customFields, workouts] = await Promise.all([
+      prisma.customFieldDefinition.findMany({
+        where: {
+          ownerId: requestingUserId,
+          dataType: 'NUMBER',
+          entityType: 'WORKOUT'
+        },
+        select: { fieldKey: true }
+      }),
+      prisma.workout.findMany({
+        where: {
+          id: { in: workoutIds }
+        },
+        select: {
+          id: true,
+          userId: true,
+          date: true,
+          title: true,
+          type: true,
+          durationSec: true,
+          distanceMeters: true,
+          averageWatts: true,
+          normalizedPower: true,
+          averageHr: true,
+          tss: true,
+          intensity: true,
+          calories: true,
+          trainingLoad: true,
+          efficiencyFactor: true,
+          decoupling: true,
+          powerHrRatio: true,
+          elapsedTimeSec: true,
+          kilojoules: true,
+          variabilityIndex: true,
+          trimp: true,
+          hrLoad: true,
+          workAboveFtp: true,
+          customMetrics: true,
+          user: {
+            select: {
+              name: true,
+              email: true
+            }
           }
         }
-      }
-    })
+      })
+    ])
+    const allowedCustomFields = new Set(customFields.map((field) => field.fieldKey))
 
     const byId = new Map(workouts.map((workout) => [workout.id, workout]))
 
@@ -595,7 +594,11 @@ export const analyticsRepository = {
   async executeAggregatedQuery(
     requestingUserId: string,
     userIds: string[],
-    options: AnalyticsQueryOptions
+    options: AnalyticsQueryOptions,
+    queryOptions?: {
+      groupByUser?: boolean
+      athletes?: Array<{ id: string; timezone: string | null }>
+    }
   ) {
     const tableName =
       options.source === 'workouts'
@@ -607,19 +610,27 @@ export const analyticsRepository = {
     const interval =
       options.grouping === 'daily' ? 'day' : options.grouping === 'weekly' ? 'week' : 'month'
 
-    const customFields = await prisma.customFieldDefinition.findMany({
-      where: {
-        ownerId: requestingUserId,
-        dataType: 'NUMBER',
-        entityType:
-          options.source === 'workouts'
-            ? 'WORKOUT'
-            : options.source === 'wellness'
-              ? 'WELLNESS'
-              : 'NUTRITION'
-      },
-      select: { fieldKey: true }
-    })
+    const [customFields, athletes] = await Promise.all([
+      prisma.customFieldDefinition.findMany({
+        where: {
+          ownerId: requestingUserId,
+          dataType: 'NUMBER',
+          entityType:
+            options.source === 'workouts'
+              ? 'WORKOUT'
+              : options.source === 'wellness'
+                ? 'WELLNESS'
+                : 'NUTRITION'
+        },
+        select: { fieldKey: true }
+      }),
+      queryOptions?.athletes
+        ? Promise.resolve(queryOptions.athletes)
+        : prisma.user.findMany({
+            where: { id: { in: userIds } },
+            select: { id: true, timezone: true }
+          })
+    ])
     const allowedCustomFields = new Set(customFields.map((field) => field.fieldKey))
 
     const metricClauses = options.metrics.map((metric, index) => {
@@ -648,10 +659,6 @@ export const analyticsRepository = {
     const tableNameSql = Prisma.raw(`"${tableName}"`)
 
     // Range and buckets follow each athlete's own calendar; only workouts are stored as instants.
-    const athletes = await prisma.user.findMany({
-      where: { id: { in: userIds } },
-      select: { id: true, timezone: true }
-    })
     const zones = new Map(athletes.map((athlete) => [athlete.id, athlete.timezone]))
     const byZone = new Map<string, string[]>()
     for (const id of userIds) {
@@ -702,6 +709,21 @@ export const analyticsRepository = {
       (acc, clause, index) => (index === 0 ? clause : Prisma.sql`${acc} AND ${clause}`),
       Prisma.empty
     )
+
+    if (queryOptions?.groupByUser) {
+      return await prisma.$queryRaw(
+        Prisma.sql`
+          SELECT
+            "userId",
+            date_trunc(${interval}, ${bucketSource}) AS bucket,
+            ${metricListSql}
+          FROM ${tableNameSql}
+          WHERE ${whereClauseSql}
+          GROUP BY 1, 2
+          ORDER BY 2 ASC
+        `
+      )
+    }
 
     return await prisma.$queryRaw(
       Prisma.sql`
