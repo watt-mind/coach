@@ -500,3 +500,220 @@ describe('Aborted child tasks', () => {
     vi.unstubAllEnvs()
   })
 })
+
+function createInMemoryRedisIndex() {
+  const zsets = new Map<string, Map<string, number>>()
+  const sets = new Map<string, Set<string>>()
+  const strings = new Map<string, string>()
+
+  return {
+    zsets,
+    sets,
+    strings,
+    zadd: vi.fn(async (key: string, ...args: (string | number)[]) => {
+      let map = zsets.get(key)
+      if (!map) {
+        map = new Map()
+        zsets.set(key, map)
+      }
+      for (let i = 0; i < args.length; i += 2) {
+        map.set(String(args[i + 1]), Number(args[i]))
+      }
+      return args.length / 2
+    }),
+    zrevrange: vi.fn(async (key: string, start: number, stop: number) => {
+      const map = zsets.get(key)
+      if (!map) return []
+      const sorted = Array.from(map.entries())
+        .sort((a, b) => b[1] - a[1])
+        .map(([member]) => member)
+      const end = stop < 0 ? sorted.length + stop + 1 : stop + 1
+      return sorted.slice(start, end)
+    }),
+    zrem: vi.fn(async (key: string, ...members: string[]) => {
+      const map = zsets.get(key)
+      if (!map) return 0
+      let removed = 0
+      for (const m of members) {
+        if (map.delete(m)) removed++
+      }
+      return removed
+    }),
+    zremrangebyrank: vi.fn(async (key: string, start: number, stop: number) => {
+      const map = zsets.get(key)
+      if (!map) return 0
+      const sorted = Array.from(map.entries()).sort((a, b) => a[1] - b[1])
+      const s = start < 0 ? Math.max(0, sorted.length + start) : start
+      const e = stop < 0 ? sorted.length + stop : stop
+      if (s > e || s >= sorted.length) return 0
+      let removed = 0
+      for (let i = s; i <= Math.min(e, sorted.length - 1); i++) {
+        map.delete(sorted[i]![0])
+        removed++
+      }
+      return removed
+    }),
+    expire: vi.fn(async () => 1),
+    exists: vi.fn(async (key: string) =>
+      zsets.has(key) || sets.has(key) || strings.has(key) ? 1 : 0
+    ),
+    sadd: vi.fn(async (key: string, ...members: string[]) => {
+      let set = sets.get(key)
+      if (!set) {
+        set = new Set()
+        sets.set(key, set)
+      }
+      let added = 0
+      for (const m of members) {
+        if (!set.has(m)) {
+          set.add(m)
+          added++
+        }
+      }
+      return added
+    }),
+    srem: vi.fn(async (key: string, ...members: string[]) => {
+      const set = sets.get(key)
+      if (!set) return 0
+      let removed = 0
+      for (const m of members) {
+        if (set.delete(m)) removed++
+      }
+      return removed
+    }),
+    smembers: vi.fn(async (key: string) => Array.from(sets.get(key) ?? [])),
+    set: vi.fn(async (key: string, value: string) => {
+      strings.set(key, value)
+      return 'OK'
+    })
+  }
+}
+
+describe('Redis per-user run index (Finding 1)', () => {
+  const originalEnv = { ...process.env }
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    process.env = { ...originalEnv, TASK_QUEUE_DRIVER: 'redis' }
+    vi.mocked(hasTaskHandler).mockReturnValue(true)
+  })
+
+  afterEach(() => {
+    delete (mainTaskQueue as any).client
+    process.env = originalEnv
+  })
+
+  it('indexes dispatched runs per user, trims the index, and lists them without queue scans', async () => {
+    const fakeRedis = createInMemoryRedisIndex()
+    ;(mainTaskQueue as any).client = Promise.resolve(fakeRedis)
+
+    const storedJobs = new Map<string, ReturnType<typeof redisJob>>()
+    vi.mocked(mainTaskQueue.add).mockImplementation(async (name, data: any) => {
+      const id = `job-${storedJobs.size + 1}`
+      const job = redisJob({
+        id,
+        name,
+        data,
+        timestamp: 1_700_000_000_000 + storedJobs.size * 1000,
+        processedOn: 1_700_000_000_000 + storedJobs.size * 1000
+      })
+      storedJobs.set(id, job)
+      return job as any
+    })
+    vi.mocked(mainTaskQueue.getJob).mockImplementation(async (id) => storedJobs.get(id) as any)
+
+    await dispatchTask('ingest-strava', { userId: 'u1' }, { tags: ['user:u1'] })
+    await dispatchTask('ingest-whoop', { userId: 'u2' }, { tags: ['user:u2'] })
+    await dispatchTask('analyze-workout', { userId: 'u1' }, { tags: ['user:u1'] })
+
+    const u1Runs = await listTaskRunsForUser('u1', 10)
+    expect(mainTaskQueue.getJobs).not.toHaveBeenCalled()
+    expect(u1Runs.map((r) => r.taskIdentifier)).toEqual(['analyze-workout', 'ingest-strava'])
+    expect(fakeRedis.zremrangebyrank).toHaveBeenCalledWith('cw:user-runs:u1', 0, -201)
+
+    const u2Runs = await listTaskRunsForUser('u2', 10)
+    expect(u2Runs.map((r) => r.taskIdentifier)).toEqual(['ingest-whoop'])
+  })
+
+  it('never leaks another user run even if a foreign job id is in the index', async () => {
+    const fakeRedis = createInMemoryRedisIndex()
+    ;(mainTaskQueue as any).client = Promise.resolve(fakeRedis)
+    await fakeRedis.zadd('cw:user-runs:u1', Date.now(), 'foreign-job')
+
+    vi.mocked(mainTaskQueue.getJob).mockResolvedValueOnce(
+      redisJob({ id: 'foreign-job', data: { options: { tags: ['user:u2'] } } }) as any
+    )
+
+    const runsForU1 = await listTaskRunsForUser('u1')
+    expect(runsForU1).toEqual([])
+    expect(fakeRedis.zrem).toHaveBeenCalledWith('cw:user-runs:u1', 'foreign-job')
+  })
+
+  it('falls back to a bounded legacy scan once while the index is empty so pre-release runs still show', async () => {
+    const fakeRedis = createInMemoryRedisIndex()
+    ;(mainTaskQueue as any).client = Promise.resolve(fakeRedis)
+
+    const preReleaseJob = redisJob({
+      id: 'pre-release-1',
+      name: 'ingest-strava',
+      data: { options: { tags: ['user:u1'] } }
+    })
+    vi.mocked(mainTaskQueue.getJobs).mockImplementation(async (states: any) =>
+      states.includes('active') ? ([preReleaseJob] as any) : []
+    )
+    vi.mocked(mainTaskQueue.getJob).mockImplementation(async (id) =>
+      id === 'pre-release-1' ? (preReleaseJob as any) : undefined
+    )
+
+    // First read: index empty -> bounded legacy scan seeds index.
+    const first = await listTaskRunsForUser('u1', 20)
+    expect(first).toHaveLength(1)
+    expect(first[0]!.id).toBe('redis:pre-release-1')
+    expect(mainTaskQueue.getJobs).toHaveBeenCalledTimes(5)
+    expect(mainTaskQueue.getJobs).toHaveBeenCalledWith(['active'], 0, 199, false)
+
+    // Second read: served from index without scanning BullMQ states again.
+    vi.mocked(mainTaskQueue.getJobs).mockClear()
+    const second = await listTaskRunsForUser('u1', 20)
+    expect(second).toHaveLength(1)
+    expect(mainTaskQueue.getJobs).not.toHaveBeenCalled()
+
+    // Empty user: scans once, records backfill marker, and does not re-scan on second call.
+    vi.mocked(mainTaskQueue.getJobs).mockResolvedValue([])
+    await expect(listTaskRunsForUser('u-empty', 20)).resolves.toEqual([])
+    expect(mainTaskQueue.getJobs).toHaveBeenCalledTimes(5)
+    vi.mocked(mainTaskQueue.getJobs).mockClear()
+    await expect(listTaskRunsForUser('u-empty', 20)).resolves.toEqual([])
+    expect(mainTaskQueue.getJobs).not.toHaveBeenCalled()
+  })
+
+  it('checks active runs from the per-user active index, prunes finished ones, and fails closed on Redis error', async () => {
+    const fakeRedis = createInMemoryRedisIndex()
+    ;(mainTaskQueue as any).client = Promise.resolve(fakeRedis)
+
+    const runningJob = redisJob({
+      id: 'active-1',
+      name: 'ingest-strava',
+      getState: vi.fn().mockResolvedValue('active')
+    })
+    vi.mocked(mainTaskQueue.add).mockResolvedValueOnce(runningJob as any)
+    vi.mocked(mainTaskQueue.getJob).mockResolvedValue(runningJob as any)
+
+    await dispatchTask('ingest-strava', { userId: 'u1' }, { tags: ['user:u1'] })
+
+    await expect(isTaskRunningForUser('ingest-strava', 'u1')).resolves.toBe(true)
+    await expect(isTaskRunningForUser('ingest-whoop', 'u1')).resolves.toBe(false)
+    expect(mainTaskQueue.getJobs).not.toHaveBeenCalled()
+
+    // Once completed, it returns false and prunes the stale active member.
+    runningJob.getState.mockResolvedValue('completed')
+    await expect(isTaskRunningForUser('ingest-strava', 'u1')).resolves.toBe(false)
+    expect(fakeRedis.srem).toHaveBeenCalledWith('cw:user-active-runs:u1', 'ingest-strava\0active-1')
+
+    // Redis outage must still fail closed.
+    fakeRedis.smembers.mockRejectedValue(new Error('ECONNRESET'))
+    await expect(isTaskRunningForUser('ingest-strava', 'u1')).rejects.toThrow(
+      /Unable to determine run status/
+    )
+  })
+})

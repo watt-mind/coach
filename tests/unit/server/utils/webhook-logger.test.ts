@@ -1,12 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { finishQueuedWebhook, updateWebhookStatus } from '../../../../server/utils/webhook-logger'
+import {
+  finishQueuedWebhook,
+  logWebhookRequest,
+  updateWebhookStatus,
+  WEBHOOK_PENDING_SIGNAL
+} from '../../../../server/utils/webhook-logger'
 import { buildWebhookJob } from '../../../../cli/worker/start'
 
-const { row } = vi.hoisted(() => ({ row: new Map<string, unknown>() }))
+const { row, publishRealtimeSignal, createLog } = vi.hoisted(() => ({
+  row: new Map<string, unknown>(),
+  publishRealtimeSignal: vi.fn().mockResolvedValue(undefined),
+  createLog: vi.fn()
+}))
+
+vi.mock('../../../../server/utils/realtime-bus', () => ({
+  publishRealtimeSignal
+}))
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     webhookLog: {
+      create: createLog,
       // Like Prisma, a field left undefined keeps its stored value.
       update: async ({ data }: any) => {
         for (const [key, value] of Object.entries(data)) {
@@ -61,5 +75,23 @@ describe('finishQueuedWebhook', () => {
     row.set('status', before)
     await finishQueuedWebhook('log-1', 'FAILED', 'The job was lost repeatedly')
     expect(row.get('status')).toBe(after)
+  })
+})
+
+describe('logWebhookRequest wake-up signal', () => {
+  beforeEach(() => {
+    publishRealtimeSignal.mockClear()
+    createLog.mockReset().mockImplementation(async ({ data }: any) => ({ id: 'log-1', ...data }))
+  })
+
+  it('publishes a webhook_pending signal when inserting a PENDING webhook', async () => {
+    await logWebhookRequest({ provider: 'strava', eventType: 'activity:create', payload: {} })
+    expect(publishRealtimeSignal).toHaveBeenCalledExactlyOnceWith(WEBHOOK_PENDING_SIGNAL)
+  })
+
+  it('does not publish a wake-up signal for QUEUED or resend webhook logs', async () => {
+    await logWebhookRequest({ provider: 'strava', status: 'QUEUED', payload: {} })
+    await logWebhookRequest({ provider: 'resend', payload: {} })
+    expect(publishRealtimeSignal).not.toHaveBeenCalled()
   })
 })

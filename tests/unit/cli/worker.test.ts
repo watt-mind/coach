@@ -7,6 +7,7 @@ import {
   claimPendingWebhookLogs,
   createStaleWebhookRecovery,
   createWebhookFailureTracker,
+  createWebhookPollScheduler,
   createWebhookPoller,
   drainClaimedWebhookLogs,
   ensureWebhookLog,
@@ -26,6 +27,8 @@ import {
   WEBHOOK_ENQUEUE_TIMEOUT_MS,
   WEBHOOK_ESCALATION_REPEAT,
   WEBHOOK_POLL_BATCH_SIZE,
+  WEBHOOK_POLL_DISCONNECTED_INTERVAL_MS,
+  WEBHOOK_POLL_FALLBACK_INTERVAL_MS,
   type ClaimedWebhookLog
 } from '../../../cli/worker/start'
 import {
@@ -43,26 +46,34 @@ const {
   dispatchTask,
   executeRaw,
   findIntegration,
+  findIntegrations,
   findLogs,
   finishQueuedWebhook,
   logWebhookRequest,
+  markUserRedisRunInactive,
   processIntervalsEvent,
   publishRunUpdate,
+  recordUserRedisRun,
   updateWebhookStatus
 } = vi.hoisted(() => ({
   executeRaw: vi.fn(),
   findLogs: vi.fn(),
   finishQueuedWebhook: vi.fn(),
   logWebhookRequest: vi.fn(),
+  markUserRedisRunInactive: vi.fn().mockResolvedValue(undefined),
   processIntervalsEvent: vi.fn(),
   publishRunUpdate: vi.fn().mockResolvedValue(undefined),
+  recordUserRedisRun: vi.fn().mockResolvedValue(undefined),
   dispatchTask: vi.fn(),
   findIntegration: vi.fn(),
+  findIntegrations: vi.fn(),
   updateWebhookStatus: vi.fn()
 }))
 vi.mock('../../../server/utils/task-dispatcher', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  dispatchTask
+  dispatchTask,
+  markUserRedisRunInactive,
+  recordUserRedisRun
 }))
 vi.mock('../../../server/utils/task-run-events', () => ({
   publishTaskRunUpdateEvent: publishRunUpdate
@@ -70,12 +81,13 @@ vi.mock('../../../server/utils/task-run-events', () => ({
 vi.mock('../../../server/utils/webhook-logger', () => ({
   finishQueuedWebhook,
   logWebhookRequest,
-  updateWebhookStatus
+  updateWebhookStatus,
+  WEBHOOK_PENDING_SIGNAL: 'webhook_pending'
 }))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     $executeRaw: executeRaw,
-    integration: { findFirst: findIntegration },
+    integration: { findFirst: findIntegration, findMany: findIntegrations },
     webhookLog: { findMany: findLogs }
   }
 }))
@@ -794,12 +806,23 @@ describe('Intervals.icu events (CW-1222)', () => {
     findIntegration
       .mockReset()
       .mockImplementation(async ({ where }: any) => ({ userId: `user-${where.externalUserId}` }))
+    findIntegrations.mockReset().mockImplementation(async ({ where }: any) =>
+      (where.externalUserId?.in || []).map((id: string) => ({
+        externalUserId: id,
+        userId: `user-${id}`
+      }))
+    )
   })
   afterEach(() => vi.restoreAllMocks())
 
-  it('logs each event so that only its own job processes it', async () => {
+  it('logs each event so that only its own job processes it and batches integration lookups', async () => {
     const add = vi.fn()
     await expect(split({ add })).resolves.toEqual({ queuedCount: 2 })
+    expect(findIntegrations).toHaveBeenCalledExactlyOnceWith({
+      where: { provider: 'intervals', externalUserId: { in: ['i1', 'i2'] } },
+      select: { externalUserId: true, userId: true }
+    })
+    expect(findIntegration).not.toHaveBeenCalled()
     expect(logWebhookRequest.mock.calls.map(([log]) => log.status)).toEqual(Array(3).fill('QUEUED'))
     expect(updateData).toHaveBeenCalledWith(expect.objectContaining({ logId: 'parent' }))
     expect(add.mock.calls.map(([, , options]) => options)).toEqual([
@@ -824,7 +847,10 @@ describe('Intervals.icu events (CW-1222)', () => {
   })
 
   it('goes on with the other events after a failure', async () => {
-    findIntegration.mockRejectedValueOnce(new Error('database down'))
+    logWebhookRequest
+      .mockResolvedValueOnce({ id: 'parent' })
+      .mockRejectedValueOnce(new Error('database down'))
+      .mockResolvedValueOnce({ id: 'i2' })
     const add = vi.fn()
     await expect(split({ add })).rejects.toThrow('database down')
     expect(add).toHaveBeenCalledTimes(1)
@@ -832,7 +858,7 @@ describe('Intervals.icu events (CW-1222)', () => {
   })
 
   it('skips an athlete who is not connected and queues the other events', async () => {
-    findIntegration.mockResolvedValueOnce(null)
+    findIntegrations.mockResolvedValueOnce([{ externalUserId: 'i2', userId: 'user-i2' }])
     const add = vi.fn()
     await expect(split({ add })).resolves.toEqual({ queuedCount: 1 })
     expect(updateWebhookStatus).toHaveBeenCalledWith(
@@ -873,24 +899,33 @@ describe('Fitbit webhook job', () => {
   beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     updateWebhookStatus.mockReset()
-    findIntegration
-      .mockReset()
-      .mockImplementation(async ({ where }: any) => ({ userId: `user-${where.externalUserId}` }))
+    findIntegration.mockReset()
+    findIntegrations.mockReset().mockImplementation(async ({ where }: any) =>
+      (where.externalUserId?.in || []).map((id: string) => ({
+        externalUserId: id,
+        userId: `user-${id}`
+      }))
+    )
   })
   afterEach(() => {
     dispatchTask.mockReset()
     vi.restoreAllMocks()
   })
 
-  it('fails after the other syncs were started, and a retry does not double those', async () => {
+  it('fails after the other syncs were started, batches integration lookups, and a retry does not double those', async () => {
     dispatchTask.mockReset().mockRejectedValueOnce(new Error('redis down')).mockResolvedValue({})
 
     await expect(run()).rejects.toThrow('redis down')
+    expect(findIntegrations).toHaveBeenCalledExactlyOnceWith({
+      where: { provider: 'fitbit', externalUserId: { in: ['a', 'b'] } },
+      select: { externalUserId: true, userId: true }
+    })
+    expect(findIntegration).not.toHaveBeenCalled()
     expect(dispatchTask).toHaveBeenCalledTimes(2)
     expect(updateWebhookStatus.mock.calls).toEqual([['log', 'FAILED', 'redis down']])
 
     await expect(run()).resolves.toEqual({ triggeredCount: 2 })
-    expect(updateWebhookStatus).toHaveBeenLastCalledWith('log', 'PROCESSED', 'Triggered 2 syncs')
+    expect(updateWebhookStatus.mock.calls.at(-1)).toEqual(['log', 'PROCESSED', 'Triggered 2 syncs'])
     const keys = dispatchTask.mock.calls.map(([, , options]) => options.idempotencyKey)
     expect(keys.slice(2)).toEqual(keys.slice(0, 2))
     expect(new Set(keys).size).toBe(2)
@@ -1046,6 +1081,8 @@ describe('Main task worker deadline', () => {
     vi.useFakeTimers()
     handler.mockReset()
     publishRunUpdate.mockClear()
+    recordUserRedisRun.mockClear()
+    markUserRedisRunInactive.mockClear()
     vi.spyOn(console, 'log').mockImplementation(() => {})
   })
 
@@ -1078,6 +1115,13 @@ describe('Main task worker deadline', () => {
     await expect(processMainTaskJob(makeJob(), runNow)).resolves.toBe('done')
 
     expect(publishedStatuses()).toEqual(['EXECUTING', 'COMPLETED'])
+    expect(recordUserRedisRun).toHaveBeenCalledWith(
+      'user-1',
+      'job-1',
+      'test-deadline',
+      expect.any(Number)
+    )
+    expect(markUserRedisRunInactive).toHaveBeenCalledWith('user-1', 'job-1', 'test-deadline')
     expect(vi.getTimerCount()).toBe(0)
   })
 
@@ -1170,5 +1214,106 @@ describe('Worker memory line', () => {
     expect(
       formatMemoryUsage({ heapUsed: 300 * mb, external: 20 * mb, rss: 512 * mb }, 8192 * mb)
     ).toBe('heap 300/8192MB external 20MB rss 512MB')
+  })
+})
+
+describe('Webhook poll scheduler and burst draining (Finding 3)', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('drains full batches back-to-back in one poll without waiting for the next interval', async () => {
+    const fullBatch = Array.from({ length: WEBHOOK_POLL_BATCH_SIZE }, (_, i) => ({
+      id: `log-${i}`,
+      provider: 'garmin',
+      eventType: 'PUSH',
+      payload: {},
+      headers: null,
+      query: null,
+      secretStatus: null
+    }))
+    const tailBatch = [
+      {
+        id: 'log-last',
+        provider: 'garmin',
+        eventType: 'PUSH',
+        payload: {},
+        headers: null,
+        query: null,
+        secretStatus: null
+      }
+    ]
+    const claim = vi.fn().mockResolvedValueOnce(fullBatch).mockResolvedValueOnce(tailBatch)
+    const add = vi.fn().mockResolvedValue({})
+    const poller = createWebhookPoller({ $queryRaw: claim, $executeRaw: vi.fn() }, { add }, vi.fn())
+
+    await poller()
+
+    expect(claim).toHaveBeenCalledTimes(2)
+    expect(add).toHaveBeenCalledTimes(WEBHOOK_POLL_BATCH_SIZE + 1)
+  })
+
+  it('uses 30 s fallback when Redis signals are ready, 5 s when down, and wakes immediately on signal', async () => {
+    vi.useFakeTimers()
+    let signalListener: (() => void) | null = null
+    let statusListener: ((connected: boolean) => void) | null = null
+    let connected = true
+    const poll = vi.fn().mockResolvedValue(undefined)
+
+    const scheduler = createWebhookPollScheduler({
+      poll,
+      isSignalChannelReady: () => connected,
+      onSignal: (fn) => {
+        signalListener = fn
+        return () => {
+          signalListener = null
+        }
+      },
+      onStatusChange: (fn) => {
+        statusListener = fn
+        return () => {
+          statusListener = null
+        }
+      }
+    })
+
+    expect(scheduler.getCurrentIntervalMs()).toBe(WEBHOOK_POLL_FALLBACK_INTERVAL_MS)
+
+    // No idle poll at 5s while Redis pub/sub is connected.
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(poll).not.toHaveBeenCalled()
+
+    // Incoming signal wakes poller immediately.
+    signalListener!()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(poll).toHaveBeenCalledTimes(1)
+
+    // Fallback runs at 30s.
+    await vi.advanceTimersByTimeAsync(25_000)
+    expect(poll).toHaveBeenCalledTimes(2)
+
+    // Redis disconnect falls back to 5s immediately so pickup stays <= 5s.
+    connected = false
+    statusListener!(false)
+    expect(scheduler.getCurrentIntervalMs()).toBe(WEBHOOK_POLL_DISCONNECTED_INTERVAL_MS)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(poll).toHaveBeenCalledTimes(3)
+
+    // A signal arriving while a poll is in flight triggers one follow-up pass.
+    let resolveInFlight: () => void = () => {}
+    poll.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveInFlight = resolve
+        })
+    )
+    signalListener!()
+    signalListener!()
+    expect(poll).toHaveBeenCalledTimes(4)
+    resolveInFlight()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(poll).toHaveBeenCalledTimes(5)
+
+    scheduler.stop()
   })
 })

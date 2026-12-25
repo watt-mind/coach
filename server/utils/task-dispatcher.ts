@@ -50,6 +50,108 @@ const REDIS_RUN_PREFIX = 'redis:'
 const INLINE_RUN_PREFIX = 'inline:'
 const DEFAULT_REDIS_ATTEMPTS = 3
 const DEFAULT_REDIS_BACKOFF_MS = 1000
+const USER_RUN_INDEX_MAX_SIZE = 200
+const USER_RUN_INDEX_TTL_SEC = 7 * 24 * 60 * 60
+const USER_ACTIVE_RUN_INDEX_TTL_SEC = 24 * 60 * 60
+const USER_RUN_BACKFILL_TTL_SEC = 24 * 60 * 60
+const LEGACY_FALLBACK_SCAN_LIMIT = 200
+const LEGACY_ACTIVE_FALLBACK_SCAN_LIMIT = 200
+
+type UserRunIndexRedis = {
+  status?: string
+  zadd: (...args: any[]) => Promise<unknown>
+  zrevrange: (key: string, start: number, stop: number) => Promise<string[]>
+  zrem: (key: string, ...members: string[]) => Promise<unknown>
+  zremrangebyrank: (key: string, start: number, stop: number) => Promise<unknown>
+  expire: (key: string, seconds: number) => Promise<unknown>
+  exists: (key: string) => Promise<number>
+  sadd: (key: string, ...members: string[]) => Promise<unknown>
+  srem: (key: string, ...members: string[]) => Promise<unknown>
+  smembers: (key: string) => Promise<string[]>
+  set: (...args: any[]) => Promise<unknown>
+}
+
+const userRunsIndexKey = (userId: string) => `cw:user-runs:${userId}`
+const userActiveRunsIndexKey = (userId: string) => `cw:user-active-runs:${userId}`
+const userRunsBackfilledKey = (userId: string) => `cw:user-runs-backfilled:${userId}`
+const activeRunMember = (taskIdentifier: string, jobId: string) => `${taskIdentifier}\0${jobId}`
+
+function extractUserIdsFromTags(tags?: string[]): string[] {
+  if (!Array.isArray(tags)) return []
+  const ids = new Set<string>()
+  for (const tag of tags) {
+    if (typeof tag === 'string' && tag.startsWith('user:')) {
+      const id = tag.slice('user:'.length)
+      if (id) ids.add(id)
+    }
+  }
+  return Array.from(ids)
+}
+
+async function getUserRunIndexClient(): Promise<UserRunIndexRedis | null> {
+  try {
+    const client = await (mainTaskQueue as { client?: Promise<unknown> }).client
+    if (
+      client &&
+      typeof (client as UserRunIndexRedis).zadd === 'function' &&
+      typeof (client as UserRunIndexRedis).zrevrange === 'function' &&
+      typeof (client as UserRunIndexRedis).smembers === 'function'
+    ) {
+      return client as UserRunIndexRedis
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+export async function recordUserRedisRun(
+  userId: string,
+  jobId: string,
+  taskIdentifier: string,
+  timestampMs = Date.now(),
+  options?: { markActive?: boolean }
+): Promise<void> {
+  const client = await getUserRunIndexClient()
+  if (!client || (client.status && client.status !== 'ready')) return
+  const key = userRunsIndexKey(userId)
+  const ops: Promise<unknown>[] = [
+    client.zadd(key, timestampMs, jobId),
+    client.zremrangebyrank(key, 0, -(USER_RUN_INDEX_MAX_SIZE + 1)),
+    client.expire(key, USER_RUN_INDEX_TTL_SEC)
+  ]
+  if (options?.markActive !== false) {
+    const activeKey = userActiveRunsIndexKey(userId)
+    ops.push(
+      client.sadd(activeKey, activeRunMember(taskIdentifier, jobId)),
+      client.expire(activeKey, USER_ACTIVE_RUN_INDEX_TTL_SEC)
+    )
+  }
+  await Promise.all(ops)
+}
+
+export async function markUserRedisRunInactive(
+  userId: string,
+  jobId: string,
+  taskIdentifier: string
+): Promise<void> {
+  const client = await getUserRunIndexClient()
+  if (!client || (client.status && client.status !== 'ready')) return
+  await client.srem(userActiveRunsIndexKey(userId), activeRunMember(taskIdentifier, jobId))
+}
+
+async function removeUserRedisRunFromIndex(
+  userId: string,
+  jobId: string,
+  taskIdentifier: string
+): Promise<void> {
+  const client = await getUserRunIndexClient()
+  if (!client || (client.status && client.status !== 'ready')) return
+  await Promise.all([
+    client.zrem(userRunsIndexKey(userId), jobId),
+    client.srem(userActiveRunsIndexKey(userId), activeRunMember(taskIdentifier, jobId))
+  ])
+}
 
 const inlineRuns = new Map<string, TaskRunRecord>()
 type TaskDefinition = {
@@ -287,7 +389,22 @@ export async function dispatchTask(
     )
 
     if (!job.id) throw new Error(`Redis did not return a job ID for task: ${taskIdentifier}`)
-    return { id: formatTaskRunId('redis', String(job.id)) }
+    const rawJobId = String(job.id)
+    const taggedUserIds = extractUserIdsFromTags(options?.tags)
+    if (taggedUserIds.length > 0) {
+      const now = Date.now()
+      await Promise.all(
+        taggedUserIds.map((userId) =>
+          recordUserRedisRun(userId, rawJobId, taskIdentifier, now).catch((err) =>
+            console.warn(
+              `[TaskDispatcher] Failed to index Redis run ${rawJobId} for user ${userId}:`,
+              err
+            )
+          )
+        )
+      )
+    }
+    return { id: formatTaskRunId('redis', rawJobId) }
   }
 
   const rawId = randomUUID()
@@ -449,23 +566,117 @@ export async function getTaskRun(runId: string): Promise<TaskRunRecord | null> {
   }
 }
 
+async function listRedisRunsLegacyScan(
+  userId: string,
+  limit: number,
+  scanLimit: number
+): Promise<{ jobs: Job[]; runs: TaskRunRecord[] }> {
+  const states = ['active', 'waiting', 'delayed', 'completed', 'failed'] as const
+  const jobsByState = await Promise.all(
+    states.map((state) => mainTaskQueue.getJobs([state], 0, scanLimit - 1, false))
+  )
+  const uniqueJobs = Array.from(
+    new Map(
+      jobsByState.flat().map((job) => [`${job.queueName}:${String(job.id)}`, job] as const)
+    ).values()
+  )
+  const ownedJobs = uniqueJobs.filter((job) => redisJobTags(job).includes(`user:${userId}`))
+  const redisRuns = await Promise.all(ownedJobs.map(redisJobToRun))
+  return {
+    jobs: ownedJobs,
+    runs: redisRuns
+      .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
+      .slice(0, limit)
+  }
+}
+
 export async function listTaskRunsForUser(userId: string, limit = 20): Promise<TaskRunRecord[]> {
   const driver = getTaskDriver()
   if (driver === 'redis') {
-    const states = ['active', 'waiting', 'delayed', 'completed', 'failed'] as const
-    const scanLimit = Math.max(limit * 10, 500)
-    const jobsByState = await Promise.all(
-      states.map((state) => mainTaskQueue.getJobs([state], 0, scanLimit - 1, false))
-    )
-    const uniqueJobs = Array.from(
-      new Map(
-        jobsByState.flat().map((job) => [`${job.queueName}:${String(job.id)}`, job] as const)
-      ).values()
-    )
-    const redisRuns = await Promise.all(
-      uniqueJobs.filter((job) => redisJobTags(job).includes(`user:${userId}`)).map(redisJobToRun)
+    const indexClient = await getUserRunIndexClient()
+    if (!indexClient) {
+      const { runs: legacyRuns } = await listRedisRunsLegacyScan(
+        userId,
+        limit,
+        Math.max(limit * 10, 500)
+      )
+      return legacyRuns
+    }
+
+    const indexKey = userRunsIndexKey(userId)
+    const fetchCount = Math.min(Math.max(limit * 2, 40), USER_RUN_INDEX_MAX_SIZE)
+    const indexedIds = await indexClient.zrevrange(indexKey, 0, fetchCount - 1)
+
+    if (indexedIds.length === 0) {
+      const alreadyBackfilled = await indexClient.exists(userRunsBackfilledKey(userId))
+      if (alreadyBackfilled) return []
+
+      const { jobs: legacyJobs, runs: legacyRuns } = await listRedisRunsLegacyScan(
+        userId,
+        limit,
+        LEGACY_FALLBACK_SCAN_LIMIT
+      )
+      // Seed the per-user index with any pre-release runs and mark backfilled so empty users
+      // do not re-trigger the bounded fallback scan on subsequent polls.
+      const seedOps: Promise<unknown>[] = [
+        indexClient.set(userRunsBackfilledKey(userId), '1', 'EX', USER_RUN_BACKFILL_TTL_SEC)
+      ]
+      if (legacyJobs.length > 0) {
+        const zaddArgs: (string | number)[] = []
+        const activeMembers: string[] = []
+        const activeIds = new Set(
+          legacyRuns
+            .filter((run) => ACTIVE_RUN_STATUSES.has(run.status))
+            .map((run) => parseTaskRunId(run.id).rawId)
+        )
+        for (const job of legacyJobs) {
+          const id = String(job.id)
+          zaddArgs.push(job.processedOn || job.timestamp || Date.now(), id)
+          if (activeIds.has(id)) {
+            activeMembers.push(activeRunMember(job.name, id))
+          }
+        }
+        seedOps.push(
+          indexClient.zadd(indexKey, ...zaddArgs),
+          indexClient.zremrangebyrank(indexKey, 0, -(USER_RUN_INDEX_MAX_SIZE + 1)),
+          indexClient.expire(indexKey, USER_RUN_INDEX_TTL_SEC)
+        )
+        if (activeMembers.length > 0) {
+          const activeKey = userActiveRunsIndexKey(userId)
+          seedOps.push(
+            indexClient.sadd(activeKey, ...activeMembers),
+            indexClient.expire(activeKey, USER_ACTIVE_RUN_INDEX_TTL_SEC)
+          )
+        }
+      }
+      await Promise.all(seedOps).catch(() => {})
+      return legacyRuns
+    }
+
+    const fetchedJobs = await Promise.all(
+      indexedIds.map(async (id) => ({ id, job: await mainTaskQueue.getJob(id) }))
     )
 
+    const staleIds: string[] = []
+    const ownedJobs: Job[] = []
+    for (const { id, job } of fetchedJobs) {
+      if (!job) {
+        staleIds.push(id)
+        continue
+      }
+      // Always verify ownership so runs can never leak across users.
+      if (!redisJobTags(job).includes(`user:${userId}`)) {
+        staleIds.push(id)
+        continue
+      }
+      ownedJobs.push(job)
+    }
+
+    if (staleIds.length > 0) {
+      await indexClient.zrem(indexKey, ...staleIds).catch(() => {})
+    }
+
+    const redisRuns = await Promise.all(ownedJobs.map(redisJobToRun))
     return redisRuns
       .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
       .slice(0, limit)
@@ -553,6 +764,14 @@ export async function cancelTaskRun(
       return { canceled: false, reason: 'ALREADY_FINISHED' }
     }
     await job.remove({ removeChildren: true })
+    const taggedUserIds = extractUserIdsFromTags(redisJobTags(job))
+    if (taggedUserIds.length > 0) {
+      await Promise.all(
+        taggedUserIds.map((userId) =>
+          removeUserRedisRunFromIndex(userId, rawId, job.name).catch(() => {})
+        )
+      )
+    }
     return { canceled: true }
   }
 
@@ -589,7 +808,87 @@ async function isRedisTaskActiveForUser(
   // The list below is limited, and in a long queue the job in question may be beyond it.
   const jobId = buildRedisJobId(taskIdentifier, requestedId)
   const job = jobId && (await mainTaskQueue.getJob(jobId))
-  if (job && ACTIVE_RUN_STATUSES.has(normalizeRedisStatus(await job.getState()))) return true
+  if (
+    job &&
+    redisJobTags(job).includes(`user:${userId}`) &&
+    ACTIVE_RUN_STATUSES.has(normalizeRedisStatus(await job.getState()))
+  ) {
+    return true
+  }
+
+  const indexClient = await getUserRunIndexClient()
+  if (indexClient) {
+    const activeKey = userActiveRunsIndexKey(userId)
+    const [members, hasRunsIndex, alreadyBackfilled] = await Promise.all([
+      indexClient.smembers(activeKey),
+      indexClient.exists(userRunsIndexKey(userId)),
+      indexClient.exists(userRunsBackfilledKey(userId))
+    ])
+
+    // If the user has never been indexed or backfilled yet, run a bounded legacy scan once so
+    // pre-release active runs are still respected.
+    if (members.length === 0 && !hasRunsIndex && !alreadyBackfilled) {
+      const legacyJobs = await mainTaskQueue.getJobs(
+        ['active', 'waiting', 'delayed'],
+        0,
+        LEGACY_ACTIVE_FALLBACK_SCAN_LIMIT - 1,
+        false
+      )
+      const ownedJobs = legacyJobs.filter((j) => j && redisJobTags(j).includes(`user:${userId}`))
+      const states = await Promise.all(ownedJobs.map((j) => j.getState()))
+      const activeMembers: string[] = []
+      let foundMatchingActive = false
+      for (let i = 0; i < ownedJobs.length; i++) {
+        const candidate = ownedJobs[i]!
+        const isActive = ACTIVE_RUN_STATUSES.has(normalizeRedisStatus(states[i]!))
+        if (isActive) {
+          activeMembers.push(activeRunMember(candidate.name, String(candidate.id)))
+          if (candidate.name === taskIdentifier) foundMatchingActive = true
+        }
+      }
+      const seedOps: Promise<unknown>[] = [
+        indexClient.set(userRunsBackfilledKey(userId), '1', 'EX', USER_RUN_BACKFILL_TTL_SEC)
+      ]
+      if (activeMembers.length > 0) {
+        seedOps.push(
+          indexClient.sadd(activeKey, ...activeMembers),
+          indexClient.expire(activeKey, USER_ACTIVE_RUN_INDEX_TTL_SEC)
+        )
+      }
+      await Promise.all(seedOps).catch(() => {})
+      return foundMatchingActive
+    }
+
+    const prefix = `${taskIdentifier}\0`
+    const matchingMembers = members.filter((m) => m.startsWith(prefix))
+    if (matchingMembers.length === 0) return false
+
+    const staleMembers: string[] = []
+    let foundActive = false
+    const checks = await Promise.all(
+      matchingMembers.map(async (member) => {
+        const memberJobId = member.slice(prefix.length)
+        const candidate = await mainTaskQueue.getJob(memberJobId)
+        if (
+          !candidate ||
+          candidate.name !== taskIdentifier ||
+          !redisJobTags(candidate).includes(`user:${userId}`)
+        ) {
+          return { member, active: false }
+        }
+        const state = await candidate.getState()
+        return { member, active: ACTIVE_RUN_STATUSES.has(normalizeRedisStatus(state)) }
+      })
+    )
+    for (const check of checks) {
+      if (check.active) foundActive = true
+      else staleMembers.push(check.member)
+    }
+    if (staleMembers.length > 0) {
+      await indexClient.srem(activeKey, ...staleMembers).catch(() => {})
+    }
+    return foundActive
+  }
 
   // One call for all states: BullMQ reads them in one step, so a job that moves between two
   // states meanwhile is not missed.
