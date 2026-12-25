@@ -190,6 +190,9 @@ export const polarService = {
 
     for (const recharge of recharges) {
       const normalized = normalizePolarNightlyRecharge(recharge, integration.userId)
+      // The night's own score is more exact, and each sync would switch between the two.
+      const stored = await wellnessRepository.getByDate(integration.userId, normalized.date)
+      if (stored?.sleepScore != null) normalized.sleepScore = null
 
       await wellnessRepository.upsert(
         integration.userId,

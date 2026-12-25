@@ -119,7 +119,6 @@ export default defineEventHandler(async (event) => {
           scope: null,
           expiresAt: null,
           externalUserId: finalAthleteId,
-          lastSyncAt: new Date(),
           syncStatus: 'SUCCESS'
           // Don't reset initialSyncCompleted if it's already true
         }
@@ -133,7 +132,6 @@ export default defineEventHandler(async (event) => {
           accessToken: apiKey,
           externalUserId: finalAthleteId,
           syncStatus: 'SUCCESS',
-          lastSyncAt: new Date(),
           initialSyncCompleted: false // New integration needs initial sync
         }
       })

@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '../db'
 import { getWellnessAnalysisInputs } from '../wellness'
-import { athleteEditedFields, valueWithoutSource } from '../wellness-edits'
+import { athleteEditedFields, sleepSource, valueWithoutSource } from '../wellness-edits'
 import {
   fetchWhoopWorkout,
   fetchWhoopRecoveryBySleepId,
@@ -203,7 +203,7 @@ export const WhoopService = {
         const { recovery, sleep, ...otherRaw } = row.rawJson as Record<string, any>
         if (sleep && sleep.id !== sleepId) otherRaw.sleep = sleep
         const history = Array.isArray(row.history) ? row.history : []
-        const edited = athleteEditedFields(history)
+        const edited = athleteEditedFields(history, row)
         // An old import kept no history: only the values that WHOOP sent are certainly its own.
         const imported: Record<string, unknown> =
           history.length > 0 ? {} : (normalizeWhoopRecovery(recovery, userId, sleep) ?? {})
@@ -221,6 +221,11 @@ export const WhoopService = {
           if (value !== current) changes[field] = { old: current, new: value }
         }
 
+        // A night that gets its earlier values back belongs to the device that sent them.
+        const restored = changes.sleepSecs?.new || changes.sleepHours?.new
+        const nightSource =
+          restored && sleepSource(history.filter((entry: any) => entry?.source !== 'whoop'))
+
         const update: Prisma.WellnessUpdateInput = {
           ...(Object.fromEntries(
             Object.entries(changes).map(([field, { new: value }]) => [field, value])
@@ -237,7 +242,12 @@ export const WhoopService = {
             ...(Object.keys(changes).length > 0 && {
               history: [
                 ...history,
-                { timestamp: new Date().toISOString(), source: 'whoop', changes }
+                {
+                  timestamp: new Date().toISOString(),
+                  source: 'whoop',
+                  changes,
+                  ...(nightSource && { sleepSource: nightSource })
+                }
               ] as Prisma.InputJsonArray
             }),
             ...(isAnalysisOutdated && {

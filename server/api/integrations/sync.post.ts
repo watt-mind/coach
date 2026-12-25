@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { dispatchTask } from '../../utils/task-dispatcher'
 import { getUserTimezone, getUserLocalDate } from '../../utils/date'
+import { getSyncEnd } from '../../utils/sync-range'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
 import {
   formatSyncInProgressMessage,
@@ -221,10 +222,8 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const endDate =
-    provider === 'intervals' || provider === 'all'
-      ? new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000) // +30 days for planned workouts (Intervals & All)
-      : new Date(now) // Today for Whoop, Yazio, Strava individually
+  // The batch sync ends the range of each provider itself.
+  const endDate = getSyncEnd(provider === 'all' ? 'intervals' : provider, timezone)
 
   // Check if integration exists (skip for 'all' since it syncs all available)
   if (provider !== 'all') {

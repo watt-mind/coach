@@ -2,7 +2,8 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { triggerWorkoutDeduplicationIfEnabled } from '../server/utils/trigger-workout-deduplication'
-import { getUserTimezone } from '../server/utils/date'
+import { getUserLocalDate, getUserTimezone } from '../server/utils/date'
+import { getSyncEnd } from '../server/utils/sync-range'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { auditLogRepository } from '../server/utils/repositories/auditLogRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
@@ -72,9 +73,16 @@ export const ingestAllTask = task({
 
     // Build task triggers based on available integrations
     const tasksTrigger = []
+    const timezone = await getUserTimezone(userId)
+    const reachesToday = new Date(endDate) >= getUserLocalDate(timezone)
 
     for (const integration of integrations) {
-      const taskPayload = { userId, startDate, endDate }
+      // Only Intervals.icu has planned days ahead. The others end now, or with today.
+      const providerEndDate =
+        reachesToday && integration.provider !== 'intervals'
+          ? getSyncEnd(integration.provider, timezone).toISOString()
+          : endDate
+      const taskPayload = { userId, startDate, endDate: providerEndDate }
 
       switch (integration.provider) {
         case 'strava':
@@ -124,7 +132,7 @@ export const ingestAllTask = task({
         case 'hevy':
           tasksTrigger.push({
             taskId: 'ingest-hevy',
-            payload: { userId, startDate, endDate, fullSync: false }
+            payload: { ...taskPayload, fullSync: false }
           })
           break
         case 'liftosaur':
@@ -136,31 +144,31 @@ export const ingestAllTask = task({
         case 'polar':
           tasksTrigger.push({
             taskId: 'ingest-polar',
-            payload: { userId, startDate, endDate }
+            payload: taskPayload
           })
           break
         case 'garmin':
           tasksTrigger.push({
             taskId: 'ingest-garmin',
-            payload: { userId, startDate, endDate }
+            payload: taskPayload
           })
           break
         case 'rouvy':
           tasksTrigger.push({
             taskId: 'ingest-rouvy',
-            payload: { userId, startDate, endDate }
+            payload: taskPayload
           })
           break
         case 'wahoo':
           tasksTrigger.push({
             taskId: 'ingest-wahoo',
-            payload: { userId, startDate, endDate }
+            payload: taskPayload
           })
           break
         case 'ultrahuman':
           tasksTrigger.push({
             taskId: 'ingest-ultrahuman',
-            payload: { userId, startDate, endDate }
+            payload: taskPayload
           })
           break
         default:

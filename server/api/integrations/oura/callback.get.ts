@@ -142,7 +142,6 @@ export default defineEventHandler(async (event) => {
           externalUserId: String(externalUserId),
           expiresAt,
           scope,
-          lastSyncAt: new Date(),
           syncStatus: 'SUCCESS'
         }
       })
@@ -158,7 +157,6 @@ export default defineEventHandler(async (event) => {
           expiresAt,
           scope,
           syncStatus: 'SUCCESS',
-          lastSyncAt: new Date(),
           ingestWorkouts: true
         }
       })
