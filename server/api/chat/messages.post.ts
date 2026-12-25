@@ -81,7 +81,11 @@ export default defineEventHandler(async (event) => {
     messageParts.every(
       (part: any) => part?.type !== 'tool-approval-response' || part.approved !== false
     )
-  if (!isApproval) {
+  // A repeated send of a message that is already being answered costs nothing.
+  const isAccepted =
+    typeof lastMessage?.id === 'string' &&
+    !!(await chatTurnService.findLatestTurnForMessage(lastMessage.id))
+  if (!isApproval && !isAccepted) {
     try {
       await checkQuota(userId, 'chat')
     } catch (error: any) {

@@ -54,6 +54,12 @@ export function shouldShowAssistantStatusRow(message: any) {
   return TERMINAL_FAILURE_STATUSES.has(String(metadata.turnStatus || ''))
 }
 
+const toolStates = (message: any) =>
+  (Array.isArray(message?.parts) ? message.parts : [])
+    .filter((part: any) => part?.toolCallId || part?.approvalId)
+    .map((part: any) => `${part.toolCallId || part.approvalId}:${part.state || part.type}`)
+    .join('\n')
+
 const fileUrls = (message: any) =>
   (Array.isArray(message?.parts) ? message.parts : [])
     .filter((part: any) => part?.type === 'file')
@@ -79,6 +85,10 @@ export function areMessageListsEquivalent(left: any[], right: any[]) {
     if (
       JSON.stringify(leftMessage?.metadata || {}) !== JSON.stringify(rightMessage?.metadata || {})
     ) {
+      return false
+    }
+
+    if (toolStates(leftMessage) !== toolStates(rightMessage)) {
       return false
     }
 

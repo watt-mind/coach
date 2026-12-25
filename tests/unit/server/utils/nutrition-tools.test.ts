@@ -483,7 +483,6 @@ describe('meal-plan SDK approval boundary (CW-848)', () => {
       aiRequireToolApproval: required
     } as any)
     const names = await resolveApprovalToolNamesForSelection(tools, {
-      aiRequireToolApproval: required,
       useTools: true
     })
     expect(names.includes('lock_meal_to_plan')).toBe(required)
@@ -585,6 +584,27 @@ describe('log_hydration_intake SET', () => {
     expect(row.waterMl).toBe(1000)
     expect(result.total_water_ml).toBe(1000)
     expect(result.message).toContain('1000ml')
+  })
+
+  it('keeps day totals that a sync stored without items (CW-1270)', async () => {
+    Object.assign(row, { calories: 1800, protein: 90, waterMl: 1500 })
+
+    await logMeal('lunch', { name: 'Toast', calories: 90, protein: 3, water_ml: 0 })
+    expect(row).toMatchObject({ calories: 1890, protein: 93 })
+    const water = row.waterMl
+    expect(water).toBeGreaterThanOrEqual(1500)
+
+    await hydrate(250, 'ADD')
+    expect(row.waterMl).toBe(water + 250)
+
+    await run(tools().delete_hydration, { date, volume_ml: 250 })
+    expect(row.waterMl).toBe(water)
+
+    await hydrate(1000, 'SET')
+    expect(row.waterMl).toBe(1000)
+
+    await run(tools().delete_nutrition_item, { date, meal_type: 'lunch', item_id: row.lunch[0].id })
+    expect(row).toMatchObject({ calories: 1800, protein: 90 })
   })
 
   it('counts only what is logged after SET in later recalculations', async () => {

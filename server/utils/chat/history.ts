@@ -169,6 +169,9 @@ export function expandStoredChatMessage(message: any) {
       metadata.toolResponse.forEach((part: any) => parts.push(part))
     }
 
+    // The status was saved when the message was sent. Without its turn it would stay active forever.
+    if (!message.turn) delete metadata.turnStatus
+
     return {
       id: message.id,
       role,

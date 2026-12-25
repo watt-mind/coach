@@ -5,7 +5,8 @@ const { dispatchTaskMock, prismaMock, streamTextMock, executeToolMock } = vi.hoi
   prismaMock: {
     chatTurn: { findUnique: vi.fn(), updateMany: vi.fn() },
     chatMessage: { findMany: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn() },
-    llmUsage: { create: vi.fn(), update: vi.fn() }
+    llmUsage: { create: vi.fn(), update: vi.fn() },
+    $queryRaw: vi.fn(async () => [])
   },
   streamTextMock: vi.fn(),
   executeToolMock: vi.fn()
@@ -259,6 +260,7 @@ describe('stripAssistantToolOutputsWhenCanonicalToolMessagesExist', () => {
       'user',
       'assistant',
       'tool',
+      'assistant',
       'user'
     ])
 

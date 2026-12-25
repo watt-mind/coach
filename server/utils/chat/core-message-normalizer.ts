@@ -158,7 +158,7 @@ export function normalizeCoreMessagesForGemini(coreMessages: any[]) {
   const final: any[] = []
   let pendingToolCalls: Map<string, string> | null = null
 
-  for (const msg of prevalidated) {
+  for (const [index, msg] of prevalidated.entries()) {
     if (msg.role === 'assistant') {
       final.push(msg)
       const toolCalls = extractAssistantToolCalls(msg)
@@ -188,7 +188,20 @@ export function normalizeCoreMessagesForGemini(coreMessages: any[]) {
         continue
       }
 
-      final.push({ ...msg, content: validContent })
+      const toolMessage = { ...msg, content: validContent }
+      const calls = previous.content.filter((part: any) => part?.type === 'tool-call')
+      const texts = previous.content.filter((part: any) => part?.type !== 'tool-call')
+      if (texts.length > 0) {
+        // A stored answer holds its tool calls and its text in one message. The text was written
+        // after the results, except when another answer (or nothing) follows them: then it
+        // introduced a call that waited for approval.
+        const isAnswer = prevalidated[index + 1]?.role === 'user'
+        previous.content = isAnswer ? calls : [...texts, ...calls]
+        final.push(toolMessage)
+        if (isAnswer) final.push({ role: 'assistant', content: texts })
+      } else {
+        final.push(toolMessage)
+      }
       pendingToolCalls = null
       continue
     }

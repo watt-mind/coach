@@ -5,6 +5,7 @@ import { syncPlannedWorkoutToIntervals } from '../../../../server/utils/interval
 import {
   createPlannedWorkoutForUser,
   deletePlannedWorkoutForUser,
+  takeOverPlannedWorkout,
   updatePlannedWorkoutForUser
 } from '../../../../server/utils/planned-workout-service'
 import { plannedWorkoutRepository } from '../../../../server/utils/repositories/plannedWorkoutRepository'
@@ -256,6 +257,57 @@ describe('updatePlannedWorkoutForUser publishing', () => {
     expect(removeReplacedPlannedWorkoutsFromIntervals).toHaveBeenCalledWith('user-1', [
       { id: 'w1', externalId: '77' }
     ])
+  })
+})
+
+describe('updatePlannedWorkoutForUser with publishLocal off (CW-1270)', () => {
+  const edit = async (workout: object, integration: object | null = { settings: {} }) => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue(integration as any)
+    vi.mocked(syncPlannedWorkoutToIntervals).mockResolvedValue({ synced: false } as any)
+    const stored = { id: 'w1', date: new Date('2026-07-13T00:00:00.000Z'), ...workout }
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue(stored as any)
+    vi.mocked(plannedWorkoutRepository.update).mockResolvedValue(stored as any)
+    return updatePlannedWorkoutForUser('user-1', 'w1', { title: 'New' }, { publishLocal: false })
+  }
+
+  it('sends the change of a published workout to Intervals.icu', async () => {
+    const result = await edit({ externalId: '55', syncStatus: 'SYNCED' })
+    expect(result.syncStatus).toBe('pending')
+    expect(vi.mocked(syncPlannedWorkoutToIntervals).mock.calls[0]![0]).toBe('UPDATE')
+  })
+
+  it('stays local when Intervals.icu is no longer connected', async () => {
+    const result = await edit({ externalId: '55', syncStatus: 'SYNCED' }, null)
+    expect(result.syncStatus).toBe('local')
+    expect(syncPlannedWorkoutToIntervals).not.toHaveBeenCalled()
+  })
+
+  it('does not publish a workout that is only in Coach Watts', async () => {
+    const result = await edit({ externalId: 'ai-1', syncStatus: 'LOCAL_ONLY' })
+    expect(result.syncStatus).toBe('local')
+    expect(syncPlannedWorkoutToIntervals).not.toHaveBeenCalled()
+    expect(plannedWorkoutRepository.update).toHaveBeenCalledOnce()
+  })
+})
+
+describe('takeOverPlannedWorkout (CW-1270)', () => {
+  it('makes a plan workout the athlete’s own and keeps its event', async () => {
+    vi.clearAllMocks()
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValueOnce({
+      id: 'w1',
+      externalId: '55',
+      managedBy: 'COACH_WATTS'
+    } as any)
+    await takeOverPlannedWorkout('user-1', 'w1')
+    expect(plannedWorkoutRepository.update).toHaveBeenCalledWith('w1', 'user-1', {
+      managedBy: 'USER',
+      publishTargets: { externalId: '55' }
+    })
+
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValueOnce({ managedBy: 'USER' } as any)
+    await takeOverPlannedWorkout('user-1', 'w1')
+    expect(plannedWorkoutRepository.update).toHaveBeenCalledOnce()
   })
 })
 
