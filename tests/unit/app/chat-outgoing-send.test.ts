@@ -489,4 +489,26 @@ describe('a message the server refuses (CW-1270)', () => {
       null
     ])
   })
+
+  it('keeps a failed message ahead of one that was typed meanwhile', async () => {
+    const later = { id: 'later', roomId: 'a' }
+    let queue: any[] = []
+    await dispatchChatOutgoing(
+      { id: 'first', roomId: 'a' },
+      {
+        queued: false,
+        getQueued: () => queue,
+        setQueued: (_roomId, messages) => {
+          queue = messages
+        },
+        send: async () => {
+          queue = [later]
+          throw new Error('503')
+        },
+        sent: () => {},
+        failed: () => {}
+      }
+    )
+    expect(queue.map((item) => item.id)).toEqual(['first', 'later'])
+  })
 })

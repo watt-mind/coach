@@ -1529,7 +1529,10 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           quotaCheckedAtEnqueue: true
         })
         if (queued.status !== 'queued') throw new Error(queued.error)
-        await takeOverPlannedWorkout(userId, workout_id)
+        // The adjustment runs already, so a failure here must not make the coach start another one.
+        await takeOverPlannedWorkout(userId, workout_id).catch((error) =>
+          console.error('Failed to mark the adjusted workout as edited:', error)
+        )
         return {
           success: true,
           workout_id,

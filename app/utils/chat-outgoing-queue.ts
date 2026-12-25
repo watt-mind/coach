@@ -94,7 +94,7 @@ export async function dispatchChatOutgoing<
         ? others
         : callbacks.queued
           ? queue.map((item) => (item.id === message.id ? failedMessage : item))
-          : [...others, failedMessage]
+          : [failedMessage, ...others]
     )
     callbacks.failed(error)
   } finally {

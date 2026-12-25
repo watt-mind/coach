@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { checkQuota, saveUserMessage, createTurn } = vi.hoisted(() => ({
+const { checkQuota, saveUserMessage, createTurn, findLatestTurnForMessage } = vi.hoisted(() => ({
   checkQuota: vi.fn(),
   saveUserMessage: vi.fn(),
-  createTurn: vi.fn()
+  createTurn: vi.fn(),
+  findLatestTurnForMessage: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/auth-guard', () => ({
@@ -18,7 +19,7 @@ vi.mock('../../../../../server/utils/services/chatService', () => ({
 }))
 vi.mock('../../../../../server/utils/services/chatTurnService', () => ({
   chatTurnService: {
-    findLatestTurnForMessage: async () => null,
+    findLatestTurnForMessage,
     buildStableRequestMessages: async () => [],
     createTurn,
     enqueueTurn: vi.fn()
@@ -50,12 +51,19 @@ describe('POST /api/chat/messages without any allowance left', () => {
     vi.clearAllMocks()
     checkQuota.mockRejectedValue(Object.assign(new Error('Quota exceeded'), { statusCode: 429 }))
     saveUserMessage.mockResolvedValue({ id: 'tool-1', metadata: {} })
+    findLatestTurnForMessage.mockResolvedValue(null)
     createTurn.mockResolvedValue({ id: 'turn-2', status: 'RECEIVED' })
   })
 
   it('accepts the approval of a prepared action', async () => {
     await send(answer(true))
     expect(createTurn).toHaveBeenCalledTimes(1)
+  })
+
+  it('accepts a repeated send of a message that is already being answered', async () => {
+    findLatestTurnForMessage.mockResolvedValue({ id: 'turn-1', status: 'RUNNING' })
+    await send({ id: 'user-1', role: 'user', parts: [{ type: 'text', text: 'Hello' }] })
+    expect(createTurn).not.toHaveBeenCalled()
   })
 
   it.each([

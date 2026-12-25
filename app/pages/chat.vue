@@ -519,9 +519,10 @@
         )
       )
       .catch((error) => {
+        // A reload has the message already, so only the reply to the request was lost.
+        if (!unsavedMessageRooms.delete(message.id)) return
         // The SDK keeps a message that failed, and would add it again with the next attempt.
         removeChatMessage(message.id)
-        unsavedMessageRooms.delete(message.id)
         throw error
       })
       // The composer is disabled for as long as the SDK holds an error.
@@ -546,7 +547,7 @@
   }
   const returnToComposer = (message: QueuedOutgoingMessage) => {
     chatInputRef.value?.restoreAttachments(message.attachments)
-    input.value = [message.text, input.value].filter((text) => text.trim()).join('\n\n')
+    input.value = [input.value, message.text].filter((text) => text.trim()).join('\n\n')
   }
   // In another room the message stays queued, and returns to the composer once that room is open.
   const isReturnedToComposer = (message: QueuedOutgoingMessage, error: any) =>
@@ -617,6 +618,8 @@
         setQueueDispatchInFlight(roomId, false)
       }
     })
+    // After a refused message the next one still has to go out.
+    void processQueuedMessagesForRoom(roomId)
   }
   const chatMessages = computed(() => {
     // While a queued message is being sent, the chat has it too.
@@ -828,6 +831,9 @@
       void processQueuedMessagesForRoom(outgoingMessage.roomId, { retryFailed: true })
     } else {
       awaitingTurnStart.value = true
+      awaitingTurnSince = Date.now()
+      // Messages typed meanwhile must not overtake this one when it fails.
+      setQueueDispatchInFlight(outgoingMessage.roomId, true)
       await dispatchChatOutgoing(outgoingMessage, {
         queued: false,
         getQueued: getQueuedOutgoingMessages,
@@ -861,8 +867,12 @@
             description: errorText(error) || t.value('toast_send_failed_desc'),
             color: 'error'
           })
+        },
+        settled: () => {
+          setQueueDispatchInFlight(outgoingMessage.roomId, false)
         }
       })
+      void processQueuedMessagesForRoom(outgoingMessage.roomId)
     }
   }
 
@@ -1363,7 +1373,12 @@
         }
       }
       // A message can be saved although the reply to its request was lost.
-      const savedIds = new Set(transformedMessages.map((message) => message.id))
+      // Without a turn it still needs the next attempt, which starts one.
+      const savedIds = new Set(
+        transformedMessages
+          .filter((message) => message.metadata?.turnId)
+          .map((message) => message.id)
+      )
       const queuedMessages = getQueuedOutgoingMessages(roomId)
       if (queuedMessages.some((message) => savedIds.has(message.id))) {
         setQueuedOutgoingMessages(
