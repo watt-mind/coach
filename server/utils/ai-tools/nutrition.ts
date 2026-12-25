@@ -123,6 +123,10 @@ const toLoggedInstant = (value: string, day: string, dateUtc: Date, timezone: st
     : toInstant(formatUserTime(parsed, timezone, 'HH:mm:ss'), dateUtc, timezone)
 }
 
+/** A bare date says nothing about the time. */
+const withoutBareDate = (value?: string) =>
+  value && /^\d{4}-\d{2}-\d{2}$/.test(value.trim()) ? undefined : value
+
 const UNKNOWN_NUTRITION_MESSAGE =
   'No energy or macro data for this item. Its nutrition is unknown, not zero: do not log it with zero values. Ask the user for the label values, or estimate them and say so.'
 
@@ -290,7 +294,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
       // Add IDs to items and normalize logged_at
       const itemsWithIds = items.map((item) => {
-        let normalizedLoggedAt = item.logged_at
+        let normalizedLoggedAt = withoutBareDate(item.logged_at)
 
         // If no time is provided:
         // 1. If today, default to current local time (High fidelity)
@@ -392,7 +396,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       }
 
       const normalizedLoggedAt = toLoggedInstant(
-        logged_at || formatUserTime(new Date(), timezone),
+        withoutBareDate(logged_at) || formatUserTime(new Date(), timezone),
         date,
         dateUtc,
         timezone

@@ -32,6 +32,22 @@ function buildQuotaReply(data: {
   return lines.join('\n\n')
 }
 
+/** Longer than any answer takes. A row that is still open by then belongs to a server that is gone. */
+const ANSWER_LIMIT_MS = 5 * 60 * 1000
+const UNFINISHED_REPLY =
+  "I was interrupted and couldn't finish your last request. Part of it may already be saved, so please check and ask me again."
+
+/** Closes an update whose answer was cut off. Returns false while it is still being answered. */
+async function closeUnfinishedUpdate(updateId: number, chatId: string) {
+  const id = `telegram-update-${updateId}`
+  const { count } = await prisma.webhookLog.updateMany({
+    where: { id, status: 'PENDING', createdAt: { lt: new Date(Date.now() - ANSWER_LIMIT_MS) } },
+    data: { status: 'FAILED', error: 'Interrupted before it was answered', processedAt: new Date() }
+  })
+  if (count > 0) await sendTelegramMessage(chatId, UNFINISHED_REPLY)
+  return (await prisma.webhookLog.count({ where: { id, status: 'PENDING' } })) === 0
+}
+
 /**
  * Telegram sends an update again when the reply is late. The first delivery inserts its log row and
  * the primary key refuses the others. Returns null for an update that was already taken.
@@ -69,7 +85,14 @@ export default defineEventHandler(async (event) => {
   if (!message || !message.text) return { status: 'ignored' }
 
   const logId = await claimUpdate(body.update_id, message.text)
-  if (!logId) return { status: 'duplicate' }
+  if (!logId) {
+    if (await closeUnfinishedUpdate(body.update_id, message.chat.id.toString())) {
+      return { status: 'duplicate' }
+    }
+    // Telegram asks again later, so an answer that is cut off meanwhile doesn't go unnoticed.
+    setResponseStatus(event, 503)
+    return { status: 'in_progress' }
+  }
 
   let result: { status: string; error?: string }
   try {

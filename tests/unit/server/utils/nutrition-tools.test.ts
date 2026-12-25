@@ -618,6 +618,13 @@ describe('log_hydration_intake SET', () => {
     expect(row.snacks[0].logged_at).toBe(expected)
   })
 
+  it('reads a bare date as no time', async () => {
+    await logMeal('dinner', { name: 'Rice', calories: 300, logged_at: date })
+    const scheduled = row.dinner[0].logged_at
+    await logMeal('dinner', { name: 'Rice', calories: 300 })
+    expect(scheduled).toBe(row.dinner[1].logged_at)
+  })
+
   it.each([
     [-250, 'ADD'],
     [0, 'ADD'],

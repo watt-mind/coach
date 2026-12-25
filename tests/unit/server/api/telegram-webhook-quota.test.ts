@@ -8,6 +8,7 @@ import webhook from '../../../../server/api/integrations/telegram/webhook.post'
 const generateText = vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
   vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+  vi.stubGlobal('setResponseStatus', (event: any, status: number) => (event.status = status))
   vi.stubGlobal('readBody', async (event: any) => event.body)
   vi.stubGlobal('getHeader', (event: any, name: string) => event.headers[name])
   return vi.fn()
@@ -42,6 +43,8 @@ vi.mock('../../../../server/utils/db', () => ({
     webhookLog: {
       create: vi.fn(async ({ data }: any) => data),
       update: vi.fn(),
+      updateMany: vi.fn(async () => ({ count: 0 })),
+      count: vi.fn(async () => 0),
       deleteMany: vi.fn(async () => ({ count: 1 }))
     }
   }
@@ -129,6 +132,27 @@ describe('POST /api/integrations/telegram/webhook repeated deliveries', () => {
     expect(chatService.saveUserMessage).toHaveBeenCalledTimes(1)
     expect(generateText).toHaveBeenCalledTimes(1)
     expect(sendTelegramMessage).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets Telegram ask again while the first delivery is still being answered', async () => {
+    await send('hi', 10)
+    vi.mocked(prisma.webhookLog.count).mockResolvedValueOnce(1)
+
+    await expect(send('hi', 10)).resolves.toEqual({ status: 'in_progress' })
+    expect(generateText).toHaveBeenCalledTimes(1)
+  })
+
+  it('says so when the first delivery was cut off, and does not run it again', async () => {
+    await send('hi', 11)
+    vi.mocked(sendTelegramMessage).mockClear()
+    vi.mocked(prisma.webhookLog.updateMany).mockResolvedValueOnce({ count: 1 })
+
+    await expect(send('hi', 11)).resolves.toEqual({ status: 'duplicate' })
+    expect(sendTelegramMessage).toHaveBeenCalledWith(
+      '12345',
+      expect.stringContaining('ask me again')
+    )
+    expect(generateText).toHaveBeenCalledTimes(1)
   })
 
   it('takes a delivery again when the first one failed before anything was answered', async () => {

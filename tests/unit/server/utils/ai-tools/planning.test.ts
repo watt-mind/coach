@@ -12,6 +12,7 @@ import { metabolicService } from '../../../../../server/utils/services/metabolic
 import { planService } from '../../../../../server/utils/services/planService'
 import { writeCanonicalPlannedWorkoutStructure } from '../../../../../server/utils/canonical-planned-workout-write'
 import { hasActiveStructureGenerationRun } from '../../../../../server/utils/structure-generation-run'
+import { prisma } from '../../../../../server/utils/db'
 import { autoUploadPlannedWorkoutToIntervalsIfEnabled } from '../../../../../server/utils/intervals-sync'
 import {
   buildPlannedWorkoutOperationalContext,
@@ -23,7 +24,10 @@ import { publishPlannedWorkoutToIntervals } from '../../../../../server/utils/pl
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     integration: { findFirst: async () => null },
-    plannedWorkout: { findUnique: async () => null },
+    plannedWorkout: {
+      findUnique: async () => null,
+      updateMany: vi.fn(async () => ({ count: 1 }))
+    },
     user: { findUnique: async () => ({ defaultWorkoutStartTime: '06:00' }) }
   }
 }))
@@ -832,6 +836,36 @@ describe('planningTools', () => {
       expect(syncManualPlannedWorkoutStructureToIntervalsIfSynced).toHaveBeenCalledWith(
         expect.objectContaining({ priorSyncStatus: 'SYNCED', updatedWorkout: published })
       )
+      // The event was created, but its steps were not sent.
+      expect(prisma.plannedWorkout.updateMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({ data: { syncStatus: 'PENDING' } })
+      )
+    })
+
+    it('leaves the workout to a first generation that saved its steps meanwhile', async () => {
+      vi.mocked(writeCanonicalPlannedWorkoutStructure).mockClear()
+      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+        id: 'pw-new',
+        syncStatus: 'LOCAL_ONLY',
+        type: 'Ride',
+        durationSec: 3600,
+        structuredWorkout: null,
+        structureRevision: 0,
+        user: { ftp: 250, lthr: null, maxHr: null }
+      } as any)
+      vi.mocked(hasActiveStructureGenerationRun).mockResolvedValue(true)
+      vi.mocked(prisma.plannedWorkout.updateMany).mockResolvedValueOnce({ count: 0 })
+
+      const result: any = await tools.set_planned_workout_structure.execute(
+        {
+          workout_id: 'pw-new',
+          structured_workout: { steps: [{ type: 'Active', durationSeconds: 180 }] }
+        } as any,
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject({ success: false, structure_job_in_flight: true })
+      expect(writeCanonicalPlannedWorkoutStructure).not.toHaveBeenCalled()
     })
   })
 

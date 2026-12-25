@@ -67,6 +67,7 @@ const structureEditWorkoutSelect = {
   description: true,
   syncStatus: true,
   structuredWorkout: true,
+  structureRevision: true,
   type: true,
   durationSec: true,
   lastGenerationSettingsSnapshot: true,
@@ -948,6 +949,22 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         }
       }
 
+      if (replacesGeneration) {
+        // Takes the workout from the job in one step. Whoever saved first wins, so only one of the
+        // two publishes it.
+        const { count } = await prisma.plannedWorkout.updateMany({
+          where: { id: workout_id, userId, structureRevision: existing.structureRevision },
+          data: { generationRevision: { increment: 1 } }
+        })
+        if (count === 0) {
+          return {
+            success: false,
+            structure_job_in_flight: true,
+            error: structureGenerationInFlightError
+          }
+        }
+      }
+
       const write = await writeCanonicalPlannedWorkoutStructure({
         plannedWorkoutId: workout_id,
         source: 'MANUAL_EDIT',
@@ -978,6 +995,13 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         sportSettings,
         liveUserFtp: existing.user?.ftp
       })
+      if (priorSyncStatus === 'SYNCED' && existing.syncStatus !== 'SYNCED' && !sync.synced) {
+        // The event exists, but without its steps.
+        await prisma.plannedWorkout.updateMany({
+          where: { id: workout_id, userId },
+          data: { syncStatus: 'PENDING' }
+        })
+      }
 
       return {
         success: true,
