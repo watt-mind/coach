@@ -1,4 +1,5 @@
 import type { Integration } from '@prisma/client'
+import { isMaxHeartRateUnit } from '../../shared/heart-rate-units'
 import { ensureValidGarminToken } from './garmin'
 
 export type GarminTargetThresholds = {
@@ -96,13 +97,10 @@ function isRelativeHeartRateUnits(units: unknown): boolean {
     .trim()
     .toLowerCase()
   return (
+    isMaxHeartRateUnit(units) ||
     normalized.includes('%') ||
     normalized === '' ||
-    normalized === 'hr' ||
-    normalized === 'lthr' ||
-    normalized === '%lthr' ||
-    normalized === 'max_hr' ||
-    normalized === 'maxhr'
+    normalized === 'lthr'
   )
 }
 
@@ -134,8 +132,8 @@ function toAbsoluteHeartRate(
     .toLowerCase()
   // A zone number is not a BPM value
   if (normalized.includes('zone')) return null
-  if (!isRelativeHeartRateUnits(normalized)) return Math.round(value)
-  const usesMaxHr = normalized.includes('max') || normalized === 'hr' || normalized === '%hr'
+  if (!isRelativeHeartRateUnits(units)) return Math.round(value)
+  const usesMaxHr = isMaxHeartRateUnit(units)
   const basis = Number(usesMaxHr ? thresholds.maxHr : thresholds.lthr)
   if (!basis) return null
   return Math.round(normalizeRelativeFraction(value) * basis)

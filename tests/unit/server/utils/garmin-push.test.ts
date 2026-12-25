@@ -463,6 +463,33 @@ describe('garmin push helpers', () => {
     expect(step.targetValue).toBeUndefined()
   })
 
+  it.each([
+    ['HR', 0.8, { maxHr: 200, lthr: 170 }, 160],
+    ['%HR', 0.8, { maxHr: 200, lthr: 170 }, 160],
+    ['% hr', 0.8, { maxHr: 200, lthr: 170 }, 160],
+    ['hrmax', 0.8, { maxHr: 200, lthr: 170 }, 160],
+    ['%hrmax', 80, { maxHr: 200, lthr: 170 }, 160],
+    ['maxHr', 0.8, { maxHr: 200, lthr: 170 }, 160],
+    ['LTHR', 0.8, { maxHr: 200, lthr: 170 }, 136]
+  ])(
+    'converts relative heart rate unit %s (%s) using the matching threshold',
+    (units, value, thresholds, expectedBpm) => {
+      const payload = buildGarminTrainingPayload(
+        {
+          title: 'HR Target Run',
+          type: 'Run',
+          steps: [{ type: 'Active', durationSeconds: 600, heartRate: { value, units } }]
+        },
+        thresholds
+      )
+
+      expect(payload.segments[0]!.steps[0]).toMatchObject({
+        targetType: 'HEART_RATE',
+        targetValue: expectedBpm
+      })
+    }
+  )
+
   it('converts % max HR targets with units="HR" using maxHr instead of raw 1 bpm', () => {
     const payload = buildGarminTrainingPayload(
       {
