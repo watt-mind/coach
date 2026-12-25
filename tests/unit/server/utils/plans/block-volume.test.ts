@@ -206,9 +206,28 @@ describe('formatViolationsFeedback', () => {
 describe('resolveGeneratedWeeks', () => {
   const week = (weekNumber: number, title = `Week ${weekNumber}`): GeneratedBlockWeek => ({
     weekNumber,
-    workouts: [{ dayOfWeek: 1, title }]
+    workouts: [{ dayOfWeek: 1, type: 'Ride', title }]
   })
   const targets = [1, 2].map((weekNumber) => ({ weekNumber, volumeTargetMinutes: 300 }))
+
+  it('reads plan-wide numbers when a past week of the block may be missing', () => {
+    const upcoming = [
+      { weekNumber: 1, volumeTargetMinutes: 300, allowedDaysOfWeek: [] },
+      ...[2, 3, 4].map((weekNumber) => ({ weekNumber, volumeTargetMinutes: 300 }))
+    ]
+    const { weeks } = resolveGeneratedWeeks(
+      [2, 3, 4, 5].map((n) => week(n)),
+      upcoming,
+      2
+    )
+
+    expect(weeks.map(({ weekNumber, workouts }) => [weekNumber, workouts?.[0]?.title])).toEqual([
+      [1, 'Week 2'],
+      [2, 'Week 3'],
+      [3, 'Week 4'],
+      [4, 'Week 5']
+    ])
+  })
 
   it('reads week numbers within the block or within the plan', () => {
     const withinBlock = resolveGeneratedWeeks([week(2), week(1)], targets, 5)

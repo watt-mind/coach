@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { requireAuth } from '../../../utils/auth-guard'
-import { prisma } from '../../../utils/db'
 import { publishActivityEvent } from '../../../utils/activity-realtime'
 import {
   linkWorkoutToPlannedWorkout,
@@ -9,6 +8,7 @@ import {
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
+import { runSerializable } from '../../../utils/serializable-transaction'
 
 defineRouteMeta({
   openAPI: {
@@ -95,22 +95,19 @@ export default defineEventHandler(async (event) => {
     let updatedPlannedWorkout
 
     if (body.workoutId) {
-      const linked = await prisma.$transaction(
-        async (tx) => {
-          const workout = await tx.workout.findFirst({ where: { id: body.workoutId, userId } })
-          if (!workout) {
-            throw createError({
-              statusCode: 404,
-              message: 'Workout not found'
-            })
-          }
-          return {
-            previousPlannedWorkoutId: workout.plannedWorkoutId,
-            ...(await linkWorkoutToPlannedWorkout(tx, workout, plannedWorkoutId))
-          }
-        },
-        { isolationLevel: 'Serializable' }
-      )
+      const linked = await runSerializable(async (tx) => {
+        const workout = await tx.workout.findFirst({ where: { id: body.workoutId, userId } })
+        if (!workout) {
+          throw createError({
+            statusCode: 404,
+            message: 'Workout not found'
+          })
+        }
+        return {
+          previousPlannedWorkoutId: workout.plannedWorkoutId,
+          ...(await linkWorkoutToPlannedWorkout(tx, workout, plannedWorkoutId))
+        }
+      })
       updatedWorkout = linked.workout
       updatedPlannedWorkout = linked.plannedWorkout
       await publishLinkEvents(userId, updatedWorkout.id, plannedWorkoutId)

@@ -150,7 +150,11 @@ export function resolveGeneratedWeeks(
   }
 
   const withinBlock = resolve(0)
-  if (withinBlock.missing.length === 0 || globalWeekStart === 1) return withinBlock
+  const lastWeek = Math.max(...targets.map((target) => target.weekNumber))
+  const exceedsBlock = usable.some((week) => Number(week.weekNumber) > lastWeek)
+  if (globalWeekStart === 1 || (withinBlock.missing.length === 0 && !exceedsBlock)) {
+    return withinBlock
+  }
   const withinPlan = resolve(globalWeekStart - 1)
   return withinPlan.missing.length === 0 ? withinPlan : withinBlock
 }

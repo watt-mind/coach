@@ -4,6 +4,7 @@ import { linkWorkoutToPlannedWorkout } from '../../../utils/planned-workout-link
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
 import { formatDateUTC, formatUserDate, getUserTimezone } from '../../../utils/date'
+import { runSerializable } from '../../../utils/serializable-transaction'
 
 defineRouteMeta({
   openAPI: {
@@ -106,30 +107,27 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    await prisma.$transaction(
-      async (tx) => {
-        // Serializable isolation prevents concurrent relinks from committing a
-        // reconciliation based on an obsolete link or remaining-link count.
-        const [currentWorkout, currentPlan] = await Promise.all([
-          tx.workout.findFirst({ where: { id: workoutId, userId } }),
-          tx.plannedWorkout.findFirst({ where: { id: plannedWorkoutId, userId } })
-        ])
-        if (!currentWorkout || !currentPlan) {
-          throw createError({ statusCode: 404, message: 'Workout or planned workout not found' })
-        }
-        if (
-          formatUserDate(currentWorkout.date, timezone, 'yyyy-MM-dd') !==
-          formatDateUTC(currentPlan.date, 'yyyy-MM-dd')
-        ) {
-          throw createError({
-            statusCode: 400,
-            message: 'Workout and planned workout must be on the same day to link.'
-          })
-        }
-        await linkWorkoutToPlannedWorkout(tx, currentWorkout, plannedWorkoutId)
-      },
-      { isolationLevel: 'Serializable' }
-    )
+    await runSerializable(async (tx) => {
+      // Serializable isolation prevents concurrent relinks from committing a
+      // reconciliation based on an obsolete link or remaining-link count.
+      const [currentWorkout, currentPlan] = await Promise.all([
+        tx.workout.findFirst({ where: { id: workoutId, userId } }),
+        tx.plannedWorkout.findFirst({ where: { id: plannedWorkoutId, userId } })
+      ])
+      if (!currentWorkout || !currentPlan) {
+        throw createError({ statusCode: 404, message: 'Workout or planned workout not found' })
+      }
+      if (
+        formatUserDate(currentWorkout.date, timezone, 'yyyy-MM-dd') !==
+        formatDateUTC(currentPlan.date, 'yyyy-MM-dd')
+      ) {
+        throw createError({
+          statusCode: 400,
+          message: 'Workout and planned workout must be on the same day to link.'
+        })
+      }
+      await linkWorkoutToPlannedWorkout(tx, currentWorkout, plannedWorkoutId)
+    })
 
     // REACTIVE: Trigger fueling plan update for the workout date
     try {

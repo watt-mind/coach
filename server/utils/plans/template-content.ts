@@ -1,9 +1,11 @@
 import { createError } from 'h3'
 
-/** Refuses a template without a single entry: applying it would only clear the calendar. */
-export function assertTemplateHasWorkouts(template: {
+export interface TemplateContent {
   blocks: Array<{ weeks?: Array<{ workouts?: unknown[] }> }>
-}) {
+}
+
+/** Refuses a template without a single entry: applying it would only clear the calendar. */
+export function assertTemplateHasWorkouts(template: TemplateContent) {
   const isFilled = template.blocks.some((block) =>
     block.weeks?.some((week) => (week.workouts?.length ?? 0) > 0)
   )

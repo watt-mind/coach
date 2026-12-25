@@ -14,7 +14,7 @@ import {
   queueMovedPlannedWorkouts,
   removeGeneratedPlannedWorkouts
 } from '../planned-workout-service'
-import { isGoalDay } from '../plans/goal-days'
+import { isGoalDay, type GoalDates } from '../plans/goal-days'
 import { getRampBaseMinutes } from '../plans/recent-volume'
 import { trainingPlanRepository } from '../repositories/trainingPlanRepository'
 import { hasPlanEnded } from '../plans/ended-plan'
@@ -264,7 +264,11 @@ export const planService = {
         }
 
         // 5. Update Plan End Date. A plan for an event keeps the day of the event.
-        if (!plan.targetDate || !plan.goal || !isGoalDay(plan.targetDate, plan.goal, timezone)) {
+        if (
+          !plan.targetDate ||
+          !plan.goal ||
+          !isGoalDay(plan.targetDate, plan.goal as unknown as GoalDates, timezone)
+        ) {
           await trainingPlanRepository.update(planId, userId, { targetDate: currentCursor }, tx)
         }
 

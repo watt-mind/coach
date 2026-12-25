@@ -1,7 +1,7 @@
 import { eventLastDay } from '../../../shared/event-dates'
 import { parsePlanStartDate } from './start-date'
 
-interface GoalDates {
+export interface GoalDates {
   targetDate: Date | null
   eventDate: Date | null
   events: Array<{ date: Date; endDate?: Date | null }>

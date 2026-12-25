@@ -761,7 +761,7 @@ Return valid JSON matching the schema provided.`
           // Validate Focus Key
           let focusKey = (weekData?.focus_key || '').toUpperCase()
           const isValidKey = TRAINING_BLOCK_FOCUSES.some((f) => f.value === focusKey)
-          if (!isValidKey) focusKey = block.primaryFocus.split('_WITH_RACE')[0]
+          if (!isValidKey) focusKey = block.primaryFocus.replace(/_WITH_RACE.*/, '')
 
           const focusLabel = weekData?.focus_label || weekData?.focus_key || 'Training Week'
 
@@ -868,7 +868,7 @@ Return valid JSON matching the schema provided.`
                   syncStatus: 'LOCAL_ONLY'
                 }
               })
-              .filter((w: any) => w !== null)
+              .filter((workout) => workout !== null)
 
             if (workoutsToCreate.length > 0) {
               await tx.plannedWorkout.createMany({ data: workoutsToCreate })
