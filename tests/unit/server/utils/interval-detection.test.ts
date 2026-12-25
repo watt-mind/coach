@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_PEAK_DURATIONS,
   detectIntervals,
+  findBestWindows,
   findPeakEfforts,
   normalizePlannedStepType,
   resolveHrWorkThreshold,
@@ -1542,5 +1543,226 @@ describe('repeated efforts shorter than 30 seconds without a plan (CW-1184)', ()
     [30, 90, true, 12]
   ])('keeps the result for %i/%i s (smoothed: %s)', (on, off, smooth, count) => {
     expect(detectWork([[600, 140], ...series(12, on, off), [600, 120]], smooth)).toHaveLength(count)
+  })
+})
+
+describe('stream math parity and stack safety (Finding 17)', () => {
+  function legacySmoothData(data: number[], windowSize: number): number[] {
+    const half = Math.floor(windowSize / 2)
+    const result: number[] = []
+    for (let i = 0; i < data.length; i++) {
+      const start = Math.max(0, i - half)
+      const end = Math.min(data.length, i + half + 1)
+      const subset = data.slice(start, end)
+      const avg = subset.reduce((a, b) => a + (b || 0), 0) / subset.length
+      result.push(avg)
+    }
+    return result
+  }
+
+  function legacyFindBestWindows(
+    times: number[] | null | undefined,
+    values: number[],
+    durations: readonly number[],
+    options: { pauses: 'zero' | 'break'; isReading?: (value: number) => boolean }
+  ) {
+    type Seg = { from: number; to: number; value: number; read: boolean; index: number }
+    const hasUsable = (t: number[]) => {
+      let prev = -Infinity
+      let inc = 0
+      for (const v of t) {
+        if (!Number.isFinite(v)) continue
+        if (v > prev) {
+          if (prev !== -Infinity) inc++
+          prev = v
+        }
+      }
+      return inc > 0
+    }
+    const clock =
+      Array.isArray(times) && times.length === values.length && hasUsable(times)
+        ? times
+        : values.map((_, i) => i)
+    const deltas: number[] = []
+    for (let i = 1; i < clock.length; i++) {
+      const d = clock[i]! - clock[i - 1]!
+      if (Number.isFinite(d) && d > 0) deltas.push(d)
+    }
+    deltas.sort((a, b) => a - b)
+    const step = (deltas.length ? deltas[Math.floor(deltas.length / 2)]! : 1) || 1
+    const pauseAfter = Math.max(15, step * 5)
+
+    const blocks: Seg[][] = []
+    let block: Seg[] = []
+    let previous: number | null = null
+    let firstTime = 0
+    for (let index = 0; index < values.length; index++) {
+      const time = clock[index]
+      if (!Number.isFinite(time) || (previous !== null && time! <= previous)) continue
+      const value = Number.isFinite(values[index]) ? values[index]! : 0
+      const read = options.isReading ? options.isReading(value) : true
+      let from = previous ?? time! - step
+      if (previous === null) firstTime = time!
+      else if (time! - previous > pauseAfter) {
+        from = time! - step
+        if (options.pauses === 'zero') {
+          block.push({ from: previous, to: from, value: 0, read: true, index })
+        } else {
+          blocks.push(block)
+          block = []
+        }
+      }
+      block.push({ from, to: time!, value, read, index })
+      previous = time!
+    }
+    if (block.length > 0) blocks.push(block)
+
+    const bestInBlock = (b: Seg[], duration: number, best: any) => {
+      if (b.length === 0) return best
+      const blockStart = b[0]!.from
+      const blockEnd = b[b.length - 1]!.to
+      if (blockEnd - blockStart < duration) return best
+      const sums = [0]
+      const reads = [0]
+      for (const s of b) {
+        const sec = s.read ? s.to - s.from : 0
+        sums.push(sums[sums.length - 1]! + s.value * sec)
+        reads.push(reads[reads.length - 1]! + sec)
+      }
+      const totalsAt = (pos: number, t: number) => {
+        const s = b[pos]!
+        const sec = s.read ? t - s.from : 0
+        return [sums[pos]! + s.value * sec, reads[pos]! + sec] as const
+      }
+      for (const alignEnd of [false, true]) {
+        let first = 0
+        let last = 0
+        for (const s of b) {
+          const start = alignEnd ? s.to - duration : s.from
+          const end = start + duration
+          if (start < blockStart || end > blockEnd) continue
+          while (b[first]!.to <= start) first++
+          while (b[last]!.to < end) last++
+          const [startSum, startRead] = totalsAt(first, start)
+          const [endSum, endRead] = totalsAt(last, end)
+          const readSeconds = endRead - startRead
+          if (readSeconds < duration * 0.9) continue
+          const average = (endSum - startSum) / readSeconds
+          if (
+            best &&
+            (average < best.average - 1e-9 ||
+              (average <= best.average + 1e-9 && start >= best.startTime))
+          ) {
+            continue
+          }
+          best = {
+            average,
+            startTime: start,
+            endTime: end,
+            startIndex: b[first]!.index,
+            endIndex: b[last]!.index
+          }
+        }
+      }
+      return best
+    }
+
+    return durations.map((duration) => {
+      let best: any = null
+      for (const stretch of blocks) best = bestInBlock(stretch, duration, best)
+      if (!best) return null
+      return { ...best, startTime: Math.max(firstTime, best.startTime) }
+    })
+  }
+
+  it('smoothData matches legacy implementation with gaps, zeros, nulls, and even/odd windows', () => {
+    const series = [
+      100,
+      null as unknown as number,
+      0,
+      250,
+      undefined as unknown as number,
+      300,
+      NaN,
+      180,
+      210,
+      0,
+      400,
+      120
+    ]
+    for (const w of [1, 3, 5, 10, 15]) {
+      const actual = smoothData(series, w)
+      const expected = legacySmoothData(series, w)
+      expect(actual).toHaveLength(expected.length)
+      for (let i = 0; i < expected.length; i++) {
+        expect(actual[i]).toBeCloseTo(expected[i]!, 10)
+      }
+    }
+  })
+
+  it('findBestWindows matches legacy implementation with pauses, dropouts, nulls, and duplicate timestamps', () => {
+    // Construct a stream with:
+    // - 1s samples, 3s smart-recording gaps, a 45s pause, duplicate timestamp, NaN/null values, and HR 0 dropouts
+    const times: number[] = []
+    const watts: number[] = []
+    const hr: number[] = []
+    let t = 0
+    for (let i = 0; i < 450; i++) {
+      if (i === 120)
+        t += 45 // pause > 15s
+      else if (i === 240)
+        t += 3 // small gap
+      else if (i === 300)
+        t += 0 // duplicate timestamp
+      else if (i > 0) t += 1
+      times.push(i === 200 ? (NaN as number) : t)
+      watts.push(
+        i === 50
+          ? (null as unknown as number)
+          : i >= 150 && i < 210
+            ? 340
+            : i % 19 === 0
+              ? 0
+              : 200 + (i % 40)
+      )
+      hr.push(
+        i === 75 || (i >= 170 && i < 180)
+          ? 0
+          : i === 250
+            ? (undefined as unknown as number)
+            : 145 + (i % 25)
+      )
+    }
+
+    const durations = [5, 30, 60, 120, 300, 600]
+    const actualPower = findBestWindows(times, watts, durations, { pauses: 'zero' })
+    const expectedPower = legacyFindBestWindows(times, watts, durations, { pauses: 'zero' })
+    expect(actualPower).toEqual(expectedPower)
+
+    const actualHr = findBestWindows(times, hr, durations, {
+      pauses: 'break',
+      isReading: (v) => v > 0
+    })
+    const expectedHr = legacyFindBestWindows(times, hr, durations, {
+      pauses: 'break',
+      isReading: (v) => v > 0
+    })
+    expect(actualHr).toEqual(expectedHr)
+
+    // Missing clock fallback
+    expect(findBestWindows(null, watts, [5, 30, 60], { pauses: 'zero' })).toEqual(
+      legacyFindBestWindows(null, watts, [5, 30, 60], { pauses: 'zero' })
+    )
+  })
+
+  it('handles 150,000-sample steady workouts without stack overflow in createIntervalObj', () => {
+    const n = 150_000
+    const times = Array.from({ length: n }, (_, i) => i)
+    const watts = Array.from({ length: n }, (_, i) => (i === 75_000 ? 612 : 160))
+
+    const intervals = detectIntervals(times, watts, 'power', 250)
+    expect(intervals).toHaveLength(1)
+    expect(intervals[0]!.type).toBe('STEADY')
+    expect(intervals[0]!.max_power).toBe(612)
   })
 })
