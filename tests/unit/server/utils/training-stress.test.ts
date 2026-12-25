@@ -199,6 +199,24 @@ describe('Training Stress Utils', () => {
     })
   })
 
+  /** Answers each query with the stored rows of its dates. */
+  function store(rows: { workouts?: any[]; wellness?: any[] }) {
+    const inRange = (list: any[] = []) =>
+      ((args: any) => {
+        const { gte, lt, lte } = args.where.date ?? {}
+        return list.filter(
+          ({ date }) => (!gte || date >= gte) && (!lt || date < lt) && (!lte || date <= lte)
+        )
+      }) as any
+    const latest = (list?: any[]) =>
+      ((args: any) =>
+        inRange(list)(args).toSorted((a: any, b: any) => b.date - a.date)[0] ?? null) as any
+    vi.mocked(prisma.workout.findMany).mockImplementation(inRange(rows.workouts))
+    vi.mocked(prisma.workout.findFirst).mockImplementation(latest(rows.workouts))
+    vi.mocked(prisma.wellness.findMany).mockImplementation(inRange(rows.wellness))
+    vi.mocked(prisma.wellness.findFirst).mockImplementation(latest(rows.wellness))
+  }
+
   describe('getInitialPMCValues', () => {
     it('should return 0,0 if no data found', async () => {
       vi.mocked(prisma.workout.findFirst).mockResolvedValue(null)
@@ -209,44 +227,60 @@ describe('Training Stress Utils', () => {
     })
 
     it('should prefer workout if newer', async () => {
-      vi.mocked(prisma.workout.findFirst).mockResolvedValue({
-        date: new Date('2023-01-05'),
-        ctl: 100,
-        atl: 100
-      } as any)
-      vi.mocked(prisma.wellness.findFirst).mockResolvedValue({
-        date: new Date('2023-01-01'),
-        ctl: 50,
-        atl: 50
-      } as any)
+      store({
+        workouts: [
+          {
+            date: new Date('2023-01-05'),
+            source: 'intervals',
+            ctl: 100,
+            atl: 100
+          }
+        ],
+        wellness: [
+          {
+            date: new Date('2023-01-01'),
+            ctl: 50,
+            atl: 50
+          }
+        ]
+      })
 
       const result = await getInitialPMCValues('user1', new Date('2023-01-06'))
       expect(result).toEqual({ ctl: 100, atl: 100 })
     })
 
     it('should prefer wellness if newer', async () => {
-      vi.mocked(prisma.workout.findFirst).mockResolvedValue({
-        date: new Date('2023-01-01'),
-        ctl: 50,
-        atl: 50
-      } as any)
-      vi.mocked(prisma.wellness.findFirst).mockResolvedValue({
-        date: new Date('2023-01-05'),
-        ctl: 100,
-        atl: 100
-      } as any)
+      store({
+        workouts: [
+          {
+            date: new Date('2023-01-01'),
+            ctl: 50,
+            atl: 50
+          }
+        ],
+        wellness: [
+          {
+            date: new Date('2023-01-05'),
+            ctl: 100,
+            atl: 100
+          }
+        ]
+      })
 
       const result = await getInitialPMCValues('user1', new Date('2023-01-06'))
       expect(result).toEqual({ ctl: 100, atl: 100 })
     })
 
     it('decays the rest days before the range', async () => {
-      vi.mocked(prisma.workout.findFirst).mockResolvedValue({
-        date: new Date('2023-01-05T18:00:00.000Z'),
-        ctl: 100,
-        atl: 100
-      } as any)
-      vi.mocked(prisma.wellness.findFirst).mockResolvedValue(null)
+      store({
+        workouts: [
+          {
+            date: new Date('2023-01-05T18:00:00.000Z'),
+            ctl: 100,
+            atl: 100
+          }
+        ]
+      })
 
       const result = await getInitialPMCValues('user1', new Date('2023-01-08'))
       expect(result.ctl).toBeCloseTo(100 * (41 / 42) ** 2)
@@ -265,16 +299,22 @@ describe('Training Stress Utils', () => {
 
     it('should prioritize wellness if same day as workout', async () => {
       const today = new Date('2023-01-01T12:00:00Z')
-      vi.mocked(prisma.workout.findFirst).mockResolvedValue({
-        date: today,
-        ctl: 50,
-        atl: 50
-      } as any)
-      vi.mocked(prisma.wellness.findFirst).mockResolvedValue({
-        date: today,
-        ctl: 60,
-        atl: 60
-      } as any)
+      store({
+        workouts: [
+          {
+            date: today,
+            ctl: 50,
+            atl: 50
+          }
+        ],
+        wellness: [
+          {
+            date: today,
+            ctl: 60,
+            atl: 60
+          }
+        ]
+      })
 
       vi.useFakeTimers({ now: today })
       const result = await getCurrentFitnessSummary('user1').finally(() => vi.useRealTimers())
@@ -285,31 +325,17 @@ describe('Training Stress Utils', () => {
       const today = new Date()
       today.setUTCHours(0, 0, 0, 0)
 
-      vi.mocked(prisma.workout.findFirst)
-        .mockResolvedValueOnce({
-          date: new Date(today.getTime() - 24 * 60 * 60 * 1000),
-          ctl: 50,
-          atl: 50
-        } as any)
-        .mockResolvedValueOnce({
-          date: new Date(today.getTime() - 24 * 60 * 60 * 1000),
-          ctl: 50,
-          atl: 50
-        } as any)
-      vi.mocked(prisma.wellness.findFirst)
-        .mockResolvedValueOnce({
-          date: today,
-          ctl: 80,
-          atl: 100
-        } as any)
-        .mockResolvedValueOnce({
-          date: new Date(today.getTime() - 24 * 60 * 60 * 1000),
-          ctl: 60,
-          atl: 70
-        } as any)
-      vi.mocked(prisma.workout.findMany).mockResolvedValue([
-        { date: today, tss: 30, ctl: 75, atl: 95 }
-      ] as any)
+      const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000)
+      store({
+        workouts: [
+          { date: yesterday, ctl: 50, atl: 50 },
+          { date: today, tss: 30, ctl: 75, atl: 95 }
+        ],
+        wellness: [
+          { date: yesterday, ctl: 60, atl: 70 },
+          { date: today, ctl: 80, atl: 100 }
+        ]
+      })
 
       const result = await getCurrentFitnessSummary('user1', undefined, {
         adjustForTodayUncompletedPlannedTSS: true,

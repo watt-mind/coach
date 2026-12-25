@@ -13,6 +13,13 @@ const db = vi.hoisted(() => ({ timezone: 'UTC', workouts: [] as any[], wellness:
 vi.mock('../../../../server/utils/db', () => {
   const matches = (row: any, where: any) =>
     Object.entries(where).every(([key, value]: [string, any]) => {
+      if (key === 'OR') return value.some((option: any) => matches(row, option))
+      if (value?.array_contains) {
+        const [entry] = value.array_contains
+        return row[key]?.some((item: any) =>
+          Object.keys(entry).every((name) => item[name] === entry[name])
+        )
+      }
       if (value === null || typeof value !== 'object') return row[key] === value
       if ('not' in value) return row[key] !== value.not
       return (
@@ -55,7 +62,9 @@ vi.mock('../../../../server/utils/db', () => {
 const workout = (
   date: string,
   tss: number | null,
-  loads: Partial<Record<'ctl' | 'atl' | 'trainingLoad' | 'hrLoad' | 'trimp', number>> = {}
+  loads: Partial<Record<'ctl' | 'atl' | 'trainingLoad' | 'hrLoad' | 'trimp', number>> & {
+    source?: string
+  } = {}
 ) =>
   db.workouts.push({
     id: `w${db.workouts.length}`,
@@ -72,8 +81,8 @@ const workout = (
     isDuplicate: false,
     ...loads
   })
-const wellness = (day: string, ctl: number, atl: number) =>
-  db.wellness.push({ userId: 'user-1', date: new Date(day), ctl, atl })
+const wellness = (day: string, ctl: number, atl: number, history: any[] = []) =>
+  db.wellness.push({ userId: 'user-1', date: new Date(day), ctl, atl, history })
 
 /** What the dashboard, the end of the chart and the coach's prompts show for today. */
 async function current(adjusted: boolean) {
@@ -217,6 +226,79 @@ describe('training load of the current day', () => {
     ['America/Santiago', '2026-09-07', '2026-09-07T03:00:00.000Z']
   ])('starts the day in %s on %s within that day', (timezone, day, start) => {
     expect(startOfLoadDay(new Date(day), timezone).toISOString()).toBe(start)
+  })
+
+  describe('of a provider that may not know all workouts', () => {
+    /** One workout a day from December 4 to 23, none today. */
+    const trainDaily = (tss: number, loads = {}) => {
+      for (let day = 4; day <= 23; day++) {
+        workout(`2026-12-${String(day).padStart(2, '0')}T10:00:00.000Z`, tss, loads)
+      }
+    }
+    // 20 days of 30 TSS from zero, then a rest day: 30 * (1 - (41/42)^20) * 41/42
+    const ours = 30 * (1 - (41 / 42) ** 20) * (41 / 42)
+
+    it.each([true, false])('ignores its lower fitness (adjusted: %s)', async (adjusted) => {
+      trainDaily(30)
+      for (const day of ['2026-12-22', '2026-12-23', '2026-12-24']) wellness(day, 1.2, 4)
+
+      const { summary, prompt, chart } = await current(adjusted)
+
+      expect(summary.ctl).toBeCloseTo(ours, 6)
+      expect(prompt.currentCTL).toBe(summary.ctl)
+      expect(chart.at(-1)!.ctl).toBeCloseTo(ours, 6)
+      expect((await getInitialPMCValues('user-1', new Date('2026-12-25'))).ctl).toBeCloseTo(ours, 6)
+    })
+
+    it('ignores the loads of its one imported ride, and ours that followed it', async () => {
+      trainDaily(30)
+      Object.assign(db.workouts[18], { source: 'intervals', ctl: 1.2, atl: 5 })
+      Object.assign(db.workouts[19], { ctl: 1.9, atl: 8 })
+
+      const { summary, chart } = await current(true)
+
+      expect(summary.ctl).toBeCloseTo(ours, 6)
+      expect(chart.at(-1)!.ctl).toBeCloseTo(ours, 6)
+    })
+
+    it('takes over its higher fitness, and keeps it over our own later loads', async () => {
+      trainDaily(30)
+      wellness('2026-12-22', 60, 50)
+      Object.assign(db.workouts[19], { ctl: 11, atl: 28 })
+
+      const { summary, chart } = await current(true)
+
+      // (60 + (30 - 60) / 42) * 41/42
+      expect(summary.ctl).toBeCloseTo((60 - 30 / 42) * (41 / 42), 6)
+      expect(chart.at(-1)!.ctl).toBeCloseTo(summary.ctl, 6)
+    })
+
+    it('takes over the first higher value on the day it arrives', async () => {
+      trainDaily(30)
+      wellness('2026-12-24', 60, 50)
+
+      expect((await current(false)).summary).toMatchObject({ ctl: 60, atl: 50 })
+    })
+
+    it('follows a correction to a slightly lower value', async () => {
+      trainDaily(30)
+      wellness('2026-12-23', 60, 50)
+      wellness('2026-12-24', ours * 0.9, 20)
+
+      expect((await current(false)).summary.ctl).toBeCloseTo(ours * 0.9, 6)
+    })
+
+    it('keeps a lower value that the athlete entered, and the days after it', async () => {
+      trainDaily(30, { ctl: 11, atl: 28 })
+      wellness('2026-12-22', 4, 6, [
+        { source: 'manual_edit', changes: { ctl: { old: 11, new: 4 } } }
+      ])
+
+      const { summary, chart } = await current(true)
+
+      expect(summary.ctl).toBeCloseTo((4 + 26 / 42) * (41 / 42), 6)
+      expect(chart.at(-1)!.ctl).toBeCloseTo(summary.ctl, 6)
+    })
   })
 
   it('treats an unknown timezone as UTC', async () => {
