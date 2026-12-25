@@ -1204,7 +1204,12 @@ export const deduplicationService = {
     // V2 donors are selected independently inside the transaction below (CW-643).
     const duplicatesToDelete = await prisma.workout.findMany({
       where: { id: { in: group.toDelete } },
-      select: { id: true, plannedWorkoutId: true, streams: { select: { id: true } } }
+      select: {
+        id: true,
+        plannedWorkoutId: true,
+        isDuplicate: true,
+        streams: { select: { id: true } }
+      }
     })
     const unlinkedDuplicates = await prisma.workout.findMany({
       where: { id: { in: group.toDelete }, autoLinkDisabledAt: { not: null } },
@@ -1216,11 +1221,15 @@ export const deduplicationService = {
 
     if (!bestWorkout) return { deletedCount: 0, keptCount: 0 }
 
-    // Collect planned workout IDs from duplicates, the skipped ones last: only the athlete
-    // completes those.
-    const plansOfCopies = duplicatesToDelete
-      .filter((w) => !unlinkedDuplicates.some((u) => u.id === w.id))
-      .flatMap((w) => w.plannedWorkoutId ?? [])
+    // Collect planned workout IDs from duplicates, those of visible ones first: the link of a
+    // hidden copy can be out of date. The skipped ones come last: only the athlete completes those.
+    const plansOf = (copies: typeof duplicatesToDelete) =>
+      copies
+        .filter((w) => !unlinkedDuplicates.some((u) => u.id === w.id))
+        .flatMap((w) => w.plannedWorkoutId ?? [])
+    const plansOfVisible = plansOf(duplicatesToDelete.filter((w) => !w.isDuplicate))
+    const plansOfHidden = plansOf(duplicatesToDelete.filter((w) => w.isDuplicate))
+    const plansOfCopies = [...plansOfVisible, ...plansOfHidden]
     const candidatePlanIds = [
       ...new Set<string>([bestWorkout.plannedWorkoutId, ...plansOfCopies].filter(Boolean))
     ]
@@ -1351,23 +1360,36 @@ export const deduplicationService = {
         }
       }
     } else if (!group.keepWinnerHidden) {
-      // The plan of a hidden copy is not completed, so a winner that becomes visible completes its
-      // own. A repair hands over its workouts as if they were visible: ask the database.
+      // A winner that becomes visible takes over the plan that a visible copy completes, or else
+      // completes its own, unless the athlete unlinked the activity. A repair hands over its
+      // workouts as if they were visible: ask the database.
       const hiddenWinner = await prisma.workout.findFirst({
         where: { id: bestWorkout.id, isDuplicate: true },
         select: { id: true }
       })
       if (hiddenWinner) {
-        const planId = [bestWorkout.plannedWorkoutId, ...plannedWorkoutIds].find(
-          (id) => !isSkipped(id)
-        )
-        if (planId && planId !== bestWorkout.plannedWorkoutId) updates.plannedWorkoutId = planId
-        plannedWorkoutToUpdateId = planId ?? null
+        const planId = [
+          ...plansOfVisible,
+          ...(autoLinkDisabledAt ? [] : [bestWorkout.plannedWorkoutId, ...plansOfHidden])
+        ].find((id) => !isSkipped(id))
+        if (planId) {
+          if (planId !== bestWorkout.plannedWorkoutId) updates.plannedWorkoutId = planId
+          updates.autoLinkDisabledAt = null
+          plannedWorkoutToUpdateId = planId
+        } else if (autoLinkDisabledAt) {
+          updates.plannedWorkoutId = null
+          updates.autoLinkDisabledAt = autoLinkDisabledAt
+        }
       }
     }
-    const isPlanReplaced = Boolean(bestWorkout.plannedWorkoutId && updates.plannedWorkoutId)
+    const isPlanReplaced = Boolean(
+      bestWorkout.plannedWorkoutId && updates.plannedWorkoutId !== undefined
+    )
 
-    const plannedWorkoutId = updates.plannedWorkoutId || bestWorkout.plannedWorkoutId
+    const plannedWorkoutId =
+      updates.plannedWorkoutId === undefined
+        ? bestWorkout.plannedWorkoutId
+        : updates.plannedWorkoutId
     const isLinked = Boolean(plannedWorkoutId)
     const newlyHidden = group.workouts.filter(
       (w) => group.toDelete.includes(w.id) && !w.isDuplicate

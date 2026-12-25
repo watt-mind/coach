@@ -35,19 +35,25 @@ const addWorkout = (id: string, extra: object) =>
   })
 
 /** `hidden` was a copy of `visible` and now replaces it. */
-async function promote(planOfHidden: string | null, planOfVisible: string) {
-  await addWorkout('visible', { plannedWorkoutId: planOfVisible })
+async function promote(
+  planOfHidden: string | null,
+  planOfVisible: string | null,
+  otherCopies: string[] = [],
+  extra: object = {}
+) {
+  await addWorkout('visible', { plannedWorkoutId: planOfVisible, ...extra })
   await addWorkout('hidden', {
     plannedWorkoutId: planOfHidden,
     isDuplicate: true,
-    duplicateOf: 'visible'
+    duplicateOf: 'visible',
+    ...extra
   })
   const workouts = await prisma.workout.findMany({ where: { userId } })
   await deduplicationService.mergeDuplicateGroup({
     // A repair hands over its workouts as if none had been hidden
     workouts: workouts.map((w) => ({ ...w, isDuplicate: false, duplicateOf: null })),
     bestWorkoutId: 'hidden',
-    toDelete: ['visible']
+    toDelete: [...otherCopies, 'visible']
   })
   const winner = await prisma.workout.findUniqueOrThrow({ where: { id: 'hidden' } })
   expect(winner.isDuplicate).toBe(false)
@@ -69,14 +75,40 @@ describe('plans when a hidden copy becomes the visible one (CW-1344)', () => {
     await prisma.$disconnect()
   })
 
-  it('completes its own plan and plans the other one again', async () => {
+  it('completes its own plan when the visible copy has none', async () => {
+    await addPlan('own', 'PENDING')
+    expect(await promote('own', null)).toEqual({ planOfWinner: 'own', own: 'COMPLETED' })
+  })
+
+  it('keeps the plan the athlete linked to the visible copy', async () => {
+    // Left from before the athlete linked the visible copy to another plan
     await addPlan('own', 'PENDING')
     await addPlan('other', 'COMPLETED')
     expect(await promote('own', 'other')).toEqual({
-      planOfWinner: 'own',
-      own: 'COMPLETED',
-      other: 'PENDING'
+      planOfWinner: 'other',
+      own: 'PENDING',
+      other: 'COMPLETED'
     })
+  })
+
+  it('takes the plan of the visible copy before that of a hidden one', async () => {
+    await addPlan('stale', 'PENDING')
+    await addPlan('other', 'COMPLETED')
+    // Added first, so that the database returns it first
+    await addWorkout('third', { plannedWorkoutId: 'stale', isDuplicate: true })
+    expect(await promote(null, 'other', ['third'])).toEqual({
+      planOfWinner: 'other',
+      stale: 'PENDING',
+      other: 'COMPLETED'
+    })
+  })
+
+  it('does not bring back a plan after the athlete unlinked the activity', async () => {
+    await addPlan('own', 'PENDING')
+    const unlinked = { autoLinkDisabledAt: new Date() }
+    expect(await promote('own', null, [], unlinked)).toEqual({ planOfWinner: null, own: 'PENDING' })
+    const workouts = await prisma.workout.findMany({ where: { userId } })
+    expect(workouts.every((w) => w.autoLinkDisabledAt)).toBe(true)
   })
 
   it('takes over the completed plan when its own was skipped', async () => {
