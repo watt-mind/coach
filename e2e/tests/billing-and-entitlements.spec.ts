@@ -13,6 +13,9 @@ const PRO_PRODUCT_ID = LIVE_STRIPE_PRODUCT_IDS.PRO[0]
 const TEST_STRIPE_CUSTOMER_ID = 'cus_e2e_athlete_test_billing_123'
 const TEST_STRIPE_SUB_ID = 'sub_e2e_test_pro_billing_999'
 
+/** Stripe is asked when two events of a subscription have the same second, so each gets its own. */
+const eventTime = (order: number) => Math.floor(Date.now() / 1000) - 10 + order
+
 test.describe('Billing & Entitlements Suite', () => {
   test.describe.configure({ mode: 'serial' })
 
@@ -96,7 +99,7 @@ test.describe('Billing & Entitlements Suite', () => {
       id: 'evt_e2e_test_sub_created_' + Date.now(),
       object: 'event',
       type: 'customer.subscription.created',
-      created: Math.floor(Date.now() / 1000),
+      created: eventTime(1),
       data: {
         object: {
           id: TEST_STRIPE_SUB_ID,
@@ -156,7 +159,7 @@ test.describe('Billing & Entitlements Suite', () => {
       id: 'evt_e2e_test_sub_updated_' + Date.now(),
       object: 'event',
       type: 'customer.subscription.updated',
-      created: Math.floor(Date.now() / 1000),
+      created: eventTime(2),
       data: {
         object: {
           id: TEST_STRIPE_SUB_ID,
@@ -212,7 +215,7 @@ test.describe('Billing & Entitlements Suite', () => {
       id: 'evt_e2e_test_sub_deleted_' + Date.now(),
       object: 'event',
       type: 'customer.subscription.deleted',
-      created: Math.floor(Date.now() / 1000),
+      created: eventTime(3),
       data: {
         object: {
           id: TEST_STRIPE_SUB_ID,
@@ -280,7 +283,7 @@ test.describe('Billing & Entitlements Suite', () => {
       id: 'evt_e2e_test_sub_deleted_contributor_' + Date.now(),
       object: 'event',
       type: 'customer.subscription.deleted',
-      created: Math.floor(Date.now() / 1000),
+      created: eventTime(4),
       data: {
         object: {
           id: TEST_STRIPE_SUB_ID,
