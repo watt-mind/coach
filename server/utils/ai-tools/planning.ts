@@ -33,7 +33,6 @@ import { resolveWorkoutTargeting } from '../../../trigger/utils/workout-targetin
 import { buildToolIdempotencyKey, hashToolArgs, type ChatToolExecutionContext } from '../chat/turns'
 import {
   normalizeStructuredWorkoutForPersistence,
-  hasKnownStepDurations,
   hasRenderableStructure
 } from '../structured-workout-persistence'
 import { publishTaskRunStartedEvent } from '../task-run-events'
@@ -60,6 +59,7 @@ import {
   buildManualStructureEditStatusMessage,
   buildPlannedWorkoutOperationalContext,
   resolveManualEditZoneProfileSnapshot,
+  resolvePreservedPlannedDurationSec,
   syncManualPlannedWorkoutStructureToIntervalsIfSynced
 } from '../planned-workout-manual-structure-edit'
 
@@ -955,7 +955,9 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       const fallbackOrder = targetPolicy.fallbackOrder as Array<
         'power' | 'heartRate' | 'pace' | 'rpe'
       >
-      const calculatesDuration = hasKnownStepDurations(canonical, {
+      const preservePlannedDuration = resolvePreservedPlannedDurationSec({
+        canonical,
+        existingDurationSec: existing.durationSec,
         refs,
         fallbackOrder,
         workoutType: existing.type
@@ -981,7 +983,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           refs,
           fallbackOrder,
           workoutType: existing.type,
-          preservePlannedDuration: calculatesDuration ? null : existing.durationSec,
+          preservePlannedDuration,
           tx
         })
       })
@@ -1114,7 +1116,9 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         const fallbackOrder = targetPolicy.fallbackOrder as Array<
           'power' | 'heartRate' | 'pace' | 'rpe'
         >
-        const calculatesDuration = hasKnownStepDurations(canonical, {
+        const preservePlannedDuration = resolvePreservedPlannedDurationSec({
+          canonical,
+          existingDurationSec: existing.durationSec,
           refs,
           fallbackOrder,
           workoutType: existing.type
@@ -1129,7 +1133,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           refs,
           fallbackOrder,
           workoutType: existing.type,
-          preservePlannedDuration: calculatesDuration ? null : existing.durationSec
+          preservePlannedDuration
         })
         const updated = write.workout!
         await takeOverPlannedWorkout(userId, workout_id)
