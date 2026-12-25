@@ -1179,35 +1179,58 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
 
   return await (async () => {
     try {
-      const earlyUsage = await chatTurnService.startLlmUsage(turn.id, turn.userId, content || '')
-
-      const draft = await chatTurnService.createAssistantDraft({
-        turnId: turn.id,
-        roomId: turn.roomId,
-        status: CHAT_TURN_STATUS.RUNNING,
-        runId: ownedRunId,
-        existingMessageId: turn.assistantMessageId
-      })
+      const [earlyUsage, draft, athleteContextResult] = await Promise.all([
+        chatTurnService.startLlmUsage(turn.id, turn.userId, content || ''),
+        chatTurnService.createAssistantDraft({
+          turnId: turn.id,
+          roomId: turn.roomId,
+          status: CHAT_TURN_STATUS.RUNNING,
+          runId: ownedRunId,
+          existingMessageId: turn.assistantMessageId
+        }),
+        buildAthleteContext(turn.userId, {
+          includeDomainToolInstructions: false
+        })
+      ])
 
       const {
         systemInstruction: baseSystemInstruction,
         userProfile: contextUserProfile,
         aiSettings: contextAiSettings
-      } = await buildAthleteContext(turn.userId, {
-        includeDomainToolInstructions: false
-      })
+      } = athleteContextResult
       ensureTurnNotAborted()
-      const timezone = contextUserProfile?.timezone || (await getUserTimezone(turn.userId))
-      ensureTurnNotAborted()
-      const aiSettings = contextAiSettings || (await getUserAiSettings(turn.userId))
+      const [timezone, aiSettings] = await Promise.all([
+        contextUserProfile?.timezone
+          ? Promise.resolve(contextUserProfile.timezone)
+          : getUserTimezone(turn.userId),
+        contextAiSettings ? Promise.resolve(contextAiSettings) : getUserAiSettings(turn.userId)
+      ])
       ensureTurnNotAborted()
       const roomMetadata = (turn.room.metadata as any) || {}
-      const { globalBlock: globalMemoryBlock, roomBlock: roomMemoryBlock } =
-        await userMemoryService.composePromptMemoryBlock({
+
+      const [
+        { globalBlock: globalMemoryBlock, roomBlock: roomMemoryBlock },
+        opSettings,
+        routedSkillSelection
+      ] = await Promise.all([
+        userMemoryService.composePromptMemoryBlock({
           userId: turn.userId,
           roomId: turn.roomId,
           memoryEnabled: aiSettings.aiMemoryEnabled
+        }),
+        getLlmOperationSettings(turn.userId, 'chat', aiSettings?.aiModelPreference),
+        classifyChatSkills({
+          userId: turn.userId,
+          turnId: turn.id,
+          messages: submittedMessages,
+          roomMetadata,
+          requireToolApproval: !!aiSettings?.aiRequireToolApproval,
+          nutritionTrackingEnabled: aiSettings?.nutritionTrackingEnabled !== false,
+          abortSignal: executionAbortController.signal
         })
+      ])
+      ensureTurnNotAborted()
+
       const roomSummaryBlock = roomMetadata?.historySummary
         ? `## Previous Conversation Summary\n${roomMetadata.historySummary}`
         : ''
@@ -1221,12 +1244,6 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         .join('\n\n')
 
       const google = createGeminiProvider()
-      const opSettings = await getLlmOperationSettings(
-        turn.userId,
-        'chat',
-        aiSettings?.aiModelPreference
-      )
-      ensureTurnNotAborted()
       const modelName = opSettings.modelId
       const allTools = getToolsWithContext(turn.userId, timezone, aiSettings, turn.roomId, {
         turnId: turn.id,
@@ -1234,15 +1251,6 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         roomId: turn.roomId,
         userId: turn.userId,
         actorUserId
-      })
-      const routedSkillSelection = await classifyChatSkills({
-        userId: turn.userId,
-        turnId: turn.id,
-        messages: submittedMessages,
-        roomMetadata,
-        requireToolApproval: !!aiSettings?.aiRequireToolApproval,
-        nutritionTrackingEnabled: aiSettings?.nutritionTrackingEnabled !== false,
-        abortSignal: executionAbortController.signal
       })
       const skillSelection = expandSkillSelectionForRequest(routedSkillSelection, content || '')
       ensureTurnNotAborted()
