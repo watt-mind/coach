@@ -33,6 +33,7 @@ import backfillMissingLoadsCommand from './missing-loads'
 import backfillFitnessCommand from './fitness'
 import backfillImpossibleLoadsCommand from './impossible-loads'
 import backfillSportRecordsCommand from './sport-records'
+import backfillRepeatedUploadsCommand from './repeated-uploads'
 
 const backfill = new Command('backfill')
 
@@ -72,5 +73,6 @@ backfill
   .addCommand(backfillImpossibleLoadsCommand)
   .addCommand(backfillFitnessCommand)
   .addCommand(backfillSportRecordsCommand)
+  .addCommand(backfillRepeatedUploadsCommand)
 
 export default backfill
