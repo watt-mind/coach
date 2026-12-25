@@ -145,6 +145,7 @@ export const polarService = {
   async syncSleep(integration: Integration) {
     const sleepsList = await listPolarSleeps(integration)
     let count = 0
+    let firstError: unknown = null
 
     for (const entry of sleepsList) {
       const isComplete = isCompletePolarSleep(entry)
@@ -173,6 +174,8 @@ export const polarService = {
         )
         count++
       } catch (error) {
+        if (isIntegrationAuthError(error)) throw error
+        firstError ??= error
         console.warn('[Polar] Failed to ingest sleep entry', {
           userId: integration.userId,
           date: entry?.date,
@@ -181,6 +184,8 @@ export const polarService = {
         })
       }
     }
+
+    if (firstError) throw firstError
     return count
   },
 

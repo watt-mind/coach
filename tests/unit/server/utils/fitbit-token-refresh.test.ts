@@ -9,7 +9,9 @@ import {
   fetchFitbitFoodGoals,
   fetchFitbitFoodLog,
   fetchFitbitWaterLog,
-  fetchFitbitSleepLog
+  fetchFitbitSleepLog,
+  FitbitPermissionError,
+  parseFitbitRetryAfterMs
 } from '../../../../server/utils/fitbit'
 
 const mockDb = vi.hoisted(() => ({
@@ -239,5 +241,37 @@ describe('Fitbit credential propagation through endpoint helpers', () => {
         errorMessage: 'Fitbit authorization expired or was revoked. Please reconnect Fitbit.'
       }
     })
+  })
+
+  it('returns null on 404, throws FitbitPermissionError on 403, and IntegrationProviderError on 503', async () => {
+    const shared = integration()
+    fetchMock.mockResolvedValueOnce(json({}, 404))
+    await expect(fetchFitbitSleepLog(shared, date)).resolves.toBeNull()
+
+    fetchMock.mockResolvedValueOnce(json({}, 403))
+    await expect(fetchFitbitSleepLog(shared, date)).rejects.toBeInstanceOf(FitbitPermissionError)
+
+    fetchMock.mockResolvedValueOnce(json({}, 503))
+    await expect(fetchFitbitSleepLog(shared, date)).rejects.toBeInstanceOf(IntegrationProviderError)
+  })
+
+  it('fast-fails without sleeping when 429 Retry-After exceeds the inline cap', async () => {
+    const shared = integration()
+    fetchMock.mockResolvedValueOnce(
+      new Response('rate limited', {
+        status: 429,
+        headers: { 'Retry-After': '3300', 'fitbit-rate-limit-reset': '3300' }
+      })
+    )
+
+    await expect(fetchFitbitFoodLog(shared, date)).rejects.toThrow('FITBIT_RATE_LIMITED_RESET_3300')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('parses both numeric and HTTP-date Retry-After headers without NaN', () => {
+    const base = Date.parse('2026-11-11T12:00:00Z')
+    expect(parseFitbitRetryAfterMs('10', base)).toBe(10_000)
+    expect(parseFitbitRetryAfterMs('Wed, 11 Nov 2026 12:01:00 GMT', base)).toBe(60_000)
+    expect(parseFitbitRetryAfterMs('not-a-date', base)).toBeNull()
   })
 })

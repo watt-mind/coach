@@ -227,6 +227,37 @@ describe('polarService.syncSleep', () => {
       '2026-01-02'
     ])
   })
+
+  it('propagates auth and provider failures from fetchPolarSleep instead of swallowing them', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.mocked(listPolarSleeps).mockResolvedValue([
+      { date: '2026-01-02', url: 'https://example.test/sleep' }
+    ] as any)
+
+    vi.mocked(fetchPolarSleep).mockRejectedValueOnce(
+      new IntegrationAuthError({
+        provider: 'polar',
+        integrationId: 'int-polar-1',
+        statusCode: 401,
+        message: 'Polar authorization expired'
+      })
+    )
+    await expect(polarService.syncSleep(baseIntegration as any)).rejects.toBeInstanceOf(
+      IntegrationAuthError
+    )
+
+    vi.mocked(fetchPolarSleep).mockRejectedValueOnce(
+      new IntegrationProviderError({
+        provider: 'polar',
+        integrationId: 'int-polar-1',
+        statusCode: 503,
+        message: 'Polar API error: 503'
+      })
+    )
+    await expect(polarService.syncSleep(baseIntegration as any)).rejects.toBeInstanceOf(
+      IntegrationProviderError
+    )
+  })
 })
 
 describe('polarService.syncExercises', () => {

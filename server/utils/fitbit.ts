@@ -7,6 +7,42 @@ import { ensureCurrentToken, refreshRotatingToken } from './integration-token-re
 import { excerptUpstreamBody } from './upstream-error'
 
 const FITBIT_API_BASE = 'https://api.fitbit.com'
+export const FITBIT_MAX_INLINE_RETRY_MS = 15_000
+
+export class FitbitPermissionError extends Error {
+  readonly statusCode = 403
+  readonly integrationId: string
+  readonly path: string
+
+  constructor(integrationId: string, path: string, message?: string) {
+    super(message || `Fitbit permission denied for ${path}`)
+    this.name = 'FitbitPermissionError'
+    this.integrationId = integrationId
+    this.path = path
+  }
+}
+
+export function isFitbitPermissionError(error: unknown): error is FitbitPermissionError {
+  return error instanceof FitbitPermissionError
+}
+
+export function parseFitbitRetryAfterMs(header: string | null, now = Date.now()): number | null {
+  if (!header) return null
+  const trimmed = header.trim()
+  if (!trimmed) return null
+
+  const seconds = Number(trimmed)
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.round(seconds * 1000)
+  }
+
+  const asDate = Date.parse(trimmed)
+  if (!Number.isNaN(asDate)) {
+    return Math.max(0, asDate - now)
+  }
+
+  return null
+}
 
 interface FitbitTokenResponse {
   access_token: string
@@ -367,8 +403,12 @@ async function fetchWithRetry(
     }
 
     if (response.status === 429 && retries > 0) {
-      const retryAfter = response.headers.get('Retry-After')
-      const waitTime = retryAfter ? parseInt(retryAfter, 10) * 1000 : backoff
+      const retryAfterMs = parseFitbitRetryAfterMs(response.headers.get('Retry-After'))
+      if (retryAfterMs !== null && retryAfterMs > FITBIT_MAX_INLINE_RETRY_MS) {
+        return response
+      }
+
+      const waitTime = Math.min(retryAfterMs ?? backoff, FITBIT_MAX_INLINE_RETRY_MS)
 
       console.warn(
         `[Fitbit API] 429 Too Many Requests. Retrying in ${waitTime}ms... (${retries} retries left)`
@@ -391,6 +431,40 @@ async function fetchWithRetry(
   }
 }
 
+function throwFitbitApiError(response: Response, integration: Integration, path: string): never {
+  if (response.status === 429) {
+    const resetHeader =
+      response.headers.get('fitbit-rate-limit-reset') || response.headers.get('rate-limit-reset')
+    const parsedReset = resetHeader ? parseInt(resetHeader, 10) : NaN
+    const retryAfterMs = parseFitbitRetryAfterMs(response.headers.get('Retry-After'))
+    const resetSeconds = Number.isFinite(parsedReset)
+      ? parsedReset
+      : retryAfterMs !== null
+        ? Math.ceil(retryAfterMs / 1000)
+        : null
+    throw new Error(`FITBIT_RATE_LIMITED${resetSeconds !== null ? `_RESET_${resetSeconds}` : ''}`)
+  }
+
+  if (response.status === 403) {
+    throw new FitbitPermissionError(
+      integration.id,
+      path,
+      `Fitbit API permission denied: 403 ${response.statusText}`
+    )
+  }
+
+  if (response.status >= 500) {
+    throw new IntegrationProviderError({
+      provider: 'fitbit',
+      integrationId: integration.id,
+      statusCode: response.status,
+      message: `Fitbit API unavailable: ${response.status} ${response.statusText}`
+    })
+  }
+
+  throw new Error(`Fitbit API request failed: ${response.status} ${response.statusText}`)
+}
+
 async function fitbitGet<T>(integration: Integration, path: string): Promise<T> {
   const validIntegration = await ensureValidToken(integration)
   const response = await fetchWithRetry(`${FITBIT_API_BASE}${path}`, {
@@ -401,15 +475,12 @@ async function fitbitGet<T>(integration: Integration, path: string): Promise<T> 
   })
 
   if (!response.ok) {
+    if (response.status === 404) {
+      return null as T
+    }
+
     const errorText = await response.text()
     console.error('[Fitbit] API error:', excerptUpstreamBody(errorText))
-
-    if (response.status === 429) {
-      const resetHeader =
-        response.headers.get('fitbit-rate-limit-reset') || response.headers.get('rate-limit-reset')
-      const resetSeconds = resetHeader ? parseInt(resetHeader, 10) : null
-      throw new Error(`FITBIT_RATE_LIMITED${resetSeconds !== null ? `_RESET_${resetSeconds}` : ''}`)
-    }
 
     if (response.status === 401) {
       const refreshed = await refreshFitbitToken(validIntegration)
@@ -422,15 +493,18 @@ async function fitbitGet<T>(integration: Integration, path: string): Promise<T> 
       })
 
       if (!retry.ok) {
+        if (retry.status === 404) {
+          return null as T
+        }
         const retryError = await retry.text()
-        console.error('[Fitbit] API retry error:', retryError)
-        throw new Error(`Fitbit API request failed: ${retry.status} ${retry.statusText}`)
+        console.error('[Fitbit] API retry error:', excerptUpstreamBody(retryError))
+        throwFitbitApiError(retry, integration, path)
       }
 
       return (await retry.json()) as T
     }
 
-    throw new Error(`Fitbit API request failed: ${response.status} ${response.statusText}`)
+    throwFitbitApiError(response, integration, path)
   }
 
   return (await response.json()) as T

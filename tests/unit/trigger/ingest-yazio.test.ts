@@ -188,4 +188,31 @@ describe('ingest-yazio empty days', () => {
 
     expect(mocks.save.mock.calls[0]![3]).toMatchObject({ calories: 400, carbs: 45 })
   })
+
+  it('applies edits and deletions on older days within the sync range', async () => {
+    vi.setSystemTime(new Date('2026-07-25T12:00:00Z'))
+    mocks.getByDate.mockResolvedValue({
+      date: new Date('2026-07-21T00:00:00Z'),
+      breakfast: [{ id: 'y1', source: 'yazio', product_name: 'Oats', calories: 300 }]
+    })
+
+    // All items deleted on an older day (4 days ago)
+    await run()
+    expect(mocks.save).toHaveBeenCalledTimes(1)
+    expect((mocks.save.mock.calls[0]![3] as any).breakfast).toBeNull()
+
+    // Edited meal on an older day where breakfast already had product_name
+    mocks.save.mockClear()
+    mocks.summary.mockResolvedValue({ water_intake: 500, meals: {} })
+    mocks.items.mockResolvedValue({
+      products: [{ id: 'y2', product_id: 'p2', daytime: 'breakfast', amount: 1 }],
+      simple_products: [],
+      recipe_portions: []
+    })
+    mocks.product.mockResolvedValue({ name: 'Eggs', nutrients: { 'energy.energy': 210 } })
+
+    await run()
+    expect(mocks.save).toHaveBeenCalledTimes(1)
+    expect(mocks.save.mock.calls[0]![3]).toMatchObject({ calories: 210, waterMl: 500 })
+  })
 })
