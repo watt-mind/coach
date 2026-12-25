@@ -1,14 +1,19 @@
+import type Stripe from 'stripe'
+import type { SubscriptionTier } from '@prisma/client'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { stripe } from '../../utils/stripe'
 import { hasKeptOldStripePlan, isUnknownToStripe } from '../../utils/old-stripe-plan'
 import { findKeptOldStripeRow } from '../../utils/provider-subscriptions'
+import { resolveStripePlanTier } from '../../utils/stripe-plan-tier'
 import {
   getSubscriptionPeriodEnd,
   isSubscriptionEnding
 } from '../../utils/stripe-subscription-period'
 
 export type CurrentSubscriptionInfo = {
+  /** The plan of a running subscription; `change-plan.post.ts` compares with the same one. */
+  tier: SubscriptionTier | null
   priceId: string | null
   interval: 'monthly' | 'annual' | null
   /** Major units, matching what the pricing UI renders. */
@@ -22,6 +27,7 @@ export type CurrentSubscriptionInfo = {
 }
 
 const EMPTY: CurrentSubscriptionInfo = {
+  tier: null,
   priceId: null,
   interval: null,
   amount: null,
@@ -30,6 +36,17 @@ const EMPTY: CurrentSubscriptionInfo = {
   currentPeriodEnd: null,
   status: null,
   oldStripeAccount: false
+}
+
+async function readRunningTier(subscription: Stripe.Subscription) {
+  if (!['active', 'trialing', 'past_due'].includes(subscription.status)) return null
+  try {
+    return await resolveStripePlanTier(stripe, subscription, useRuntimeConfig())
+  } catch (error) {
+    // The page still shows the price and the renewal date, with the stored plan.
+    console.error('[stripe] Failed to read the plan of the current subscription', error)
+    return null
+  }
 }
 
 /**
@@ -67,6 +84,7 @@ export default defineEventHandler(async (event): Promise<CurrentSubscriptionInfo
     const periodEnd = getSubscriptionPeriodEnd(subscription)
 
     return {
+      tier: await readRunningTier(subscription),
       priceId: price.id,
       interval,
       amount: price.unit_amount == null ? null : price.unit_amount / 100,

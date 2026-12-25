@@ -32,7 +32,10 @@ const paid = {
 }
 const free = { subscriptionTier: 'FREE', subscriptionStatus: 'NONE', subscriptionPeriodEnd: null }
 
-const reconcile = (subscriptions: Record<string, Record<string, unknown>>) => {
+const reconcile = (
+  subscriptions: Record<string, Record<string, unknown>>,
+  options?: { keepMissing: boolean }
+) => {
   const items = Object.entries(subscriptions).map(([product, item]) => [
     product,
     { store: 'app_store', expires_date: future.toISOString(), ...item }
@@ -44,7 +47,7 @@ const reconcile = (subscriptions: Record<string, Record<string, unknown>>) => {
       subscriber: { subscriptions: Object.fromEntries(items) }
     }))
   )
-  return reconcileRevenueCatSubscriber('user_1')
+  return reconcileRevenueCatSubscriber('user_1', undefined, options)
 }
 const sandboxItems = [
   { is_sandbox: true, store_transaction_id: '2000000123' },
@@ -189,4 +192,64 @@ describe('a Google plan in a reconcile', () => {
 
     expect(db.users[0]).toMatchObject(free)
   })
+})
+
+describe('a plan that RevenueCat does not list (CW-1259)', () => {
+  const row = (productId: string, entitlementEnd = future) => ({
+    userId: 'user_1',
+    provider: 'APPLE',
+    externalId: `user_1:APPLE:${productId}`,
+    productId,
+    tier: 'PRO',
+    status: 'ACTIVE',
+    entitlementEnd
+  })
+  const keep = { keepMissing: true }
+  const ended = new Date(now - 1000)
+
+  it('stays past its end while the only other plan has no mapping', async () => {
+    db.seed({ id: 'user_1', ...paid }, [row('pro_a', ended)])
+
+    await expect(reconcile({ gone: {} }, keep)).resolves.toEqual({
+      missingIds: ['user_1:APPLE:pro_a'],
+      hasListed: true
+    })
+
+    expect(db.users[0]).toMatchObject(paid)
+  })
+
+  it('does not hold back the refund of another plan', async () => {
+    db.seed({ id: 'user_1', ...paid }, [row('pro_a'), row('pro_b')])
+
+    await reconcile({ pro_b: { refunded_at: ended.toISOString() } }, keep)
+
+    expect(db.rows.map((r) => [r.productId, r.status])).toEqual([
+      ['pro_a', 'ACTIVE'],
+      ['pro_b', 'REVOKED']
+    ])
+    expect(db.users[0]).toMatchObject(paid)
+  })
+
+  it.each([
+    ['of a plan we never had', []],
+    ['stored before', [{ ...row('pro_b'), status: 'REVOKED' }]]
+  ])('stays past its end when the refund is %s', async (_name, others) => {
+    db.seed({ id: 'user_1', ...paid }, [row('pro_a', ended), ...others])
+
+    await reconcile({ pro_b: { refunded_at: ended.toISOString() } }, keep)
+
+    expect(db.rows).toHaveLength(1 + others.length)
+    expect(db.users[0]).toMatchObject(paid)
+  })
+})
+
+it('stops waiting for RevenueCat after some seconds', async () => {
+  db.seed({ id: 'user_1', ...free })
+
+  await reconcile({})
+
+  expect(globalThis.$fetch).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({ timeout: 12_000 })
+  )
 })

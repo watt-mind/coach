@@ -1,3 +1,4 @@
+import { createError } from 'h3'
 import type { Prisma, SubscriptionTier } from '@prisma/client'
 import { prisma } from '../db'
 import type { QuotaOperation } from './registry'
@@ -230,19 +231,14 @@ export async function checkQuota(
   if (!status.allowed && status.enforcement === 'STRICT') {
     void recordQuotaDenial(userId, operation, status)
 
-    const error = new Error(
-      `Quota exceeded for ${operation}. Upgrade your plan for higher limits.`
-    ) as Error & {
-      statusCode?: number
-      statusMessage?: string
-      data?: Record<string, unknown>
-      quotaExceeded?: boolean
-    }
-    error.statusCode = 429
-    error.statusMessage = `Quota exceeded for ${operation}. Upgrade your plan for higher limits.`
-    error.data = buildQuotaErrorPayload(status)
-    error.quotaExceeded = true
-    throw error
+    const message = `Quota exceeded for ${operation}. Upgrade your plan for higher limits.`
+    const error = createError({
+      statusCode: 429,
+      statusMessage: message,
+      message,
+      data: buildQuotaErrorPayload(status)
+    })
+    throw Object.assign(error, { quotaExceeded: true })
   }
 
   return status

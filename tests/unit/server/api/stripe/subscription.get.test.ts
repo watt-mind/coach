@@ -5,6 +5,7 @@ import { stripe } from '../../../../../server/utils/stripe'
 import { getServerSession } from '../../../../../server/utils/session'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => ({ stripeProProductId: 'prod_pro' }) }))
 
 vi.mock('../../../../../server/utils/session', () => ({ getServerSession: vi.fn() }))
 
@@ -60,5 +61,20 @@ describe('GET /api/stripe/subscription period end', () => {
     const handler = (await import('../../../../../server/api/stripe/subscription.get')).default
 
     await expect(handler({} as any)).resolves.toMatchObject({ cancelAtPeriodEnd: expected })
+  })
+
+  it.each([
+    ['active', 'PRO'],
+    ['past_due', 'PRO'],
+    ['canceled', null],
+    ['incomplete', null]
+  ])('gives the plan of a subscription that is %s', async (status, tier) => {
+    vi.mocked(stripe.subscriptions.retrieve).mockResolvedValue({
+      status,
+      items: { data: [{ price: { id: 'price_coach', product: 'prod_pro' } }] }
+    } as any)
+    const handler = (await import('../../../../../server/api/stripe/subscription.get')).default
+
+    await expect(handler({} as any)).resolves.toMatchObject({ priceId: 'price_coach', tier })
   })
 })

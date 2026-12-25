@@ -19,7 +19,11 @@ import {
   resolveProviderProductTier,
   revenueCatAccessEnd
 } from '../../utils/provider-subscriptions'
-import { reconcileRevenueCatSubscriber } from '../../utils/revenuecat'
+import {
+  fetchRevenueCatSubscriber,
+  hasRunningStorePlan,
+  reconcileRevenueCatSubscriber
+} from '../../utils/revenuecat'
 
 type RevenueCatEvent = {
   id: string
@@ -89,6 +93,63 @@ async function reconcileStoreRow(
   })
   if (row?.lastEventAt && (!staleSince || row.lastEventAt > staleSince)) return row
   throw createError({ statusCode: 503, message: 'RevenueCat did not confirm the current plan' })
+}
+
+/**
+ * Store what each account of a transfer holds now. The plan has to end for the source, but an empty
+ * answer can also mean the key of another project. So a source counts only once RevenueCat lists a
+ * purchase at a destination, which can be an account we don't know.
+ */
+async function reconcileTransfer(event: RevenueCatEvent, accountIds: string[]) {
+  const destinations = [...new Set((event.transferred_to ?? []).filter(Boolean))]
+  const isSource = (id: string) =>
+    Boolean(event.transferred_from?.includes(id)) && !destinations.includes(id)
+  // Only the event of a transfer promises a purchase.
+  let isConfirmed = event.type !== 'TRANSFER'
+  const receivers = accountIds.filter((id) => !isSource(id))
+  for (const id of receivers) {
+    const { hasListed } = await reconcileRevenueCatSubscriber(id, undefined, { keepMissing: true })
+    isConfirmed ||= hasListed
+  }
+
+  const sources: string[] = []
+  for (const id of accountIds.filter(isSource)) {
+    if (await hasRunningStorePlan(id)) sources.push(id)
+  }
+  if (receivers.length === 0 && sources.length === 0) return
+  for (const id of destinations) {
+    if (isConfirmed) break
+    if (accountIds.includes(id)) continue
+    const { subscriber } = await fetchRevenueCatSubscriber(id)
+    isConfirmed = Object.keys(subscriber.subscriptions ?? {}).length > 0
+  }
+  if (!isConfirmed) {
+    throw createError({ statusCode: 503, message: 'RevenueCat did not confirm the transfer' })
+  }
+  for (const id of sources) await reconcileRevenueCatSubscriber(id)
+}
+
+/** Run `confirm`, and record a failure: otherwise only the error rate of the webhook shows it. */
+async function withConfirmationAudit<T>(
+  userId: string,
+  event: RevenueCatEvent,
+  confirm: () => Promise<T>
+): Promise<T> {
+  try {
+    return await confirm()
+  } catch (error: any) {
+    await auditLogRepository.log({
+      userId,
+      action: 'REVENUECAT_WEBHOOK_UNCONFIRMED',
+      resourceType: 'SUBSCRIPTION',
+      metadata: {
+        eventId: event.id,
+        eventType: event.type,
+        statusCode: error?.statusCode ?? null
+      }
+    })
+    throw error
+  }
 }
 
 /** A worker that has not finished an event after this time was interrupted. */
@@ -201,7 +262,9 @@ export default defineEventHandler(async (h3Event) => {
 
       if (accountIds.length > 0) {
         // RevenueCat decides what each account still holds.
-        for (const accountId of accountIds) await reconcileRevenueCatSubscriber(accountId)
+        await withConfirmationAudit(accountIds[0]!, event, () =>
+          reconcileTransfer(event, accountIds)
+        )
         await prisma.subscriptionLifecycleEvent.update({
           where: { id: claim.id },
           data: { userId: accountIds[0], provider: provider ?? undefined }
@@ -301,10 +364,9 @@ export default defineEventHandler(async (h3Event) => {
       stripeId
     )
     if (result.unclear && result.subscription) {
-      result.subscription = await reconcileStoreRow(
-        { provider, externalId },
-        user.id,
-        result.subscription.lastEventAt
+      const { lastEventAt } = result.subscription
+      result.subscription = await withConfirmationAudit(user.id, event, () =>
+        reconcileStoreRow({ provider, externalId }, user.id, lastEventAt)
       )
     }
     await prisma.subscriptionLifecycleEvent.update({

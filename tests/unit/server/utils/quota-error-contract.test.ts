@@ -1,3 +1,4 @@
+import { isError } from 'h3'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { prisma } from '../../../../server/utils/db'
@@ -150,8 +151,14 @@ describe('checkQuota', () => {
 
     const { checkQuota } = await import('../../../../server/utils/quotas/engine')
 
-    await expect(checkQuota('user-123', 'workout_analysis')).rejects.toMatchObject({
+    const error = await checkQuota('user-123', 'workout_analysis').catch((e) => e)
+
+    // Nitro reports any other error as a server fault and hides its text.
+    expect(isError(error)).toBe(true)
+    expect(error).toMatchObject({
       statusCode: 429,
+      quotaExceeded: true,
+      message: expect.stringContaining('Quota exceeded for workout_analysis'),
       data: {
         code: 'QUOTA_EXCEEDED',
         feature: 'ACTIVITY_ANALYSIS',
