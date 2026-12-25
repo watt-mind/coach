@@ -6,7 +6,7 @@ const { prismaMock } = vi.hoisted(() => ({
       findMany: vi.fn(),
       findFirst: vi.fn()
     },
-    chatTurnToolExecution: { findFirst: vi.fn() }
+    chatTurnToolExecution: { findMany: vi.fn() }
   }
 }))
 
@@ -33,9 +33,10 @@ describe('findExistingApprovalResponseMessage', () => {
   })
 
   it.each([
-    ['nothing ran', null, null],
-    ['the change may be saved', { id: 'execution-1' }, { id: 'tool-1' }]
-  ])('checks the action of a failed turn: %s', async (_name, execution, expected) => {
+    ['nothing ran', [], null],
+    ['only a lookup ran', [{ toolName: 'get_nutrition_log' }], null],
+    ['the change may be saved', [{ toolName: 'create_planned_workout' }], { id: 'tool-1' }]
+  ])('checks the action of a failed turn: %s', async (_name, executions, expected) => {
     prismaMock.chatMessage.findMany.mockResolvedValue([
       {
         id: 'tool-1',
@@ -46,7 +47,7 @@ describe('findExistingApprovalResponseMessage', () => {
         }
       }
     ])
-    prismaMock.chatTurnToolExecution.findFirst.mockResolvedValue(execution)
+    prismaMock.chatTurnToolExecution.findMany.mockResolvedValue(executions)
 
     const found = await find()
     if (expected) expect(found).toMatchObject(expected)

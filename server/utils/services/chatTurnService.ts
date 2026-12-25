@@ -4,6 +4,7 @@ import { prisma } from '../db'
 import { expandStoredChatMessages, truncateMessages } from '../chat/history'
 import { shouldExcludeAssistantMessageFromHistory } from '../chat/message-state'
 import { attachTurnSkillSelections } from '../chat/turn-skill-selection'
+import { getToolResultError } from '../chat/tool-execution'
 import { resolveSavedChange } from '../chat/uncertain-changes'
 import { getJsonObject, toPrismaInputJsonValue } from '../prisma-json'
 import {
@@ -125,7 +126,7 @@ class ChatTurnService {
       })
       if (
         existing &&
-        (existing.userMessageId === userMessageId || (await this.isApprovalOpen(tx, existing)))
+        (existing.userMessageId === userMessageId || !(await this.wasApprovalRefused(tx, existing)))
       ) {
         return { turn: existing, created: false }
       }
@@ -135,14 +136,15 @@ class ChatTurnService {
   }
 
   /** The result of the action replaces the approval. After a refusal it can be approved again. */
-  private async isApprovalOpen(tx: Prisma.TransactionClient, turn: { userMessageId: string }) {
+  private async wasApprovalRefused(tx: Prisma.TransactionClient, turn: { userMessageId: string }) {
     const message = await tx.chatMessage.findUnique({
       where: { id: turn.userMessageId },
       select: { metadata: true }
     })
     const parts = getJsonObject(message?.metadata)?.toolResponse
     return (
-      Array.isArray(parts) && parts.some((part: any) => part?.type === 'tool-approval-response')
+      Array.isArray(parts) &&
+      parts.some((part: any) => part?.type === 'tool-result' && getToolResultError(part.result))
     )
   }
 

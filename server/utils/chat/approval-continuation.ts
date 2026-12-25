@@ -1,6 +1,6 @@
 import { prisma } from '../db'
 import { getToolResultError } from './tool-execution'
-import { CHAT_TOOL_EXECUTION_STATUS, CHAT_TURN_STATUS } from './turns'
+import { CHAT_TOOL_EXECUTION_STATUS, CHAT_TURN_STATUS, isMutatingChatTool } from './turns'
 
 const CANCELLED_DRAFT_MESSAGE =
   'This draft was cancelled by a later message. Ask for it again if you still need it.'
@@ -34,21 +34,20 @@ function answersApproval(part: any, approvalId: string) {
   )
 }
 
-/** The turn of the approval failed before the action could change anything, so it can be repeated. */
-async function failedBeforeChange(
-  message: { turnId: string | null; turn?: { status: string } | null },
-  approvalId: string
-) {
+/** The turn of the approval failed without a change that is saved or may be saved. */
+async function failedWithoutChange(message: {
+  turnId: string | null
+  turn?: { status: string } | null
+}) {
   if (!message.turnId || message.turn?.status !== CHAT_TURN_STATUS.FAILED) return false
-  const execution = await prisma.chatTurnToolExecution.findFirst({
+  const executions = await prisma.chatTurnToolExecution.findMany({
     where: {
       turnId: message.turnId,
-      toolCallId: approvalId,
       status: { in: [CHAT_TOOL_EXECUTION_STATUS.STARTED, CHAT_TOOL_EXECUTION_STATUS.COMPLETED] }
     },
-    select: { id: true }
+    select: { toolName: true }
   })
-  return !execution
+  return !executions.some(({ toolName }) => isMutatingChatTool(toolName))
 }
 
 export async function findExistingApprovalResponseMessage(roomId: string, approvalId: string) {
@@ -73,7 +72,7 @@ export async function findExistingApprovalResponseMessage(roomId: string, approv
 
     if (
       toolResponse.some((part: any) => answersApproval(part, approvalId)) &&
-      !(await failedBeforeChange(message, approvalId))
+      !(await failedWithoutChange(message))
     ) {
       return message
     }
