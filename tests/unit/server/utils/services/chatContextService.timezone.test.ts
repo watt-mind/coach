@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { buildAthleteContext } from '../../../../../server/utils/services/chatContextService'
 import { prisma } from '../../../../../server/utils/db'
+import { generateTrainingContext } from '../../../../../server/utils/training-metrics'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../../../../../server/utils/repositories/wellnessRepository'
 
@@ -259,5 +260,35 @@ describe('chat context recent days and readiness', () => {
     expect(context).toContain('Readiness: 85%')
     expect(context).toContain('Readiness: 9/10')
     expect(context).not.toContain('850%')
+  })
+
+  it('sums up fourteen local days up to the end of today', async () => {
+    await buildAthleteContext('user-123')
+
+    // From midnight of 23 February (UTC-5) to the end of 8 March (UTC-4)
+    expect(vi.mocked(generateTrainingContext).mock.calls[0]!.slice(1, 3)).toEqual([
+      new Date('2026-02-23T05:00:00Z'),
+      new Date('2026-03-09T03:59:59.999Z')
+    ])
+  })
+
+  it('ends an Intervals.icu note on its last day and leaves out one that is over', async () => {
+    const note = (title: string, start: string, end: string) => ({
+      title,
+      category: 'SICK',
+      source: 'intervals',
+      startDate: new Date(start),
+      endDate: new Date(end),
+      rawJson: { end_date_local: `${end}T00:00:00` }
+    })
+    vi.mocked(prisma.calendarNote.findMany).mockResolvedValueOnce([
+      note('Flu', '2026-02-20', '2026-03-05'),
+      note('Cold', '2026-02-18', '2026-02-23')
+    ] as any)
+
+    const { context } = await buildAthleteContext('user-123')
+
+    expect(context).toContain('**2026-02-20 to 2026-03-04** [PERIOD]: **Flu**')
+    expect(context).not.toContain('Cold')
   })
 })
