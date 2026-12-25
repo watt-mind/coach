@@ -54,8 +54,7 @@ export default defineEventHandler(async (event) => {
       completedWorkouts: {
         where: { isDuplicate: false },
         select: { id: true, durationSec: true, ...WORKOUT_LOAD_SELECT },
-        orderBy: { date: 'desc' },
-        take: 1
+        orderBy: { date: 'desc' }
       }
     }
   })

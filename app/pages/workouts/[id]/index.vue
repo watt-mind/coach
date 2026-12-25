@@ -2270,7 +2270,7 @@
   const keyNumbers = computed(() => {
     const w = workout.value
     if (!w) return []
-    const [, speed, speedUnit] = averageSpeedText.value.match(/^([\d:.,]+)\s*(.*)$/) ?? []
+    const [, speed, speedUnit] = averageSpeedText.value.match(/^([\d:.,]+|–)\s*(.*)$/) ?? []
     const speedNumber = speed && {
       key: 'speed',
       label: t.value(isPaceSport.value ? 'intervals_card_pace' : 'detail_speed'),
@@ -2383,7 +2383,7 @@
       .map((number) => ({ ...number, note: comparisons[number.key] || undefined }))
     if (!set || !metric) return numbers
 
-    const [, value, unit] = formatEffort(set.average, metric).match(/^(\S+)\s*(.*)$/) ?? []
+    const [, value, unit] = formatEffort(set.average, metric).match(/^([\d:.,]+|–)\s*(.*)$/) ?? []
     return [
       ...numbers,
       {

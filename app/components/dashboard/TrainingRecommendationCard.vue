@@ -34,10 +34,10 @@
           <p class="break-words text-base leading-relaxed text-default">{{ answer.text }}</p>
         </div>
 
-        <template v-if="recommendation && !allDone">
+        <template v-if="today.adviceApplies">
           <p
-            v-if="!answer && recommendation.reasoning"
-            class="max-w-prose break-words text-base leading-relaxed text-default"
+            v-if="answer?.text !== recommendation.reasoning"
+            class="max-w-prose pr-8 break-words text-base leading-relaxed text-default"
           >
             {{ recommendation.reasoning }}
           </p>
@@ -212,7 +212,7 @@
 
       <!-- Am I ready for it -->
       <DashboardReadinessPanel
-        :training-ahead="plannedToday.length > 0 && !allDone"
+        :training-ahead="today.clearToTrain && !hasComplaint"
         class="border-t border-default pt-5 lg:border-l lg:border-t-0 lg:pl-8 lg:pr-6 lg:pt-0"
       >
         <div v-if="contextItems.length" class="flex flex-wrap gap-2">
@@ -326,7 +326,7 @@
   import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
   import { formatCompactDuration } from '~/utils/duration'
   import { planResult } from '~/utils/plan-vs-done'
-  import { isUnplannedSessionAdvice } from '~/utils/recommendation'
+  import { todayAnswer } from '~/utils/today-answer'
   import {
     flattenStrengthBlocksToExercises,
     normalizeStrengthBlocks
@@ -347,7 +347,7 @@
   const { t } = useTranslate('dashboard')
   const { t: tWorkout } = useTranslate('workout')
 
-  /** The recorded activity of a planned workout, once there is one. */
+  /** The latest recorded activity of a planned workout, once there is one. */
   const completedActivity = (workout: any) =>
     (workout.completed && workout.completedWorkouts?.[0]) || null
 
@@ -360,8 +360,10 @@
   function workoutMeta(workout: any): string {
     if (workout.type === 'Rest') return t.value('training_recommendation_rest_day')
     const activity = completedActivity(workout)
-    const amounts = activity ?? workout
-    const result = planResult(workout, activity)
+    // A plan done in several recordings can't be measured by one of them.
+    const whole = workout.completedWorkouts?.length === 1 ? activity : null
+    const amounts = whole ?? workout
+    const result = planResult(workout, whole)
     return [
       amounts.durationSec && formatCompactDuration(Math.round(amounts.durationSec / 60) * 60),
       formatStressScore(amounts),
@@ -422,6 +424,15 @@
     )
   )
 
+  /** Something the athlete logged, or an illness or injury in the calendar: no "ready to train". */
+  const hasComplaint = computed(() =>
+    contextItems.value.some(
+      ({ sourceType, category, label }) =>
+        sourceType === 'manual_event' ||
+        /\b(sick|ill|illness|injur\w*)\b/i.test(`${category} ${label}`)
+    )
+  )
+
   onMounted(async () => {
     await recommendationStore.fetchTodayWorkout()
   })
@@ -456,50 +467,34 @@
       recommendationStore.generatingAdHoc
   )
 
-  /** The coach's answer in a few words, once there is one for today. */
-  const decision = computed(() => {
-    if (recommendation.value?.status !== 'COMPLETED' || !recommendation.value.recommendation) {
-      return ''
-    }
-    // Without a planned workout, "proceed" or "modify" has nothing to refer to.
-    if (isUnplannedSessionAdvice(recommendation.value)) return ''
-    return getRecommendationLabel(recommendation.value.recommendation)
-  })
+  const today = computed(() => todayAnswer(recommendationStore.todayWorkouts, recommendation.value))
+  const allDone = computed(() => today.value.allDone)
 
   /** What the card opens with. Without an answer yet, the workout itself is the headline. */
   const answer = computed(() => {
-    if (allDone.value) {
+    const { lead } = today.value
+    if (!lead) return null
+    if (lead === 'done') {
       return {
         label: '',
         title: t.value('training_recommendation_done_title'),
         text: t.value('training_recommendation_done_hint')
       }
     }
-    if (!hasAdvice.value) return null
     return {
       label: t.value('training_recommendation_coach_says'),
       // Without a plan for today there is nothing to go ahead with or to change.
-      title: decision.value || t.value('training_recommendation_no_workout'),
+      title:
+        lead === 'decision'
+          ? getRecommendationLabel(recommendation.value.recommendation)
+          : t.value('training_recommendation_no_workout'),
       text: recommendation.value.reasoning
     }
   })
 
-  const hasAdvice = computed(
-    () => !!decision.value || isUnplannedSessionAdvice(recommendation.value)
-  )
-
   const { getUserLocalTime } = useFormat()
 
-  const plannedToday = computed(() =>
-    recommendationStore.todayWorkouts.filter((workout: any) => workout.type !== 'Rest')
-  )
-  const allDone = computed(
-    () => plannedToday.value.length > 0 && plannedToday.value.every((w: any) => w.completed)
-  )
-  // The next open workout leads; what is done moves below it.
-  const mainWorkout = computed(
-    () => plannedToday.value.find((w: any) => !w.completed) ?? recommendationStore.todayWorkouts[0]
-  )
+  const mainWorkout = computed(() => today.value.main)
   const MAX_EXERCISES = 6
   const exercises = computed(() => {
     if (!mainWorkout.value || hasIntensityChart(mainWorkout.value)) return []
@@ -525,21 +520,20 @@
   const isMorning = computed(() => !!now.value && getUserLocalTime() < '11:00')
 
   /** A planned workout that is still open late in the day may only be missing its upload. */
-  const mayHaveTrained = computed(
-    () => !isMorning.value && plannedToday.value.some((workout: any) => !workout.completed)
-  )
+  const mayHaveTrained = computed(() => !isMorning.value && today.value.open.length > 0)
 
   /** The one thing to do before the coach can give advice. */
   const nextStep = computed(() => {
     if (allDone.value) return null
-    if (hasAdvice.value && checkinStore.isCompleted) return null
+    // The advice, also one that failed, has its own button.
+    if (recommendation.value && checkinStore.isCompleted) return null
     if (checkinStore.isCompleted) {
       return {
         title: t.value('training_recommendation_ready_title'),
         hint: t.value('training_recommendation_ready_hint')
       }
     }
-    if (!plannedToday.value.length) {
+    if (!today.value.open.length) {
       return { title: t.value('training_recommendation_checkin_question_today'), hint: '' }
     }
     return {
@@ -554,7 +548,7 @@
 
   // Before the check-in the advice waits in the menu, so that the card asks for one thing.
   const showAdviceButton = computed(
-    () => !allDone.value && (!!recommendation.value || checkinStore.isCompleted)
+    () => today.value.adviceApplies || (!allDone.value && checkinStore.isCompleted)
   )
 
   /** What the advice costs: a plan the athlete doesn't have, or one of the few left this week. */
@@ -622,7 +616,7 @@
 
   const canAccept = computed(
     () =>
-      !allDone.value &&
+      today.value.adviceApplies &&
       Boolean(recommendation.value?.analysisJson?.suggested_modifications) &&
       !recommendation.value.userAccepted
   )
