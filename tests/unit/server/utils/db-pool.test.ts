@@ -9,9 +9,9 @@ describe('resolveDbPoolConfig', () => {
 
     expect(config).toEqual({
       connectionString: 'postgresql://user:pass@localhost:5432/watts',
-      max: 20,
+      max: 10,
       idleTimeoutMillis: 30_000,
-      connectionTimeoutMillis: 10_000
+      connectionTimeoutMillis: 30_000
     })
     expect((config as any).options).toBeUndefined()
     expect((config as any).statement_timeout).toBeUndefined()
@@ -43,9 +43,9 @@ describe('resolveDbPoolConfig', () => {
 
     expect(config).toEqual({
       connectionString: 'postgresql://user:pass@localhost:5432/watts',
-      max: 20,
+      max: 10,
       idleTimeoutMillis: 30_000,
-      connectionTimeoutMillis: 10_000
+      connectionTimeoutMillis: 30_000
     })
   })
 })

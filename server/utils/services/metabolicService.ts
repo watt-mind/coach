@@ -158,6 +158,8 @@ interface PreloadedMetabolicAthlete {
 }
 
 interface PreloadedMetabolicWindow {
+  /** The first day that was read. */
+  start: Date
   athlete: PreloadedMetabolicAthlete
   todayLocal: Date
   now: Date
@@ -952,6 +954,7 @@ export const metabolicService = {
     }
 
     return {
+      start: windowStart,
       athlete,
       todayLocal: getUserLocalDate(athlete.timezone),
       now,
@@ -1054,6 +1057,9 @@ export const metabolicService = {
 
     const yesterday = new Date(targetDate)
     yesterday.setUTCDate(targetDate.getUTCDate() - 1)
+
+    // Stored starts that don't fit the day before lead further back than the maximum depth.
+    if (preloaded && yesterday < preloaded.start) preloaded = null
 
     const targetRecord = preloaded
       ? (preloaded.nutritionByDate.get(formatDateUTC(targetDate)) ?? null)

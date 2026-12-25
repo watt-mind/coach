@@ -114,7 +114,6 @@ async function loadTriggerModules() {
     import('../../trigger/analyze-wellness'),
     import('../../trigger/analyze-workout'),
     import('../../trigger/autodetect-intervals-profile'),
-    import('../../trigger/backfill-personal-bests'),
     import('../../trigger/critical-fueling-alert'),
     import('../../trigger/daily-checkin'),
     import('../../trigger/daily-coach'),

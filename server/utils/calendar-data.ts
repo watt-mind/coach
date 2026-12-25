@@ -108,6 +108,7 @@ export async function getCalendarDataForUser(
             endingGlycogenPercentage: true,
             endingFluidDeficit: true,
             waterMl: true,
+            hydrationResetAt: true,
             breakfast: true,
             lunch: true,
             dinner: true,

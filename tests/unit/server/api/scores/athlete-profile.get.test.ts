@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { prisma } from '../../../../../server/utils/db'
-import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
+import { pbDetectionService } from '../../../../../server/utils/services/pbDetectionService'
+
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -19,19 +20,37 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn()
 }))
 
-vi.mock('../../../../../server/utils/task-dispatcher', () => ({
-  dispatchTask: vi.fn()
-}))
-
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     user: {
-      findUnique: vi.fn()
+      findUnique: vi.fn(),
+      update: vi.fn()
+    },
+    workout: {
+      findMany: vi.fn()
+    },
+    personalBest: {
+      findMany: vi.fn()
     },
     report: {
       findMany: vi.fn(),
       findFirst: vi.fn()
     }
+  }
+}))
+
+vi.mock('../../../../../server/utils/services/pbDetectionService', () => ({
+  pbDetectionService: {
+    detectPBs: vi.fn()
+  }
+}))
+
+vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
+  workoutStreamRepository: {
+    findSeriesByWorkoutIds: vi.fn(
+      async (ids: string[]) =>
+        new Map(ids.map((id) => [id, { time: [0, 1180], watts: null, distance: [0, 5000] }]))
+    )
   }
 }))
 
@@ -45,11 +64,11 @@ describe('GET /api/scores/athlete-profile', () => {
     vi.clearAllMocks()
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1', email: 'athlete@example.com' } as any)
     vi.mocked(prisma.report.findMany).mockResolvedValue([] as any)
-    vi.mocked(prisma.report.findFirst).mockResolvedValue(null as any)
-    vi.mocked(dispatchTask).mockResolvedValue({ id: 'run-1' } as any)
+    vi.mocked(pbDetectionService.detectPBs).mockResolvedValue([] as any)
+    vi.mocked(prisma.user.update).mockResolvedValue({ id: 'user-1' } as any)
   })
 
-  it('enqueues background PB backfill once per user instead of scanning streams synchronously', async () => {
+  it('backfills legacy personal bests once before returning trophy case data', async () => {
     const initialUser = {
       id: 'user-1',
       name: 'Tom',
@@ -89,34 +108,81 @@ describe('GET /api/scores/athlete-profile', () => {
       ]
     }
 
+    const refreshedPersonalBests = [
+      {
+        id: 'pb-all-time',
+        type: 'RUN_5K',
+        category: 'RUN',
+        value: 1180,
+        unit: 's',
+        date: new Date('2023-04-15T00:00:00Z'),
+        workoutId: 'workout-old',
+        metadata: null,
+        workout: {
+          averageHr: 168,
+          averageCadence: 180
+        }
+      }
+    ]
+
     vi.mocked(prisma.user.findUnique).mockResolvedValue(initialUser as any)
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([
+      {
+        id: 'workout-old',
+        userId: 'user-1',
+        type: 'Run',
+        date: new Date('2023-04-15T00:00:00Z'),
+        elevationGain: 90,
+        averageHr: 168,
+        averageCadence: 180,
+        maxHr: 192,
+        maxCadence: 194,
+        streams: {
+          time: [0, 1180],
+          distance: [0, 5000]
+        }
+      }
+    ] as any)
+    vi.mocked(prisma.personalBest.findMany).mockResolvedValue(refreshedPersonalBests as any)
 
     const handler = await getHandler()
     const result = await handler({} as any)
 
-    expect(dispatchTask).toHaveBeenCalledWith(
-      'backfill-personal-bests',
-      { userId: 'user-1' },
-      {
-        idempotencyKey: 'backfill-personal-bests:user-1',
-        concurrencyKey: 'user-1',
-        tags: ['user:user-1']
-      }
+    expect(prisma.workout.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          userId: 'user-1',
+          isDuplicate: false
+        }),
+        orderBy: { date: 'asc' }
+      })
     )
-    expect(result.personalBests).toEqual(initialUser.personalBests)
+    expect(pbDetectionService.detectPBs).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'workout-old'
+      }),
+      prisma
+    )
+    expect(prisma.user.update).toHaveBeenCalledWith({
+      where: { id: 'user-1' },
+      data: { personalBestsBackfilledAt: expect.any(Date) }
+    })
+    expect(result.personalBests).toEqual(refreshedPersonalBests)
   })
 
-  it('does not enqueue backfill when personalBestsBackfilledAt is already set', async () => {
+  it('leaves the backfill open for an account without workouts', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({
       id: 'user-1',
-      personalBestsBackfilledAt: new Date('2026-03-01T00:00:00Z'),
+      personalBestsBackfilledAt: null,
       personalBests: []
     } as any)
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.personalBest.findMany).mockResolvedValue([])
 
     const handler = await getHandler()
     await handler({} as any)
 
-    expect(dispatchTask).not.toHaveBeenCalled()
+    expect(prisma.user.update).not.toHaveBeenCalled()
   })
 
   it('shows an older running record under a cycling type as a running record', async () => {

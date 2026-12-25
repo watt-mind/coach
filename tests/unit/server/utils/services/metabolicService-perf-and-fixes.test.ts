@@ -451,4 +451,35 @@ describe('metabolicService fixes and batching parity', () => {
     const unbatched = await metabolicService.getMetabolicStateForDate(userId, targetDate)
     expect(batched).toEqual(unbatched)
   })
+
+  it('follows stored starts that do not fit further back than the days read at once', async () => {
+    const records = Array.from({ length: 14 }, (_, index) => ({
+      id: `day-${index}`,
+      date: new Date(Date.UTC(2026, 1, 1 + index)),
+      startingGlycogenPercentage: 20 + index * 5,
+      startingFluidDeficit: 100,
+      endingGlycogenPercentage: 95 - index * 3,
+      endingFluidDeficit: 200 + index,
+      breakfast: [{ name: 'Oats', carbs: 20 + index * 15, calories: 400, date: '08:00' }],
+      lunch: [],
+      dinner: [],
+      snacks: []
+    }))
+    const inRange = (options: any) =>
+      records.filter(({ date }) => date >= options.startDate && date <= options.endDate) as any
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(
+      async (_userId, day) =>
+        (records.find(({ date }) => date.getTime() === day.getTime()) ?? null) as any
+    )
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([] as any)
+    const target = new Date('2026-02-14T00:00:00.000Z')
+
+    vi.mocked(nutritionRepository.getForUser).mockImplementation(async (_userId, options) =>
+      inRange(options)
+    )
+    const batched = await metabolicService.getMetabolicStateForDate(userId, target)
+    const oneByOne = await metabolicService.getMetabolicStateForDate(userId, target, 0, null)
+
+    expect(batched).toEqual(oneByOne)
+  })
 })

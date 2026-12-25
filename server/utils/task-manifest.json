@@ -3,10 +3,6 @@
     "id": "adjust-fueling-post-workout"
   },
   {
-    "id": "backfill-personal-bests",
-    "maxDuration": 300
-  },
-  {
     "id": "critical-fueling-alert-cron",
     "schedule": {
       "cron": "10 * * * *",

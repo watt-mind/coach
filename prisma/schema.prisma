@@ -779,7 +779,6 @@ model Workout {
   @@unique([userId, source, externalId])
   @@index([userId, date])
   @@index([userId, isDuplicate])
-  @@index([userId, isDuplicate, date])
   @@index([date])
   @@index([oauthAppId])
   @@index([plannedWorkoutId])
@@ -938,7 +937,6 @@ model WorkoutTemplate {
   @@index([userId])
   @@index([category])
   @@index([folderId])
-  @@index([userId, lastUsedAt(sort: Desc), updatedAt(sort: Desc)])
 }
 
 model WorkoutTemplateFolder {

@@ -2,9 +2,11 @@ import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 
-const DEFAULT_DB_POOL_MAX = 20
+// The default of pg. Every web, worker and CLI process has a pool of its own, and two releases run
+// side by side during a deploy, so more needs a look at the server's max_connections first.
+const DEFAULT_DB_POOL_MAX = 10
 const DEFAULT_DB_POOL_IDLE_TIMEOUT_MS = 30_000
-const DEFAULT_DB_POOL_CONNECTION_TIMEOUT_MS = 10_000
+const DEFAULT_DB_POOL_CONNECTION_TIMEOUT_MS = 30_000
 
 function parsePositiveInt(raw: string | undefined, fallback: number): number {
   if (!raw) return fallback
