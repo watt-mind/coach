@@ -2,7 +2,7 @@ import type { Integration } from '@prisma/client'
 import { prisma } from './db'
 import { fromZonedTime } from 'date-fns-tz'
 import { pickMealScheduledTime } from './nutrition/meal-pattern'
-import { recalculateNutritionTotals } from './nutrition/totals'
+import { mergeSyncedWaterMl } from './nutrition/totals'
 import { excerptUpstreamBody } from './upstream-error'
 
 const FITBIT_API_BASE = 'https://api.fitbit.com'
@@ -964,16 +964,12 @@ export function mergeFitbitNutritionWithExisting(
   }
 }
 
-// Fitbit's water total must not replace what the athlete logged here. A total they set wins;
-// drinks they added are a floor, since the same drink may also be in Fitbit.
+// Without a drink added here, Fitbit's water total is taken as it is
 function keepHandLoggedWater(fitbitWaterMl: number | null, meals: Record<string, any[] | null>) {
-  const items = Object.values(meals).flatMap((meal) => meal || [])
-  const handLogged = items.filter((item) => !isFitbitItem(item) && item?.entryType === 'HYDRATION')
-  if (handLogged.length === 0) return {}
-
-  const { waterMl } = recalculateNutritionTotals(meals)
-  const setByHand = handLogged.some((item) => item.setsHydrationTotal)
-  return { waterMl: setByHand ? waterMl : Math.max(waterMl, fitbitWaterMl ?? 0) }
+  const handLogged = Object.values(meals).some((meal) =>
+    meal?.some((item) => !isFitbitItem(item) && item?.entryType === 'HYDRATION')
+  )
+  return handLogged ? { waterMl: mergeSyncedWaterMl(fitbitWaterMl, meals) } : {}
 }
 
 export function normalizeFitbitNutrition(

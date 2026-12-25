@@ -72,6 +72,8 @@ describe('POST /api/nutrition/hydration-quick-add', () => {
     expect(id).toBe('n1')
     expect(updatedAt).toBe(existing.updatedAt)
     expect(data.snacks).toHaveLength(2)
+    // Comes on top of the total of a later sync (CW-1277)
+    expect((data.snacks as any[])[1]).toMatchObject({ addsToSyncedTotal: true })
     expect((result as any).totalWaterMl).toBe(500)
   })
 

@@ -1,6 +1,8 @@
 import { getServerSession } from '../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
 import { prisma } from '../../utils/db'
+import { getUserLocalDate, getUserTimezone } from '../../utils/date'
+import { refreshStoredFuelingPlans } from '../../utils/nutrition/refresh-stored-fueling'
 import { Prisma } from '@prisma/client'
 
 defineRouteMeta({
@@ -36,6 +38,27 @@ defineRouteMeta({
   }
 })
 
+/**
+ * The days whose stored targets change with the wipe. Targets are refreshed from today on, so
+ * older activities don't matter. Never throws.
+ */
+async function findChangedDays(userId: string) {
+  try {
+    const timezone = await getUserTimezone(userId)
+    const recent = await prisma.workout.findMany({
+      where: { userId, date: { gte: new Date(Date.now() - 48 * 60 * 60 * 1000) } },
+      select: { date: true, plannedWorkout: { select: { date: true } } }
+    })
+    return recent.flatMap((workout) => [
+      getUserLocalDate(timezone, workout.date),
+      workout.plannedWorkout?.date
+    ])
+  } catch (err) {
+    console.error('[SyncedActivitiesWipe] Failed to read the changed days:', err)
+    return []
+  }
+}
+
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
 
@@ -48,6 +71,8 @@ export default defineEventHandler(async (event) => {
   rejectWhileActingAsAthlete(session)
 
   const userId = (session.user as any).id
+
+  const changedDates = await findChangedDays(userId)
 
   // 1. Delete Personal Bests
   const personalBestsDelete = await prisma.personalBest.deleteMany({
@@ -101,6 +126,8 @@ export default defineEventHandler(async (event) => {
       hrPowerAlignmentExplanationJson: Prisma.DbNull
     }
   })
+
+  await refreshStoredFuelingPlans(userId, changedDates, 'SyncedActivitiesWipe')
 
   return {
     success: true,

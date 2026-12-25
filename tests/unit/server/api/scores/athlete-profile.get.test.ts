@@ -185,6 +185,19 @@ describe('GET /api/scores/athlete-profile', () => {
     expect(prisma.user.update).not.toHaveBeenCalled()
   })
 
+  it('shows an older running record under a cycling type as a running record', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      id: 'user-1',
+      personalBestsBackfilledAt: new Date(),
+      personalBests: [{ type: 'POWER_20M', category: 'RUN', value: 400 }]
+    } as any)
+
+    const handler = await getHandler()
+    const result = await handler({} as any)
+
+    expect(result.personalBests).toEqual([{ type: 'RUN_POWER_20M', category: 'RUN', value: 400 }])
+  })
+
   it.each([
     ['FAILED', true],
     ['COMPLETED', false]

@@ -296,6 +296,43 @@ describe('Task Dispatcher Framework', () => {
       expect(runs.list).toHaveBeenCalledTimes(1)
     })
 
+    it('asks Trigger.dev only for runs of this athlete and task', async () => {
+      process.env.TASK_QUEUE_DRIVER = 'trigger'
+      vi.mocked(runs.list).mockResolvedValueOnce({
+        data: [
+          {
+            id: 'run_1',
+            taskIdentifier: 'ingest-strava',
+            status: 'DEQUEUED',
+            createdAt: new Date(),
+            tags: ['user:u1']
+          }
+        ]
+      } as any)
+
+      await expect(isTaskRunningForUser('ingest-strava', 'u1')).resolves.toBe(true)
+      expect(runs.list).toHaveBeenCalledWith({
+        tag: 'user:u1',
+        taskIdentifier: 'ingest-strava',
+        limit: 100
+      })
+    })
+
+    it('finds the job of a known request beyond the read part of a long Redis queue', async () => {
+      process.env.TASK_QUEUE_DRIVER = 'redis'
+      vi.mocked(mainTaskQueue.add).mockResolvedValue({ id: 'job' } as any)
+      await dispatchTask('ingest-strava', {}, { id: 'request-1' })
+      const { jobId } = vi.mocked(mainTaskQueue.add).mock.lastCall![2] as { jobId: string }
+      const queued = redisJob({ getState: vi.fn().mockResolvedValue('waiting') })
+      vi.mocked(mainTaskQueue.getJob).mockImplementation(
+        async (id) => (id === jobId ? queued : undefined) as any
+      )
+      vi.mocked(mainTaskQueue.getJobs).mockResolvedValue([])
+
+      await expect(isTaskRunningForUser('ingest-strava', 'u1', 'request-1')).resolves.toBe(true)
+      await expect(isTaskRunningForUser('ingest-strava', 'u1', 'request-2')).resolves.toBe(false)
+    })
+
     it('reads only unfinished Redis jobs, in one call, and only the state of matching ones', async () => {
       process.env.TASK_QUEUE_DRIVER = 'redis'
       const other = [

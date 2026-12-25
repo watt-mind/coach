@@ -463,6 +463,13 @@ describe('fitbit sync and water logged by hand (CW-1119)', () => {
     ...extra
   })
 
+  it('adds quick-added water on top of the synced total (CW-1277)', () => {
+    const snacks = [{ ...drink(300), addsToSyncedTotal: true }]
+    const merged = mergeFitbitNutritionWithExisting(incoming, { snacks })
+    expect(merged.waterMl).toBe(800)
+    expect(mergeFitbitNutritionWithExisting(incoming, merged).waterMl).toBe(800)
+  })
+
   it('keeps a total the athlete set', () => {
     const existing = { waterMl: 300, snacks: [drink(300, { setsHydrationTotal: true })] }
     expect(mergeFitbitNutritionWithExisting(incoming, existing).waterMl).toBe(300)

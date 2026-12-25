@@ -1,6 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
+import { withSportRecordTypes } from '../../../shared/personal-best-types'
 import { withLapPaceUnits } from '../../utils/pacing'
 import {
   buildWorkoutAnalysisFacts,
@@ -263,6 +264,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...workout,
+    personalBests: withSportRecordTypes(workout.personalBests ?? []),
     streams,
     analysisFacts,
     analysisFactsV2,

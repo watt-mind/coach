@@ -224,7 +224,7 @@
                 class="border-0! p-0!"
               />
             </UiFold>
-            <UiFold :title="t('workout_intervals')">
+            <UiFold v-if="workout.streams.time?.length" :title="t('workout_intervals')">
               <IntervalsAnalysis
                 :workout-id="workout.id"
                 :public-token="token"

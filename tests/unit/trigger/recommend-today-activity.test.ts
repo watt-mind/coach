@@ -28,6 +28,7 @@ vi.mock('../../../server/utils/db', () => ({
 }))
 
 vi.mock('../../../server/utils/repositories/activityRecommendationRepository', () => ({
+  RECOMMENDATION_FAILED_REASONING: 'We could not generate your recommendation. Please try again.',
   activityRecommendationRepository: {
     update: activityRecommendationUpdate,
     create: activityRecommendationCreate,

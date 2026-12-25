@@ -2,6 +2,7 @@ import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
 import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
+import { withSportRecordTypes } from '../../../shared/personal-best-types'
 
 const personalBestSelect = {
   id: true,
@@ -211,7 +212,7 @@ export default defineEventHandler(async (event) => {
       maxHr: user.maxHr,
       wkg: user.ftp && user.weight ? (user.ftp / user.weight).toFixed(2) : null
     },
-    personalBests: user.personalBests,
+    personalBests: withSportRecordTypes(user.personalBests),
     scores: {
       currentFitness: user.currentFitnessScore,
       currentFitnessExplanation: user.currentFitnessExplanation,

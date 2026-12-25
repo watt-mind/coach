@@ -11,7 +11,10 @@ import { eventDayCount } from '../shared/event-dates'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
-import { activityRecommendationRepository } from '../server/utils/repositories/activityRecommendationRepository'
+import {
+  activityRecommendationRepository,
+  RECOMMENDATION_FAILED_REASONING
+} from '../server/utils/repositories/activityRecommendationRepository'
 import { recommendationRepository } from '../server/utils/repositories/recommendationRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { availabilityRepository } from '../server/utils/repositories/availabilityRepository'
@@ -1252,7 +1255,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       try {
         await activityRecommendationRepository.update(recommendationId, userId, {
           status: 'FAILED',
-          reasoning: 'We could not generate your recommendation. Please try again.'
+          reasoning: RECOMMENDATION_FAILED_REASONING
         })
       } catch (updateError) {
         logger.error('Failed to mark recommendation as FAILED', {

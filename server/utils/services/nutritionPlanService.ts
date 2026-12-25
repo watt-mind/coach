@@ -238,6 +238,23 @@ export const nutritionPlanService = {
     return status !== 'SKIPPED' && status !== 'REPLACED'
   },
 
+  /** Stored windows, each marked with the saved meal that belongs to it, if any. */
+  markSavedMeals(windows: any[], planMeals: any[]) {
+    return windows.map((window: any) => {
+      const activeMeal = planMeals.find(
+        (planMeal: any) =>
+          this.isWindowMealActive(planMeal) && this.matchPlanMealToWindow(planMeal, window, windows)
+      )
+
+      return {
+        ...window,
+        isLocked: !!activeMeal,
+        lockedMealId: activeMeal?.id ?? null,
+        lockedMeal: activeMeal?.mealJson || null
+      }
+    })
+  },
+
   async syncNutritionLocksForDate(userId: string, date: Date | string) {
     const dayStartUtc = toDayStartUtc(date)
     const [nutrition, plan] = await Promise.all([
@@ -249,36 +266,14 @@ export const nutritionPlanService = {
 
     if (!nutrition || !plan || !(nutrition.fuelingPlan as any)?.windows) return
 
+    const stored = nutrition.fuelingPlan as any
     const fuelingPlan = {
-      ...((nutrition!.fuelingPlan as any) || {}),
-      windows: Array.isArray((nutrition!.fuelingPlan as any)?.windows)
-        ? [...((nutrition!.fuelingPlan as any).windows as any[])].map((window) => ({ ...window }))
-        : []
-    }
-    const windows = Array.isArray(fuelingPlan.windows) ? [...fuelingPlan.windows] : []
-
-    fuelingPlan.windows = windows.map((window: any) => {
-      const activeMeal = (plan.meals || []).find(
-        (planMeal: any) =>
-          this.isWindowMealActive(planMeal) && this.matchPlanMealToWindow(planMeal, window, windows)
+      ...stored,
+      windows: this.markSavedMeals(
+        Array.isArray(stored.windows) ? stored.windows : [],
+        plan.meals || []
       )
-
-      if (!activeMeal) {
-        return {
-          ...window,
-          isLocked: false,
-          lockedMealId: null,
-          lockedMeal: null
-        }
-      }
-
-      return {
-        ...window,
-        isLocked: true,
-        lockedMealId: activeMeal.id,
-        lockedMeal: activeMeal.mealJson || null
-      }
-    })
+    }
 
     await prisma.nutrition.update({
       where: { id: nutrition!.id },

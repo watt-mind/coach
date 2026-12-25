@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { deduplicateWorkoutsTask } from '../../../trigger/deduplicate-workouts'
 const mocks = vi.hoisted(() => ({ groups: vi.fn(), merge: vi.fn(), split: vi.fn() }))
 vi.mock('../../../trigger/init', () => ({}))
-vi.mock('../../../trigger/queues', () => ({ userBackgroundQueue: {} }))
+vi.mock('../../../trigger/queues', () => ({ userDeduplicationQueue: {} }))
 vi.mock('@trigger.dev/sdk/v3', () => ({
   task: (config: any) => config,
   logger: { log: vi.fn(), error: vi.fn() }

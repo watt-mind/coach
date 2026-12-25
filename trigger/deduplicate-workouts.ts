@@ -4,7 +4,7 @@ import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { attachStreamsToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
 import { recalculateStressAfterDate } from '../server/utils/calculate-workout-stress'
-import { userBackgroundQueue } from './queues'
+import { userDeduplicationQueue } from './queues'
 import { deduplicationService } from '../server/utils/services/deduplicationService'
 import { GarminService } from '../server/utils/services/garminService'
 import { enqueueAutomaticWorkoutAnalysesForUser } from '../server/utils/workout-analysis-enqueue'
@@ -12,7 +12,7 @@ import { enqueueAutomaticWorkoutAnalysesForUser } from '../server/utils/workout-
 export const deduplicateWorkoutsTask = task({
   id: 'deduplicate-workouts',
   maxDuration: 300,
-  queue: userBackgroundQueue,
+  queue: userDeduplicationQueue,
   run: async (payload: { userId: string; dryRun?: boolean; targetBestWorkoutIds?: string[] }) => {
     const { userId, dryRun = false, targetBestWorkoutIds } = payload
 

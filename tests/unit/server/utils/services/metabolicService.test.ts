@@ -1272,3 +1272,42 @@ describe('getMealTargetContext window credit (CW-928)', () => {
     expect(result[0]!.carryoverCredit).toBeGreaterThan(0)
   })
 })
+
+describe('saved meals on recalculated days (CW-1277)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('marks them on the new windows before saving, for one day and for a range', async () => {
+    const meal = { id: 'm1', windowType: 'PRE_WORKOUT#1', status: 'PLANNED', mealJson: { a: 1 } }
+    vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({ meals: [meal] } as any)
+    ;(prisma as any).plannedWorkout = { findMany: vi.fn().mockResolvedValue([]) }
+    ;(prisma as any).workout = { findMany: vi.fn().mockResolvedValue([]) }
+    ;(nutritionRepository as any).getForUser = vi.fn().mockResolvedValue([])
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null as any)
+    vi.mocked(nutritionRepository.upsert).mockClear()
+    vi.mocked(getUserNutritionSettings).mockResolvedValue({} as any)
+    vi.spyOn(remediationService, 'getActiveFuelingOverride').mockResolvedValue(null as any)
+    vi.spyOn(metabolicService, 'resolveDayMealSlots').mockReturnValue([])
+    vi.spyOn(metabolicService, 'resolveDayWorkoutContexts').mockReturnValue([])
+    vi.spyOn(metabolicService, 'buildFuelingPlanFromContexts').mockImplementation(
+      () =>
+        ({
+          windows: [{ type: 'PRE_WORKOUT', windowKey: 'PRE_WORKOUT#1' }],
+          dailyTotals: {}
+        }) as any
+    )
+
+    const day = new Date('2026-02-13T00:00:00Z')
+    await metabolicService.calculateFuelingPlanForDate('user-123', day, { persist: true })
+    await metabolicService.calculateFuelingPlansForRange('user-123', day, day, { persist: true })
+
+    const saved = vi
+      .mocked(nutritionRepository.upsert)
+      .mock.calls.map((call) => (call[3] as any).fuelingPlan.windows[0])
+    expect(saved).toHaveLength(2)
+    for (const window of saved) {
+      expect(window).toMatchObject({ isLocked: true, lockedMealId: 'm1', lockedMeal: { a: 1 } })
+    }
+  })
+})
