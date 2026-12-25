@@ -13,7 +13,12 @@ import { workoutRepository } from '../server/utils/repositories/workoutRepositor
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { userReportsQueue } from './queues'
-import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../server/utils/date'
+import {
+  formatDateUTC,
+  getStartOfLocalDateUTC,
+  getUserLocalDate,
+  getUserTimezone
+} from '../server/utils/date'
 import {
   formatPromptWeight,
   formatPromptHeight,
@@ -264,9 +269,13 @@ export const generateCustomReportTask = task({
       }
 
       if (isCount) {
-        const oldest = [...workouts, ...nutrition]
-          .map((record) => new Date(record.date).getTime())
-          .sort((a, b) => a - b)[0]
+        // The range is shown in the athlete's timezone, so a nutrition day starts where theirs does.
+        const oldest = [
+          ...workouts.map((workout) => new Date(workout.date).getTime()),
+          ...nutrition.map((record) =>
+            getStartOfLocalDateUTC(timezone, formatDateUTC(record.date)).getTime()
+          )
+        ].sort((a, b) => a - b)[0]
         if (oldest !== undefined) {
           startDate = new Date(oldest)
           const days = [

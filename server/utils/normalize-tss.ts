@@ -18,6 +18,7 @@ import { userRepository } from './repositories/userRepository'
 import {
   calculateNormalizedPower,
   coversWorkoutWithPower,
+  isImplausiblePowerTSS,
   resampleToSeconds
 } from './power-metrics'
 import { hasEditedTss } from './workout-edits'
@@ -308,7 +309,7 @@ export async function normalizeTSS(
         effectiveFtp
       )
       // Only zeros mean that the sensor sent nothing.
-      if (tss > 0) {
+      if (tss > 0 && !isImplausiblePowerTSS(tss, workout.durationSec)) {
         await prisma.workout.update({
           where: { id: workoutId },
           data: { tss }

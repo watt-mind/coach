@@ -157,7 +157,7 @@
   "charts_scores_30d": "Scores des séances (30 j)",
   "charts_volume_8w": "Volume hebdomadaire (8 sem.)",
   "chart_strength_block": "Bloc de musculation",
-  "chart_step_inferred": "{step} @ {cadence} rpm (estimé)",
+  "chart_step_inferred": "{step} @ {cadence} (estimé)",
   "chart_steps_title": "Étapes de la séance",
   "chart_settings_title": "Paramètres : {title}",
   "chart_settings_type": "Type de graphique",

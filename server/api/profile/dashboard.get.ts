@@ -382,7 +382,7 @@ export default defineEventHandler(async (event) => {
 
     // Check data sync status for different categories
     const [workoutCount, nutritionCount, wellnessCount, latestWorkout] = await Promise.all([
-      workoutRepository.count(user.id, { includeDuplicates: true }), // Match original behavior counting all
+      workoutRepository.count(user.id),
       nutritionRepository.count(user.id),
       wellnessRepository.count(user.id),
       prisma.workout.findFirst({

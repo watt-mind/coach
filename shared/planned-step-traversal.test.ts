@@ -42,6 +42,19 @@ describe('traversePlannedSteps', () => {
     ])
   })
 
+  it('repeats a single step with its own count', () => {
+    expect(summary([{ name: 'on', reps: 3 }, { name: 'off' }])).toEqual([
+      '0 x3',
+      '1 on 0-0',
+      '1 on 0-1',
+      '1 on 0-2',
+      '0 off 1'
+    ])
+    expect(listExecutablePlannedSteps([{ repeat: 2 }, { intervals: 2, steps: [{}] }])).toHaveLength(
+      4
+    )
+  })
+
   it('does not announce or indent a container that runs once', () => {
     expect(summary([{ steps: [{ name: 'a' }] }])).toEqual(['0 a 0-0-0'])
   })

@@ -158,7 +158,7 @@ export async function resolveOnboardingStatus(
     goals,
     activePlan
   ] = await Promise.all([
-    workoutRepository.count(userId, { includeDuplicates: true }),
+    workoutRepository.count(userId),
     wellnessRepository.count(userId),
     // Every night and every look at the fueling card adds an empty day. Only a logged one is data.
     nutritionRepository.count(userId, {

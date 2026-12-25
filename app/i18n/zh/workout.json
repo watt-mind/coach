@@ -157,7 +157,7 @@
   "charts_scores_30d": "训练评分（30 天）",
   "charts_volume_8w": "每周训练量（8 周）",
   "chart_strength_block": "力量训练组块",
-  "chart_step_inferred": "{step} @ {cadence} rpm（推算）",
+  "chart_step_inferred": "{step} @ {cadence}（推算）",
   "chart_steps_title": "训练步骤",
   "chart_settings_title": "{title} 设置",
   "chart_settings_type": "图表类型",

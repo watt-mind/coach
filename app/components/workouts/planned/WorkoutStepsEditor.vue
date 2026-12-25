@@ -132,6 +132,7 @@
               :count="editedSteps.length"
               :depth="0"
               :metric="activeMetric"
+              :workout-type="workoutType"
               :user-ftp="userFtp"
               :sport-settings="sportSettings"
               @remove="removeStep(index)"
@@ -181,6 +182,7 @@
 
   import draggable from 'vuedraggable'
   import { moveItem } from '~/utils/reorder'
+  import { hasStructureDraft } from '~/utils/structure-draft'
   import { getTargetForMetric, getUnconvertibleUnit } from '~/utils/step-target-units'
   import {
     cleanDraftSteps,
@@ -198,6 +200,7 @@
     sportSettings?: any
     saving?: boolean
     preference?: 'hr' | 'power' | 'pace'
+    workoutType?: string | null
   }>()
 
   const emit = defineEmits(['save', 'cancel', 'update:steps'])
@@ -420,6 +423,12 @@
 
   editedSteps.value = initializeSteps(props.steps)
 
+  const draftText = () => JSON.stringify(cleanDraftSteps(editedSteps.value))
+  const initialDraft = draftText()
+  onBeforeUnmount(() => {
+    hasStructureDraft.value = false
+  })
+
   let emittedSteps: any[] | null = null
 
   // The parent sends new steps after a reload, and this draft back after an edit in its chart.
@@ -532,6 +541,7 @@
     (newVal) => {
       emittedSteps = JSON.parse(JSON.stringify(newVal))
       emit('update:steps', emittedSteps)
+      hasStructureDraft.value = draftText() !== initialDraft
     },
     { deep: true }
   )

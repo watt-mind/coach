@@ -225,6 +225,7 @@
   import ProfileMeasurementsSettings from '~/components/profile/MeasurementsSettings.vue'
   import ProfilePublicPresenceSettings from '~/components/profile/PublicPresenceSettings.vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
+  import { mergeSavedSportSettings, sportSettingsChanges } from '~/utils/sportSettings'
   import {
     resolveMissingFieldGuides,
     type MissingProfileSectionId
@@ -309,6 +310,8 @@
 
   // Declared before focusMissingSection / watches that read it (avoid TDZ on sports tab).
   const sportSettings = ref<any[]>([])
+  /** As the server returned them; a save sends only what differs. */
+  let loadedSportSettings: any[] = []
   const sportSettingsBeforePendingSave = ref<any[] | null>(null)
   const pendingSportSettingsSave = ref<any[] | null>(null)
   const deletedSportSettingIds = ref<string[]>([])
@@ -625,6 +628,7 @@
     profile.value = { ...profile.value, ...pData.profile }
     if (pData.profile.sportSettings) {
       sportSettings.value = pData.profile.sportSettings as any[]
+      loadedSportSettings = snapshotState(sportSettings.value)
     }
   }
 
@@ -864,11 +868,15 @@
     try {
       const response = await $fetch<any, string & {}>('/api/profile', {
         method: 'PATCH',
-        body: { sportSettings: updatedSettings, deletedSportSettingIds: deletedIds }
+        body: {
+          sportSettings: sportSettingsChanges(loadedSportSettings, updatedSettings),
+          deletedSportSettingIds: deletedIds
+        }
       })
       deletedSportSettingIds.value = []
       // New profiles get their IDs here, so they can be deleted without a reload
-      sportSettings.value = response.profile.sportSettings
+      sportSettings.value = mergeSavedSportSettings(updatedSettings, response.profile.sportSettings)
+      loadedSportSettings = snapshotState(sportSettings.value)
       await userStore.fetchProfile(true)
 
       toast.add({

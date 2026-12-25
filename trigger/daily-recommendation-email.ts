@@ -4,19 +4,26 @@ import { allowsAutomaticAi } from '../server/utils/ai-consent'
 import {
   dailyRecommendationEmailKey,
   getDecisionLabel,
-  queueDailyRecommendationEmail
+  queueDailyRecommendationEmail,
+  wantsDailyEmail
 } from '../server/utils/daily-recommendation-email'
 import { formatDateUTC, getUserLocalDate } from '../server/utils/date'
 import { prisma } from '../server/utils/db'
 import { isWithinPreferredEmailTime } from '../server/utils/email-schedule'
+import {
+  AUDIT_SOURCE,
+  AUTO_RUN_ACTION,
+  recommendationInputs
+} from '../server/utils/recommendation-inputs'
 import { auditLogRepository } from '../server/utils/repositories/auditLogRepository'
 import { dispatchTask } from '../server/utils/task-dispatcher'
 
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
 const ACTIVE_DAYS = 7
+const RUN_INTERVAL_MS = 15 * 60 * 1000
 /** As long as the time between two runs, so that every preferred time up to 23:59 is reached. */
-const LEAD_MINUTES = 15
+const LEAD_MINUTES = RUN_INTERVAL_MS / 60_000
 /** The settings page shows this time when none is stored. */
 const DEFAULT_TIME = '07:00'
 const BATCH_SIZE = 25
@@ -27,9 +34,6 @@ const EMAIL_INTERVAL_MS = 600
 const AI_START_INTERVAL_MS = 15_000
 const AI_START_SPREAD_MS = 30 * 60 * 1000
 
-/** `ingest-all` writes this action too when a sync starts the recommendation. */
-const AUTO_RUN_ACTION = 'AUTO_ANALYZE_READINESS'
-const AUDIT_SOURCE = 'daily-recommendation-email'
 /** A recommendation started by a sync or by the athlete has ended by then, including its retries. */
 const RUN_MAX_MS = 35 * 60 * 1000
 
@@ -55,13 +59,6 @@ const MEASURED_WELLNESS = {
   ]
 }
 
-/**
- * Opening the settings page stores a row with the defaults, and this email used to be on by default.
- * Only a save moves the consent date away from the creation date.
- */
-const isChosenByAthlete = (preference: { createdAt: Date; consentUpdatedAt: Date }) =>
-  preference.consentUpdatedAt.getTime() - preference.createdAt.getTime() > 1000
-
 async function findDueAthletes(now: Date) {
   const recently = { gte: new Date(now.getTime() - ACTIVE_DAYS * DAY_MS) }
   const preferences = await prisma.emailPreference.findMany({
@@ -79,6 +76,7 @@ async function findDueAthletes(now: Date) {
       }
     },
     select: {
+      dailyCoach: true,
       createdAt: true,
       consentUpdatedAt: true,
       dailyCoachTime: true,
@@ -96,26 +94,30 @@ async function findDueAthletes(now: Date) {
     }
   })
 
-  return preferences
-    .filter(isChosenByAthlete)
-    .flatMap(({ user, dailyCoachTime, dailyCoachDays }) => {
-      const timezone = user.timezone || 'UTC'
-      try {
-        const isTime = isWithinPreferredEmailTime({
-          timezone,
-          preferredTime: dailyCoachTime || DEFAULT_TIME,
-          now,
-          leadMinutes: LEAD_MINUTES
-        })
-        if (!isTime) return []
-        const today = getUserLocalDate(timezone, now)
-        if (!dailyCoachDays.includes(formatDateUTC(today, 'EEEE').toUpperCase())) return []
-        return [{ ...user, today, day: formatDateUTC(today, 'yyyy-MM-dd') }]
-      } catch (error) {
-        logger.warn('Skipping daily email: unusable timezone', { userId: user.id, timezone, error })
-        return []
-      }
-    })
+  return preferences.filter(wantsDailyEmail).flatMap(({ user, dailyCoachTime, dailyCoachDays }) => {
+    const timezone = user.timezone || 'UTC'
+    try {
+      const isTime = isWithinPreferredEmailTime({
+        timezone,
+        preferredTime: dailyCoachTime || DEFAULT_TIME,
+        now,
+        leadMinutes: LEAD_MINUTES
+      })
+      if (!isTime) return []
+      const today = getUserLocalDate(timezone, now)
+      if (!dailyCoachDays.includes(formatDateUTC(today, 'EEEE').toUpperCase())) return []
+      const isLastRun = !isWithinPreferredEmailTime({
+        timezone,
+        preferredTime: dailyCoachTime || DEFAULT_TIME,
+        now: new Date(now.getTime() + RUN_INTERVAL_MS),
+        leadMinutes: LEAD_MINUTES
+      })
+      return [{ ...user, today, day: formatDateUTC(today, 'yyyy-MM-dd'), isLastRun }]
+    } catch (error) {
+      logger.warn('Skipping daily email: unusable timezone', { userId: user.id, timezone, error })
+      return []
+    }
+  })
 }
 
 type DueAthlete = Awaited<ReturnType<typeof findDueAthletes>>[number]
@@ -149,6 +151,7 @@ async function loadToday(athletes: DueAthlete[], now: Date) {
         id: true,
         userId: true,
         date: true,
+        createdAt: true,
         status: true,
         recommendation: true,
         reasoning: true,
@@ -166,13 +169,18 @@ async function loadToday(athletes: DueAthlete[], now: Date) {
   ])
 
   const ownRuns = new Set<string>()
-  const runningFor = new Set(
-    recommendations.filter((r) => r.status === 'PROCESSING').map((r) => r.userId)
-  )
+  /** When the last run of each athlete that may still be busy was started. */
+  const runningSince = new Map<string, Date>()
+  const addRun = (userId: string, startedAt: Date) => {
+    const known = runningSince.get(userId)
+    if (!known || known < startedAt) runningSince.set(userId, startedAt)
+  }
+  for (const r of recommendations) if (r.status === 'PROCESSING') addRun(r.userId, r.createdAt)
   for (const run of automaticRuns) {
     const metadata = run.metadata as { source?: string; day?: string } | null
     if (metadata?.source === AUDIT_SOURCE) ownRuns.add(`${run.userId}:${metadata.day}`)
-    else if (now.getTime() - run.createdAt.getTime() < RUN_MAX_MS) runningFor.add(run.userId!)
+    else if (now.getTime() - run.createdAt.getTime() < RUN_MAX_MS)
+      addRun(run.userId!, run.createdAt)
   }
 
   return {
@@ -185,11 +193,16 @@ async function loadToday(athletes: DueAthlete[], now: Date) {
         .map((r) => [`${r.userId}:${formatDateUTC(r.date, 'yyyy-MM-dd')}`, r])
     ),
     ownRuns,
-    runningFor
+    runningSince
   }
 }
 
-async function startRecommendation({ id: userId, day }: DueAthlete, now: Date, delay: number) {
+async function startRecommendation(
+  { id: userId, today, day }: DueAthlete,
+  now: Date,
+  delay: number
+) {
+  const inputs = await recommendationInputs(userId, today)
   await dispatchTask(
     'recommend-today-activity',
     { userId, date: now, source: 'AUTOMATIC', emailForDay: day },
@@ -206,7 +219,7 @@ async function startRecommendation({ id: userId, day }: DueAthlete, now: Date, d
     userId,
     action: AUTO_RUN_ACTION,
     resourceType: 'ActivityRecommendation',
-    metadata: { date: now.toISOString(), day, source: AUDIT_SOURCE }
+    metadata: { date: now.toISOString(), day, source: AUDIT_SOURCE, inputs }
   })
 }
 
@@ -226,7 +239,10 @@ export const dailyRecommendationEmailCron = task({
     const counts = { due: due.length, emailed: 0, started: 0, failed: 0 }
     if (due.length === 0) return { success: true, ...counts }
 
-    const { sentKeys, suppressed, recommendations, ownRuns, runningFor } = await loadToday(due, now)
+    const { sentKeys, suppressed, recommendations, ownRuns, runningSince } = await loadToday(
+      due,
+      now
+    )
     const open = due.filter(
       (athlete) =>
         !sentKeys.has(dailyRecommendationEmailKey(athlete.id, athlete.today)) &&
@@ -235,7 +251,11 @@ export const dailyRecommendationEmailCron = task({
 
     const emails = open.flatMap((athlete) => {
       const recommendation = recommendations.get(`${athlete.id}:${athlete.day}`)
-      return recommendation ? [{ athlete, recommendation }] : []
+      if (!recommendation) return []
+      // A newer one is on its way. The last run of the day sends what there is.
+      const startedAt = runningSince.get(athlete.id)
+      if (startedAt && startedAt > recommendation.createdAt && !athlete.isLastRun) return []
+      return [{ athlete, recommendation }]
     })
     const starts = open.filter(
       (athlete) =>
@@ -243,7 +263,7 @@ export const dailyRecommendationEmailCron = task({
         athlete.aiAutoAnalyzeReadiness &&
         allowsAutomaticAi(athlete) &&
         !ownRuns.has(`${athlete.id}:${athlete.day}`) &&
-        !runningFor.has(athlete.id)
+        !runningSince.has(athlete.id)
     )
     const startInterval = Math.min(AI_START_INTERVAL_MS, AI_START_SPREAD_MS / starts.length)
 

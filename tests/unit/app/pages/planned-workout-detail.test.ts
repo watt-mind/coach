@@ -235,6 +235,23 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
 
     const mountState = async () => proxyRefs(((await mountPage()) as any).setupState) as any
 
+    it('opens the exercise editor, not the interval text, for strength (CW-1337)', async () => {
+      const strength = structured(4)
+      strength.workout.type = 'Gym'
+      respond({ [url]: () => strength })
+      const page = await mountState()
+      const items = Object.values(page).find(
+        (value: any) =>
+          Array.isArray(value?.[0]) &&
+          value[0].some((i: any) => i?.label === 'Edit structure' || i?.label === 'Edit Structure')
+      ) as any
+
+      items[0].find((i: any) => /^edit structure$/i.test(i.label)).onSelect()
+
+      expect(page.activeStepsTab).toBe('edit')
+      expect(page.showStructureModal).toBe(false)
+    })
+
     it('closes the text editor when the current structure cannot be loaded', async () => {
       respond({ [url]: () => structured(4) })
       const page = await mountState()

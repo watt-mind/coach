@@ -873,6 +873,7 @@
 </template>
 
 <script setup lang="ts">
+  import { hasStructureDraft } from '~/utils/structure-draft'
   import { useTranslate } from '@tolgee/vue'
 
   import draggable from 'vuedraggable'
@@ -1040,6 +1041,10 @@
   const manualDurationMinutes = ref<number>(0)
   const manualTssInput = ref<string>('')
 
+  const draftText = () =>
+    JSON.stringify([localBlocks.value, manualDurationMinutes.value, manualTssInput.value])
+  let initialDraft = ''
+
   function resetFromProps() {
     localBlocks.value = normalizeStrengthBlocks({
       ...(props.structuredWorkout || {}),
@@ -1062,11 +1067,23 @@
       props.initialTss != null && Number.isFinite(Number(props.initialTss))
         ? String(Math.round(Number(props.initialTss)))
         : ''
+    initialDraft = draftText()
   }
 
   watch(() => [props.structuredWorkout, props.exercises], resetFromProps, {
     immediate: true,
     deep: true
+  })
+
+  watch(
+    [localBlocks, manualDurationMinutes, manualTssInput],
+    () => {
+      hasStructureDraft.value = draftText() !== initialDraft
+    },
+    { deep: true }
+  )
+  onBeforeUnmount(() => {
+    hasStructureDraft.value = false
   })
 
   watch(

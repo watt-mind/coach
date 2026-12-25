@@ -118,6 +118,8 @@ describe('GET /api/profile/dashboard', () => {
       distanceUnits: 'Miles',
       temperatureUnits: 'Fahrenheit'
     })
+    // A workout recorded by two apps counts once.
+    expect(vi.mocked(workoutRepository.count).mock.calls[0]![1]?.includeDuplicates).toBeFalsy()
   })
 
   it('keeps the newest readiness while falling back to the latest sleep-bearing record', async () => {

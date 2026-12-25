@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { emailNewRecommendation } from '../../server/utils/daily-recommendation-email'
 import { prisma } from '../../server/utils/db'
 import { EmailDeliveryService } from '../../server/utils/services/emailDeliveryService'
+import { isDailyEmailRecommendationCurrent } from '../../server/utils/recommendation-inputs'
 import { dispatchTask } from '../../server/utils/task-dispatcher'
 import { dailyRecommendationEmailCron } from '../../trigger/daily-recommendation-email'
 
@@ -288,14 +289,108 @@ describe('what the job sends or starts', () => {
     expect(names('recommend-today-activity')).toEqual(['asking'])
   })
 
+  it('sends the renewed recommendation instead of the one it replaces (CW-1346)', async () => {
+    const id = await athlete('renewing')
+    await recommend(id, { createdAt: new Date('2026-11-09T05:00:00Z'), reasoning: 'Old' })
+    const renewed = await recommend(id, {
+      createdAt: new Date('2026-11-09T06:44:00Z'),
+      status: 'PROCESSING',
+      reasoning: 'New'
+    })
+
+    await tick('2026-11-09T06:45:00Z')
+    expect(dispatchTask).not.toHaveBeenCalled()
+
+    await prisma.activityRecommendation.update({
+      where: { id: renewed.id },
+      data: { status: 'COMPLETED' }
+    })
+    await tick('2026-11-09T07:00:00Z')
+    expect(dispatched('send-email').map(({ props }) => props.reasoning)).toEqual(['New'])
+  })
+
+  it.each([
+    ['its run was lost', '2026-11-09T06:44:00Z', '2026-11-09T07:30:00Z'],
+    ['the window closes', '2026-11-09T07:40:00Z', '2026-11-09T07:45:00Z']
+  ])('sends the older recommendation when %s (CW-1346)', async (_name, createdAt, now) => {
+    const id = await athlete('fallback')
+    await recommend(id, { createdAt: new Date('2026-11-09T05:00:00Z'), reasoning: 'Old' })
+    await recommend(id, { createdAt: new Date(createdAt), status: 'PROCESSING' })
+
+    await tick(now)
+
+    expect(dispatched('send-email').map(({ props }) => props.reasoning)).toEqual(['Old'])
+  })
+
+  it('does not wait for a sync run that has finished (CW-1346)', async () => {
+    const userId = await athlete('synced')
+    await prisma.auditLog.create({
+      data: {
+        userId,
+        action: 'AUTO_ANALYZE_READINESS',
+        metadata: { source: 'ingest-all' },
+        createdAt: new Date('2026-11-09T06:30:00Z')
+      }
+    })
+    await recommend(userId, { createdAt: new Date('2026-11-09T06:33:00Z') })
+
+    await tick('2026-11-09T06:45:00Z')
+
+    expect(names('send-email')).toEqual(['synced'])
+  })
+
+  it('knows whether a later sync brought anything new (CW-1346)', async () => {
+    const night = { date: today, hrv: 60, sleepSecs: 27000 }
+    const userId = await athlete('resync', { user: { wellness: { create: night } } })
+    const wellness = { where: { userId, date: today } }
+    const isCurrent = () => isDailyEmailRecommendationCurrent(userId, today)
+
+    expect(await isCurrent()).toBe(false)
+    await tick('2026-11-09T06:45:00Z')
+    // Still running, or failed
+    expect(await isCurrent()).toBe(false)
+
+    // The database sets the time of the audit entry.
+    await recommend(userId, { createdAt: new Date('2099-01-01T00:00:00Z') })
+    await prisma.wellness.updateMany({ ...wellness, data: { hrv: 60, ctl: 51 } })
+    expect(await isCurrent()).toBe(true)
+
+    await prisma.wellness.updateMany({ ...wellness, data: { hrv: 45 } })
+    expect(await isCurrent()).toBe(false)
+    await prisma.wellness.updateMany({ ...wellness, data: { hrv: 60 } })
+    expect(await isCurrent()).toBe(true)
+
+    // Unanswered questions are not feedback.
+    const question = { id: 'q', text: 'Any pain?' }
+    const { id } = await prisma.dailyCheckin.create({
+      data: { userId, date: today, questions: [question] }
+    })
+    expect(await isCurrent()).toBe(true)
+    const answer = (questions: any[]) =>
+      prisma.dailyCheckin.update({ where: { id }, data: { questions } })
+    await answer([{ ...question, answer: 'YES' }])
+    expect(await isCurrent()).toBe(false)
+    await answer([question])
+
+    await prisma.workout.updateMany({ where: { userId }, data: { feel: 1 } })
+    expect(await isCurrent()).toBe(false)
+    await prisma.workout.updateMany({ where: { userId }, data: { feel: null } })
+    expect(await isCurrent()).toBe(true)
+
+    await prisma.calendarNote.create({
+      data: { userId, startDate: today, title: 'Sick', category: 'SICK', externalId: 'sick' }
+    })
+    expect(await isCurrent()).toBe(false)
+  })
+
   it('goes on after an athlete that fails, and spreads the starts', async () => {
     for (const name of ['a', 'b', 'c']) await athlete(name)
     vi.mocked(dispatchTask).mockRejectedValueOnce(new Error('Redis is busy'))
 
     expect(await tick()).toEqual({ success: false, due: 3, emailed: 0, started: 2, failed: 1 })
-    expect(vi.mocked(dispatchTask).mock.calls.map(([, , options]) => options?.delay ?? 0)).toEqual([
-      0, 15_000, 30_000
-    ])
+    // Each start first reads its data, so they may come in another order.
+    const delays = vi.mocked(dispatchTask).mock.calls.map(([, , options]) => options?.delay ?? 0)
+    expect(delays.map(Number).sort((a, b) => a - b)).toEqual([0, 15_000, 30_000])
   })
 })
 
@@ -320,6 +415,8 @@ describe('one email a day', () => {
       source: 'AUTOMATIC',
       timezone: 'UTC',
       preferences: {
+        createdAt: new Date('2026-06-01T10:00:00Z'),
+        consentUpdatedAt: new Date('2026-06-01T10:05:00Z'),
         dailyCoach: true,
         globalUnsubscribe: false,
         dailyCoachDays: ALL_DAYS,
