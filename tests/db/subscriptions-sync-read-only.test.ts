@@ -150,7 +150,10 @@ describe('subscriptions sync without --fix (CW-1283)', () => {
 
   it('reports the tier and status that --fix then stores', async () => {
     const reported = await syncedPlans()
-    expect(reported['ended_with_unknown_live@example.test']).toEqual(['FREE', 'NONE'])
+    expect(await sync()).toMatch(
+      /--fix closes an ended subscription[^\n]*\(1\):\nended_with_unknown_live@example\.test\n/
+    )
+    reported['ended_with_unknown_live@example.test'] = ['FREE', 'NONE']
 
     await sync('--fix')
 

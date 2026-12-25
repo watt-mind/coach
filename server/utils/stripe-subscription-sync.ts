@@ -10,7 +10,6 @@ import { prisma } from './db'
 import {
   canonicalSubscriptionFields,
   ensureLegacyStripeSubscription,
-  missingLegacyStripeRow,
   findKeptOldStripeRow,
   isKeptOldStripeRow,
   recomputeCanonicalSubscription,
@@ -249,29 +248,6 @@ export function previewStripeSubscription(
       user.stripeSubscriptionId !== expected.stripeSubscriptionId ||
       !sameDate(user.subscriptionPeriodEnd, expected.subscriptionPeriodEnd)
   }
-}
-
-/** What `endStripeSubscriptions` would leave on the user, or null when it would end nothing. */
-export function previewEndedStripeSubscriptions(
-  user: Pick<
-    User,
-    | 'id'
-    | 'subscriptionTier'
-    | 'subscriptionStatus'
-    | 'subscriptionPeriodEnd'
-    | 'stripeSubscriptionId'
-  >,
-  rows: ProviderSubscription[],
-  endedIds: string[]
-) {
-  const isEnded = (row: Pick<ProviderSubscription, 'provider' | 'externalId'>) =>
-    row.provider === 'STRIPE' && endedIds.includes(row.externalId)
-  const endsOwn = endedIds.includes(user.stripeSubscriptionId ?? '')
-  if (!endsOwn && !rows.some((row) => isEnded(row) && !ENDED.includes(row.status))) return null
-
-  const missingRow = missingLegacyStripeRow({ ...user, providerSubscriptions: rows })
-  const left = [...rows, ...(missingRow ? [missingRow] : [])].filter((row) => !isEnded(row))
-  return canonicalSubscriptionFields(projectProviderSubscriptions(left))
 }
 
 function sameDate(a: Date | null, b: Date | null) {

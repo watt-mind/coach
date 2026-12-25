@@ -1,7 +1,7 @@
 import { Command } from 'commander'
 import chalk from 'chalk'
 import 'dotenv/config'
-import { PrismaClient, type User } from '@prisma/client'
+import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import Stripe from 'stripe'
@@ -18,34 +18,11 @@ import {
   endedStripeSubscriptionIds,
   endStripeSubscriptions,
   findCurrentStripeSubscription,
-  previewEndedStripeSubscriptions,
   previewStripeSubscription,
   recordStripeSubscription,
   stripeSyncTime,
   toStripeProviderState
 } from '../../server/utils/stripe-subscription-sync'
-
-type PlanFields = Pick<User, 'subscriptionTier' | 'subscriptionStatus' | 'subscriptionPeriodEnd'>
-
-const shortId = (id?: string | null) => (id ? `${id.substring(0, 8)}...` : 'NONE')
-const day = (date: Date | null) => date?.toISOString().split('T')[0] ?? 'NONE'
-
-const describeMismatch = (
-  user: PlanFields & Pick<User, 'email' | 'stripeSubscriptionId'>,
-  expected: PlanFields,
-  current: Stripe.Subscription | null | undefined
-) => ({
-  Email: user.email,
-  'DB Tier': user.subscriptionTier,
-  'Expected Tier': expected.subscriptionTier,
-  'DB Status': user.subscriptionStatus,
-  'Expected Status': expected.subscriptionStatus,
-  'DB End': day(user.subscriptionPeriodEnd),
-  'Expected End': day(expected.subscriptionPeriodEnd),
-  'Stripe Status': current?.status ?? 'NONE',
-  'DB Sub ID': shortId(user.stripeSubscriptionId),
-  'Stripe Sub ID': shortId(current?.id)
-})
 
 const syncCommand = new Command('sync')
   .description('Audit and sync user subscription statuses with Stripe')
@@ -151,6 +128,7 @@ const syncCommand = new Command('sync')
       const keptUserIds: string[] = []
       let fixCount = 0
       let errorCount = 0
+      const endingEmails: string[] = []
       let knownCustomerCount = 0
       let unknownCustomerCount = 0
       const keptPlanMarks: (() => Promise<unknown>)[] = []
@@ -210,13 +188,19 @@ const syncCommand = new Command('sync')
             console.log(
               chalk.yellow('paid for an unknown product; only ended subscriptions are closed')
             )
-            const expected = previewEndedStripeSubscriptions(u, u.providerSubscriptions, endedIds)
-            if (expected) results.push(describeMismatch(u, expected, null))
+            const endsStoredPlan =
+              endedIds.includes(u.stripeSubscriptionId ?? '') ||
+              u.providerSubscriptions.some(
+                (row) =>
+                  row.provider === 'STRIPE' &&
+                  endedIds.includes(row.externalId) &&
+                  !['EXPIRED', 'REVOKED'].includes(row.status)
+              )
+            if (endsStoredPlan) endingEmails.push(u.email)
             if (fix && endedIds.length > 0) {
               const knownIds = subscriptions.data.map((item) => item.id)
               await keepOldStripePlan(stripe, u.id, { knownIds })
               await endStripeSubscriptions(u.id, endedIds, syncedAt)
-              if (expected) fixCount++
             }
             continue
           }
@@ -252,7 +236,20 @@ const syncCommand = new Command('sync')
 
           if (hasMismatch) {
             console.log(chalk.red('MISMATCH'))
-            results.push(describeMismatch(u, expected, current))
+            results.push({
+              Email: u.email,
+              'DB Tier': u.subscriptionTier,
+              'Expected Tier': expected.subscriptionTier,
+              'DB Status': u.subscriptionStatus,
+              'Expected Status': expected.subscriptionStatus,
+              'DB End': u.subscriptionPeriodEnd?.toISOString().split('T')[0] ?? 'NONE',
+              'Expected End': expected.subscriptionPeriodEnd?.toISOString().split('T')[0] ?? 'NONE',
+              'Stripe Status': current?.status ?? 'NONE',
+              'DB Sub ID': u.stripeSubscriptionId
+                ? `${u.stripeSubscriptionId.substring(0, 8)}...`
+                : 'NONE',
+              'Stripe Sub ID': current ? `${current.id.substring(0, 8)}...` : 'NONE'
+            })
 
             if (fix) {
               await recordStripeSubscription(
@@ -291,6 +288,17 @@ const syncCommand = new Command('sync')
         for (const id of keptUserIds) console.log(id)
       }
 
+      if (endingEmails.length > 0) {
+        // What is left depends on the other rows, so the outcome is not predicted here.
+        console.log(
+          '\n' +
+            chalk.bold(
+              `${fix ? 'Closed' : '--fix closes'} an ended subscription, can lose access, check by hand (${endingEmails.length}):`
+            )
+        )
+        for (const email of endingEmails) console.log(email)
+      }
+
       if (results.length > 0) {
         console.log('\n' + chalk.bold('Discrepancies Found:'))
         console.table(results)
@@ -302,7 +310,7 @@ const syncCommand = new Command('sync')
             chalk.yellow(`\nFound ${results.length} discrepancy(ies). Run with --fix to resolve.`)
           )
         }
-      } else if (errorCount === 0) {
+      } else if (errorCount === 0 && endingEmails.length === 0) {
         console.log(chalk.green('\n✅ No discrepancies found. All users are in sync with Stripe.'))
       }
       if (errorCount > 0) {
