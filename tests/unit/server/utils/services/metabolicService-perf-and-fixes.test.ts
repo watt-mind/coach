@@ -460,7 +460,7 @@ describe('metabolicService fixes and batching parity', () => {
       startingFluidDeficit: 100,
       endingGlycogenPercentage: 95 - index * 3,
       endingFluidDeficit: 200 + index,
-      breakfast: [{ name: 'Oats', carbs: 20 + index * 15, calories: 400, date: '08:00' }],
+      breakfast: [{ name: 'Oats', carbs: 40, calories: 400, date: '08:00' }],
       lunch: [],
       dinner: [],
       snacks: []

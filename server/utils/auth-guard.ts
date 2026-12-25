@@ -1,3 +1,4 @@
+import type { User } from '@prisma/client'
 import { createError, getHeader } from 'h3'
 import type { H3Event } from 'h3'
 import { oauthRepository } from './repositories/oauthRepository'
@@ -95,15 +96,12 @@ export async function requireAuth(
   const session = await getServerSession(event)
   if ((session?.user as any)?.id) {
     const sessionUserId = (session!.user as any).id
-    const cachedFullUser = (event.context as Record<string, unknown> | undefined)?.[
-      RESOLVED_FULL_USER_KEY
-    ] as { id?: string } | undefined
+    // Set by the session of this request when it acts as somebody else.
+    const cachedFullUser = event.context?.[RESOLVED_FULL_USER_KEY] as User | undefined
     const user =
       cachedFullUser?.id === sessionUserId
-        ? (cachedFullUser as any)
-        : await prisma.user.findUnique({
-            where: { id: sessionUserId }
-          })
+        ? cachedFullUser
+        : await prisma.user.findUnique({ where: { id: sessionUserId } })
     if (user) {
       ensureActiveUser(user)
       // Admin rights belong to the signed-in account, never to an act-as session.
