@@ -3,8 +3,8 @@ import { isIntegrationAuthError } from './integration-errors'
 
 type IngestionFailureContext = {
   userId: string
-  startDate: string
-  endDate: string
+  startDate?: string
+  endDate?: string
 }
 
 export function buildAuthFailureResult(
