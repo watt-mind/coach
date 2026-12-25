@@ -1,4 +1,5 @@
 import { getServerSession } from '#auth'
+import { hasActAsAthleteSelection } from '../../../utils/acting-as-athlete'
 import type { CoachPublicSectionType } from '../../../../shared/public-presence'
 import { prisma } from '../../../utils/db'
 import type { getPublicAuthorSummary } from '../../../utils/public-plan-response'
@@ -21,6 +22,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const session = await getServerSession(event)
+  const sessionUserId = (session?.user as any)?.id
+  const effectiveViewerId = hasActAsAthleteSelection(event, sessionUserId) ? null : sessionUserId
 
   const user = await prisma.user.findFirst({
     where: {
@@ -105,7 +108,7 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  if (!user || !canViewPublicPage(user, (session?.user as any)?.id)) {
+  if (!user || !canViewPublicPage(user, effectiveViewerId)) {
     throw createError({ statusCode: 404, message: 'Coach profile not found.' })
   }
 
@@ -177,7 +180,7 @@ export default defineEventHandler(async (event) => {
     featuredPlans,
     remainingPlans,
     viewer: {
-      isOwner: (session?.user as any)?.id === user.id
+      isOwner: Boolean(effectiveViewerId && effectiveViewerId === user.id)
     }
   }
 })

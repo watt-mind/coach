@@ -1,4 +1,5 @@
 import { getServerSession } from '#auth'
+import { hasActAsAthleteSelection } from '../../../utils/acting-as-athlete'
 import { prisma } from '../../../utils/db'
 import type { AthletePublicSectionType } from '../../../../shared/public-presence'
 import { canViewPublicPage, resolveAthletePublicProfile } from '../../../utils/public-presence'
@@ -10,6 +11,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const session = await getServerSession(event)
+  const sessionUserId = (session?.user as any)?.id
+  const effectiveViewerId = hasActAsAthleteSelection(event, sessionUserId) ? null : sessionUserId
 
   const user = await prisma.user.findFirst({
     where: {
@@ -27,7 +30,7 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  if (!user || !canViewPublicPage(user, (session?.user as any)?.id)) {
+  if (!user || !canViewPublicPage(user, effectiveViewerId)) {
     throw createError({ statusCode: 404, message: 'Athlete profile not found.' })
   }
 
@@ -64,7 +67,7 @@ export default defineEventHandler(async (event) => {
       achievements: isVisible('achievements') ? profile.achievements : []
     },
     viewer: {
-      isOwner: (session?.user as any)?.id === user.id
+      isOwner: Boolean(effectiveViewerId && effectiveViewerId === user.id)
     }
   }
 })

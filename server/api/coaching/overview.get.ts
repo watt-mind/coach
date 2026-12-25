@@ -1,4 +1,5 @@
 import { requireAuth } from '../../utils/auth-guard'
+import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
 import { coachingRepository } from '../../utils/repositories/coachingRepository'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { getWorkoutIcon } from '../../utils/activity-types'
@@ -26,6 +27,7 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
   const userAuth = await requireAuth(event, ['coaching:read'])
+  rejectWhileActingAsAthlete(event.context?.session)
   const coachId = userAuth.id
 
   const [athleteRelationships, pendingRequests] = await Promise.all([
