@@ -126,7 +126,7 @@ const toLoggedInstant = (value: string, day: string, dateUtc: Date, timezone: st
 /** The time the model passed, if it is one: a bare date or words such as "noon" are not. */
 const passedTime = (value: string | undefined, day: Date, timezone: string) =>
   value &&
-  !/^\d{4}-\d{2}-\d{2}$/.test(value.trim()) &&
+  /^(\d{4}-\d{2}-\d{2}[T ])?\d{1,2}:\d{2}/.test(value.trim()) &&
   parseDateTimeInTimezone(value, timezone, day)
     ? value
     : undefined
@@ -760,6 +760,15 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       if ('error' in parsedDate) return parsedDate.error
 
       const dateUtc = parsedDate.date
+      const unreadable = updates.find(
+        ({ logged_at }) => logged_at && !passedTime(logged_at, dateUtc, timezone)
+      )
+      if (unreadable) {
+        return {
+          error: `"${unreadable.logged_at}" is not a time. Nothing was saved. Use 24-hour HH:mm.`
+        }
+      }
+
       let updatedCount = 0
       let separatedMessage = ''
 

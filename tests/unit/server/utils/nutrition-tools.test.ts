@@ -634,12 +634,28 @@ describe('log_hydration_intake SET', () => {
     ])
     expect(named).not.toHaveProperty('time_note')
 
-    for (const logged_at of [undefined, 'around noon']) {
+    for (const logged_at of [undefined, 'around noon', 'around 12']) {
       const assumed: any = await logMeal('snacks', { name: 'Banana', calories: 105, logged_at })
       expect(assumed.logged_times[0].assumed).toBe(true)
       expect(assumed.time_note).toContain('assumed')
       expect(new Date(row.snacks.at(-1).logged_at).getTime()).not.toBeNaN()
     }
+  })
+
+  it('refuses to move an item to something that is not a time', async () => {
+    await logMeal('snacks', { name: 'Banana', calories: 105, logged_at: '09:15' })
+    const { id, logged_at } = row.snacks[0]
+    const move = (time: string) =>
+      run(tools().patch_nutrition_items, {
+        date,
+        meal_type: 'snacks',
+        updates: [{ item_id: id, logged_at: time }]
+      })
+
+    expect(await move('around noon')).toMatchObject({ error: expect.stringContaining('HH:mm') })
+    expect(row.snacks[0].logged_at).toBe(logged_at)
+    await move('12:00')
+    expect(row.snacks[0].logged_at).not.toBe(logged_at)
   })
 
   it('reads a bare date as no time', async () => {
