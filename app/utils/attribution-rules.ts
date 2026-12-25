@@ -4,6 +4,8 @@ export interface AttributionRule {
   /** Leave the logos out for a provider that is credited in plain text. */
   logoLight?: string
   logoDark?: string
+  /** The logo spells the name, so no label stands beside it. */
+  logoHasName?: boolean
   requiresDeviceName: boolean
   // Function to format the text displayed next to the logo
   textFormat: (deviceName?: string) => string
@@ -23,8 +25,9 @@ export const ATTRIBUTION_RULES: Record<string, AttributionRule> = {
     logoHeightClass: 'h-6'
   },
   strava: {
-    logoLight: '/images/logos/strava_powered_by.png',
-    logoDark: '/images/logos/strava_powered_by.png', // Strava usually has a single "Powered by" asset
+    logoLight: '/images/logos/strava_powered_by_black.png',
+    logoDark: '/images/logos/strava_powered_by.png',
+    logoHasName: true,
     requiresDeviceName: false,
     textFormat: () => '',
     logoHeightClass: 'h-5 sm:h-6',
