@@ -147,7 +147,7 @@ describe('nutrition report quota tracking (CW-846)', () => {
       'user-1',
       expect.objectContaining({
         endDate: new Date('2026-03-08T00:00:00.000Z'),
-        where: { calories: { not: null } },
+        where: { calories: { gt: 0 } },
         limit: 3
       })
     )

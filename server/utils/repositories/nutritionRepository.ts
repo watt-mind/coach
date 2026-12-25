@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { prisma } from '../db'
 import { Prisma } from '@prisma/client'
 
@@ -36,8 +37,26 @@ const CLEARED_ANALYSIS = {
   timingOptimizationExplanation: null
 }
 
-const clearStaleAnalysis = <T extends object>(data: T) =>
-  INTAKE_FIELDS.some((field) => (data as Record<string, unknown>)[field] !== undefined)
+/** Whether writing `next` over `prev` leaves the logged intake as it is. */
+function isSameIntake(next: unknown, prev: unknown) {
+  if (prev === undefined) return false
+  // Int columns store a fraction as a whole number
+  if (typeof next === 'number' && typeof prev === 'number' && Number.isInteger(prev)) {
+    return Math.abs(next - prev) < 1
+  }
+  // Stored JSON has no undefined values, and its object keys in any order
+  return isDeepStrictEqual(JSON.parse(JSON.stringify(next)), prev)
+}
+
+/** Without the stored row every write of an intake field counts as a change. */
+const clearStaleAnalysis = <T extends object>(data: T, stored?: object) =>
+  INTAKE_FIELDS.some((field) => {
+    const next = (data as Record<string, unknown>)[field]
+    return (
+      next !== undefined &&
+      !isSameIntake(next, (stored as Record<string, unknown> | undefined)?.[field])
+    )
+  })
     ? { ...data, ...CLEARED_ANALYSIS }
     : data
 
@@ -261,7 +280,7 @@ export const nutritionRepository = {
       return await prisma.nutrition.update({
         where: { id: snapshot.id, userId, date, updatedAt: snapshot.updatedAt },
         data: {
-          ...clearStaleAnalysis(data),
+          ...clearStaleAnalysis(data, snapshot),
           sourcePrecedence: source,
           // Ensure a successful upload invalidates its snapshot even within one millisecond.
           updatedAt: new Date(Math.max(Date.now(), snapshot.updatedAt.getTime() + 1))

@@ -243,7 +243,7 @@ export const analyzeLast3NutritionTask = task({
       const nutritionDays = await nutritionRepository.getForUser(userId, {
         startDate,
         endDate: getUserLocalDate(timezone),
-        where: { calories: { not: null } },
+        where: { calories: { gt: 0 } },
         limit: 3,
         orderBy: { date: 'desc' }
       })

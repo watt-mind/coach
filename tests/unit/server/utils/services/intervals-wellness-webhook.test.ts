@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { IntervalsService } from '../../../../../server/utils/services/intervalsService'
 import { wellnessRepository } from '../../../../../server/utils/repositories/wellnessRepository'
+import { athleteMetricsService } from '../../../../../server/utils/athleteMetricsService'
+import { bodyMeasurementService } from '../../../../../server/utils/services/bodyMeasurementService'
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
@@ -19,6 +21,10 @@ vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
 }))
 vi.mock('../../../../../server/utils/services/bodyMeasurementService', () => ({
   bodyMeasurementService: { recordWellnessMetrics: vi.fn() }
+}))
+
+vi.mock('../../../../../server/utils/athleteMetricsService', () => ({
+  athleteMetricsService: { updateMetrics: vi.fn() }
 }))
 
 const imported = {
@@ -46,6 +52,23 @@ describe('Intervals.icu wellness webhook (CW-1188)', () => {
       updated: '2026-12-23T12:00:00Z'
     })
     expect(wellnessRepository.upsert).not.toHaveBeenCalled()
+  })
+
+  it('applies only the newest recent weight of the records, once', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T12:00:00Z') })
+    await IntervalsService.ingestWebhookWellnessRecords('user-1', [
+      { id: '2026-12-24', weight: 71 },
+      { id: '2026-12-23', weight: 70 }
+    ])
+    vi.useRealTimers()
+
+    expect(athleteMetricsService.updateMetrics).toHaveBeenCalledTimes(1)
+    expect(athleteMetricsService.updateMetrics).toHaveBeenCalledWith(
+      'user-1',
+      { weight: 71, date: new Date('2026-12-24T00:00:00Z') },
+      { weightUpdateSource: 'sync' }
+    )
+    expect(bodyMeasurementService.recordWellnessMetrics).toHaveBeenCalledTimes(2)
   })
 
   it.each([

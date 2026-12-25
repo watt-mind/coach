@@ -16,6 +16,7 @@ import {
   fetchYazioConsumedItems,
   fetchYazioProductDetails,
   findStoredYazioProduct,
+  findUnresolvedYazioProductIds,
   getYazioPassword,
   hasStoredYazioData,
   hasUnresolvedYazioItems,
@@ -195,9 +196,13 @@ export const ingestYazioTask = task({
             }
           }
 
+          // Products of an older day that an earlier sync could not look up
+          let unresolvedProductIds: string[] = []
+
           if (!isRecentDate) {
             // For older dates, check if we already have complete data
             const existing = await nutritionRepository.getByDate(userId, dateObj)
+            unresolvedProductIds = findUnresolvedYazioProductIds(existing)
 
             // Skip if record exists and already has product names (check first meal item)
             if (existing && existing.breakfast) {
@@ -304,6 +309,20 @@ export const ingestYazioTask = task({
               })
             )
             enrichedItems.products = productsWithDetails
+          }
+
+          // The day is only saved again once a lookup succeeds, not on every sync
+          if (
+            unresolvedProductIds.length > 0 &&
+            unresolvedProductIds.every((id) =>
+              enrichedItems.products?.some(
+                (item: any) => item.product_id === id && item.unresolved_product
+              )
+            )
+          ) {
+            cachedCount++
+            logger.log(`[${date}] ✓ Products still unknown - skipping (older date)`)
+            continue
           }
 
           // Log simple products (already have names)

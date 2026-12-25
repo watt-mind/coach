@@ -71,6 +71,30 @@ describe('nutritionRepository', () => {
     })
   })
 
+  it('keeps the analysis when an upload repeats the stored intake', async () => {
+    vi.mocked(prisma.nutrition.update).mockResolvedValue({} as any)
+    const stored = {
+      id: 'n-1',
+      updatedAt: new Date('2026-07-21T08:00:00Z'),
+      calories: 500,
+      lunch: [{ id: 'a', calories: 500.4 }],
+      dinner: null
+    }
+    const save = (data: Prisma.NutritionUncheckedUpdateInput) =>
+      nutritionRepository.saveWithVersionCheck(userId, new Date('2026-07-21'), stored, data)
+    const written = () => vi.mocked(prisma.nutrition.update).mock.lastCall![0].data
+
+    await save({
+      calories: 500.4,
+      lunch: [{ calories: 500.4, id: 'a', brand: undefined }],
+      dinner: null
+    })
+    expect(written()).not.toHaveProperty('aiAnalysisStatus')
+
+    await save({ lunch: [{ id: 'a', calories: 300 }] })
+    expect(written()).toMatchObject({ aiAnalysisStatus: 'NOT_STARTED' })
+  })
+
   describe('getPendingAnalysis', () => {
     it('includes QUOTA_EXCEEDED alongside the other pending statuses so rate-limited records are re-processed', async () => {
       vi.mocked(prisma.nutrition.findMany).mockResolvedValue([])
