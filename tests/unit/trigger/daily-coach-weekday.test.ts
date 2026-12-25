@@ -270,8 +270,9 @@ describe('a recommendation that was started for the daily email', () => {
     })
   })
 
-  it('is not emailed for the next day when it ends after midnight', async () => {
+  it('uses no AI and sends nothing when it starts after its day', async () => {
     expect(await runAt('2026-11-10T00:05:00Z')).toEqual([])
+    expect(generateStructuredAnalysis).not.toHaveBeenCalled()
   })
 
   it('is not emailed after the athlete switched the email off', async () => {

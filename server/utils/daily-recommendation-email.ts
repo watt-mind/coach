@@ -99,8 +99,13 @@ export async function emailNewRecommendation(
 
   logger.log(`Triggering daily recommendation email for ${todayDayName}`)
   try {
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } })
-    if (user) await queueDailyRecommendationEmail({ ...content, name: user.name })
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { name: true, deactivatedAt: true }
+    })
+    // Syncs go on for a deactivated account.
+    if (user && !user.deactivatedAt)
+      await queueDailyRecommendationEmail({ ...content, name: user.name })
   } catch (error) {
     logger.warn('Failed to trigger daily recommendation email', { userId, eventKey, error })
   }

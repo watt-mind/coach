@@ -30,20 +30,22 @@ const AI_START_SPREAD_MS = 30 * 60 * 1000
 /** `ingest-all` writes this action too when a sync starts the recommendation. */
 const AUTO_RUN_ACTION = 'AUTO_ANALYZE_READINESS'
 const AUDIT_SOURCE = 'daily-recommendation-email'
-/** A recommendation started by a sync has ended by then, including its retries. */
-const SYNC_RUN_MAX_MS = 35 * 60 * 1000
+/** A recommendation started by a sync or by the athlete has ended by then, including its retries. */
+const RUN_MAX_MS = 35 * 60 * 1000
 
-/** Intervals.icu adds a fitness-only wellness row for every day, also for athletes who stopped. */
+/**
+ * Intervals.icu adds a wellness row for every day, also for athletes who stopped. It holds the
+ * fitness and repeats the last weight and resting heart rate (`tempWeight`, `tempRestingHR`), so
+ * these don't count as measured.
+ */
 const MEASURED_WELLNESS = {
   OR: [
     { hrv: { not: null } },
-    { restingHr: { not: null } },
     { sleepSecs: { not: null } },
     { sleepHours: { not: null } },
     { sleepScore: { not: null } },
     { recoveryScore: { not: null } },
     { readiness: { not: null } },
-    { weight: { not: null } },
     { soreness: { not: null } },
     { fatigue: { not: null } },
     { stress: { not: null } },
@@ -123,12 +125,20 @@ async function loadToday(athletes: DueAthlete[], now: Date) {
       select: { email: true }
     }),
     prisma.activityRecommendation.findMany({
-      where: { userId, date: { in: days.map((day) => new Date(day)) }, status: 'COMPLETED' },
+      where: {
+        userId,
+        date: { in: days.map((day) => new Date(day)) },
+        OR: [
+          { status: 'COMPLETED' },
+          { status: 'PROCESSING', createdAt: { gte: new Date(now.getTime() - RUN_MAX_MS) } }
+        ]
+      },
       orderBy: { createdAt: 'asc' },
       select: {
         id: true,
         userId: true,
         date: true,
+        status: true,
         recommendation: true,
         reasoning: true,
         analysisJson: true
@@ -145,11 +155,13 @@ async function loadToday(athletes: DueAthlete[], now: Date) {
   ])
 
   const ownRuns = new Set<string>()
-  const syncRuns = new Set<string>()
+  const runningFor = new Set(
+    recommendations.filter((r) => r.status === 'PROCESSING').map((r) => r.userId)
+  )
   for (const run of automaticRuns) {
     const metadata = run.metadata as { source?: string; day?: string } | null
     if (metadata?.source === AUDIT_SOURCE) ownRuns.add(`${run.userId}:${metadata.day}`)
-    else if (now.getTime() - run.createdAt.getTime() < SYNC_RUN_MAX_MS) syncRuns.add(run.userId!)
+    else if (now.getTime() - run.createdAt.getTime() < RUN_MAX_MS) runningFor.add(run.userId!)
   }
 
   return {
@@ -157,10 +169,12 @@ async function loadToday(athletes: DueAthlete[], now: Date) {
     suppressed: new Set(suppressions.map((suppression) => suppression.email)),
     // The latest one of a day wins.
     recommendations: new Map(
-      recommendations.map((r) => [`${r.userId}:${formatDateUTC(r.date, 'yyyy-MM-dd')}`, r])
+      recommendations
+        .filter((r) => r.status === 'COMPLETED')
+        .map((r) => [`${r.userId}:${formatDateUTC(r.date, 'yyyy-MM-dd')}`, r])
     ),
     ownRuns,
-    syncRuns
+    runningFor
   }
 }
 
@@ -201,7 +215,7 @@ export const dailyRecommendationEmailCron = task({
     const counts = { due: due.length, emailed: 0, started: 0, failed: 0 }
     if (due.length === 0) return { success: true, ...counts }
 
-    const { sentKeys, suppressed, recommendations, ownRuns, syncRuns } = await loadToday(due, now)
+    const { sentKeys, suppressed, recommendations, ownRuns, runningFor } = await loadToday(due, now)
     const open = due.filter(
       (athlete) =>
         !sentKeys.has(dailyRecommendationEmailKey(athlete.id, athlete.today)) &&
@@ -218,7 +232,7 @@ export const dailyRecommendationEmailCron = task({
         athlete.aiAutoAnalyzeReadiness &&
         allowsAutomaticAi(athlete) &&
         !ownRuns.has(`${athlete.id}:${athlete.day}`) &&
-        !syncRuns.has(athlete.id)
+        !runningFor.has(athlete.id)
     )
     const startInterval = Math.min(AI_START_INTERVAL_MS, AI_START_SPREAD_MS / starts.length)
 

@@ -201,7 +201,7 @@ export async function runRecommendTodayActivity(
     recommendationId?: string
     userFeedback?: string
     source?: 'AUTOMATIC' | 'MANUAL'
-    /** Started for the daily email of this day (yyyy-MM-dd): it is sent whenever the run ends. */
+    /** For the daily email of this day (yyyy-MM-dd): starts only that day, is sent when it ends. */
     emailForDay?: string
   },
   context?: TaskAttemptContext
@@ -290,6 +290,10 @@ export async function runRecommendTodayActivity(
     // 3. Calculate Effective Today based on User's Timezone
     // This fixes issues where server time (UTC) might be ahead/behind user's local "Today"
     const effectiveDate = getUserLocalDate(userTimezone)
+    if (emailForDay && emailForDay !== formatDateUTC(effectiveDate, 'yyyy-MM-dd')) {
+      logger.log('EXIT: The day of the email is over.', { userId, emailForDay })
+      return { success: true, skipped: true, reason: 'EMAIL_DAY_OVER' }
+    }
     const payloadDateObj = new Date(payloadDate)
 
     logger.log('Timezone Context', {

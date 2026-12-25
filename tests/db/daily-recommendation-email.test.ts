@@ -136,9 +136,11 @@ describe('who gets the daily email (CW-1337)', () => {
       workoutAt: null,
       user: { wellness: { create: { date: new Date('2026-11-08'), sleepSecs: 27000 } } }
     })
-    await athlete('fitness-only', {
+    await athlete('carried-over', {
       workoutAt: null,
-      user: { wellness: { create: { date: new Date('2026-11-08'), ctl: 1, atl: 0 } } }
+      user: {
+        wellness: { create: { date: new Date('2026-11-08'), ctl: 1, weight: 70, restingHr: 50 } }
+      }
     })
     const preferences = await prisma.emailPreference.findMany({ orderBy: { id: 'asc' } })
 
@@ -266,6 +268,21 @@ describe('what the job sends or starts', () => {
     expect(names('recommend-today-activity')).toEqual(['syncing'])
   })
 
+  it('waits for a recommendation that the athlete has just asked for', async () => {
+    const id = await athlete('asking')
+    await recommend(id, {
+      status: 'PROCESSING',
+      recommendation: 'pending',
+      createdAt: new Date('2026-11-09T06:55:00Z')
+    })
+
+    await tick()
+    expect(dispatchTask).not.toHaveBeenCalled()
+    // Its run was lost.
+    await tick('2026-11-09T07:45:00Z')
+    expect(names('recommend-today-activity')).toEqual(['asking'])
+  })
+
   it('goes on after an athlete that fails, and spreads the starts', async () => {
     for (const name of ['a', 'b', 'c']) await athlete(name)
     vi.mocked(dispatchTask).mockRejectedValueOnce(new Error('Redis is busy'))
@@ -306,6 +323,12 @@ describe('one email a day', () => {
     })
   const deliver = (payload: any, runId: string) =>
     EmailDeliveryService.runSendEmail(payload, { runId })
+
+  it('is not queued for an account that is deactivated', async () => {
+    const id = await athlete('gone', { user: { deactivatedAt: new Date(NOW) } })
+    await fromSync(id, 'recommendation')
+    expect(dispatchTask).not.toHaveBeenCalled()
+  })
 
   it.each(['job first', 'sync first'])('sends once with the %s', async (order) => {
     const id = await athlete('once')
