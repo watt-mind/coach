@@ -55,6 +55,10 @@ export default defineEventHandler(async (event) => {
   const weekStartUtc = fromZonedTime(weekStartLocal, timezone)
   const weekEndUtc = fromZonedTime(endOfDay(weekEndLocal), timezone)
   const days = eachDayOfInterval({ start: weekStartLocal, end: weekEndLocal })
+  const weekStartKey = format(weekStartLocal, 'yyyy-MM-dd')
+  const weekEndKey = format(weekEndLocal, 'yyyy-MM-dd')
+  const plannedStartDate = new Date(`${weekStartKey}T00:00:00.000Z`)
+  const plannedEndDate = new Date(`${weekEndKey}T23:59:59.999Z`)
   const todayKey = formatDateUTC(getUserLocalDate(timezone, now))
 
   const [allWorkouts, allPlanned] = await Promise.all([
@@ -77,7 +81,7 @@ export default defineEventHandler(async (event) => {
     prisma.plannedWorkout.findMany({
       where: {
         userId: { in: athleteIds },
-        date: { gte: weekStartUtc, lte: weekEndUtc },
+        date: { gte: plannedStartDate, lte: plannedEndDate },
         ...PLANNED_SESSION_WHERE
       },
       select: {
@@ -119,7 +123,7 @@ export default defineEventHandler(async (event) => {
       }
 
       return {
-        date: day,
+        date: new Date(`${dayKey}T00:00:00.000Z`),
         status,
         hasWorkout: dayWorkouts.length > 0,
         hasPlanned: dayPlanned.length > 0,
@@ -166,7 +170,7 @@ export default defineEventHandler(async (event) => {
     feed,
     weekDays: days.map((d) => ({
       label: format(d, 'EEE'),
-      date: d
+      date: new Date(`${format(d, 'yyyy-MM-dd')}T00:00:00.000Z`)
     })),
     pendingRequestCount
   }

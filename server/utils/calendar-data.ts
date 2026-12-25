@@ -579,7 +579,7 @@ export async function getCalendarDataForUser(
   const activities: any[] = []
   const daySummaries: Record<string, any> = {}
   for (const [dateKey, dateActivities] of activitiesByDate.entries()) {
-    activities.push(...dateActivities)
+    activities.push(...dateActivities.map((item) => ({ ...item, dateKey })))
     const planned = dateActivities.filter((a) => a.source === 'planned' && a.status !== 'skipped')
     const completed = dateActivities.filter((a) => a.source === 'completed')
     daySummaries[dateKey] = {

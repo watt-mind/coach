@@ -83,8 +83,6 @@
   const { t } = useTranslate('share')
   const { formatLocalizedDate } = useLocalizedDate()
 
-  const { timezone } = useFormat()
-
   definePageMeta({
     layout: 'share'
   })
@@ -126,7 +124,7 @@
       month: 'long',
       day: 'numeric',
       year: 'numeric',
-      timeZone: timezone.value
+      timeZone: 'UTC'
     })
   }
 

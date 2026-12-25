@@ -378,9 +378,11 @@
                     >
                       <div class="w-14 text-center shrink-0">
                         <p class="text-xs font-medium text-muted">
-                          {{ formatDayShort(workout.date) }}
+                          {{ formatWorkoutDayShort(workout.date) }}
                         </p>
-                        <p class="text-sm font-semibold">{{ formatDateDay(workout.date) }}</p>
+                        <p class="text-sm font-semibold">
+                          {{ formatWorkoutDateDay(workout.date) }}
+                        </p>
                       </div>
                       <div class="min-w-0 flex-1">
                         <p class="text-sm font-semibold truncate">{{ workout.title }}</p>
@@ -551,7 +553,7 @@
                         <div class="min-w-0">
                           <p class="font-semibold">{{ workout.title }}</p>
                           <p class="text-sm text-muted mt-1">
-                            {{ formatLongDate(workout.date) }} •
+                            {{ formatWorkoutLongDate(workout.date) }} •
                             {{ activityTypeLabel(workout.type) || t('preview_workout_fallback') }}
                           </p>
                         </div>
@@ -658,7 +660,7 @@
           <div class="text-lg font-semibold">{{ selectedWorkout.title }}</div>
           <div class="text-xs text-muted">
             {{ activityTypeLabel(selectedWorkout.type) || t('preview_workout_fallback') }} •
-            {{ formatLongDate(selectedWorkout.date) }}
+            {{ formatWorkoutLongDate(selectedWorkout.date) }}
           </div>
         </div>
         <div class="grid grid-cols-2 gap-3">
@@ -724,7 +726,7 @@
 
   const { tr } = useCoachingI18n()
   const { t } = useTranslate('coaching')
-  const { formatDateUTC } = useFormat()
+  const { formatDateUTC, timezone: coachTimezone } = useFormat()
   const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
   const route = useRoute()
   const router = useRouter()
@@ -739,6 +741,7 @@
     name: string | null
     email: string | null
     image: string | null
+    timezone?: string | null
     currentFitnessScore: number | null
     profileLastUpdated: Date | string | null
     recommendations: any[]
@@ -954,6 +957,8 @@
     return rounded > 0 ? `+${formatNumber(rounded)}` : formatNumber(rounded)
   }
 
+  const athleteTimezone = computed(() => athlete.value?.timezone || coachTimezone.value || 'UTC')
+
   function formatDayShort(date: string) {
     return formatLocalizedDate(date, { weekday: 'short', timeZone: 'UTC' })
   }
@@ -968,6 +973,23 @@
       day: 'numeric',
       year: 'numeric',
       timeZone: 'UTC'
+    })
+  }
+
+  function formatWorkoutDayShort(date: string) {
+    return formatLocalizedDate(date, { weekday: 'short', timeZone: athleteTimezone.value })
+  }
+
+  function formatWorkoutDateDay(date: string) {
+    return formatLocalizedDate(date, { day: 'numeric', timeZone: athleteTimezone.value })
+  }
+
+  function formatWorkoutLongDate(date: string | Date) {
+    return formatLocalizedDate(date, {
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: athleteTimezone.value
     })
   }
 

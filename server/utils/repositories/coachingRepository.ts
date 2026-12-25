@@ -1,6 +1,7 @@
 import { WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { Prisma } from '@prisma/client'
 import { notEndedEventWhere, startOfUtcToday } from '../event-schedule'
+import { getUserLocalDate } from '../date'
 import { prisma } from '../db'
 import { PLANNED_SESSION_WHERE } from '../planned-sessions'
 import { athleteMetricsService } from '../athleteMetricsService'
@@ -330,6 +331,7 @@ export const coachingRepository = {
             name: true,
             email: true,
             image: true,
+            timezone: true,
             currentFitnessScore: true,
             profileLastUpdated: true,
             wellness: {
@@ -390,9 +392,19 @@ export const coachingRepository = {
     const athlete = relationship.athlete
     const athleteIdStr = athlete.id
     const latestWellness = athlete.wellness[0] ?? null
-    const sevenDaysAgo = new Date()
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7)
-    sevenDaysAgo.setHours(0, 0, 0, 0)
+    const today = getUserLocalDate(athlete.timezone || 'UTC')
+    const sevenDaysAgo = addDays(today, -7)
+    const nonTemplateWhere = {
+      NOT: {
+        trainingWeek: {
+          block: {
+            plan: {
+              isTemplate: true
+            }
+          }
+        }
+      }
+    }
 
     // Add stats similar to the dashboard card
     const [
@@ -408,24 +420,28 @@ export const coachingRepository = {
       prisma.plannedWorkout.count({
         where: {
           userId: athleteIdStr,
-          date: { gte: sevenDaysAgo, lte: new Date() },
+          date: { gte: sevenDaysAgo, lte: today },
           ...PLANNED_SESSION_WHERE,
+          ...nonTemplateWhere,
           completed: true
         }
       }),
       prisma.plannedWorkout.count({
         where: {
           userId: athleteIdStr,
-          date: { gte: sevenDaysAgo, lte: new Date() },
-          ...PLANNED_SESSION_WHERE
+          date: { gte: sevenDaysAgo, lte: today },
+          ...PLANNED_SESSION_WHERE,
+          ...nonTemplateWhere
         }
       }),
       prisma.plannedWorkout.count({
         where: {
           userId: athleteIdStr,
-          date: { lt: new Date(new Date().setHours(0, 0, 0, 0)) },
+          date: { lt: today },
           ...PLANNED_SESSION_WHERE,
-          completed: false
+          ...nonTemplateWhere,
+          completed: false,
+          completionStatus: { not: 'SKIPPED' }
         }
       }),
       getCurrentFitnessSummary(athleteIdStr, undefined, {
