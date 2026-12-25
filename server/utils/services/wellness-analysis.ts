@@ -292,7 +292,7 @@ export async function analyzeWellness(
         const hours = getSleepHours(h)
         if (hours != null) parts.push(`Sleep:${hours.toFixed(1)}h`)
         if (h.recoveryScore) parts.push(`Rec:${h.recoveryScore}%`)
-        if (h.readiness) {
+        if (h.readiness != null) {
           parts.push(`Ready:${formatReadiness(h.readiness, { ...h, readinessScale })}`)
         }
         return parts.join(' ')

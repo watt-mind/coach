@@ -32,7 +32,7 @@ export function getStressScoreUnit(workout: WorkoutLoad): 'TSS' | 'TRIMP' {
 /** The load with its unit, such as `85 TSS`, or null when there is none. */
 export function formatStressScore(workout: WorkoutLoad): string | null {
   const load = getStressScore(workout)
-  return load > 0 ? `${Math.round(load)} ${getStressScoreUnit(workout)}` : null
+  return load > 0 || workout.tss === 0 ? `${Math.round(load)} ${getStressScoreUnit(workout)}` : null
 }
 
 /** The load under the key that names its unit, for data handed to the AI. */

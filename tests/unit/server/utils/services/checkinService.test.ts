@@ -276,3 +276,58 @@ describe('logged symptoms in the check-in prompt', () => {
     )
   })
 })
+
+describe('days in the check-in prompt', () => {
+  it('reads the history by calendar day and dates workouts on the athlete day', async () => {
+    vi.clearAllMocks()
+    const { prisma } = await import('../../../../../server/utils/db')
+    const { formatUserDate, getUserTimezone } = await import('../../../../../server/utils/date')
+    const { workoutRepository } =
+      await import('../../../../../server/utils/repositories/workoutRepository')
+    const { wellnessRepository } =
+      await import('../../../../../server/utils/repositories/wellnessRepository')
+    const { generateStructuredAnalysis } = await import('../../../../../server/utils/gemini')
+    const { getCurrentFitnessSummary, calculateProjectedPMC } =
+      await import('../../../../../server/utils/training-stress')
+    vi.mocked(getUserTimezone).mockResolvedValue('America/Los_Angeles')
+    vi.mocked(getCurrentFitnessSummary).mockResolvedValue({ ctl: 0, atl: 0 } as any)
+    vi.mocked(calculateProjectedPMC).mockReturnValue([])
+    for (const model of ['goal', 'event', 'calendarNote', 'athleteJourneyEvent'] as const) {
+      vi.mocked(prisma[model].findMany).mockResolvedValue([])
+    }
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(dailyCheckinRepository.getHistory).mockResolvedValue([])
+    const date = new Date('2026-03-15T04:30:00Z')
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([
+      { id: 'ride', title: 'Recovery spin', date, tss: 0 }
+    ] as any)
+    vi.mocked(wellnessRepository.getByDate).mockResolvedValue({ readiness: 0 } as any)
+    vi.mocked(formatUserDate).mockReturnValue('2026-03-14')
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({ questions: [] } as any)
+    vi.mocked(dailyCheckinRepository.updateIfStatus).mockResolvedValue(true)
+
+    await runGenerateDailyCheckin({
+      userId: 'user',
+      checkinId: 'checkin',
+      source: 'auto',
+      date: new Date('2026-03-15T00:00:00Z')
+    })
+
+    expect(dailyCheckinRepository.getHistory).toHaveBeenCalledWith(
+      'user',
+      new Date('2026-03-08T00:00:00Z'),
+      new Date('2026-03-14T00:00:00Z')
+    )
+    expect(prisma.plannedWorkout.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          date: { gt: new Date('2026-03-15T00:00:00Z'), lte: new Date('2026-03-22T00:00:00Z') }
+        })
+      })
+    )
+    expect(formatUserDate).toHaveBeenCalledWith(date, 'America/Los_Angeles', 'yyyy-MM-dd')
+    const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0] as string
+    expect(prompt).toContain('- 2026-03-14: Recovery spin (0 TSS)')
+    expect(prompt).toContain('- Readiness Score: 0/10')
+  })
+})

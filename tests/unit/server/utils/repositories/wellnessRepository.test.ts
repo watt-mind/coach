@@ -64,6 +64,34 @@ describe('wellnessRepository', () => {
       expect(await save({ ctl: 51, hrv: 60 })).toBe(true)
     })
 
+    it('clears the analysis when the same number is read on the other scale (CW-1361)', async () => {
+      const row = {
+        id: '1',
+        userId,
+        date,
+        updatedAt: date,
+        readiness: 7,
+        lastSource: 'garmin',
+        history: [{ source: 'garmin', changes: 'created' }],
+        aiAnalysisStatus: 'COMPLETED'
+      }
+      vi.mocked(prisma.wellness.findUnique).mockResolvedValue(row as any)
+      const save = async (source: string) => {
+        vi.mocked(prisma.wellness.update).mockClear()
+        await wellnessRepository.upsert(
+          userId,
+          date,
+          { userId, date, readiness: 7 } as any,
+          { readiness: 7 },
+          source
+        )
+        return vi.mocked(prisma.wellness.update).mock.calls[0]![0].data
+      }
+
+      expect((await save('manual')).aiAnalysisStatus).toBe('NOT_STARTED')
+      expect((await save('garmin')).aiAnalysisStatus).toBeUndefined()
+    })
+
     it('records a readiness the athlete enters over the same device score', async () => {
       const row = {
         id: '1',

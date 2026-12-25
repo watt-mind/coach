@@ -456,7 +456,7 @@
     if (key === 'recovery') return (userStore.profile.recentRecoveryScore || '?') + '%'
     if (key === 'readiness') {
       const readiness = userStore.profile.recentReadiness
-      return readiness
+      return readiness != null
         ? formatReadiness(readiness, {
             readinessOutOf: userStore.profile.recentReadinessOutOf
           })

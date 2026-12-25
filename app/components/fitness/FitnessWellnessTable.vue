@@ -78,7 +78,7 @@
               <span v-else class="text-muted">-</span>
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-sm text-toned font-semibold tabular-nums">
-              {{ item.readiness ? formatReadiness(item.readiness, item) : '-' }}
+              {{ item.readiness != null ? formatReadiness(item.readiness, item) : '-' }}
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
               <div class="font-semibold tabular-nums">

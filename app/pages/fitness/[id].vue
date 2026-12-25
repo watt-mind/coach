@@ -599,29 +599,32 @@
   const summaryMetrics = computed(() => {
     const w = wellness.value
     if (!w) return []
-    return [
-      {
-        key: 'recoveryScore',
-        label: t.value('detail_recovery'),
-        value: w.recoveryScore,
-        unit: '%'
-      },
-      {
-        key: 'readiness',
-        label: t.value('detail_readiness'),
-        value: w.readiness && formatReadiness(w.readiness, w),
-        unit: ''
-      },
-      {
-        key: 'sleepHours',
-        label: t.value('detail_sleep'),
-        value: formatNumber(w.sleepHours, 1),
-        unit: 'h'
-      },
-      { key: 'hrv', label: 'HRV', value: w.hrv && Math.round(w.hrv), unit: 'ms' }
-    ]
-      .filter((metric) => w[metric.key])
-      .map((metric) => ({ ...metric, trend: getTrend(metric.key) }))
+    return (
+      [
+        {
+          key: 'recoveryScore',
+          label: t.value('detail_recovery'),
+          value: w.recoveryScore,
+          unit: '%'
+        },
+        {
+          key: 'readiness',
+          label: t.value('detail_readiness'),
+          value: w.readiness != null ? formatReadiness(w.readiness, w) : null,
+          unit: ''
+        },
+        {
+          key: 'sleepHours',
+          label: t.value('detail_sleep'),
+          value: formatNumber(w.sleepHours, 1),
+          unit: 'h'
+        },
+        { key: 'hrv', label: 'HRV', value: w.hrv && Math.round(w.hrv), unit: 'ms' }
+      ]
+        // A readiness of 0 is a reading; the other metrics have none at 0.
+        .filter((metric) => (metric.key === 'readiness' ? metric.value != null : w[metric.key]))
+        .map((metric) => ({ ...metric, trend: getTrend(metric.key) }))
+    )
   })
 
   const hasAny = (keys: string[]) => keys.some((key) => wellness.value?.[key])

@@ -132,19 +132,6 @@ function mergeWellness(
     }
   }
 
-  // Stored advice no longer describes the record once one of its inputs changes.
-  if (
-    existing &&
-    getWellnessAnalysisInputs(existing) !==
-      getWellnessAnalysisInputs({ ...existing, ...finalUpdateData })
-  ) {
-    Object.assign(finalUpdateData, {
-      aiAnalysisJson: Prisma.DbNull,
-      aiAnalysisStatus: 'NOT_STARTED',
-      aiAnalyzedAt: null
-    })
-  }
-
   // Prepare History Entry
   const historyEntry = {
     timestamp: new Date().toISOString(),
@@ -174,6 +161,19 @@ function mergeWellness(
     ;(finalUpdateData as any).history = historyUpdate
     ;(sanitizedCreateData as any).lastSource = source
     ;(finalUpdateData as any).lastSource = source
+  }
+
+  // Stored advice no longer describes the record once one of its inputs changes.
+  if (
+    existing &&
+    getWellnessAnalysisInputs(existing) !==
+      getWellnessAnalysisInputs({ ...existing, ...finalUpdateData })
+  ) {
+    Object.assign(finalUpdateData, {
+      aiAnalysisJson: Prisma.DbNull,
+      aiAnalysisStatus: 'NOT_STARTED',
+      aiAnalyzedAt: null
+    })
   }
 
   return {

@@ -497,7 +497,7 @@
                 </template>
                 <template v-else-if="metric.key === 'readiness'">
                   {{
-                    userStore.profile.recentReadiness
+                    userStore.profile.recentReadiness != null
                       ? formatReadiness(userStore.profile.recentReadiness, readinessOrigin)
                       : 'N/A'
                   }}
