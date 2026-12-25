@@ -28,6 +28,7 @@ import {
   normalizeFitbitNutrition,
   normalizeFitbitWellness
 } from '../server/utils/fitbit'
+import { ensureFitbitWebhookSubscriptions } from '../server/utils/fitbit-subscriptions'
 import { getUserNutritionSettings } from '../server/utils/nutrition/settings'
 import type { IngestionResult } from './types'
 
@@ -72,6 +73,19 @@ export const ingestFitbitTask = task({
     }
 
     try {
+      try {
+        const subscriptionResult = await ensureFitbitWebhookSubscriptions(integration)
+        if (subscriptionResult && subscriptionResult.failed.length > 0) {
+          logger.warn('[Fitbit Ingest] Some webhook subscriptions failed', {
+            failed: subscriptionResult.failed
+          })
+        }
+      } catch (subscriptionError) {
+        logger.warn('[Fitbit Ingest] Failed to ensure webhook subscriptions', {
+          error: subscriptionError
+        })
+      }
+
       const settings = (integration.settings as Record<string, any> | null) || {}
       const nutritionEnabled = shouldIngestNutrition(settings)
       const wellnessEnabled = shouldIngestWellness(settings)

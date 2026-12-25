@@ -1,7 +1,7 @@
 import { finishOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
-import { subscribeFitbitWebhooks } from '../../../utils/fitbit-subscriptions'
+import { ensureFitbitWebhookSubscriptions } from '../../../utils/fitbit-subscriptions'
 import { excerptUpstreamBody } from '../../../utils/upstream-error'
 import { startImportAfterConnect } from '../../../utils/deferred-provider-ingest'
 import { oauthCallbackErrorParam } from '../../../utils/integration-conflict'
@@ -116,39 +116,39 @@ export default defineEventHandler(async (event) => {
 
     const expiresAt = new Date(Date.now() + expiresIn * 1000)
 
-    if (existing) {
-      await prisma.integration.update({
-        where: { id: existing.id },
-        data: {
-          accessToken,
-          refreshToken,
-          expiresAt,
-          scope,
-          externalUserId: externalUserId ? String(externalUserId) : null,
-          syncStatus: 'SUCCESS',
-          errorMessage: null
-        }
-      })
-    } else {
-      await prisma.integration.create({
-        data: {
-          userId: user.id,
-          provider: 'fitbit',
-          accessToken,
-          refreshToken,
-          expiresAt,
-          scope,
-          externalUserId: externalUserId ? String(externalUserId) : null,
-          syncStatus: 'SUCCESS',
-          errorMessage: null
-        }
-      })
-    }
+    const savedIntegration = existing
+      ? await prisma.integration.update({
+          where: { id: existing.id },
+          data: {
+            accessToken,
+            refreshToken,
+            expiresAt,
+            scope,
+            externalUserId: externalUserId ? String(externalUserId) : null,
+            syncStatus: 'SUCCESS',
+            errorMessage: null
+          }
+        })
+      : await prisma.integration.create({
+          data: {
+            userId: user.id,
+            provider: 'fitbit',
+            accessToken,
+            refreshToken,
+            expiresAt,
+            scope,
+            externalUserId: externalUserId ? String(externalUserId) : null,
+            syncStatus: 'SUCCESS',
+            errorMessage: null
+          }
+        })
 
     try {
-      const subscriptionResult = await subscribeFitbitWebhooks(accessToken)
+      const subscriptionResult = await ensureFitbitWebhookSubscriptions(savedIntegration, {
+        force: true
+      })
       console.log('[Fitbit Callback] Webhook subscriptions:', subscriptionResult)
-      if (subscriptionResult.failed.length > 0) {
+      if (subscriptionResult && subscriptionResult.failed.length > 0) {
         console.warn(
           '[Fitbit Callback] Some webhook subscriptions failed:',
           subscriptionResult.failed

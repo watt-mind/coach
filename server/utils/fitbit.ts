@@ -330,10 +330,14 @@ function isTokenExpired(integration: Integration): boolean {
   return now >= expiryWithBuffer
 }
 
-async function ensureValidToken(integration: Integration): Promise<Integration> {
+export async function ensureValidFitbitToken(integration: Integration): Promise<Integration> {
   const current = await ensureCurrentToken(integration, isTokenExpired, refreshFitbitToken)
   syncIntegrationCredentials(integration, current)
   return current
+}
+
+async function ensureValidToken(integration: Integration): Promise<Integration> {
+  return ensureValidFitbitToken(integration)
 }
 
 async function fetchWithRetry(
