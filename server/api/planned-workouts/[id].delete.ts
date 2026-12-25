@@ -1,3 +1,4 @@
+import { getRouterParam } from 'h3'
 import { requireAuth } from '../../utils/auth-guard'
 import { deletePlannedWorkoutForUser } from '../../utils/planned-workout-service'
 
@@ -39,7 +40,7 @@ export default defineEventHandler(async (event) => {
   // Match PATCH: planned workout writes use workout:write (not plan:write).
   const authUser = await requireAuth(event, ['workout:write'])
   const userId = authUser.id
-  const workoutId = event.context.params?.id
+  const workoutId = getRouterParam(event, 'id')
 
   if (!workoutId) {
     throw createError({

@@ -1,3 +1,4 @@
+import { getRouterParam } from 'h3'
 import { z } from 'zod'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
@@ -11,7 +12,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const userId = (session.user as any).id
-  const planId = event.context.params?.id
+  const planId = getRouterParam(event, 'id')
   const body = await readBody(event)
   const { name, description } = body
 

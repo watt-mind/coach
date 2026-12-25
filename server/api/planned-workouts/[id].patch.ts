@@ -1,3 +1,4 @@
+import { getRouterParam } from 'h3'
 import { z } from 'zod'
 import { requireAuth } from '../../utils/auth-guard'
 import {
@@ -64,7 +65,7 @@ export default defineEventHandler(async (event) => {
   const authUser = await requireAuth(event, ['workout:write'])
 
   const userId = authUser.id
-  const workoutId = event.context.params?.id
+  const workoutId = getRouterParam(event, 'id')
   const body = await readBody(event)
 
   if (!workoutId) {

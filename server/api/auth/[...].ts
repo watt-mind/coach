@@ -5,7 +5,15 @@ import StravaProvider from 'next-auth/providers/strava'
 import { PrismaAdapter } from '@next-auth/prisma-adapter'
 import { prisma } from '../../utils/db'
 import { dispatchTask } from '../../utils/task-dispatcher'
-import { deleteCookie, eventHandler, getCookie, isMethod, readBody, setCookie } from 'h3'
+import {
+  deleteCookie,
+  eventHandler,
+  getCookie,
+  getRouterParam,
+  isMethod,
+  readBody,
+  setCookie
+} from 'h3'
 import { logAction } from '../../utils/audit'
 import { COOKIE_CONSENT_NAME } from '../../../shared/cookie-consent'
 import { DEFAULT_TRIAL_DAYS } from '../../../shared/trial-config'
@@ -561,7 +569,7 @@ const authHandler = NuxtAuthHandler({
 })
 
 export default eventHandler(async (event) => {
-  const [action, provider] = event.context.params?._?.split('/') ?? []
+  const [action, provider] = getRouterParam(event, '_')?.split('/') ?? []
   if (action === 'signin' && isMethod(event, 'POST')) {
     const body = await readBody(event).catch(() => null)
     const asksToLink = String(body?.link) === 'true'

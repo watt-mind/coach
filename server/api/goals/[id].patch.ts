@@ -1,3 +1,4 @@
+import { getRouterParam } from 'h3'
 import { z } from 'zod'
 import { movedEventEnd } from '../../../shared/event-dates'
 import { prisma } from '../../utils/db'
@@ -108,7 +109,7 @@ const goalPatchSchema = z.object({
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['goal:write'])
   const userId = user.id
-  const id = event.context.params?.id
+  const id = getRouterParam(event, 'id')
 
   if (!id) {
     throw createError({
