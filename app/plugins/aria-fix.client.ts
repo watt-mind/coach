@@ -1,59 +1,58 @@
+import { fixAriaExpandedRolesInRoot } from '~/utils/aria-fix'
+
 export default defineNuxtPlugin(() => {
-  function fixAriaExpandedRoles() {
-    // Find any span or generic element with aria-expanded that lacks an interactive ARIA role
-    const triggers = document.querySelectorAll<HTMLElement>(
-      'span[aria-expanded]:not([role]), div[aria-expanded]:not([role])'
-    )
-    triggers.forEach((el) => {
-      if (!el.hasAttribute('role')) {
-        el.setAttribute('role', 'button')
+  if (!import.meta.client) return
+
+  onNuxtReady(() => {
+    fixAriaExpandedRolesInRoot(document)
+
+    const pendingRoots = new Set<HTMLElement>()
+    let frameId: number | null = null
+
+    const flush = () => {
+      frameId = null
+      for (const root of pendingRoots) {
+        if (root.isConnected) {
+          fixAriaExpandedRolesInRoot(root)
+        }
       }
-      if (
-        el.getAttribute('role') === 'button' &&
-        !el.getAttribute('aria-label') &&
-        !el.textContent?.trim()
-      ) {
-        const labelText =
-          el
-            .closest('li, a, button, nav')
-            ?.querySelector('span:not([aria-expanded])')
-            ?.textContent?.trim() ||
-          el.parentElement?.textContent?.trim() ||
-          'Toggle section'
-        el.setAttribute('aria-label', labelText)
+      pendingRoots.clear()
+    }
+
+    const scheduleFlush = () => {
+      if (frameId !== null) return
+      frameId = window.requestAnimationFrame(flush)
+    }
+
+    // Observe dynamic DOM updates (e.g. navigation renders, modals, accordions)
+    // and only scan the mutated subtrees once per animation frame.
+    const observer = new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        if (mutation.type === 'childList') {
+          for (const node of mutation.addedNodes) {
+            if (node instanceof HTMLElement) {
+              pendingRoots.add(node)
+            }
+          }
+        } else if (
+          mutation.type === 'attributes' &&
+          mutation.attributeName === 'aria-expanded' &&
+          mutation.target instanceof HTMLElement
+        ) {
+          pendingRoots.add(mutation.target)
+        }
+      }
+
+      if (pendingRoots.size > 0) {
+        scheduleFlush()
       }
     })
-  }
 
-  if (import.meta.client) {
-    // Run on initial load
-    onNuxtReady(() => {
-      fixAriaExpandedRoles()
-
-      // Observe dynamic DOM updates (e.g. navigation renders, modals, accordions)
-      const observer = new MutationObserver((mutations) => {
-        let shouldFix = false
-        for (const mutation of mutations) {
-          if (mutation.type === 'childList' && mutation.addedNodes.length > 0) {
-            shouldFix = true
-            break
-          }
-          if (mutation.type === 'attributes' && mutation.attributeName === 'aria-expanded') {
-            shouldFix = true
-            break
-          }
-        }
-        if (shouldFix) {
-          fixAriaExpandedRoles()
-        }
-      })
-
-      observer.observe(document.body, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ['aria-expanded']
-      })
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-expanded']
     })
-  }
+  })
 })
