@@ -1033,7 +1033,9 @@
         modalData.value.explanation = t.value('generating_first')
 
         // Auto-retry after 3 seconds
-        setTimeout(async () => {
+        if (explanationRetryTimer) clearTimeout(explanationRetryTimer)
+        explanationRetryTimer = setTimeout(async () => {
+          explanationRetryTimer = null
           try {
             const retryResponse: any = await $fetch<any, string & {}>('/api/scores/explanation', {
               query: { type: 'nutrition', period, metric }
@@ -1064,6 +1066,15 @@
       }
     }
   }
+
+  let explanationRetryTimer: ReturnType<typeof setTimeout> | null = null
+
+  onBeforeUnmount(() => {
+    if (explanationRetryTimer) {
+      clearTimeout(explanationRetryTimer)
+      explanationRetryTimer = null
+    }
+  })
 
   function shortDate(date: string | Date) {
     return formatLocalizedDate(new Date(`${String(date).slice(0, 10)}T12:00:00`), {

@@ -599,14 +599,25 @@
     return `${mins}:${secs.toString().padStart(2, '0')}`
   }
 
+  let fitBoundsTimer: ReturnType<typeof setTimeout> | null = null
+
   watch(
     () => props.coordinates,
     () => {
-      setTimeout(() => {
+      if (fitBoundsTimer) clearTimeout(fitBoundsTimer)
+      fitBoundsTimer = setTimeout(() => {
+        fitBoundsTimer = null
         fitBounds()
       }, 100)
     }
   )
+
+  onBeforeUnmount(() => {
+    if (fitBoundsTimer) {
+      clearTimeout(fitBoundsTimer)
+      fitBoundsTimer = null
+    }
+  })
 </script>
 
 <style scoped>

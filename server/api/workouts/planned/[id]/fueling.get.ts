@@ -24,41 +24,39 @@ export default defineEventHandler(async (event) => {
   }
 
   const userId = user.id
-  const workout = await prisma.plannedWorkout.findFirst({
-    where: {
-      id: workoutId,
-      userId
-    }
-  })
-
-  if (!workout) {
-    throw createError({ statusCode: 404, message: 'Planned workout not found' })
-  }
-
-  const [dbUser, timezone] = await Promise.all([
-    prisma.user.findUnique({
-      where: { id: userId },
-      select: { weight: true, weightSourceMode: true, ftp: true, nutritionTrackingEnabled: true }
-    }),
-    getUserTimezone(userId)
-  ])
-
-  if ((dbUser?.nutritionTrackingEnabled ?? true) === false) {
+  if ((user.nutritionTrackingEnabled ?? true) === false) {
     return {
       workoutId,
       fuelingPlan: null
     }
   }
-  const settings = await getUserNutritionSettings(userId)
-  const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(userId, {
-    weight: dbUser?.weight,
-    weightSourceMode: dbUser?.weightSourceMode
-  })
+
+  const [workout, timezone, settings, effectiveWeight] = await Promise.all([
+    prisma.plannedWorkout.findFirst({
+      where: {
+        id: workoutId,
+        userId
+      },
+      omit: {
+        rawJson: true
+      }
+    }),
+    user.timezone ? Promise.resolve(user.timezone) : getUserTimezone(userId),
+    getUserNutritionSettings(userId),
+    bodyMetricResolver.resolveEffectiveWeight(userId, {
+      weight: user.weight,
+      weightSourceMode: (user as any).weightSourceMode
+    })
+  ])
+
+  if (!workout) {
+    throw createError({ statusCode: 404, message: 'Planned workout not found' })
+  }
 
   const profile = metabolicService.buildFuelingProfile(
     settings,
     effectiveWeight.value || 75,
-    dbUser?.ftp || 0
+    user.ftp || 0
   )
   const [context] = metabolicService.resolveDayWorkoutContexts([], [workout], timezone)
 

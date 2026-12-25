@@ -244,7 +244,8 @@ export default defineEventHandler(async (event) => {
               // A stored session can only take a file that no workout uses, from an attempt that
               // did not finish.
               ...(existingWorkout ? { workoutId: null } : {})
-            }
+            },
+            select: { id: true, workoutId: true }
           })
       const isUnfinishedImport = Boolean(existingWorkout && !currentFile && existing)
 
@@ -308,7 +309,8 @@ export default defineEventHandler(async (event) => {
             fileData: Buffer.from(filePart.data),
             hash: hash,
             createdAt: new Date()
-          }
+          },
+          select: { id: true }
         }))
 
       const fitFileId = fitFile.id
