@@ -255,42 +255,189 @@ const recordAltitude = (record: any) => record.enhanced_altitude ?? record.altit
  * moment in all of them. A field that is absent from the whole file stays an empty stream.
  */
 export function extractFitStreams(records: any[]) {
-  // Only include records with timestamps
-  const samples = records.filter((record: any) => record.timestamp)
-
-  // Gaps become 0, matching the workoutStreamRepository sanitizers.
-  const zeroFilled = (read: (record: any) => number | undefined): number[] => {
-    const values = samples.map(read)
-    return values.some((value) => value != null) ? values.map((value) => value ?? 0) : []
+  // First pass counts timestamped records without allocating a filtered copy if unnecessary,
+  // or collects only timestamped records when mixed.
+  let sampleCount = 0
+  for (let i = 0; i < records.length; i++) {
+    if (records[i]?.timestamp) sampleCount++
   }
 
-  // Gaps repeat the previous value; leading gaps take the first known one.
-  const carried = <T>(read: (record: any) => T | undefined): T[] => {
-    const values = samples.map(read)
-    const first = values.find((value) => value != null)
-    if (first == null) return []
+  const samples =
+    sampleCount === records.length ? records : records.filter((record: any) => record?.timestamp)
+  const n = samples.length
 
-    let last: T = first
-    return values.map((value) => (last = value ?? last))
+  if (n === 0) {
+    return {
+      time: [],
+      distance: [],
+      velocity: [],
+      heartrate: [],
+      cadence: [],
+      watts: [],
+      altitude: [],
+      latlng: [],
+      grade: [],
+      moving: [],
+      leftRightBalance: [],
+      targetPower: []
+    }
+  }
+
+  // Lazily allocated streams so absent sensors pay zero memory.
+  let time: number[] | null = null
+  let lastTime = 0
+  let firstTimeIdx = -1
+
+  let distance: number[] | null = null
+  let lastDistance = 0
+  let firstDistanceIdx = -1
+
+  let altitude: number[] | null = null
+  let lastAltitude = 0
+  let firstAltitudeIdx = -1
+
+  let latlng: [number, number][] | null = null
+  let lastLatLng: [number, number] | null = null
+  let firstLatLngIdx = -1
+
+  let velocity: number[] | null = null
+  let heartrate: number[] | null = null
+  let cadence: number[] | null = null
+  let watts: number[] | null = null
+  let grade: number[] | null = null
+  let leftRightBalance: number[] | null = null
+  let targetPower: number[] | null = null
+
+  const allocZeroFilled = (): number[] => new Array<number>(n).fill(0)
+
+  // Single pass over all timestamped records.
+  for (let i = 0; i < n; i++) {
+    const r = samples[i]
+
+    // Carried streams: gaps repeat previous value; leading gaps take the first known value.
+    const t = r.elapsed_time
+    if (t != null) {
+      if (!time) {
+        time = new Array<number>(n)
+        firstTimeIdx = i
+      }
+      lastTime = t
+      time[i] = t
+    } else if (time) {
+      time[i] = lastTime
+    }
+
+    const d = r.distance
+    if (d != null) {
+      if (!distance) {
+        distance = new Array<number>(n)
+        firstDistanceIdx = i
+      }
+      lastDistance = d
+      distance[i] = d
+    } else if (distance) {
+      distance[i] = lastDistance
+    }
+
+    const alt = r.enhanced_altitude ?? r.altitude
+    if (alt != null) {
+      if (!altitude) {
+        altitude = new Array<number>(n)
+        firstAltitudeIdx = i
+      }
+      lastAltitude = alt
+      altitude[i] = alt
+    } else if (altitude) {
+      altitude[i] = lastAltitude
+    }
+
+    if (r.position_lat && r.position_long) {
+      const pair: [number, number] = [r.position_lat, r.position_long]
+      if (!latlng) {
+        latlng = new Array<[number, number]>(n)
+        firstLatLngIdx = i
+      }
+      lastLatLng = pair
+      latlng[i] = pair
+    } else if (latlng && lastLatLng) {
+      latlng[i] = lastLatLng
+    }
+
+    // Zero-filled streams: gaps become 0, absent sensors remain [].
+    const v = r.enhanced_speed ?? r.speed
+    if (v != null) {
+      if (!velocity) velocity = allocZeroFilled()
+      velocity[i] = v
+    }
+
+    const hr = r.heart_rate
+    if (hr != null) {
+      if (!heartrate) heartrate = allocZeroFilled()
+      heartrate[i] = hr
+    }
+
+    const cad = r.cadence
+    if (cad != null) {
+      if (!cadence) cadence = allocZeroFilled()
+      cadence[i] = cad
+    }
+
+    const pwr = r.power
+    if (pwr != null) {
+      if (!watts) watts = allocZeroFilled()
+      watts[i] = pwr
+    }
+
+    const grd = r.grade
+    if (grd != null) {
+      if (!grade) grade = allocZeroFilled()
+      grade[i] = grd
+    }
+
+    const lrb = r.left_right_balance
+    if (lrb != null) {
+      if (!leftRightBalance) leftRightBalance = allocZeroFilled()
+      leftRightBalance[i] = lrb
+    }
+
+    const tp = r.target_power
+    if (tp != null) {
+      if (!targetPower) targetPower = allocZeroFilled()
+      targetPower[i] = tp
+    }
+  }
+
+  // Backfill any leading gaps in carried streams with their first known value.
+  if (time && firstTimeIdx > 0) {
+    const first = time[firstTimeIdx]!
+    for (let i = 0; i < firstTimeIdx; i++) time[i] = first
+  }
+  if (distance && firstDistanceIdx > 0) {
+    const first = distance[firstDistanceIdx]!
+    for (let i = 0; i < firstDistanceIdx; i++) distance[i] = first
+  }
+  if (altitude && firstAltitudeIdx > 0) {
+    const first = altitude[firstAltitudeIdx]!
+    for (let i = 0; i < firstAltitudeIdx; i++) altitude[i] = first
+  }
+  if (latlng && firstLatLngIdx > 0) {
+    const first = latlng[firstLatLngIdx]!
+    for (let i = 0; i < firstLatLngIdx; i++) latlng[i] = first
   }
 
   const streams: FitStreams = {
-    time: carried((record) => record.elapsed_time),
-    distance: carried((record) => record.distance),
-    velocity: zeroFilled(recordSpeed), // pace/speed
-    heartrate: zeroFilled((record) => record.heart_rate),
-    cadence: zeroFilled((record) => record.cadence),
-    watts: zeroFilled((record) => record.power),
-    altitude: carried(recordAltitude),
-    latlng: carried<[number, number]>((record) =>
-      record.position_lat && record.position_long
-        ? [record.position_lat, record.position_long]
-        : undefined
-    ),
-    grade: zeroFilled((record) => record.grade),
+    time: time ?? [],
+    distance: distance ?? [],
+    velocity: velocity ?? [],
+    heartrate: heartrate ?? [],
+    cadence: cadence ?? [],
+    watts: watts ?? [],
+    altitude: altitude ?? [],
+    latlng: latlng ?? [],
+    grade: grade ?? [],
     moving: [],
-    leftRightBalance: zeroFilled((record) => record.left_right_balance),
-    targetPower: zeroFilled((record) => record.target_power)
+    leftRightBalance: leftRightBalance ?? [],
+    targetPower: targetPower ?? []
   }
 
   // Fill in missing streams if possible
@@ -298,51 +445,40 @@ export function extractFitStreams(records: any[]) {
 
   // Grade: If missing but we have altitude and distance, we can calculate it
   if (
+    numRecords > 0 &&
     streams.grade.length === 0 &&
     streams.altitude.length === numRecords &&
     streams.distance.length === numRecords
   ) {
-    // Simple grade calculation
-    for (let i = 0; i < numRecords; i++) {
-      if (i === 0) {
-        streams.grade.push(0)
-        continue
-      }
-
-      const currentDist = streams.distance[i]
-      const prevDist = streams.distance[i - 1]
-      const currentAlt = streams.altitude[i]
-      const prevAlt = streams.altitude[i - 1]
-
-      if (
-        currentDist !== undefined &&
-        prevDist !== undefined &&
-        currentAlt !== undefined &&
-        prevAlt !== undefined
-      ) {
-        const distDiff = currentDist - prevDist
-        const altDiff = currentAlt - prevAlt
-
-        if (distDiff > 0) {
-          streams.grade.push((altDiff / distDiff) * 100)
-        } else {
-          streams.grade.push(0)
-        }
-      } else {
-        streams.grade.push(0)
-      }
+    const computedGrade = new Array<number>(numRecords)
+    computedGrade[0] = 0
+    for (let i = 1; i < numRecords; i++) {
+      const distDiff = streams.distance[i]! - streams.distance[i - 1]!
+      const altDiff = streams.altitude[i]! - streams.altitude[i - 1]!
+      computedGrade[i] = distDiff > 0 ? (altDiff / distDiff) * 100 : 0
     }
+    streams.grade = computedGrade
   }
 
   // Moving: If missing, calculate based on speed/velocity
-  if (streams.moving.length === 0 && streams.velocity.length === numRecords) {
-    streams.moving = streams.velocity.map((v) => v > MOVING_THRESHOLD)
-  } else if (streams.moving.length === 0 && streams.cadence.length === numRecords) {
+  if (numRecords > 0 && streams.moving.length === 0 && streams.velocity.length === numRecords) {
+    const moving = new Array<boolean>(numRecords)
+    for (let i = 0; i < numRecords; i++) moving[i] = streams.velocity[i]! > MOVING_THRESHOLD
+    streams.moving = moving
+  } else if (
+    numRecords > 0 &&
+    streams.moving.length === 0 &&
+    streams.cadence.length === numRecords
+  ) {
     // Fallback to cadence if velocity is missing (e.g. indoor trainer)
-    streams.moving = streams.cadence.map((c) => c > 0)
-  } else if (streams.moving.length === 0 && streams.watts.length === numRecords) {
+    const moving = new Array<boolean>(numRecords)
+    for (let i = 0; i < numRecords; i++) moving[i] = streams.cadence[i]! > 0
+    streams.moving = moving
+  } else if (numRecords > 0 && streams.moving.length === 0 && streams.watts.length === numRecords) {
     // Fallback to power
-    streams.moving = streams.watts.map((p) => p > 0)
+    const moving = new Array<boolean>(numRecords)
+    for (let i = 0; i < numRecords; i++) moving[i] = streams.watts[i]! > 0
+    streams.moving = moving
   }
 
   return streams

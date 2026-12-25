@@ -2548,75 +2548,103 @@ export interface BestWindow {
   endIndex: number
 }
 
-/** A stretch of the timeline holding one value. */
-interface Segment {
-  from: number
-  to: number
-  value: number
-  read: boolean
-  index: number
+/** Flat typed-array representation of contiguous timeline segments, avoiding per-sample JS objects. */
+interface FlatSegmentBuffer {
+  from: Float64Array
+  to: Float64Array
+  value: Float64Array
+  read: Uint8Array
+  index: Int32Array
+  /** Prefix sums of `value * readSeconds` within each block (reset per block). */
+  sums: Float64Array
+  /** Prefix sums of `readSeconds` within each block (reset per block). */
+  reads: Float64Array
+}
+
+interface SegmentBlockRange {
+  /** Inclusive start index in the flat segment arrays. */
+  start: number
+  /** Exclusive end index in the flat segment arrays. */
+  end: number
+  /** Offset into `sums` / `reads` for this block's prefix arrays (length = end - start + 1). */
+  prefixOffset: number
 }
 
 function bestWindowInBlock(
-  block: Segment[],
+  buf: FlatSegmentBuffer,
+  range: SegmentBlockRange,
   duration: number,
   best: BestWindow | null
 ): BestWindow | null {
-  const blockStart = block[0]!.from
-  const blockEnd = block[block.length - 1]!.to
+  const segCount = range.end - range.start
+  if (segCount <= 0) return best
+
+  const { from, to, value, read, index, sums, reads } = buf
+  const offset = range.start
+  const pOff = range.prefixOffset
+  const blockStart = from[offset]!
+  const blockEnd = to[range.end - 1]!
   if (blockEnd - blockStart < duration) return best
 
-  // Running totals at the start of each segment.
-  const sums = [0]
-  const reads = [0]
-  for (const segment of block) {
-    const seconds = segment.read ? segment.to - segment.from : 0
-    sums.push(sums[sums.length - 1]! + segment.value * seconds)
-    reads.push(reads[reads.length - 1]! + seconds)
-  }
-  const totalsAt = (position: number, time: number) => {
-    const segment = block[position]!
-    const seconds = segment.read ? time - segment.from : 0
-    return [sums[position]! + segment.value * seconds, reads[position]! + seconds] as const
-  }
+  const minReadSeconds = duration * 0.9
+  let bestAvg = best ? best.average : -Infinity
+  let bestStartTime = best ? best.startTime : Infinity
+  let bestEndTime = best ? best.endTime : 0
+  let bestStartIndex = best ? best.startIndex : 0
+  let bestEndIndex = best ? best.endIndex : 0
+  let hasBest = best !== null
 
   // The average is highest when one edge of the window lies on a sample boundary, so it is
   // enough to try windows that start where a segment starts or end where one ends.
-  for (const alignEnd of [false, true]) {
+  for (let align = 0; align < 2; align++) {
+    const alignEnd = align === 1
     let first = 0
     let last = 0
-    for (const segment of block) {
-      const start = alignEnd ? segment.to - duration : segment.from
+    for (let s = 0; s < segCount; s++) {
+      const segPos = offset + s
+      const start = alignEnd ? to[segPos]! - duration : from[segPos]!
       const end = start + duration
       if (start < blockStart || end > blockEnd) continue
-      while (block[first]!.to <= start) first++
-      while (block[last]!.to < end) last++
+      while (to[offset + first]! <= start) first++
+      while (to[offset + last]! < end) last++
 
-      const [startSum, startRead] = totalsAt(first, start)
-      const [endSum, endRead] = totalsAt(last, end)
+      const firstSeg = offset + first
+      const lastSeg = offset + last
+      const startSec = read[firstSeg] ? start - from[firstSeg]! : 0
+      const endSec = read[lastSeg] ? end - from[lastSeg]! : 0
+      const startRead = reads[pOff + first]! + startSec
+      const endRead = reads[pOff + last]! + endSec
       const readSeconds = endRead - startRead
       // A window that is mostly gap says nothing about the effort.
-      if (readSeconds < duration * 0.9) continue
+      if (readSeconds < minReadSeconds) continue
 
+      const startSum = sums[pOff + first]! + value[firstSeg]! * startSec
+      const endSum = sums[pOff + last]! + value[lastSeg]! * endSec
       const average = (endSum - startSum) / readSeconds
       if (
-        best &&
-        (average < best.average - 1e-9 ||
-          (average <= best.average + 1e-9 && start >= best.startTime))
+        hasBest &&
+        (average < bestAvg - 1e-9 || (average <= bestAvg + 1e-9 && start >= bestStartTime))
       ) {
         continue
       }
-      best = {
-        average,
-        startTime: start,
-        endTime: end,
-        startIndex: block[first]!.index,
-        endIndex: block[last]!.index
-      }
+      hasBest = true
+      bestAvg = average
+      bestStartTime = start
+      bestEndTime = end
+      bestStartIndex = index[firstSeg]!
+      bestEndIndex = index[lastSeg]!
     }
   }
 
-  return best
+  return hasBest
+    ? {
+        average: bestAvg,
+        startTime: bestStartTime,
+        endTime: bestEndTime,
+        startIndex: bestStartIndex,
+        endIndex: bestEndIndex
+      }
+    : null
 }
 
 /**
@@ -2635,43 +2663,127 @@ export function findBestWindows(
   durations: readonly number[],
   options: { pauses: 'zero' | 'break'; isReading?: (value: number) => boolean }
 ): (BestWindow | null)[] {
-  const clock =
-    Array.isArray(times) && times.length === values.length && hasUsableClock(times)
-      ? times
-      : values.map((_, index) => index)
-  const step = sampleCadenceSeconds(clock) || 1
-  const pauseAfter = estimatePauseGapSeconds(clock)
+  const n = values.length
+  if (n === 0) return durations.map(() => null)
 
-  const blocks: Segment[][] = []
-  let block: Segment[] = []
+  const hasClock = Array.isArray(times) && times.length === n && hasUsableClock(times)
+  const step = hasClock ? sampleCadenceSeconds(times) || 1 : 1
+  const pauseAfter = hasClock ? estimatePauseGapSeconds(times) : MIN_PAUSE_GAP_SEC
+
+  // Worst-case segments: 1 per sample + at most 1 pause-zero segment between consecutive samples.
+  let capacity = Math.max(n, 16)
+  let from = new Float64Array(capacity)
+  let to = new Float64Array(capacity)
+  let segValue = new Float64Array(capacity)
+  let segRead = new Uint8Array(capacity)
+  let segIndex = new Int32Array(capacity)
+  let segLen = 0
+
+  const ensureCapacity = (needed: number) => {
+    if (needed <= capacity) return
+    const nextCap = Math.max(capacity * 2, needed)
+    const growF64 = (src: Float64Array) => {
+      const dst = new Float64Array(nextCap)
+      dst.set(src)
+      return dst
+    }
+    const growU8 = (src: Uint8Array) => {
+      const dst = new Uint8Array(nextCap)
+      dst.set(src)
+      return dst
+    }
+    const growI32 = (src: Int32Array) => {
+      const dst = new Int32Array(nextCap)
+      dst.set(src)
+      return dst
+    }
+    from = growF64(from)
+    to = growF64(to)
+    segValue = growF64(segValue)
+    segRead = growU8(segRead)
+    segIndex = growI32(segIndex)
+    capacity = nextCap
+  }
+
+  const blocks: SegmentBlockRange[] = []
+  let blockStartIdx = 0
   let previous: number | null = null
   let firstTime = 0
+  const isReading = options.isReading
+  const pausesZero = options.pauses === 'zero'
 
-  for (let index = 0; index < values.length; index++) {
-    const time = clock[index]
-    if (!Number.isFinite(time) || (previous !== null && time! <= previous)) continue
-    const value = Number.isFinite(values[index]) ? values[index]! : 0
-    const read = options.isReading ? options.isReading(value) : true
+  for (let i = 0; i < n; i++) {
+    const time = hasClock ? times[i]! : i
+    if (!Number.isFinite(time) || (previous !== null && time <= previous)) continue
+    const raw = values[i]
+    const val = Number.isFinite(raw) ? raw! : 0
+    const isRead = isReading ? (isReading(val) ? 1 : 0) : 1
 
-    let from = previous ?? time! - step
-    if (previous === null) firstTime = time!
-    else if (time! - previous > pauseAfter) {
-      from = time! - step
-      if (options.pauses === 'zero') {
-        block.push({ from: previous, to: from, value: 0, read: true, index })
+    let segFrom = previous ?? time - step
+    if (previous === null) {
+      firstTime = time
+    } else if (time - previous > pauseAfter) {
+      segFrom = time - step
+      if (pausesZero) {
+        ensureCapacity(segLen + 2)
+        from[segLen] = previous
+        to[segLen] = segFrom
+        segValue[segLen] = 0
+        segRead[segLen] = 1
+        segIndex[segLen] = i
+        segLen++
       } else {
-        blocks.push(block)
-        block = []
+        if (segLen > blockStartIdx) {
+          blocks.push({ start: blockStartIdx, end: segLen, prefixOffset: 0 })
+        }
+        blockStartIdx = segLen
       }
     }
-    block.push({ from, to: time!, value, read, index })
-    previous = time!
+
+    ensureCapacity(segLen + 1)
+    from[segLen] = segFrom
+    to[segLen] = time
+    segValue[segLen] = val
+    segRead[segLen] = isRead
+    segIndex[segLen] = i
+    segLen++
+    previous = time
   }
-  if (block.length > 0) blocks.push(block)
+  if (segLen > blockStartIdx) {
+    blocks.push({ start: blockStartIdx, end: segLen, prefixOffset: 0 })
+  }
+
+  // Precompute prefix sums once per block and reuse them across every requested duration.
+  const totalPrefixLen = segLen + blocks.length
+  const sums = new Float64Array(totalPrefixLen)
+  const reads = new Float64Array(totalPrefixLen)
+  let pCursor = 0
+  for (const range of blocks) {
+    range.prefixOffset = pCursor
+    sums[pCursor] = 0
+    reads[pCursor] = 0
+    for (let pos = range.start; pos < range.end; pos++) {
+      const sec = segRead[pos] ? to[pos]! - from[pos]! : 0
+      sums[pCursor + 1] = sums[pCursor]! + segValue[pos]! * sec
+      reads[pCursor + 1] = reads[pCursor]! + sec
+      pCursor++
+    }
+    pCursor++
+  }
+
+  const buf: FlatSegmentBuffer = {
+    from,
+    to,
+    value: segValue,
+    read: segRead,
+    index: segIndex,
+    sums,
+    reads
+  }
 
   return durations.map((duration) => {
     let best: BestWindow | null = null
-    for (const stretch of blocks) best = bestWindowInBlock(stretch, duration, best)
+    for (const range of blocks) best = bestWindowInBlock(buf, range, duration, best)
     if (!best) return null
     const startTime = Math.max(firstTime, best.startTime)
     return { ...best, startTime }
@@ -2835,14 +2947,18 @@ export function findPeakEfforts(
  * the standard trade for not inventing data outside the stream.
  */
 export function smoothData(data: number[], windowSize: number): number[] {
+  const n = data.length
+  if (n === 0) return []
   const half = Math.floor(windowSize / 2)
-  const result: number[] = []
-  for (let i = 0; i < data.length; i++) {
-    const start = Math.max(0, i - half)
-    const end = Math.min(data.length, i + half + 1)
-    const subset = data.slice(start, end)
-    const avg = subset.reduce((a, b) => a + (b || 0), 0) / subset.length
-    result.push(avg)
+  const prefix = new Float64Array(n + 1)
+  for (let i = 0; i < n; i++) {
+    prefix[i + 1] = prefix[i]! + (data[i] || 0)
+  }
+  const result = new Array<number>(n)
+  for (let i = 0; i < n; i++) {
+    const start = i > half ? i - half : 0
+    const end = i + half + 1 < n ? i + half + 1 : n
+    result[i] = (prefix[end]! - prefix[start]!) / (end - start)
   }
   return result
 }
@@ -2889,20 +3005,37 @@ function createIntervalObj(
   cadenceValues?: number[],
   hrRefs?: HrZoneRefs
 ): Interval {
-  const allValues = values.slice(startIdx, endIdx + 1)
-  // A heart rate of 0 means the sensor sent no reading
-  const segmentValues = metricType === 'heartrate' ? allValues.filter((hr) => hr > 0) : allValues
-  const isMeasured = segmentValues.length > 0
-  const sum = segmentValues.reduce((a, b) => a + (b || 0), 0)
-  const avg = sum / segmentValues.length
-  const max = Math.max(...segmentValues.map((v) => v || 0))
-  const cadenceSegment = cadenceValues
-    ?.slice(startIdx, endIdx + 1)
-    .filter((value) => Number.isFinite(value))
-  const avgCadence =
-    cadenceSegment && cadenceSegment.length > 0
-      ? cadenceSegment.reduce((sum, value) => sum + value, 0) / cadenceSegment.length
-      : undefined
+  const end = Math.min(endIdx, values.length - 1)
+  let sum = 0
+  let count = 0
+  let max = -Infinity
+  const isHeartRate = metricType === 'heartrate'
+  for (let i = Math.max(0, startIdx); i <= end; i++) {
+    const raw = values[i]
+    // A heart rate of 0 means the sensor sent no reading
+    if (isHeartRate && !(raw! > 0)) continue
+    const v = raw || 0
+    sum += v
+    if (v > max) max = v
+    count++
+  }
+  const isMeasured = count > 0
+  const avg = sum / count
+
+  let avgCadence: number | undefined
+  if (cadenceValues) {
+    const cadEnd = Math.min(endIdx, cadenceValues.length - 1)
+    let cadSum = 0
+    let cadCount = 0
+    for (let i = Math.max(0, startIdx); i <= cadEnd; i++) {
+      const value = cadenceValues[i]
+      if (Number.isFinite(value)) {
+        cadSum += value!
+        cadCount++
+      }
+    }
+    if (cadCount > 0) avgCadence = cadSum / cadCount
+  }
 
   let intensity_zone: number | undefined
 
@@ -3186,10 +3319,17 @@ export function detectSurgesAndFades(times: number[], powerValues: number[], ftp
   // Merge close surges? For now, keep distinct to see repeated attacks.
 
   candidates.forEach((cand) => {
-    const segment = powerValues.slice(cand.start, cand.end + 1)
-    const sum = segment.reduce((a, b) => a + (b || 0), 0)
-    const avg = sum / segment.length
-    const max = Math.max(...segment.map((v) => v || 0))
+    const end = Math.min(cand.end, powerValues.length - 1)
+    let sum = 0
+    let count = 0
+    let max = -Infinity
+    for (let i = Math.max(0, cand.start); i <= end; i++) {
+      const v = powerValues[i] || 0
+      sum += v
+      if (v > max) max = v
+      count++
+    }
+    const avg = sum / count
 
     // Calculate "Cost" - power in the recovery window
     // Look ahead 60s

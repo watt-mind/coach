@@ -52,7 +52,8 @@ vi.mock('../../../../../server/utils/db', () => ({
     planAdherence: { deleteMany: vi.fn() },
     syncQueue: { findMany: vi.fn(async () => []) },
     workoutStream: { upsert: vi.fn() },
-    event: { deleteMany: vi.fn(), findFirst: vi.fn() }
+    event: { deleteMany: vi.fn(), findFirst: vi.fn() },
+    goal: { findMany: vi.fn(async () => []), update: vi.fn() }
   }
 }))
 
@@ -122,6 +123,7 @@ vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
 
 vi.mock('../../../../../server/utils/date', () => ({
   getUserTimezone: vi.fn().mockResolvedValue('UTC'),
+  formatStoredDay: (d: Date) => d.toISOString().slice(0, 10),
   getEndOfDayUTC: vi.fn((_: string, d: Date) => d),
   getStartOfDayUTC: vi.fn(
     (_: string, d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
@@ -1020,6 +1022,25 @@ describe('a race changed into a regular workout on Intervals (CW-840)', () => {
     expect(events).toEqual(others)
     expect(prisma.plannedWorkout.upsert).toHaveBeenCalledTimes(2)
     expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+  })
+
+  it.each(imports)('%s moves the deadline taken from a race that is gone', async (_, run) => {
+    const goal = (dates: string[]) => ({
+      id: 'goal',
+      targetDate: new Date('2026-10-10'),
+      eventDate: null,
+      events: dates.map((date) => ({ id: date, date: new Date(date), endDate: null }))
+    })
+    vi.mocked(prisma.goal.findMany)
+      .mockResolvedValueOnce([goal(['2026-09-05', '2026-10-10'])] as any)
+      .mockResolvedValueOnce([goal(['2026-09-05'])] as any)
+
+    await run('WORKOUT')
+
+    expect(prisma.goal.update).toHaveBeenCalledWith({
+      where: { id: 'goal' },
+      data: { targetDate: new Date('2026-09-05') }
+    })
   })
 
   it.each(imports)('%s keeps events that Coach Watts itself sends as a workout', async (_, run) => {

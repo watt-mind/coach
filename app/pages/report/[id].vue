@@ -694,7 +694,7 @@
                       {{ tr('nutrition_label', 'Nutrition') }}
                     </span>
                     <span class="text-sm text-toned">
-                      {{ formatDate(rn.nutrition.date) }}
+                      {{ formatDateUTC(rn.nutrition.date) }}
                     </span>
                   </div>
                   <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-2 text-sm text-toned">
@@ -890,7 +890,7 @@
   const { activityTypeLabel } = useEnumLabel()
 
   const route = useRoute()
-  const { formatDate: baseFormatDate, formatDateTime, formatShortDate } = useFormat()
+  const { formatDate: baseFormatDate, formatDateUTC, formatDateTime, formatShortDate } = useFormat()
   const userStore = useUserStore()
   const { tr } = useReportI18n()
   const reportId = route.params.id as string
@@ -1066,10 +1066,6 @@
       variable: 'warning'
     }
     return colors[trend] || 'neutral'
-  }
-
-  const formatDate = (date: string) => {
-    return baseFormatDate(date)
   }
 
   const formatDateRange = (start: string, end: string) => {

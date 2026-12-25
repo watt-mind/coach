@@ -1643,7 +1643,7 @@ describe('thresholdDetectionService', () => {
   })
 
   describe('metricHistory idempotency on re-analysis', () => {
-    it('replaces automatic threshold and peak-power rows for the workout while preserving manual and PB rows', async () => {
+    it('replaces the automatic rows it writes again', async () => {
       const { time, values: watts } = steadyEffortStream({
         warmupSec: 300,
         warmupValue: 180,
@@ -1671,32 +1671,59 @@ describe('thresholdDetectionService', () => {
 
       await thresholdDetectionService.detectThresholdIncreases(workout, { noNotify: true })
 
+      const deleted = vi
+        .mocked(prisma.metricHistory.deleteMany)
+        .mock.calls.flatMap(([args]) => (args!.where!.type as { in: string[] }).in)
+      const created = [
+        ...vi.mocked(prisma.metricHistory.create).mock.calls.map(([args]) => args.data.type),
+        ...vi
+          .mocked(prisma.metricHistory.createMany)
+          .mock.calls.flatMap(([args]) => (args!.data as { type: string }[]).map((d) => d.type))
+      ]
+      expect(created).toContain('FTP')
+      expect(deleted.sort()).toEqual(created.sort())
       expect(prisma.metricHistory.deleteMany).toHaveBeenCalledWith({
         where: {
           userId: 'u-1',
           workoutId: 'w-reanalyze',
           source: 'AUTOMATIC',
-          type: {
-            in: [
-              'MAX_HR',
-              'LTHR',
-              'FTP',
-              'THRESHOLD_PACE',
-              'PEAK_POWER_5S',
-              'PEAK_POWER_1M',
-              'PEAK_POWER_5M'
-            ]
-          }
+          type: { in: ['FTP'] }
         }
       })
+    })
 
-      // Delete must happen before inserting new rows so re-analysis does not duplicate them
-      const deleteOrder = vi.mocked(prisma.metricHistory.deleteMany).mock.invocationCallOrder[0]!
-      const createOrder = vi.mocked(prisma.metricHistory.create).mock.invocationCallOrder[0]!
-      const createManyOrder = vi.mocked(prisma.metricHistory.createMany).mock
-        .invocationCallOrder[0]!
-      expect(deleteOrder).toBeLessThan(createOrder)
-      expect(deleteOrder).toBeLessThan(createManyOrder)
+    it('keeps the row of a threshold the athlete accepted since', async () => {
+      const { time, values: watts } = steadyEffortStream({
+        warmupSec: 300,
+        warmupValue: 180,
+        effortSec: 1200,
+        effortValue: 300
+      })
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+        name: 'Cycling',
+        ftp: 285,
+        lthr: 170,
+        maxHr: 190
+      } as any)
+
+      await thresholdDetectionService.detectThresholdIncreases(
+        {
+          id: 'w-accepted',
+          userId: 'u-1',
+          title: 'FTP Test',
+          type: 'Ride',
+          date: new Date('2026-06-15T08:00:00Z'),
+          durationSec: 1500,
+          user: { id: 'u-1', ftp: 285, lthr: 170, maxHr: 190 },
+          streams: { time, watts }
+        },
+        { noNotify: true }
+      )
+
+      const deleted = vi
+        .mocked(prisma.metricHistory.deleteMany)
+        .mock.calls.flatMap(([args]) => (args!.where!.type as { in: string[] }).in)
+      expect(deleted).not.toContain('FTP')
     })
 
     it('does not delete metricHistory rows during dryRun', async () => {

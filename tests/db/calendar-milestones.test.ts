@@ -1,0 +1,67 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { getCalendarActivityDateKey } from '../../app/utils/calendar'
+import { getCalendarDataForUser } from '../../server/utils/calendar-data'
+import { prisma } from '../../server/utils/db'
+
+const userId = 'calendar-milestones'
+const timezone = 'America/Los_Angeles'
+// 10 January, 19:30 in Los Angeles
+const evening = new Date('2026-01-11T03:30:00Z')
+
+describe('personal bests and thresholds in the calendar', () => {
+  const clean = () => prisma.user.deleteMany({ where: { id: userId } })
+
+  beforeAll(async () => {
+    await clean()
+    await prisma.user.create({ data: { id: userId, email: `${userId}@example.com`, timezone } })
+    const { id: workoutId } = await prisma.workout.create({
+      data: {
+        userId,
+        externalId: userId,
+        source: 'manual',
+        title: 'Evening run',
+        type: 'Run',
+        date: evening,
+        durationSec: 1500
+      }
+    })
+    const best = { userId, category: 'RUN', unit: 's' }
+    await prisma.personalBest.createMany({
+      data: [
+        { ...best, type: 'RUN_5K', value: 1500, date: evening, workoutId },
+        // Entered by hand: only a day
+        { ...best, type: 'RUN_10K', value: 3200, date: new Date('2026-01-10T00:00:00Z') }
+      ]
+    })
+    await prisma.metricHistory.create({
+      data: { userId, type: 'LTHR', value: 170, date: evening, workoutId }
+    })
+  })
+
+  afterAll(async () => {
+    await clean()
+    await prisma.$disconnect()
+  })
+
+  it('are on the day of the workout they come from', async () => {
+    const activities = (await getCalendarDataForUser(
+      userId,
+      new Date('2026-01-05T00:00:00Z'),
+      new Date('2026-01-18T00:00:00Z')
+    )) as any
+    const list: any[] = Array.isArray(activities) ? activities : activities.activities
+    const days = list
+      .filter(({ source }) => ['completed', 'pb', 'threshold'].includes(source))
+      .map((activity) => [
+        activity.metric ?? activity.source,
+        getCalendarActivityDateKey(activity, timezone)
+      ])
+
+    expect(Object.fromEntries(days)).toEqual({
+      completed: '2026-01-10',
+      RUN_5K: '2026-01-10',
+      RUN_10K: '2026-01-10',
+      LTHR: '2026-01-10'
+    })
+  })
+})

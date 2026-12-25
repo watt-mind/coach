@@ -282,7 +282,11 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
         },
         {
           concurrencyKey: userId,
-          tags: [`user:${userId}`]
+          tags: [`user:${userId}`],
+          debounce: {
+            key: `strava-activity:${userId}:${object_id}`,
+            delaySec: 15
+          }
         }
       )
       return { handled: true, message: `Triggered ingestion for activity ${object_id}` }

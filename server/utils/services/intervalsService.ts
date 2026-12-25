@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { UnrecoverableError } from 'bullmq'
+import type { Prisma } from '@prisma/client'
 import { prisma } from '../db'
 import { withoutDeletedSportProfiles } from '../deleted-sport-profiles'
 import {
@@ -453,15 +454,17 @@ function isIncompleteStravaIntervalsActivity(activity: any): boolean {
  * not on Intervals yet, so for both of these WORKOUT does not mean the race is gone.
  */
 async function deleteFormerRacingEvent(userId: string, externalId: string) {
-  await prisma.event.deleteMany({
-    where: {
-      userId,
-      source: 'intervals',
-      externalId,
-      priority: { not: null },
-      OR: [{ syncStatus: 'SYNCED' }, { syncStatus: null }]
-    }
+  await deleteImportedEvents(userId, {
+    externalId,
+    priority: { not: null },
+    OR: [{ syncStatus: 'SYNCED' }, { syncStatus: null }]
   })
+}
+
+/** Deletes events that are gone from Intervals.icu; goal deadlines taken from them follow. */
+async function deleteImportedEvents(userId: string, which: Prisma.EventWhereInput) {
+  const where = { userId, source: 'intervals', ...which }
+  await keepGoalDeadlines(userId, where, () => prisma.event.deleteMany({ where }))
 }
 
 /**
@@ -1469,9 +1472,7 @@ export const IntervalsService = {
         await prisma.plannedWorkout.deleteMany({
           where: { userId, externalId: normalizedNote.externalId }
         })
-        await prisma.event.deleteMany({
-          where: { userId, source: 'intervals', externalId: normalizedNote.externalId }
-        })
+        await deleteImportedEvents(userId, { externalId: normalizedNote.externalId })
         continue
       }
 
@@ -1648,13 +1649,7 @@ export const IntervalsService = {
 
     await calendarNoteRepository.deleteExternal(userId, 'intervals', externalIds)
 
-    await prisma.event.deleteMany({
-      where: {
-        userId,
-        source: 'intervals',
-        externalId: { in: externalIds }
-      }
-    })
+    await deleteImportedEvents(userId, { externalId: { in: externalIds } })
   },
 
   /**
@@ -2060,9 +2055,7 @@ export const IntervalsService = {
               await prisma.plannedWorkout.deleteMany({
                 where: { userId, externalId: normalizedNote.externalId }
               })
-              await prisma.event.deleteMany({
-                where: { userId, source: 'intervals', externalId: normalizedNote.externalId }
-              })
+              await deleteImportedEvents(userId, { externalId: normalizedNote.externalId })
               continue
             }
 

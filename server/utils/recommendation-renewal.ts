@@ -21,7 +21,7 @@ export async function renewRecommendationAfterSync(
   const now = new Date()
   const today = getUserLocalDate(timezone, now)
   const day = today.toISOString().slice(0, 10)
-  const { inputs, lastRunId, isCurrent, syncRenewals } = await findTodaysRecommendationRun(
+  const { current, lastRunId, isCurrent, syncRenewals } = await findTodaysRecommendationRun(
     userId,
     today
   )
@@ -33,12 +33,13 @@ export async function renewRecommendationAfterSync(
   // uses the same job ID as this one.
   if (await isTaskRunningForUser('recommend-today-activity', userId)) return 'running'
 
+  // A finished job keeps its ID for a day, so each renewal needs another one.
+  const job = `recommend-today-activity:${userId}:${day}:${lastRunId ?? 'first'}`
   await dispatchTask(
     'recommend-today-activity',
     { userId, date: now, source: 'AUTOMATIC', isRenewal: !!lastRunId },
     {
-      // A finished job keeps its ID for a day, so each renewal needs another one.
-      id: `recommend-today-activity:${userId}:${day}:${lastRunId ?? 'first'}`,
+      id: job,
       concurrencyKey: userId,
       tags: [`user:${userId}`]
     }
@@ -47,7 +48,7 @@ export async function renewRecommendationAfterSync(
     userId,
     action: AUTO_RUN_ACTION,
     resourceType: 'ActivityRecommendation',
-    metadata: { date: now.toISOString(), day, source: SYNC_SOURCE, inputs }
+    metadata: { date: now.toISOString(), day, source: SYNC_SOURCE, job, ...current }
   })
   return 'started'
 }

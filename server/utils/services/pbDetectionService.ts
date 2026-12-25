@@ -430,7 +430,9 @@ export const pbDetectionService = {
           batch.map((workout) => workout.id),
           ['time', 'watts', 'distance']
         )
-        for (const workout of batch) {
+        let lastYieldAt = Date.now()
+        for (let idx = 0; idx < batch.length; idx++) {
+          const workout = batch[idx]!
           const workoutStreams = streams.get(workout.id)
           if (!workoutStreams) continue
           for (const candidate of this.collectCandidates({ ...workout, streams: workoutStreams })) {
@@ -439,6 +441,12 @@ export const pbDetectionService = {
             if (!current || isBetter(candidate, current.value)) {
               best.set(candidate.type, { candidate, workoutId: workout.id, date: workout.date })
             }
+          }
+          // Yield periodically so long PB rebuilds across hundreds of workouts do not block
+          // heartbeats, health checks, or Redis I/O on the shared worker event loop.
+          if (idx + 1 < batch.length && ((idx + 1) % 5 === 0 || Date.now() - lastYieldAt >= 20)) {
+            await new Promise<void>((resolve) => setImmediate(resolve))
+            lastYieldAt = Date.now()
           }
         }
       }

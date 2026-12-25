@@ -328,6 +328,21 @@ async function isHigherPeakStillValid(
   )
 }
 
+/**
+ * Makes room for new values of an analysis that runs again. A threshold the athlete has accepted is
+ * not detected a second time, so its row must stay when nothing replaces it.
+ */
+async function deleteDetectedMetrics(
+  prisma: Pick<typeof globalPrisma, 'metricHistory'>,
+  userId: string,
+  workoutId: string,
+  types: string[]
+) {
+  await prisma.metricHistory.deleteMany({
+    where: { userId, workoutId, source: 'AUTOMATIC', type: { in: types } }
+  })
+}
+
 export const thresholdDetectionService = {
   /**
    * Detect potential new thresholds (LTHR, FTP) from workout data
@@ -391,29 +406,6 @@ export const thresholdDetectionService = {
       minDurationMet: false,
       workoutDurationSec: workout.durationSec,
       workoutType: workout.type
-    }
-
-    const THRESHOLD_METRIC_HISTORY_TYPES = [
-      'MAX_HR',
-      'LTHR',
-      'FTP',
-      'THRESHOLD_PACE',
-      'PEAK_POWER_5S',
-      'PEAK_POWER_1M',
-      'PEAK_POWER_5M'
-    ] as const
-
-    // Replace previous automatic threshold/peak rows for this workout on re-analysis,
-    // leaving manual entries and PB_* rows untouched.
-    if (!dryRun && workout.id) {
-      await prisma.metricHistory.deleteMany({
-        where: {
-          userId: workout.userId,
-          workoutId: workout.id,
-          source: 'AUTOMATIC',
-          type: { in: [...THRESHOLD_METRIC_HISTORY_TYPES] }
-        }
-      })
     }
 
     // 1. Fetch Sport Settings for this workout type
@@ -794,6 +786,12 @@ export const thresholdDetectionService = {
             source: 'AUTOMATIC'
           })
         if (peakLogs.length > 0) {
+          await deleteDetectedMetrics(
+            prisma,
+            workout.userId,
+            workout.id,
+            peakLogs.map((log) => log.type)
+          )
           await prisma.metricHistory.createMany({ data: peakLogs })
         }
       }
@@ -1050,6 +1048,7 @@ export const thresholdDetectionService = {
     )
 
     // Always log to history table for permanent record
+    await deleteDetectedMetrics(prisma, userId, workoutId, [metric])
     await prisma.metricHistory.create({
       data: {
         userId,

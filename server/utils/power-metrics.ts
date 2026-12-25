@@ -34,10 +34,33 @@ const MAX_SAMPLE_SEC = 30
  */
 export function resampleToSeconds(watts: number[], time?: number[] | null): number[] {
   if (!time || time.length !== watts.length) return watts
-  return watts.flatMap((value, i) => {
+
+  const n = watts.length
+  let totalLength = 0
+  let needsExpansion = false
+  for (let i = 0; i < n; i++) {
     const seconds = Math.round((time[i + 1] ?? 0) - time[i]!)
-    return seconds > 1 && seconds <= MAX_SAMPLE_SEC ? Array<number>(seconds).fill(value) : value
-  })
+    if (seconds > 1 && seconds <= MAX_SAMPLE_SEC) {
+      needsExpansion = true
+      totalLength += seconds
+    } else {
+      totalLength += 1
+    }
+  }
+  if (!needsExpansion) return watts
+
+  const out = new Array<number>(totalLength)
+  let pos = 0
+  for (let i = 0; i < n; i++) {
+    const value = watts[i]!
+    const seconds = Math.round((time[i + 1] ?? 0) - time[i]!)
+    if (seconds > 1 && seconds <= MAX_SAMPLE_SEC) {
+      for (let j = 0; j < seconds; j++) out[pos++] = value
+    } else {
+      out[pos++] = value
+    }
+  }
+  return out
 }
 
 /** Sensors report at least this often. In a longer gap nothing was measured. */
@@ -149,20 +172,39 @@ export function coversWorkoutWithPower(
 }
 
 export function calculateNormalizedPower(wattsArray: number[]): number {
-  if (wattsArray.length < 30) {
-    const avg = wattsArray.reduce((sum, w) => sum + w, 0) / wattsArray.length
+  const n = wattsArray.length
+  if (n < 30) {
+    const avg = wattsArray.reduce((sum, w) => sum + w, 0) / n
     return avg
   }
 
-  const rolling30s: number[] = []
-  for (let i = 0; i <= wattsArray.length - 30; i++) {
-    const avg30s = wattsArray.slice(i, i + 30).reduce((sum, w) => sum + w, 0) / 30
-    rolling30s.push(avg30s)
+  let windowSum = 0
+  for (let i = 0; i < 30; i++) {
+    windowSum += wattsArray[i]!
   }
 
-  const fourthPowerMean =
-    rolling30s.reduce((sum, value) => sum + Math.pow(value, 4), 0) / rolling30s.length
-  return Math.pow(fourthPowerMean, 0.25)
+  const windowCount = n - 29
+  let fourthPowerSum = 0
+
+  for (let i = 0; i < windowCount; i++) {
+    let sum = windowSum
+    // Recompute directly if a non-finite element entered/exited the running window
+    // so NaN/Infinity never poisons subsequent valid windows.
+    if (!Number.isFinite(sum)) {
+      sum = 0
+      for (let j = 0; j < 30; j++) sum += wattsArray[i + j]!
+      windowSum = sum
+    }
+    const avg30s = sum / 30
+    const sq = avg30s * avg30s
+    fourthPowerSum += sq * sq
+
+    if (i + 30 < n) {
+      windowSum += wattsArray[i + 30]! - wattsArray[i]!
+    }
+  }
+
+  return Math.pow(fourthPowerSum / windowCount, 0.25)
 }
 
 export function summarizePowerFromWatts(watts: unknown): PowerSummaryMetrics | null {

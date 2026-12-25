@@ -34,6 +34,7 @@ import {
   startReportAttempt,
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
+import { getReadinessScale } from '../server/utils/readiness-scale'
 
 /**
  * Analysis schema for structured JSON output.
@@ -87,7 +88,8 @@ function buildCustomPrompt(
   nutrition: any[],
   metrics: any[],
   user: any,
-  timezone: string
+  timezone: string,
+  readinessScale: string | null
 ): string {
   const dataTypeLabel =
     config.dataType === 'workouts'
@@ -144,7 +146,7 @@ ${formatAthleteIdentity(user)}
 
   if (metrics.length > 0) {
     prompt += `\nDAILY METRICS (Recovery & Sleep):\n`
-    prompt += buildMetricsSummary(metrics) + '\n'
+    prompt += buildMetricsSummary(metrics, undefined, readinessScale) + '\n'
   }
 
   prompt += `\nANALYSIS FOCUS: ${focusAreaPrompts[config.focusArea] || focusAreaPrompts.general}
@@ -316,7 +318,8 @@ export const generateCustomReportTask = task({
         nutrition,
         metrics,
         user,
-        timezone
+        timezone,
+        await getReadinessScale(userId)
       )
 
       logger.log('Generating structured report with Gemini')

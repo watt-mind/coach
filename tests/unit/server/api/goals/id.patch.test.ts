@@ -23,6 +23,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     },
     goal: {
       findUnique: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
       update: vi.fn()
     },
     event: {

@@ -61,15 +61,13 @@ const readRoutes = [
 
 beforeEach(() => {
   vi.clearAllMocks()
-  db.goal.findMany.mockImplementation(async ({ where }: any) => matching(where))
+  // The goal deadline lookup asks with `OR`, and finds nothing here.
+  db.goal.findMany.mockImplementation(async ({ where }: any) => (where?.OR ? [] : matching(where)))
   db.event.findUnique.mockResolvedValue({ userId: 'user-1' })
   db.event.create.mockResolvedValue({ id: 'ev-1' })
   db.event.update.mockResolvedValue({ id: 'ev-1' })
   db.event.findMany.mockImplementation(async (args: any) => [readEvent(args)])
-  // A read without `include` is the goal deadline lookup, which finds nothing here.
-  db.event.findFirst.mockImplementation(async (args: any) =>
-    args.include ? readEvent(args) : null
-  )
+  db.event.findFirst.mockImplementation(async (args: any) => readEvent(args))
 })
 
 describe.each(writeRoutes)('$name goal links', ({ load }) => {

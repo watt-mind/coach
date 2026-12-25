@@ -5,7 +5,7 @@ import { prisma } from '../db'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
 import { isEstimatedTSS, normalizeTSS } from '../normalize-tss'
 import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adherence'
-import { hasEditedTss, keepManualEdits } from '../workout-edits'
+import { EFFORT_SELECT, hasEditedTss, keepManualEdits } from '../workout-edits'
 import { writeSyncStatus } from '../integration-sync-status'
 import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '../../../shared/garmin'
 import { toPrismaInputJsonValue } from '../prisma-json'
@@ -1428,7 +1428,7 @@ export const GarminService = {
     if (Object.keys(workoutUpdate).length > 0) {
       const stored = await prisma.workout.findUnique({
         where: { id: workoutId },
-        select: { manuallyEditedFields: true, ...MEASURED_SELECT }
+        select: { manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }
       })
       const updated = await prisma.workout.update({
         where: { id: workoutId },

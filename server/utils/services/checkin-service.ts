@@ -2,7 +2,6 @@ import { formatAthleteIdentity } from '../athlete-identity'
 import { formatStressScore } from '../../../shared/training-load'
 import { describeEventDates, notEndedEventWhere } from '../event-schedule'
 import type { Prisma } from '@prisma/client'
-import { attachStreamsToWorkouts } from '../repositories/workoutStreamRepository'
 import { dailyCheckinRepository } from '../repositories/dailyCheckinRepository'
 import {
   formatUserDate,
@@ -48,6 +47,8 @@ import {
   getOwnedAnalysisStatuses,
   SUPERSEDED_RUN_RESULT
 } from '../analysis-run'
+import { formatReadiness } from '../../../shared/readiness'
+import { getReadinessScale } from '../readiness-scale'
 
 const checkinSchema = {
   type: 'object',
@@ -297,13 +298,11 @@ export async function runGenerateDailyCheckin(
 
       wellnessRepository.getByDate(userId, today),
 
-      workoutRepository
-        .getForUser(userId, {
-          startDate: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000),
-          orderBy: { date: 'desc' },
-          includeDuplicates: false
-        })
-        .then((workouts) => attachStreamsToWorkouts(workouts, { baselineOnly: true })),
+      workoutRepository.getForUser(userId, {
+        startDate: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000),
+        orderBy: { date: 'desc' },
+        includeDuplicates: false
+      }),
 
       prisma.user.findUnique({
         where: { id: userId },
@@ -517,7 +516,13 @@ ${formatAthleteIdentity(aiSettings)}
       if (todayMetric.sleepScore) prompt += `- Sleep Score: ${todayMetric.sleepScore}/100\n`
       if (todayMetric.sleepHours) prompt += `- Sleep Duration: ${todayMetric.sleepHours} hours\n`
       if (todayMetric.hrv) prompt += `- HRV: ${todayMetric.hrv} ms\n`
-      if (todayMetric.readiness) prompt += `- Readiness Score: ${todayMetric.readiness}/10\n`
+      if (todayMetric.readiness) {
+        const origin = {
+          readinessScale: await getReadinessScale(userId),
+          lastSource: todayMetric.lastSource
+        }
+        prompt += `- Readiness Score: ${formatReadiness(todayMetric.readiness, origin)}\n`
+      }
       if (todayMetric.soreness)
         prompt += `- Muscle Soreness: ${getSorenessLabel(todayMetric.soreness)}\n`
       if (todayMetric.fatigue) prompt += `- Fatigue: ${getFatigueLabel(todayMetric.fatigue)}\n`

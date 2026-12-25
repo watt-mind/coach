@@ -408,7 +408,7 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
           userId,
           type: type.includes('NUTRITION') ? 'NUTRITION_ANALYSIS' : 'TRAINING_ANALYSIS',
           status: 'PENDING',
-          dateRangeStart: getStartOfDaysAgoUTC(timezone, type.includes('WEEKLY') ? 7 : 30),
+          dateRangeStart: getStartOfDaysAgoUTC(timezone, type.includes('WEEKLY') ? 6 : 30),
           dateRangeEnd: new Date(),
           templateId
         }

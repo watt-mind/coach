@@ -29,6 +29,8 @@ import {
   getActiveWellnessEventsForDate,
   getWellnessEventOverlaysForUser
 } from './wellnessEventService'
+import { formatReadiness } from '../../../shared/readiness'
+import { getReadinessScale } from '../readiness-scale'
 
 // Define the schema for the AI analysis
 const wellnessAnalysisSchema = {
@@ -265,6 +267,7 @@ export async function analyzeWellness(
         sleepScore: true,
         recoveryScore: true,
         readiness: true,
+        lastSource: true,
         stress: true,
         fatigue: true,
         soreness: true
@@ -273,6 +276,8 @@ export async function analyzeWellness(
     })
 
     const historySleepHours = history.map(getSleepHours).filter((hours) => hours != null)
+
+    const readinessScale = await getReadinessScale(userId)
 
     // Format recent history (last 5 days) for trend context
     const recentHistory = history
@@ -286,14 +291,19 @@ export async function analyzeWellness(
         const hours = getSleepHours(h)
         if (hours != null) parts.push(`Sleep:${hours.toFixed(1)}h`)
         if (h.recoveryScore) parts.push(`Rec:${h.recoveryScore}%`)
-        if (h.readiness) parts.push(`Ready:${h.readiness}`)
+        if (h.readiness) {
+          const origin = { readinessScale, lastSource: h.lastSource }
+          parts.push(`Ready:${formatReadiness(h.readiness, origin)}`)
+        }
         return parts.join(' ')
       })
       .join('\n')
 
     // Construct the prompt
     const readinessLabel =
-      (wellness.readiness || 0) > 10 ? `${wellness.readiness}%` : `${wellness.readiness}/10`
+      wellness.readiness == null
+        ? 'N/A'
+        : formatReadiness(wellness.readiness, { readinessScale, lastSource: wellness.lastSource })
 
     // Extract detailed metrics from raw JSON (Whoop/Intervals source)
     const rawData = wellness.rawJson as any

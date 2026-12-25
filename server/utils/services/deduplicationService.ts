@@ -282,6 +282,62 @@ export const MERGED_VALUE_FIELDS = [
   'deviceName'
 ] as const satisfies Array<keyof Prisma.WorkoutSelect>
 
+/**
+ * Exact set of Workout columns read by deduplicationService (grouping, scoring,
+ * merging, planned-workout linking, and adherence checks), intentionally omitting
+ * large JSON/text blobs (`rawJson`, `aiAnalysis`, `aiAnalysisJson`).
+ * Garmin multisport `parentSummaryId` is fetched separately as a narrow scalar.
+ */
+export const DEDUPLICATE_WORKOUT_SELECT = {
+  id: true,
+  userId: true,
+  source: true,
+  externalId: true,
+  date: true,
+  title: true,
+  type: true,
+  durationSec: true,
+  isDuplicate: true,
+  duplicateOf: true,
+  separatedFromIds: true,
+  plannedWorkoutId: true,
+  autoLinkDisabledAt: true,
+  manuallyEditedFields: true,
+  completenessScore: true,
+  tss: true,
+  tssEstimate: true,
+  trainingLoad: true,
+  intensity: true,
+  kilojoules: true,
+  trimp: true,
+  averageWatts: true,
+  maxWatts: true,
+  normalizedPower: true,
+  weightedAvgWatts: true,
+  averageHr: true,
+  maxHr: true,
+  averageCadence: true,
+  maxCadence: true,
+  averageSpeed: true,
+  distanceMeters: true,
+  elevationGain: true,
+  calories: true,
+  rpe: true,
+  feel: true,
+  description: true,
+  notes: true,
+  deviceName: true,
+  exercises: {
+    select: { id: true }
+  },
+  oauthApp: {
+    select: {
+      name: true,
+      sourceName: true
+    }
+  }
+} as const satisfies Prisma.WorkoutSelect
+
 /** Totals, which are too low in a copy that was cut short. */
 const TOTAL_FIELDS = new Set<string>([
   'tss',
@@ -1459,7 +1515,8 @@ export const deduplicationService = {
               )
               await tx.workoutStream.update({
                 where: { workoutId: donorWithStreams.id },
-                data: { workoutId: bestWorkout.id }
+                data: { workoutId: bestWorkout.id },
+                select: { id: true }
               })
               hasMovedStreams = true
             }
@@ -1478,7 +1535,8 @@ export const deduplicationService = {
             if (donorV2) {
               await tx.workoutStreamV2.update({
                 where: { id: donorV2.id },
-                data: { workoutId: bestWorkout.id }
+                data: { workoutId: bestWorkout.id },
+                select: { id: true }
               })
               hasMovedStreams = true
             }

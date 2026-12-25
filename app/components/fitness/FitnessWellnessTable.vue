@@ -78,7 +78,7 @@
               <span v-else class="text-muted">-</span>
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-sm text-toned font-semibold tabular-nums">
-              {{ formatReadiness(item.readiness) }}
+              {{ item.readiness ? formatReadiness(item.readiness, item) : '-' }}
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
               <div class="font-semibold tabular-nums">
@@ -139,6 +139,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatReadiness } from '#shared/readiness'
   import { useTranslate } from '@tolgee/vue'
 
   const props = defineProps<{
@@ -155,12 +156,6 @@
   const { formatLocalizedDate } = useLocalizedDate()
   const { formatWeight } = useFormat()
   const userStore = useUserStore()
-
-  /** Garmin and Oura rate readiness out of 100, an athlete's own rating is out of 10. */
-  function formatReadiness(readiness?: number | null) {
-    if (!readiness) return '-'
-    return readiness > 10 ? `${readiness}%` : `${readiness}/10`
-  }
 
   function getRecoveryBadgeClass(score: number) {
     const baseClass = 'px-2 py-1 rounded text-xs font-semibold'

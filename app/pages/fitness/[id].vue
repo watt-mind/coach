@@ -485,6 +485,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatReadiness } from '#shared/readiness'
   import { useTranslate } from '@tolgee/vue'
   import SleepAnalysis from '~/components/fitness/SleepAnalysis.vue'
   import JsonViewer from '~/components/JsonViewer.vue'
@@ -608,8 +609,8 @@
       {
         key: 'readiness',
         label: t.value('detail_readiness'),
-        value: w.readiness,
-        unit: w.readiness > 10 ? '%' : ''
+        value: w.readiness && formatReadiness(w.readiness, w),
+        unit: ''
       },
       {
         key: 'sleepHours',
@@ -806,8 +807,10 @@
 
   // Neutral on purpose: a day's difference from the week is neither good nor bad.
   function getTrend(metric: string) {
-    const current = wellness.value?.[metric]
-    const average = wellness.value?.trends?.[metric]?.avg7
+    const trend = wellness.value?.trends?.[metric]
+    // The trend has readiness as a percentage, the record as it was stored.
+    const current = metric === 'readiness' ? trend?.value : wellness.value?.[metric]
+    const average = trend?.avg7
     if (current == null || !average) return null
 
     const percent = ((current - average) / average) * 100
