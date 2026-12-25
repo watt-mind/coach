@@ -193,6 +193,11 @@ describe('day totals without items', () => {
     expect(Math.abs(carbs(mixed) - carbs(scalar))).toBeLessThan(10)
   })
 
+  it('assumes no carbohydrate next to a total that was mostly fat and protein', () => {
+    const points = run({ calories: 2000, carbs: 60, fat: 150, breakfast: [oats] })
+    expect(names(points).some((name) => name.startsWith('Assumed'))).toBe(false)
+  })
+
   it('changes nothing when the items make up the total', () => {
     expect(run({ calories: 240, carbs: 60, breakfast: [oats] })).toEqual(run({ breakfast: [oats] }))
   })

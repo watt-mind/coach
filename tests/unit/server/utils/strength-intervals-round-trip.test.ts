@@ -184,6 +184,15 @@ describe('texts written by athletes', () => {
   it('reads short forms', () => {
     expect(parse('- 1 set x 60s')).toMatchObject({ sets: 1, duration: 60 })
     expect(parse('- 3 sets x 10 @ 50kg')).toMatchObject({ reps: '10', weight: '50kg' })
+    expect(parse('- 3 sets x 10 reps @ 50kg', '- Set 3: 5 reps').setRows).toMatchObject([
+      { value: '10', loadValue: '50kg' },
+      { value: '10', loadValue: '50kg' },
+      { value: '5', loadValue: '50kg' }
+    ])
+    expect(parse('- Set 1: 10', '- Set 2: AMRAP').setRows).toMatchObject([
+      { value: '10', loadValue: '' },
+      { value: 'AMRAP', loadValue: '' }
+    ])
     expect(parse('- Set 1: 10 reps @ 50kg', '- Set 2: 8 reps @ 60kg')).toMatchObject({
       sets: 2,
       reps: '10, 8',

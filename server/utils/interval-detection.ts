@@ -2071,7 +2071,7 @@ const ATTEMPT_MIN_LIFT = 0.06
  * says that a segment has no sign of one.
  */
 function reviewEfforts(
-  { times, values, steps }: PlannedPlacementContext,
+  { times, values, steps, metricType, threshold }: PlannedPlacementContext,
   segments: PlannedSegment[]
 ): {
   missing: PlannedSegment[]
@@ -2119,7 +2119,11 @@ function reviewEfforts(
   // Only a step planned as hard can be missed. A steady block ridden as planned can look like the
   // riding next to it, after a brisk warm-up for example
   const plannedEasy = medianOfNumbers(levels.filter((_, index) => steps[index]!.type !== 'WORK'))
-  const plannedMiddle = (plannedEasy + Math.max(...levels)) / 2
+  // Above threshold every step is hard, so sprints don't make a threshold block an easy one
+  const hardestLevel = Math.max(...levels)
+  const thresholdLevel =
+    metricType === 'power' && hardestLevel < 5 ? 1 : metricType !== 'heartrate' && threshold
+  const plannedMiddle = (plannedEasy + Math.min(hardestLevel, thresholdLevel || Infinity)) / 2
   return {
     missing: efforts
       .filter(

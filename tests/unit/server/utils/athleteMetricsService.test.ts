@@ -119,6 +119,11 @@ describe('athleteMetricsService.resolveThresholdRecommendations', () => {
   })
 
   it('resolves workout recommendations for max hr and threshold pace', async () => {
+    findManyRecommendationMock.mockResolvedValue([
+      { id: 'reached', metric: 'MAX_HR', history: { newValue: 189 } },
+      { id: 'still-higher', metric: 'MAX_HR', history: { newValue: 195 } },
+      { id: 'pace', metric: 'THRESHOLD_PACE', history: { newValue: 240 } }
+    ])
     await athleteMetricsService.resolveThresholdRecommendations('user-1', {
       maxHr: 190,
       thresholdPace: 4.1
@@ -129,7 +134,8 @@ describe('athleteMetricsService.resolveThresholdRecommendations', () => {
         userId: 'user-1',
         metric: { in: ['MAX_HR', 'THRESHOLD_PACE'] },
         status: 'ACTIVE',
-        sourceType: 'workout'
+        sourceType: 'workout',
+        id: { in: ['reached', 'pace'] }
       },
       data: {
         status: 'COMPLETED',
@@ -404,6 +410,18 @@ describe('athleteMetricsService.applyThresholdRecommendation target and stale va
       expect(updatedProfiles()).toEqual(updated)
     }
   )
+
+  it('applies the maximum of a sport that follows a general value raised by another one', async () => {
+    setUp(
+      [
+        { ...profile.default, maxHr: 190 },
+        { ...profile.run, maxHr: null }
+      ],
+      { maxHr: 190 }
+    )
+    await apply('MAX_HR', { oldValue: 185, newValue: 195, sportProfileId: 'run' })
+    expect(updatedProfiles()).toEqual(['default', 'run'])
+  })
 
   it('brings the general values up to a profile that has the new value already', async () => {
     setUp(

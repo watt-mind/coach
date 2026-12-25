@@ -40,7 +40,11 @@ const groups = ['a', 'b', 'c'].map((id) => ({
   workouts: [{ id, plannedWorkoutId: 'plan', date: '2026-01-01' }],
   toDelete: []
 }))
-const run = (payload = {}) => (deduplicateWorkoutsTask as any).run({ userId: 'user', ...payload })
+const run = (payload = {}, attempt = 3) =>
+  (deduplicateWorkoutsTask as any).run(
+    { userId: 'user', ...payload },
+    { ctx: { attempt: { number: attempt }, run: { maxAttempts: 3 } } }
+  )
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.groups.mockReturnValue(groups)
@@ -94,6 +98,11 @@ it('still scans for workouts to analyze when it fails', async () => {
   mocks.analyze.mockRejectedValueOnce(new Error('scan failed'))
   await expect(run()).rejects.toThrow('merge failed')
   expect(mocks.analyze).toHaveBeenCalledExactlyOnceWith('user')
+})
+it('leaves the scan to the next attempt when there is one', async () => {
+  mocks.merge.mockRejectedValue(new Error('merge failed'))
+  await expect(run({}, 1)).rejects.toThrow('merge failed')
+  expect(mocks.analyze).not.toHaveBeenCalled()
 })
 it('does not scan after a failed dry run, or twice when the scan itself fails', async () => {
   mocks.groups.mockImplementationOnce(() => {

@@ -323,23 +323,28 @@ export const athleteMetricsService = {
       status: 'ACTIVE',
       sourceType: 'workout'
     }
-    // Only FTP and LTHR recommendations can leave the general values alone.
-    if (profile || metrics.ftp !== undefined || metrics.lthr !== undefined) {
-      const active = await prisma.recommendation.findMany({
-        where,
-        select: { id: true, metric: true, history: true }
-      })
-      const ids: string[] = []
-      for (const { id, metric, history } of active) {
-        const target = history as {
-          workoutId?: unknown
-          sportName?: string | null
-          sportProfileId?: string | null
-        } | null
-        const sportName = target?.sportName?.trim()
-        // There is no general pace, so a pace always belongs to one profile.
-        const isGeneral = !profile || (profile.isDefault && metric !== 'THRESHOLD_PACE')
-        const matches = isGeneral
+    const active = await prisma.recommendation.findMany({
+      where,
+      select: { id: true, metric: true, history: true }
+    })
+    const ids: string[] = []
+    for (const { id, metric, history } of active) {
+      const target = history as {
+        workoutId?: unknown
+        sportName?: string | null
+        sportProfileId?: string | null
+        newValue?: unknown
+      } | null
+      const sportName = target?.sportName?.trim()
+      // The heart rate went higher than what was entered, so the advice still holds.
+      if (metric === 'MAX_HR' && metrics.maxHr && Number(target?.newValue) > metrics.maxHr) continue
+      // There is no general pace, so a pace always belongs to one profile.
+      const isGeneral = !profile || (profile.isDefault && metric !== 'THRESHOLD_PACE')
+      // Only FTP and LTHR recommendations can leave the general values alone.
+      const isAlwaysGeneral = !profile && metric !== 'FTP' && metric !== 'LTHR'
+      const matches = isAlwaysGeneral
+        ? true
+        : isGeneral
           ? await findThresholdTarget(userId, metric, target).then(
               (found) => !found.isOwnThreshold && !found.isMissing
             )
@@ -348,11 +353,10 @@ export const athleteMetricsService = {
             : sportName
               ? sportName === profile.name?.trim()
               : profile.isDefault === true
-        if (matches) ids.push(id)
-      }
-      if (ids.length === 0) return
-      where.id = { in: ids }
+      if (matches) ids.push(id)
     }
+    if (ids.length === 0) return
+    where.id = { in: ids }
 
     await prisma.recommendation.updateMany({
       where,
@@ -464,6 +468,8 @@ export const athleteMetricsService = {
     const isUnchanged =
       current === null ||
       isApplied ||
+      // A sport without its own maximum follows the general one, which another sport may have raised.
+      (metric === 'MAX_HR' && !sportProfile?.maxHr && current < newValue) ||
       (typeof history?.oldValue === 'number'
         ? isSame(current, history.oldValue)
         : isPace

@@ -1443,7 +1443,7 @@ describe('thresholdDetectionService', () => {
 
       if (updatedId) {
         expect(prisma.recommendation.create).not.toHaveBeenCalled()
-        expect(vi.mocked(prisma.recommendation.updateMany).mock.calls[0]![0].where.id).toBe(
+        expect(vi.mocked(prisma.recommendation.updateMany).mock.calls[0]![0].where!.id).toBe(
           updatedId
         )
       } else {

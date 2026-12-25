@@ -314,7 +314,9 @@ function parseGymSetLine(text: string): Omit<GymSetRow, 'index'> {
   const split = work.match(/^(\d+(?:,\s*\d+)+(?:\/side)?\s+reps|[^,@]+)(?:\s*[,@]\s*(.+))?$/i)
   const amount = split && parseGymAmount(split[1]!)
   // A word alone, such as "Heavy", is a load: our reps always say "reps".
-  const isLoad = !amount || (amount.mode === 'reps' && !/\breps\b/i.test(split![1]!) && !split![2])
+  const isLoad =
+    !amount ||
+    (amount.mode === 'reps' && !/\breps\b|^\d|^amrap$/i.test(split![1]!.trim()) && !split![2])
   const load = isLoad ? work : split![2]?.trim()
   return {
     ...(isLoad ? {} : { amount: { ...amount!, text: split![1]!.trim() } }),
@@ -335,21 +337,22 @@ function describeGymAmount({ mode, value }: GymAmount) {
 }
 
 /** Fields of a flat exercise whose sets are listed one by one. */
-function describeGymSets(rows: GymSetRow[], exercise: any) {
-  const mode = rows.find((row) => row.amount)?.amount?.mode || 'reps'
+function describeGymSets(rows: GymSetRow[], exercise: any, shared: Omit<GymSetRow, 'index'>) {
+  const mode = [...rows, shared].find((row) => row.amount)?.amount?.mode || 'reps'
   const count = Math.max(
     Math.min(Number(exercise.sets) || 0, MAX_GYM_SETS),
     ...rows.map((row) => row.index)
   )
   const setRows = Array.from({ length: count }, (_, i) => {
-    const row = rows.find((candidate) => candidate.index === i + 1)
-    const amount = row?.amount
+    // What a set doesn't say itself is said once for all sets, as in "3 sets x 10 reps @ 50kg".
+    const row = { ...shared, ...rows.findLast((candidate) => candidate.index === i + 1) }
+    const amount = row.amount
     return {
       index: i + 1,
       // An exercise has one unit, so a set in another one keeps its own.
       value: (amount?.mode === mode ? amount.value : amount?.text) || '',
-      loadValue: row?.load || '',
-      restOverride: row?.rest || ''
+      loadValue: row.load || '',
+      restOverride: row.rest || ''
     }
   })
   const summary = (field: 'value' | 'loadValue') =>
@@ -1383,11 +1386,15 @@ export const WorkoutConverter = {
     const lines = description.split('\n')
     let currentExercise: any = null
     let setRows: GymSetRow[] = []
+    let sharedSet: Omit<GymSetRow, 'index'> = {}
     const finishExercise = () => {
       if (!currentExercise) return
-      if (setRows.length) Object.assign(currentExercise, describeGymSets(setRows, currentExercise))
+      if (setRows.length) {
+        Object.assign(currentExercise, describeGymSets(setRows, currentExercise, sharedSet))
+      }
       exercises.push(currentExercise)
       setRows = []
+      sharedSet = {}
     }
 
     for (const line of lines) {
@@ -1440,6 +1447,8 @@ export const WorkoutConverter = {
         const repsMatch = text.match(/x\s+(.+?)\s+reps/)
         const weightMatch = text.match(/@\s+(.+)$/)
         if (weightMatch) currentExercise.weight = weightMatch[1]!
+        if (amount) sharedSet.amount = { ...amount, text: amountMatch![1]!.trim() }
+        if (weightMatch) sharedSet.load = weightMatch[1]!
 
         if (amount?.mode === 'duration' && !/^\d+$/.test(amount.value)) {
           // The duration field holds whole seconds only, so a range such as "30-45" is kept per set.

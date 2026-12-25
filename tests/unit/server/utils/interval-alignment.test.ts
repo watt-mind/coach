@@ -516,12 +516,7 @@ describe('steady blocks, long series of skipped reps and stopped sets (CW-1329)'
 
   it('keeps a steady block ridden on target after a brisk warm-up', () => {
     const { work, adherence } = run(
-      [
-        watts(600, 140, 'Warmup'),
-        watts(3600, 170),
-        watts(1200, 230),
-        watts(600, 125, 'Cooldown')
-      ],
+      [watts(600, 140, 'Warmup'), watts(3600, 170), watts(1200, 230), watts(600, 125, 'Cooldown')],
       [
         [600, 162],
         [3600, 170],
@@ -571,17 +566,31 @@ describe('steady blocks, long series of skipped reps and stopped sets (CW-1329)'
     }
   )
 
-  it('keeps an endurance block between two sets with brisk recoveries', () => {
-    const reps = set(4, watts(240, 270), watts(180, 130, 'Rest'))
-    const ridden = set<[number, number]>(4, [240, 270], [180, 165])
-    const { work, adherence } = run(
+  it('leaves out a skipped threshold rep in a session that ends with sprints', () => {
+    const { work } = run(
       [
-        watts(600, 140, 'Warmup'),
-        ...reps,
-        watts(1200, 170),
-        ...reps,
+        watts(600, 130, 'Warmup'),
+        ...set(3, watts(600, 238), watts(300, 125, 'Rest')),
+        ...set(5, watts(30, 375), watts(60, 125, 'Rest')),
         watts(600, 125, 'Cooldown')
       ],
+      [
+        [600, 130],
+        ...set(1, [600, 238], [300, 125]),
+        [900, 125],
+        ...set(1, [600, 238], [300, 125]),
+        ...set(5, [30, 375], [60, 125]),
+        [600, 125]
+      ]
+    )
+    expect(work).toHaveLength(7)
+  })
+
+  it('keeps an endurance block between two sets with brisk recoveries', () => {
+    const reps = set(4, watts(240, 270), watts(180, 130, 'Rest'))
+    const ridden = set(4, [240, 270], [180, 165])
+    const { work, adherence } = run(
+      [watts(600, 140, 'Warmup'), ...reps, watts(1200, 170), ...reps, watts(600, 125, 'Cooldown')],
       [[600, 150], ...ridden, [1200, 170], ...ridden, [600, 125]]
     )
     expect(work).toHaveLength(9)
@@ -599,12 +608,7 @@ describe('steady blocks, long series of skipped reps and stopped sets (CW-1329)'
         ...set(reps, watts(on, hard), watts(on, 125, 'Rest')),
         watts(600, 125, 'Cooldown')
       ],
-      [
-        [600, 135],
-        ...set<[number, number]>(done, [on, hard], [on, 125]),
-        [skipped * on * 2, 125],
-        [600, 120]
-      ]
+      [[600, 135], ...set(done, [on, hard], [on, 125]), [skipped * on * 2, 125], [600, 120]]
     )
     expect(work.map((interval) => [interval.planned_step_id, interval.start_index])).toEqual(
       Array.from({ length: done }, (_, index) => [`step-${1 + 2 * index}`, 600 + index * 2 * on])
@@ -639,7 +643,7 @@ describe('steady blocks, long series of skipped reps and stopped sets (CW-1329)'
   it('counts a recovery spent in a pause by the time that passed', () => {
     const parts: Array<[number, number]> = [
       [600, 130],
-      ...set<[number, number]>(5, [300, 270], [10, 120]),
+      ...set(5, [300, 270], [10, 120]),
       [600, 120]
     ]
     const values = parts.flatMap(([seconds, value]) => Array<number>(seconds).fill(value))

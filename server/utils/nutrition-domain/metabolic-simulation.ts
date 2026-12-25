@@ -862,7 +862,7 @@ export function simulateEnergyDay(
     // Slightly more than the logged items is not the rest of the day, so the open meals are still
     // assumed, with the surplus as a part of them
     const hasFoodItems = actualMeals.some((m) => !m.isHydrationEntry && !m.isEmptyDrink)
-    const surplusCarbs = hasMacros ? unitemizedCarbs : totalKcal / 8
+    const surplusCarbs = Math.max(hasMacros ? unitemizedCarbs : 0, totalKcal / 8)
     if (hasFoodItems && surplusCarbs < slotCarbs * MIN_TOTAL_SHARE_OF_OPEN_MEALS) {
       openSlots.forEach((slot) =>
         addPlannedMeal(slot, slot.time < now, false, totalCarbs * (slot.targetCarbs / slotCarbs))
