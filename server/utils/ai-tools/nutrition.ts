@@ -8,7 +8,6 @@ import {
 import { plannedWorkoutRepository } from '../repositories/plannedWorkoutRepository'
 import {
   getStartOfDayUTC,
-  getEndOfDayUTC,
   formatUserDate,
   formatUserTime,
   formatDateUTC,
@@ -942,7 +941,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       const now = new Date()
       let simTime = now
       if (!isToday) {
-        simTime = getEndOfDayUTC(timezone, dateUtc)
+        simTime = getEndOfLocalDateUTC(timezone, queryDateStr)
       }
 
       // Use canonical chain + timeline path to keep AI tool output aligned with UI/API.
