@@ -194,7 +194,7 @@
             </template>
           </UAlert>
           <!-- What the session is, why, and how hard -->
-          <section class="rounded-xl border border-default bg-default p-4 sm:p-6">
+          <section class="rounded-xl border border-default bg-default p-4 sm:p-5">
             <div class="flex items-center gap-1 text-sm text-muted">
               <UButton
                 :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"

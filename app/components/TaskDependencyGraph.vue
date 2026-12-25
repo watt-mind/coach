@@ -1,5 +1,5 @@
 <template>
-  <div class="rounded-xl border border-default bg-default p-4 sm:p-6">
+  <div class="rounded-xl border border-default bg-default p-4 sm:p-5">
     <div class="mb-6">
       <div class="mb-4 flex flex-col items-start gap-3 lg:flex-row lg:justify-between">
         <div>

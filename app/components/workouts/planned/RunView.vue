@@ -1,7 +1,7 @@
 <template>
   <div
     :class="[
-      'p-4 sm:p-6 transition-colors',
+      'p-4 sm:p-5 transition-colors',
       isBlueprint
         ? 'bg-default border border-default rounded-xl shadow-sm'
         : 'bg-default rounded-xl shadow-sm border border-default'

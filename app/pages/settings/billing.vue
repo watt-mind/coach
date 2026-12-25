@@ -743,7 +743,7 @@
         :class="{ 'order-2 lg:order-2': !isPremium, 'order-1': isPremium }"
       >
         <!-- Detailed Status Card -->
-        <UCard class="lg:col-span-2" :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-6' }">
+        <UCard class="lg:col-span-2" :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-5' }">
           <div class="space-y-6">
             <UAlert
               v-if="isOldStripePlan"
@@ -937,7 +937,7 @@
         </UCard>
 
         <!-- Entitlements Summary -->
-        <UCard :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-6' }">
+        <UCard :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-5' }">
           <template #header>
             <h2 class="text-base font-semibold text-highlighted">
               {{ t('billing_entitlements_title') }}
@@ -1038,7 +1038,7 @@
           </div>
         </details>
 
-        <UCard :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-6' }">
+        <UCard :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-5' }">
           <template #header>
             <h3 class="text-sm font-semibold text-highlighted">{{ t('billing_faq_header') }}</h3>
           </template>

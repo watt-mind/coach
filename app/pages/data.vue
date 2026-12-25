@@ -133,7 +133,7 @@
 
         <!-- Data Summary -->
         <div id="summary" class="scroll-mt-20" />
-        <div class="bg-default rounded-xl ring-1 ring-default border border-default p-4 sm:p-6">
+        <div class="bg-default rounded-xl ring-1 ring-default border border-default p-4 sm:p-5">
           <h2 class="text-lg font-semibold text-highlighted mb-4">
             {{ tr('data_summary_title', 'Data Summary') }}
           </h2>

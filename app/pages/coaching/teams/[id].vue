@@ -217,7 +217,7 @@
               <UCard
                 v-if="canShareAthleteInvite"
                 class="overflow-hidden"
-                :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }"
+                :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }"
               >
                 <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
                   <div class="space-y-3 max-w-2xl">

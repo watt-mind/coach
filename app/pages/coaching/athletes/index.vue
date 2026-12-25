@@ -141,7 +141,7 @@
           @refresh="fetchGroups"
         />
 
-        <UCard v-if="pendingRequests.length > 0" :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
+        <UCard v-if="pendingRequests.length > 0" :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
           <div class="flex items-center justify-between gap-4 mb-4">
             <div>
               <h2 class="text-lg font-semibold text-highlighted">
@@ -339,7 +339,7 @@
           </p>
         </div>
 
-        <UCard v-if="pendingInvites.length > 0" :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
+        <UCard v-if="pendingInvites.length > 0" :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
           <div class="mb-4">
             <h2 class="text-lg font-semibold text-highlighted">
               {{ tr('athletes_pending_invites_title', 'Pending Invitations') }}

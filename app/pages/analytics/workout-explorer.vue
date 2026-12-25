@@ -1240,7 +1240,7 @@
 
         <div class="min-w-0 flex-1 overflow-y-auto bg-canvas">
           <div class="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 sm:p-6">
-            <div class="rounded-xl border border-default bg-default p-4 sm:p-6">
+            <div class="rounded-xl border border-default bg-default p-4 sm:p-5">
               <div class="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
                 <div class="space-y-3">
                   <div class="flex flex-wrap items-center gap-2">

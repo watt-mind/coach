@@ -181,7 +181,7 @@
             <UCard
               :ui="{
                 root: 'rounded-xl ',
-                body: 'p-4 sm:p-6'
+                body: 'p-4 sm:p-5'
               }"
             >
               <template #header>

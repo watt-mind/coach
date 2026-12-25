@@ -472,7 +472,7 @@
           <!-- AI Suggestions Section -->
           <UCard
             v-if="showSuggestions && !showWizard"
-            :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6', header: 'px-4 py-4 sm:px-6' }"
+            :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5', header: 'px-4 py-4 sm:px-5' }"
             class="overflow-hidden bg-default"
           >
             <template #header>
@@ -668,7 +668,7 @@
           <!-- Goal Review Section -->
           <UCard
             v-if="showReview && !showWizard"
-            :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6', header: 'px-4 py-4 sm:px-6' }"
+            :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5', header: 'px-4 py-4 sm:px-5' }"
             class="overflow-hidden bg-default"
           >
             <template #header>
