@@ -103,7 +103,9 @@ export async function enqueueAutomaticWorkoutAnalysesForUser(userId: string) {
       OR: [
         { aiAnalysisStatus: null },
         { aiAnalysisStatus: 'NOT_STARTED' },
-        { aiAnalysisStatus: 'FAILED' }
+        { aiAnalysisStatus: 'FAILED' },
+        // Edited during its first analysis, which was then dropped
+        { aiAnalysisStatus: 'OUTDATED', aiAnalysis: null }
       ]
     },
     select: { id: true, title: true, date: true, type: true, aiAnalysisStatus: true }
@@ -129,7 +131,8 @@ export async function enqueueAutomaticWorkoutAnalysesForUser(userId: string) {
       workoutId: workout.id,
       userId,
       currentStatus: workout.aiAnalysisStatus,
-      source: 'AUTOMATIC'
+      source: 'AUTOMATIC',
+      allowReanalysis: workout.aiAnalysisStatus === 'OUTDATED'
     })
 
     if (!result.queued) continue

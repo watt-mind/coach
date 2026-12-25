@@ -23,15 +23,22 @@ export function changedWorkoutFields(current: any, update: Record<string, any>):
       comparable(field, update[field]) !== comparable(field, current[field])
   )
 
-  // The editor has one load field and sends it as both.
-  const loads = [current.tss ?? current.trainingLoad ?? null]
-  loads.push(current.tss || current.trainingLoad || null)
+  // The editor has one load field and sends it as both. An emptied one is not a correction.
+  const load = current.tss ?? current.trainingLoad ?? null
   const isLoadChanged = [update.tss, update.trainingLoad].some(
-    (value) => value !== undefined && !loads.includes(value)
+    (value) => value !== undefined && value !== null && value !== load
   )
   if (isLoadChanged) changed.push('tss', 'trainingLoad')
 
   return changed
+}
+
+/** Whether the athlete entered the stored TSS, so that no calculation may replace it, even a 0. */
+export function hasEditedTss(workout: {
+  tss: number | null
+  manuallyEditedFields?: string[] | null
+}): boolean {
+  return workout.tss !== null && Boolean(workout.manuallyEditedFields?.includes('tss'))
 }
 
 /** An import's update without the values the athlete corrected on the stored workout. */

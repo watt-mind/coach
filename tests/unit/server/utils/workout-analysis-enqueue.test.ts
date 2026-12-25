@@ -165,6 +165,23 @@ describe('workout analysis enqueue', () => {
     })
   })
 
+  it('queues a workout that was edited during its first analysis', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ aiAutoAnalyzeWorkouts: true } as any)
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([
+      { id: 'w-1', title: 'Ride', date: new Date(), type: 'Ride', aiAnalysisStatus: 'OUTDATED' }
+    ] as any)
+    vi.mocked(prisma.workout.updateMany).mockResolvedValue({ count: 1 } as any)
+    vi.mocked(dispatchTask).mockResolvedValue({ id: 'run-1' })
+
+    await expect(enqueueAutomaticWorkoutAnalysesForUser('user-1')).resolves.toMatchObject({
+      queued: 1
+    })
+    expect(vi.mocked(prisma.workout.findMany).mock.calls[0]![0]!.where!.OR).toContainEqual({
+      aiAnalysisStatus: 'OUTDATED',
+      aiAnalysis: null
+    })
+  })
+
   it.each([
     [2, 1],
     [3, 0]

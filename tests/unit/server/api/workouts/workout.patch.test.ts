@@ -20,6 +20,9 @@ vi.mock('../../../../../server/utils/db', () => ({ prisma: {} }))
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
   recalculateStressAfterDate: vi.fn()
 }))
+vi.mock('../../../../../server/utils/normalize-tss', () => ({
+  normalizeTSS: vi.fn(async () => ({ tss: 62 }))
+}))
 vi.mock('../../../../../server/utils/nutrition/feature', () => ({
   isNutritionTrackingEnabled: vi.fn()
 }))
@@ -101,6 +104,36 @@ describe('remembering what the athlete corrected', () => {
     await patch({ tss: 80, trainingLoad: 80 })
 
     expect(saved().manuallyEditedFields).toEqual(['tss', 'trainingLoad'])
+  })
+
+  it.each([{ trainingLoad: 45 }, { tss: 45, trainingLoad: 45 }])(
+    'takes %o over a stored TSS of 0 as a correction',
+    async (body) => {
+      const zero = { ...stored, tss: 0, trainingLoad: 45 }
+      vi.mocked(workoutRepository.getById).mockResolvedValue(zero as any)
+
+      await patch(body)
+
+      expect(saved()).toMatchObject({ tss: 45, manuallyEditedFields: ['tss', 'trainingLoad'] })
+    }
+  )
+
+  it.each([
+    ['strava', null],
+    ['intervals', 70]
+  ])('gives a cleared load back to %s', async (source, trainingLoad) => {
+    vi.mocked(workoutRepository.getById).mockResolvedValue({
+      ...stored,
+      source,
+      rawJson: { icu_training_load: 70 },
+      trainingLoad: 50,
+      manuallyEditedFields: ['title', 'tss', 'trainingLoad']
+    } as any)
+
+    const result = await patch({ tss: null, trainingLoad: null })
+
+    expect(saved()).toEqual({ tss: null, trainingLoad, manuallyEditedFields: ['title'] })
+    expect(result.workout.tss).toBe(62)
   })
 })
 

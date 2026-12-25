@@ -34,6 +34,11 @@ vi.mock('../../../server/utils/db', () => ({
     wellness: {
       findUnique: vi.fn(
         async ({ where }: any) => mocks.rows.get(where.userId_date.date.toISOString()) ?? null
+      ),
+      findMany: vi.fn(async ({ where }: any) =>
+        [...mocks.rows]
+          .map(([key, row]) => ({ ...row, date: new Date(key) }))
+          .filter(({ date }) => date >= where.date.gte && date <= where.date.lte)
       )
     }
   }
@@ -192,5 +197,19 @@ describe('Withings ingest', () => {
 
     expect([...mocks.rows.keys()]).toEqual(['2026-01-11T00:00:00.000Z'])
     expect(day('2026-01-11').weight).toBe(71)
+  })
+
+  it('leaves measurements on their day after a change of the timezone', async () => {
+    mocks.timezone = 'Asia/Tokyo'
+    mocks.measures = [
+      weighIn(1, '2026-01-11T21:00:00Z', 70),
+      weighIn(2, '2026-01-11T21:15:00Z', 71)
+    ]
+    await run()
+    mocks.timezone = 'UTC'
+    await run()
+
+    expect([...mocks.rows.keys()]).toEqual(['2026-01-12T00:00:00.000Z'])
+    expect(day('2026-01-12').weight).toBe(71)
   })
 })

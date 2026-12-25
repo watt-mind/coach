@@ -762,10 +762,17 @@ export function resolveWithingsMeasureDay(
     userId,
     localDay,
     getUserLocalDate('UTC', new Date(group.date * 1000)),
+    ({ rawJson }) => {
+      const stored = rawJson?.withings
+      return (
+        stored?.grpid === group.grpid ||
+        Boolean(stored?.grpids?.includes(group.grpid)) ||
+        Object.values(stored?.measuredAt ?? {}).includes(group.date)
+      )
+    },
     ({ rawJson, updatedAt }) => {
       const stored = rawJson?.withings
       if (!stored) return false
-      if (stored.grpid === group.grpid) return true
       // Imports without measurement times kept only the last group they filed under a day.
       const legacyUntil = stored.measuredAt ? stored.legacyUntil : updatedAt.getTime()
       return group.created * 1000 <= (legacyUntil ?? 0)
@@ -812,6 +819,8 @@ export function keepNewerWithingsReadings(
       ...stored,
       ...own,
       ...(isLatest ? { grpid: block.grpid, measures: block.measures } : {}),
+      // Every group filed under this day, so that a later sync finds the earlier ones here too
+      grpids: [...new Set([...(stored?.grpids ?? []), stored?.grpid, block.grpid])].filter(Boolean),
       measuredAt
     }
   }

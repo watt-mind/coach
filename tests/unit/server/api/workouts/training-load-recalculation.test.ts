@@ -24,6 +24,9 @@ vi.mock('../../../../../server/utils/session', () => ({
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
   recalculateStressAfterDate: vi.fn()
 }))
+vi.mock('../../../../../server/utils/normalize-tss', () => ({
+  normalizeTSS: vi.fn(async () => ({ tss: null }))
+}))
 vi.mock('../../../../../server/utils/nutrition/feature', () => ({
   isNutritionTrackingEnabled: vi.fn(async () => false)
 }))

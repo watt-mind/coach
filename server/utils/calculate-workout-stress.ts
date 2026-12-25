@@ -16,6 +16,7 @@ import {
 import { getUserLocalDate } from './date'
 import { userRepository } from './repositories/userRepository'
 import { normalizeTSS } from './normalize-tss'
+import { hasEditedTss } from './workout-edits'
 import { calculateNormalizedPower, resampleToSeconds } from './power-metrics'
 import { dispatchTask } from './task-dispatcher'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
@@ -208,7 +209,8 @@ export async function calculateWorkoutStress(
       rawJson: true,
       isDuplicate: true,
       durationSec: true,
-      normalizedPower: true
+      normalizedPower: true,
+      manuallyEditedFields: true
     }
   })
 
@@ -247,6 +249,7 @@ async function ensureStressScore(
     source: string
     durationSec: number
     normalizedPower: number | null
+    manuallyEditedFields: string[]
   },
   userId: string
 ): Promise<void> {
@@ -254,6 +257,7 @@ async function ensureStressScore(
 
   // A 0 the athlete entered stays; elsewhere it means that the source had no data.
   if (workout.source === 'manual' && workout.tss === 0) return
+  if (hasEditedTss(workout)) return
 
   // Calculate stress score
   // Not getStressScore: a training or heart rate load must not stop normalizeTSS from storing a TSS.

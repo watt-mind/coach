@@ -8,7 +8,13 @@ const state = vi.hoisted(() => ({
   workoutFtp: null as number | null,
   datedFtp: null as number | null,
   altitude: 0,
-  loads: {} as { hrLoad?: number; trimp?: number; trainingLoad?: number }
+  loads: {} as {
+    tss?: number
+    hrLoad?: number
+    trimp?: number
+    trainingLoad?: number
+    manuallyEditedFields?: string[]
+  }
 }))
 
 vi.mock('../../../../server/utils/db', () => ({
@@ -120,5 +126,17 @@ describe('normalizeTSS power load', () => {
 
   it('does not assume an FTP when none is known', async () => {
     expect((await normalizeTSS('w-1', 'user-1')).source).not.toBe('calculated_power')
+  })
+
+  it.each([0, 40])('keeps a load of %i that the athlete entered, even when forced', async (tss) => {
+    Object.assign(state, {
+      datedFtp: 200,
+      loads: { tss, trainingLoad: 80, manuallyEditedFields: ['tss'] }
+    })
+    vi.mocked(prisma.workout.update).mockClear()
+
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(tss)
+    expect((await normalizeTSS('w-1', 'user-1', true)).tss).toBe(tss)
+    expect(prisma.workout.update).not.toHaveBeenCalled()
   })
 })
