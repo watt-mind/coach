@@ -1,6 +1,7 @@
 import type { BodyMeasurementEntry, Prisma } from '@prisma/client'
 import { prisma } from '../db'
 import { LBS_TO_KG, roundToTwoDecimals } from '../number'
+import { clearedBodyMetrics } from '../wellness-edits'
 
 type BodyMeasurementInput = {
   userId: string
@@ -26,6 +27,8 @@ type WellnessMeasurementInput = {
   bodyFat?: number | null
   rawJson?: unknown
   athleteEntry?: boolean
+  /** The merged wellness record: a value the athlete cleared there gets no measurement. */
+  stored?: Parameters<typeof clearedBodyMetrics>[0]
 }
 
 const CM_PER_INCH = 2.54
@@ -341,9 +344,13 @@ export const bodyMeasurementService = {
       })
     }
     const recordedAt = wellness.date
+    const skippedMetricKeys = [
+      ...clearedMetricKeys,
+      ...(wellness.stored ? clearedBodyMetrics(wellness.stored) : [])
+    ]
     const writes = extractWellnessBodyMeasurements(wellness)
       // An explicit clear wins over provider rawJson fallback for this operation.
-      .filter((measurement) => !clearedMetricKeys.some((key) => key === measurement.metricKey))
+      .filter((measurement) => !skippedMetricKeys.some((key) => key === measurement.metricKey))
       .map((measurement) =>
         this.recordEntry(
           {

@@ -225,9 +225,10 @@ export default defineEventHandler(async (event) => {
     {
       id: record.id,
       date: record.date,
-      weight: record.weight === null ? undefined : data.weight,
-      bodyFat: record.bodyFat === null ? undefined : data.bodyFat,
+      weight: data.weight,
+      bodyFat: data.bodyFat,
       rawJson,
+      stored: record,
       athleteEntry: athleteEntry || isAthleteWrite(writeSource)
     },
     writeSource

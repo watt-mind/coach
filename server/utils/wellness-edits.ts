@@ -31,6 +31,19 @@ export function athleteEditedFields(history: unknown): Set<string> {
   return fields
 }
 
+/** The body measurements that the athlete removed from a stored wellness record. */
+export function clearedBodyMetrics(record: {
+  weight?: number | null
+  bodyFat?: number | null
+  history?: unknown
+}): Array<'weight' | 'body_fat_pct'> {
+  const edited = athleteEditedFields(record.history)
+  const cleared: Array<'weight' | 'body_fat_pct'> = []
+  if (record.weight == null && edited.has('weight')) cleared.push('weight')
+  if (record.bodyFat == null && edited.has('bodyFat')) cleared.push('body_fat_pct')
+  return cleared
+}
+
 /**
  * Whether the sleep of a wellness record that has one was last recorded by another source.
  * Corrections by the athlete don't count: the import keeps those fields on its own.
