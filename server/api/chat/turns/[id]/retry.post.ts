@@ -1,20 +1,11 @@
-import type { Prisma } from '@prisma/client'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
-import { ACTIVE_CHAT_TURN_STATUSES, CHAT_TURN_STATUS } from '../../../../utils/chat/turns'
+import { findActiveAttempt, lockAttempts } from '../../../../utils/chat/attempts'
+import { CHAT_TURN_STATUS } from '../../../../utils/chat/turns'
 import { assertNoUncertainChatChange } from '../../../../utils/chat/uncertain-changes'
 import { chatService } from '../../../../utils/services/chatService'
 import { chatTurnService } from '../../../../utils/services/chatTurnService'
 import { assertQuotaAllowed } from '../../../../utils/quotas/http'
-
-/** The attempt that is already running for the message. Every retry shares its lineage. */
-function findActiveAttempt(client: Prisma.TransactionClient, lineageId: string) {
-  return client.chatTurn.findFirst({
-    where: { lineageId, status: { in: ACTIVE_CHAT_TURN_STATUSES } },
-    orderBy: { createdAt: 'desc' },
-    select: { id: true, status: true }
-  })
-}
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['chat:write'])
@@ -59,9 +50,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Original user message not found.' })
   }
 
-  const lockKey = `chat-retry:${turn.lineageId}`
   const attempt = await prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`
+    await lockAttempts(tx, turn.lineageId)
 
     const activeAttempt = await findActiveAttempt(tx, turn.lineageId)
     if (activeAttempt) return { ...activeAttempt, created: false }
