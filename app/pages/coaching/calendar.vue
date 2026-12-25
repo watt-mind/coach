@@ -512,7 +512,7 @@
         :show-completion-actions="false"
         :show-structure-actions="false"
         :show-save-to-library="false"
-        @completed="refreshAffectedPanel(selectedPlannedWorkoutAthleteId)"
+        @completed="refreshPanelOfPlannedWorkout"
         @deleted="handlePlannedWorkoutDeleted"
       />
 
@@ -1235,6 +1235,12 @@
   }
 
   let latestActivityRequest = 0
+  // A slow change can finish after a workout of another athlete was opened
+  const plannedWorkoutAthletes = new Map<string, string>()
+
+  function refreshPanelOfPlannedWorkout(plannedWorkoutId: string) {
+    return refreshAffectedPanel(plannedWorkoutAthletes.get(plannedWorkoutId) ?? null)
+  }
 
   async function onActivityClick(athleteId: string, activity: any) {
     const request = ++latestActivityRequest
@@ -1244,6 +1250,7 @@
           `/api/coaching/athletes/${athleteId}/planned-workouts/${activity.id}`
         )
         if (request !== latestActivityRequest) return
+        plannedWorkoutAthletes.set(plannedWorkout.id, athleteId)
         selectedPlannedWorkoutAthleteId.value = athleteId
         selectedPlannedWorkout.value = plannedWorkout
         showPlannedWorkoutModal.value = true
@@ -1278,7 +1285,7 @@
     if (selectedPlannedWorkout.value?.id === plannedWorkoutId) {
       showPlannedWorkoutModal.value = false
     }
-    void refreshAffectedPanel(selectedPlannedWorkoutAthleteId.value)
+    void refreshPanelOfPlannedWorkout(plannedWorkoutId)
   }
 
   function toggleDrawer() {

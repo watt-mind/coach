@@ -4,6 +4,8 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { computed } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import ActivitiesPage from '../../../../app/pages/activities.vue'
+import CoachingCalendarPage from '../../../../app/pages/coaching/calendar.vue'
+import NutritionHistoryPage from '../../../../app/pages/nutrition/history.vue'
 import PerformancePage from '../../../../app/pages/performance/index.vue'
 import PlanPage from '../../../../app/pages/plan.vue'
 import PlanLibraryPage from '../../../../app/pages/library/plans/index.vue'
@@ -60,6 +62,50 @@ describe('quick view on the calendar (CW-1343)', () => {
     await flushPromises()
 
     expect(page.selectedWorkout.id).toBe('b')
+  })
+})
+
+describe('coaching calendar (CW-1343)', () => {
+  it('reloads the athlete whose workout changed, not the one opened since', async () => {
+    const fetchMock = vi.fn((url: string) =>
+      Promise.resolve(url.includes('/planned-workouts/') ? { id: url.split('/').pop() } : [])
+    )
+    vi.stubGlobal('$fetch', fetchMock)
+    const page = await mount(CoachingCalendarPage)
+    page.primaryAthleteId = 'athlete-1'
+    await flushPromises()
+    await page.onActivityClick('athlete-1', { id: 'a', source: 'planned' })
+    await page.onActivityClick('athlete-2', { id: 'b', source: 'planned' })
+    fetchMock.mockClear()
+
+    page.handlePlannedWorkoutDeleted('a')
+    await flushPromises()
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/api/coaching/athletes/athlete-1/calendar'
+    ])
+    expect(page.showPlannedWorkoutModal).toBe(true)
+  })
+})
+
+describe('recommendations on the nutrition history (CW-1343)', () => {
+  it('drops the ones of a period that is no longer chosen', async () => {
+    const answer = deferred()
+    const fetchMock = vi.fn((url: string, _options?: any) =>
+      url === '/api/scores/explanation' ? answer.promise : Promise.resolve([])
+    )
+    vi.stubGlobal('$fetch', fetchMock)
+    const page = await mount(NutritionHistoryPage)
+    page.selectedPeriod = 30
+    void page.fetchAllRecommendations()
+    page.selectedPeriod = 'YTD'
+    await page.fetchAllRecommendations()
+
+    answer.resolve({ cached: true, analysis: { recommendations: [{ title: 'Eat more' }] } })
+    await flushPromises()
+
+    expect(page.allRecommendations).toEqual([])
+    expect(fetchMock.mock.calls.filter(([, o]) => o?.query?.period === 'YTD')).toEqual([])
   })
 })
 

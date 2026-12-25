@@ -115,4 +115,68 @@ describe('WellnessModal reload after an analysis (CW-1343)', () => {
     const patch = fetchMock.mock.calls.find(([, options]) => options?.method === 'PATCH')!
     expect(patch[1]!.body).toEqual({ comments: 'Slept badly', customMetrics: { a: 2, b: 5 } })
   })
+
+  /** Answers the requests for a day only when the test says so. */
+  const holdDays = (fetchMock: any) => {
+    const answers: { url: string; resolve: (value: unknown) => void }[] = []
+    const normal = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url: string, options?: any) =>
+      !options && /^\/api\/wellness\/\d/.test(url)
+        ? new Promise((resolve) => answers.push({ url, resolve }))
+        : normal(url, options)
+    )
+    return answers
+  }
+
+  it('keeps what was saved while an older answer was on its way', async () => {
+    const { wrapper, fetchMock } = await openWith({ id: 'wellness-1', mood: 7 })
+    const modal = wrapper.vm as any
+    const answers = holdDays(fetchMock)
+
+    const reload = completed.get('analyze-wellness')!()
+    modal.localWellness.comments = 'Slept badly'
+    await modal.saveWellness()
+    answers[0]!.resolve({ id: 'wellness-1', mood: 7 })
+    await flushPromises()
+
+    expect(modal.localWellness.comments).toBe('Slept badly')
+    answers[1]!.resolve({ id: 'wellness-1', mood: 7, comments: 'Slept badly' })
+    await reload
+    expect(modal.localWellness.comments).toBe('Slept badly')
+    expect(modal.hasChanges).toBe(false)
+  })
+
+  it('does not fill another day with a late answer or its edits', async () => {
+    const { wrapper, fetchMock } = await openWith({ id: 'wellness-1', mood: 7 })
+    const modal = wrapper.vm as any
+    const answers = holdDays(fetchMock)
+    modal.localWellness.comments = 'Of the first day'
+
+    const reload = completed.get('analyze-wellness')!()
+    await wrapper.setProps({ date: new Date('2026-01-03T00:00:00Z') })
+    expect(answers.map(({ url }) => url.slice(-2))).toEqual(['02', '03'])
+    answers[1]!.resolve({ id: 'wellness-2', mood: 3 })
+    await flushPromises()
+    answers[0]!.resolve({ id: 'wellness-1', mood: 7 })
+    await reload
+
+    expect(modal.wellnessData.id).toBe('wellness-2')
+    expect(modal.localWellness).toMatchObject({ mood: 3, comments: '' })
+  })
+
+  it('discards the edits when the day is opened again during a reload', async () => {
+    const { wrapper, fetchMock } = await openWith({ id: 'wellness-1', mood: 7 })
+    const modal = wrapper.vm as any
+    const answers = holdDays(fetchMock)
+    modal.localWellness.comments = 'Not saved'
+
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true })
+    const reload = completed.get('analyze-wellness')!()
+    answers.forEach(({ resolve }) => resolve({ id: 'wellness-1', mood: 7 }))
+    await reload
+
+    expect(modal.localWellness.comments).toBe('')
+    expect(modal.loading).toBe(false)
+  })
 })

@@ -147,8 +147,9 @@ export default defineEventHandler(async (event) => {
       const getSampledIndices = (sourceLength: number, targetPoints: number) => {
         if (sourceLength <= targetPoints) return Array.from({ length: sourceLength }, (_, i) => i)
 
-        const step = sourceLength / targetPoints
-        return Array.from({ length: targetPoints }, (_, i) => Math.floor(i * step))
+        // The last point is the last sample, so the finish is never cut off
+        const step = (sourceLength - 1) / (targetPoints - 1)
+        return Array.from({ length: targetPoints }, (_, i) => Math.round(i * step))
       }
       const buildDownsamplingDebug = (stream: Record<string, any>, targetPoints: number) => {
         const originalLengths = {
@@ -317,7 +318,7 @@ export default defineEventHandler(async (event) => {
           Array.isArray(workoutStream.time) &&
           workoutStream.time.length > TARGET_POINTS
         ) {
-          const step = workoutStream.time.length / TARGET_POINTS
+          const step = (workoutStream.time.length - 1) / (TARGET_POINTS - 1)
 
           // Downsample all array fields dynamically
           Object.keys(processedStream).forEach((key) => {
@@ -336,7 +337,7 @@ export default defineEventHandler(async (event) => {
             ) {
               const sampled: any[] = []
               for (let i = 0; i < TARGET_POINTS; i++) {
-                const index = Math.floor(i * step)
+                const index = Math.round(i * step)
                 if (index < streamData.length) {
                   sampled.push(streamData[index])
                 } else {
@@ -418,7 +419,7 @@ export default defineEventHandler(async (event) => {
         Array.isArray(workoutStream.time) &&
         workoutStream.time.length > TARGET_POINTS
       ) {
-        const step = workoutStream.time.length / TARGET_POINTS
+        const step = (workoutStream.time.length - 1) / (TARGET_POINTS - 1)
 
         // Downsample all array fields dynamically
         Object.keys(processedStream).forEach((key) => {
@@ -439,7 +440,7 @@ export default defineEventHandler(async (event) => {
           ) {
             const sampled: any[] = []
             for (let i = 0; i < TARGET_POINTS; i++) {
-              const index = Math.floor(i * step)
+              const index = Math.round(i * step)
               if (index < streamData.length) {
                 sampled.push(streamData[index])
               } else {

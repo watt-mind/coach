@@ -1200,7 +1200,7 @@
       })
     } finally {
       loading.value = false
-      showMarkCompleteConfirm.value = false
+      if (props.plannedWorkout?.id === id) showMarkCompleteConfirm.value = false
     }
   }
 
@@ -1278,7 +1278,7 @@
       })
     } finally {
       loading.value = false
-      showDeleteConfirm.value = false
+      if (props.plannedWorkout?.id === id) showDeleteConfirm.value = false
     }
   }
 
@@ -1313,7 +1313,7 @@
         description: t.value('detail_toast_schedule_updated_desc'),
         color: 'success'
       })
-      showTimeModal.value = false
+      if (props.plannedWorkout?.id === id) showTimeModal.value = false
       emit('completed', id) // Refresh parent data
     } catch (error: any) {
       toast.add({

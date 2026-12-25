@@ -1240,19 +1240,25 @@
     return t.value(keys[metric]!)
   }
 
+  let latestRecommendationsRequest = 0
+
   async function fetchAllRecommendations() {
+    const request = ++latestRecommendationsRequest
+    const period = selectedPeriod.value
     const recommendations: any[] = []
     const metrics = ['overall', 'macroBalance', 'quality', 'adherence', 'hydration']
 
-    for (const metric of hasExplanationPeriod(selectedPeriod.value) ? metrics : []) {
+    for (const metric of hasExplanationPeriod(period) ? metrics : []) {
       try {
         const response: any = await $fetch<any, string & {}>('/api/scores/explanation', {
           query: {
             type: 'nutrition',
-            period: selectedPeriod.value,
+            period,
             metric
           }
         })
+        // Another period was chosen while this one was loading
+        if (request !== latestRecommendationsRequest) return
 
         if (response.cached && response.analysis?.recommendations) {
           // Add metric name to each recommendation
@@ -1277,7 +1283,7 @@
       )
     })
 
-    allRecommendations.value = recommendations
+    if (request === latestRecommendationsRequest) allRecommendations.value = recommendations
   }
 
   // Watch for period changes and refetch nutrition trends

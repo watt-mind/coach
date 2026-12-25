@@ -463,7 +463,7 @@
       })
     } finally {
       isUnlinking.value = false
-      showUnlinkConfirm.value = false
+      if (props.workout?.id === id) showUnlinkConfirm.value = false
     }
   }
 
@@ -482,9 +482,11 @@
         color: 'success'
       })
 
-      showDeleteConfirm.value = false
       emit('deleted', id)
-      if (props.workout?.id === id) closeModal()
+      if (props.workout?.id === id) {
+        showDeleteConfirm.value = false
+        closeModal()
+      }
     } catch (error) {
       console.error('Failed to delete workout:', error)
       toast.add({

@@ -68,6 +68,24 @@ describe('confirmations of the workout quick view (CW-1343)', () => {
     expect(wrapper.emitted('deleted')).toEqual([['a']])
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
+
+  it('keeps the confirmation of the next workout when a slow change finishes', async () => {
+    const { release } = slowFetch()
+    const { wrapper, modal } = await open()
+    modal.confirmDelete()
+    const deleting = modal.deleteWorkout()
+    modal.unlinkWorkout()
+    const unlinking = modal.executeUnlink()
+    await wrapper.setProps({ workout: { id: 'b' } })
+    modal.confirmDelete()
+    modal.unlinkWorkout()
+
+    release()
+    await Promise.all([deleting, unlinking])
+
+    expect(modal.showDeleteConfirm).toBe(true)
+    expect(modal.showUnlinkConfirm).toBe(true)
+  })
 })
 
 describe('confirmations of the planned workout modal (CW-1343)', () => {
@@ -103,5 +121,26 @@ describe('confirmations of the planned workout modal (CW-1343)', () => {
 
     expect(wrapper.emitted('deleted')).toEqual([['a']])
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
+  it('keeps the dialogs of the next workout when slow changes finish', async () => {
+    const { release } = slowFetch()
+    const { wrapper, modal } = await open()
+    const changes = [
+      modal.executeDelete(),
+      modal.executeMarkCompleteWithoutActivity(),
+      modal.submitTime()
+    ]
+    await wrapper.setProps({ plannedWorkout: { id: 'b' } } as any)
+    modal.confirmDelete()
+    modal.confirmMarkCompleteWithoutActivity()
+    modal.openTimeModal()
+
+    release()
+    await Promise.all(changes)
+
+    expect(modal.showDeleteConfirm).toBe(true)
+    expect(modal.showMarkCompleteConfirm).toBe(true)
+    expect(modal.showTimeModal).toBe(true)
   })
 })

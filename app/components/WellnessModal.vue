@@ -925,10 +925,17 @@
     }
   )
 
+  // Only the answer asked for last may fill the modal
+  let latestFetch = 0
+  let finishedSaves = 0
+
   /** A background reload of the open day keeps what is shown and what the athlete is editing. */
   async function fetchWellnessData(date: Date, { background = false } = {}) {
     if (import.meta.server) return
-    const refreshing = background && Boolean(wellnessData.value)
+    // While a day is loading, what is shown belongs to the day before it
+    const refreshing = background && Boolean(wellnessData.value) && !loading.value
+    const request = ++latestFetch
+    const savesBefore = finishedSaves
     if (!refreshing) loading.value = true
     fetchError.value = null
 
@@ -937,6 +944,12 @@
 
       // Fetch wellness data for the specific date
       const response = await $fetch<any, string & {}>(`/api/wellness/${dateStr}`)
+      if (request !== latestFetch) return
+      // This answer may be older than what was saved in the meantime
+      if (refreshing && savesBefore !== finishedSaves) {
+        await fetchWellnessData(date, { background: true })
+        return
+      }
       // Initialize local state
       if (response) {
         localWellness.value = refreshing ? withUnsavedEdits(response) : toForm(response)
@@ -949,6 +962,7 @@
       const trendResponse = (await ($fetch as any)(
         `/api/wellness/trend?startDate=${startDate}&endDate=${endDate}`
       )) as any[]
+      if (request !== latestFetch) return
       trendData.value = trendResponse.map((d: any) => ({
         ...d,
         date: new Date(d.date)
@@ -956,27 +970,33 @@
 
       // Fetch Custom Field Definitions
       const fieldsData = await $fetch<any[], string & {}>('/api/analytics/fields/definitions')
+      if (request !== latestFetch) return
       customFieldDefinitions.value = fieldsData.filter((f) => f.entityType === 'WELLNESS')
     } catch (error: any) {
+      if (request !== latestFetch) return
       console.error('Error fetching wellness data:', error)
       if (refreshing) return
       fetchError.value = errorText(error) || t.value('wellness_modal_load_failed')
       wellnessData.value = null
       trendData.value = []
     } finally {
-      loading.value = false
+      if (request === latestFetch) loading.value = false
     }
   }
 
   async function saveWellness() {
-    if (!wellnessData.value?.id) return
+    const id = wellnessData.value?.id
+    if (!id) return
     savingWellness.value = true
     try {
-      const response = await $fetch<any, string & {}>(`/api/wellness/${wellnessData.value.id}`, {
+      const response = await $fetch<any, string & {}>(`/api/wellness/${id}`, {
         method: 'PATCH',
         body: changedValues.value
       })
-      wellnessData.value = { ...wellnessData.value, ...response.wellness }
+      finishedSaves++
+      if (wellnessData.value?.id === id) {
+        wellnessData.value = { ...wellnessData.value, ...response.wellness }
+      }
       toast.add({ title: t.value('wellness_modal_logs_saved'), color: 'success' })
     } catch (e) {
       toast.add({ title: t.value('wellness_modal_logs_save_failed'), color: 'error' })
