@@ -1136,7 +1136,8 @@
       requestFetch('/api/library/strength-exercises', {
         query: {
           scope: librarySource.value,
-          q: searchQuery.value || undefined
+          q: searchQuery.value || undefined,
+          all: true
         }
       }),
     {

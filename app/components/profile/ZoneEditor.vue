@@ -199,6 +199,9 @@
     if (!zone) return
 
     const raw = drafts.value[index]?.[key] ?? ''
+    // An untouched field keeps the stored value instead of its rounded text.
+    if (usesFormattedInputs.value && raw === formatDraftValue(zone[key])) return
+
     const parsed = props.parseValue ? props.parseValue(raw) : Number(raw)
 
     if (parsed === null || Number.isNaN(parsed)) {

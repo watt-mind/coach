@@ -14,6 +14,11 @@ vi.mock('../../../../../server/utils/session', () => ({
   getServerSession: vi.fn().mockResolvedValue({ user: { id: 'user-1' } })
 }))
 
+vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../server/utils/date')>()),
+  getUserTimezone: vi.fn().mockResolvedValue('UTC')
+}))
+
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     $queryRaw: vi.fn()

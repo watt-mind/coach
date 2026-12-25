@@ -118,6 +118,7 @@ async function loadTriggerModules() {
     import('../../trigger/critical-fueling-alert'),
     import('../../trigger/daily-checkin'),
     import('../../trigger/daily-coach'),
+    import('../../trigger/daily-recommendation-email'),
     import('../../trigger/deduplicate-workouts'),
     import('../../trigger/delete-user-account'),
     import('../../trigger/execute-chat-turn'),

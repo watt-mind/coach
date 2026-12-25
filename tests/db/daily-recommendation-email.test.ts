@@ -1,0 +1,385 @@
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { emailNewRecommendation } from '../../server/utils/daily-recommendation-email'
+import { prisma } from '../../server/utils/db'
+import { EmailDeliveryService } from '../../server/utils/services/emailDeliveryService'
+import { dispatchTask } from '../../server/utils/task-dispatcher'
+import { dailyRecommendationEmailCron } from '../../trigger/daily-recommendation-email'
+
+const h = vi.hoisted(() => ({ send: vi.fn() }))
+
+vi.mock('../../trigger/init', () => ({}))
+vi.mock('@trigger.dev/sdk/v3', async (original) => ({
+  ...(await original<object>()),
+  logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  task: (definition: any) => definition
+}))
+vi.mock('../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
+vi.mock('../../server/utils/email', () => ({ getResend: () => ({ emails: { send: h.send } }) }))
+
+const prefix = 'daily-email-'
+const ALL_DAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY']
+
+// A Monday
+const NOW = '2026-11-09T07:00:00Z'
+const today = new Date('2026-11-09T00:00:00Z')
+
+async function athlete(
+  name: string,
+  {
+    user = {},
+    preference = {},
+    workoutAt = '2026-11-07T10:00:00Z'
+  }: { user?: object; preference?: object; workoutAt?: string | null } = {}
+) {
+  const id = prefix + name
+  await prisma.user.create({
+    data: {
+      id,
+      email: `${id}@example.test`,
+      name,
+      timezone: 'UTC',
+      aiAutoAnalyzeReadiness: true,
+      emailPreferences: {
+        create: {
+          dailyCoach: true,
+          dailyCoachTime: '07:00',
+          dailyCoachDays: ALL_DAYS,
+          createdAt: new Date('2026-06-01T10:00:00Z'),
+          consentUpdatedAt: new Date('2026-06-01T10:05:00Z'),
+          ...preference
+        }
+      },
+      ...(workoutAt && {
+        workouts: {
+          create: {
+            externalId: id,
+            source: 'manual',
+            date: new Date(workoutAt),
+            title: 'Ride',
+            durationSec: 3600
+          }
+        }
+      }),
+      ...user
+    }
+  })
+  return id
+}
+
+const recommend = (userId: string, data: object = {}) =>
+  prisma.activityRecommendation.create({
+    data: {
+      userId,
+      date: today,
+      recommendation: 'reduce_intensity',
+      confidence: 1,
+      reasoning: 'Tired',
+      status: 'COMPLETED',
+      analysisJson: { guardrails: { targetPlannedWorkout: { id: 'planned' } } },
+      ...data
+    }
+  })
+
+const tick = (now = NOW) => {
+  vi.setSystemTime(new Date(now))
+  return (dailyRecommendationEmailCron as any).run()
+}
+
+const dispatched = (task: string) =>
+  vi
+    .mocked(dispatchTask)
+    .mock.calls.filter(([id]) => id === task)
+    .map(([, payload]) => payload)
+const names = (task: string) =>
+  dispatched(task)
+    .map((payload) => payload.userId.slice(prefix.length))
+    .sort()
+
+async function clean() {
+  const mine = { userId: { startsWith: prefix } }
+  await prisma.emailDelivery.deleteMany({ where: mine })
+  await prisma.auditLog.deleteMany({ where: mine })
+  await prisma.emailSuppression.deleteMany({ where: { email: { startsWith: prefix } } })
+  await prisma.user.deleteMany({ where: { id: { startsWith: prefix } } })
+}
+
+beforeEach(async () => {
+  vi.resetAllMocks()
+  vi.stubEnv('DISABLE_EMAILS', '')
+  vi.stubEnv('CW_DISABLE_EMAILS', '')
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(NOW) })
+  await clean()
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+})
+afterAll(async () => {
+  await clean()
+  await prisma.$disconnect()
+})
+
+describe('who gets the daily email (CW-1337)', () => {
+  it('leaves out everyone who did not ask for it, is gone or has stopped training', async () => {
+    await athlete('active')
+    await athlete('off', { preference: { dailyCoach: false } })
+    await athlete('never-saved', {
+      preference: { consentUpdatedAt: new Date('2026-06-01T10:00:00.004Z') }
+    })
+    await athlete('unsubscribed', { preference: { globalUnsubscribe: true } })
+    await athlete('other-day', { preference: { dailyCoachDays: ['TUESDAY'] } })
+    await athlete('later', { preference: { dailyCoachTime: '09:00' } })
+    await athlete('deactivated', { user: { deactivatedAt: new Date() } })
+    await athlete('bounced', { user: { emailStatus: 'BOUNCED' } })
+    await athlete('stopped', { workoutAt: '2026-10-20T10:00:00Z' })
+    const suppressed = await athlete('suppressed')
+    await prisma.emailSuppression.create({
+      data: { email: `${suppressed}@example.test`, reason: 'MANUAL' }
+    })
+    await athlete('sleeper', {
+      workoutAt: null,
+      user: { wellness: { create: { date: new Date('2026-11-08'), sleepSecs: 27000 } } }
+    })
+    await athlete('carried-over', {
+      workoutAt: null,
+      user: {
+        wellness: { create: { date: new Date('2026-11-08'), ctl: 1, weight: 70, restingHr: 50 } }
+      }
+    })
+    const preferences = await prisma.emailPreference.findMany({ orderBy: { id: 'asc' } })
+
+    await tick()
+
+    expect(names('recommend-today-activity')).toEqual(['active', 'sleeper'])
+    expect(names('send-email')).toEqual([])
+    expect(await prisma.emailPreference.findMany({ orderBy: { id: 'asc' } })).toEqual(preferences)
+  })
+
+  it.each([
+    // 07:00 local, with the local weekday
+    ['America/Los_Angeles', '2026-03-06T15:00:00Z', 'FRIDAY'],
+    ['America/Los_Angeles', '2026-03-09T14:00:00Z', 'MONDAY'],
+    ['Pacific/Auckland', '2026-11-08T18:00:00Z', 'MONDAY'],
+    ['Asia/Kathmandu', '2026-11-09T01:15:00Z', 'MONDAY'],
+    ['Asia/Kolkata', '2026-11-09T01:30:00Z', 'MONDAY']
+  ])('uses the local day and time in %s at %s', async (timezone, now, day) => {
+    const workoutAt = new Date(Date.parse(now) - 86_400_000).toISOString()
+    await athlete('here', { workoutAt, user: { timezone }, preference: { dailyCoachDays: [day] } })
+    await athlete('wrong-day', {
+      workoutAt,
+      user: { timezone },
+      preference: { dailyCoachDays: ALL_DAYS.filter((d) => d !== day) }
+    })
+
+    await tick(new Date(Date.parse(now) - 30 * 60_000).toISOString())
+    await tick(new Date(Date.parse(now) + 60 * 60_000).toISOString())
+    expect(names('recommend-today-activity')).toEqual([])
+    await tick(now)
+    expect(names('recommend-today-activity')).toEqual(['here'])
+  })
+
+  it('skips an unusable timezone without stopping the others', async () => {
+    await athlete('broken', { user: { timezone: 'Nope/Zone' } })
+    await athlete('fine')
+
+    await tick()
+
+    expect(names('recommend-today-activity')).toEqual(['fine'])
+  })
+
+  it('does nothing while emails are switched off', async () => {
+    await athlete('active')
+    vi.stubEnv('DISABLE_EMAILS', 'true')
+
+    expect(await tick()).toMatchObject({ skipped: true })
+    expect(dispatchTask).not.toHaveBeenCalled()
+  })
+})
+
+describe('what the job sends or starts', () => {
+  it("emails today's latest completed recommendation without a new AI run", async () => {
+    const id = await athlete('done', { user: { aiAutoAnalyzeReadiness: false } })
+    await recommend(id, { createdAt: new Date('2026-11-09T04:00:00Z'), reasoning: 'Old' })
+    await recommend(id, { createdAt: new Date('2026-11-09T05:00:00Z') })
+    await recommend(id, { createdAt: new Date('2026-11-09T06:00:00Z'), status: 'FAILED' })
+
+    await tick()
+
+    expect(dispatched('recommend-today-activity')).toEqual([])
+    expect(dispatched('send-email')).toEqual([
+      expect.objectContaining({
+        idempotencyKey: `daily-recommendation:${id}:2026-11-09`,
+        subject: "Today's Training: REDUCE INTENSITY",
+        props: expect.objectContaining({ reasoning: 'Tired', date: 'Monday, Nov 9' })
+      })
+    ])
+  })
+
+  it('words a session on a day without a plan as optional', async () => {
+    const id = await athlete('free-day')
+    await recommend(id, {
+      recommendation: 'modify',
+      analysisJson: { guardrails: { targetPlannedWorkout: null } }
+    })
+
+    await tick()
+
+    expect(dispatched('send-email')[0].subject).toBe("Today's Training: OPTIONAL SESSION")
+  })
+
+  it('starts AI only where automatic analysis is allowed', async () => {
+    await athlete('allowed')
+    await athlete('switched-off', { user: { aiAutoAnalyzeReadiness: false } })
+    await athlete('no-consent', { user: { aiConsentGranted: false } })
+
+    await tick()
+
+    expect(dispatched('recommend-today-activity')).toEqual([
+      expect.objectContaining({
+        userId: `${prefix}allowed`,
+        source: 'AUTOMATIC',
+        emailForDay: '2026-11-09'
+      })
+    ])
+  })
+
+  it('starts one run a day, also when it fails', async () => {
+    await athlete('unlucky')
+
+    for (const time of ['06:45', '07:00', '07:15', '07:30', '07:45']) {
+      await tick(`2026-11-09T${time}:00Z`)
+    }
+    expect(names('recommend-today-activity')).toEqual(['unlucky'])
+
+    await tick('2026-11-10T07:00:00Z')
+    expect(names('recommend-today-activity')).toEqual(['unlucky', 'unlucky'])
+  })
+
+  it('waits for a run that a sync has just started', async () => {
+    const userId = await athlete('syncing')
+    await prisma.auditLog.create({
+      data: {
+        userId,
+        action: 'AUTO_ANALYZE_READINESS',
+        metadata: { source: 'ingest-all' },
+        createdAt: new Date('2026-11-09T06:40:00Z')
+      }
+    })
+
+    await tick('2026-11-09T06:45:00Z')
+    expect(dispatchTask).not.toHaveBeenCalled()
+    await tick('2026-11-09T07:15:00Z')
+    expect(names('recommend-today-activity')).toEqual(['syncing'])
+  })
+
+  it('waits for a recommendation that the athlete has just asked for', async () => {
+    const id = await athlete('asking')
+    await recommend(id, {
+      status: 'PROCESSING',
+      recommendation: 'pending',
+      createdAt: new Date('2026-11-09T06:55:00Z')
+    })
+
+    await tick()
+    expect(dispatchTask).not.toHaveBeenCalled()
+    // Its run was lost.
+    await tick('2026-11-09T07:45:00Z')
+    expect(names('recommend-today-activity')).toEqual(['asking'])
+  })
+
+  it('goes on after an athlete that fails, and spreads the starts', async () => {
+    for (const name of ['a', 'b', 'c']) await athlete(name)
+    vi.mocked(dispatchTask).mockRejectedValueOnce(new Error('Redis is busy'))
+
+    expect(await tick()).toEqual({ success: false, due: 3, emailed: 0, started: 2, failed: 1 })
+    expect(vi.mocked(dispatchTask).mock.calls.map(([, , options]) => options?.delay ?? 0)).toEqual([
+      0, 15_000, 30_000
+    ])
+  })
+})
+
+describe('one email a day', () => {
+  beforeEach(() => {
+    vi.stubEnv('INTERNAL_API_TOKEN', 'test')
+    vi.stubEnv('NUXT_AUTH_SECRET', 'test')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ html: '<p>Hi</p>', text: 'Hi' }))
+    )
+    h.send.mockImplementation(async () => ({ data: { id: crypto.randomUUID() }, error: null }))
+  })
+
+  const fromSync = (userId: string, recommendationId: string) =>
+    emailNewRecommendation({
+      userId,
+      today,
+      eventKey: `DAILY_RECOMMENDATION_${recommendationId}`,
+      decision: 'REST',
+      reasoning: 'Renewed',
+      source: 'AUTOMATIC',
+      timezone: 'UTC',
+      preferences: {
+        dailyCoach: true,
+        globalUnsubscribe: false,
+        dailyCoachDays: ALL_DAYS,
+        dailyCoachTime: '07:00'
+      }
+    })
+  const deliver = (payload: any, runId: string) =>
+    EmailDeliveryService.runSendEmail(payload, { runId })
+
+  it('is not queued for an account that is deactivated', async () => {
+    const id = await athlete('gone', { user: { deactivatedAt: new Date(NOW) } })
+    await fromSync(id, 'recommendation')
+    expect(dispatchTask).not.toHaveBeenCalled()
+  })
+
+  it.each(['job first', 'sync first'])('sends once with the %s', async (order) => {
+    const id = await athlete('once')
+    const { id: recommendationId } = await recommend(id)
+    if (order === 'job first') await tick()
+    await fromSync(id, recommendationId)
+    if (order === 'sync first') await tick()
+
+    const [first, second] = dispatched('send-email')
+    await deliver(first, 'run-1')
+    // Beyond the cooldown of the template, so that only the key can stop the second one.
+    vi.setSystemTime(new Date('2026-11-09T09:30:00Z'))
+    await prisma.emailDelivery.updateMany({
+      where: { userId: id },
+      data: { createdAt: new Date(NOW) }
+    })
+    expect(await deliver(second, 'run-2')).toMatchObject({ skipped: true, reason: 'Duplicate' })
+    expect(h.send).toHaveBeenCalledTimes(1)
+
+    // Neither a later run of the job nor a renewed recommendation sends another one.
+    await recommend(id, { reasoning: 'Newer' })
+    vi.mocked(dispatchTask).mockClear()
+    await tick('2026-11-09T07:45:00Z')
+    expect(dispatchTask).not.toHaveBeenCalled()
+  })
+
+  it('sends once when both paths deliver at the same moment', async () => {
+    const id = await athlete('race')
+    const { id: recommendationId } = await recommend(id)
+    await tick()
+    await fromSync(id, recommendationId)
+
+    const [first, second] = dispatched('send-email')
+    await Promise.allSettled([deliver(first, 'run-1'), deliver(second, 'run-2')])
+
+    expect(h.send).toHaveBeenCalledTimes(1)
+    expect(await prisma.emailDelivery.count({ where: { userId: id } })).toBe(1)
+  })
+
+  it('uses one queue job for both paths', async () => {
+    const id = await athlete('one-job')
+    const { id: recommendationId } = await recommend(id)
+    await tick()
+    await fromSync(id, recommendationId)
+
+    const ids = vi.mocked(dispatchTask).mock.calls.map(([, , options]) => options?.id)
+    expect(ids).toEqual(Array(2).fill(`daily-recommendation:${id}:2026-11-09`))
+  })
+})

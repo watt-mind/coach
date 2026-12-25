@@ -771,7 +771,10 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     return { queued: false, reason: 'user_not_found' }
   }
 
-  if (pref?.globalUnsubscribe || pref?.workoutAnalysis === false) {
+  // Without stored preferences nobody has seen this email's setting, so it stays off until then
+  const neverSetPreferences = !pref && triggerType === 'on-analysis-ready'
+
+  if (neverSetPreferences || pref?.globalUnsubscribe || pref?.workoutAnalysis === false) {
     logWorkoutInsightSkip({
       ...logContext,
       userId: workout.userId,

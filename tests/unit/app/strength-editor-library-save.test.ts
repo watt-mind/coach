@@ -44,3 +44,12 @@ describe('saving a step over its saved exercise', () => {
     expect(patched[0]).toMatchObject({ notes: '', videoUrl: '', defaultRest: '' })
   })
 })
+
+it('keeps the seconds of a planned duration when it is saved again', async () => {
+  const editor = await mountSuspended(StrengthExercisesEditor, {
+    shallow: true,
+    props: { blocks: [], exercises: [], initialDurationSec: 1830 } as any
+  })
+
+  expect((editor.vm as any).buildStructuredWorkoutPayload().durationSec).toBe(1830)
+})

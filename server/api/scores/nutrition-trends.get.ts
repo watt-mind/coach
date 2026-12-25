@@ -93,17 +93,20 @@ export default defineEventHandler(async (event) => {
   }
 
   const timezone = await getUserTimezone(user.id)
-  let startDate = getUserLocalDate(timezone)
+  // Nutrition days are calendar dates, stored as UTC midnight
+  const today = getUserLocalDate(timezone)
+  const startDate = new Date(today)
 
   if (query.days === 'YTD') {
-    startDate = getStartOfYearUTC(timezone)
+    startDate.setUTCMonth(0, 1)
   } else {
     const daysRequested = parseInt(query.days as string) || 14
-    startDate.setUTCDate(startDate.getUTCDate() - daysRequested)
+    startDate.setUTCDate(startDate.getUTCDate() - (daysRequested - 1))
   }
 
   const nutrition = (await nutritionRepository.getForUser(user.id, {
     startDate,
+    endDate: today,
     orderBy: { date: 'asc' }
     // Note: 'select' is not directly exposed in getForUser options currently, returning full objects.
     // If performance is an issue, we can add 'select' to nutritionRepository.

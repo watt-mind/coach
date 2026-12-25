@@ -6,6 +6,7 @@ import {
   getUserTimezone,
   getUserLocalDate,
   getStartOfLocalDateUTC,
+  getEndOfLocalDateUTC,
   getTimestampDateKey,
   formatDateUTC,
   parseWorkoutInstant
@@ -121,11 +122,13 @@ export default defineEventHandler(async (event) => {
     firstDay.setUTCMonth(0, 1)
   } else {
     const daysRequested = parseInt(query.days as string) || 30
-    firstDay.setUTCDate(firstDay.getUTCDate() - daysRequested)
+    // Today is one of the requested days
+    firstDay.setUTCDate(firstDay.getUTCDate() - (daysRequested - 1))
   }
 
   const workouts = await workoutRepository.getForUser(userId, {
     startDate: getStartOfLocalDateUTC(timezone, formatDateUTC(firstDay)),
+    endDate: getEndOfLocalDateUTC(timezone, formatDateUTC(endDate)),
     tags,
     where: sport ? { type: sport } : undefined,
     orderBy: { date: 'asc' },

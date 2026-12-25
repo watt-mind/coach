@@ -12,6 +12,7 @@ import { generateStructuredAnalysis } from '../server/utils/gemini'
 import {
   getUserTimezone,
   getStartOfDaysAgoUTC,
+  getUserLocalDate,
   formatDateUTC,
   formatUserDate
 } from '../server/utils/date'
@@ -120,7 +121,7 @@ async function generateUnifiedNutritionAnalysis(
   unit: RunUnit
 ): Promise<{ analysis: BatchedAnalysisResponse; usageId?: string }> {
   // Fetch recent nutrition data for context
-  const startDate = getStartOfDaysAgoUTC(timezone, period)
+  const startDate = firstNutritionDay(timezone, period)
 
   const [nutrition, user] = await Promise.all([
     nutritionRepository.getForUser(userId, {
@@ -202,7 +203,7 @@ async function generateUnifiedWorkoutAnalysis(
   unit: RunUnit
 ): Promise<{ analysis: BatchedAnalysisResponse; usageId?: string }> {
   // Fetch recent workout data for context
-  const startDate = getStartOfDaysAgoUTC(timezone, period)
+  const startDate = getStartOfDaysAgoUTC(timezone, period - 1)
 
   const [workouts, user] = await Promise.all([
     workoutRepository.getForUser(userId, {
@@ -280,8 +281,13 @@ For each metric, provide:
   return { analysis, usageId }
 }
 
+// Nutrition days are calendar dates, not instants
+function firstNutritionDay(timezone: string, period: number) {
+  return getUserLocalDate(timezone, getStartOfDaysAgoUTC(timezone, period - 1))
+}
+
 async function calculateNutritionSummary(userId: string, period: number, timezone: string) {
-  const startDate = getStartOfDaysAgoUTC(timezone, period)
+  const startDate = firstNutritionDay(timezone, period)
   const allNutrition = await nutritionRepository.getForUser(userId, {
     startDate,
     select: {
@@ -308,7 +314,7 @@ async function calculateNutritionSummary(userId: string, period: number, timezon
 }
 
 async function calculateWorkoutSummary(userId: string, period: number, timezone: string) {
-  const startDate = getStartOfDaysAgoUTC(timezone, period)
+  const startDate = getStartOfDaysAgoUTC(timezone, period - 1)
   const allWorkouts = await workoutRepository.getForUser(userId, {
     startDate,
     select: {

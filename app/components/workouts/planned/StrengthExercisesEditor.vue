@@ -2,7 +2,13 @@
   <div class="space-y-5">
     <div class="flex flex-wrap items-end gap-x-4 gap-y-3">
       <UFormField :label="t('editor_duration_min')" class="w-32">
-        <UInput v-model.number="manualDurationMinutes" type="number" min="1" class="w-full" />
+        <UInput
+          v-model.number="manualDurationMinutes"
+          type="number"
+          min="1"
+          step="any"
+          class="w-full"
+        />
       </UFormField>
       <UFormField :label="t('editor_tss_override')" class="w-32">
         <UInput
@@ -1045,13 +1051,12 @@
     }
 
     const initialDurationSec = Number(props.initialDurationSec || 0)
+    // Two decimals of a minute give the stored seconds back when saving.
     manualDurationMinutes.value = Math.max(
       1,
-      Math.round(
-        (initialDurationSec > 0
-          ? initialDurationSec
-          : summarizeStrengthBlocks(localBlocks.value).durationSec) / 60
-      ) || 1
+      initialDurationSec > 0
+        ? Number((initialDurationSec / 60).toFixed(2))
+        : Math.round(summarizeStrengthBlocks(localBlocks.value).durationSec / 60) || 1
     )
     manualTssInput.value =
       props.initialTss != null && Number.isFinite(Number(props.initialTss))
@@ -1706,7 +1711,7 @@
       (block) => block.steps.length > 0 || block.notes || block.durationSec
     )
     const exercises = flattenStrengthBlocksToExercises(blocks as any)
-    const durationSec = Math.max(1, Math.round(Number(manualDurationMinutes.value || 0))) * 60
+    const durationSec = Math.max(60, Math.round(Number(manualDurationMinutes.value || 0) * 60))
     const parsedTss = String(manualTssInput.value || '').trim()
     const tss = parsedTss ? Number(parsedTss) : undefined
 

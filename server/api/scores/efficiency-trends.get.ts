@@ -2,8 +2,7 @@ import { Prisma } from '@prisma/client'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { prisma } from '../../utils/db'
 import { getServerSession } from '../../utils/session'
-import { subDays } from 'date-fns'
-import { getUserTimezone, getStartOfYearUTC } from '../../utils/date'
+import { getUserTimezone, getStartOfYearUTC, getStartOfDaysAgoUTC } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 import { buildEfficiencyTrendData } from '../../utils/efficiency-trends'
 
@@ -86,7 +85,7 @@ export default defineEventHandler(async (event) => {
     startDate = getStartOfYearUTC(timezone)
   } else {
     const days = Number(query.days) || 90
-    startDate = subDays(now, days)
+    startDate = getStartOfDaysAgoUTC(await getUserTimezone(userId), days - 1)
   }
 
   // Extract only the two decoupling keys from rawJson in Postgres instead of pulling full
