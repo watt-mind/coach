@@ -699,9 +699,13 @@ function buildWorkoutAnalysisFallback(analysis: any): string | null {
   const title = analysis?.title || structured?.title || 'Workout analysis'
   const lines = [`## ${title}`]
   if (analysis?.date) lines.push('', `Date: ${analysis.date}`)
+  if (status === 'OUTDATED') {
+    lines.push('', 'The workout was edited after this analysis, so it describes the old values.')
+  }
   if (summary) lines.push('', summary)
 
-  const scores = structured?.scores || {}
+  // The scores of an outdated analysis are withdrawn.
+  const scores = (status !== 'OUTDATED' && structured?.scores) || {}
   const scoreEntries = [
     ['Overall', analysis?.overallScore ?? scores.overall],
     ['Technical', analysis?.technicalScore ?? scores.technical],
@@ -940,14 +944,19 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
   const activeTurn = turn
 
   const failBeforeExecution = async (reason: string, quotaExceeded = false) => {
-    const finishedAt = new Date()
+    const failure = { finishedAt: new Date(), failureReason: reason }
 
-    await chatTurnService
-      .updateStatus(turn.id, CHAT_TURN_STATUS.FAILED, {
-        finishedAt,
-        failureReason: reason
-      })
-      .catch(() => null)
+    if (expectedRunId) {
+      const update = await chatTurnService
+        .updateStatusIfOwned(turn.id, expectedRunId, CHAT_TURN_STATUS.FAILED, failure)
+        .catch(() => null)
+      // Another run has the turn by now and answers it.
+      if (update?.count === 0) return
+    } else {
+      await chatTurnService
+        .updateStatus(turn.id, CHAT_TURN_STATUS.FAILED, failure)
+        .catch(() => null)
+    }
 
     await sendToUser(turn.userId, {
       type: 'chat_turn_status',

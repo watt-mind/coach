@@ -45,6 +45,7 @@
   "status_completed": "完了",
   "status_missed": "未実施",
   "status_planned": "予定",
+  "status_skipped": "スキップ",
   "step_type": "ステップの種類",
   "stream_field": "データ系列",
   "time_period": "期間",

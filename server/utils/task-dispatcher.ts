@@ -38,6 +38,8 @@ export interface TaskRunRecord {
 const ACTIVE_RUN_STATUSES = new Set([
   'EXECUTING',
   'QUEUED',
+  'DEQUEUED',
+  'WAITING',
   'WAITING_FOR_DEPLOY',
   'REATTEMPTING',
   'FROZEN',
@@ -479,27 +481,15 @@ export async function listTaskRunsForUser(userId: string, limit = 20): Promise<T
   return listTriggerRunsForUser(userId, limit)
 }
 
-async function listTriggerRunsForUser(userId: string, limit: number): Promise<TaskRunRecord[]> {
-  // @ts-expect-error Trigger.dev SDK filter types lag the supported runtime API.
+async function listTriggerRunsForUser(
+  userId: string,
+  limit: number,
+  taskIdentifier?: string
+): Promise<TaskRunRecord[]> {
   const response = await runs.list({
-    filter: {
-      tags: [`user:${userId}`],
-      status: [
-        'EXECUTING',
-        'QUEUED',
-        'WAITING_FOR_DEPLOY',
-        'REATTEMPTING',
-        'FROZEN',
-        'COMPLETED',
-        'FAILED',
-        'CANCELED',
-        'TIMED_OUT',
-        'CRASHED',
-        'SYSTEM_FAILURE'
-      ]
-    },
+    tag: `user:${userId}`,
     limit,
-    sort: { createdAt: 'desc' }
+    ...(taskIdentifier ? { taskIdentifier } : {})
   })
 
   return response.data.map((run) => ({
@@ -591,7 +581,16 @@ export async function getTaskStatus(
   }
 }
 
-async function isRedisTaskActiveForUser(taskIdentifier: string, userId: string): Promise<boolean> {
+async function isRedisTaskActiveForUser(
+  taskIdentifier: string,
+  userId: string,
+  requestedId?: string
+): Promise<boolean> {
+  // The list below is limited, and in a long queue the job in question may be beyond it.
+  const jobId = buildRedisJobId(taskIdentifier, requestedId)
+  const job = jobId && (await mainTaskQueue.getJob(jobId))
+  if (job && ACTIVE_RUN_STATUSES.has(normalizeRedisStatus(await job.getState()))) return true
+
   // One call for all states: BullMQ reads them in one step, so a job that moves between two
   // states meanwhile is not missed.
   const jobs = await mainTaskQueue.getJobs(['active', 'waiting', 'delayed'], 0, 999, false)
@@ -615,18 +614,24 @@ const TASK_RUNNING_CHECK_RETRY_DELAY_MS = 250
  * few times with a short backoff, and if we still can't get a confident
  * answer we throw so the caller fails closed (treats "couldn't determine"
  * as "don't dispatch") instead of silently proceeding.
+ *
+ * `requestedId`: the `id` its run was dispatched with, if known.
  */
 export async function isTaskRunningForUser(
   taskIdentifier: string,
-  userId: string
+  userId: string,
+  requestedId?: string
 ): Promise<boolean> {
   let lastError: unknown
   for (let attempt = 1; attempt <= TASK_RUNNING_CHECK_MAX_ATTEMPTS; attempt++) {
     try {
       if (getTaskDriver() === 'redis') {
-        return await isRedisTaskActiveForUser(taskIdentifier, userId)
+        return await isRedisTaskActiveForUser(taskIdentifier, userId, requestedId)
       }
-      const runsForUser = await listTaskRunsForUser(userId, 100)
+      const runsForUser =
+        getTaskDriver() === 'trigger'
+          ? await listTriggerRunsForUser(userId, 100, taskIdentifier)
+          : await listTaskRunsForUser(userId, 100)
       return runsForUser.some(
         (run) =>
           run.taskIdentifier === taskIdentifier &&

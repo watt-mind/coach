@@ -4,23 +4,30 @@ import { computed, ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import BillingPlans from '../../../../../app/components/settings/BillingPlans.vue'
 
-const { state, refresh, changePlan, createCheckoutSession } = vi.hoisted(() => ({
+const { state, refresh, changePlan, previewPlanChange, createCheckoutSession } = vi.hoisted(() => ({
   state: {
     tier: null as string | null,
     interval: 'monthly' as string | null,
+    currency: null as string | null,
     oldStripeAccount: false
   },
   refresh: vi.fn(),
   changePlan: vi.fn(),
+  previewPlanChange: vi.fn(async (): Promise<object | null> => null),
   createCheckoutSession: vi.fn()
 }))
 
 vi.mock('@tolgee/vue', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useTranslate: () => ({ t: computed(() => (key: string) => key) })
+  useTranslate: () => ({
+    t: computed(
+      () => (key: string, params?: { amount?: string }) =>
+        params?.amount ? `${key} ${params.amount}` : key
+    )
+  })
 }))
 mockNuxtImport('useAuth', () => () => ({ status: ref('authenticated'), data: ref(null) }))
-mockNuxtImport('useStripe', () => () => ({ changePlan, createCheckoutSession }))
+mockNuxtImport('useStripe', () => () => ({ changePlan, previewPlanChange, createCheckoutSession }))
 mockNuxtImport('useAsyncData', (original) => (...args: any[]) => {
   if (args[0] !== 'current-stripe-subscription') return original(...args)
   return { data: ref({ priceId: 'price_current', ...state }), pending: ref(false), refresh }
@@ -64,8 +71,58 @@ it('goes by the plan at Stripe when the stored one is behind (CW-1259)', async (
   await vm.executePlanChange(vm.planToChangeTo)
   config.stripeProMonthlyPriceId = stripeProMonthlyPriceId
 
-  expect(changePlan).toHaveBeenCalledWith('price_pro', 'upgrade', true)
+  expect(changePlan).toHaveBeenCalledWith('price_pro', 'upgrade', true, null)
   expect(refresh).toHaveBeenCalledOnce()
+})
+
+it('changes a running subscription in its own currency (CW-1285)', async () => {
+  Object.assign(state, { tier: 'SUPPORTER', currency: 'eur' })
+  localStorage.setItem('preferred-currency', 'usd')
+
+  const wrapper = await select('pro', 'SUPPORTER', 'monthly')
+
+  expect((wrapper.vm as any).pendingPriceLabel).toContain('€')
+  expect(wrapper.text()).not.toContain('USD')
+  Object.assign(state, { tier: null, currency: null })
+})
+
+it('offers the choice of a currency without a running subscription', async () => {
+  localStorage.setItem('preferred-currency', 'usd')
+  Object.assign(state, { currency: 'eur' })
+
+  const wrapper = await select('pro', 'SUPPORTER', 'monthly')
+
+  expect((wrapper.vm as any).pendingPriceLabel).toContain('$')
+  expect(wrapper.text()).toContain('USD')
+  Object.assign(state, { currency: null })
+})
+
+it('names the exact charge and changes the plan for the same moment (CW-1286)', async () => {
+  Object.assign(state, { tier: 'SUPPORTER' })
+  const config = useRuntimeConfig().public as any
+  const { stripeProMonthlyPriceId } = config
+  config.stripeProMonthlyPriceId = 'price_pro'
+  localStorage.setItem('preferred-currency', 'usd')
+  let answer!: (preview: object) => void
+  previewPlanChange.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+  changePlan.mockResolvedValueOnce(false)
+
+  const wrapper = await select('pro', 'SUPPORTER', 'monthly')
+  const vm = wrapper.vm as any
+  expect(vm.isDueTodayLoading).toBe(true)
+  const shown = {
+    amount: 4.35,
+    currency: 'usd',
+    prorationDate: 1_800_000_000,
+    currentPriceId: 'price_supporter'
+  }
+  answer(shown)
+  await vi.waitFor(() => expect(wrapper.text()).toContain('modal.due_today $4.35'))
+
+  await vm.executePlanChange(vm.planToChangeTo)
+  config.stripeProMonthlyPriceId = stripeProMonthlyPriceId
+  expect(changePlan).toHaveBeenLastCalledWith('price_pro', 'upgrade', true, shown)
+  state.tier = null
 })
 
 describe('confirming a plan change (CW-1223)', () => {
@@ -130,7 +187,7 @@ describe('confirming a plan change (CW-1223)', () => {
         .trigger('click')
       Object.assign(config, { stripeProMonthlyPriceId, stripeProAnnualPriceId })
 
-      expect(changePlan).toHaveBeenCalledExactlyOnceWith(...call)
+      expect(changePlan).toHaveBeenCalledExactlyOnceWith(...call, null)
     }
   )
 

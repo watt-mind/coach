@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
+import { findDuplicateGroup, hideBehind } from '../../utils/duplicate-group'
+import { pbDetectionService } from '../../utils/services/pbDetectionService'
 
 defineRouteMeta({
   openAPI: {
@@ -91,6 +93,12 @@ export default defineEventHandler(async (event) => {
 
   try {
     await prisma.$transaction(async (tx) => {
+      // Read before the links change below, so that no side of an earlier merge is lost
+      const copies = await findDuplicateGroup(tx, primaryWorkout.userId, [
+        primaryWorkoutId,
+        secondaryWorkoutId
+      ])
+
       // If primary needs a planned workout link and secondary has one, take it
       if (!primaryWorkout.plannedWorkoutId && secondaryWorkout.plannedWorkoutId) {
         await tx.workout.update({
@@ -127,16 +135,6 @@ export default defineEventHandler(async (event) => {
       })
 
       // Merging by hand lifts an earlier separation of these activities and their copies
-      const ids = [primaryWorkout, secondaryWorkout].flatMap((w) =>
-        w.duplicateOf ? [w.id, w.duplicateOf] : [w.id]
-      )
-      const copies = await tx.workout.findMany({
-        where: {
-          userId: primaryWorkout.userId,
-          OR: [{ id: { in: ids } }, { duplicateOf: { in: ids } }]
-        },
-        select: { id: true, separatedFromIds: true }
-      })
       const copyIds = new Set(copies.map((w) => w.id))
       for (const copy of copies) {
         const separatedFromIds = copy.separatedFromIds.filter((id) => !copyIds.has(id))
@@ -156,6 +154,13 @@ export default defineEventHandler(async (event) => {
           autoLinkDisabledAt
         }
       })
+
+      // Copies of either side must not stay behind a workout that is now hidden
+      await hideBehind(tx, primaryWorkout.userId, primaryWorkoutId, [...copyIds])
+    })
+
+    await pbDetectionService.detectPBs(primaryWorkoutId).catch((error) => {
+      console.error('[WorkoutMerge] Failed to check personal bests:', error)
     })
 
     // Recalculate stress scores for the user after the earliest workout date in the merge

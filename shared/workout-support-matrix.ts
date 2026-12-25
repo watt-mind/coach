@@ -44,7 +44,7 @@ const RIDE_TARGETS: Record<TargetKind, MatrixCell> = {
     garmin: 'rejected',
     rouvy: 'rejected',
     zwo: 'rejected',
-    fit: 'rejected',
+    fit: 'converted',
     mrc: 'rejected',
     erg: 'rejected'
   },
@@ -138,7 +138,7 @@ const SWIM_TARGETS: Record<TargetKind, MatrixCell> = {
     garmin: 'display_only',
     rouvy: 'rejected',
     zwo: 'rejected',
-    fit: 'display_only',
+    fit: 'converted',
     mrc: 'rejected',
     erg: 'rejected'
   },
@@ -150,7 +150,7 @@ const SWIM_TARGETS: Record<TargetKind, MatrixCell> = {
     garmin: 'display_only',
     rouvy: 'rejected',
     zwo: 'rejected',
-    fit: 'display_only',
+    fit: 'converted',
     mrc: 'rejected',
     erg: 'rejected'
   },
@@ -276,6 +276,8 @@ export type DestinationValidationIssue = {
   message: string
 }
 
+const INTERVAL_FILE_FORMATS = new Set<WorkoutDestination>(['zwo', 'fit', 'mrc', 'erg'])
+
 /** Validates whether canonical steps can be exported to a destination. */
 export function validateCanonicalForDestination(
   structure: { steps?: any[]; exercises?: any[]; blocks?: any[] },
@@ -285,10 +287,27 @@ export function validateCanonicalForDestination(
   const sport = normalizeWorkoutSport(sportType)
   const issues: DestinationValidationIssue[] = []
 
+  // The download formats hold intervals only, so a list of exercises would come out empty.
+  const hasExercises = Boolean(structure.exercises?.length || structure.blocks?.length)
+  if (
+    hasExercises &&
+    INTERVAL_FILE_FORMATS.has(destination) &&
+    (sport === 'strength' || !structure.steps?.length)
+  ) {
+    return [
+      {
+        path: structure.exercises?.length ? 'exercises' : 'blocks',
+        target: 'freeform',
+        level: 'rejected',
+        message: 'This workout is a list of exercises, which this file format cannot express.'
+      }
+    ]
+  }
+
   // Strength exports are driven by native strength structures (`blocks` / `exercises`), not
   // interval-style `steps`. When blocks/exercises exist, step-level target validation can
   // falsely block exports (e.g. leftover steps from legacy normalization).
-  if (sport === 'strength' && (structure.exercises?.length || structure.blocks?.length)) {
+  if (sport === 'strength' && hasExercises) {
     return []
   }
 

@@ -45,6 +45,7 @@
   "status_completed": "已完成",
   "status_missed": "已错过",
   "status_planned": "已计划",
+  "status_skipped": "已跳过",
   "step_type": "步骤类型",
   "stream_field": "数据序列",
   "time_period": "时间段",

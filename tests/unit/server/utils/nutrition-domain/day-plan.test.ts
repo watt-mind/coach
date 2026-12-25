@@ -434,3 +434,108 @@ describe('estimateDailyCarbTargetGrams', () => {
     expect(boosted).toBe(Math.round(base * 1.25))
   })
 })
+
+describe('strategies, limits and scaling together (CW-1290)', () => {
+  const build = (
+    workouts: ReturnType<typeof workout>[],
+    profileOverride: Partial<FuelingProfile> = {},
+    options: { strategyOverride?: string; carbAdjustment?: number } = {}
+  ) =>
+    buildDayFuelingPlan({ ...profile, ...profileOverride }, workouts, {
+      date: DAY,
+      mealSlots,
+      ...options
+    })
+  const byKey = (plan: ReturnType<typeof build>, key: string) =>
+    plan.windows.find((w) => w.windowKey === key)
+
+  it.each([
+    ['a goal adjustment', { targetAdjustmentPercent: 10 }, {}, 60],
+    ['a symptom boost', {}, { carbAdjustment: 1.25 }, 60],
+    ['the scaling factor', { carbScalingFactor: 1.4 }, {}, 60],
+    ['the high carb strategy', {}, { strategyOverride: 'HIGH_CARB' }, 60],
+    ['a limit below the rescue rate', {}, { strategyOverride: 'LOW_FIBER_LIQUID' }, 30],
+    ['a limit of zero', { targetAdjustmentPercent: 10 }, {}, 0]
+  ])('never plans more per hour than the athlete can take (%s)', (_, settings, options, limit) => {
+    const long = workout({ durationSec: 7200, workIntensity: 0.85 })
+    const plan = build([long], { ...settings, currentCarbMax: limit }, options)
+
+    expect(byKey(plan, 'INTRA_WORKOUT#1.1')?.targetCarbs).toBe(limit * 2)
+  })
+
+  it('keeps the train-low meal small when the day is shared out', () => {
+    const plan = build([workout({ strategyOverride: 'TRAIN_LOW' })])
+
+    expect(byKey(plan, 'PRE_WORKOUT#1')).toMatchObject({ targetCarbs: 10, maxCarbs: 10 })
+    // It is held back on purpose, so it is not offered to the day before
+    expect(plan.dailyTotals.unplacedCarbs).toBe(0)
+  })
+
+  it.each([
+    ['TRAIN_LOW', undefined],
+    [undefined, 'TRAIN_LOW']
+  ])('gives each session of a block its own strategy (%s, then %s)', (first, second) => {
+    const plan = build([
+      workout({ durationSec: 5400, strategyOverride: first }),
+      workout({
+        id: 'w2',
+        durationSec: 5400,
+        startTime: new Date('2026-07-21T09:40:00.000Z'),
+        strategyOverride: second
+      })
+    ])
+    const intra = (n: number) => byKey(plan, `INTRA_WORKOUT#1.${n}`)?.targetCarbs ?? 0
+
+    expect(intra(1) > 0).toBe(!first)
+    expect(intra(2) > 0).toBe(!second)
+    expect(byKey(plan, 'PRE_WORKOUT#1')?.maxCarbs).toBe(first ? 10 : undefined)
+  })
+
+  it('reports the carbohydrate that does not fit into the day', () => {
+    const heavyDay = workout({ durationSec: 5 * 3600, workIntensity: 0.9 })
+    const cautious = { ...profile, currentCarbMax: 20 }
+    const target = estimateDailyCarbTargetGrams(cautious, [heavyDay], { date: DAY })
+    const plan = buildDayFuelingPlan(cautious, [heavyDay], { date: DAY, mealSlots: [] })
+
+    expect(plan.dailyTotals.unplacedCarbs).toBeGreaterThan(0)
+    expect(plan.dailyTotals.carbs + plan.dailyTotals.unplacedCarbs!).toBe(target)
+  })
+
+  it('scales the whole day with the carb scaling factor, and leaves it alone at 1', () => {
+    const day = [workout()]
+    const base = build(day)
+
+    expect(build(day, { carbScalingFactor: 1 })).toEqual(base)
+    expect(
+      build(day, { carbScalingFactor: 0.8 }).dailyTotals.carbs / base.dailyTotals.carbs
+    ).toBeCloseTo(0.8, 1)
+    expect(
+      build(day, { carbScalingFactor: 1.1 }).dailyTotals.carbs / base.dailyTotals.carbs
+    ).toBeCloseTo(1.1, 1)
+  })
+
+  it('does not scale a day past what can be stored', () => {
+    const hardDay = [workout({ durationSec: 5 * 3600, workIntensity: 0.9 })]
+    const scaled = { ...profile, fuelState3Min: 10, fuelState3Max: 10, carbScalingFactor: 1.4 }
+
+    expect(estimateDailyCarbTargetGrams(scaled, hardDay, { date: DAY })).toBe(12 * 80)
+  })
+
+  it('fuels a high carb session like a hard one, within the same day total', () => {
+    const plain = build([workout()])
+    const high = build([workout({ strategyOverride: 'HIGH_CARB' })])
+
+    expect(byKey(high, 'INTRA_WORKOUT#1.1')!.targetCarbs).toBeGreaterThan(
+      byKey(plain, 'INTRA_WORKOUT#1.1')!.targetCarbs
+    )
+    expect(high.dailyTotals.carbs).toBe(plain.dailyTotals.carbs)
+  })
+
+  it('takes a sodium target of zero as zero', () => {
+    const sodium = (sodiumTarget?: number) =>
+      byKey(build([workout()], { sodiumTarget }), 'INTRA_WORKOUT#1.1')?.targetSodium
+
+    expect(sodium(0)).toBe(0)
+    expect(sodium(undefined)).toBeGreaterThan(0)
+  })
+})

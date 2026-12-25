@@ -20,6 +20,9 @@ vi.mock('../../../../../server/utils/db', () => ({ prisma: {} }))
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
   recalculateStressAfterDate: vi.fn()
 }))
+vi.mock('../../../../../server/utils/normalize-tss', () => ({
+  normalizeTSS: vi.fn(async () => ({ tss: 62 }))
+}))
 vi.mock('../../../../../server/utils/nutrition/feature', () => ({
   isNutritionTrackingEnabled: vi.fn()
 }))
@@ -27,7 +30,7 @@ vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: { refreshFuelingPlanForWorkout: vi.fn() }
 }))
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
-  workoutRepository: { getById: vi.fn(), update: vi.fn() }
+  workoutRepository: { getById: vi.fn(), update: vi.fn(), markAnalysisOutdated: vi.fn() }
 }))
 
 const date = new Date('2026-03-10T08:00:00.000Z')
@@ -68,5 +71,96 @@ describe('fueling after a workout edit', () => {
     await patch({ calories: 1200 })
 
     expect(metabolicService.refreshFuelingPlanForWorkout).not.toHaveBeenCalled()
+  })
+})
+
+describe('remembering what the athlete corrected', () => {
+  const stored = { ...workout, title: 'Ride', trainingLoad: null, description: null }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(workoutRepository.getById).mockResolvedValue(stored as any)
+    vi.mocked(workoutRepository.update).mockImplementation(
+      async (_id, data) => ({ ...stored, ...data }) as any
+    )
+  })
+
+  const saved = () => vi.mocked(workoutRepository.update).mock.calls[0]![1] as any
+
+  it('names only the changed values of a form that sends everything back', async () => {
+    await patch({
+      title: 'Morning ride',
+      description: '',
+      durationSec: 3600,
+      date: '2026-03-10T08:00:00.000Z',
+      tss: 50,
+      trainingLoad: 50
+    })
+
+    expect(saved().manuallyEditedFields).toEqual(['title'])
+  })
+
+  it('protects both load fields after a corrected load', async () => {
+    await patch({ tss: 80, trainingLoad: 80 })
+
+    expect(saved().manuallyEditedFields).toEqual(['tss', 'trainingLoad'])
+  })
+
+  it.each([{ trainingLoad: 45 }, { tss: 45, trainingLoad: 45 }])(
+    'takes %o over a stored TSS of 0 as a correction',
+    async (body) => {
+      const zero = { ...stored, tss: 0, trainingLoad: 45 }
+      vi.mocked(workoutRepository.getById).mockResolvedValue(zero as any)
+
+      await patch(body)
+
+      expect(saved()).toMatchObject({ tss: 45, manuallyEditedFields: ['tss', 'trainingLoad'] })
+    }
+  )
+
+  it.each([
+    ['strava', null],
+    ['intervals', 70]
+  ])('gives a cleared load back to %s', async (source, trainingLoad) => {
+    vi.mocked(workoutRepository.getById).mockResolvedValue({
+      ...stored,
+      source,
+      rawJson: { icu_training_load: 70 },
+      trainingLoad: 50,
+      manuallyEditedFields: ['title', 'tss', 'trainingLoad']
+    } as any)
+
+    const result = await patch({ tss: null, trainingLoad: null })
+
+    expect(saved()).toEqual({ tss: null, trainingLoad, manuallyEditedFields: ['title'] })
+    expect(result.workout.tss).toBe(62)
+  })
+})
+
+describe('analysis after a workout edit', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(false)
+    vi.mocked(workoutRepository.getById).mockResolvedValue({ ...workout } as any)
+    vi.mocked(workoutRepository.update).mockImplementation(
+      async (_id, data) => ({ ...workout, ...data }) as any
+    )
+    vi.mocked(workoutRepository.markAnalysisOutdated).mockResolvedValue(true)
+  })
+
+  it.each([{ durationSec: 2700 }, { type: 'Run' }, { tss: 0 }, { distanceMeters: 1000 }])(
+    'marks it outdated after %o',
+    async (body) => {
+      const result = await patch(body)
+
+      expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith('w')
+      expect(result.workout.aiAnalysisStatus).toBe('OUTDATED')
+    }
+  )
+
+  it('keeps it after a rename', async () => {
+    await patch({ title: 'Morning ride', description: 'Windy', calories: 600, tss: 50 })
+
+    expect(workoutRepository.markAnalysisOutdated).not.toHaveBeenCalled()
   })
 })

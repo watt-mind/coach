@@ -7,7 +7,11 @@ import {
   isEncryptedCredential
 } from './credential-encryption'
 import { getProfileForItem } from './nutrition-domain/absorption'
-import { isHydrationLikeItem, recalculateNutritionTotals } from './nutrition/totals'
+import {
+  isHydrationLikeItem,
+  mergeSyncedWaterMl,
+  recalculateNutritionTotals
+} from './nutrition/totals'
 
 export interface YazioDailySummary {
   steps?: number
@@ -408,6 +412,23 @@ export function mergeYazioNutritionWithExisting(
   }
   const totals = recalculateNutritionTotals(mergedNutrition)
 
+  // Without a product's nutrients the items add up to too little: take Yazio's own figures for
+  // its part of the day.
+  if (hasUnresolvedYazioItems(incomingNutrition)) {
+    const others = recalculateNutritionTotals(
+      Object.fromEntries(
+        MEAL_KEYS.map((mealKey) => [
+          mealKey,
+          mergedMealItems[mealKey].filter((item) => !isLikelyYazioItem(item, incomingIdentities))
+        ])
+      )
+    )
+    for (const key of ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar'] as const) {
+      totals[key] = Math.max(totals[key], (incomingNutrition[key] ?? 0) + others[key])
+    }
+    totals.calories = Math.round(totals.calories)
+  }
+
   return {
     ...mergedNutrition,
     calories: totals.calories,
@@ -420,25 +441,39 @@ export function mergeYazioNutritionWithExisting(
   }
 }
 
-// Yazio's own water total stands. Fluid logged here, also on an item from Yazio, is a floor, since the same drink may also
-// be in Yazio; a total set by hand wins.
+// Without any fluid logged, Yazio's total is taken as it is
 function mergeWaterMl(
   yazioWaterMl: number | null,
   meals: Record<MealGroupKey, any[] | null>
 ): number | null {
-  const logged = Object.values(meals)
-    .flatMap((meal) => meal || [])
-    .filter((item) => isHydrationLikeItem(item))
-  if (logged.length === 0) return yazioWaterMl
-
-  const { waterMl } = recalculateNutritionTotals(meals)
-  if (logged.some((item) => item.setsHydrationTotal)) return waterMl
-  return Math.max(waterMl, yazioWaterMl ?? 0)
+  const hasFluid = Object.values(meals).some((meal) => meal?.some(isHydrationLikeItem))
+  return hasFluid ? mergeSyncedWaterMl(yazioWaterMl, meals) : yazioWaterMl
 }
 
-export function hasStoredYazioItems(nutrition: any): boolean {
+export function hasStoredYazioData(nutrition: any): boolean {
+  return (
+    nutrition?.rawJson?.summary?.water_intake > 0 ||
+    MEAL_KEYS.some((mealKey) =>
+      asItemArray(nutrition?.[mealKey]).some((item) => isLikelyYazioItem(item, new Set()))
+    )
+  )
+}
+
+export function hasUnresolvedYazioItems(nutrition: any): boolean {
   return MEAL_KEYS.some((mealKey) =>
-    asItemArray(nutrition?.[mealKey]).some((item) => isLikelyYazioItem(item, new Set()))
+    asItemArray(nutrition?.[mealKey]).some((item) => item?.unresolved_product)
+  )
+}
+
+export function findUnresolvedYazioProductIds(nutrition: any): string[] {
+  return MEAL_KEYS.flatMap((mealKey) => asItemArray(nutrition?.[mealKey])).flatMap((item) =>
+    item?.unresolved_product && item.product_id ? [item.product_id] : []
+  )
+}
+
+export function findStoredYazioProduct(nutrition: any, productId: string): any {
+  return MEAL_KEYS.flatMap((mealKey) => asItemArray(nutrition?.[mealKey])).find(
+    (item) => item?.product_id === productId && item.product_nutrients
   )
 }
 

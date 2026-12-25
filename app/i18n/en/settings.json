@@ -74,6 +74,7 @@
   "billing_compare_row_planning_free": "Basic",
   "billing_compare_row_planning_pro": "Adaptive race strategy",
   "billing_compare_row_planning_supporter": "Weekly summaries",
+  "billing_amount_outdated_desc": "The amount shown is no longer current. Nothing was charged and your plan is unchanged. Confirm the change again to see the current amount.",
   "billing_charge_unconfirmed_desc": "This change is charged now, but the text you confirmed did not say so. Nothing was charged and your plan is unchanged. Reload the page and confirm the change again.",
   "billing_charge_unconfirmed_title": "Please confirm again",
   "billing_customer_id": "Customer ID",

@@ -395,6 +395,13 @@ describe('mergeYazioNutritionWithExisting water total', () => {
     expect(merged.waterMl).toBeGreaterThanOrEqual(900)
   })
 
+  it('adds quick-added water on top of the synced total, once per drink (CW-1277)', () => {
+    const quick = drink(500, { addsToSyncedTotal: true })
+    const first = mergeYazioNutritionWithExisting(incoming(1500), { snacks: [quick] })
+    expect(first.waterMl).toBe(2000)
+    expect(mergeYazioNutritionWithExisting(incoming(1500), first).waterMl).toBe(2000)
+  })
+
   it('lets a total set by hand win', () => {
     const set = drink(800, { setsHydrationTotal: true })
     // 800 set plus the meal-linked water of the Yazio lunch

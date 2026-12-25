@@ -10,6 +10,7 @@ export const recommendationRepository = {
       metric?: string
       category?: string
       sourceType?: string
+      priority?: string
       limit?: number
     }
   ) {
@@ -26,6 +27,7 @@ export const recommendationRepository = {
     if (filters.metric) where.metric = filters.metric
     if (filters.category) where.category = filters.category
     if (filters.sourceType) where.sourceType = filters.sourceType
+    if (filters.priority) where.priority = { equals: filters.priority, mode: 'insensitive' }
 
     return prisma.recommendation.findMany({
       where,

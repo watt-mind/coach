@@ -139,6 +139,7 @@
   "overview_other": "その他",
   "overview_replace": "開始日以降の予定を置き換える",
   "overview_replace_desc": "適用前に、開始日以降の未完了の予定ワークアウトを削除します。",
+  "overview_activate_replaces": "このプランは現在のトレーニングプランに置き換わります。Coach Wattsが予定した未完了のワークアウトは、開始日以降が削除されます。自分で追加または編集したワークアウトは残ります。",
   "architect_cancel": "キャンセル",
   "architect_category": "カテゴリ",
   "architect_category_placeholder": "ワークアウト",

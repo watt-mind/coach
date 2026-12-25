@@ -1,4 +1,5 @@
 import { requireAuth } from '../../utils/auth-guard'
+import { activityRecommendationRepository } from '../../utils/repositories/activityRecommendationRepository'
 import { cancelTaskRun, getTaskRun } from '../../utils/task-dispatcher'
 
 export default defineEventHandler(async (event) => {
@@ -29,6 +30,14 @@ export default defineEventHandler(async (event) => {
             ? 'Redis tasks cannot be canceled after execution has started'
             : 'Run cannot be canceled'
       })
+    }
+
+    // A cancelled run cannot say so itself.
+    const recommendationId = run.tags
+      .find((tag) => tag.startsWith('recommendation:'))
+      ?.slice('recommendation:'.length)
+    if (recommendationId) {
+      await activityRecommendationRepository.failUnfinished(recommendationId, user.id)
     }
 
     return { success: true }

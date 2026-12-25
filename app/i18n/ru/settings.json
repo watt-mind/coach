@@ -74,6 +74,7 @@
   "billing_compare_row_planning_free": "Базовая",
   "billing_compare_row_planning_pro": "Адаптивная стратегия гонки",
   "billing_compare_row_planning_supporter": "Еженедельные сводки",
+  "billing_amount_outdated_desc": "Показанная сумма устарела. Ничего не списано, ваш тариф не изменился. Подтвердите изменение ещё раз, чтобы увидеть актуальную сумму.",
   "billing_charge_unconfirmed_desc": "Эта смена тарифа оплачивается сразу, но в подтверждённом вами тексте этого не было. Деньги не списаны, тариф не изменился. Обновите страницу и подтвердите смену ещё раз.",
   "billing_charge_unconfirmed_title": "Подтвердите ещё раз",
   "billing_customer_id": "ID клиента",

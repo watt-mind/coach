@@ -1,4 +1,4 @@
-import { fromZonedTime } from 'date-fns-tz'
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
 
 /** The hour a session without a start time is simulated at. */
 export const DEFAULT_WORKOUT_START_HOUR = 10
@@ -10,13 +10,20 @@ export function getWorkoutDate(workout: any, timezone: string): number {
   }
 
   // Planned rows have a `completed` field, Workout rows don't. Any other row happened, so its
-  // timestamp is trusted unless it is midnight UTC, which means a date without a time.
+  // timestamp is trusted. Midnight UTC can also be a date without a time: it is an instant only on
+  // a row that happened, has no other start time, and where it is not midnight for the athlete.
   const isPlanned =
     workout.source === 'planned' || workout.completed === false || workout.completed === null
   const isCompleted = workout.status === 'completed' || !isPlanned
   const hasTime = d.getUTCHours() !== 0 || d.getUTCMinutes() !== 0 || d.getUTCSeconds() !== 0
 
-  if (isCompleted && hasTime) {
+  const isInstant =
+    hasTime ||
+    (workout.completed === undefined &&
+      !workout.startTime &&
+      formatInTimeZone(d, timezone, 'HH:mm') !== '00:00')
+
+  if (isCompleted && isInstant) {
     return d.getTime()
   }
 

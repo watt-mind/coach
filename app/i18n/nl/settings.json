@@ -74,6 +74,7 @@
   "billing_compare_row_planning_free": "Basis",
   "billing_compare_row_planning_pro": "Adaptieve racestrategie",
   "billing_compare_row_planning_supporter": "Wekelijkse samenvattingen",
+  "billing_amount_outdated_desc": "Het getoonde bedrag is niet meer actueel. Er is niets afgeschreven en je abonnement is ongewijzigd. Bevestig de wijziging opnieuw om het actuele bedrag te zien.",
   "billing_charge_unconfirmed_desc": "Deze wijziging wordt nu in rekening gebracht, maar dat stond niet in de tekst die je hebt bevestigd. Er is niets afgeschreven en je abonnement is ongewijzigd. Laad de pagina opnieuw en bevestig de wijziging nog een keer.",
   "billing_charge_unconfirmed_title": "Bevestig nog een keer",
   "billing_customer_id": "Klant-ID",

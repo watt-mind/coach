@@ -8,8 +8,13 @@ import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
 import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { refreshStoredFuelingPlans } from '../../../utils/nutrition/refresh-stored-fueling'
+import { NOT_COMPLETED } from '../../../utils/plan-logic'
 import { PUBLISHED_EVENT_TARGETS } from '../../../utils/published-event'
-import { removePublishedEventsNow } from '../../../utils/published-event-removal'
+import {
+  COMPLETION_FIELDS,
+  isCompletedPlannedWorkout,
+  removePublishedEventsNow
+} from '../../../utils/published-event-removal'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -32,27 +37,44 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  // 1. Delete LOCAL CoachWatts workouts
-  // We only delete workouts explicitly managed by CoachWatts
-  const localWorkouts = await prisma.plannedWorkout.findMany({
+  const futureWorkouts = await prisma.plannedWorkout.findMany({
     where: {
       userId,
       date: {
         gt: today
-      },
-      managedBy: 'COACH_WATTS'
+      }
     },
-    include: { publishTargets: PUBLISHED_EVENT_TARGETS }
+    include: {
+      publishTargets: PUBLISHED_EVENT_TARGETS,
+      completedWorkouts: COMPLETION_FIELDS.completedWorkouts
+    }
   })
+  // Completed ones stay with their activity, also when they are dated after today.
+  const completedWorkouts = futureWorkouts.filter(isCompletedPlannedWorkout)
+  // Neither these events nor those of the athlete's own workouts are leftovers.
+  const keptEventIds = new Set(
+    futureWorkouts
+      .filter((workout) => workout.managedBy === 'USER' || completedWorkouts.includes(workout))
+      .flatMap((workout) => [
+        workout.externalId,
+        ...workout.publishTargets.map((target) => target.externalId)
+      ])
+  )
+
+  // 1. Delete LOCAL CoachWatts workouts
+  // We only delete workouts explicitly managed by CoachWatts
+  const localWorkouts = futureWorkouts.filter(
+    (workout) => workout.managedBy === 'COACH_WATTS' && !completedWorkouts.includes(workout)
+  )
 
   let pendingCount = 0
-  let keptIds: string[] = []
+  const keptIds = completedWorkouts.map((workout) => workout.id)
 
   if (localWorkouts.length > 0 && integration) {
     // Process remote deletions for local records
     const removal = await removePublishedEventsNow(userId, integration, localWorkouts)
     pendingCount = removal.pendingCount
-    keptIds = removal.keptIds
+    keptIds.push(...removal.keptIds)
   }
 
   // Delete from local DB
@@ -63,6 +85,7 @@ export default defineEventHandler(async (event) => {
         gt: today
       },
       managedBy: 'COACH_WATTS',
+      ...NOT_COMPLETED,
       ...(keptIds.length > 0 ? { id: { notIn: keptIds } } : {})
     }
   })
@@ -86,14 +109,14 @@ export default defineEventHandler(async (event) => {
 
       // Identify events created by CoachWatts via description tag
       const cwEvents = remoteEvents.filter(
-        (e) => e.description && e.description.includes('[CoachWatts]')
+        (e) => e.description?.includes('[CoachWatts]') && !keptEventIds.has(String(e.id))
       )
 
       if (cwEvents.length > 0) {
         console.log(`Found ${cwEvents.length} orphaned CoachWatts events on Intervals.icu`)
 
         // Events that are neither removed nor queued: their local rows stay.
-        const keptEventIds = new Set<string>()
+        const failedEventIds = new Set<string>()
         await Promise.allSettled(
           cwEvents.map(async (e) => {
             try {
@@ -106,17 +129,19 @@ export default defineEventHandler(async (event) => {
                 pendingCount++
               } catch (queueError) {
                 console.error(`Failed to queue the removal of orphan ${e.id}`, queueError)
-                keptEventIds.add(String(e.id))
+                failedEventIds.add(String(e.id))
               }
             }
           })
         )
 
         // Ensure they are gone locally too (in case they were mis-labeled in DB)
-        const externalIds = cwEvents.map((e) => String(e.id)).filter((id) => !keptEventIds.has(id))
+        const externalIds = cwEvents
+          .map((e) => String(e.id))
+          .filter((id) => !failedEventIds.has(id))
         removedDates.push(
           ...cwEvents.flatMap((e) =>
-            e.start_date_local && !keptEventIds.has(String(e.id))
+            e.start_date_local && !failedEventIds.has(String(e.id))
               ? [new Date(`${e.start_date_local.slice(0, 10)}T00:00:00Z`)]
               : []
           )
@@ -125,7 +150,9 @@ export default defineEventHandler(async (event) => {
           await prisma.plannedWorkout.deleteMany({
             where: {
               userId,
-              externalId: { in: externalIds }
+              externalId: { in: externalIds },
+              managedBy: 'COACH_WATTS',
+              ...NOT_COMPLETED
             }
           })
         }

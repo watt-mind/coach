@@ -44,7 +44,10 @@
         </button>
       </div>
 
-      <div class="inline-flex items-center gap-1 bg-elevated rounded-xl border border-default p-1">
+      <div
+        v-if="!subscriptionCurrency"
+        class="inline-flex items-center gap-1 bg-elevated rounded-xl border border-default p-1"
+      >
         <button
           type="button"
           :aria-pressed="currency === 'usd'"
@@ -201,7 +204,7 @@
           {{ pendingChangeKind === 'downgrade' ? t('modal.keep_plan') : t('modal.cancel') }}
         </UButton>
         <UButton
-          :loading="loading"
+          :loading="loading || isDueTodayLoading"
           @click="
             () => {
               planToChangeTo && executePlanChange(planToChangeTo)
@@ -226,8 +229,10 @@
     type BillingInterval,
     type PlanChangeKind,
     type PricingPlan,
-    type PricingTier
+    type PricingTier,
+    type SupportedCurrency
   } from '~/utils/pricing'
+  import type { PlanChangePreview } from '~~/shared/plan-change-preview'
 
   const { t } = useTranslate('pricing')
   function translate(key: string): string {
@@ -251,10 +256,10 @@
 
   const { status } = useAuth()
   const userStore = useUserStore()
-  const { createCheckoutSession, openCustomerPortal, changePlan } = useStripe()
+  const { createCheckoutSession, openCustomerPortal, previewPlanChange, changePlan } = useStripe()
   /** Lifetime access covers every plan, so there is nothing to buy or change. */
   const isLifetime = computed(() => userStore.user?.subscriptionStatus === 'CONTRIBUTOR')
-  const { currency, setCurrency } = useCurrency()
+  const { currency: preferredCurrency, setCurrency } = useCurrency()
   const { priceFor, monthlyEquivalent, annualSavings, bestAnnualSavings } = useLivePricing()
   const {
     data: currentSubscription,
@@ -264,6 +269,7 @@
     tier: Exclude<Uppercase<PricingTier>, 'FREE'> | null
     priceId: string | null
     interval: 'monthly' | 'annual' | null
+    currency?: string | null
     oldStripeAccount?: boolean
   }>('current-stripe-subscription', () => ($fetch as any)('/api/stripe/subscription'), {
     lazy: true,
@@ -272,6 +278,13 @@
     // Visitors see the same plans on /pricing.
     immediate: status.value === 'authenticated'
   })
+
+  /** Stripe can't change the currency of a running subscription, so its own counts, not the switch. */
+  const subscriptionCurrency = computed<SupportedCurrency | null>(() => {
+    const own = currentSubscription.value?.tier && currentSubscription.value.currency
+    return own === 'usd' || own === 'eur' ? own : null
+  })
+  const currency = computed(() => subscriptionCurrency.value ?? preferredCurrency.value)
 
   // Best real saving across paid plans — the toggle used to promise a flat 33%
   // while the cards below it showed the actual (different) figures.
@@ -318,6 +331,36 @@
     )
   )
 
+  /** The exact charge of the open dialog, when Stripe can tell it. */
+  const dueToday = ref<PlanChangePreview | null>(null)
+  const isDueTodayLoading = ref(false)
+  let previewCount = 0
+
+  watch(showConfirmModal, async (isOpen) => {
+    const count = ++previewCount
+    dueToday.value = null
+    isDueTodayLoading.value = false
+    const plan = planToChangeTo.value
+    if (!isOpen || !plan || !saysChargedNow(pendingNotice.value)) return
+    const priceId = getStripePriceId(plan, billingInterval.value, currency.value)
+    if (!priceId) return
+
+    isDueTodayLoading.value = true
+    const preview = await previewPlanChange(priceId)
+    if (count !== previewCount) return
+    dueToday.value = preview
+    isDueTodayLoading.value = false
+  })
+
+  const dueTodayText = computed(() => {
+    const due = dueToday.value
+    if (!due || (due.currency !== 'usd' && due.currency !== 'eur')) return ''
+    return (t.value as (key: string, params?: Record<string, string>) => string)(
+      'modal.due_today',
+      { amount: formatPrice(due.amount, due.currency) }
+    )
+  })
+
   const pendingModalWarning = computed(() => {
     const notice = pendingNotice.value
     const texts = [
@@ -326,7 +369,8 @@
         (t.value as (key: string, params?: Record<string, string>) => string)(`modal.${notice}`, {
           interval: pendingIntervalLabel.value,
           price: pendingPriceLabel.value
-        })
+        }),
+      dueTodayText.value
     ]
     return texts.filter(Boolean).join(' ')
   })
@@ -444,7 +488,12 @@
       const kind = planChangeKind(plan)
       const direction = kind === 'upgrade' ? 'upgrade' : 'downgrade'
 
-      const success = await changePlan(priceId, direction, saysChargedNow(pendingNotice.value))
+      const success = await changePlan(
+        priceId,
+        direction,
+        saysChargedNow(pendingNotice.value),
+        dueToday.value
+      )
       if (success) {
         showConfirmModal.value = false
         emit('close')

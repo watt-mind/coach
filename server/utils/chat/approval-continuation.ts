@@ -1,5 +1,6 @@
 import { prisma } from '../db'
-import { CHAT_TURN_STATUS } from './turns'
+import { getToolResultError } from './tool-execution'
+import { CHAT_TOOL_EXECUTION_STATUS, CHAT_TURN_STATUS, isMutatingChatTool } from './turns'
 
 const CANCELLED_DRAFT_MESSAGE =
   'This draft was cancelled by a later message. Ask for it again if you still need it.'
@@ -23,6 +24,32 @@ function approvalResponseMatchesId(part: any, approvalId: string) {
   return part.toolCallId === approvalId || part.approvalId === approvalId
 }
 
+/** The result of an approved action replaces its approval. A refused action can be approved again. */
+function answersApproval(part: any, approvalId: string) {
+  if (approvalResponseMatchesId(part, approvalId)) return true
+  return (
+    part?.type === 'tool-result' &&
+    part.toolCallId === approvalId &&
+    !getToolResultError(part.result)
+  )
+}
+
+/** The turn of the approval failed without a change that is saved or may be saved. */
+async function failedWithoutChange(message: {
+  turnId: string | null
+  turn?: { status: string } | null
+}) {
+  if (!message.turnId || message.turn?.status !== CHAT_TURN_STATUS.FAILED) return false
+  const executions = await prisma.chatTurnToolExecution.findMany({
+    where: {
+      turnId: message.turnId,
+      status: { in: [CHAT_TOOL_EXECUTION_STATUS.STARTED, CHAT_TOOL_EXECUTION_STATUS.COMPLETED] }
+    },
+    select: { toolName: true }
+  })
+  return !executions.some(({ toolName }) => isMutatingChatTool(toolName))
+}
+
 export async function findExistingApprovalResponseMessage(roomId: string, approvalId: string) {
   const messages = await prisma.chatMessage.findMany({
     where: {
@@ -34,7 +61,8 @@ export async function findExistingApprovalResponseMessage(roomId: string, approv
     select: {
       id: true,
       turnId: true,
-      metadata: true
+      metadata: true,
+      turn: { select: { status: true } }
     }
   })
 
@@ -42,7 +70,10 @@ export async function findExistingApprovalResponseMessage(roomId: string, approv
     const toolResponse = (message.metadata as any)?.toolResponse
     if (!Array.isArray(toolResponse)) continue
 
-    if (toolResponse.some((part: any) => approvalResponseMatchesId(part, approvalId))) {
+    if (
+      toolResponse.some((part: any) => answersApproval(part, approvalId)) &&
+      !(await failedWithoutChange(message))
+    ) {
       return message
     }
   }

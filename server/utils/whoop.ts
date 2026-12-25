@@ -1,3 +1,5 @@
+import { getUserLocalDate } from './date'
+import { resolveWellnessDay } from './wellness-day'
 import type { Integration } from '@prisma/client'
 import { prisma } from './db'
 import { normalizeWhoopSport } from './activity-mapping'
@@ -127,6 +129,7 @@ interface WhoopSleep {
   updated_at: string
   start: string
   end: string
+  timezone_offset?: string
   score_state: string
   score?: {
     stage_summary: {
@@ -419,10 +422,20 @@ export async function fetchWhoopUser(tokenOrIntegration: string | Integration): 
   return await response.json()
 }
 
+/** Milliseconds of an offset such as `-05:00`, or null when there is none. */
+function parseUtcOffset(offset?: string): number | null {
+  if (offset === 'Z') return 0
+  const match = offset?.match(/^([+-])(\d{2}):?(\d{2})$/)
+  if (!match) return null
+  const minutes = Number(match[2]) * 60 + Number(match[3])
+  return (match[1] === '-' ? -minutes : minutes) * 60_000
+}
+
 export function normalizeWhoopRecovery(
   recovery: WhoopRecovery,
   userId: string,
-  sleep?: WhoopSleep | null
+  sleep?: WhoopSleep | null,
+  timezone: string = 'UTC'
 ) {
   // Only process if recovery has a score (state is SCORED)
   if (!recovery.score || recovery.score_state !== 'SCORED') {
@@ -432,12 +445,13 @@ export function normalizeWhoopRecovery(
     return null
   }
 
-  // Parse the date - use created_at for the recovery date
-  const recoveryDate = new Date(recovery.created_at)
-  // Create date-only (removing time component) in UTC
-  const dateOnly = new Date(
-    Date.UTC(recoveryDate.getUTCFullYear(), recoveryDate.getUTCMonth(), recoveryDate.getUTCDate())
-  )
+  // The athlete's local day on which the sleep behind the recovery ended
+  const endedAt = new Date(sleep?.end || recovery.created_at)
+  const offsetMs = parseUtcOffset(sleep?.timezone_offset)
+  const dateOnly =
+    offsetMs === null
+      ? getUserLocalDate(timezone, endedAt)
+      : getUserLocalDate('UTC', new Date(endedAt.getTime() + offsetMs))
 
   // Extract sleep data if available
   let sleepSecs = null
@@ -551,4 +565,14 @@ export function extractWhoopHrZones(workout: WhoopWorkout) {
     Math.round(zones.zone_four_milli / 1000),
     Math.round(zones.zone_five_milli / 1000)
   ]
+}
+
+/** The day to store a recovery under, see resolveWellnessDay. */
+export function resolveWhoopRecoveryDay(userId: string, recovery: WhoopRecovery, localDay: Date) {
+  return resolveWellnessDay(
+    userId,
+    localDay,
+    getUserLocalDate('UTC', new Date(recovery.created_at)),
+    (row) => row.rawJson?.recovery?.cycle_id === recovery.cycle_id
+  )
 }

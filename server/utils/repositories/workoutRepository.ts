@@ -5,6 +5,7 @@ import { publishActivityEvent } from '../activity-realtime'
 import { resetPlanWithoutActivities } from '../planned-workout-linking'
 import { recalculateStressAfterMove } from '../calculate-workout-stress'
 import { promoteBestDuplicate } from '../duplicate-promotion'
+import { keepManualEdits } from '../workout-edits'
 import { pbDetectionService } from '../services/pbDetectionService'
 
 export const workoutRepository = {
@@ -212,7 +213,8 @@ export const workoutRepository = {
           { aiAnalysisStatus: null },
           { aiAnalysisStatus: 'NOT_STARTED' },
           { aiAnalysisStatus: 'PENDING' },
-          { aiAnalysisStatus: 'FAILED' }
+          { aiAnalysisStatus: 'FAILED' },
+          { aiAnalysisStatus: 'OUTDATED' }
         ]
       },
       select: {
@@ -322,6 +324,26 @@ export const workoutRepository = {
   },
 
   /**
+   * The workout changed in a way its analysis describes. The text stays readable, its scores no
+   * longer count, and a run still working from the old version cannot save its result.
+   */
+  async markAnalysisOutdated(id: string): Promise<boolean> {
+    return this.updateAnalysis(id, ['COMPLETED', 'PROCESSING'], {
+      aiAnalysisStatus: 'OUTDATED',
+      overallScore: null,
+      technicalScore: null,
+      effortScore: null,
+      pacingScore: null,
+      executionScore: null,
+      overallQualityExplanation: null,
+      technicalExecutionExplanation: null,
+      effortManagementExplanation: null,
+      pacingStrategyExplanation: null,
+      executionConsistencyExplanation: null
+    })
+  },
+
+  /**
    * Upsert a workout (create if new, update if exists)
    * Uses unique constraint on [userId, source, externalId]
    * Returns the record and a boolean indicating if it was created (isNew)
@@ -344,7 +366,7 @@ export const workoutRepository = {
         }
       },
       create: createData,
-      update: updateData
+      update: keepManualEdits(updateData, existing)
     })
 
     if (existing && !existing.isDuplicate && existing.date && record.date) {

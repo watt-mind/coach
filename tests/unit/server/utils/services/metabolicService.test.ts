@@ -17,14 +17,23 @@ import { formatDateUTC, formatUserTime } from '../../../../../server/utils/date'
 import { bodyMetricResolver } from '../../../../../server/utils/services/bodyMetricResolver'
 import { remediationService } from '../../../../../server/utils/services/remediationService'
 import {
-  calculateEnergyTimeline,
+  buildDayFuelingPlan,
   calculateGlycogenState,
-  selectRelevantWorkouts
+  estimateDailyCarbTargetGrams,
+  selectRelevantWorkouts,
+  simulateEnergyDay
 } from '../../../../../server/utils/nutrition-domain'
 // Real implementations, imported straight from their concrete modules so they bypass the
 // `../nutrition-domain` barrel mock below. Used to exercise real glycogen math for the CW-76
 // finalizeDay/getDailyTimeline unification tests instead of asserting against mocked stand-ins.
-import { calculateEnergyTimeline as realCalculateEnergyTimeline } from '../../../../../server/utils/nutrition-domain/metabolic-simulation'
+import {
+  calculateEnergyTimeline as realCalculateEnergyTimeline,
+  simulateEnergyDay as realSimulateEnergyDay
+} from '../../../../../server/utils/nutrition-domain/metabolic-simulation'
+import {
+  buildDayFuelingPlan as realBuildDayFuelingPlan,
+  estimateDailyCarbTargetGrams as realEstimateDailyCarbTargetGrams
+} from '../../../../../server/utils/nutrition-domain/day-plan'
 import { selectRelevantWorkouts as realSelectRelevantWorkouts } from '../../../../../server/utils/nutrition-domain/workout-selection'
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -97,14 +106,14 @@ vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
 }))
 
 vi.mock('../../../../../server/utils/nutrition-domain', () => ({
-  calculateEnergyTimeline: vi.fn(),
+  simulateEnergyDay: vi.fn(),
+  estimateDailyCarbTargetGrams: vi.fn(),
   calculateGlycogenState: vi.fn(),
   calculateFuelingStrategy: vi.fn(),
   calculateDailyCalorieBreakdown: vi.fn(),
   calculateMacroTargetCalories: vi.fn(),
   buildDayFuelingPlan: vi.fn(),
   selectRelevantWorkouts: vi.fn(),
-  synthesizeRefills: vi.fn(),
   getProfileForItem: vi.fn(),
   getAbsorbedInInterval: vi.fn().mockReturnValue(0),
   ABSORPTION_PROFILES: {}
@@ -601,13 +610,18 @@ describe('metabolicService smoke coverage', () => {
       } as any)
       // Hydration debt is orthogonal to carb-loading; keep it at zero so Pass 3 is a no-op.
       vi.spyOn(metabolicService, 'getWaveRange').mockResolvedValue({
-        points: [{ fluidDeficit: 0 }]
+        points: [],
+        currentHydrationDebtMl: 0
       } as any)
       // The file-level mock returns a single fixed date string; give each day its own key here
       // so the two simulated days ('2026-02-13' and '2026-02-14') don't collide.
       vi.mocked(formatDateUTC).mockImplementation(
         (d: Date) => d.toISOString().split('T')[0] as string
       )
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-02-13T00:00:00.000Z') })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
     })
 
     it('documents the pre-fix double-count regression that zeroed out carryOverDebt', () => {
@@ -661,7 +675,9 @@ describe('metabolicService smoke coverage', () => {
             plan: {
               windows: isEventDay ? eventDaysWindows : todaysWindows,
               dailyTotals: {
-                carbs: isEventDay ? 900 : 300, // event day exceeds windows.length * MEAL_CAP (420)
+                carbs: isEventDay ? 420 : 180,
+                // The event day needs 900g, more than windows.length * MEAL_CAP (420)
+                unplacedCarbs: isEventDay ? 480 : 0,
                 protein: 100,
                 fat: 50
               }
@@ -688,6 +704,33 @@ describe('metabolicService smoke coverage', () => {
 
       const todayTotal = todayWindows.reduce((sum: number, w: any) => sum + w.targetCarbs, 0)
       expect(todayTotal).toBe(420) // 60*3 original + 80*3 backfilled, each window counted once
+    })
+
+    it('loads ahead only into meals that may grow and are not over', async () => {
+      vi.setSystemTime(new Date('2026-02-13T04:00:00.000Z'))
+      const over = { ...makeWindow(60, '3'), windowKey: 'over' }
+      const at = { startTime: '2026-02-13T12:00:00.000Z', endTime: '2026-02-13T13:00:00.000Z' }
+      const trainLow = { ...makeWindow(10, '3'), ...at, windowKey: 'low', maxCarbs: 10 }
+      const open = { ...makeWindow(60, '3'), ...at, windowKey: 'open', targetKcal: 410 }
+
+      vi.spyOn(metabolicService, 'calculateFuelingPlanForDate').mockImplementation((async (
+        _userId: string,
+        date: Date
+      ) => ({
+        success: true,
+        skipped: false,
+        plan:
+          date.getUTCDate() === 14
+            ? { windows: [makeWindow(140, '4')], dailyTotals: { unplacedCarbs: 200 } }
+            : { windows: [over, trainLow, open], dailyTotals: { unplacedCarbs: 0 } }
+      })) as any)
+
+      const result = await metabolicService.getUpcomingFuelingWindows(userId, 2)
+      const find = (key: string) => result.find((w: any) => w.windowKey === key)
+
+      expect(find('over').targetCarbs).toBe(60)
+      expect(find('low').targetCarbs).toBe(10)
+      expect(find('open')).toMatchObject({ targetCarbs: 140, targetKcal: 410 + 80 * 4 })
     })
 
     it('does not back-distribute when the day has no overflow', async () => {
@@ -798,7 +841,9 @@ describe('metabolicService smoke coverage', () => {
       } as any)
       // Use the real glycogen math for these tests rather than the module-level mocks, so parity
       // is proven against actual computed values, not a stand-in.
-      vi.mocked(calculateEnergyTimeline).mockImplementation(realCalculateEnergyTimeline)
+      vi.mocked(simulateEnergyDay).mockImplementation(realSimulateEnergyDay)
+      vi.mocked(buildDayFuelingPlan).mockImplementation(realBuildDayFuelingPlan)
+      vi.mocked(estimateDailyCarbTargetGrams).mockImplementation(realEstimateDailyCarbTargetGrams)
       vi.mocked(selectRelevantWorkouts).mockImplementation(realSelectRelevantWorkouts)
     })
 
@@ -1185,7 +1230,8 @@ describe('getMealTargetContext window credit (CW-928)', () => {
   const progress = async (
     windows: ReturnType<typeof window>[],
     loggedAt: string,
-    storedLoggedAt: string = at(loggedAt)
+    storedLoggedAt: string = at(loggedAt),
+    meals: object[] = []
   ) => {
     vi.spyOn(metabolicService, 'getMetabolicStateForDate').mockResolvedValue({
       startingGlycogen: 80,
@@ -1202,7 +1248,7 @@ describe('getMealTargetContext window credit (CW-928)', () => {
     } as any)
     vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({
       summaryJson: { windows },
-      meals: []
+      meals
     } as any)
 
     const context = await metabolicService.getMealTargetContext(
@@ -1270,5 +1316,69 @@ describe('getMealTargetContext window credit (CW-928)', () => {
 
     expect(result[0]!.actualCarbs).toBe(0)
     expect(result[0]!.carryoverCredit).toBeGreaterThan(0)
+  })
+
+  it.each([
+    ['PLANNED', false, { plannedCarbs: 90, unmetCarbs: 10, lockedMeal: expect.anything() }],
+    ['DONE', false, { plannedCarbs: 0, unmetCarbs: 10, lockedMeal: null }],
+    ['DONE', true, { plannedCarbs: 0, unmetCarbs: 40, lockedMeal: null }]
+  ])('counts a %s meal (logged: %s) once', async (status, isLogged, expected) => {
+    ;(prisma as any).userNutritionSettings = { findUnique: vi.fn().mockResolvedValue(null) }
+    const meal = {
+      id: 'm1',
+      date: new Date(at('00:00')),
+      windowType: 'PRE_WORKOUT#1',
+      status,
+      mealJson: { isLogged, totals: { carbs: 90 } }
+    }
+
+    const [progressed] = await progress(
+      [window('PRE_WORKOUT', '08:00', '09:00')],
+      // The logged food is inside the window only where the meal was logged
+      isLogged ? '08:30' : '15:00',
+      undefined,
+      [meal]
+    )
+
+    expect(progressed).toMatchObject({ planMealId: 'm1', planMealStatus: status, ...expected })
+  })
+})
+
+describe('saved meals on recalculated days (CW-1277)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('marks them on the new windows before saving, for one day and for a range', async () => {
+    const meal = { id: 'm1', windowType: 'PRE_WORKOUT#1', status: 'PLANNED', mealJson: { a: 1 } }
+    vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({ meals: [meal] } as any)
+    ;(prisma as any).plannedWorkout = { findMany: vi.fn().mockResolvedValue([]) }
+    ;(prisma as any).workout = { findMany: vi.fn().mockResolvedValue([]) }
+    ;(nutritionRepository as any).getForUser = vi.fn().mockResolvedValue([])
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null as any)
+    vi.mocked(nutritionRepository.upsert).mockClear()
+    vi.mocked(getUserNutritionSettings).mockResolvedValue({} as any)
+    vi.spyOn(remediationService, 'getActiveFuelingOverride').mockResolvedValue(null as any)
+    vi.spyOn(metabolicService, 'resolveDayMealSlots').mockReturnValue([])
+    vi.spyOn(metabolicService, 'resolveDayWorkoutContexts').mockReturnValue([])
+    vi.spyOn(metabolicService, 'buildFuelingPlanFromContexts').mockImplementation(
+      () =>
+        ({
+          windows: [{ type: 'PRE_WORKOUT', windowKey: 'PRE_WORKOUT#1' }],
+          dailyTotals: {}
+        }) as any
+    )
+
+    const day = new Date('2026-02-13T00:00:00Z')
+    await metabolicService.calculateFuelingPlanForDate('user-123', day, { persist: true })
+    await metabolicService.calculateFuelingPlansForRange('user-123', day, day, { persist: true })
+
+    const saved = vi
+      .mocked(nutritionRepository.upsert)
+      .mock.calls.map((call) => (call[3] as any).fuelingPlan.windows[0])
+    expect(saved).toHaveLength(2)
+    for (const window of saved) {
+      expect(window).toMatchObject({ isLocked: true, lockedMealId: 'm1', lockedMeal: { a: 1 } })
+    }
   })
 })

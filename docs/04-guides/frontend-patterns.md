@@ -10,9 +10,10 @@ Every page behind the sign-in uses this one set. `tests/unit/app/member-area-sty
 
 | What                                                       | File                                                                                |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Colours, font, corners, shadows, the deep green menu       | `app/assets/css/main.css`                                                           |
+| Every colour, for light and dark mode and the green menu   | `shared/colors/tokens.json`, then `pnpm colors`                                     |
+| Font, corners, shadows                                     | `app/assets/css/main.css`                                                           |
 | Look of cards, buttons, badges, notices, page padding      | `app/app.config.ts`                                                                 |
-| Colours of data in scripts (`chartColors`, `chartAlpha()`) | `app/utils/chart-colors.ts`                                                         |
+| Colours of data in scripts (`chartColors`, `chartAlpha()`) | `app/utils/chart-colors.ts`, which reads the tokens                                 |
 | Grid, axis and tooltip colours of charts                   | `useTheme().colors`; `app/plugins/chartjs.client.ts` sets them as Chart.js defaults |
 | Menu entries                                               | `app/utils/app-navigation.ts`                                                       |
 
@@ -52,7 +53,7 @@ Change a value there, not in a page.
 
 ### Surfaces
 
-- The page is tinted (`bg-canvas`), cards on it are `bg-default` with `rounded-xl border border-default`. No shadow, no gradient, no see-through surface such as `bg-default/80`: the tint would show.
+- The page is slightly tinted (`bg-canvas`), cards on it are `bg-default` with `rounded-xl border border-default`. No shadow, no gradient, no see-through surface such as `bg-default/80`: the tint would show.
 - One level of cards. Group content inside a card with space, a heading or a `border-default` line. A quiet area inside a card is `bg-muted` with `rounded-lg` and no border. Only things you can pick or drag are boxes of their own.
 - The same card on phones and on large screens. `UDashboardPanel` brings the page padding; pages add none.
 - Summary numbers use `<UiStatCard>`, with `flat` inside a card.
@@ -62,9 +63,13 @@ Change a value there, not in a page.
 
 - Green (`primary`) is for the main action, the selected item and links. One solid button per area; other buttons are `color="neutral" variant="outline"` or `ghost`. Weight, text size and corners of a button come from the theme: choose a `size`, add no `font-*`, `text-*` or `rounded-*` (a round button with only an icon may use `rounded-full`).
 - `success`, `warning` and `error` say good, watch out and bad. Numbers and icons without such a meaning stay `text-highlighted` and `text-muted`.
-- Data (charts, zones, sports) uses `data-*` classes such as `bg-data-blue`, or `chartColors.blue` in scripts. Fills under lines use `chartAlpha('blue', 0.22)`.
-- Zones have one set of colours, `ZONE_COLORS` in `app/utils/zone-colors.ts`.
-- Dark mode uses dark green surfaces, one step lighter per level: `canvas`, `default`, `muted`, `elevated`.
+- Data (charts, zones) uses `data-*` classes such as `bg-data-blue`, or `chartColors.blue` in scripts. Fills under lines use `chartAlpha('blue', 0.22)`. An amber line uses `chartLineColor('amber')`, because amber is too pale for a thin line on white.
+- Data has its own values in dark mode. `chartColors` and `ZONE_COLORS` follow the mode, so read them in a computed, a function or the template. A constant in `setup` keeps the colour it started with.
+- Zones have one set of colours, `ZONE_COLORS` in `app/utils/zone-colors.ts`. Leave a small gap between neighbouring blocks and name the zone in text or a tooltip.
+- The page is almost neutral and only hints at green. Dark mode is charcoal, one step lighter per level: `canvas`, `default`, `muted`, `elevated`.
+- `text-dimmed` is not for `bg-accented`: use `text-muted` there.
+- Fields have a stronger outline (`--ui-border-control`) than cards, because it shows where to type.
+- To change a colour, edit `shared/colors/tokens.json` and run `pnpm colors`. `tests/unit/app/utils/color-tokens.test.ts` checks contrast, the distance between neighbouring zones (also for colour-blind readers) and that `tokens.css` is up to date. The mobile app has a copy of the file (`src/theme/tokens.json` in watts-mobile): change both.
 - Never write a fixed palette step (`text-gray-500`, `bg-blue-100`) or a hex or rgba value in a page or component.
 
 ## Public Pages

@@ -2,7 +2,7 @@ import { requireAuth } from '../../../utils/auth-guard'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
 import { analyzePacingStrategy, withLapPaceUnits } from '../../../utils/pacing'
 import {
-  getZoneIndex,
+  calculateZoneSeconds,
   DEFAULT_HR_ZONES,
   DEFAULT_POWER_ZONES
 } from '../../../utils/training-metrics'
@@ -187,13 +187,12 @@ export default defineEventHandler(async (event) => {
         const hrZones = (settings?.hrZones as any[]) || DEFAULT_HR_ZONES
 
         if (hrZones.length > 0) {
-          const hrZoneTimes = new Array(hrZones.length).fill(0)
-          ;(workoutStream.heartrate as number[]).forEach((hr) => {
-            if (isValidHeartRate(hr)) {
-              const index = getZoneIndex(hr, hrZones)
-              if (index >= 0) hrZoneTimes[index]++
-            }
-          })
+          const hrZoneTimes = calculateZoneSeconds(
+            workoutStream.time,
+            workoutStream.heartrate as number[],
+            hrZones,
+            isValidHeartRate
+          )
           workoutStream.hrZoneTimes = hrZoneTimes
           updates.hrZoneTimes = hrZoneTimes
           zonesUpdated = true
@@ -216,13 +215,11 @@ export default defineEventHandler(async (event) => {
         const powerZones = (settings?.powerZones as any[]) || DEFAULT_POWER_ZONES
 
         if (powerZones.length > 0) {
-          const powerZoneTimes = new Array(powerZones.length).fill(0)
-          ;(workoutStream.watts as number[]).forEach((watts) => {
-            if (watts !== null && watts !== undefined) {
-              const index = getZoneIndex(watts, powerZones)
-              if (index >= 0) powerZoneTimes[index]++
-            }
-          })
+          const powerZoneTimes = calculateZoneSeconds(
+            workoutStream.time,
+            workoutStream.watts as number[],
+            powerZones
+          )
           workoutStream.powerZoneTimes = powerZoneTimes
           updates.powerZoneTimes = powerZoneTimes
           zonesUpdated = true
@@ -258,14 +255,12 @@ export default defineEventHandler(async (event) => {
       })
 
       if (Array.isArray(workoutStream.heartrate) && processedStream.hrZones.length > 0) {
-        const recalculatedHrZoneTimes = new Array(processedStream.hrZones.length).fill(0)
-
-        ;(workoutStream.heartrate as number[]).forEach((hr) => {
-          if (!isValidHeartRate(hr)) return
-
-          const index = getZoneIndex(hr, processedStream.hrZones)
-          if (index >= 0) recalculatedHrZoneTimes[index]++
-        })
+        const recalculatedHrZoneTimes = calculateZoneSeconds(
+          workoutStream.time,
+          workoutStream.heartrate as number[],
+          processedStream.hrZones,
+          isValidHeartRate
+        )
 
         processedStream.hrZoneTimes = recalculatedHrZoneTimes
 

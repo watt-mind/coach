@@ -1,3 +1,4 @@
+import { keepManualEdits } from '../workout-edits'
 import crypto from 'node:crypto'
 import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
@@ -119,7 +120,11 @@ export async function ingestRouvyFitFile(payload: IngestRouvyFitPayload) {
     // Update workout with detailed data from FIT
     // The provider identity set by the activity sync must survive: resync looks it up.
     const { externalId: _externalId, source: _source, ...fitDetails } = workoutData
-    await workoutRepository.update(workoutId, fitDetails)
+    const stored = await prisma.workout.findUnique({
+      where: { id: workoutId },
+      select: { manuallyEditedFields: true }
+    })
+    await workoutRepository.update(workoutId, keepManualEdits(fitDetails, stored))
 
     // Save streams
     await workoutStreamRepository.upsert(workoutId, {

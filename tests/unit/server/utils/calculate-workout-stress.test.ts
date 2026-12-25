@@ -231,18 +231,28 @@ describe('calculate-workout-stress', () => {
     })
 
     it('uses raw Intervals loads, including zero, as the values of their day', async () => {
-      add('base', '2026-03-01', 50, base)
-      add('raw', '2026-03-02T06:00:00.000Z', 30, {
+      add('base', '2026-03-01', 0, base)
+      add('raw', '2026-03-02T06:00:00.000Z', 0, {
         ...stale,
         source: 'intervals',
         rawJson: { icu_ctl: 0, icu_atl: 12 }
       })
-      add('x', '2026-03-02', 40, stale)
+      add('x', '2026-03-02', 0, stale)
 
       await paths[path]()
 
       expect(loads('raw')).toEqual({ ctl: 0, atl: 12 })
       expect(loads('x')).toEqual({ ctl: 0, atl: 12 })
+    })
+
+    it('keeps our loads when Intervals knows few of the workouts', async () => {
+      for (let day = 10; day <= 28; day++) add(`w${day}`, `2026-02-${day}`, 30)
+      await recalculateStressAfterDate('user-1', new Date('2026-02-10'))
+      add('x', '2026-03-01', 40, { source: 'intervals', rawJson: { icu_ctl: 1.2, icu_atl: 5 } })
+
+      await paths[path]()
+
+      expect(loads('x')).toEqual(afterDays({ ctl: 0, atl: 0 }, [...Array(19).fill(30), 40]))
     })
 
     it('ignores a partial raw Intervals pair', async () => {
@@ -416,4 +426,27 @@ describe('calculate-workout-stress', () => {
       expect(db.bulkUpdates).toBe(0)
     }
   )
+})
+
+describe('an entered load of 0', () => {
+  beforeEach(() => {
+    db.workouts.length = 0
+    vi.clearAllMocks()
+  })
+
+  it('is not replaced by an estimate on a manual workout', async () => {
+    add('x', '2026-03-10', 0, { source: 'manual', durationSec: 3600 })
+
+    await calculateWorkoutStress('x', 'user-1')
+
+    expect(normalizeTSS).not.toHaveBeenCalled()
+  })
+
+  it('is not replaced on an imported workout once the athlete entered it', async () => {
+    add('x', '2026-03-10', 0, { durationSec: 3600, manuallyEditedFields: ['tss', 'trainingLoad'] })
+
+    await calculateWorkoutStress('x', 'user-1')
+
+    expect(normalizeTSS).not.toHaveBeenCalled()
+  })
 })

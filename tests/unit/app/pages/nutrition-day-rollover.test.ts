@@ -101,4 +101,17 @@ describe('nutrition page', () => {
     expect(mocks.planRefresh).toHaveBeenCalled()
     wrapper.unmount()
   })
+
+  it("asks for meal ideas on the athlete's day, not the browser's", async () => {
+    mocks.date = '2026-07-22'
+    const wrapper = await mount()
+
+    ;(wrapper.vm as any).openAiHelper({ type: 'PRE_WORKOUT', targetCarbs: 40 })
+    await flushPromises()
+
+    expect(wrapper.findComponent({ name: 'NutritionMealRecommendationModal' }).props('date')).toBe(
+      '2026-07-22'
+    )
+    wrapper.unmount()
+  })
 })

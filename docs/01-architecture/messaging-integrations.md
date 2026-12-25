@@ -89,6 +89,8 @@ model Integration {
   1.  User clicks `t.me/CoachWattzBot?start=<token>` on dashboard.
   2.  Bot receives `/start <token>`.
   3.  Backend verifies token and links `chat_id` to `userId`.
+- **Repeated deliveries:** Telegram sends an update again when the reply is late. The first delivery inserts the `WebhookLog` row `telegram-update-<update_id>`, and the others end there. While it is being answered they get a 503, so Telegram asks again; after five minutes the athlete is told that the request was interrupted. It never runs twice, because its changes may be saved already.
+- **Long answers:** Telegram refuses messages over 4,096 characters, so `sendTelegramMessage` splits them.
 - **Formatting:** Limited HTML or MarkdownV2.
 - **UI Elements:** Custom Keyboards (ReplyMarkup) for simple choices (Yes/No).
 

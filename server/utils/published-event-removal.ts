@@ -3,10 +3,31 @@ import { deleteIntervalsPlannedWorkout } from './intervals'
 import { queuePlannedWorkoutRemoval } from './intervals-sync'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
 
+/** The fields that `isCompletedPlannedWorkout` needs. */
+export const COMPLETION_FIELDS = {
+  completed: true,
+  completionStatus: true,
+  completedWorkouts: { select: { id: true }, take: 1 }
+} as const
+
+/** The event of a completed workout stays, next to its activity. */
+export function isCompletedPlannedWorkout(workout: {
+  completed: boolean | null
+  completionStatus: string | null
+  completedWorkouts: unknown[]
+}) {
+  return (
+    workout.completed ||
+    workout.completionStatus === 'COMPLETED' ||
+    workout.completedWorkouts.length > 0
+  )
+}
+
 /**
  * Deletes planned workouts and queues the removal of the events Coach Watts published for them, so
- * that the transaction does not wait on Intervals.icu. Imported events stay. Pass `queued` to
- * `processQueuedRemovals` after the commit.
+ * that the transaction does not wait on Intervals.icu. Imported events stay, and so do those of
+ * completed workouts, next to their activity. Pass `queued` to `processQueuedRemovals` after the
+ * commit.
  */
 export async function deletePlannedWorkoutsAndQueueRemovals(
   tx: Prisma.TransactionClient,
@@ -20,6 +41,7 @@ export async function deletePlannedWorkoutsAndQueueRemovals(
       id: true,
       externalId: true,
       managedBy: true,
+      ...COMPLETION_FIELDS,
       publishTargets: PUBLISHED_EVENT_TARGETS
     }
   })
@@ -40,6 +62,7 @@ export async function deletePlannedWorkoutsAndQueueRemovals(
   })
   const removals = candidates.flatMap((workout) => {
     if (survivors.some((s) => s.id === workout.id)) return []
+    if (isCompletedPlannedWorkout(workout)) return []
     const externalId = getPublishedEventId(workout)
     if (!externalId) return []
     return {

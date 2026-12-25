@@ -543,6 +543,21 @@ describe('meal-plan SDK approval boundary (CW-848)', () => {
   })
 })
 
+describe('log_hydration_intake approval', () => {
+  it.each([
+    ['SET', true, true],
+    ['ADD', true, false],
+    ['SET', false, false]
+  ])('mode %s with the approval setting %s asks: %s', async (mode, setting, asks) => {
+    const tools = nutritionTools('user-123', 'America/Chicago', {
+      aiRequireToolApproval: setting
+    } as any)
+    const input = { date: '2026-03-10', volume_ml: 500, mode }
+    const needsApproval = tools.log_hydration_intake.needsApproval as any
+    await expect(needsApproval(input, {})).resolves.toBe(asks)
+  })
+})
+
 describe('log_hydration_intake SET', () => {
   const date = '2026-03-10'
   const aiSettings = { aiRequireToolApproval: false } as any
@@ -584,6 +599,43 @@ describe('log_hydration_intake SET', () => {
     expect(row.waterMl).toBe(1000)
     expect(result.total_water_ml).toBe(1000)
     expect(result.message).toContain('1000ml')
+  })
+
+  // CDT, UTC-5
+  it.each([
+    ['2026-03-11T02:00:00Z', '2026-03-11T02:00:00.000Z'],
+    ['2026-03-10T21:00:00-05:00', '2026-03-11T02:00:00.000Z'],
+    ['2026-03-10T21:00:00', '2026-03-11T02:00:00.000Z'],
+    ['2026-03-10 21:00', '2026-03-11T02:00:00.000Z'],
+    ['21:00', '2026-03-11T02:00:00.000Z'],
+    // Another day than the one it is logged for: only the time counts.
+    ['2026-03-12T21:00:00-05:00', '2026-03-11T02:00:00.000Z']
+  ])('stores a meal and a drink from %s at that moment', async (logged_at, expected) => {
+    await logMeal('dinner', { name: 'Rice', calories: 300, logged_at })
+    await run(tools().log_hydration_intake, { date, volume_ml: 300, mode: 'ADD', logged_at })
+
+    expect(row.dinner[0].logged_at).toBe(expected)
+    expect(row.snacks[0].logged_at).toBe(expected)
+  })
+
+  it('reads a bare date as no time', async () => {
+    await logMeal('dinner', { name: 'Rice', calories: 300, logged_at: date })
+    const scheduled = row.dinner[0].logged_at
+    await logMeal('dinner', { name: 'Rice', calories: 300 })
+    expect(scheduled).toBe(row.dinner[1].logged_at)
+  })
+
+  it.each([
+    [-250, 'ADD'],
+    [0, 'ADD'],
+    [-250, 'SET'],
+    [Number.NaN, 'SET']
+  ] as const)('refuses an amount of %s with %s and keeps the drinks', async (volume, mode) => {
+    await hydrate(500, 'ADD')
+    const before = structuredClone(row)
+
+    await expect(hydrate(volume, mode)).resolves.toMatchObject({ success: false })
+    expect(row).toEqual(before)
   })
 
   it('keeps day totals that a sync stored without items (CW-1270)', async () => {

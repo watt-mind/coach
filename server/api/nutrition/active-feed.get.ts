@@ -115,6 +115,8 @@ export default defineEventHandler(async (event) => {
 
     return {
       success: true,
+      // The athlete's day that the feed is for
+      dateKey: context.dateKey,
       nextWindow: context.nextFuelingWindow,
       suggestedIntake: context.suggestedIntakeNow,
       dailyCarbStatus: context.dailyCarbStatus,

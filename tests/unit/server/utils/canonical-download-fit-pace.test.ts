@@ -80,4 +80,52 @@ describe('FIT download targets', () => {
       custom_target_value_high: 1210
     })
   })
+
+  it.each([
+    ['bpm', { value: 150, units: 'bpm' }, 247, 253],
+    ['a bpm range', { range: { start: 140, end: 150 }, units: 'bpm' }, 240, 250],
+    ['a share of the LTHR', { range: { start: 0.8, end: 0.9 }, units: 'LTHR' }, 236, 253],
+    ['a share of the maximum', { range: { start: 0.7, end: 0.8 }, units: 'HR' }, 70, 80],
+    ['a zone', { value: 2, units: 'hr_zone' }, 231, 245]
+  ])('writes a heart rate target in %s', async (_name, heartRate, low, high) => {
+    const file = serializeCanonicalDownload({
+      title: 'Easy',
+      description: '',
+      format: 'fit',
+      structure: { steps: [{ type: 'Active', durationSeconds: 600, heartRate }] },
+      workout: { type: 'Run' },
+      liveSportSettings: {
+        lthr: 170,
+        hrZones: [
+          { min: 100, max: 130 },
+          { min: 131, max: 145 }
+        ]
+      }
+    }) as Uint8Array
+
+    expect((await parse(file)).workout_step).toMatchObject({
+      target_type: 'heart_rate',
+      custom_target_value_low: low,
+      custom_target_value_high: high
+    })
+  })
+
+  it('refuses a heart rate target it cannot convert', async () => {
+    const heartRate = { value: 0.8, units: 'LTHR' }
+    await expect(
+      decode('Run', [{ type: 'Active', durationSeconds: 600, heartRate }])
+    ).rejects.toThrow('Set your threshold heart rate')
+  })
+
+  it.each(['zwo', 'fit', 'mrc', 'erg'] as const)('refuses exercises as %s', (format) => {
+    const download = () =>
+      serializeCanonicalDownload({
+        title: 'Squats',
+        description: '',
+        format,
+        structure: { exercises: [{ name: 'Squat', sets: 3, reps: 5 }] },
+        workout: { type: 'WeightTraining' }
+      })
+    expect(download).toThrow('list of exercises')
+  })
 })

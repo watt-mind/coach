@@ -66,3 +66,14 @@ describe('FoodItemModal delete', () => {
     expect(wrapper.emitted('updated')).toHaveLength(1)
   })
 })
+
+describe('FoodItemModal food search', () => {
+  it('takes fiber and sugar from the chosen food, zero included', async () => {
+    const wrapper = await open({ id: 'a', name: 'Oats', meal: 'lunch', fiber: 9, sugar: 9 })
+    const vm = wrapper.vm as any
+
+    vm.handleSelectFoodFromSearch({ name: 'Cola', amount: 100, unit: 'g', fiber: 0, sugar: 11 })
+
+    expect(vm.state).toMatchObject({ fiber: 0, sugar: 11 })
+  })
+})

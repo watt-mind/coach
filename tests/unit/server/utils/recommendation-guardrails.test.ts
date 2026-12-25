@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  OPEN_PLANNED_WORKOUT_WHERE,
   attachRecommendationGuardrails,
   buildCalendarSourceOfTruthPrompt,
   validateRecommendationAcceptanceTarget
@@ -120,5 +121,22 @@ describe('recommendation guardrails', () => {
     })
 
     expect(result.ok).toBe(ok)
+  })
+})
+
+describe('skipped workouts', () => {
+  it('are not open for a recommendation', () => {
+    expect(OPEN_PLANNED_WORKOUT_WHERE.completionStatus).toEqual({ not: 'SKIPPED' })
+  })
+
+  it('refuse an accepted recommendation', () => {
+    const result = validateRecommendationAcceptanceTarget({
+      recommendationDate: new Date('2026-04-08T00:00:00.000Z'),
+      currentWorkout: { id: 'w1', completed: false, completionStatus: 'SKIPPED' },
+      targetSnapshot: { id: 'w1' } as any,
+      activeWorkoutCountForDate: 0
+    })
+
+    expect(result).toMatchObject({ ok: false, message: expect.stringContaining('skipped') })
   })
 })

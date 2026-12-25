@@ -45,6 +45,7 @@
   "status_completed": "Voltooid",
   "status_missed": "Gemist",
   "status_planned": "Gepland",
+  "status_skipped": "Overgeslagen",
   "step_type": "Type stap",
   "stream_field": "Gegevensreeks",
   "time_period": "Periode",

@@ -11,7 +11,10 @@ import {
 import { isIntervalsEventId } from '../../../utils/intervals'
 import { buildStructureClearFields } from '../../../utils/planned-workout-structure-sync'
 import { supersedeActiveStructureGenerationRuns } from '../../../utils/structure-generation-run'
-import { validateRecommendationAcceptanceTarget } from '../../../utils/recommendation-guardrails'
+import {
+  OPEN_PLANNED_WORKOUT_WHERE,
+  validateRecommendationAcceptanceTarget
+} from '../../../utils/recommendation-guardrails'
 import { enqueuePlannedWorkoutStructureGeneration } from '../../../utils/planned-workout-structure-trigger'
 import { refreshStoredFuelingPlans } from '../../../utils/nutrition/refresh-stored-fueling'
 
@@ -101,8 +104,7 @@ export default defineEventHandler(async (event) => {
     where: {
       userId,
       date: recommendation.date,
-      completed: { not: true },
-      completedWorkouts: { none: {} }
+      ...OPEN_PLANNED_WORKOUT_WHERE
     }
   })
 

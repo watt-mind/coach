@@ -74,6 +74,7 @@
   "billing_compare_row_planning_free": "Básico",
   "billing_compare_row_planning_pro": "Estrategia de carrera adaptativa",
   "billing_compare_row_planning_supporter": "Resúmenes semanales",
+  "billing_amount_outdated_desc": "El importe mostrado ya no está actualizado. No se ha cobrado nada y tu plan sigue igual. Confirma el cambio de nuevo para ver el importe actual.",
   "billing_charge_unconfirmed_desc": "Este cambio se cobra ahora, pero el texto que confirmaste no lo decía. No se ha cobrado nada y tu plan sigue igual. Recarga la página y vuelve a confirmar el cambio.",
   "billing_charge_unconfirmed_title": "Confirma de nuevo",
   "billing_customer_id": "ID de cliente",

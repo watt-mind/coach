@@ -35,6 +35,7 @@ vi.mock('../../../../../server/utils/db', () => ({
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {
     updateStatus: vi.fn().mockResolvedValue({}),
+    updateAnalysis: vi.fn().mockResolvedValue(true),
     update: vi.fn().mockResolvedValue({})
   }
 }))

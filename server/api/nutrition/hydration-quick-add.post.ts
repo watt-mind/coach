@@ -72,6 +72,7 @@ export default defineEventHandler(async (event) => {
     carbs: 0,
     fat: 0,
     entryType: 'HYDRATION',
+    addsToSyncedTotal: true,
     logged_at: now.toISOString(),
     source
   })

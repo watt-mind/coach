@@ -5,7 +5,8 @@ const { prismaMock } = vi.hoisted(() => ({
     chatMessage: {
       findMany: vi.fn(),
       findFirst: vi.fn()
-    }
+    },
+    chatTurnToolExecution: { findMany: vi.fn() }
   }
 }))
 
@@ -13,8 +14,54 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: prismaMock
 }))
 
-const { buildCanonicalApprovalResponse, denyCancelledApproval } =
-  await import('../../../../../server/utils/chat/approval-continuation')
+const {
+  buildCanonicalApprovalResponse,
+  denyCancelledApproval,
+  findExistingApprovalResponseMessage
+} = await import('../../../../../server/utils/chat/approval-continuation')
+
+describe('findExistingApprovalResponseMessage', () => {
+  const stored = (part: any) =>
+    prismaMock.chatMessage.findMany.mockResolvedValue([
+      { id: 'tool-1', turnId: 'turn-2', metadata: { toolResponse: [part] } }
+    ])
+  const find = () => findExistingApprovalResponseMessage('room-1', 'call-1')
+
+  it('recognizes an approved action after its result replaced the approval', async () => {
+    stored({ type: 'tool-result', toolCallId: 'call-1', result: { success: true } })
+    await expect(find()).resolves.toMatchObject({ id: 'tool-1' })
+  })
+
+  it.each([
+    ['nothing ran', [], null],
+    ['only a lookup ran', [{ toolName: 'get_nutrition_log' }], null],
+    ['the change may be saved', [{ toolName: 'create_planned_workout' }], { id: 'tool-1' }]
+  ])('checks the action of a failed turn: %s', async (_name, executions, expected) => {
+    prismaMock.chatMessage.findMany.mockResolvedValue([
+      {
+        id: 'tool-1',
+        turnId: 'turn-2',
+        turn: { status: 'FAILED' },
+        metadata: {
+          toolResponse: [{ type: 'tool-approval-response', toolCallId: 'call-1', approved: true }]
+        }
+      }
+    ])
+    prismaMock.chatTurnToolExecution.findMany.mockResolvedValue(executions)
+
+    const found = await find()
+    if (expected) expect(found).toMatchObject(expected)
+    else expect(found).toBeNull()
+  })
+
+  it.each([
+    { type: 'tool-result', toolCallId: 'call-1', result: { error: 'Date is taken' } },
+    { type: 'tool-result', toolCallId: 'call-2', result: { success: true } }
+  ])('lets the athlete approve after %j', async (part) => {
+    stored(part)
+    await expect(find()).resolves.toBeNull()
+  })
+})
 
 describe('buildCanonicalApprovalResponse', () => {
   beforeEach(() => {

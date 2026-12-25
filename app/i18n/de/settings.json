@@ -74,6 +74,7 @@
   "billing_compare_row_planning_free": "Basis",
   "billing_compare_row_planning_pro": "Adaptive Rennstrategie",
   "billing_compare_row_planning_supporter": "Wöchentliche Zusammenfassungen",
+  "billing_amount_outdated_desc": "Der angezeigte Betrag ist nicht mehr aktuell. Es wurde nichts abgebucht und dein Tarif ist unverändert. Bestätige die Änderung erneut, um den aktuellen Betrag zu sehen.",
   "billing_charge_unconfirmed_desc": "Dieser Wechsel wird sofort berechnet, aber der Text, den du bestätigt hast, sagte das nicht. Es wurde nichts abgebucht und dein Tarif ist unverändert. Lade die Seite neu und bestätige den Wechsel noch einmal.",
   "billing_charge_unconfirmed_title": "Bitte bestätige noch einmal",
   "billing_customer_id": "Kunden-ID",

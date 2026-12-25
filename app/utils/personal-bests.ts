@@ -1,3 +1,5 @@
+import { parseSportRecordType } from '#shared/personal-best-types'
+
 type Translate = (key: string, params?: Record<string, any>) => string
 
 const RACES: Record<string, string> = {
@@ -13,13 +15,15 @@ const TIME_UNITS: Record<string, { text: string; seconds: number }> = {
 
 /**
  * The name of a stored personal best type: `POWER_20M` is "Peak 20 min", `RUN_5K` is "5 km".
+ * Power and climbs have the same name in every sport, so show the sport next to them.
  * `t` reads from the `profile` texts.
  */
 export function personalBestLabel(t: Translate, type: string) {
-  if (type === 'ELEVATION_GAIN') return t('trophy_max_climb')
+  const baseType = parseSportRecordType(type)?.baseType ?? type
+  if (baseType === 'ELEVATION_GAIN') return t('trophy_max_climb')
   if (RACES[type]) return t(RACES[type])
 
-  const power = /^POWER_(\d+)([SMH])$/.exec(type)
+  const power = /^POWER_(\d+)([SMH])$/.exec(baseType)
   if (power) {
     return t('trophy_peak_power', { duration: `${power[1]} ${TIME_UNITS[power[2]!]!.text}` })
   }
@@ -32,7 +36,7 @@ export function personalBestLabel(t: Translate, type: string) {
 
 /** Short to long efforts, then races by distance, then everything else. */
 export function personalBestOrder(type: string) {
-  const power = /^POWER_(\d+)([SMH])$/.exec(type)
+  const power = /^POWER_(\d+)([SMH])$/.exec(parseSportRecordType(type)?.baseType ?? type)
   if (power) return Number(power[1]) * TIME_UNITS[power[2]!]!.seconds
   const races = ['RUN_400M', 'RUN_1K', 'RUN_1MI', 'RUN_5K', 'RUN_10K', 'RUN_HM', 'RUN_MARATHON']
   const race = races.indexOf(type)

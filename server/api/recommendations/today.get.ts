@@ -1,7 +1,29 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { getUserTimezone, getUserLocalDate } from '../../utils/date'
 import { prisma } from '../../utils/db'
+import { isTaskRunningForUser } from '../../utils/task-dispatcher'
 import { activityRecommendationRepository } from '../../utils/repositories/activityRecommendationRepository'
+
+/** Time for a new recommendation to get its run. */
+const START_GRACE_MS = 60_000
+
+/** A run that is cancelled or times out has no chance to update its recommendation. */
+async function hasLostItsRun(
+  recommendation: { id: string; status: string; createdAt: Date },
+  userId: string
+) {
+  if (recommendation.status !== 'PROCESSING') return false
+  if (Date.now() - recommendation.createdAt.getTime() < START_GRACE_MS) return false
+  try {
+    return !(await isTaskRunningForUser(
+      'recommend-today-activity',
+      userId,
+      `recommendation:${recommendation.id}`
+    ))
+  } catch {
+    return false
+  }
+}
 
 defineRouteMeta({
   openAPI: {
@@ -45,7 +67,11 @@ export default defineEventHandler(async (event) => {
   const today = getUserLocalDate(timezone)
 
   // Find most recent recommendation for today
-  const recommendation = await activityRecommendationRepository.findToday(userId, today)
+  let recommendation = await activityRecommendationRepository.findToday(userId, today)
+  if (recommendation && (await hasLostItsRun(recommendation, userId))) {
+    await activityRecommendationRepository.failUnfinished(recommendation.id, userId)
+    recommendation = await activityRecommendationRepository.findToday(userId, today)
+  }
 
   if (!recommendation) return null
 

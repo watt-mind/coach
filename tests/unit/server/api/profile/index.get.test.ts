@@ -23,6 +23,7 @@ it('tells which login methods must be confirmed', async () => {
   const google = { provider: 'google', providerAccountId: '43', createdAt }
   findUnique.mockResolvedValue({
     id: 'user-1',
+    personalBests: [],
     accounts: [
       { ...strava, confirmationRequiredAt: new Date() },
       { ...google, confirmationRequiredAt: null }

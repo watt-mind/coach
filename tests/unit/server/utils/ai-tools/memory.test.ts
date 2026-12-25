@@ -1,0 +1,43 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { memoryTools } from '../../../../../server/utils/ai-tools/memory'
+import { userMemoryService } from '../../../../../server/utils/services/userMemoryService'
+
+vi.mock('../../../../../server/utils/services/userMemoryService', () => ({
+  buildMemoryCandidate: (candidate: any) => candidate,
+  userMemoryService: {
+    saveMemory: vi.fn(async (_userId: string, memory: any) => ({ created: true, memory })),
+    updateMemory: vi.fn(async (_userId: string, id: string) => ({ id }))
+  }
+}))
+
+const options = { toolCallId: '1', messages: [], context: {} }
+
+describe('memories of one chat', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('saves them with their room', async () => {
+    await memoryTools('user-1', 'room-1').remember_memory.execute!(
+      { content: 'Sore knee', scope: 'ROOM' },
+      options
+    )
+    expect(userMemoryService.saveMemory).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ scope: 'ROOM', roomId: 'room-1' }),
+      expect.anything()
+    )
+  })
+
+  it('refuses them where there is no room', async () => {
+    const tools = memoryTools('user-1')
+
+    await expect(
+      tools.remember_memory.execute!({ content: 'Sore knee', scope: 'ROOM' }, options)
+    ).resolves.toMatchObject({ success: false })
+    await expect(
+      tools.update_memory.execute!({ memoryId: 'm1', scope: 'ROOM' }, options)
+    ).resolves.toMatchObject({ success: false })
+
+    expect(userMemoryService.saveMemory).not.toHaveBeenCalled()
+    expect(userMemoryService.updateMemory).not.toHaveBeenCalled()
+  })
+})

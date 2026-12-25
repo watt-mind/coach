@@ -191,3 +191,19 @@ describe('check-in stream context', () => {
     if (storage !== 'v2') expect(prisma.workoutStream.findMany).toHaveBeenCalled()
   })
 })
+
+describe('a second generation request for the same day', () => {
+  it('leaves a completed check-in and its answers alone', async () => {
+    vi.clearAllMocks()
+    vi.mocked(dailyCheckinRepository.getByDate).mockResolvedValue({
+      id: 'c1',
+      status: 'COMPLETED',
+      updatedAt: new Date()
+    } as any)
+
+    const result = await runGenerateDailyCheckin({ userId: 'u123', date: '2026-03-15' })
+
+    expect(result).toMatchObject({ skipped: true, reason: 'ALREADY_GENERATED' })
+    expect(dailyCheckinRepository.update).not.toHaveBeenCalled()
+  })
+})

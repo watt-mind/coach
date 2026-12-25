@@ -74,8 +74,9 @@ export default defineEventHandler(async (event) => {
         userFeedback
       },
       {
+        id: `recommendation:${recommendation.id}`,
         concurrencyKey: userId,
-        tags: [`user:${userId}`]
+        tags: [`user:${userId}`, `recommendation:${recommendation.id}`]
       }
     )
 

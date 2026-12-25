@@ -44,7 +44,7 @@
 </template>
 
 <script setup lang="ts">
-  import { chartAlpha, type ChartColor } from '~/utils/chart-colors'
+  import { chartAlpha, chartColors, type ChartColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
 
   const props = defineProps<{
@@ -193,6 +193,6 @@
   })
 
   watch(() => props.data, renderHeatmap, { deep: true })
-  // The canvas labels have to be drawn again when the language changes
-  watch(t, renderHeatmap)
+  // The canvas has to be drawn again when the language or the colours change
+  watch([t, () => chartColors.blue], renderHeatmap)
 </script>

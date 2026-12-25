@@ -6,6 +6,10 @@ import { formatErrorForLog } from '../errorFormatter'
 const DEFAULT_POLL_INTERVAL_MS = 250
 const DEFAULT_RECOVERY_INTERVAL_MS = 30_000
 const DEFAULT_CONCURRENCY = 2
+/** Below Nitro's shutdown limit (30 s) and the stack's `stop_grace_period` (45 s). */
+const SHUTDOWN_WAIT_MS = 25_000
+/** From the hand-over on. By then the process was killed, also when it did not stop by itself. */
+const HANDOVER_DELAY_MS = 20_000
 
 class ChatTurnRunner {
   private readonly workerId = randomUUID()
@@ -22,13 +26,14 @@ class ChatTurnRunner {
 
   private pumpTimer: ReturnType<typeof setInterval> | null = null
   private recoveryTimer: ReturnType<typeof setInterval> | null = null
-  private runningCount = 0
+  private readonly running = new Map<string, string | null>()
+  private shutdownPromise: Promise<void> | null = null
   private pumping = false
   private recovering = false
   private started = false
 
   start() {
-    if (this.started) return
+    if (this.started || this.shutdownPromise) return
     this.started = true
 
     this.pumpTimer = setInterval(() => {
@@ -57,16 +62,42 @@ class ChatTurnRunner {
     this.started = false
   }
 
+  /**
+   * Takes no more turns and waits for the running ones. Those that take too long are handed to
+   * another copy of the app.
+   */
+  shutdown(waitMs = SHUTDOWN_WAIT_MS) {
+    this.shutdownPromise ??= this.finishRunningTurns(waitMs)
+    return this.shutdownPromise
+  }
+
+  private async finishRunningTurns(waitMs: number) {
+    this.stop()
+    const deadline = Date.now() + waitMs
+    // A claim that was under way when the shutdown began can still add a turn.
+    while ((this.running.size > 0 || this.pumping) && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    for (const [turnId, runId] of this.running) {
+      await chatTurnService.handOverTurn(turnId, runId, HANDOVER_DELAY_MS).catch((error) => {
+        console.error('[ChatTurnRunner] Could not hand over a turn:', {
+          turnId,
+          error: formatErrorForLog(error)
+        })
+      })
+    }
+  }
+
   private async pump() {
-    if (this.pumping) return
+    if (this.pumping || !this.started) return
     this.pumping = true
 
     try {
-      while (this.runningCount < this.concurrency) {
+      while (this.started && this.running.size < this.concurrency) {
         const turn = await chatTurnService.claimNextQueuedTurn(this.workerId)
         if (!turn) break
 
-        this.runningCount += 1
+        this.running.set(turn.id, turn.runId)
         void this.runTurn(turn.id, turn.runId)
       }
     } finally {
@@ -83,7 +114,8 @@ class ChatTurnRunner {
         error: formatErrorForLog(error)
       })
     } finally {
-      this.runningCount = Math.max(0, this.runningCount - 1)
+      // The same turn can run here again after this run lost it.
+      if (this.running.get(turnId) === runId) this.running.delete(turnId)
       void this.pump()
     }
   }

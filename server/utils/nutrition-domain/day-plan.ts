@@ -24,6 +24,15 @@ export const SESSION_MERGE_GAP_MIN = 45
 /** Hard physiological ceiling for carbohydrate in a single sitting (g/kg). */
 export const MEAL_CARB_CAP_PER_KG = 2.0
 
+/**
+ * Ceiling for a daily carbohydrate target raised by the scaling factor (g/kg), the top of what is
+ * recommended for loading.
+ */
+export const MAX_SCALED_DAILY_CARBS_PER_KG = 12
+
+/** Highest in-session carbohydrate rate the plan ever asks for (g/h). */
+const MAX_INTRA_CARBS_PER_HOUR = 90
+
 /** Ceiling for protein in a single sitting (g/kg) - above this, absorption is the limit. */
 export const MEAL_PROTEIN_CAP_PER_KG = 0.6
 
@@ -104,7 +113,6 @@ interface SessionBlock {
   workouts: NormalizedWorkout[]
   start: Date
   end: Date
-  strategyOverride?: string
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -199,16 +207,10 @@ export function clusterIntoSessionBlocks(workouts: NormalizedWorkout[]): Session
     if (current && gapMin <= SESSION_MERGE_GAP_MIN) {
       current.workouts.push(workout)
       current.end = new Date(Math.max(current.end.getTime(), workout.end.getTime()))
-      current.strategyOverride = current.strategyOverride || workout.strategyOverride
       continue
     }
 
-    blocks.push({
-      workouts: [workout],
-      start: workout.start,
-      end: workout.end,
-      strategyOverride: workout.strategyOverride
-    })
+    blocks.push({ workouts: [workout], start: workout.start, end: workout.end })
   }
 
   return blocks
@@ -258,12 +260,31 @@ export function resolveDayFuelState(
   return { state, carbRange: carbRanges[state as 1 | 2 | 3] }
 }
 
-function carbTargetFromRange(
+/** Everything in the athlete's settings that scales carbohydrate up or down. */
+function carbDemandMultiplier(profile: FuelingProfile): number {
+  return (
+    (profile.fuelingSensitivity || 1.0) *
+    (profile.carbScalingFactor || 1.0) *
+    (1 + (profile.targetAdjustmentPercent || 0) / 100)
+  )
+}
+
+function dailyCarbTarget(
   profile: FuelingProfile,
   carbRange: { min: number; max: number },
-  multiplier: number
+  carbAdjustment: number
 ): number {
-  return profile.weight * ((carbRange.min + carbRange.max) / 2) * multiplier
+  const target =
+    profile.weight *
+    ((carbRange.min + carbRange.max) / 2) *
+    carbDemandMultiplier(profile) *
+    carbAdjustment
+  const unscaled = target / (profile.carbScalingFactor || 1.0)
+
+  // The factor alone must not push a day past what can be eaten and stored.
+  return target > unscaled
+    ? Math.max(unscaled, Math.min(target, profile.weight * MAX_SCALED_DAILY_CARBS_PER_KG))
+    : target
 }
 
 /**
@@ -281,27 +302,33 @@ export function estimateDailyCarbTargetGrams(
   const workouts = normalizeWorkouts(workoutInputs, dayStart)
   const { carbRange } = resolveDayFuelState(profile, workouts)
 
-  const multiplier =
-    (profile.fuelingSensitivity || 1.0) *
-    (1 + (profile.targetAdjustmentPercent || 0) / 100) *
-    (options.carbAdjustment ?? 1)
+  return Math.round(dailyCarbTarget(profile, carbRange, options.carbAdjustment ?? 1))
+}
 
-  return Math.round(carbTargetFromRange(profile, carbRange, multiplier))
+/** What the athlete's gut can take per hour. A limit of zero is a real limit. */
+function intraCarbLimitPerHour(profile: FuelingProfile): number {
+  return Math.min(
+    MAX_INTRA_CARBS_PER_HOUR,
+    Math.max(0, profile.currentCarbMax ?? MAX_INTRA_CARBS_PER_HOUR)
+  )
 }
 
 /**
- * Intra-workout carbohydrate rate. Unlike the previous implementation this is sport aware: you do
- * not drink 75g/h of maltodextrin through a gym session.
+ * Final intra-workout carbohydrate rate. Unlike the previous implementation this is sport aware:
+ * you do not drink 75g/h of maltodextrin through a gym session.
+ *
+ * Every adjustment is applied here, before the athlete's hourly limit, so nothing can lift the
+ * rate above it afterwards.
  */
 export function resolveIntraCarbsPerHour(
   profile: FuelingProfile,
   workout: NormalizedWorkout,
-  strategyOverride?: string
+  strategyOverride?: string,
+  carbAdjustment = 1
 ): number {
   if (strategyOverride === 'TRAIN_LOW') return 0
 
   const { durationHours, normalizedIntensity: intensity, sportClass } = workout
-  const sensitivity = profile.fuelingSensitivity || 1.0
 
   let perHour: number
 
@@ -310,6 +337,8 @@ export function resolveIntraCarbsPerHour(
   } else if (sportClass === 'RESISTANCE') {
     // Only long resistance sessions need in-session carbohydrate at all.
     perHour = durationHours >= 1.5 ? 30 : 0
+  } else if (strategyOverride === 'HIGH_CARB') {
+    perHour = durationHours < 1 ? 45 : MAX_INTRA_CARBS_PER_HOUR
   } else if (durationHours < 1) {
     perHour = intensity > 0.9 ? 45 : 0
   } else if (durationHours < 2) {
@@ -318,14 +347,18 @@ export function resolveIntraCarbsPerHour(
     perHour = intensity > 0.8 ? 90 : 60
   }
 
-  perHour *= sensitivity
+  perHour *= carbDemandMultiplier(profile) * carbAdjustment
+  if (strategyOverride === 'LOW_FIBER_LIQUID') perHour = Math.min(45, perHour)
 
-  const effectiveCap = Math.min(90, profile.currentCarbMax || 90)
-  if (strategyOverride === 'LOW_FIBER_LIQUID') {
-    return Math.min(45, perHour)
-  }
+  return Math.min(intraCarbLimitPerHour(profile), perHour)
+}
 
-  return Math.min(effectiveCap, perHour)
+/** Carbohydrate before a train-low session (g). */
+const TRAIN_LOW_PRE_CARBS_G = 10
+
+/** Whether the strategy sets an upper limit for the meal, not just a starting point. */
+function limitsMealCarbs(strategy: string | undefined, type: 'PRE_WORKOUT' | 'POST_WORKOUT') {
+  return strategy === 'LOW_FIBER_LIQUID' || (strategy === 'TRAIN_LOW' && type === 'PRE_WORKOUT')
 }
 
 function extractSupplements(durationHours: number, intensity: number): string[] {
@@ -386,8 +419,7 @@ export function buildDayFuelingPlan(
   const dayStart = new Date(options.date)
   const notes: string[] = []
   const workouts = normalizeWorkouts(workoutInputs, dayStart)
-  const sensitivity = profile.fuelingSensitivity || 1.0
-  const adjustmentMultiplier = 1 + (profile.targetAdjustmentPercent || 0) / 100
+  const carbDemand = carbDemandMultiplier(profile)
   const carbAdjustment = options.carbAdjustment ?? 1
 
   const mealCarbCap = profile.weight * MEAL_CARB_CAP_PER_KG
@@ -395,9 +427,7 @@ export function buildDayFuelingPlan(
 
   // --- 1. DAILY MACRO TARGETS (computed once, from the whole day) ---
   const { state, carbRange } = resolveDayFuelState(profile, workouts)
-  const dailyCarbs = Math.round(
-    carbTargetFromRange(profile, carbRange, sensitivity * adjustmentMultiplier * carbAdjustment)
-  )
+  const dailyCarbs = Math.round(dailyCarbTarget(profile, carbRange, carbAdjustment))
   const dailyProtein = Math.round(profile.weight * (profile.baseProteinPerKg || 1.6))
   const dailyFat = Math.round(profile.weight * (profile.baseFatPerKg || 1.0))
 
@@ -423,7 +453,12 @@ export function buildDayFuelingPlan(
   const postDuration = profile.postWorkoutWindow || 60
 
   blocks.forEach((block, blockIndex) => {
-    const strategyOverride = options.strategyOverride || block.strategyOverride
+    // A day-wide override wins. Otherwise every session keeps its own strategy, and the shared
+    // meals follow the session they sit next to: the first one for PRE, the last one for POST.
+    const strategyOf = (workout?: NormalizedWorkout) =>
+      options.strategyOverride || workout?.strategyOverride
+    const preStrategy = strategyOf(block.workouts[0])
+    const postStrategy = strategyOf(block.workouts[block.workouts.length - 1])
     const ordinal = blockIndex + 1
     const blockHours = block.workouts.reduce((sum, w) => sum + w.durationHours, 0)
     const blockIntensity =
@@ -440,24 +475,27 @@ export function buildDayFuelingPlan(
     let preCarbs =
       profile.weight *
       Math.max(0.3, durationFactor * intensityMultiplier) *
-      sensitivity *
-      adjustmentMultiplier
+      carbDemand *
+      carbAdjustment
     let preProtein = Math.round(clamp(profile.weight * 0.25, 15, mealProteinCap))
     let preFat = Math.round(clamp(profile.weight * 0.12, 5, 20))
     let preDescription = `Pre-workout fueling for ${blockTitle || 'training'}.`
 
-    if (strategyOverride === 'TRAIN_LOW') {
-      preCarbs = 10
+    if (preStrategy === 'TRAIN_LOW') {
+      preCarbs = TRAIN_LOW_PRE_CARBS_G
       notes.push('TRAIN LOW: Minimal pre-workout carbs (<10g) to maintain low glycogen state.')
-    } else if (strategyOverride === 'LOW_FIBER_LIQUID') {
-      preCarbs = profile.weight * 0.8
+    } else if (preStrategy === 'LOW_FIBER_LIQUID') {
+      preCarbs = profile.weight * 0.8 * carbAdjustment
       preProtein = 15
       preFat = 2
       preDescription = 'RESCUE PROTOCOL: Low-fiber, liquid-based pre-workout fueling.'
       notes.push('RESCUE PROTOCOL: Reducing pre-workout fiber and fat to minimize digestive load.')
     } else if (state === 3 || blockHours > 3) {
-      preCarbs = profile.weight * 2.0 * sensitivity * adjustmentMultiplier
+      preCarbs = profile.weight * 2.0 * carbDemand * carbAdjustment
+    } else if (preStrategy === 'HIGH_CARB') {
+      preCarbs = profile.weight * 2.0 * durationFactor * carbDemand * carbAdjustment
     }
+    const preTarget = Math.round(Math.min(mealCarbCap, preCarbs))
 
     workoutWindows.push(
       withKcal({
@@ -465,7 +503,8 @@ export function buildDayFuelingPlan(
         windowKey: `PRE_WORKOUT#${ordinal}`,
         startTime: new Date(block.start.getTime() - preDuration * 60000).toISOString(),
         endTime: block.start.toISOString(),
-        targetCarbs: Math.round(Math.min(mealCarbCap, preCarbs) * carbAdjustment),
+        targetCarbs: preTarget,
+        ...(limitsMealCarbs(preStrategy, 'PRE_WORKOUT') ? { maxCarbs: preTarget } : {}),
         targetProtein: preProtein,
         targetFat: preFat,
         targetFluid: 500,
@@ -482,10 +521,13 @@ export function buildDayFuelingPlan(
 
     // --- INTRA, one per workout that actually needs fuelling ---
     block.workouts.forEach((workout, workoutIndex) => {
-      const perHour = resolveIntraCarbsPerHour(profile, workout, strategyOverride)
-      const intraCarbs = Math.round(
-        perHour * workout.durationHours * adjustmentMultiplier * carbAdjustment
+      const perHour = resolveIntraCarbsPerHour(
+        profile,
+        workout,
+        strategyOf(workout),
+        carbAdjustment
       )
+      const intraCarbs = Math.round(perHour * workout.durationHours)
 
       const temperatureC = extractWorkoutTemperatureC(workout)
       const sweatRate =
@@ -498,7 +540,7 @@ export function buildDayFuelingPlan(
             })
       const intraFluid = Math.round(sweatRate * 1000 * workout.durationHours)
       const intraSodium = Math.round(
-        (profile.sodiumTarget || 750) * sweatRate * workout.durationHours
+        (profile.sodiumTarget ?? 750) * sweatRate * workout.durationHours
       )
 
       intraFluidTotal += intraFluid
@@ -512,7 +554,7 @@ export function buildDayFuelingPlan(
         return
       }
 
-      if (perHour > 0 && perHour >= Math.min(90, profile.currentCarbMax || 90)) {
+      if (perHour > 0 && perHour >= intraCarbLimitPerHour(profile)) {
         notes.push(
           `Intra-ride carbs capped at ${Math.round(perHour)}g/hr for ${workout.title || 'training'}.`
         )
@@ -542,35 +584,38 @@ export function buildDayFuelingPlan(
     })
 
     // --- POST ---
-    const postBaseMultiplier = 1.2 * durationFactor * intensityMultiplier
+    const postBaseMultiplier =
+      1.2 * durationFactor * (postStrategy === 'HIGH_CARB' ? 1 : intensityMultiplier)
     let postCarbs =
       profile.weight *
       Math.max(0.4, postBaseMultiplier) *
-      sensitivity *
-      adjustmentMultiplier *
+      carbDemand *
+      carbAdjustment *
       (isEnduranceBlock ? 1 : 0.7)
     let postProtein = Math.round(clamp(profile.weight * 0.4, 25, mealProteinCap))
     let postFat = Math.round(clamp(profile.weight * 0.18, 8, 25))
     let postDescription = `Recovery window after ${blockTitle || 'training'}.`
 
-    if (strategyOverride === 'TRAIN_LOW') {
+    if (postStrategy === 'TRAIN_LOW') {
       postProtein = Math.round(clamp(profile.weight * 0.55, 35, mealProteinCap))
       notes.push('TRAIN LOW: Increased post-workout protein to support muscle repair.')
-    } else if (strategyOverride === 'LOW_FIBER_LIQUID') {
-      postCarbs = profile.weight * 1.0
+    } else if (postStrategy === 'LOW_FIBER_LIQUID') {
+      postCarbs = profile.weight * 1.0 * carbAdjustment
       postProtein = 40
       postFat = 5
       postDescription = 'RESCUE PROTOCOL: Rapid-absorption recovery fueling.'
       notes.push('RESCUE PROTOCOL: Focusing on rapid protein and carb absorption with minimal fat.')
     }
 
+    const postTarget = Math.round(Math.min(mealCarbCap, postCarbs))
     workoutWindows.push(
       withKcal({
         type: 'POST_WORKOUT',
         windowKey: `POST_WORKOUT#${ordinal}`,
         startTime: block.end.toISOString(),
         endTime: new Date(block.end.getTime() + postDuration * 60000).toISOString(),
-        targetCarbs: Math.round(Math.min(mealCarbCap, postCarbs) * carbAdjustment),
+        targetCarbs: postTarget,
+        ...(limitsMealCarbs(postStrategy, 'POST_WORKOUT') ? { maxCarbs: postTarget } : {}),
         targetProtein: postProtein,
         targetFat: postFat,
         targetFluid: 750,
@@ -629,8 +674,9 @@ export function buildDayFuelingPlan(
 
   const reconcile = options.reconcile ?? true
 
+  let unplacedCarbs = 0
   if (reconcile) {
-    distributeCarbs(allWindows, dailyCarbs, mealCarbCap, notes)
+    unplacedCarbs = distributeCarbs(allWindows, dailyCarbs, mealCarbCap, notes)
     distributeProtein(allWindows, dailyProtein, mealProteinCap)
     distributeFat(allWindows, dailyFat)
   }
@@ -658,6 +704,7 @@ export function buildDayFuelingPlan(
     dailyTotals: {
       calories: macroCalories,
       carbs: carbsTotal,
+      unplacedCarbs,
       protein: proteinTotal,
       fat: fatTotal,
       fluid: intraFluidTotal + 2000,
@@ -724,14 +771,18 @@ function waterFill(
 /**
  * Intra-workout carbohydrate is fixed by physiology, so it is spent first. What remains of the
  * daily target is water-filled across the day's eating windows, using each window's physiological
- * need as its floor and one sitting's worth as its cap.
+ * need as its floor and one sitting's worth as its cap. A window limited by its session's strategy
+ * stays at that limit.
+ *
+ * Returns what does not fit into the day's sittings. What a strategy holds back on purpose is not
+ * part of it, so it is not moved to another day either.
  */
 function distributeCarbs(
   windows: SerializedFuelingWindow[],
   dailyCarbs: number,
   mealCarbCap: number,
   notes: string[]
-) {
+): number {
   const intraWindows = windows.filter((w) => w.type === 'INTRA_WORKOUT')
   const eatingWindows = windows.filter((w) => w.type !== 'INTRA_WORKOUT')
 
@@ -744,14 +795,14 @@ function distributeCarbs(
         `${Math.round(budget)}g of carbohydrate has no eating window on this day; add meal slots in your nutrition settings.`
       )
     }
-    return
+    return Math.round(budget)
   }
 
   const unplaced = waterFill(
     eatingWindows.map((w) => ({
       // PRE/POST arrive carrying their physiological target, which becomes their floor.
       floor: Math.min(mealCarbCap, w.targetCarbs || 0),
-      cap: mealCarbCap,
+      cap: Math.min(mealCarbCap, w.maxCarbs ?? mealCarbCap),
       assign: (value: number) => {
         w.targetCarbs = Math.round(value)
       }
@@ -759,9 +810,11 @@ function distributeCarbs(
     budget
   )
 
+  const limitedWindows = eatingWindows.filter((w) => w.maxCarbs !== undefined)
+  const limitedTotal = limitedWindows.reduce((sum, w) => sum + (w.targetCarbs || 0), 0)
   settleDrift(
-    eatingWindows,
-    budget - unplaced,
+    eatingWindows.filter((w) => w.maxCarbs === undefined),
+    budget - unplaced - limitedTotal,
     (w) => w.targetCarbs || 0,
     (w, value) => {
       w.targetCarbs = value
@@ -773,6 +826,12 @@ function distributeCarbs(
       `${Math.round(unplaced)}g of carbohydrate exceeds what your meal slots can absorb. Add a snack slot or split a session.`
     )
   }
+
+  const heldBack = limitedWindows.reduce(
+    (sum, w) => sum + Math.max(0, mealCarbCap - (w.maxCarbs ?? mealCarbCap)),
+    0
+  )
+  return Math.round(Math.max(0, unplaced - heldBack))
 }
 
 /**

@@ -12,6 +12,13 @@ const memoryCategorySchema = z.enum([
   'TEMPORARY'
 ])
 
+/** A room memory without its room would never be read again. */
+const NO_ROOM_RESULT = {
+  success: false,
+  error:
+    'There is no chat room here, so nothing was saved. Offer to remember it for all chats instead (scope GLOBAL).'
+}
+
 export const memoryTools = (userId: string, chatRoomId?: string) => ({
   list_memories: tool({
     description:
@@ -53,12 +60,14 @@ export const memoryTools = (userId: string, chatRoomId?: string) => ({
       pinned: z.boolean().optional()
     }),
     execute: async ({ content, scope, category, sensitive, pinned }) => {
+      if (scope === 'ROOM' && !chatRoomId) return NO_ROOM_RESULT
+
       const result = await userMemoryService.saveMemory(
         userId,
         buildMemoryCandidate({
           content,
           scope,
-          roomId: scope === 'ROOM' ? chatRoomId || null : null,
+          roomId: scope === 'ROOM' ? chatRoomId : null,
           category,
           sensitive,
           pinned,
@@ -142,9 +151,11 @@ export const memoryTools = (userId: string, chatRoomId?: string) => ({
       pinned: z.boolean().optional()
     }),
     execute: async ({ memoryId, content, scope, category, sensitive, pinned }) => {
+      if (scope === 'ROOM' && !chatRoomId) return NO_ROOM_RESULT
+
       const memory = await userMemoryService.updateMemory(userId, memoryId, {
         ...(content ? { content } : {}),
-        ...(scope ? { scope, roomId: scope === 'ROOM' ? chatRoomId || null : null } : {}),
+        ...(scope ? { scope, roomId: scope === 'ROOM' ? chatRoomId : null } : {}),
         ...(category ? { category } : {}),
         ...(typeof sensitive === 'boolean' ? { sensitive } : {}),
         ...(typeof pinned === 'boolean' ? { pinned } : {}),

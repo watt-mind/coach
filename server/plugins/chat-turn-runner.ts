@@ -23,8 +23,12 @@ export default defineNitroPlugin((nitroApp) => {
     })
   }
 
-  nitroApp.hooks.hookOnce('close', () => {
-    runner?.stop()
+  // Nitro calls `close` only once all connections have ended, which can use up the time limit.
+  if (!import.meta.dev) process.once('SIGTERM', () => void runner?.shutdown())
+
+  nitroApp.hooks.hookOnce('close', async () => {
+    if (import.meta.dev) runner?.stop()
+    else await runner?.shutdown()
     if (isRealtimeBusEnabled()) {
       void stopRealtimeSubscription()
     }

@@ -100,6 +100,16 @@ The system supports "Train Low" (low glycogen availability) protocols to boost m
 - **Intra-Workout**: Carbs are zeroed out (Water + Electrolytes only).
 - **Post-Workout**: Protein targets are increased to support muscle repair while glycogen replenishment is strategically managed.
 
+When nearby sessions share their meals, each session keeps its own intra-workout strategy. The shared pre-workout meal follows the first session and the shared post-workout meal the last one. Carbs that a strategy holds back go to the other meals of the day.
+
+### High Carb
+
+A workout flagged as `HIGH_CARB` is fueled like a hard session of its length, whatever its intensity: a full pre- and post-workout meal, and endurance sessions of an hour or more get the athlete's hourly carbohydrate limit. The day's carbohydrate total stays the same.
+
+### Carb Scaling
+
+The carb scaling factor (set by the training phase presets, 1.0 = standard) multiplies the day's carbohydrate target and the workout windows. It never raises a day above 12 g/kg, and intra-workout carbs never exceed the athlete's hourly limit.
+
 ## Hydration Precision
 
 Calculates fluid and electrolyte replacement needs based on:

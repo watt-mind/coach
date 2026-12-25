@@ -983,7 +983,9 @@
 
     if (filterAnalysis.value) {
       if (filterAnalysis.value === 'NOT_STARTED') {
-        workouts = workouts.filter((w) => !w.aiAnalysisStatus)
+        workouts = workouts.filter(
+          (w) => !w.aiAnalysisStatus || w.aiAnalysisStatus === 'NOT_STARTED'
+        )
       } else {
         workouts = workouts.filter((w) => w.aiAnalysisStatus === filterAnalysis.value)
       }

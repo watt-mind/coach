@@ -10,9 +10,9 @@ describe('calculateBestPowers', () => {
     expect(calculateBestPowers(samples(12, 300), clock(12, 5), [5, 60, 120])).toEqual([300, 300, 0])
   })
 
-  it('holds each irregular sample until the next one', () => {
-    // 100 W for 2 s, 400 W for 8 s, 200 W for 8 s (the last interval repeats)
-    expect(calculateBestPowers([100, 400, 200], [0, 2, 10], [10, 18])).toEqual([360, 278])
+  it('weights each irregular sample by the time since the previous one', () => {
+    // 100 W for the typical 8 s, 400 W for 2 s, 200 W for 8 s
+    expect(calculateBestPowers([100, 400, 200], [0, 2, 10], [10, 18])).toEqual([240, 178])
   })
 
   it('holds across a gap of exactly 10 s', () => {
@@ -28,7 +28,9 @@ describe('calculateBestPowers', () => {
   })
 
   it('does not fill a very long pause with power', () => {
-    expect(calculateBestPowers([300, 300], [0, 100_000], [5, 3600])).toEqual([60, 0])
+    const time = [...clock(5), ...clock(5, 1, 100_000)]
+
+    expect(calculateBestPowers(samples(10, 300), time, [10, 3600])).toEqual([150, 0])
   })
 
   it('matches index-based results for 1 Hz streams', () => {

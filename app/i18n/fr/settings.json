@@ -74,6 +74,7 @@
   "billing_compare_row_planning_free": "Basique",
   "billing_compare_row_planning_pro": "Stratégie de course adaptative",
   "billing_compare_row_planning_supporter": "Résumés hebdomadaires",
+  "billing_amount_outdated_desc": "Le montant affiché n'est plus à jour. Rien n'a été débité et votre forfait est inchangé. Confirmez à nouveau le changement pour voir le montant actuel.",
   "billing_charge_unconfirmed_desc": "Ce changement est facturé maintenant, mais le texte que vous avez confirmé ne le disait pas. Rien n'a été débité et votre forfait est inchangé. Rechargez la page et confirmez à nouveau le changement.",
   "billing_charge_unconfirmed_title": "Veuillez confirmer à nouveau",
   "billing_customer_id": "Identifiant client",

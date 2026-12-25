@@ -2,6 +2,7 @@ import { getStressScore } from '../../shared/training-load'
 import { prisma } from './db'
 import { formatUserDate, formatDateUTC } from './date'
 import { getCurrentFitnessSummary } from './training-stress'
+import { sampleCoverageSeconds } from './interval-detection'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 
@@ -124,11 +125,37 @@ export function getZoneIndex(value: number, zones: Zone[]): number {
   }
 
   // If value is above all zones, put it in the highest zone
-  if (value > zones[zones.length - 1]!.max) {
+  if (zones.length > 0 && value > zones[zones.length - 1]!.max) {
     return zones.length - 1
   }
 
   return -1
+}
+
+/**
+ * Seconds spent in each zone: each reading counts the time it covers, and recording pauses count
+ * nothing. Without a matching time stream each reading is one second.
+ */
+export function calculateZoneSeconds(
+  times: unknown,
+  values: (number | null | undefined)[],
+  zones: Zone[],
+  isReading: (value: number) => boolean = () => true
+): number[] {
+  const seconds = new Array<number>(zones.length).fill(0)
+  const covered =
+    Array.isArray(times) && times.length === values.length
+      ? sampleCoverageSeconds(times as number[])
+      : null
+
+  values.forEach((value, index) => {
+    if (value === null || value === undefined || !isReading(value)) return
+    const zoneIndex = getZoneIndex(value, zones)
+    if (zoneIndex < 0) return
+    seconds[zoneIndex]! += covered ? covered[index]! : 1
+  })
+
+  return seconds
 }
 
 /**
@@ -212,11 +239,12 @@ export async function calculateZoneDistribution(
     } else if (stream.heartrate && Array.isArray(stream.heartrate)) {
       // Process HR zones from raw stream
       hasHrData = true
-      for (const hr of (stream.heartrate as number[]) || []) {
-        if (!isValidHeartRate(hr)) continue
-        const zoneIndex = getZoneIndex(hr, hrZones)
-        if (zoneIndex >= 0) hrZoneTimes[zoneIndex]++
-      }
+      calculateZoneSeconds(
+        stream.time,
+        stream.heartrate as number[],
+        hrZones,
+        isValidHeartRate
+      ).forEach((seconds, index) => (hrZoneTimes[index] += seconds))
     }
 
     // Process Power zones
@@ -233,11 +261,9 @@ export async function calculateZoneDistribution(
       }
     } else if (stream.watts && Array.isArray(stream.watts)) {
       hasPowerData = true
-      for (const watts of (stream.watts as number[]) || []) {
-        if (watts === null || watts === undefined) continue
-        const zoneIndex = getZoneIndex(watts, powerZones)
-        if (zoneIndex >= 0) powerZoneTimes[zoneIndex]++
-      }
+      calculateZoneSeconds(stream.time, stream.watts as number[], powerZones).forEach(
+        (seconds, index) => (powerZoneTimes[index] += seconds)
+      )
     }
   }
 

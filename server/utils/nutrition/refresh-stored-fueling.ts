@@ -5,6 +5,18 @@ import { nutritionRepository } from '../repositories/nutritionRepository'
 import { metabolicService } from '../services/metabolicService'
 import { isNutritionTrackingEnabled } from './feature'
 
+/** How many days from today on have their plans rebuilt when the athlete's settings change. */
+export const FUELING_HORIZON_DAYS = 14
+
+/** The next days, starting `offset` days from the given calendar day. */
+export function upcomingFuelingDays(today: Date, offset = 0): Date[] {
+  return Array.from({ length: FUELING_HORIZON_DAYS - offset }, (_, index) => {
+    const day = new Date(today)
+    day.setUTCDate(today.getUTCDate() + offset + index)
+    return day
+  })
+}
+
 /**
  * Recalculates the stored day targets of the given calendar days, from today on, after their
  * planned workouts changed. Only days that have a nutrition row hold targets that can go stale,

@@ -39,6 +39,7 @@
     "cancel": "取消",
     "confirm_change": "确认更改",
     "description": "查看你的订阅计划变更",
+    "due_today": "今日应付：{amount}。",
     "keep_plan": "维持我目前的计划",
     "stripe_note": "Stripe 会自动计算你未使用时间对应的抵扣额，并用于抵扣后续账单。",
     "switch_to": "切换到 {name}？",

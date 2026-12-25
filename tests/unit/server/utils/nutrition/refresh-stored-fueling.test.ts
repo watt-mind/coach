@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { refreshStoredFuelingPlans } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
+import {
+  refreshStoredFuelingPlans,
+  upcomingFuelingDays
+} from '../../../../../server/utils/nutrition/refresh-stored-fueling'
 import { nutritionRepository } from '../../../../../server/utils/repositories/nutritionRepository'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 
@@ -50,5 +53,15 @@ describe('refreshStoredFuelingPlans', () => {
     expect(
       vi.mocked(metabolicService.calculateFuelingPlanForDate).mock.calls.map((call) => call[1])
     ).toEqual([day('2026-07-21'), day('2026-07-24')])
+  })
+})
+
+describe('upcomingFuelingDays', () => {
+  it('covers two weeks from today, across a month end', () => {
+    const days = upcomingFuelingDays(day('2026-07-21'))
+
+    expect(days).toHaveLength(14)
+    expect([days[0], days[13]]).toEqual([day('2026-07-21'), day('2026-08-03')])
+    expect(upcomingFuelingDays(day('2026-07-21'), 1)).toEqual(days.slice(1))
   })
 })

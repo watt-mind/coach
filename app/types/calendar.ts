@@ -5,7 +5,7 @@ export interface CalendarActivity {
   startTime?: string | null
   type?: string
   source: 'completed' | 'planned' | 'note' | 'wellness' | 'nutrition' | 'goal' | 'threshold' | 'pb'
-  status: 'completed' | 'planned' | 'missed' | 'completed_plan' | 'note' | 'active'
+  status: 'completed' | 'planned' | 'skipped' | 'missed' | 'completed_plan' | 'note' | 'active'
 
   // Metric-specific
   metric?: string

@@ -231,7 +231,11 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
         }
       ]
     })
-    mocks.tx.trainingBlock.findUnique.mockResolvedValue({ trainingPlanId: 'plan-1' })
+    mocks.tx.trainingBlock.findUnique.mockResolvedValue({
+      trainingPlanId: 'plan-1',
+      startDate: new Date('2026-10-12T00:00:00Z'),
+      durationWeeks: 2
+    })
     mocks.tx.$queryRaw.mockResolvedValue([{ status: 'ACTIVE' }])
     mocks.tx.trainingWeek.findMany.mockResolvedValue([{ id: 'old-week-1' }])
     mocks.tx.trainingWeek.create.mockImplementation(async ({ data }) => ({
@@ -351,16 +355,81 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
 
   it('keeps week targets that changed during the generation', async () => {
     mocks.tx.trainingWeek.findMany.mockResolvedValue([
-      { id: 'old-week-1', weekNumber: 1, volumeTargetMinutes: 360, isRecovery: false },
-      { id: 'old-week-2', weekNumber: 2, volumeTargetMinutes: 216, isRecovery: true }
+      {
+        id: 'old-week-1',
+        weekNumber: 1,
+        volumeTargetMinutes: 360,
+        tssTarget: 310,
+        isRecovery: false
+      },
+      {
+        id: 'old-week-2',
+        weekNumber: 2,
+        volumeTargetMinutes: 216,
+        tssTarget: 180,
+        isRecovery: true
+      }
     ])
 
     await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
 
     expect(mocks.tx.trainingWeek.create.mock.calls.map(([{ data }]) => data)).toMatchObject([
-      { volumeTargetMinutes: 360, isRecovery: false },
-      { volumeTargetMinutes: 216, isRecovery: true }
+      { volumeTargetMinutes: 360, tssTarget: 310, isRecovery: false },
+      { volumeTargetMinutes: 216, tssTarget: 180, isRecovery: true }
     ])
+  })
+
+  it('asks again when a week exceeds its TSS target', async () => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    block.weeks[0].tssTarget = 40
+    mocks.prisma.trainingBlock.findUnique.mockResolvedValue(block)
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    expect(mocks.generate).toHaveBeenCalledTimes(2)
+    expect(mocks.generate.mock.calls[1]![0]).toContain('TSS')
+  })
+
+  it.each([
+    ['moved', { startDate: new Date('2026-10-19T00:00:00Z'), durationWeeks: 2 }],
+    ['resized', { startDate: new Date('2026-10-12T00:00:00Z'), durationWeeks: 3 }]
+  ])('replaces nothing in a block that was %s meanwhile', async (_name, changed) => {
+    mocks.tx.trainingBlock.findUnique.mockResolvedValue({ trainingPlanId: 'plan-1', ...changed })
+
+    await expect(
+      runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+    ).rejects.toThrow('changed during its generation')
+
+    expect(mocks.tx.trainingWeek.deleteMany).not.toHaveBeenCalled()
+    expect(mocks.tx.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+  })
+
+  it('keeps the existing workouts when the answer lacks a week twice', async () => {
+    mocks.generate.mockResolvedValue({
+      weeks: [{ weekNumber: 1, workouts: [workout(1, 'Monday')] }]
+    })
+
+    await expect(
+      runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+    ).rejects.toThrow('week 2')
+
+    expect(mocks.generate).toHaveBeenCalledTimes(2)
+    expect(mocks.generate.mock.calls[1]![0]).toContain('week 2 was missing')
+    expect(mocks.prisma.$transaction).not.toHaveBeenCalled()
+  })
+
+  it('queues no removal for a workout the athlete takes over before the replacement', async () => {
+    const legacy = replacedRows.find((row) => row.id === 'legacy')!
+    mocks.tx.$queryRaw.mockImplementation(async (sql: TemplateStringsArray) => {
+      // The lock waits for the athlete's edit.
+      if (sql.join('?').includes('"PlannedWorkout"')) legacy.managedBy = 'USER'
+      return [{ status: 'ACTIVE' }]
+    })
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    expect(legacy.managedBy).toBe('USER')
+    expect(committedQueue.map((item) => item.entityId)).not.toContain('legacy')
   })
 
   it('names the recovery weeks of the stored weeks, not of the cadence', async () => {

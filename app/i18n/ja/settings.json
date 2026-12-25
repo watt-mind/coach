@@ -74,6 +74,7 @@
   "billing_compare_row_planning_free": "基本",
   "billing_compare_row_planning_pro": "適応型レース戦略",
   "billing_compare_row_planning_supporter": "週次サマリー",
+  "billing_amount_outdated_desc": "表示された金額は最新ではありません。請求は行われておらず、プランも変わっていません。もう一度変更を確認すると、現在の金額が表示されます。",
   "billing_charge_unconfirmed_desc": "この変更は今すぐ請求されますが、確認した画面にはその記載がありませんでした。請求は発生しておらず、プランも変わっていません。ページを再読み込みして、もう一度変更を確認してください。",
   "billing_charge_unconfirmed_title": "もう一度確認してください",
   "billing_customer_id": "顧客ID",

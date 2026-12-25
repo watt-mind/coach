@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../server/utils/db'
 import { sportSettingsRepository } from '../../../../server/utils/repositories/sportSettingsRepository'
-import { syncPlannedWorkoutToIntervals } from '../../../../server/utils/intervals-sync'
+import {
+  queueSyncOperation,
+  syncPlannedWorkoutToIntervals
+} from '../../../../server/utils/intervals-sync'
 import { serializeCanonicalForIntervals } from '../../../../server/utils/canonical-workout-serializer'
 import { hasActiveStructureGenerationRun } from '../../../../server/utils/structure-generation-run'
 import {
@@ -15,8 +18,13 @@ vi.mock('../../../../server/utils/db', () => ({
     plannedWorkout: {
       updateMany: vi.fn(),
       findUnique: vi.fn()
-    }
+    },
+    syncQueue: { count: vi.fn(), updateMany: vi.fn() }
   }
+}))
+
+vi.mock('../../../../server/utils/task-dispatcher', () => ({
+  dispatchTask: vi.fn(async () => ({}))
 }))
 
 vi.mock('../../../../server/utils/repositories/sportSettingsRepository', () => ({
@@ -26,6 +34,7 @@ vi.mock('../../../../server/utils/repositories/sportSettingsRepository', () => (
 }))
 
 vi.mock('../../../../server/utils/intervals-sync', () => ({
+  queueSyncOperation: vi.fn(),
   syncPlannedWorkoutToIntervals: vi.fn()
 }))
 
@@ -115,6 +124,33 @@ describe('planned-workout-manual-structure-edit', () => {
 
       expect(result).toEqual({ synced: false, sync_status: 'LOCAL_ONLY' })
       expect(syncPlannedWorkoutToIntervals).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['a published workout', '123', 0, 'UPDATE'],
+      ['a workout that waits for its first publication', 'adhoc-1', 1, 'CREATE'],
+      ['nothing for a workout that was never sent', 'adhoc-1', 0, null]
+    ])('queues the new revision of a PENDING edit: %s', async (_case, externalId, waiting, op) => {
+      vi.mocked(prisma.syncQueue.count).mockResolvedValue(waiting)
+
+      const result = await syncManualPlannedWorkoutStructureToIntervalsIfSynced({
+        ...baseOptions,
+        updatedWorkout: { ...baseOptions.updatedWorkout, externalId, structureRevision: 3 },
+        priorSyncStatus: 'PENDING'
+      })
+
+      expect(result).toEqual({ synced: false, sync_status: 'PENDING' })
+      if (!op) {
+        expect(queueSyncOperation).not.toHaveBeenCalled()
+        return
+      }
+      expect(queueSyncOperation).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ entityId: 'pw-1', operation: op, structureRevision: 3 })
+      )
+      expect(prisma.syncQueue.updateMany).toHaveBeenCalledWith({
+        where: expect.objectContaining({ status: 'PENDING', structureRevision: { lt: 3 } }),
+        data: expect.objectContaining({ status: 'SUPERSEDED' })
+      })
     })
 
     it('pushes update when workout is already SYNCED', async () => {

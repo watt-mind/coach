@@ -99,11 +99,27 @@ describe('GET /api/performance/pmc', () => {
 
     expect(getCurrentFitnessSummary).toHaveBeenCalledWith('user-1', undefined, {
       adjustForTodayUncompletedPlannedTSS: true,
-      timezone: 'Europe/Budapest'
+      timezone: 'Europe/Budapest',
+      exactProviderLoads: false
     })
     expect(result.summary.currentCTL).toBe(58.9)
     expect(result.summary.currentATL).toBe(72.9)
     expect(result.summary.currentTSB).toBe(-14)
+  })
+
+  it('asks for the exact values of the provider in Intervals mode', async () => {
+    const handler = await getHandler()
+    const { calculatePMCForDateRange, getInitialPMCValues } =
+      await import('../../../../../server/utils/training-stress')
+    vi.mocked(getCurrentFitnessSummary).mockResolvedValue({ formStatus: {} } as any)
+    vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 0, atl: 0 })
+    vi.mocked(calculatePMCForDateRange).mockResolvedValue([])
+
+    await handler({ query: { displayMode: 'intervals' } } as any)
+
+    for (const read of [getCurrentFitnessSummary, getInitialPMCValues, calculatePMCForDateRange]) {
+      expect(vi.mocked(read).mock.lastCall!.at(-1)).toMatchObject({ exactProviderLoads: true })
+    }
   })
 
   const lastPointFor = async (summary: Record<string, unknown>) => {

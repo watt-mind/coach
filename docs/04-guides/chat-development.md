@@ -110,6 +110,10 @@ For later context reconstruction, canonical tool messages must exist in persiste
 
 Mutating tools must remain idempotent across retries and restarts.
 
+- Identical changes in one step run one after the other, and the second one gets the first one's result.
+- A tool that succeeded is never recorded as failed. When its record can't be saved, the execution stays `STARTED`, which blocks a retry of the turn.
+- `createTurnOnce` gives a message, or an approval, one turn even when it is sent twice at the same time.
+
 Use the turn-aware execution ledger:
 
 - [`server/utils/chat/tool-execution.ts`](../../server/utils/chat/tool-execution.ts)
@@ -165,6 +169,7 @@ Further rules:
 - `stopWhen` allows one step more than the tool limit. That last step runs with `toolChoice: 'none'`, so a turn that used all its tool steps still ends with an answer.
 - Approvals come from `tool-approval-request` parts. A tool that failed is a `tool-error` part, never an approval.
 - A turn is stopped after 60 seconds without progress, or 180 seconds in total.
+- When the web app is stopped, for example by a release, it takes no more turns and gives the running ones 25 seconds. A turn that needs longer is handed over: the other copy starts it again about 20 to 50 seconds later, by the same rules as after a crash (never when a change may have been made).
 
 Relevant files:
 
@@ -206,7 +211,11 @@ Scrolling should react to:
 - tool-call/result updates
 - typing-indicator appearance/disappearance
 
-Do not key scroll behavior only off message count.
+Do not key scroll behavior only off message count. Someone who scrolled up is reading: only their own next message, or scrolling back down, resumes following.
+
+### Failed Turns
+
+A turn can fail before it has an answer. `showFailedTurns` gives every such turn a row with the reason and a retry button, so do not filter the list after it by content.
 
 ## 9. In-App Runner Rules
 

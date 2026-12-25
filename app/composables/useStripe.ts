@@ -1,4 +1,5 @@
 import { useTranslate } from '@tolgee/vue'
+import type { PlanChangePreview } from '~~/shared/plan-change-preview'
 
 export function useStripe() {
   const toast = useToast()
@@ -96,6 +97,15 @@ export function useStripe() {
     }
   }
 
+  /** What a plan change costs now; null when Stripe can't tell in time. */
+  async function previewPlanChange(priceId: string): Promise<PlanChangePreview | null> {
+    return await ($fetch as any)('/api/stripe/change-plan-preview', {
+      query: { priceId },
+      timeout: 5_000,
+      retry: 0
+    }).catch(() => null)
+  }
+
   /**
    * Change the plan of a running subscription. `chargeNowConfirmed` says that the athlete confirmed
    * a text about a charge now; without it the server refuses a change that would charge.
@@ -103,7 +113,8 @@ export function useStripe() {
   async function changePlan(
     priceId: string,
     direction: 'upgrade' | 'downgrade' = 'upgrade',
-    chargeNowConfirmed = false
+    chargeNowConfirmed = false,
+    preview?: PlanChangePreview | null
   ) {
     try {
       const { data, error } = await fetchAny('/api/stripe/change-plan', {
@@ -111,14 +122,21 @@ export function useStripe() {
         body: {
           priceId,
           direction,
-          chargeNowConfirmed
+          chargeNowConfirmed,
+          prorationDate: preview?.prorationDate,
+          currentPriceId: preview?.currentPriceId
         }
       })
 
-      if (error.value?.data?.data?.code === 'CHARGE_NOT_CONFIRMED') {
+      const refusal = error.value?.data?.data?.code
+      if (refusal === 'CHARGE_NOT_CONFIRMED' || refusal === 'AMOUNT_OUTDATED') {
         toast.add({
           title: t.value('billing_charge_unconfirmed_title'),
-          description: t.value('billing_charge_unconfirmed_desc'),
+          description: t.value(
+            refusal === 'AMOUNT_OUTDATED'
+              ? 'billing_amount_outdated_desc'
+              : 'billing_charge_unconfirmed_desc'
+          ),
           color: 'warning'
         })
         return false
@@ -202,6 +220,7 @@ export function useStripe() {
   return {
     createCheckoutSession,
     openCustomerPortal,
+    previewPlanChange,
     changePlan
   }
 }

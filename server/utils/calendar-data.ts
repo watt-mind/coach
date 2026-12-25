@@ -1,3 +1,4 @@
+import { parseSportRecordType, withSportRecordTypes } from '../../shared/personal-best-types'
 import { getStressScore } from '../../shared/training-load'
 import { prisma } from './db'
 import {
@@ -187,9 +188,10 @@ export async function getCalendarDataForUser(
   const plannedWorkouts = await prisma.plannedWorkout.findMany({
     where: {
       userId,
+      // Calendar days, unlike the instants of completed workouts.
       date: {
-        gte: rangeStart,
-        lte: rangeEnd
+        gte: calendarStart,
+        lte: calendarEnd
       }
     },
     orderBy: { date: 'asc' }
@@ -406,7 +408,7 @@ export async function getCalendarDataForUser(
     })
   }
 
-  for (const pb of personalBests) {
+  for (const pb of withSportRecordTypes(personalBests)) {
     const dateKey = pb.date.toISOString().split('T')[0] ?? ''
     if (!activitiesByDate.has(dateKey)) activitiesByDate.set(dateKey, [])
     const existing = activitiesByDate.get(dateKey)!
@@ -419,12 +421,17 @@ export async function getCalendarDataForUser(
       continue
     }
 
-    let displayType = pb.type
+    const sportRecord = parseSportRecordType(pb.type)
+    let displayType = (sportRecord?.baseType ?? pb.type)
       .split('_')
       .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
       .join(' ')
-    if (pb.type.startsWith('RUN_')) displayType = `${pb.type.replace('RUN_', '')} Run`
-    else if (pb.type.startsWith('POWER_')) displayType = `${pb.type.replace('POWER_', '')} Power`
+    if (sportRecord) {
+      if (sportRecord.baseType.startsWith('POWER_'))
+        displayType = `${sportRecord.baseType.replace('POWER_', '')} Power`
+      if (sportRecord.sport === 'RUN') displayType = `Running ${displayType}`
+      if (sportRecord.sport === 'OTHER') displayType = `Other Sports ${displayType}`
+    } else if (pb.type.startsWith('RUN_')) displayType = `${pb.type.replace('RUN_', '')} Run`
 
     let displayValue = `${pb.value}${pb.unit}`
     if (pb.type.startsWith('RUN_') && pb.unit.toLowerCase() === 's') {
@@ -505,7 +512,9 @@ export async function getCalendarDataForUser(
     workoutDate.setUTCHours(0, 0, 0, 0)
     const planDate = new Date(p.date)
     planDate.setUTCHours(0, 0, 0, 0)
-    if (!p.completed && planDate < today) {
+    if (!p.completed && p.completionStatus === 'SKIPPED') {
+      status = 'skipped'
+    } else if (!p.completed && planDate < today) {
       status = p.type === 'Rest' ? 'completed_plan' : 'missed'
     }
     const dateKey = p.date.toISOString().split('T')[0] ?? ''
@@ -518,6 +527,7 @@ export async function getCalendarDataForUser(
       type: p.type || 'Workout',
       source: 'planned',
       status,
+      completionStatus: p.completionStatus,
       duration: p.durationSec || 0,
       durationSec: p.durationSec || 0,
       distance: p.distanceMeters,
@@ -570,7 +580,7 @@ export async function getCalendarDataForUser(
   const daySummaries: Record<string, any> = {}
   for (const [dateKey, dateActivities] of activitiesByDate.entries()) {
     activities.push(...dateActivities)
-    const planned = dateActivities.filter((a) => a.source === 'planned')
+    const planned = dateActivities.filter((a) => a.source === 'planned' && a.status !== 'skipped')
     const completed = dateActivities.filter((a) => a.source === 'completed')
     daySummaries[dateKey] = {
       readinessScore: wellnessByDate.get(dateKey)?.recoveryScore ?? null,

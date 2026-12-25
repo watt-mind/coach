@@ -139,6 +139,7 @@
   "overview_other": "Sonstige",
   "overview_replace": "Künftige Workouts ab Startdatum ersetzen",
   "overview_replace_desc": "Entfernt vor dem Anwenden offene geplante Workouts ab dem gewählten Startdatum.",
+  "overview_activate_replaces": "Dieser Plan ersetzt deinen aktuellen Trainingsplan. Dessen offene, von Coach Watts geplante Workouts werden ab dem Startdatum entfernt. Workouts, die du selbst hinzugefügt oder bearbeitet hast, bleiben.",
   "architect_cancel": "Abbrechen",
   "architect_category": "Kategorie",
   "architect_category_placeholder": "Workout",

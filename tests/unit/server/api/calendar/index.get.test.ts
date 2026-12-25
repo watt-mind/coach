@@ -145,6 +145,26 @@ describe('GET /api/calendar threshold milestones', () => {
     vi.mocked(prisma.personalBest.findMany).mockResolvedValue([] as any)
   })
 
+  it.each([
+    ['POWER_20M', 'CYCLE', 'POWER_20M', '20M Power (250W)'],
+    ['POWER_20M', 'RUN', 'RUN_POWER_20M', 'Running 20M Power (250W)'],
+    ['OTHER_POWER_20M', 'OTHER', 'OTHER_POWER_20M', 'Other Sports 20M Power (250W)']
+  ])('names the sport of a %s record of %s', async (type, category, metric, title) => {
+    const handler = await getHandler()
+    const date = new Date('2025-02-05T10:00:00Z')
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([] as any)
+    vi.mocked(prisma.personalBest.findMany).mockResolvedValue([
+      { id: 'pb-1', type, category, value: 250, unit: 'W', date }
+    ] as any)
+
+    const result = await handler({} as any)
+
+    expect(result.activities.find((activity: any) => activity.source === 'pb')).toMatchObject({
+      metric,
+      title
+    })
+  })
+
   it('returns threshold milestones on the workout date with sport-specific titles', async () => {
     const handler = await getHandler()
     const workoutDate = new Date('2025-02-05T10:00:00Z')
@@ -204,7 +224,7 @@ describe('GET /api/calendar threshold milestones', () => {
     ])
   })
 
-  it('queries planned workouts using the viewer-local UTC range', async () => {
+  it('queries planned workouts by their calendar days', async () => {
     const handler = await getHandler()
 
     vi.mocked(getStartOfLocalDateUTC).mockReturnValue(new Date('2026-07-16T04:00:00.000Z'))
@@ -222,11 +242,38 @@ describe('GET /api/calendar threshold milestones', () => {
         where: expect.objectContaining({
           userId: 'user-1',
           date: {
-            gte: new Date('2026-07-16T04:00:00.000Z'),
-            lte: new Date('2026-07-20T03:59:59.999Z')
+            gte: new Date('2026-07-16T00:00:00.000Z'),
+            lte: new Date('2026-07-19T00:00:00.000Z')
           }
         })
       })
     )
+  })
+
+  it('shows a skipped workout as skipped, and leaves it out of the planned load', async () => {
+    const handler = await getHandler()
+    const planned = (id: string, completionStatus: string) => ({
+      id,
+      userId: 'user-1',
+      date: new Date('2026-07-16T00:00:00.000Z'),
+      title: id,
+      type: 'Ride',
+      tss: 50,
+      durationSec: 3600,
+      completed: false,
+      completionStatus
+    })
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+      planned('skipped', 'SKIPPED'),
+      planned('open', 'PENDING')
+    ] as any)
+
+    const result: any = await handler({
+      query: { startDate: '2026-07-16T00:00:00Z', endDate: '2026-07-19T00:00:00Z' }
+    } as any)
+
+    const activity = result.activities.find((a: any) => a.id === 'skipped')
+    expect(activity).toMatchObject({ status: 'skipped', completionStatus: 'SKIPPED' })
+    expect(result.daySummaries['2026-07-16']).toMatchObject({ plannedCount: 1, plannedTss: 50 })
   })
 })

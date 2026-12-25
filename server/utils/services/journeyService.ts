@@ -1,6 +1,8 @@
 import { prisma } from '../db'
 import { metabolicService } from './metabolicService'
-import { getUserTimezone, getStartOfDayUTC, getEndOfDayUTC } from '../date'
+import { changesFueling } from './remediationService'
+import { getUserTimezone, getUserLocalDate, formatUserDate, parseDateTimeInTimezone } from '../date'
+import { refreshStoredFuelingPlans } from '../nutrition/refresh-stored-fueling'
 import type { JourneyEventType, JourneyEventCategory } from '@prisma/client'
 
 export interface WellnessEventInput {
@@ -12,6 +14,31 @@ export interface WellnessEventInput {
   description?: string
   /** An identical event this close to `timestamp` is the same one logged again. */
   repeatWindowMs?: number
+}
+
+/**
+ * The stored plans of the days within a symptom's 24 hours follow it. Pass the event as it was
+ * and as it is after a change; nothing happens unless one of them changes the fueling.
+ */
+export async function refreshFuelingAfterSymptom(
+  userId: string,
+  events: Array<{ timestamp: Date; category: JourneyEventCategory; severity: number }>
+) {
+  if (!events.some(changesFueling)) return
+
+  try {
+    const timezone = await getUserTimezone(userId)
+    const days = events.flatMap(({ timestamp }) => {
+      const day = getUserLocalDate(timezone, timestamp)
+      const nextDay = new Date(day)
+      nextDay.setUTCDate(day.getUTCDate() + 1)
+      return [day, nextDay]
+    })
+    await refreshStoredFuelingPlans(userId, days, 'JourneyService')
+  } catch (error) {
+    // The event is saved; only the plans are late.
+    console.error('[JourneyService] Failed to refresh the fueling plans:', error)
+  }
 }
 
 export const journeyService = {
@@ -90,11 +117,30 @@ export const journeyService = {
       })
     })
 
+    await refreshFuelingAfterSymptom(userId, [event])
+
     return {
       event,
       rca: rca.analysis,
       remediation: rca.remediation
     }
+  },
+
+  /** Logged food and drink of the days that the period touches, with the time of each. */
+  async getTimedIntake(userId: string, from: Date, to: Date, timezone: string) {
+    const toDay = (date: Date) => new Date(`${formatUserDate(date, timezone)}T00:00:00Z`)
+    const days = await prisma.nutrition.findMany({
+      where: { userId, date: { gte: toDay(from), lte: toDay(to) } }
+    })
+
+    return days.flatMap((day) =>
+      [day.breakfast, day.lunch, day.dinner, day.snacks].flatMap((meal) =>
+        (Array.isArray(meal) ? (meal as any[]) : []).flatMap((item) => {
+          const at = parseDateTimeInTimezone(item?.logged_at || item?.date, timezone, day.date)
+          return at ? [{ at: at.getTime(), carbs: Number(item.carbs) || 0 }] : []
+        })
+      )
+    )
   },
 
   /**
@@ -112,17 +158,7 @@ export const journeyService = {
     let remediation = ''
     let suspectedTriggerId: string | undefined
 
-    // Fetch nutrition and workouts in the lookback window
-    const nutrition = await prisma.nutrition.findFirst({
-      where: {
-        userId,
-        date: {
-          gte: getStartOfDayUTC(timezone, lookbackStart),
-          lte: getEndOfDayUTC(timezone, timestamp)
-        }
-      }
-    })
-
+    // Fetch workouts in the lookback window
     const workouts = await prisma.workout.findMany({
       where: {
         userId,
@@ -134,30 +170,41 @@ export const journeyService = {
     })
 
     if (category === 'GI_DISTRESS') {
-      // Check for high intra-workout carbs (> 90g/hr)
-      const intraWorkoutWorkouts = workouts.filter((w) => w.durationSec && w.durationSec > 0)
-      let highCarbDetected = false
+      // Check for high intra-workout carbs (> 90g/hr), from what was logged as eaten
+      const sessions = workouts.filter((w) => w.durationSec && w.durationSec > 0)
+      const loggedItems = sessions.length
+        ? await this.getTimedIntake(userId, lookbackStart, timestamp, timezone)
+        : []
+      let highRate: number | null = null
+      let intakeUnknown = false
 
-      for (const w of intraWorkoutWorkouts) {
-        // Approximate check: if nutrition record fueling plan suggests high carbs during this workout
-        const plan = nutrition?.fuelingPlan as any
-        const intraWindow = plan?.windows?.find(
-          (win: any) =>
-            win.type === 'INTRA_WORKOUT' &&
-            new Date(win.startTime) <= timestamp &&
-            new Date(win.endTime) >= lookbackStart
-        )
+      for (const w of sessions) {
+        const start = w.date.getTime()
+        const end = Math.min(start + w.durationSec! * 1000, timestamp.getTime())
+        const carbs = loggedItems
+          .filter((item) => item.at >= start && item.at <= end)
+          .reduce((sum, item) => sum + item.carbs, 0)
 
-        if (intraWindow && intraWindow.targetCarbs > 90) {
-          highCarbDetected = true
+        if (carbs <= 0) {
+          intakeUnknown = true
+          continue
+        }
+        // Under an hour, one gel taken at once would read as a very high hourly rate
+        const rate = carbs / Math.max(1, (end - start) / 3600000)
+        if (rate > 90) {
+          highRate = Math.round(rate)
           suspectedTriggerId = w.id
           break
         }
       }
 
-      if (highCarbDetected) {
-        analysis = 'It looks like your intra-workout carbohydrate intake exceeded 90g/hr.'
+      if (highRate !== null) {
+        analysis = `Your logged carbohydrate intake during the session was about ${highRate}g/hr, above 90g/hr.`
         remediation = 'Try capping your intake at 80g/hr next time to build gut tolerance.'
+      } else if (intakeUnknown) {
+        analysis =
+          'No carbohydrate intake was logged during your session, so it cannot be checked as a cause.'
+        remediation = 'Log what you eat and drink during sessions so patterns can be spotted.'
       } else {
         analysis = 'No obvious metabolic red flags for GI distress in the last 4 hours.'
         remediation =

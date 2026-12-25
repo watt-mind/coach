@@ -1,7 +1,7 @@
 import type Stripe from 'stripe'
 import type { SubscriptionTier } from '@prisma/client'
 import { prisma } from './db'
-import { ensureLegacyStripeSubscription } from './provider-subscriptions'
+import { LEGACY_STRIPE_FIELDS, missingLegacyStripeRow } from './provider-subscriptions'
 import { resolveSubscriptionTier } from './subscription-tier'
 
 export type StripeTierConfig = Parameters<typeof resolveSubscriptionTier>[1]
@@ -11,6 +11,7 @@ export function isStripeReadError(error: any) {
   return Boolean(error?.type) && error.type !== 'StripeInvalidRequestError'
 }
 
+/** Only reads: the audit in `subscriptions sync` uses it too. */
 async function findRecordedStripeTier(subscriptionId: string) {
   const where = { provider_externalId: { provider: 'STRIPE' as const, externalId: subscriptionId } }
   const row = await prisma.providerSubscription.findUnique({ where, select: { tier: true } })
@@ -19,13 +20,9 @@ async function findRecordedStripeTier(subscriptionId: string) {
   // A plan stored before provider rows existed is only on the user.
   const user = await prisma.user.findUnique({
     where: { stripeSubscriptionId: subscriptionId },
-    select: { id: true }
+    select: LEGACY_STRIPE_FIELDS
   })
-  if (!user) return null
-  await ensureLegacyStripeSubscription(user.id)
-  return (
-    (await prisma.providerSubscription.findUnique({ where, select: { tier: true } }))?.tier ?? null
-  )
+  return (user && missingLegacyStripeRow(user)?.tier) ?? null
 }
 
 /**

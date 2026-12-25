@@ -849,9 +849,10 @@
 </template>
 
 <script setup lang="ts">
+  import { hasIntervalSection, hasZoneSection } from '~/utils/workout-sections'
   import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
-  import { chartColors } from '~/utils/chart-colors'
+  import { chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useNow } from '@vueuse/core'
   import { nextTick } from 'vue'
   import { useTranslate } from '@tolgee/vue'
@@ -1551,7 +1552,7 @@
       },
       velocity: { label: velocityLabel, color: chartColors.blue, unit: velocityUnit },
       heartrate: { label: t.value('detail_heart_rate'), color: chartColors.red, unit: 'bpm' },
-      cadence: { label: t.value('detail_cadence'), color: chartColors.amber, unit: 'rpm' },
+      cadence: { label: t.value('detail_cadence'), color: chartLineColor('amber'), unit: 'rpm' },
       watts: { label: t.value('metrics_avg_power'), color: chartColors.purple, unit: 'W' },
       altitude: {
         label: t.value('detail_altitude'),
@@ -1610,12 +1611,12 @@
       ),
       analysis: Boolean(currentWorkout),
       'power-curve': Boolean(currentWorkout?.streams?.watts?.length),
-      intervals: shouldShowIntervals(currentWorkout),
+      intervals: hasIntervalSection(currentWorkout),
       advanced: shouldShowDetailedPacing(currentWorkout),
       map: shouldShowMap(currentWorkout),
       pacing: shouldShowDetailedPacing(currentWorkout),
       timeline: executionMetric.value !== null,
-      zones: shouldShowPacing(currentWorkout),
+      zones: hasZoneSection(currentWorkout),
       efficiency: hasEfficiencyMetrics(currentWorkout),
       notes: Boolean(currentWorkout),
       metrics: availableMetrics.value.length > 0,
@@ -2222,31 +2223,6 @@
       Array.isArray(workout.streams.latlng) &&
       workout.streams.latlng.length > 0
     )
-  }
-
-  function shouldShowIntervals(workout: any) {
-    if (!workout || !workout.streams) return false
-    const supportedSources = ['strava', 'rouvy', 'intervals', 'fit_file']
-    return (
-      supportedSources.includes(workout.source) &&
-      (workout.streams.watts || workout.streams.heartrate || workout.streams.velocity)
-    )
-  }
-
-  function shouldShowPacing(workout: any) {
-    if (!workout) return false
-    // Show timeline/zones if workout has stream data (time-series HR, power, velocity, etc.)
-    // OR if it has cached zone data in rawJson (fallback for Whoop, etc.)
-    const supportedSources = ['strava', 'rouvy', 'intervals', 'fit_file', 'whoop']
-    const hasRawZones = workout.rawJson?.score?.zone_durations?.length > 0
-    const hasStreams =
-      workout.streams &&
-      (workout.streams.heartrate ||
-        workout.streams.watts ||
-        workout.streams.velocity ||
-        workout.streams.hrZoneTimes ||
-        workout.streams.powerZoneTimes)
-    return (supportedSources.includes(workout.source) && hasStreams) || hasRawZones
   }
 
   function shouldShowDetailedPacing(workout: any) {

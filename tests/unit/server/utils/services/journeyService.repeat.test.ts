@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { journeyTools } from '../../../../../server/utils/ai-tools/journey'
+import { refreshStoredFuelingPlans } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
 
-const { rows } = vi.hoisted(() => ({ rows: [] as any[] }))
+const { rows, workouts, days } = vi.hoisted(() => ({
+  rows: [] as any[],
+  workouts: [] as any[],
+  days: [] as any[]
+}))
 
 vi.mock('../../../../../server/utils/db', () => {
   const matches = (row: any, { timestamp, ...where }: any) =>
@@ -19,8 +24,8 @@ vi.mock('../../../../../server/utils/db', () => {
         return row
       })
     },
-    nutrition: { findFirst: vi.fn(async () => null) },
-    workout: { findMany: vi.fn(async () => []) }
+    nutrition: { findMany: vi.fn(async () => days) },
+    workout: { findMany: vi.fn(async () => workouts) }
   }
   // Transactions run one at a time, like callers of the same advisory lock
   let queue: Promise<unknown> = Promise.resolve()
@@ -41,6 +46,9 @@ vi.mock('../../../../../server/utils/services/metabolicService', () => ({
     getDailyTimeline: vi.fn(async () => ({ points: [] }))
   }
 }))
+vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshStoredFuelingPlans: vi.fn()
+}))
 
 const record = (extra: Record<string, unknown> = {}) =>
   journeyTools('user-1', 'UTC', { aiRequireToolApproval: false } as any).record_wellness_event
@@ -52,6 +60,8 @@ const record = (extra: Record<string, unknown> = {}) =>
 describe('record_wellness_event repeats', () => {
   beforeEach(() => {
     rows.length = 0
+    workouts.length = 0
+    days.length = 0
   })
 
   it('stores an identical event once', async () => {
@@ -67,5 +77,61 @@ describe('record_wellness_event repeats', () => {
     await record({ timestamp: '2026-07-20T08:00:00Z', severity: 7 })
 
     expect(rows).toHaveLength(3)
+  })
+})
+
+describe('stored fueling plans after a severe symptom', () => {
+  beforeEach(() => {
+    rows.length = 0
+    vi.mocked(refreshStoredFuelingPlans).mockClear()
+  })
+
+  it('refreshes the day of the symptom and the next one', async () => {
+    await record({ category: 'GI_DISTRESS', severity: 8, timestamp: '2026-07-20T20:00:00Z' })
+
+    expect(vi.mocked(refreshStoredFuelingPlans).mock.calls.map((call) => call[1])).toEqual([
+      [new Date('2026-07-20T00:00:00Z'), new Date('2026-07-21T00:00:00Z')]
+    ])
+  })
+
+  it.each([
+    ['mild', 'GI_DISTRESS', 6],
+    ['unrelated', 'CRAMPING', 9]
+  ])('leaves them alone after a %s symptom', async (_, category, severity) => {
+    await record({ category, severity })
+
+    expect(refreshStoredFuelingPlans).not.toHaveBeenCalled()
+  })
+})
+
+describe('GI distress analysis', () => {
+  beforeEach(() => {
+    rows.length = 0
+    days.length = 0
+    workouts.length = 0
+    workouts.push({ id: 'w1', date: new Date('2026-07-20T10:00:00Z'), durationSec: 7200 })
+  })
+
+  const analyze = async (carbs?: number) => {
+    days.push({
+      date: new Date('2026-07-20T00:00:00Z'),
+      // A planned amount is not an eaten one
+      fuelingPlan: { windows: [{ type: 'INTRA_WORKOUT', targetCarbs: 120 }] },
+      snacks: carbs ? [{ carbs, logged_at: '2026-07-20T11:00:00Z' }] : []
+    })
+    const result = await record({ category: 'GI_DISTRESS', timestamp: '2026-07-20T12:15:00Z' })
+    return JSON.stringify(result)
+  }
+
+  it('says that intake is unknown when nothing was logged', async () => {
+    await expect(analyze()).resolves.toContain('No carbohydrate intake was logged')
+  })
+
+  it('works out the rate from what was logged', async () => {
+    await expect(analyze(220)).resolves.toContain('about 110g/hr')
+  })
+
+  it('does not flag a moderate rate', async () => {
+    await expect(analyze(120)).resolves.toContain('No obvious metabolic red flags')
   })
 })

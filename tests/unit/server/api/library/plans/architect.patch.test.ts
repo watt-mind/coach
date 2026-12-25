@@ -40,7 +40,12 @@ vi.mock('../../../../../../server/utils/db', () => ({
       create: vi.fn(),
       deleteMany: vi.fn(async () => ({ count: 1 })),
       findMany: vi.fn(async ({ where }: any) =>
-        (where.id.in ?? []).map((id: string) => ({ id, externalId: id, managedBy: 'COACH_WATTS' }))
+        (where.id.in ?? []).map((id: string) => ({
+          id,
+          externalId: id,
+          managedBy: 'COACH_WATTS',
+          completedWorkouts: []
+        }))
       )
     },
     integration: { findFirst: vi.fn(async (): Promise<any> => null) },
@@ -470,7 +475,7 @@ describe('PATCH /api/library/plans/:id/architect moves and removals', () => {
     vi.mocked(prisma.integration.findFirst).mockResolvedValueOnce({ id: 'int-1' } as any)
     vi.mocked(prisma.plannedWorkout.findMany)
       .mockResolvedValueOnce([
-        { id: 'workout-1', externalId: '111', managedBy: 'COACH_WATTS' }
+        { id: 'workout-1', externalId: '111', managedBy: 'COACH_WATTS', completedWorkouts: [] }
       ] as any)
       .mockResolvedValueOnce([])
 

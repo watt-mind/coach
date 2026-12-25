@@ -13,7 +13,7 @@ vi.mock('@tolgee/vue', () => ({
 }))
 
 describe('useReportI18n tr() (CW-450)', () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     vi.restoreAllMocks()
     const tolgee = Tolgee()
       .use(FormatIcu())
@@ -27,7 +27,6 @@ describe('useReportI18n tr() (CW-450)', () => {
           'en:report': { empty: 'English empty fallback', english: 'English', englishEmpty: '' }
         }
       })
-    await tolgee.run()
     bridge.t = (key: string, ...args: unknown[]) =>
       (tolgee.t as (...args: unknown[]) => string)(key, ...args)
   })
