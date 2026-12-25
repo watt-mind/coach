@@ -768,7 +768,6 @@
             color="neutral"
             variant="ghost"
             size="sm"
-            class="font-semibold text-xs"
             :icon="analysisFactsOpen ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
             :label="analysisFactsOpen ? t('detail_hide_facts') : t('detail_show_facts')"
             @click="

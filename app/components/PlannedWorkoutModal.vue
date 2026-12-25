@@ -199,7 +199,6 @@
               color="neutral"
               variant="ghost"
               icon="i-ph-arrows-clockwise-bold"
-              class="font-semibold text-xs"
               :loading="generating"
               @click="
                 () => {
@@ -340,7 +339,7 @@
           <UButton
             color="primary"
             block
-            class="font-semibold text-xs py-2.5"
+            class="py-2.5"
             :loading="loading"
             @click="
               () => {
@@ -356,7 +355,7 @@
             color="neutral"
             variant="outline"
             block
-            class="font-semibold text-xs py-2.5"
+            class="py-2.5"
             :loading="loading"
             @click="
               () => {

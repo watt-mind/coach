@@ -29,7 +29,6 @@
             variant="solid"
             icon="i-ph-plus-bold"
             size="sm"
-            class="font-semibold"
             :disabled="coachingStore.isCoachingMode"
             @click="
               () => {

@@ -100,7 +100,7 @@
 
     <template #body>
       <div class="mx-auto w-full max-w-3xl space-y-8">
-        <h1 class="px-1 text-2xl font-semibold tracking-tight text-highlighted sm:px-0">
+        <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
           {{ t('help_header') }}
         </h1>
 
@@ -142,7 +142,7 @@
         </UCard>
 
         <section class="space-y-3">
-          <h2 class="px-1 text-lg font-semibold text-highlighted sm:px-0">
+          <h2 class="text-lg font-semibold text-highlighted">
             {{ t('help_resources_header') }}
           </h2>
           <UCard :ui="{ body: 'p-0 sm:p-0' }" class="overflow-hidden">
@@ -155,7 +155,7 @@
         </section>
 
         <section class="space-y-3">
-          <h2 class="px-1 text-lg font-semibold text-highlighted sm:px-0">
+          <h2 class="text-lg font-semibold text-highlighted">
             {{ t('help_diagnostics_header') }}
           </h2>
           <UCard :ui="{ body: 'p-0 sm:p-0' }" class="overflow-hidden">

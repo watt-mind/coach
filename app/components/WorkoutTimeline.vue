@@ -57,7 +57,7 @@
             selectedMetrics.includes(metric.key) ? (executionMetric ? 'soft' : 'solid') : 'ghost'
           "
           size="xs"
-          class="shrink-0 font-semibold text-xs px-3"
+          class="shrink-0 px-3"
           :aria-pressed="selectedMetrics.includes(metric.key)"
           @click="
             () => {

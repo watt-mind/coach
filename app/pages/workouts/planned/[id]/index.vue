@@ -339,7 +339,6 @@
                   size="sm"
                   color="primary"
                   variant="solid"
-                  class="font-semibold text-xs"
                   :loading="generating"
                   :disabled="generating"
                   @click="

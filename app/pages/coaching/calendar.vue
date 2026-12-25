@@ -95,7 +95,7 @@
                 :color="leftRailTab === 'roster' ? 'primary' : 'neutral'"
                 :variant="leftRailTab === 'roster' ? 'soft' : 'ghost'"
                 :aria-pressed="leftRailTab === 'roster'"
-                class="flex-1 rounded-xl"
+                class="flex-1"
                 @click="
                   () => {
                     leftRailTab = 'roster'
@@ -109,7 +109,7 @@
                 :color="leftRailTab === 'library' ? 'primary' : 'neutral'"
                 :variant="leftRailTab === 'library' ? 'soft' : 'ghost'"
                 :aria-pressed="leftRailTab === 'library'"
-                class="flex-1 rounded-xl"
+                class="flex-1"
                 @click="
                   () => {
                     leftRailTab = 'library'
@@ -123,7 +123,7 @@
                 :color="leftRailTab === 'plans' ? 'primary' : 'neutral'"
                 :variant="leftRailTab === 'plans' ? 'soft' : 'ghost'"
                 :aria-pressed="leftRailTab === 'plans'"
-                class="flex-1 rounded-xl"
+                class="flex-1"
                 @click="
                   () => {
                     leftRailTab = 'plans'
@@ -585,7 +585,7 @@
                 :color="leftRailTab === 'roster' ? 'primary' : 'neutral'"
                 :variant="leftRailTab === 'roster' ? 'soft' : 'ghost'"
                 :aria-pressed="leftRailTab === 'roster'"
-                class="flex-1 rounded-xl"
+                class="flex-1"
                 @click="
                   () => {
                     leftRailTab = 'roster'
@@ -599,7 +599,7 @@
                 :color="leftRailTab === 'library' ? 'primary' : 'neutral'"
                 :variant="leftRailTab === 'library' ? 'soft' : 'ghost'"
                 :aria-pressed="leftRailTab === 'library'"
-                class="flex-1 rounded-xl"
+                class="flex-1"
                 @click="
                   () => {
                     leftRailTab = 'library'
@@ -613,7 +613,7 @@
                 :color="leftRailTab === 'plans' ? 'primary' : 'neutral'"
                 :variant="leftRailTab === 'plans' ? 'soft' : 'ghost'"
                 :aria-pressed="leftRailTab === 'plans'"
-                class="flex-1 rounded-xl"
+                class="flex-1"
                 @click="
                   () => {
                     leftRailTab = 'plans'

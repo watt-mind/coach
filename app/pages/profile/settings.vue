@@ -314,8 +314,12 @@
   const deletedSportSettingIds = ref<string[]>([])
   const sportSettingsSaveWarnings = ref<Array<{ id: string; name: string; issues: string[] }>>([])
 
+  // Only on the two tabs that hold the missing fields.
   const showMissingFieldsGuide = computed(
-    () => missingFields.value.length > 0 && !missingFieldsGuideDismissed.value
+    () =>
+      missingFields.value.length > 0 &&
+      !missingFieldsGuideDismissed.value &&
+      ['basic', 'sports'].includes(activeTab.value)
   )
 
   function dismissMissingFieldsGuide() {
