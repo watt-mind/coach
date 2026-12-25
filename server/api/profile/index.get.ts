@@ -1,5 +1,6 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
+import { withSportRecordTypes } from '../../../shared/personal-best-types'
 import { bodyMetricResolver } from '../../utils/services/bodyMetricResolver'
 
 defineRouteMeta({
@@ -195,7 +196,7 @@ export default defineEventHandler(async (event) => {
         })),
         integrations: user.integrations,
         sportSettings: sportSettings,
-        personalBests: user.personalBests
+        personalBests: withSportRecordTypes(user.personalBests)
       }
     }
   } catch (error) {

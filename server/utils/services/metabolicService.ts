@@ -35,6 +35,8 @@ import { DEFAULT_WORKOUT_START_HOUR } from '../nutrition-domain/workout'
 import { HYDRATION_DEBT_NUDGE_THRESHOLD_ML, MEAL_LINKED_WATER_ML } from '../nutrition/hydration'
 import { getUserNutritionSettings } from '../nutrition/settings'
 import { bodyMetricResolver } from './bodyMetricResolver'
+// The two services use each other, only inside their functions
+import { nutritionPlanService } from './nutritionPlanService'
 
 interface FuelingWindow {
   type: string
@@ -1412,6 +1414,18 @@ export const metabolicService = {
     }
   },
 
+  /** New windows replace the stored ones, so the saved meals are marked on them again. */
+  async keepSavedMeals(userId: string, dateKey: string, plan: { windows: any[] }) {
+    try {
+      const mealPlan = await nutritionPlanService.findPlanForDate(userId, dateKey)
+      if (mealPlan) {
+        plan.windows = nutritionPlanService.markSavedMeals(plan.windows, mealPlan.meals || [])
+      }
+    } catch (err) {
+      console.warn('[metabolicService] Could not mark the saved meals:', err)
+    }
+  },
+
   /**
    * Recalculates and saves the fueling plan of the user's local day that contains a completed
    * workout. `Workout.date` is an instant, while `calculateFuelingPlanForDate` takes a calendar day.
@@ -1518,6 +1532,7 @@ export const metabolicService = {
     )
 
     if (persist) {
+      await this.keepSavedMeals(userId, dateKey, finalPlan)
       await nutritionRepository.upsert(
         userId,
         targetDateStart,
@@ -1698,6 +1713,7 @@ export const metabolicService = {
       )
 
       if (persist) {
+        await this.keepSavedMeals(userId, dateKey, finalPlan)
         await nutritionRepository.upsert(
           userId,
           date,

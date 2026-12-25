@@ -2547,7 +2547,7 @@ model PersonalBest {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   
-  type      String   // RUN_1K, RUN_5K, POWER_5S, POWER_20M, CLIMB_MAX, etc.
+  type      String   // RUN_5K, POWER_20M and ELEVATION_GAIN (cycling), RUN_POWER_20M, OTHER_ELEVATION_GAIN, etc.
   category  String   // RUN, CYCLE, SWIM, OTHER
   value     Float
   unit      String

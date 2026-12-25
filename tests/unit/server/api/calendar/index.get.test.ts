@@ -145,6 +145,26 @@ describe('GET /api/calendar threshold milestones', () => {
     vi.mocked(prisma.personalBest.findMany).mockResolvedValue([] as any)
   })
 
+  it.each([
+    ['POWER_20M', 'CYCLE', 'POWER_20M', '20M Power (250W)'],
+    ['POWER_20M', 'RUN', 'RUN_POWER_20M', 'Running 20M Power (250W)'],
+    ['OTHER_POWER_20M', 'OTHER', 'OTHER_POWER_20M', 'Other Sports 20M Power (250W)']
+  ])('names the sport of a %s record of %s', async (type, category, metric, title) => {
+    const handler = await getHandler()
+    const date = new Date('2025-02-05T10:00:00Z')
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([] as any)
+    vi.mocked(prisma.personalBest.findMany).mockResolvedValue([
+      { id: 'pb-1', type, category, value: 250, unit: 'W', date }
+    ] as any)
+
+    const result = await handler({} as any)
+
+    expect(result.activities.find((activity: any) => activity.source === 'pb')).toMatchObject({
+      metric,
+      title
+    })
+  })
+
   it('returns threshold milestones on the workout date with sport-specific titles', async () => {
     const handler = await getHandler()
     const workoutDate = new Date('2025-02-05T10:00:00Z')

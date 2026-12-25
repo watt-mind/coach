@@ -4,6 +4,8 @@ import { listTaskRunsForUser } from '../../utils/task-dispatcher'
 const ACTIVE_STATUSES = new Set([
   'EXECUTING',
   'QUEUED',
+  'DEQUEUED',
+  'WAITING',
   'WAITING_FOR_DEPLOY',
   'REATTEMPTING',
   'FROZEN',

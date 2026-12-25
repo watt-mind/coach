@@ -647,4 +647,30 @@ describe('POST /api/nutrition/:id/log', () => {
     expect(data.lunch).toHaveLength(1)
     expect(data.snacks).toBeUndefined()
   })
+
+  it.each([
+    [{ name: 'Kávé', amount: 2, unit: 'cup' }, 480],
+    [{ name: 'Vizet ittam' }, 250],
+    [{ name: 'Water', amount: 500, unit: 'ml' }, 500],
+    [{ name: 'Sör', amount: 33, unit: 'cl' }, 330],
+    [{ name: 'Tej', amount: 2, unit: 'dl' }, 200],
+    [{ name: 'Tea', quantity: '2,5 dl' }, 250],
+    [{ name: 'Tea', quantity: '2 glasses' }, 500],
+    [{ name: 'Izoital', amount: 30, unit: 'g' }, 250]
+  ])('counts a drink the model returned without a volume: %o (CW-1277)', async (drink, ml) => {
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+      items: [{ ...drink, entryType: 'HYDRATION', calories: 0, protein: 0, carbs: 0, fat: 0 }]
+    } as any)
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null as any)
+    vi.mocked(nutritionRepository.create).mockResolvedValue({ id: 'n1' } as any)
+
+    const handler = await getHandler()
+    const result: any = await handler({
+      params: { id: '2026-07-21' },
+      body: { query: 'drink' }
+    } as any)
+
+    expect(vi.mocked(nutritionRepository.create).mock.calls[0]![0].waterMl).toBeGreaterThan(0)
+    expect(result.hydration[0].fluidMl).toBe(ml)
+  })
 })

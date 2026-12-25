@@ -530,7 +530,7 @@ function createTransactionDouble(liveWorkoutIds: string[]) {
         return { count: 1 }
       })
     },
-    workout: { update: workoutUpdate }
+    workout: { update: workoutUpdate, findUnique: vi.fn(async (_args: any) => null as any) }
   }
 
   return { live, tx, workoutUpdate }
@@ -700,10 +700,30 @@ describe('deduplicationService.mergeDuplicateGroup concurrent deletion', () => {
     expect(tx.personalBest.deleteMany).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['the end of the links', { 'best-1': 'middle', middle: 'visible' }, 'visible'],
+    ['itself when copies point at each other', { 'best-1': 'middle', middle: 'best-1' }, 'best-1']
+  ])('moves the records of a hidden winner to %s', async (_case, links, expected) => {
+    const { tx } = installTransactionDouble({ liveWorkoutIds: ['best-1', 'dup-1'] })
+    tx.workout.findUnique.mockImplementation(async ({ where }) => {
+      const duplicateOf = (links as Record<string, string>)[where.id] ?? null
+      return { isDuplicate: duplicateOf !== null, duplicateOf }
+    })
+
+    await deduplicationService.mergeDuplicateGroup({
+      ...buildGroup('best-1', 'dup-1'),
+      keepWinnerHidden: true
+    })
+
+    expect(tx.personalBest.updateMany).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ data: { workoutId: expected } })
+    )
+  })
+
   it('works the records of a hidden whole copy out again', async () => {
     const { tx } = installTransactionDouble({ liveWorkoutIds: ['best-1', 'whole-1'] })
-    tx.personalBest.findMany.mockResolvedValue([{ type: 'POWER_20M' }])
-    const rebuild = vi.spyOn(pbDetectionService, 'rebuildPBs').mockResolvedValue()
+    tx.personalBest.findMany.mockResolvedValue([{ type: 'POWER_20M', category: 'CYCLE' }])
+    const rebuild = vi.spyOn(pbDetectionService, 'rebuildPBs').mockResolvedValue(true)
 
     await deduplicationService.mergeDuplicateGroup({
       ...buildGroup('best-1', 'whole-1'),

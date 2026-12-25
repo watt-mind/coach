@@ -1,3 +1,4 @@
+import { parseSportRecordType, withSportRecordTypes } from '../../shared/personal-best-types'
 import { getStressScore } from '../../shared/training-load'
 import { prisma } from './db'
 import {
@@ -406,7 +407,7 @@ export async function getCalendarDataForUser(
     })
   }
 
-  for (const pb of personalBests) {
+  for (const pb of withSportRecordTypes(personalBests)) {
     const dateKey = pb.date.toISOString().split('T')[0] ?? ''
     if (!activitiesByDate.has(dateKey)) activitiesByDate.set(dateKey, [])
     const existing = activitiesByDate.get(dateKey)!
@@ -419,12 +420,17 @@ export async function getCalendarDataForUser(
       continue
     }
 
-    let displayType = pb.type
+    const sportRecord = parseSportRecordType(pb.type)
+    let displayType = (sportRecord?.baseType ?? pb.type)
       .split('_')
       .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
       .join(' ')
-    if (pb.type.startsWith('RUN_')) displayType = `${pb.type.replace('RUN_', '')} Run`
-    else if (pb.type.startsWith('POWER_')) displayType = `${pb.type.replace('POWER_', '')} Power`
+    if (sportRecord) {
+      if (sportRecord.baseType.startsWith('POWER_'))
+        displayType = `${sportRecord.baseType.replace('POWER_', '')} Power`
+      if (sportRecord.sport === 'RUN') displayType = `Running ${displayType}`
+      if (sportRecord.sport === 'OTHER') displayType = `Other Sports ${displayType}`
+    } else if (pb.type.startsWith('RUN_')) displayType = `${pb.type.replace('RUN_', '')} Run`
 
     let displayValue = `${pb.value}${pb.unit}`
     if (pb.type.startsWith('RUN_') && pb.unit.toLowerCase() === 's') {
