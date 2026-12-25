@@ -160,6 +160,8 @@
   "wizard_metric": "Metric",
   "wizard_metric_hint": "What do you want to improve?",
   "wizard_current_value": "Current value",
+  "wizard_current_from_ftp": "From the FTP in your sport settings. Change it there.",
+  "wizard_current_from_weight": "From the weight in your profile. Change it in the basic settings.",
   "wizard_target_value": "Target value",
   "wizard_weekly_target": "Weekly target",
   "wizard_weekly_hint": "Commitment per week",

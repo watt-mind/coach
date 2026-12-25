@@ -1371,5 +1371,6 @@
   "result_harder": "Тяжелее, чем планировалось",
   "result_planned": "план: {value}",
   "result_target": "цель: {value}",
-  "result_intervals": "{count, plural, one {# интервал} few {# интервала} many {# интервалов} other {# интервала}}"
+  "result_intervals": "{count, plural, one {# интервал} few {# интервала} many {# интервалов} other {# интервала}}",
+  "index_period_unavailable": "Подробная аналитика ИИ доступна за последние 7, 14, 30 или 90 дней."
 }

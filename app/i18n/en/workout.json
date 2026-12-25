@@ -1371,5 +1371,6 @@
   "result_harder": "Harder than planned",
   "result_planned": "planned {value}",
   "result_target": "target {value}",
-  "result_intervals": "{count, plural, one {# interval} other {# intervals}}"
+  "result_intervals": "{count, plural, one {# interval} other {# intervals}}",
+  "index_period_unavailable": "Detailed AI insights are available for the last 7, 14, 30 or 90 days."
 }

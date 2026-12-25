@@ -569,6 +569,7 @@ describe('PATCH /api/library/plans/:id/architect clearing structure', () => {
       type: 'Note',
       structuredWorkout: Prisma.JsonNull,
       structureHash: null,
+      structureRevision: { increment: 1 },
       distanceMeters: null,
       workIntensity: null
     })
@@ -588,7 +589,9 @@ describe('PATCH /api/library/plans/:id/architect clearing structure', () => {
       await save({ ...note, id, type: 'Ride', category: 'Workout', tss, structuredWorkout: {} })
 
       const write = op === 'update' ? prisma.plannedWorkout.update : prisma.plannedWorkout.create
-      expect(vi.mocked(write).mock.calls[0]![0].data.tss).toBe(saved)
+      const { data } = vi.mocked(write).mock.calls[0]![0]
+      expect(data.tss).toBe(saved)
+      expect(data.structureRevision).toEqual(op === 'update' ? { increment: 1 } : undefined)
     }
   )
 
@@ -598,5 +601,6 @@ describe('PATCH /api/library/plans/:id/architect clearing structure', () => {
     await save(withoutStructure)
 
     expect(updatedData()).not.toHaveProperty('structuredWorkout')
+    expect(updatedData()).not.toHaveProperty('structureRevision')
   })
 })

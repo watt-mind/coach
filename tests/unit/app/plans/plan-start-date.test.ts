@@ -4,8 +4,7 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { computed } from 'vue'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import PlanList from '../../../../app/pages/plans/index.vue'
-import PlanOverview from '../../../../app/pages/library/plans/[id]/overview.vue'
+import PlanUseModal from '../../../../app/components/plans/library/PlanUseModal.vue'
 
 vi.mock('@tolgee/vue', () => ({
   useTranslate: () => ({ t: computed(() => (key: string) => key) }),
@@ -24,8 +23,11 @@ const fetchMock = vi.fn(async (request: unknown) => {
 vi.stubGlobal('$fetch', fetchMock)
 afterAll(() => vi.unstubAllGlobals())
 
-async function mountPage(page: any) {
-  const wrapper = await mountSuspended(page, { shallow: true })
+async function mountModal() {
+  const wrapper = await mountSuspended(PlanUseModal, {
+    shallow: true,
+    props: { plan: { id: 'plan-1', name: 'Base' } }
+  })
   return (wrapper.vm as any).$.setupState
 }
 
@@ -35,18 +37,8 @@ const sentTo = (url: string) =>
 describe(`plan start date requests (TZ=${process.env.TZ})`, () => {
   beforeEach(() => fetchMock.mockClear())
 
-  it('sends the selected day when activating from the plan list', async () => {
-    const state = await mountPage(PlanList)
-    state.selectedTemplate = { id: 'plan-1' }
-    state.startDate = '2026-01-01'
-
-    await state.confirmUse()
-
-    expect(sentTo('/api/plans/plan-1/activate')).toEqual({ startDate: '2026-01-01' })
-  })
-
   it('sends the selected day for library self activation', async () => {
-    const state = await mountPage(PlanOverview)
+    const state = await mountModal()
     state.startDate = '2026-01-01'
 
     await state.confirmUsePlan()
@@ -55,7 +47,7 @@ describe(`plan start date requests (TZ=${process.env.TZ})`, () => {
   })
 
   it('sends the selected day for library coach application', async () => {
-    const state = await mountPage(PlanOverview)
+    const state = await mountModal()
     state.selectedTargetUserId = 'athlete-1'
     state.startDate = '2026-01-01'
 

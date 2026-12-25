@@ -35,6 +35,11 @@ vi.mock('../../../../../server/utils/repositories/nutritionRepository', async (i
   }
 })
 
+vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../server/utils/date')>()),
+  getUserTimezone: vi.fn(async () => 'America/New_York')
+}))
+
 const getHandler = async () => {
   const mod = await import('../../../../../server/api/nutrition/hydration-quick-add.post')
   return mod.default
@@ -96,6 +101,24 @@ describe('POST /api/nutrition/hydration-quick-add', () => {
         body: { date: '2026-07-21', volumeMl: 300 }
       } as any)
     ).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it.each([
+    // 21:30 in New York, on the 21st
+    ['today', '2026-07-21', '2026-07-22T01:30:00.000Z'],
+    ['an earlier day', '2026-07-19', '2026-07-20T01:30:00.000Z']
+  ])('puts water for %s on that day', async (_name, date, loggedAt) => {
+    vi.useFakeTimers({ now: new Date('2026-07-22T01:30:00Z'), toFake: ['Date'] })
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null)
+    vi.mocked(nutritionRepository.create).mockResolvedValue({ id: 'n1' } as any)
+    try {
+      const handler = await getHandler()
+      await handler({ context: {}, body: { date, volumeMl: 300 } } as any)
+    } finally {
+      vi.useRealTimers()
+    }
+    const [data] = vi.mocked(nutritionRepository.create).mock.calls[0]! as any
+    expect(data.snacks[0].logged_at).toBe(loggedAt)
   })
 
   it('keeps a synced water total that has no items behind it (CW-1271)', async () => {

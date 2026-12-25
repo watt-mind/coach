@@ -2,11 +2,11 @@ import { createError } from 'h3'
 import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
 
-/** Matches planned workouts that count as not done, neither by status nor by a linked activity. */
+/** Matches planned workouts that count as not done, neither by status nor by a visible activity. */
 export const NOT_COMPLETED = {
   OR: [{ completed: false }, { completed: null }],
   completionStatus: { not: 'COMPLETED' },
-  completedWorkouts: { none: {} }
+  completedWorkouts: { none: { isDuplicate: false } }
 } satisfies Prisma.PlannedWorkoutWhereInput
 
 /**

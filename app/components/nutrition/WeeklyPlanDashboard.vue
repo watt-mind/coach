@@ -583,7 +583,11 @@
   import { useTranslate } from '@tolgee/vue'
   import { absorptionNoteKey } from '~/utils/nutrition-absorption'
   import { addDays, format, parseISO } from 'date-fns'
-  import { mealMatchesWindowSession, resolveWindowKey } from '#shared/window-keys'
+  import {
+    isMealOfFormerSlotKey,
+    mealMatchesWindowSession,
+    resolveWindowKey
+  } from '#shared/window-keys'
 
   const { serverError } = useServerMessage()
 
@@ -665,6 +669,7 @@
 
     const key = resolveWindowKey(window)
     if (meal.windowType === key) return true
+    if (isMealOfFormerSlotKey(meal, window, dayWindows)) return true
 
     // Meals locked before windows had stable keys stored the bare type; those belong to the first
     // window of that type on the day, not to every one of them.

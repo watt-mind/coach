@@ -20,6 +20,7 @@ vi.mock('../../../../../server/utils/analyticsScope', () => ({
 }))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    user: { findMany: async () => [] },
     workout: { findMany: mocks.workouts },
     plannedWorkout: { findMany: mocks.planned }
   }

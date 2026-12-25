@@ -270,7 +270,7 @@ export default defineEventHandler(async (event) => {
         metric: data.metric,
         targetValue: data.targetValue,
         startValue: data.startValue,
-        currentValue: data.currentValue || data.startValue,
+        currentValue: data.currentValue ?? data.startValue,
         priority: data.priority,
         aiContext: data.aiContext || `Goal: ${data.title}. Type: ${data.type}.`,
         phase: data.phase,

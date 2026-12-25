@@ -852,6 +852,7 @@
   "store_workout_failed_desc": "No se pudo crear el entrenamiento.",
   "store_plan_updated": "Plan actualizado",
   "store_plan_updated_desc": "El entrenamiento se ha modificado según la recomendación.",
+  "store_plan_updated_no_steps_desc": "El entrenamiento se ha modificado, pero no se pudieron crear sus pasos. Genéralos en la página del entrenamiento.",
   "store_accept_failed_desc": "No se pudo aceptar la recomendación.",
   "data_status_none": "Sin datos",
   "data_status_current": "Al día",
@@ -892,5 +893,7 @@
   "today_ready_strained": "Recuperación por debajo de lo habitual",
   "today_ready_unknown": "Aún no hay datos de hoy",
   "today_also": "También hoy",
-  "today_see_result": "Ver cómo fue"
+  "today_see_result": "Ver cómo fue",
+  "today_skipped": "Omitido",
+  "today_workout_load_failed": "No se pudo cargar el entrenamiento de hoy."
 }

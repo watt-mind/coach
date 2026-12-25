@@ -64,7 +64,10 @@ describe.each(routes)('anchor workout ownership: %s', (_name, call) => {
     vi.clearAllMocks()
     repo.getById.mockResolvedValue({ id: 'plan-1', status: 'DRAFT', blocks: [] })
     repo.list.mockResolvedValue([])
-    prisma.trainingBlock.findFirst.mockResolvedValue({ id: 'b' })
+    prisma.trainingBlock.findFirst.mockResolvedValue({
+      id: 'b',
+      plan: { id: 'plan-1', status: 'DRAFT', isTemplate: false }
+    })
     prisma.trainingWeek.findFirst.mockResolvedValue({ id: 'w' })
     dispatchTask.mockResolvedValue({ id: 'run-1' })
   })
@@ -127,5 +130,27 @@ describe('plan activation anchors (CW-1272)', () => {
       expect.objectContaining({ blockId: 'block-1', anchorWorkoutIds: ['mine'] }),
       expect.objectContaining({ blockId: 'block-2', anchorWorkoutIds: ['mine'] })
     ])
+  })
+})
+
+it.each([
+  ['DRAFT', true],
+  ['ACTIVE', false]
+])('asks for a week of a plan that is %s with preview: %s', async (status, preview) => {
+  vi.clearAllMocks()
+  prisma.plannedWorkout.count.mockResolvedValue(0)
+  prisma.trainingBlock.findFirst.mockResolvedValue({
+    id: 'b',
+    plan: { id: 'plan-1', status, isTemplate: false }
+  })
+  prisma.trainingWeek.findFirst.mockResolvedValue({ id: 'w' })
+  dispatchTask.mockResolvedValue({ id: 'run-1' })
+
+  await generateWeek({ body: { blockId: 'b', weekId: 'w' } })
+
+  expect(dispatchTask.mock.calls[0]![1]).toMatchObject({
+    trainingWeekId: 'w',
+    planId: 'plan-1',
+    preview
   })
 })

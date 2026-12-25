@@ -130,8 +130,9 @@ export const generateWorkoutMessagesTask = task({
       workout.type || ''
     )
     const { targetPolicy } = resolveWorkoutTargeting(sportSettings)
-    await writeCanonicalPlannedWorkoutStructure({
+    const write = await writeCanonicalPlannedWorkoutStructure({
       plannedWorkoutId,
+      expectedStructureRevision: workout.structureRevision,
       source: 'MANUAL_EDIT',
       structure: updatedStructure,
       zoneProfileSnapshot: structure.zoneProfileSnapshot,
@@ -144,8 +145,12 @@ export const generateWorkoutMessagesTask = task({
         thresholdPace: Number(sportSettings?.thresholdPace || 0)
       },
       fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
-      preservePlannedDuration: workout.durationSec
+      preservePlannedDuration: workout.durationSec,
+      // Messages change no load, and the athlete may have set it by hand.
+      ...(workout.tss != null ? { extra: { tss: workout.tss } } : {})
     })
+    // A new attempt writes messages for the changed steps.
+    if (write.stale) throw new Error('The workout changed while its messages were generated')
 
     const updatedWorkout = await prisma.plannedWorkout.findUnique({
       where: { id: plannedWorkoutId }

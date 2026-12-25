@@ -37,6 +37,7 @@ vi.mock('../../../server/utils/quotas/engine', () => ({ checkQuota: vi.fn() }))
 vi.mock('../../../server/utils/date', () => ({
   getUserTimezone: vi.fn().mockResolvedValue('UTC'),
   getStartOfDaysAgoUTC: () => new Date('2026-12-01'),
+  getUserLocalDate: () => new Date('2026-12-01'),
   formatDateUTC: () => '2026-12-20',
   formatUserDate: () => '2026-12-20'
 }))

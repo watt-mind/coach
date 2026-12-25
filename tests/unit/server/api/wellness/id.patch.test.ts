@@ -448,4 +448,32 @@ describe('PATCH /api/wellness/:id', () => {
       data: expect.objectContaining(saved)
     })
   })
+
+  it('starts again from the new row when an import wrote in between', async () => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    const row = { id, userId: 'user-1', date: new Date('2026-03-04T00:00:00Z'), weight: 70 }
+    const imported = { source: 'garmin', changes: { weight: { old: 70, new: 74 } } }
+    vi.mocked(prisma.wellness.findUnique)
+      .mockResolvedValueOnce({ ...row, updatedAt: new Date(1), history: [] } as any)
+      .mockResolvedValueOnce({
+        ...row,
+        weight: 74,
+        updatedAt: new Date(2),
+        history: [imported]
+      } as any)
+    vi.mocked(prisma.wellness.update).mockRejectedValueOnce(
+      Object.assign(new Error('not found'), { code: 'P2025' })
+    )
+
+    const handler = await getHandler()
+    await handler({ params: { id }, body: { weight: 72 } } as any)
+
+    expect(prisma.wellness.update).toHaveBeenLastCalledWith({
+      where: { id, updatedAt: new Date(2) },
+      data: expect.objectContaining({
+        weight: 72,
+        history: [imported, expect.objectContaining({ source: 'manual_edit' })]
+      })
+    })
+  })
 })

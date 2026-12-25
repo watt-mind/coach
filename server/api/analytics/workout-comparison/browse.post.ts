@@ -37,8 +37,9 @@ export default defineEventHandler(async (event) => {
 
   const filters = result.data
   const timezone = filters.startDate || filters.endDate ? await getUserTimezone(user.id) : 'UTC'
-  const coachedAthletes = await coachingRepository.getAthletesForCoach(user.id).catch(() => [])
-  const accessibleAthletes = coachedAthletes.map((relationship: any) => relationship.athlete)
+  const accessibleAthletes = await coachingRepository
+    .getAthleteNamesForCoach(user.id)
+    .catch(() => [])
   const accessibleUserIds = Array.from(
     new Set([user.id, ...accessibleAthletes.map((athlete: any) => athlete.id)])
   )

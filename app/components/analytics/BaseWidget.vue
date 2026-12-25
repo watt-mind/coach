@@ -16,8 +16,9 @@
     label: string
     data: any[]
     color?: string
-    backgroundColor?: string
-    borderColor?: string
+    backgroundColor?: string | string[]
+    /** A list has one colour for each bar, such as the zones. */
+    borderColor?: string | string[]
     type?: 'line' | 'bar'
     yAxisID?: string
     showLine?: boolean
@@ -102,9 +103,11 @@
     chartColors.orange
   ])
 
-  /** Saved widgets have a hex value here, presets the name of a data colour. */
-  const overlayColor = (color = 'green') =>
+  /** Presets and the server send the name of a data colour, saved widgets can have a hex value. */
+  const lineColor = (color: string) =>
     color in chartColors ? chartLineColor(color as ChartColor) : color
+  const areaColor = (color: string) =>
+    color in chartColors ? chartColors[color as ChartColor] : color
 
   // The same colours as on /performance (PMCChart).
   const metricColors = computed<Record<string, string>>(() => ({
@@ -312,7 +315,9 @@
           type: 'line',
           scaleID: annotation.scaleID,
           value: annotation.value,
-          borderColor: annotation.borderColor || theme.colors.value.chartMuted,
+          borderColor: annotation.borderColor
+            ? lineColor(annotation.borderColor)
+            : theme.colors.value.chartMuted,
           borderDash: annotation.borderDash || [6, 6],
           borderWidth: 1.5,
           label: {
@@ -332,7 +337,7 @@
         type: 'line',
         scaleID: overlay.axis || 'y',
         value: overlay.value,
-        borderColor: overlayColor(overlay.color),
+        borderColor: lineColor(overlay.color || 'green'),
         borderDash: [6, 6],
         borderWidth: 1.5,
         label: {
@@ -367,26 +372,29 @@
             : ['bar', 'stackedBar', 'horizontalBar'].includes(visualType.value)
               ? 'bar'
               : props.config.type || 'line')
-    const color =
-      ds.color || ds.borderColor || seriesColors.value[index % seriesColors.value.length]
     const isBarDataset = datasetType === 'bar'
+    const resolveColor = isBarDataset ? areaColor : lineColor
+    // One colour for each bar, such as the zones.
+    const barColors = Array.isArray(ds.borderColor) ? ds.borderColor.map(areaColor) : null
+    const singleColor = Array.isArray(ds.borderColor) ? undefined : ds.borderColor
+    const color = resolveColor(
+      ds.color || singleColor || seriesColors.value[index % seriesColors.value.length]!
+    )
     const settings = props.config.settings || {}
     const baseOpacity = Math.round(Math.max(0, Math.min(1, settings.opacity ?? 0.5)) * 255)
       .toString(16)
       .padStart(2, '0')
 
-    // Preserve array colors (e.g. zone-colored bars) — don't override with a single value
-    const hasArrayColors = Array.isArray(ds.borderColor) || Array.isArray(ds.backgroundColor)
-
     return {
       ...ds,
       type: datasetType,
       unit: ds.overlayMeta?.unit || resolveDatasetUnit(index),
-      borderColor: hasArrayColors ? ds.borderColor : color,
-      backgroundColor: hasArrayColors
-        ? ds.backgroundColor
-        : ds.backgroundColor ||
-          (isBarDataset
+      borderColor: barColors ?? color,
+      backgroundColor:
+        ds.backgroundColor ||
+        (barColors
+          ? barColors.map((barColor) => withOpacity(barColor, 'cc'))
+          : isBarDataset
             ? withOpacity(color, baseOpacity)
             : visualType.value === 'scatter'
               ? color

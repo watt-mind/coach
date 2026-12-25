@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import type { DropdownMenuItem } from '@nuxt/ui'
+  import { isAnalysisOutdated } from '#shared/analysis-status'
   import AnalysisDetails from '~/components/workouts/detail/AnalysisDetails.vue'
   import PlanComparison from '~/components/workouts/detail/PlanComparison.vue'
   import { getAnalysisStatusColor } from '~/utils/analysis-status'
@@ -47,7 +48,12 @@
   const analysis = computed(() => props.workout.aiAnalysisJson || null)
   const hasAnalysis = computed(() => Boolean(analysis.value || props.workout.aiAnalysis))
   const plan = computed(() => props.workout.plannedWorkout || null)
-  const adherence = computed(() => (plan.value && props.workout.planAdherence) || null)
+  const adherence = computed(() => {
+    const record = props.workout.planAdherence
+    if (!plan.value || !record) return null
+    // A comparison with an earlier plan says nothing about this one
+    return record.plannedWorkoutId && record.plannedWorkoutId !== plan.value.id ? null : record
+  })
   const score = computed<number | null>(() => adherence.value?.overallScore ?? null)
 
   /** The coach's comparison once there is one, until then what the numbers say. */
@@ -211,7 +217,7 @@
     </dl>
 
     <p
-      v-if="workout.aiAnalysisStatus === 'OUTDATED' && hasAnalysis && !analyzing"
+      v-if="isAnalysisOutdated(workout) && hasAnalysis && !analyzing"
       class="mt-4 flex flex-wrap items-center gap-2 text-sm text-warning"
     >
       {{ t('verdict_outdated') }}

@@ -38,6 +38,7 @@ function formatActivityRecommendation(rec: {
   recommendation: string
   confidence: number
   reasoning: string
+  userAccepted?: boolean | null
   analysisJson?: unknown
   plannedWorkout?: {
     id: string
@@ -51,6 +52,36 @@ function formatActivityRecommendation(rec: {
   const analysis = (rec.analysisJson || {}) as Record<string, any>
   const planned = rec.plannedWorkout
   const modifications = analysis.suggested_modifications
+
+  // Once accepted, the changes are in the planned workout itself.
+  if (planned && rec.recommendation !== 'proceed' && !rec.userAccepted) {
+    const isRest = rec.recommendation === 'rest'
+    if (isRest || (modifications && typeof modifications === 'object')) {
+      const { new_title, new_type, new_duration_min, new_tss, description } = modifications ?? {}
+      const kept = isRest
+        ? { title: 'Rest day', type: 'Rest', duration: undefined, tss: undefined }
+        : {
+            title: planned.title,
+            type: planned.type,
+            duration: planned.durationSec ? Math.round(planned.durationSec / 60) : undefined,
+            tss: planned.tss ?? undefined
+          }
+      return {
+        source: 'activity_recommendation' as const,
+        recommendation_id: rec.id,
+        title: new_title || kept.title,
+        type: normalizeSportType(new_type || kept.type),
+        duration_minutes: new_duration_min ?? kept.duration,
+        tss: new_tss ?? kept.tss,
+        description: description || rec.recommendation,
+        decision: rec.recommendation,
+        confidence: rec.confidence,
+        reasoning: rec.reasoning,
+        planned_workout_id: planned.id,
+        replaces: planned.title
+      }
+    }
+  }
 
   if (planned) {
     return {
@@ -127,6 +158,7 @@ export const recommendationTools = (userId: string, timezone: string) => ({
 
       if (activityRec && activityRec.status === 'COMPLETED') {
         const recommendation = formatActivityRecommendation(activityRec)
+        const hasModifications = !!(activityRec.analysisJson as any)?.suggested_modifications
         const mismatch = getMismatch(
           'type' in recommendation ? recommendation.type : undefined,
           args
@@ -150,7 +182,11 @@ export const recommendationTools = (userId: string, timezone: string) => ({
             note: 'The user has to stay indoors: say how to do this workout there, for example on a trainer or a treadmill.'
           }),
           next_action:
-            'This is only a recommendation. To put it on the calendar or publish it to Intervals.icu, call create_planned_workout with these details.',
+            'replaces' in recommendation && !hasModifications
+              ? 'This is only a recommendation, and accept_recommendation cannot apply it. If the user wants to rest, ask whether to move the planned workout with reschedule_planned_workout or remove it with delete_planned_workout, and pass the planned_workout_id as workout_id.'
+              : 'replaces' in recommendation
+                ? 'This is only a recommendation. To change the planned workout this way, call accept_recommendation with the recommendation_id.'
+                : 'This is only a recommendation. To put it on the calendar or publish it to Intervals.icu, call create_planned_workout with these details.',
           recommendation
         }
       }
@@ -183,6 +219,7 @@ export const recommendationTools = (userId: string, timezone: string) => ({
           recommendation: {
             source: 'profile_recommendation' as const,
             recommendation_id: selected.id,
+            generatedAt: selected.generatedAt,
             title: selected.title,
             description: selected.description,
             category: selected.category,
@@ -240,12 +277,18 @@ export const recommendationTools = (userId: string, timezone: string) => ({
         .optional()
         .describe(
           'Recommendation source. Defaults to activity when accepting a daily workout suggestion.'
+        ),
+      generated_at: z
+        .string()
+        .optional()
+        .describe(
+          'For a profile recommendation: its generatedAt, copied exactly from the version you showed the user. If it was updated since, nothing is changed: read it again and show the new version.'
         )
     }),
     needsApproval: async () => true,
-    execute: async ({ recommendation_id, source = 'activity' }) => {
+    execute: async ({ recommendation_id, source = 'activity', generated_at }) => {
       if (source === 'profile') {
-        return completeProfileRecommendation(userId, recommendation_id)
+        return completeProfileRecommendation(userId, recommendation_id, generated_at)
       }
       return acceptActivityRecommendation(userId, recommendation_id)
     }

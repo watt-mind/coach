@@ -229,5 +229,6 @@
   "scope_tags": "Étiquettes",
   "generation_failed": "Échec de la génération",
   "zones_empty": "Aucune donnée d’entraînement pour cette période.",
-  "highlights_too_little_data": "Pas assez de données"
+  "highlights_too_little_data": "Pas assez de données",
+  "insights_unavailable_selection": "Les analyses IA détaillées sont disponibles pour les 7, 14, 30 ou 90 derniers jours, tous sports confondus et sans filtre d'étiquette."
 }

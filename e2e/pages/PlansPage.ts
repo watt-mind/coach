@@ -12,7 +12,7 @@ export class PlansPage {
   }
 
   async goto() {
-    await this.page.goto('/plans', { waitUntil: 'domcontentloaded' })
+    await this.page.goto('/library/plans', { waitUntil: 'domcontentloaded' })
   }
 
   async gotoLibrary() {

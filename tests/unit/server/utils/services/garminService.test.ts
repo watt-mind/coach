@@ -908,6 +908,29 @@ describe('GarminService.runIngestGarmin', () => {
   })
 })
 
+describe('GarminService.runIngestGarmin with wellness turned off', () => {
+  it('fails when the only request it makes fails', async () => {
+    prismaMock.integration.findUnique.mockResolvedValue({
+      id: 'int-123',
+      userId: 'user-123',
+      provider: 'garmin',
+      ingestWorkouts: true,
+      settings: { ingestWellness: false }
+    })
+    prismaMock.integration.update.mockReset().mockResolvedValue({})
+    const fetchers = await import('../../../../../server/utils/garmin')
+    vi.spyOn(fetchers, 'refreshGarminIntegrationPermissions').mockImplementation(
+      async (int: any) => int
+    )
+    vi.spyOn(fetchers, 'fetchGarminActivities').mockRejectedValue(new Error('Garmin is down'))
+
+    await expect(GarminService.runIngestGarmin({ userId: 'user-123' })).rejects.toThrow(
+      'Garmin is down'
+    )
+    expect(prismaMock.integration.update.mock.lastCall?.[0].data.syncStatus).toBe('FAILED')
+  })
+})
+
 describe('GarminService activity push stream & file ingestion', () => {
   it('does not attempt direct REST file download during processActivities when pullToken is absent', async () => {
     prismaMock.user.findUnique.mockResolvedValue({ dashboardSettings: {} })

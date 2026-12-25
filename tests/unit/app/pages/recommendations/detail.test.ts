@@ -18,7 +18,8 @@ vi.mock('@tolgee/vue', async () => {
 const routeId = ref('rec-1')
 
 mockNuxtImport('useRoute', () => () => ({ params: { id: routeId.value } }))
-mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
+const { toastAdd } = vi.hoisted(() => ({ toastAdd: vi.fn() }))
+mockNuxtImport('useToast', () => () => ({ add: toastAdd }))
 mockNuxtImport('useFormat', () => () => ({
   formatDate: (d: unknown) => String(d ?? ''),
   formatShortDate: (d: unknown) => String(d ?? '')
@@ -136,6 +137,61 @@ describe('Recommendation detail history rendering (CW-648)', () => {
 
     expect(wrapper.text()).toContain('Raise FTP with sweet-spot block')
     expect(wrapper.text()).not.toContain('Evolution history')
+  })
+})
+
+describe('Recommendation completion (CW-1327)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('shows why a stale threshold was refused and keeps the recommendation open', async () => {
+    const message = 'This threshold has changed'
+    setActivePinia(createPinia())
+    const fetchMock: any = vi.fn(async (_url: string, options?: { method?: string }) => {
+      if (options?.method === 'PATCH') throw Object.assign(new Error('409'), { data: { message } })
+      return recResponse.value
+    })
+    fetchMock.raw = vi.fn().mockResolvedValue({ _data: null })
+    vi.stubGlobal('$fetch', fetchMock)
+    routeId.value = 'rec-stale'
+    recResponse.value = buildRec()
+    const wrapper = await mountPage()
+
+    await (wrapper.vm as any).updateStatus('COMPLETED')
+
+    expect(toastAdd).toHaveBeenCalledWith(
+      expect.objectContaining({ color: 'error', description: message })
+    )
+    expect((wrapper.vm as any).rec.status).toBe('ACTIVE')
+  })
+
+  it('sends the displayed version and shows the new one when it changed (CW-1338)', async () => {
+    setActivePinia(createPinia())
+    const message = 'This recommendation was updated'
+    const fetchMock: any = vi.fn(async (_url: string, options?: { method?: string }) => {
+      if (options?.method === 'PATCH') {
+        throw Object.assign(new Error('409'), { statusCode: 409, data: { message } })
+      }
+      return recResponse.value
+    })
+    fetchMock.raw = vi.fn().mockResolvedValue({ _data: null })
+    vi.stubGlobal('$fetch', fetchMock)
+    routeId.value = 'rec-updated'
+    recResponse.value = buildRec()
+    const wrapper = await mountPage()
+    recResponse.value = buildRec({
+      title: 'Newer value',
+      generatedAt: '2026-08-11T00:00:00.000Z'
+    })
+
+    await (wrapper.vm as any).updateStatus('COMPLETED')
+    await flushPromises()
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/recommendations/rec-updated', {
+      method: 'PATCH',
+      body: { status: 'COMPLETED', generatedAt: '2026-08-10T00:00:00.000Z' }
+    })
+    expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({ description: message }))
+    expect(wrapper.text()).toContain('Newer value')
   })
 })
 

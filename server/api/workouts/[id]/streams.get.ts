@@ -7,7 +7,11 @@ import {
   DEFAULT_POWER_ZONES
 } from '../../../utils/training-metrics'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
-import { detectIntervals, resolveHrWorkThreshold } from '../../../utils/interval-detection'
+import {
+  detectIntervals,
+  hasReadings,
+  resolveHrWorkThreshold
+} from '../../../utils/interval-detection'
 import { detectClimbs } from '../../../utils/climb-detection'
 import { formatPromptPace } from '../../../utils/ai-prompt-format'
 import {
@@ -143,8 +147,9 @@ export default defineEventHandler(async (event) => {
       const getSampledIndices = (sourceLength: number, targetPoints: number) => {
         if (sourceLength <= targetPoints) return Array.from({ length: sourceLength }, (_, i) => i)
 
-        const step = sourceLength / targetPoints
-        return Array.from({ length: targetPoints }, (_, i) => Math.floor(i * step))
+        // The last point is the last sample, so the finish is never cut off
+        const step = (sourceLength - 1) / (targetPoints - 1)
+        return Array.from({ length: targetPoints }, (_, i) => Math.round(i * step))
       }
       const buildDownsamplingDebug = (stream: Record<string, any>, targetPoints: number) => {
         const originalLengths = {
@@ -313,7 +318,7 @@ export default defineEventHandler(async (event) => {
           Array.isArray(workoutStream.time) &&
           workoutStream.time.length > TARGET_POINTS
         ) {
-          const step = workoutStream.time.length / TARGET_POINTS
+          const step = (workoutStream.time.length - 1) / (TARGET_POINTS - 1)
 
           // Downsample all array fields dynamically
           Object.keys(processedStream).forEach((key) => {
@@ -332,7 +337,7 @@ export default defineEventHandler(async (event) => {
             ) {
               const sampled: any[] = []
               for (let i = 0; i < TARGET_POINTS; i++) {
-                const index = Math.floor(i * step)
+                const index = Math.round(i * step)
                 if (index < streamData.length) {
                   sampled.push(streamData[index])
                 } else {
@@ -360,7 +365,7 @@ export default defineEventHandler(async (event) => {
 
         if (time.length > 0) {
           // Detect Intervals
-          if (watts.length === time.length) {
+          if (watts.length === time.length && hasReadings(watts)) {
             ;(processedStream as any).detectedIntervals = detectIntervals(
               time,
               watts,
@@ -372,6 +377,7 @@ export default defineEventHandler(async (event) => {
             )
           } else if (
             velocity.length === time.length &&
+            hasReadings(velocity) &&
             (workout.type === 'Run' || workout.type === 'Swim')
           ) {
             ;(processedStream as any).detectedIntervals = detectIntervals(
@@ -413,7 +419,7 @@ export default defineEventHandler(async (event) => {
         Array.isArray(workoutStream.time) &&
         workoutStream.time.length > TARGET_POINTS
       ) {
-        const step = workoutStream.time.length / TARGET_POINTS
+        const step = (workoutStream.time.length - 1) / (TARGET_POINTS - 1)
 
         // Downsample all array fields dynamically
         Object.keys(processedStream).forEach((key) => {
@@ -434,7 +440,7 @@ export default defineEventHandler(async (event) => {
           ) {
             const sampled: any[] = []
             for (let i = 0; i < TARGET_POINTS; i++) {
-              const index = Math.floor(i * step)
+              const index = Math.round(i * step)
               if (index < streamData.length) {
                 sampled.push(streamData[index])
               } else {
@@ -459,7 +465,7 @@ export default defineEventHandler(async (event) => {
         const distance = (workoutStream.distance as number[]) || []
 
         if (time.length > 0) {
-          if (watts.length === time.length) {
+          if (watts.length === time.length && hasReadings(watts)) {
             ;(processedStream as any).detectedIntervals = detectIntervals(
               time,
               watts,

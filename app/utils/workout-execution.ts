@@ -10,6 +10,8 @@ export interface PlannedBlock {
   from: number
   to: number
   isWork: boolean
+  /** Name that the interval detection gives to this step. */
+  stepId?: string
 }
 
 const EASY_STEPS = /^(warm|cool|rest|recover)/i
@@ -47,7 +49,7 @@ export function getPlannedBlocks(
 
   const blocks: PlannedBlock[] = []
   let start = 0
-  for (const step of steps) {
+  for (const [index, step] of steps.entries()) {
     const end = start + getStepDuration(step)
     const targets = {
       ...step,
@@ -69,7 +71,8 @@ export function getPlannedBlocks(
         end,
         from: isRamp ? (middle * 2 * low) / (low + high) : middle,
         to: isRamp ? (middle * 2 * high) / (low + high) : middle,
-        isWork: !EASY_STEPS.test(String(step.type ?? ''))
+        isWork: !EASY_STEPS.test(String(step.type ?? '')),
+        stepId: `step-${index}`
       })
     }
     start = end
@@ -125,7 +128,13 @@ export function getWorkIntervalRows(
   metric: ChartMetric
 ): WorkIntervalRow[] {
   const work = intervals.filter(({ type }) => type === 'WORK')
-  const targets = matchIntervalTargets(blocks, work.length)
+  // Detected intervals know their step. A skipped one leaves fewer intervals than planned.
+  const detectedAs = work.map(({ planned_step_id: id }) =>
+    id ? blocks.find(({ isWork, stepId }) => isWork && stepId === id) : undefined
+  )
+  const targets = detectedAs.every((block) => block)
+    ? detectedAs.map((block) => (block!.from + block!.to) / 2)
+    : matchIntervalTargets(blocks, work.length)
   return work
     .map((interval, index) => ({
       number: index + 1,

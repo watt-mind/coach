@@ -2,6 +2,7 @@ import { finishOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { subscribeWithingsWebhooks } from '../../../utils/withings-notifications'
+import { startImportAfterConnect } from '../../../utils/deferred-provider-ingest'
 
 defineRouteMeta({
   openAPI: {
@@ -117,7 +118,6 @@ export default defineEventHandler(async (event) => {
           refreshToken: refresh_token,
           externalUserId: userid.toString(),
           expiresAt,
-          lastSyncAt: new Date(),
           syncStatus: 'SUCCESS'
         }
       })
@@ -132,7 +132,6 @@ export default defineEventHandler(async (event) => {
           externalUserId: userid.toString(),
           expiresAt,
           syncStatus: 'SUCCESS',
-          lastSyncAt: new Date(),
           ingestWorkouts: true
         }
       })
@@ -158,6 +157,8 @@ export default defineEventHandler(async (event) => {
     } catch (subError) {
       console.error('[Withings Callback] Failed to subscribe to notifications:', subError)
     }
+
+    await startImportAfterConnect(user.id, 'withings')
 
     // Redirect back to settings with success message
     return sendRedirect(event, '/settings?withings_success=true')

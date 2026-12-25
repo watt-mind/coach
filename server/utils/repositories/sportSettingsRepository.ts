@@ -1,7 +1,11 @@
 import { createError } from 'h3'
 import { prisma as globalPrisma } from '../db'
 import { toPrismaInputJsonValue } from '../prisma-json'
-import { normalizeTargetPolicy, toLegacyLoadPreference } from '../workout-target-policy'
+import {
+  normalizeTargetPolicy,
+  parseLegacyLoadPreference,
+  toLegacyLoadPreference
+} from '../workout-target-policy'
 import { normalizeTargetFormatPolicy } from '../workout-target-format-policy'
 import { resolveZonesForUpdate } from '../sport-zone-update'
 import { rememberDeletedSportProfiles } from '../deleted-sport-profiles'
@@ -12,6 +16,50 @@ function resolveTargetPolicyAndLoadPreference(setting: any) {
   const loadPreference = toLegacyLoadPreference(targetPolicy.fallbackOrder)
   const targetFormatPolicy = normalizeTargetFormatPolicy(setting?.targetFormatPolicy)
   return { targetPolicy, loadPreference, targetFormatPolicy }
+}
+
+/** The target settings to write to a stored profile: only those that the payload has. */
+function resolveTargetUpdate(existing: any, setting: any) {
+  const update: Record<string, any> = {}
+  if (setting.targetFormatPolicy) {
+    update.targetFormatPolicy = toPrismaInputJsonValue(
+      normalizeTargetFormatPolicy(setting.targetFormatPolicy)
+    )
+  }
+
+  let targetPolicy
+  if (setting.targetPolicy) {
+    targetPolicy = normalizeTargetPolicy(setting.targetPolicy, setting.loadPreference)
+  } else if (setting.loadPreference) {
+    const stored = resolveTargetPolicyAndLoadPreference(existing)
+    const fallbackOrder = parseLegacyLoadPreference(setting.loadPreference)
+    // The preference cannot express RPE, so the same one again must not replace the stored order
+    if (toLegacyLoadPreference(fallbackOrder) !== stored.loadPreference) {
+      targetPolicy = normalizeTargetPolicy({
+        ...stored.targetPolicy,
+        primaryMetric: fallbackOrder[0],
+        fallbackOrder
+      })
+    }
+  }
+  if (targetPolicy) {
+    update.targetPolicy = toPrismaInputJsonValue(targetPolicy)
+    update.loadPreference = toLegacyLoadPreference(targetPolicy.fallbackOrder)
+  }
+  return update
+}
+
+/**
+ * The values of the Default profile to copy to the user: only those this update changed, so that
+ * renaming the profile cannot bring an older value back.
+ */
+function changedUserMetrics(existing: any, setting: any, saved: any) {
+  const metrics = ['ftp', 'lthr', 'maxHr', 'restingHr'] as const
+  return Object.fromEntries(
+    metrics
+      .filter((key) => setting[key] !== undefined && saved[key] !== (existing?.[key] ?? null))
+      .map((key) => [key, saved[key]])
+  )
 }
 
 function normalizePersistedSetting(setting: any) {
@@ -215,8 +263,6 @@ export const sportSettingsRepository = {
           if (existing.userId !== userId) {
             throw createError({ statusCode: 404, message: 'Sport settings not found' })
           }
-          const { targetPolicy, loadPreference, targetFormatPolicy } =
-            resolveTargetPolicyAndLoadPreference(setting)
           const zones = resolveZonesForUpdate(existing, setting)
           const updated = await prisma.sportSettings.update({
             where: { id: existing.id, userId },
@@ -242,24 +288,15 @@ export const sportSettingsRepository = {
               paceZones: setting.paceZones || undefined,
               warmupTime: setting.warmupTime,
               cooldownTime: setting.cooldownTime,
-              loadPreference,
               zoneConfiguration: setting.zoneConfiguration || undefined,
-              targetPolicy: toPrismaInputJsonValue(targetPolicy),
-              targetFormatPolicy: toPrismaInputJsonValue(targetFormatPolicy)
+              ...resolveTargetUpdate(existing, setting)
             }
           })
 
           // Sync back to User model if this is the Default profile
-          if (updated.isDefault) {
-            await prisma.user.update({
-              where: { id: userId },
-              data: {
-                ftp: updated.ftp,
-                lthr: updated.lthr,
-                maxHr: updated.maxHr,
-                restingHr: updated.restingHr
-              }
-            })
+          const userMetrics = changedUserMetrics(existing, setting, updated)
+          if (updated.isDefault && Object.keys(userMetrics).length > 0) {
+            await prisma.user.update({ where: { id: userId }, data: userMetrics })
           }
 
           results.push(normalizePersistedSetting(updated))
@@ -312,10 +349,8 @@ export const sportSettingsRepository = {
             paceZones: setting.paceZones || undefined,
             warmupTime: setting.warmupTime,
             cooldownTime: setting.cooldownTime,
-            loadPreference,
             zoneConfiguration: setting.zoneConfiguration || undefined,
-            targetPolicy: toPrismaInputJsonValue(targetPolicy),
-            targetFormatPolicy: toPrismaInputJsonValue(targetFormatPolicy)
+            ...resolveTargetUpdate(current, setting)
           },
           create: {
             userId,
@@ -329,16 +364,9 @@ export const sportSettingsRepository = {
         })
 
         // Sync back to User model if this is the Default profile
-        if (upserted.isDefault) {
-          await prisma.user.update({
-            where: { id: userId },
-            data: {
-              ftp: upserted.ftp,
-              lthr: upserted.lthr,
-              maxHr: upserted.maxHr,
-              restingHr: upserted.restingHr
-            }
-          })
+        const userMetrics = changedUserMetrics(current, setting, upserted)
+        if (upserted.isDefault && Object.keys(userMetrics).length > 0) {
+          await prisma.user.update({ where: { id: userId }, data: userMetrics })
         }
 
         results.push(normalizePersistedSetting(upserted))

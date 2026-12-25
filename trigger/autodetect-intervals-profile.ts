@@ -2,6 +2,7 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { IntervalsService } from '../server/utils/services/intervalsService'
+import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { userIngestionQueue } from './queues'
 import { registerTaskHandler } from '../server/utils/task-registry'
 
@@ -15,7 +16,9 @@ export async function runAutodetectIntervalsProfile(payload: AutodetectIntervals
   const user = await prisma.user.findUnique({ where: { id: userId } })
   if (!user) throw new Error('User not found')
 
-  const hrZones = (user.hrZones as any[]) || []
+  // Zones live in the sport settings; the field on the user is legacy
+  const defaultProfile = await sportSettingsRepository.getDefault(userId)
+  const hrZones = (defaultProfile?.hrZones as any[]) || []
   const isIncomplete =
     !user.ftp || user.ftp === 0 || !user.maxHr || user.maxHr === 0 || hrZones.length === 0
 
