@@ -137,4 +137,10 @@ describe('the session RPE load', () => {
     await editWorkout('u1', { ...stored, sessionRpe: 300, ...values }, edit)
     expect(written()).not.toHaveProperty('sessionRpe')
   })
+
+  it('keeps the provider value when the same effort is sent again', async () => {
+    const workout = { ...stored, sessionRpe: 300, rpe: 6 }
+    await editWorkout('u1', workout, {}, { rpe: 6, feel: 4 })
+    expect(written()).not.toHaveProperty('sessionRpe')
+  })
 })

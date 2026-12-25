@@ -850,6 +850,7 @@
     } else {
       form.eventIds.splice(index, 1)
     }
+    if (followsEvents) form.targetDate = latestEventDay()
 
     // Update form details based on the LAST selected event (as primary)
     if (form.eventIds.length > 0) {
@@ -867,7 +868,6 @@
         }
 
         form.eventDate = new Date(primaryEvent.date).toISOString().split('T')[0]
-        if (followsEvents) form.targetDate = latestEventDay()
         form.description = props.prefill?.description || primaryEvent.description || ''
         form.eventId = primaryEvent.id // Keep for compat
 

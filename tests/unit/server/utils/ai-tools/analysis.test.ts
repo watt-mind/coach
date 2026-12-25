@@ -2,11 +2,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { analysisTools } from '../../../../../server/utils/ai-tools/analysis'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import type { AiSettings } from '../../../../../server/utils/ai-user-settings'
+import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 import { prisma } from '../../../../../server/utils/db'
 import {
   getInitialPMCValues,
   calculateProjectedPMC
 } from '../../../../../server/utils/training-stress'
+
+vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
 
 // Mock the repository
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
@@ -18,7 +21,8 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     report: {
-      create: vi.fn()
+      create: vi.fn(),
+      update: vi.fn()
     },
     plannedWorkout: {
       findMany: vi.fn()
@@ -102,6 +106,22 @@ describe('analysisTools', () => {
   })
 
   describe('generate_report', () => {
+    it('marks the report failed when its job cannot be started', async () => {
+      vi.mocked(prisma.report.create).mockResolvedValue({ id: 'r1' } as any)
+      vi.mocked(dispatchTask).mockRejectedValueOnce(new Error('queue down'))
+
+      const result = await tools.generate_report.execute!(
+        { type: 'WEEKLY_TRAINING' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject({ error: expect.stringContaining('queue down') })
+      expect(prisma.report.update).toHaveBeenCalledWith({
+        where: { id: 'r1' },
+        data: { status: 'FAILED' }
+      })
+    })
+
     it('should only include nutrition reports when enabled', () => {
       const settingsWithNutrition = { ...mockSettings, nutritionTrackingEnabled: true }
       const toolsWithNutrition = analysisTools(userId, timezone, settingsWithNutrition)

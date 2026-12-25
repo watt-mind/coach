@@ -15,14 +15,19 @@ const day = (value: string) => new Date(`${value}T00:00:00.000Z`)
 const race = { id: 'race', date: day('2026-10-10'), endDate: null }
 const tuneUp = { id: 'tune-up', date: day('2026-09-05'), endDate: null }
 
-async function move(goal: Record<string, unknown>, to: string, eventId = 'race') {
+async function move(
+  goal: Record<string, unknown>,
+  to: string,
+  eventId = 'race',
+  linkedAfter = [{ id: 'goal' }]
+) {
   const event = eventId === 'race' ? race : tuneUp
   db.event.findFirst
     .mockResolvedValueOnce({
       id: eventId,
       goals: [{ id: 'goal', eventDate: null, events: [race, tuneUp], ...goal }]
     })
-    .mockResolvedValueOnce({ ...event, date: day(to) })
+    .mockResolvedValueOnce({ ...event, date: day(to), goals: linkedAfter })
   await keepGoalDeadlines('user-1', { id: eventId }, async () => undefined)
 }
 
@@ -43,6 +48,12 @@ describe('keepGoalDeadlines', () => {
 
   it('keeps a deadline the athlete set to another day', async () => {
     await move({ targetDate: day('2026-10-31') }, '2026-10-24')
+
+    expect(db.goal.update).not.toHaveBeenCalled()
+  })
+
+  it('keeps the deadline of a goal that the same change unlinked', async () => {
+    await move({ targetDate: day('2026-10-10') }, '2026-10-24', 'race', [])
 
     expect(db.goal.update).not.toHaveBeenCalled()
   })

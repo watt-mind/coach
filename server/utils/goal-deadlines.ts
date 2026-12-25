@@ -38,12 +38,14 @@ export async function keepGoalDeadlines<T>(
 
   const moved = await tx.event.findFirst({
     where: { id: before.id, userId },
-    select: { id: true, date: true, endDate: true }
+    select: { id: true, date: true, endDate: true, goals: { select: { id: true } } }
   })
   if (!moved) return result
 
   const timezone = await getUserTimezone(userId)
   for (const goal of before.goals) {
+    // The same change can take the event away from a goal.
+    if (!moved.goals.some(({ id }) => id === goal.id)) continue
     const oldDay = latestEventDay(goal.events)
     const newDay = latestEventDay(goal.events.map((e) => (e.id === moved.id ? moved : e)))
     if (oldDay === newDay) continue

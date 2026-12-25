@@ -312,6 +312,20 @@ describe('EventGoalWizard', () => {
       expect(body('POST').title).toBe('')
     })
 
+    it('takes the deadline from the new race after the first one was deselected', async () => {
+      const first = { id: 'first', title: 'First', date: '2026-10-15' }
+      const second = { id: 'second', title: 'Second', date: '2026-11-20' }
+      fetchMock.mockResolvedValue([first, second])
+      const vm = mount(EventGoalWizard, { global: { stubs } }).vm as any
+      vm.selectType('EVENT')
+      await flushPromises()
+      vm.toggleUserEvent(first)
+      vm.toggleUserEvent(first)
+      vm.toggleUserEvent(second)
+
+      expect(vm.form.targetDate).toBe('2026-11-20')
+    })
+
     it('keeps a suggested event goal while its event is picked', async () => {
       const race = { id: 'race', title: 'Spring Race', date: '2026-10-15' }
       fetchMock.mockResolvedValue([race])

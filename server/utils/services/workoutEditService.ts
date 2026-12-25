@@ -48,7 +48,9 @@ export async function editWorkout(
 
   // Session-RPE load follows an edit of either value. Without one, a provider's value stays.
   const durationSec = edit.durationSec ?? workout.durationSec
-  if (extra.rpe !== undefined || durationSec !== workout.durationSec) {
+  const isEffortEdited =
+    extra.rpe !== undefined && (extra.rpe !== workout.rpe || workout.sessionRpe == null)
+  if (isEffortEdited || durationSec !== workout.durationSec) {
     const effort = extra.rpe ?? workout.rpe
     if (effort || !(durationSec > 0)) updateData.sessionRpe = getSessionRpe(effort, durationSec)
   }

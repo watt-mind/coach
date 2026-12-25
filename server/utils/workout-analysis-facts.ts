@@ -2959,11 +2959,15 @@ function medianOf(values: Array<number | null | undefined>): number | null {
  * actually frame the session as the event itself remain.
  */
 const RACE_TITLE_PATTERN =
-  /(?<![\p{L}\p{N}])(?:races?|racing|criteriums?|triathlons?|marathons?|event day|goal event|target event|a[- ]event|wettkampf|wedstrijd|compétition|competición|competizione|gara|marat[oó]n|maratona|triatl[oó]n|verseny|гонка|соревнования|марафон|триатлон)(?![\p{L}\p{N}])|レース|マラソン|比赛|比賽|马拉松/u
+  /(?<![\p{L}\p{N}])(?:races?|racing|criteriums?|triathlons?|(?:half|semi)?marathons?|halbmarathon|event day|goal event|target event|a[- ]event|wettkampf|wedstrijd|compétition|competición|competizione|gara|(?:fél)?marat[oó]n|maratona|triatl[oó]n|verseny|гонка|соревнования|(?:полу)?марафон|триатлон)(?![\p{L}\p{N}])|レース|マラソン|比赛|比賽|马拉松/u
 
 /** Words that make a session with a race word preparation for one, or its aftermath. */
 const RACE_PREPARATION_PATTERN =
-  /(?<![\p{L}\p{N}])(?:before|after|until|towards?|ahead of|pre|post|prep|preparation|preparing|simulation|rehearsal|practice|training|recovery|openers|race[- ](?:pace|specific|week)|marathon[- ](?:pace|block)|vorbereitung|simulación|préparation|avant|après|récupération|preparación|antes|después|recuperación|preparazione|prima d(?:i|ella|el)|dopo|recupero|allenamento|entrenamiento|entraînement|voorbereiding|herstel|felkészülés|előtt|után|подготовка|перед|после|тренировка)(?![\p{L}\p{N}])|準備|練習|レース前|レース後|备战|赛前|赛后|训练|恢复/u
+  /(?<![\p{L}\p{N}])(?:pre|post|prep|preparation|preparing|simulation|rehearsal|practice|training|recovery|openers|shakeout|race[- ](?:pace|specific|week|effort)|marathon[- ](?:pace|block|plan|effort)|(?:race|marathon|wettkampf|wedstrijd|verseny|maraton)[- ]temp[oó]|allure[- ](?:de )?(?:compétition|(?:semi[- ])?marathon)|ritmo[- ](?:(?:de|di) )?(?:competición|gara|(?:mezza |media )?marat[oó]na?)|темп (?:полу)?марафон\p{L}*|vorbereitung|simulación|préparation|récupération|preparación|recuperación|preparazione|recupero|allenamento|entrenamiento|entraînement|voorbereiding|herstel|felkészülés|előtti?|utáni?|подготовка|тренировка)(?![\p{L}\p{N}])|準備|練習|レース前|レース後|备战|赛前|赛后|训练|恢复|(?:レース|マラソン)ペース|(?:比赛|马拉松)配速/u
+
+/** Words that put a session before or after a race when they come first: "easy run after the marathon". */
+const RACE_PREPOSITION_PATTERN =
+  /(?<![\p{L}\p{N}])(?:before|after|until|towards?|ahead of|avant|après|antes|después|prima d(?:i|ella|el)|dopo|vor|nach|voor|перед|после)(?![\p{L}\p{N}])/u
 
 const RACE_CATEGORIES = ['EVENT', 'RACE_A', 'RACE_B', 'RACE_C']
 /** Strava's `workout_type` of a run and of a ride marked as a race. */
@@ -2986,7 +2990,12 @@ function detectRaceContext(workout: any, plannedWorkout: any): boolean {
   return [workout?.title, ...String(workout?.description || '').split(/[.!?\n。！？]+/)].some(
     (part) => {
       const text = String(part || '').toLowerCase()
-      return RACE_TITLE_PATTERN.test(text) && !RACE_PREPARATION_PATTERN.test(text)
+      const race = RACE_TITLE_PATTERN.exec(text)
+      return (
+        race !== null &&
+        !RACE_PREPARATION_PATTERN.test(text) &&
+        !RACE_PREPOSITION_PATTERN.test(text.slice(0, race.index))
+      )
     }
   )
 }

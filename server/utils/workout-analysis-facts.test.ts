@@ -2690,7 +2690,14 @@ describe('archetype classification robustness (CW-396)', () => {
       'Race pace intervals',
       'Marathon training run',
       'Préparation marathon',
-      'Marathon-Vorbereitung'
+      'Marathon-Vorbereitung',
+      'Easy run after the marathon',
+      'Nach dem Marathon',
+      'Verseny utáni átmozgatás',
+      'Marathon-Tempo 3x5 km',
+      'Allure marathon 3x10',
+      'Ritmo gara 5x1km',
+      'マラソンペース走'
     ]) {
       expect(archetypeOf({ title }), title).not.toBe('race')
     }
@@ -2702,6 +2709,9 @@ describe('archetype classification robustness (CW-396)', () => {
   it('still recognizes races by their wording in other languages', () => {
     for (const title of [
       'Berlin Marathon',
+      'Berlin Marathon after injury',
+      'Berliner Halbmarathon',
+      'Московский полумарафон',
       'Maratona di Roma',
       'Wettkampf',
       'Wedstrijd',
