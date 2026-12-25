@@ -34,7 +34,7 @@
     pending: loading,
     error: fetchError,
     refresh: refreshCampaign
-  } = await useFetch<any>(() => `/api/partners/${slug.value}`, {
+  } = await (useFetch as any)(() => `/api/partners/${slug.value}`, {
     key: () => `partner-campaign-${slug.value}`
   })
 
