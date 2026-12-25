@@ -718,7 +718,9 @@
       return `${ft} ft ${inches} in`
     }
 
-    const displayValue = toDisplayValue(entry.value, entry.metricKey, entry.unit)
+    const displayValue = formatNumber(toDisplayValue(entry.value, entry.metricKey, entry.unit), 2, {
+      trimZeros: true
+    })
     const label = getDisplayUnitLabel(entry.metricKey, entry.unit)
     if (label === '%') return `${displayValue}%`
     return `${displayValue} ${label}`

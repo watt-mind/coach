@@ -278,7 +278,7 @@
                     <span v-else class="text-muted">-</span>
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ data.spO2 ? data.spO2 + '%' : '-' }}
+                    {{ data.spO2 ? `${formatNumber(data.spO2, 1, { trimZeros: true })}%` : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <div class="flex items-center gap-2">

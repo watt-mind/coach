@@ -103,7 +103,7 @@
                       v-if="event.expectedDuration"
                       flat
                       :label="t('page_detail_duration')"
-                      :value="formatNumber(event.expectedDuration, 1, { trimZeros: true })"
+                      :value="formatNumber(event.expectedDuration, 2, { trimZeros: true })"
                       unit="h"
                     />
                     <UiStatCard

@@ -65,7 +65,7 @@ export function useMilestoneText() {
     if (metric === 'FTP') return `${Math.round(value)} W`
     const unit = (milestone.unit || '').trim()
     if (unit.toLowerCase() === 's') return clock(value)
-    return `${Math.round(value * 10) / 10} ${unit}`.trim()
+    return `${formatNumber(value, 1, { trimZeros: true })} ${unit}`.trim()
   }
 
   function milestoneTitle(milestone: CalendarActivity): string {

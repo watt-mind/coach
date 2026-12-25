@@ -13,6 +13,8 @@ export const formatNumber = (
   if (!Number.isFinite(number)) return '–'
   return new Intl.NumberFormat(currentDateLocale().code, {
     minimumFractionDigits: trimZeros ? 0 : digits,
-    maximumFractionDigits: digits
+    maximumFractionDigits: digits,
+    // No minus before a value that rounds to zero.
+    signDisplay: 'negative'
   }).format(number)
 }

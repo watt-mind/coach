@@ -21,6 +21,8 @@ describe('formatNumber', () => {
     expect(formatNumber(8, 1)).toBe('8.0')
     expect(formatNumber(8, 1, { trimZeros: true })).toBe('8')
     expect(formatNumber('7.25', 1)).toBe('7.3')
+    expect(formatNumber(-0.3)).toBe('0')
+    expect(formatNumber(-5)).toBe('-5')
   })
 
   it('shows a dash when there is no number', () => {
