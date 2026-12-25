@@ -165,7 +165,8 @@ const syncIntervalsIntegration = async (user: any, account: any) => {
         expiresAt: account.expires_at ? new Date(account.expires_at * 1000) : undefined,
         externalUserId: account.providerAccountId,
         scope: account.scope,
-        syncStatus: 'SUCCESS'
+        syncStatus: 'SUCCESS',
+        errorMessage: null
       },
       create: {
         userId: user.id,
@@ -177,6 +178,19 @@ const syncIntervalsIntegration = async (user: any, account: any) => {
         scope: account.scope,
         syncStatus: 'SUCCESS',
         ingestWorkouts: true
+      }
+    })
+    await prisma.account.updateMany({
+      where: {
+        userId: user.id,
+        provider: 'intervals',
+        providerAccountId: account.providerAccountId
+      },
+      data: {
+        access_token: account.access_token ?? null,
+        refresh_token: account.refresh_token ?? null,
+        expires_at: account.expires_at ?? null,
+        scope: account.scope ?? null
       }
     })
     console.log('Successfully synced Intervals.icu integration')
@@ -216,7 +230,8 @@ const syncStravaIntegration = async (user: any, account: any) => {
         expiresAt: account.expires_at ? new Date(account.expires_at * 1000) : undefined,
         externalUserId: account.providerAccountId,
         scope: account.scope,
-        syncStatus: 'SUCCESS'
+        syncStatus: 'SUCCESS',
+        errorMessage: null
       },
       create: {
         userId: user.id,
