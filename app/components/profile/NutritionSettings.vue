@@ -52,7 +52,7 @@
         </div>
       </template>
 
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
         <UFormField
           :label="t('nutrition_form_weight')"
           name="weight"
@@ -68,14 +68,14 @@
         </UFormField>
 
         <UFormField :label="t('nutrition_form_bmr')" name="bmr" :help="t('nutrition_help_bmr')">
-          <div class="flex gap-2">
+          <div class="flex flex-wrap gap-2">
             <UInput
               v-model.number="localSettings.bmr"
               type="number"
               :min="500"
               :max="5000"
               placeholder="1600"
-              class="flex-1"
+              class="min-w-36 flex-1"
             >
               <template #trailing>
                 <span class="text-muted text-xs">{{ t('nutrition_unit_kcal_day') }}</span>
@@ -99,7 +99,6 @@
         <UFormField
           :label="t('nutrition_form_activity_level')"
           name="activityLevel"
-          class="md:col-span-1"
           :help="t('nutrition_help_activity_level')"
         >
           <USelectMenu
@@ -171,25 +170,21 @@
           name="metabolicFloor"
           :help="t('nutrition_help_metabolic_floor')"
         >
-          <div class="flex items-center gap-4">
-            <UInput
-              v-model.number="localSettings.metabolicFloor"
-              type="number"
-              :step="0.05"
-              :min="0.1"
-              :max="0.95"
-              class="flex-1"
-            >
-              <template #trailing>
-                <span class="text-muted text-xs"
-                  >{{ Math.round(localSettings.metabolicFloor * 100) }}%</span
-                >
-              </template>
-            </UInput>
-          </div>
+          <UInput
+            v-model.number="metabolicFloorPercent"
+            type="number"
+            :step="5"
+            :min="10"
+            :max="95"
+            class="w-full"
+          >
+            <template #trailing>
+              <span class="text-muted text-xs">%</span>
+            </template>
+          </UInput>
         </UFormField>
 
-        <div class="md:col-span-2 space-y-4">
+        <div class="sm:col-span-2 space-y-4">
           <UFormField
             :label="t('nutrition_form_goal_profile')"
             name="goalProfile"
@@ -265,8 +260,8 @@
 
     <UCard :ui="profileSettingsCardUi">
       <template #header>
-        <div class="flex items-center justify-between">
-          <div>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="min-w-0 flex-1 basis-56">
             <h2 class="text-base font-semibold text-highlighted">
               {{ t('nutrition_header_meal_schedule') }}
             </h2>
@@ -424,7 +419,7 @@
       </div>
     </UCard>
 
-    <UCard class="border-primary/25 border-2" :ui="profileSettingsCardUi">
+    <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center justify-between">
           <div>
@@ -497,11 +492,17 @@
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <UFormField :label="t('nutrition_form_trigger_if_lt')" name="fuelState1Trigger">
                 <UInput
-                  v-model.number="localSettings.fuelState1Trigger"
+                  v-model.number="fuelState1TriggerPercent"
                   type="number"
-                  :step="0.05"
+                  :step="5"
+                  :min="0"
+                  :max="100"
                   class="w-full"
-                />
+                >
+                  <template #trailing>
+                    <span class="text-muted text-xs">%</span>
+                  </template>
+                </UInput>
               </UFormField>
               <UFormField :label="t('nutrition_form_min_carbs_gkg')" name="fuelState1Min">
                 <UInput
@@ -540,11 +541,17 @@
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <UFormField :label="t('nutrition_form_trigger_if_lt')" name="fuelState2Trigger">
                 <UInput
-                  v-model.number="localSettings.fuelState2Trigger"
+                  v-model.number="fuelState2TriggerPercent"
                   type="number"
-                  :step="0.05"
+                  :step="5"
+                  :min="0"
+                  :max="100"
                   class="w-full"
-                />
+                >
+                  <template #trailing>
+                    <span class="text-muted text-xs">%</span>
+                  </template>
+                </UInput>
               </UFormField>
               <UFormField :label="t('nutrition_form_min_carbs_gkg')" name="fuelState2Min">
                 <UInput
@@ -586,11 +593,15 @@
                 name="fuelState2Trigger_repeat"
               >
                 <UInput
-                  :model-value="localSettings.fuelState2Trigger"
+                  :model-value="fuelState2TriggerPercent"
                   disabled
                   type="number"
                   class="w-full"
-                />
+                >
+                  <template #trailing>
+                    <span class="text-muted text-xs">%</span>
+                  </template>
+                </UInput>
               </UFormField>
               <UFormField :label="t('nutrition_form_min_carbs_gkg')" name="fuelState3Min">
                 <UInput
@@ -614,7 +625,7 @@
       </div>
     </UCard>
 
-    <UCard class="border-primary/25 border-2" :ui="profileSettingsCardUi">
+    <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center justify-between">
           <div>
@@ -972,6 +983,19 @@
   const loading = ref(false)
   const toast = useToast()
 
+  /** Shares of the glycogen tank are stored as 0 to 1 and edited in percent. */
+  function inPercent(key: 'metabolicFloor' | 'fuelState1Trigger' | 'fuelState2Trigger') {
+    return computed({
+      get: () => Math.round(localSettings.value[key] * 100),
+      set: (value: number | string) => {
+        if (typeof value === 'number') localSettings.value[key] = value / 100
+      }
+    })
+  }
+  const metabolicFloorPercent = inPercent('metabolicFloor')
+  const fuelState1TriggerPercent = inPercent('fuelState1Trigger')
+  const fuelState2TriggerPercent = inPercent('fuelState2Trigger')
+
   const activityLevels = computed(() => [
     { label: tr('nutrition_activity_sedentary', 'Sedentary'), value: 'SEDENTARY' },
     { label: tr('nutrition_activity_lightly_active', 'Lightly Active'), value: 'LIGHTLY_ACTIVE' },
@@ -1186,12 +1210,14 @@
     }
   })
 
+  // The same values as in server/utils/nutrition-domain/energy.ts.
   const palMultipliers: Record<string, number> = {
     SEDENTARY: 1.2,
     LIGHTLY_ACTIVE: 1.375,
-    MODERATELY_ACTIVE: 1.55,
-    VERY_ACTIVE: 1.725,
-    EXTRA_ACTIVE: 1.9
+    ACTIVE: 1.55,
+    MODERATELY_ACTIVE: 1.725,
+    VERY_ACTIVE: 1.9,
+    EXTRA_ACTIVE: 2.1
   }
 
   const isProfileDataMissing = computed(() => {
@@ -1366,6 +1392,10 @@
       localSettings.value.quickAddVolumes = normalizeQuickAddVolumes(
         localSettings.value.quickAddVolumes
       )
+      // A value the list does not know counts as `ACTIVE` on the server.
+      if (!(localSettings.value.activityLevel in palMultipliers)) {
+        localSettings.value.activityLevel = 'ACTIVE'
+      }
     },
     { deep: true, immediate: true }
   )

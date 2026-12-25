@@ -1,18 +1,26 @@
 <template>
-  <UModal v-model:open="isOpen" :title="name" :description="typeLabel">
+  <UModal v-model:open="isOpen" :title="title" :description="typeLabel">
     <template #body>
       <div v-if="milestone" class="space-y-4">
-        <dl class="divide-y divide-default text-sm">
-          <div
-            v-for="row in rows"
-            :key="row.label"
-            class="flex items-baseline justify-between gap-4 py-2 first:pt-0 last:pb-0"
-          >
-            <dt class="text-muted">{{ row.label }}</dt>
-            <dd class="text-right font-semibold tabular-nums text-highlighted">{{ row.value }}</dd>
+        <div v-if="value" class="flex items-baseline gap-3">
+          <span class="text-3xl font-semibold tabular-nums text-highlighted">{{ value }}</span>
+          <span v-if="previousValue" class="text-sm tabular-nums text-muted">
+            {{ t('milestone_previous') }}: {{ previousValue }}
+          </span>
+        </div>
+
+        <dl class="space-y-2 text-sm">
+          <div class="flex justify-between gap-4">
+            <dt class="text-muted">{{ t('milestone_date') }}</dt>
+            <dd class="text-highlighted">{{ recordedDate }}</dd>
+          </div>
+          <div v-if="milestone.priority" class="flex justify-between gap-4">
+            <dt class="text-muted">{{ t('milestone_priority') }}</dt>
+            <dd class="text-highlighted">{{ priorityLabel }}</dd>
           </div>
         </dl>
-        <p v-if="milestone.description" class="text-sm leading-relaxed text-default">
+
+        <p v-if="milestone.description" class="text-base whitespace-pre-wrap">
           {{ milestone.description }}
         </p>
       </div>
@@ -34,7 +42,18 @@
 
   const isOpen = defineModel<boolean>('open', { default: false })
 
-  const { milestoneName, milestoneValue } = useMilestoneText()
+  const { milestoneLabel, milestoneValue } = useMilestoneText()
+
+  const title = computed(() => {
+    if (!props.milestone) return t.value('milestone_default_title')
+    return milestoneLabel(props.milestone) || props.milestone.title
+  })
+  const value = computed(() =>
+    props.milestone ? milestoneValue(props.milestone, props.milestone.value) : ''
+  )
+  const previousValue = computed(() =>
+    props.milestone ? milestoneValue(props.milestone, props.milestone.oldValue) : ''
+  )
 
   const typeLabel = computed(() => {
     if (!props.milestone) return t.value('milestone_default_title')
@@ -62,7 +81,7 @@
 
   const recordedDate = computed(() =>
     props.milestone
-      ? formatLocalizedDate(new Date(props.milestone.date), {
+      ? formatLocalizedDate(props.milestone.date, {
           month: 'long',
           day: 'numeric',
           year: 'numeric',
@@ -70,23 +89,4 @@
         })
       : ''
   )
-
-  const name = computed(() =>
-    props.milestone ? milestoneName(props.milestone) : t.value('milestone_default_title')
-  )
-
-  const rows = computed(() => {
-    const milestone = props.milestone
-    if (!milestone) return []
-    return [
-      { label: t.value('milestone_new_value'), value: milestoneValue(milestone) },
-      {
-        label: t.value('milestone_previous'),
-        value: milestone.oldValue == null ? '' : milestoneValue(milestone, milestone.oldValue)
-      },
-      { label: t.value('milestone_sport_profile'), value: milestone.sportProfileName },
-      { label: t.value('milestone_priority'), value: priorityLabel.value },
-      { label: t.value('milestone_date'), value: recordedDate.value }
-    ].filter((row) => row.value)
-  })
 </script>

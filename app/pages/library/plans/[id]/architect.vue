@@ -136,13 +136,15 @@
                 <div
                   class="flex flex-col gap-5 border-b border-default pb-5 lg:flex-row lg:items-start lg:justify-between"
                 >
-                  <div class="min-w-0 space-y-1.5">
+                  <div class="min-w-0 space-y-1.5 lg:hidden">
                     <h2 class="text-lg font-semibold text-highlighted sm:truncate">
                       {{ draftPlan.name }}
                     </h2>
                   </div>
 
-                  <div class="flex w-full flex-col gap-4 lg:w-auto lg:gap-5">
+                  <div
+                    class="flex w-full flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between"
+                  >
                     <!-- Headline metrics -->
                     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:hidden xl:grid-cols-4">
                       <div v-for="metric in headlineMetrics" :key="metric.label" class="">
@@ -418,7 +420,7 @@
           </div>
           <div class="grid gap-4 sm:grid-cols-2">
             <UFormField :label="t('architect_strategy')" :help="t('architect_strategy_help')">
-              <USelect v-model="draftPlan.strategy" :items="strategyItems" />
+              <USelect v-model="draftPlan.strategy" :items="strategyItems" class="w-full" />
             </UFormField>
             <UFormField :label="t('architect_rhythm')" :help="t('architect_rhythm_help')">
               <UInput v-model.number="draftPlan.recoveryRhythm" type="number" min="1" max="6" />
@@ -481,6 +483,16 @@
     <template #footer>
       <div class="flex justify-end gap-2">
         <UButton
+          color="neutral"
+          variant="outline"
+          @click="
+            () => {
+              isBlockEditorOpen = false
+            }
+          "
+          >{{ t('architect_cancel') }}</UButton
+        >
+        <UButton
           color="primary"
           @click="
             () => {
@@ -512,6 +524,16 @@
     <template #footer>
       <div class="flex justify-end gap-2">
         <UButton
+          color="neutral"
+          variant="outline"
+          @click="
+            () => {
+              isWeekEditorOpen = false
+            }
+          "
+          >{{ t('architect_cancel') }}</UButton
+        >
+        <UButton
           color="primary"
           @click="
             () => {
@@ -527,38 +549,19 @@
   <UModal
     v-model:open="isWorkoutEditorOpen"
     :title="
-      editingWorkout?.category === 'Note' ? t('architect_edit_note') : t('architect_edit_workout')
+      workoutEditorMode === 'create'
+        ? isEditingNote
+          ? t('architect_add_note')
+          : t('architect_add_workout')
+        : isEditingNote
+          ? t('architect_edit_note')
+          : t('architect_edit_workout')
     "
+    :description="isEditingNote ? t('architect_note_hint') : t('architect_workout_hint')"
   >
     <template #body>
       <div v-if="editingWorkout" class="space-y-6">
-        <div
-          class="flex items-start gap-3 rounded-xl border border-default bg-muted px-4 py-4 sm:p-4"
-          :class="isEditingNote ? ' bg-warning/10' : ''"
-        >
-          <div
-            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-            :class="isEditingNote ? 'bg-warning/10 text-warning' : 'bg-primary/10 text-primary'"
-          >
-            <UIcon
-              :name="isEditingNote ? 'i-ph-file-text-bold' : 'i-ph-person-simple-bike-bold'"
-              class="h-5 w-5"
-            />
-          </div>
-          <div class="min-w-0">
-            <div class="text-sm font-semibold text-highlighted">
-              {{ isEditingNote ? t('architect_plan_note') : t('architect_planned_workout') }}
-            </div>
-            <div class="mt-1 text-xs leading-5 text-muted">
-              {{ isEditingNote ? t('architect_note_hint') : t('architect_workout_hint') }}
-            </div>
-          </div>
-        </div>
-
-        <div
-          v-if="isEditingNote"
-          class="space-y-4 rounded-xl border border-default bg-default px-4 py-4 sm:bg-default sm:p-4"
-        >
+        <div v-if="isEditingNote" class="space-y-4">
           <UFormField :label="t('architect_field_title')" :help="t('architect_title_help')">
             <UInput
               v-model="editingWorkout.title"
@@ -576,12 +579,7 @@
         </div>
 
         <div v-else class="space-y-5">
-          <section
-            class="space-y-4 rounded-xl border border-default bg-default px-4 py-4 sm:bg-default sm:p-4"
-          >
-            <div class="text-xs font-medium text-muted">
-              {{ t('architect_identity') }}
-            </div>
+          <section class="space-y-4">
             <UFormField
               :label="t('architect_workout_title')"
               :help="t('architect_workout_title_help')"
@@ -599,17 +597,9 @@
                 :placeholder="t('architect_focus_placeholder')"
               />
             </UFormField>
-          </section>
-
-          <section
-            class="space-y-4 rounded-xl border border-default bg-default px-4 py-4 sm:bg-default sm:p-4"
-          >
-            <div class="text-xs font-medium text-muted">
-              {{ t('architect_metadata') }}
-            </div>
             <div class="grid gap-4 sm:grid-cols-2">
               <UFormField :label="t('architect_type')">
-                <USelect v-model="editingWorkout.type" :items="workoutTypeItems" />
+                <USelect v-model="editingWorkout.type" :items="workoutTypeItems" class="w-full" />
               </UFormField>
               <UFormField :label="t('architect_category')">
                 <UInput
@@ -617,14 +607,6 @@
                   :placeholder="t('architect_category_placeholder')"
                 />
               </UFormField>
-            </div>
-          </section>
-
-          <section
-            class="space-y-4 rounded-xl border border-default bg-default px-4 py-4 sm:bg-default sm:p-4"
-          >
-            <div class="text-xs font-medium text-muted">
-              {{ t('architect_load') }}
             </div>
             <div class="grid gap-4 sm:grid-cols-2">
               <UFormField :label="t('architect_minutes')">
@@ -1066,8 +1048,8 @@
       label: t.value('architect_metric_strategy'),
       value: formatStrategy(draftPlan.value?.strategy)
     },
-    { label: t.value('architect_metric_time'), value: formatMinutes(totalTargetMinutes.value) },
-    { label: 'TSS', value: totalTargetTss.value }
+    { label: t.value('architect_target_time'), value: formatMinutes(totalTargetMinutes.value) },
+    { label: t.value('architect_target_load'), value: `${totalTargetTss.value} TSS` }
   ])
 
   const utilityPanelStats = computed(() => {

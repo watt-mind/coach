@@ -1,6 +1,7 @@
 <template>
   <div class="flex shrink-0 items-center gap-1">
     <UButton
+      v-if="canEdit"
       size="sm"
       color="neutral"
       variant="ghost"
@@ -27,7 +28,12 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
-  const props = defineProps<{ editing: boolean; generating?: boolean; messages?: boolean }>()
+  const props = defineProps<{
+    editing: boolean
+    canEdit?: boolean
+    generating?: boolean
+    messages?: boolean
+  }>()
   const emit = defineEmits<{
     'add-messages': []
     view: []

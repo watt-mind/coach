@@ -48,8 +48,9 @@
     "upgrade_warning": "Dir wird jetzt die anteilige Differenz für den Rest des laufenden Abrechnungszeitraums berechnet, danach {price} bei jeder Verlängerung.",
     "warning": "Du wechselst in einen niedrigeren Tarif. Einige Funktionen (wie die tiefgehende KI-Analyse) werden eingeschränkt, sobald die Änderung verarbeitet wurde.",
     "interval_confirm": "Änderung bestätigen",
+    "interval_credit_warning": "Du wechselst zur Abrechnung „{interval}“ für {price}. Die ungenutzte Zeit deines aktuellen Abos wird dir auf deine nächsten Rechnungen gutgeschrieben.",
     "interval_title": "Abrechnungsänderung bestätigen",
-    "interval_warning": "Du wechselst zur Abrechnung „{interval}“ für {price}. Eine anteilige Differenz wird mit deiner nächsten Rechnung verrechnet – dir wird nicht sofort etwas berechnet."
+    "interval_warning": "Du wechselst zur Abrechnung „{interval}“ für {price}. Du bezahlst den neuen Abrechnungszeitraum jetzt, abzüglich einer Gutschrift für die ungenutzte Zeit deines aktuellen Abos. Ein verbleibendes Guthaben wird mit deinen nächsten Rechnungen verrechnet."
   },
   "plan": {
     "free": {

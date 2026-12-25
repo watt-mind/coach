@@ -48,8 +48,9 @@
     "upgrade_warning": "Most a jelenlegi számlázási időszak hátralévő részére eső arányos különbözetet fizeted ki, ezután minden megújításkor ennyit: {price}.",
     "warning": "Alacsonyabb csomagra váltasz. A módosítás feldolgozása után egyes funkciók (például a részletes AI-elemzés) csak korlátozottan lesznek elérhetők.",
     "interval_confirm": "Módosítás megerősítése",
+    "interval_credit_warning": "Új számlázási időszak: {interval}, ára: {price}. A jelenlegi csomagod fel nem használt idejét a következő számláidban írjuk jóvá.",
     "interval_title": "Számlázás módosításának megerősítése",
-    "interval_warning": "Új számlázási időszak: {interval}, ára: {price}. Az arányos különbözetet a következő számládon számoljuk el, most nem terhelünk meg semmilyen összeggel."
+    "interval_warning": "Új számlázási időszak: {interval}, ára: {price}. Az új időszakot most fizeted ki, levonva belőle a jelenlegi csomagod fel nem használt idejére járó jóváírást. A megmaradó jóváírást a következő számláidból vonjuk le."
   },
   "plan": {
     "free": {

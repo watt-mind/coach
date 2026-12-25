@@ -3,12 +3,18 @@ import { loginAs } from '../helpers/auth.ts'
 import { BillingPage } from '../pages/BillingPage.ts'
 import { E2E_ATHLETE_EMAIL } from '../seed.ts'
 import { createE2ePrisma } from '../helpers/db.ts'
+import { LIVE_STRIPE_PRODUCT_IDS } from '../../server/utils/subscription-tier'
 
 const DATABASE_URL =
   process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/coach_wattz_e2e'
 
+// Events of other products change no plan.
+const PRO_PRODUCT_ID = LIVE_STRIPE_PRODUCT_IDS.PRO[0]
 const TEST_STRIPE_CUSTOMER_ID = 'cus_e2e_athlete_test_billing_123'
 const TEST_STRIPE_SUB_ID = 'sub_e2e_test_pro_billing_999'
+
+/** Stripe is asked when two events of a subscription have the same second, so each gets its own. */
+const eventTime = (order: number) => Math.floor(Date.now() / 1000) - 10 + order
 
 test.describe('Billing & Entitlements Suite', () => {
   test.describe.configure({ mode: 'serial' })
@@ -93,7 +99,7 @@ test.describe('Billing & Entitlements Suite', () => {
       id: 'evt_e2e_test_sub_created_' + Date.now(),
       object: 'event',
       type: 'customer.subscription.created',
-      created: Math.floor(Date.now() / 1000),
+      created: eventTime(1),
       data: {
         object: {
           id: TEST_STRIPE_SUB_ID,
@@ -110,7 +116,11 @@ test.describe('Billing & Entitlements Suite', () => {
                 id: 'si_test_1',
                 price: {
                   id: 'price_pro_monthly',
-                  product: { id: 'prod_pro', name: 'Coach Watts Pro', metadata: { tier: 'pro' } },
+                  product: {
+                    id: PRO_PRODUCT_ID,
+                    name: 'Coach Watts Pro',
+                    metadata: { tier: 'pro' }
+                  },
                   lookup_key: 'pro',
                   nickname: 'Pro'
                 }
@@ -149,7 +159,7 @@ test.describe('Billing & Entitlements Suite', () => {
       id: 'evt_e2e_test_sub_updated_' + Date.now(),
       object: 'event',
       type: 'customer.subscription.updated',
-      created: Math.floor(Date.now() / 1000),
+      created: eventTime(2),
       data: {
         object: {
           id: TEST_STRIPE_SUB_ID,
@@ -166,7 +176,11 @@ test.describe('Billing & Entitlements Suite', () => {
                 id: 'si_test_1',
                 price: {
                   id: 'price_pro_monthly',
-                  product: { id: 'prod_pro', name: 'Coach Watts Pro', metadata: { tier: 'pro' } },
+                  product: {
+                    id: PRO_PRODUCT_ID,
+                    name: 'Coach Watts Pro',
+                    metadata: { tier: 'pro' }
+                  },
                   lookup_key: 'pro',
                   nickname: 'Pro'
                 }
@@ -201,7 +215,7 @@ test.describe('Billing & Entitlements Suite', () => {
       id: 'evt_e2e_test_sub_deleted_' + Date.now(),
       object: 'event',
       type: 'customer.subscription.deleted',
-      created: Math.floor(Date.now() / 1000),
+      created: eventTime(3),
       data: {
         object: {
           id: TEST_STRIPE_SUB_ID,
@@ -218,7 +232,11 @@ test.describe('Billing & Entitlements Suite', () => {
                 id: 'si_test_1',
                 price: {
                   id: 'price_pro_monthly',
-                  product: { id: 'prod_pro', name: 'Coach Watts Pro', metadata: { tier: 'pro' } },
+                  product: {
+                    id: PRO_PRODUCT_ID,
+                    name: 'Coach Watts Pro',
+                    metadata: { tier: 'pro' }
+                  },
                   lookup_key: 'pro',
                   nickname: 'Pro'
                 }
@@ -265,7 +283,7 @@ test.describe('Billing & Entitlements Suite', () => {
       id: 'evt_e2e_test_sub_deleted_contributor_' + Date.now(),
       object: 'event',
       type: 'customer.subscription.deleted',
-      created: Math.floor(Date.now() / 1000),
+      created: eventTime(4),
       data: {
         object: {
           id: TEST_STRIPE_SUB_ID,
@@ -279,7 +297,11 @@ test.describe('Billing & Entitlements Suite', () => {
                 id: 'si_test_1',
                 price: {
                   id: 'price_pro_monthly',
-                  product: { id: 'prod_pro', name: 'Coach Watts Pro', metadata: { tier: 'pro' } },
+                  product: {
+                    id: PRO_PRODUCT_ID,
+                    name: 'Coach Watts Pro',
+                    metadata: { tier: 'pro' }
+                  },
                   lookup_key: 'pro',
                   nickname: 'Pro'
                 }

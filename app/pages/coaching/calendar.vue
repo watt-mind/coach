@@ -242,7 +242,8 @@
                   icon="i-ph-caret-left-bold"
                   color="neutral"
                   variant="outline"
-                  class="size-11 min-h-11 min-w-11 shrink-0"
+                  size="sm"
+                  class="shrink-0"
                   :aria-label="tr('calendar_previous', 'Previous')"
                   @click="
                     () => {
@@ -254,7 +255,8 @@
                   icon="i-ph-caret-right-bold"
                   color="neutral"
                   variant="outline"
-                  class="size-11 min-h-11 min-w-11 shrink-0"
+                  size="sm"
+                  class="shrink-0"
                   :aria-label="tr('calendar_next', 'Next')"
                   @click="
                     () => {
@@ -402,6 +404,7 @@
                 :athlete-options="comparisonAthletePickerOptions"
                 :selected-athlete-id="secondaryAthleteId"
                 :placeholder="t('calendar_choose_compare_athlete')"
+                :show-date-label="!isNavigationSynced"
                 :view-mode="viewMode"
                 :current-date="panelDates.secondary"
                 :data="panelState.secondary.data"
@@ -523,7 +526,7 @@
             <div>
               <div class="text-lg font-semibold">{{ selectedWorkout.title }}</div>
               <div class="text-xs text-muted">
-                {{ selectedWorkout.type || t('preview_workout_fallback') }} •
+                {{ activityTypeLabel(selectedWorkout.type) || t('preview_workout_fallback') }} •
                 {{ formatDay(selectedWorkout.date, { year: 'numeric' }) }}
               </div>
             </div>
@@ -547,13 +550,13 @@
                   {{ t('preview_avg_hr') }}
                 </div>
                 <div class="mt-1 text-base font-semibold">
-                  {{ selectedWorkout.averageHr || '--' }}
+                  {{ selectedWorkout.averageHr || '–' }}
                 </div>
               </div>
               <div class="rounded-xl border border-default p-3">
                 <div class="text-xs font-medium text-muted">CTL / ATL</div>
                 <div class="mt-1 text-base font-semibold">
-                  {{ selectedWorkout.ctl ?? '--' }} / {{ selectedWorkout.atl ?? '--' }}
+                  {{ selectedWorkout.ctl ?? '–' }} / {{ selectedWorkout.atl ?? '–' }}
                 </div>
               </div>
             </div>
@@ -710,6 +713,7 @@
   import { useCoachCalendar } from '~/composables/useCoachCalendar'
 
   const { serverError } = useServerMessage()
+  const { activityTypeLabel } = useEnumLabel()
 
   definePageMeta({
     middleware: 'auth'
@@ -1348,7 +1352,7 @@
   })
 
   function formatDuration(seconds: number) {
-    if (!seconds) return '--'
+    if (!seconds) return '–'
     const hours = Math.floor(seconds / 3600)
     const minutes = Math.floor((seconds % 3600) / 60)
     if (!hours) return `${minutes}m`

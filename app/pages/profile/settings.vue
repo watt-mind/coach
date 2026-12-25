@@ -55,7 +55,7 @@
           />
 
           <div v-show="activeTab === 'availability'" class="space-y-4">
-            <UCard :ui="{ ...profileSettingsCardUi, body: 'p-0 sm:p-0' }">
+            <UCard :ui="{ ...profileSettingsCardUi, header: 'pb-4 sm:pb-4', body: 'p-0 sm:p-0' }">
               <template #header>
                 <h2 class="text-base font-semibold text-highlighted">
                   {{ t('availability_header_title') }}
@@ -75,7 +75,7 @@
                 <div
                   v-for="i in 7"
                   :key="i"
-                  class="h-48 w-full bg-muted rounded-xl border border-default animate-pulse"
+                  class="h-10 w-full bg-muted rounded-lg animate-pulse"
                 />
               </div>
             </UCard>

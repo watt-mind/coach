@@ -19,16 +19,26 @@ vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => config }))
 vi.mock('../../../../../server/utils/db', async () => {
   const { createSubscriptionDb } = await import('../../../mocks/subscription-db')
   const db = createSubscriptionDb()
-  const claims = new Set<string>()
+  const claims = new Map<string, any>()
   const lifecycle = {
     create: vi.fn(async ({ data }: any) => {
-      if (claims.has(data.externalEventId)) {
+      const id = data.externalEventId
+      if (claims.has(id)) {
         throw Object.assign(new Error('Unique constraint'), { code: 'P2002' })
       }
-      claims.add(data.externalEventId)
-      return { id: data.externalEventId }
+      claims.set(id, { id, userId: null, createdAt: new Date(), ...data })
+      return { ...claims.get(id) }
     }),
-    update: vi.fn(async () => ({})),
+    findUnique: vi.fn(async ({ where }: any) => claims.get(where.externalEventId) ?? null),
+    updateMany: vi.fn(async ({ where, data }: any) => {
+      const claim = claims.get(where.externalEventId)
+      if (!claim || claim.userId !== where.userId || claim.createdAt >= where.createdAt.lt) {
+        return { count: 0 }
+      }
+      Object.assign(claim, data)
+      return { count: 1 }
+    }),
+    update: vi.fn(async ({ where, data }: any) => Object.assign(claims.get(where.id), data)),
     delete: vi.fn(async ({ where }: any) => claims.delete(where.id))
   }
   const findFirst = vi.fn(
@@ -174,6 +184,36 @@ describe('RevenueCat transfers', () => {
     expect(account('user_b')).toMatchObject(paid)
     expect(auditLogRepository.log).toHaveBeenCalledTimes(2)
     await expect(deliver()).resolves.toEqual({ received: true, duplicate: true })
+  })
+
+  describe('when an earlier delivery was interrupted', () => {
+    const interrupted = (minutesAgo: number) =>
+      claims.set('evt_1', {
+        id: 'evt_1',
+        externalEventId: 'evt_1',
+        eventType: 'TRANSFER',
+        userId: null,
+        createdAt: new Date(Date.now() - minutesAgo * 60_000)
+      })
+
+    it('finishes the event on the next one', async () => {
+      interrupted(5)
+
+      const results = await Promise.allSettled([deliver(), deliver()])
+
+      expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected'])
+      expect(account('user_b')).toMatchObject(paid)
+      await expect(deliver()).resolves.toEqual({ received: true, duplicate: true })
+    })
+
+    it('asks for another delivery while the first can still be running', async () => {
+      interrupted(0)
+
+      await expect(deliver()).rejects.toMatchObject({ statusCode: 409 })
+
+      expect(claims.size).toBe(1)
+      expect(account('user_b')).toMatchObject(none)
+    })
   })
 
   it('keeps access of the source from Stripe', async () => {

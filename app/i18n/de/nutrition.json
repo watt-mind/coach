@@ -558,7 +558,6 @@
   "tip_fat_high": "Die Fettzufuhr ist heute schon hoch. Halte die nächsten Mahlzeiten fettärmer für bessere Verdauung und mehr Spielraum beim Kohlenhydrat-Timing.",
   "tip_fat_quality": "Nutze hochwertige Fette (Olivenöl, Nüsse, Avocado) und meide viel Fett rund ums Workout.",
   "tip_default": "Diese Ziele sind dynamisch und passen sich automatisch an, wenn sich Trainingsplan oder Intensität ändern.",
-  "prep_title": "Ernährungs- & Verpflegungsvorbereitung",
   "prep_default_note": "Versorgung, damit dir die Energie nicht ausgeht",
   "why_fuel_state": "Warum Energiestatus {state}?",
   "gut_session": "Darmtraining-Einheit",
@@ -694,5 +693,7 @@
   "fueling_suggestion_moderate": "Etwas Verpflegung nötig. Wie wäre es mit 1 Schüssel Haferbrei mit Honig?",
   "fueling_suggestion_moderate_generic": "Etwas Verpflegung nötig. Iss eine kohlenhydratreiche Mahlzeit.",
   "fueling_suggestion_light": "Wenig reicht: ein Stück Obst oder 1 Energiegel.",
-  "fueling_suggestion_light_generic": "Wenig reicht: ein kleiner Kohlenhydrat-Snack."
+  "fueling_suggestion_light_generic": "Wenig reicht: ein kleiner Kohlenhydrat-Snack.",
+  "prep_carbs": "{grams} g Kohlenhydrate",
+  "prep_protein": "{grams} g Protein"
 }

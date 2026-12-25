@@ -558,7 +558,6 @@
   "tip_fat_high": "Fat intake is already high for today. Keep upcoming meals lower-fat to improve digestion and preserve carb timing flexibility.",
   "tip_fat_quality": "Use quality fats (olive oil, nuts, avocado) and keep heavy fat away from pre/intra/post workout windows.",
   "tip_default": "These targets are dynamic. They adjust automatically whenever your training plan or intensity changes.",
-  "prep_title": "Nutrition & fueling prep",
   "prep_default_note": "Fueling to keep your energy up",
   "why_fuel_state": "Why fuel state {state}?",
   "gut_session": "Gut training session",
@@ -694,5 +693,7 @@
   "fueling_suggestion_moderate": "Some fueling needed. Try 1 bowl of oatmeal with honey.",
   "fueling_suggestion_moderate_generic": "Some fueling needed. Aim for a meal rich in carbs.",
   "fueling_suggestion_light": "A little is enough: a piece of fruit or 1 energy gel.",
-  "fueling_suggestion_light_generic": "A little is enough: a small carb snack."
+  "fueling_suggestion_light_generic": "A little is enough: a small carb snack.",
+  "prep_carbs": "{grams} g carbs",
+  "prep_protein": "{grams} g protein"
 }

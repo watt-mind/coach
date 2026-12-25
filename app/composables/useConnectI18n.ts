@@ -15,8 +15,6 @@ export function useConnectI18n(provider: string) {
     p,
     back: () => tr('connect_back', 'Back'),
     cancel: () => tr('connect_cancel', 'Cancel'),
-    failedTitle: () => tr('connect_failed_title', 'Connection Failed'),
-    oauthTitle: () => tr('connect_oauth_title', 'OAuth Authorization'),
-    secureOAuthTitle: () => tr('connect_secure_oauth_title', 'Secure OAuth Connection')
+    failedTitle: () => tr('connect_failed_title', 'Connection Failed')
   }
 }

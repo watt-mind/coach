@@ -57,11 +57,8 @@ export function usePlanArchitect(planId: string) {
   // State
   const loading = computed(() => status.value === 'pending' && !draftPlan.value)
   const saving = ref(false)
-  const isWorkoutDrawerOpen = ref(true)
-  onMounted(() => {
-    // On phones and tablets the open drawer would cover the plan itself.
-    if (window.matchMedia('(max-width: 1023px)').matches) isWorkoutDrawerOpen.value = false
-  })
+  // Closed at first: open, it covers half of the plan.
+  const isWorkoutDrawerOpen = ref(false)
   const dragOverDayKey = ref<string | null>(null)
 
   const activeWeekId = ref<string | null>(null)

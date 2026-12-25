@@ -65,5 +65,6 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, message: 'You do not own this application' })
   }
 
-  return toDeveloperApp(app)
+  // The same counts as the list of apps shows.
+  return { ...toDeveloperApp(app), ...(app._count && { _count: app._count }) }
 })

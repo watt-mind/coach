@@ -15,7 +15,7 @@
   "card_event_date": "Evenement: {date}",
   "card_event_completed": "Evenement voltooid!",
   "card_edit": "Doel bewerken",
-  "card_target_weight": "Doel: {value}kg",
+  "card_progress": "Nu {current}, doel {target}",
   "description": "Of het nu gaat om een podiumplaats, een vermogensdoel of gewichtsverlies, Coach Watts houdt je op koers met gepersonaliseerde adaptieve coaching.",
   "event_badge": "Uiterlijk 12 okt",
   "event_example": "Gran Fondo New York",

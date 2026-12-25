@@ -97,8 +97,6 @@
   "user_count": "{count} felhasználó",
   "view_logs": "Legutóbbi naplók megtekintése",
   "visibility": "Láthatóság",
-  "visibility_admin_help": "A nyilvános alkalmazások megjelennek a nyilvános OAuth-katalógusban.",
-  "visibility_locked_help": "Csak adminok módosíthatják, hogy egy alkalmazás nyilvános-e.",
   "webhook_confirm_desc": "Erősítsd meg a webhook aláíró titkának generálását vagy újragenerálását.",
   "webhook_failed": "Nem sikerült generálni a webhook-titkot",
   "webhook_generated": "Webhook-titok generálva",

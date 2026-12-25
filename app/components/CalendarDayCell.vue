@@ -116,7 +116,7 @@
                       size="xs"
                       class="shrink-0"
                     />
-                    <span class="line-clamp-2 min-w-0 break-words leading-4 text-highlighted">{{
+                    <span class="line-clamp-3 min-w-0 break-words leading-4 text-highlighted">{{
                       activity.title
                     }}</span>
                     <UIcon
@@ -291,7 +291,7 @@
             class="w-3 h-3 text-success shrink-0"
           />
           <span
-            class="text-2xs font-semibold truncate"
+            class="line-clamp-2 text-2xs font-semibold leading-tight"
             :class="{
               'text-warning': m.source === 'goal',
               'text-muted': m.source === 'threshold',
@@ -366,9 +366,9 @@
   import { formatDistance as formatDist } from '~/utils/metrics'
 
   const { enumLabel } = useEnumLabel()
+  const { milestoneTitle } = useMilestoneText()
 
   const { t } = useTranslate('activities')
-  const { milestoneTitle } = useMilestoneText()
 
   const { formatDate, formatDateUTC, formatTime, getUserLocalDate, formatWeight } = useFormat()
   const userStore = useUserStore()
