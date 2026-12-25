@@ -177,6 +177,7 @@ export default defineEventHandler(async (event) => {
       },
       aiAnalysisStatus: true,
       isDuplicate: true,
+      plannedWorkoutId: true,
       summaryPolyline: true
     }
   })

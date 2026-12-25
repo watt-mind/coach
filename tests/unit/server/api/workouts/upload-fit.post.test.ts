@@ -54,11 +54,14 @@ describe('POST /api/workouts/upload-fit for a stored session', () => {
   })
 
   it("processes the file again into the user's own workout on request", async () => {
-    await expect(upload('true')).resolves.toMatchObject({
+    const result = await upload('true')
+    expect(result).toMatchObject({
       success: true,
-      refreshed: true,
-      results: { items: [{ state: 'queued', workoutId: 'w1', jobId: 'job-1', refreshed: true }] }
+      results: { items: [{ state: 'queued', workoutId: 'w1', jobId: 'job-1' }] }
     })
+    // Not before the file is processed
+    expect(result).not.toHaveProperty('refreshed')
+    expect(result.results.items[0]).not.toHaveProperty('refreshed')
     expect(vi.mocked(prisma.workout.findUnique).mock.calls[0]![0].where).toEqual({
       userId_source_externalId: {
         userId: 'user-1',
@@ -84,6 +87,25 @@ describe('POST /api/workouts/upload-fit for a stored session', () => {
       results: { duplicates: 1, items: [{ state: 'stored', workoutId: 'w1' }] }
     })
     expect(dispatchTask).not.toHaveBeenCalled()
+  })
+
+  it('queues the same file again while an earlier attempt has not finished', async () => {
+    vi.mocked(prisma.fitFile.findFirst).mockResolvedValue({ id: 'f2', workoutId: null } as any)
+    await expect(upload('true')).resolves.toMatchObject({
+      results: { items: [{ state: 'queued', fitFileId: 'f2', workoutId: 'w1' }] }
+    })
+    expect(prisma.fitFile.create).not.toHaveBeenCalled()
+    expect(dispatchTask).toHaveBeenCalledOnce()
+  })
+
+  it('finishes an import that stopped halfway, also without refreshExisting', async () => {
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue({ id: 'w1', fitFile: null } as any)
+    vi.mocked(prisma.fitFile.findFirst).mockResolvedValue({ id: 'f2', workoutId: null } as any)
+    await expect(upload()).resolves.toMatchObject({
+      success: true,
+      results: { items: [{ state: 'queued', jobId: 'job-1' }] }
+    })
+    expect(dispatchTask).toHaveBeenCalledOnce()
   })
 
   it('is an ordinary import when the session is not stored yet', async () => {

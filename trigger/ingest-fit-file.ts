@@ -13,6 +13,7 @@ import {
   extractFitExtrasMeta,
   splitFitSessions
 } from '../server/utils/fit'
+import { mergeRefreshedStreams, mergeRefreshedSummary } from '../server/utils/workout-refresh'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
 import { triggerWorkoutDeduplicationIfEnabled } from '../server/utils/trigger-workout-deduplication'
 import { createUserNotification } from '../server/utils/notifications'
@@ -23,6 +24,26 @@ import {
   analyzePacingStrategy,
   detectSurges
 } from '../server/utils/pacing'
+
+/** When the clock of the extracted streams starts: at the first record that has a time. */
+function getRecordsStart(records: any[] | undefined): string | null {
+  const first = records?.find((record) => record.timestamp)?.timestamp
+  return first ? new Date(first).toISOString() : null
+}
+
+/** The start of the stored streams. Those from before it was kept have only their file to tell. */
+async function getStoredRecordsStart(workoutId: string, extrasMeta: unknown) {
+  const known = (extrasMeta as { recordsStart?: string } | null)?.recordsStart
+  if (known) return known
+  const file = await prisma.fitFile.findUnique({ where: { workoutId }, select: { fileData: true } })
+  if (!file) return null
+  try {
+    return getRecordsStart((await parseFitFile(Buffer.from(file.fileData))).records)
+  } catch (error) {
+    logger.warn('The stored FIT file could not be read', { error, workoutId })
+    return null
+  }
+}
 
 /**
  * Result for a file that holds no usable activity. Parsing the same bytes again cannot
@@ -92,6 +113,11 @@ export async function runIngestFitFile(payload: {
     throw new Error(`FitFile not found: ${fitFileId}`)
   }
 
+  // A file is linked once everything of it is saved, so a repeated request has nothing to add.
+  if (refresh && fitFile.workoutId) {
+    return { success: true, workoutId: fitFile.workoutId, filename: fitFile.filename }
+  }
+
   try {
     // Parse file content
     logger.log(`Parsing FIT file ${fitFile.id}`)
@@ -129,6 +155,9 @@ export async function runIngestFitFile(payload: {
         ? normalizeFitSession(fitData.sessions[0], userId, fitFile.filename).externalId
         : undefined)
 
+    // The health apps upload a file again until it is processed, so it can't miss its load.
+    const requireLoad = refresh || Boolean(providedExternalId?.startsWith('health_'))
+
     // Last session first, so that the file is linked only after the later sessions are stored.
     let firstWorkoutId = ''
     for (const [index, part] of [...parts.entries()].reverse()) {
@@ -146,8 +175,37 @@ export async function runIngestFitFile(payload: {
 
       // Extract streams
       logger.log('Extracting and saving streams...')
-      const streams = extractFitStreams(part.fitData.records)
-      const extrasMeta = extractFitExtrasMeta(part.fitData)
+      let streams = extractFitStreams(part.fitData.records)
+      let recordsStart = getRecordsStart(part.fitData.records)
+
+      const storedWorkout = refresh
+        ? await workoutRepository.getByExternalId(
+            userId,
+            workoutData.source,
+            workoutData.externalId
+          )
+        : null
+      const storedStreams = storedWorkout
+        ? await workoutStreamRepository.findByWorkoutIdOrThrow(storedWorkout.id)
+        : null
+      const workoutUpdate = refresh
+        ? mergeRefreshedSummary(workoutData, streams, storedStreams)
+        : workoutData
+      if (storedWorkout && storedStreams) {
+        const storedStart = await getStoredRecordsStart(storedWorkout.id, storedStreams.extrasMeta)
+        recordsStart ??= storedStart
+        const start = recordsStart ? Date.parse(recordsStart) : 0
+        const merged = mergeRefreshedStreams(
+          streams,
+          storedStreams,
+          storedStart ? Math.round((Date.parse(storedStart) - start) / 1000) : 0
+        )
+        streams = merged.streams
+        if (recordsStart) {
+          recordsStart = new Date(start - merged.startShiftSec * 1000).toISOString()
+        }
+      }
+      const extrasMeta = { ...extractFitExtrasMeta(part.fitData), recordsStart }
 
       // Calculate derived metrics from streams if not present in session
       // For Zwift workouts, TSS and normalized power might be missing
@@ -209,12 +267,35 @@ export async function runIngestFitFile(payload: {
         workoutData.source,
         workoutData.externalId,
         { ...workoutData, rawJson: rawJson || null },
-        { ...workoutData, ...load, rawJson: rawJson || null }
+        { ...workoutUpdate, ...load, rawJson: rawJson || null }
       )
 
       logger.log(`Upserted workout: ${upsertedWorkout.id}`)
 
-      // The file can link to one workout only: the first session's.
+      // Save streams
+      await workoutStreamRepository.upsert(upsertedWorkout.id, {
+        ...streams,
+        extrasMeta,
+        lapSplits,
+        paceVariability,
+        avgPacePerKm,
+        pacingStrategy,
+        surges
+      })
+
+      // Calculate stress metrics
+      try {
+        await calculateWorkoutStress(upsertedWorkout.id, userId, { requireLoad })
+        logger.log(`Calculated workout stress for ${upsertedWorkout.id}`)
+      } catch (error) {
+        if (requireLoad) throw error
+        logger.error(`Failed to calculate workout stress for ${upsertedWorkout.id}:`, { error })
+      }
+
+      if (refresh) await workoutRepository.markAnalysisOutdated(upsertedWorkout.id)
+
+      // The file can link to one workout only: the first session's. The link also tells that the
+      // file is processed, so it comes last.
       if (index === 0) {
         // Link the canonical workout to one file. Concurrent/retried uploads may
         // create a second FitFile before either task finishes; keep the first
@@ -241,27 +322,6 @@ export async function runIngestFitFile(payload: {
           })
         }
       }
-
-      // Save streams
-      await workoutStreamRepository.upsert(upsertedWorkout.id, {
-        ...streams,
-        extrasMeta,
-        lapSplits,
-        paceVariability,
-        avgPacePerKm,
-        pacingStrategy,
-        surges
-      })
-
-      // Calculate stress metrics
-      try {
-        await calculateWorkoutStress(upsertedWorkout.id, userId)
-        logger.log(`Calculated workout stress for ${upsertedWorkout.id}`)
-      } catch (error) {
-        logger.error(`Failed to calculate workout stress for ${upsertedWorkout.id}:`, { error })
-      }
-
-      if (refresh) await workoutRepository.markAnalysisOutdated(upsertedWorkout.id)
 
       firstWorkoutId = upsertedWorkout.id
     }
