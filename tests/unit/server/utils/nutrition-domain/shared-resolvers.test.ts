@@ -33,6 +33,11 @@ describe('resolveWorkoutDurationMin', () => {
     expect(resolveWorkoutDurationMin({ plannedDuration: 900 })).toBe(15)
   })
 
+  it('keeps an explicit zero', () => {
+    expect(resolveWorkoutDurationMin({ durationSec: 0 })).toBe(0)
+    expect(resolveWorkoutDurationMin({ durationSec: 0, plannedDuration: 900 })).toBe(15)
+  })
+
   it('defaults to one hour when nothing is set', () => {
     expect(resolveWorkoutDurationMin({})).toBe(60)
   })

@@ -144,6 +144,8 @@
   "wizard_create": "Doel maken",
   "wizard_current_weight_in": "Huidig gewicht in {unit}",
   "wizard_current_value": "Huidige waarde",
+  "wizard_current_from_ftp": "Komt uit de FTP in je sportinstellingen. Pas die daar aan.",
+  "wizard_current_from_weight": "Komt uit het gewicht in je profiel. Pas het aan in de basisinstellingen.",
   "wizard_ai_suggest": "AI-suggestie",
   "wizard_back_to_config": "Terug naar instellingen",
   "wizard_description": "Beschrijving",

@@ -1,5 +1,10 @@
 import { prisma } from '../db'
-import { formatUserDate } from '../date'
+import {
+  formatDateUTC,
+  formatUserDate,
+  getEndOfLocalDateUTC,
+  getStartOfLocalDateUTC
+} from '../date'
 import { dailyCheckinRepository } from '../repositories/dailyCheckinRepository'
 import { getWellnessEventOverlaysForUser, type WellnessEventOverlay } from './wellnessEventService'
 
@@ -145,8 +150,10 @@ function mapWellnessOverlayToRecoveryItem(event: WellnessEventOverlay): Recovery
 export async function getRecoveryContextItemsForUser(
   userId: string,
   options: {
+    /** The first and last day, as UTC midnight and UTC end of day like the stored calendar days. */
     startDate: Date
     endDate: Date
+    timezone: string
   }
 ) {
   const [wellnessEvents, journeyEvents, checkins] = await Promise.all([
@@ -155,8 +162,9 @@ export async function getRecoveryContextItemsForUser(
       where: {
         userId,
         timestamp: {
-          gte: options.startDate,
-          lte: options.endDate
+          // Journey events are instants, so their days begin and end in the athlete's timezone.
+          gte: getStartOfLocalDateUTC(options.timezone, formatDateUTC(options.startDate)),
+          lte: getEndOfLocalDateUTC(options.timezone, formatDateUTC(options.endDate))
         }
       },
       orderBy: { timestamp: 'desc' }
@@ -261,8 +269,13 @@ export function formatRecoveryContextForPrompt(
   if (items.length === 0) return ''
 
   const lines = items.map((item) => {
-    const start = formatUserDate(item.startAt, timezone, 'yyyy-MM-dd')
-    const end = formatUserDate(item.endAt, timezone, 'yyyy-MM-dd')
+    // Journey events are instants; the other items are stored as calendar days.
+    const day = (date: Date) =>
+      item.kind === 'journey_event'
+        ? formatUserDate(date, timezone, 'yyyy-MM-dd')
+        : formatDateUTC(date)
+    const start = day(item.startAt)
+    const end = day(item.endAt)
     const dateRange = start === end ? start : `${start} to ${end}`
     const sourceLabel =
       item.sourceType === 'imported'

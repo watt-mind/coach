@@ -606,6 +606,7 @@
   "grocery_week_hint": "La période Semaine couvre la semaine de plan affichée ({start} – {end}).",
   "grocery_forward_hint": "Les autres périodes commencent aujourd’hui. Choisissez Semaine pour la semaine affichée.",
   "grocery_rows_note": "La liste ne contient que les ingrédients des repas prévus, pas les objectifs ni les suggestions.",
+  "grocery_excluded_meals": "Absents de cette liste : ces repas prévus mentionnent un aliment que vous excluez désormais. Remplacez-les dans votre plan.",
   "tasks": "Tâches",
   "event_fallback": "Événement",
   "logged_manually": "Saisi manuellement",
@@ -693,5 +694,6 @@
   "fueling_suggestion_light": "Un petit apport suffit : un fruit ou 1 gel énergétique.",
   "fueling_suggestion_light_generic": "Un petit apport suffit : une petite collation glucidique.",
   "prep_carbs": "{grams} g de glucides",
-  "prep_protein": "{grams} g de protéines"
+  "prep_protein": "{grams} g de protéines",
+  "explanation_period_unavailable": "Les analyses IA détaillées sont disponibles pour les 7, 14, 30 ou 90 derniers jours."
 }

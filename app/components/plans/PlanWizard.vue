@@ -1088,7 +1088,11 @@
       :description="t('wizard_create_goal_description')"
     >
       <template #body>
-        <EventGoalWizard @created="onGoalCreated" @close="showCreateGoal = false" />
+        <EventGoalWizard
+          :live-values="liveGoalValues"
+          @created="onGoalCreated"
+          @close="showCreateGoal = false"
+        />
       </template>
     </UModal>
 
@@ -1235,6 +1239,7 @@
   const loadingGoals = ref(false)
   const showCreateGoal = ref(false)
   const goals = ref<any[]>([])
+  const liveGoalValues = ref<{ weight?: number | null; ftp?: number | null } | null>(null)
   const selectedGoal = ref<any>(null)
 
   function handleQuotaError(
@@ -1405,6 +1410,7 @@
     try {
       const data: any = await $fetch<any, string & {}>('/api/goals')
       goals.value = data.goals || []
+      liveGoalValues.value = data.liveValues
     } catch (error) {
       console.error('Error fetching goals', error)
     } finally {

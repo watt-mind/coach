@@ -1730,6 +1730,13 @@ OUTPUT JSON matching the schema.`
         }
       })
       if (write.stale) {
+        if (countedUsageId) {
+          await releaseRunUsage({
+            userId: workout.userId,
+            operation: 'generate_structured_workout',
+            usageId: countedUsageId
+          })
+        }
         return finalizeAndReturn({ success: false, stale: true, entityId, entityType })
       }
       unsavedRunOwner = null

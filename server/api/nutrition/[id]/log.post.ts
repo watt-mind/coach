@@ -6,7 +6,12 @@ import {
 } from '../../../utils/repositories/nutritionRepository'
 import { generateStructuredAnalysis } from '../../../utils/gemini'
 import { z } from 'zod/v3'
-import { getUserTimezone, buildZonedDateTimeFromUtcDate, formatUserDate } from '../../../utils/date'
+import {
+  getEntryTimeOnDay,
+  getUserTimezone,
+  buildZonedDateTimeFromUtcDate,
+  formatUserDate
+} from '../../../utils/date'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
 import { getUserNutritionSettings } from '../../../utils/nutrition/settings'
@@ -292,6 +297,7 @@ export default defineEventHandler(async (event) => {
       }
     }
 
+    const loggedAt = getEntryTimeOnDay(new Date(`${dateStr}T00:00:00Z`), timezone).toISOString()
     // Add as a discrete item instead of just a scalar update
     itemsByDate[dateStr]!.items.push(
       normalizeFluidFields({
@@ -303,13 +309,13 @@ export default defineEventHandler(async (event) => {
         carbs: 0,
         fat: 0,
         entryType: 'HYDRATION',
-        logged_at: new Date().toISOString(),
+        logged_at: loggedAt,
         source: 'ai'
       })
     )
     itemsByDate[dateStr]!.mealTypes.add('snacks')
     itemsByDate[dateStr]!.hydrationMl += inferredFluidMl
-    itemsByDate[dateStr]!.hydrationLoggedAt = new Date().toISOString()
+    itemsByDate[dateStr]!.hydrationLoggedAt = loggedAt
   }
 
   // Process each date group
@@ -412,34 +418,39 @@ export default defineEventHandler(async (event) => {
     if (addedFluidMl > 0) {
       let intraWorkout: any = null
       const loggedAt = grouped.hydrationLoggedAt ? new Date(grouped.hydrationLoggedAt) : new Date()
-      const planResult = await metabolicService.calculateFuelingPlanForDate(userId, targetDate, {
-        persist: false
-      })
-      const intraWindow = (planResult.plan as any)?.windows?.find((window: any) => {
-        if (window.type !== 'INTRA_WORKOUT') return false
-        const start = new Date(window.startTime)
-        const end = new Date(window.endTime)
-        return loggedAt >= start && loggedAt <= end
-      })
+      // The drink is saved by now. An error here would make the athlete log it again.
+      try {
+        const planResult = await metabolicService.calculateFuelingPlanForDate(userId, targetDate, {
+          persist: false
+        })
+        const intraWindow = (planResult.plan as any)?.windows?.find((window: any) => {
+          if (window.type !== 'INTRA_WORKOUT') return false
+          const start = new Date(window.startTime)
+          const end = new Date(window.endTime)
+          return loggedAt >= start && loggedAt <= end
+        })
 
-      if (intraWindow) {
-        const start = new Date(intraWindow.startTime)
-        const end = new Date(intraWindow.endTime)
-        const elapsedHours = Math.max(
-          0,
-          Math.min(
-            (loggedAt.getTime() - start.getTime()) / 3600000,
-            (end.getTime() - start.getTime()) / 3600000
+        if (intraWindow) {
+          const start = new Date(intraWindow.startTime)
+          const end = new Date(intraWindow.endTime)
+          const elapsedHours = Math.max(
+            0,
+            Math.min(
+              (loggedAt.getTime() - start.getTime()) / 3600000,
+              (end.getTime() - start.getTime()) / 3600000
+            )
           )
-        )
-        const targetByNowMl = getIntraWorkoutFluidTargetByNowMl(intraWindow, elapsedHours)
-        intraWorkout = {
-          type: 'INTRA_WORKOUT',
-          targetByNowMl,
-          loggedMl: addedFluidMl,
-          completionPercent:
-            targetByNowMl > 0 ? Math.round((addedFluidMl / targetByNowMl) * 100) : 100
+          const targetByNowMl = getIntraWorkoutFluidTargetByNowMl(intraWindow, elapsedHours)
+          intraWorkout = {
+            type: 'INTRA_WORKOUT',
+            targetByNowMl,
+            loggedMl: addedFluidMl,
+            completionPercent:
+              targetByNowMl > 0 ? Math.round((addedFluidMl / targetByNowMl) * 100) : 100
+          }
         }
+      } catch (err) {
+        console.error('[NutritionLog] Failed to compare the drink with the fueling plan:', err)
       }
 
       hydrationUpdates.push({

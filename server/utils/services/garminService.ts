@@ -4,6 +4,7 @@ import { registerTaskHandler } from '../task-registry'
 import { prisma } from '../db'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
 import { isEstimatedTSS, normalizeTSS } from '../normalize-tss'
+import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adherence'
 import { hasEditedTss, keepManualEdits } from '../workout-edits'
 import { writeSyncStatus } from '../integration-sync-status'
 import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '../../../shared/garmin'
@@ -856,7 +857,8 @@ export const GarminService = {
           date: savedRecord.date,
           weight: weightData.weight,
           bodyFat: weightData.bodyFat,
-          rawJson: weightData.rawJson
+          rawJson: weightData.rawJson,
+          stored: savedRecord
         },
         'garmin'
       )
@@ -932,9 +934,7 @@ export const GarminService = {
         averageHr: record.averageHeartRateInBeatsPerMinute || null,
         maxHr: record.maxHeartRateInBeatsPerMinute || null,
         calories: record.activeKilocalories ? Math.round(record.activeKilocalories) : null,
-        kilojoules: record.activeKilocalories
-          ? Math.round(record.activeKilocalories * 4.184)
-          : null,
+        kilojoules: null, // Garmin sends the energy burned, not the mechanical work
         deviceName: normalizeDeviceName(record.deviceName),
         isPrivate: null,
         commute: null,
@@ -1426,16 +1426,15 @@ export const GarminService = {
       ...(fitMetrics?.normalizedPower && { normalizedPower: fitMetrics.normalizedPower })
     }
     if (Object.keys(workoutUpdate).length > 0) {
-      const stored = replacesOtherSession
-        ? await prisma.workout.findUnique({
-            where: { id: workoutId },
-            select: { manuallyEditedFields: true }
-          })
-        : null
-      await prisma.workout.update({
+      const stored = await prisma.workout.findUnique({
+        where: { id: workoutId },
+        select: { manuallyEditedFields: true, ...MEASURED_SELECT }
+      })
+      const updated = await prisma.workout.update({
         where: { id: workoutId },
         data: keepManualEdits(workoutUpdate, stored)
       })
+      await discardAdherenceIfRemeasured(stored, updated)
     }
 
     await workoutStreamRepository.upsert(workoutId, {
@@ -1685,39 +1684,26 @@ export const GarminService = {
       const results: PromiseSettledResult<unknown>[] = []
 
       for (const slice of timeSlices) {
-        const sliceResults = await Promise.allSettled([
-          wellnessEnabled
-            ? fetchGarminDailies(integration, slice.startTimestamp, slice.endTimestamp)
-            : [],
-          wellnessEnabled
-            ? fetchGarminSleeps(integration, slice.startTimestamp, slice.endTimestamp)
-            : [],
-          wellnessEnabled
-            ? fetchGarminHRV(integration, slice.startTimestamp, slice.endTimestamp)
-            : [],
-          wellnessEnabled
-            ? fetchGarminBodyComps(integration, slice.startTimestamp, slice.endTimestamp)
-            : [],
-          wellnessEnabled
-            ? fetchGarminUserMetrics(integration, slice.startTimestamp, slice.endTimestamp)
-            : [],
-          workoutsEnabled
-            ? fetchGarminActivities(integration, slice.startTimestamp, slice.endTimestamp)
-            : []
-        ])
+        const { startTimestamp: from, endTimestamp: to } = slice
+        const collect = async <T>(items: T[], request: Promise<T[]>) => {
+          items.push(...(await request))
+        }
+        // Only requests that are really made may count as successful ones below.
+        const requests: Promise<void>[] = []
+        if (wellnessEnabled) {
+          requests.push(
+            collect(dailies, fetchGarminDailies(integration, from, to)),
+            collect(sleeps, fetchGarminSleeps(integration, from, to)),
+            collect(hrv, fetchGarminHRV(integration, from, to)),
+            collect(bodyComps, fetchGarminBodyComps(integration, from, to)),
+            collect(userMetrics, fetchGarminUserMetrics(integration, from, to))
+          )
+        }
+        if (workoutsEnabled) {
+          requests.push(collect(activities, fetchGarminActivities(integration, from, to)))
+        }
 
-        results.push(...sliceResults)
-
-        if (sliceResults[0].status === 'fulfilled')
-          dailies.push(...(sliceResults[0].value as any[]))
-        if (sliceResults[1].status === 'fulfilled') sleeps.push(...(sliceResults[1].value as any[]))
-        if (sliceResults[2].status === 'fulfilled') hrv.push(...(sliceResults[2].value as any[]))
-        if (sliceResults[3].status === 'fulfilled')
-          bodyComps.push(...(sliceResults[3].value as any[]))
-        if (sliceResults[4].status === 'fulfilled')
-          userMetrics.push(...(sliceResults[4].value as any[]))
-        if (sliceResults[5].status === 'fulfilled')
-          activities.push(...(sliceResults[5].value as any[]))
+        results.push(...(await Promise.allSettled(requests)))
       }
 
       if (dailies.length > 0) await GarminService.processWellness(userId, dailies)
@@ -1728,7 +1714,7 @@ export const GarminService = {
       if (activities.length > 0)
         await GarminService.processActivities(userId, activities, integration)
 
-      if (results.every((r) => r.status === 'rejected')) {
+      if (results.length > 0 && results.every((r) => r.status === 'rejected')) {
         const firstFailure = results.find(
           (r): r is PromiseRejectedResult => r.status === 'rejected'
         )

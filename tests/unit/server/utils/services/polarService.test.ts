@@ -1,8 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { polarService } from '../../../../../server/utils/services/polarService'
-import { listPolarExercises } from '../../../../../server/utils/polar'
+import {
+  fetchPolarSleep,
+  listPolarExercises,
+  listPolarNightlyRecharges,
+  listPolarSleeps
+} from '../../../../../server/utils/polar'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
+import { wellnessRepository } from '../../../../../server/utils/repositories/wellnessRepository'
+import {
+  IntegrationAuthError,
+  IntegrationProviderError
+} from '../../../../../server/utils/integration-errors'
 
 const { calculateWorkoutStress, prismaMock } = vi.hoisted(() => ({
   calculateWorkoutStress: vi.fn(),
@@ -22,12 +32,22 @@ vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({ calcula
 
 vi.mock('../../../../../server/utils/polar', () => ({
   listPolarExercises: vi.fn(),
+  listPolarSleeps: vi.fn(),
+  fetchPolarSleep: vi.fn(),
+  isCompletePolarSleep: vi.fn((entry) => 'sleep_score' in entry),
+  listPolarNightlyRecharges: vi.fn(),
+  normalizePolarNightlyRecharge: vi.fn((recharge) => ({ ...recharge })),
+  normalizePolarSleep: vi.fn((sleep: { date: string }) => ({ date: sleep.date })),
   normalizePolarExercise: vi.fn((exercise: { id: string }) => ({ externalId: exercise.id })),
   ensureValidToken: vi.fn((integration) => integration)
 }))
 
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: { getByExternalId: vi.fn(), create: vi.fn() }
+}))
+
+vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
+  wellnessRepository: { upsert: vi.fn(), getByDate: vi.fn() }
 }))
 
 const baseIntegration = {
@@ -151,6 +171,64 @@ describe('polarService.syncUser sync status lifecycle', () => {
   })
 })
 
+describe('polarService.syncUser with a failing part', () => {
+  const failure = (statusCode: number) =>
+    new IntegrationProviderError({
+      provider: 'polar',
+      integrationId: 'int-polar-1',
+      statusCode,
+      message: `Polar API error: ${statusCode}`
+    })
+  const lastStatus = () => prismaMock.integration.update.mock.lastCall![0].data
+
+  beforeEach(() => {
+    prismaMock.integration.findFirst.mockReset().mockResolvedValue(baseIntegration)
+    prismaMock.integration.update.mockReset().mockResolvedValue({})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(polarService, 'syncExercises').mockResolvedValue(1)
+    vi.spyOn(polarService, 'syncSleep').mockResolvedValue(1)
+    vi.spyOn(polarService, 'syncNightlyRecharge').mockResolvedValue(1)
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('imports the other parts and reports the failure', async () => {
+    vi.mocked(polarService.syncExercises).mockRejectedValue(failure(429))
+
+    await expect(polarService.syncUser('user-1')).rejects.toThrow('429')
+    expect(polarService.syncNightlyRecharge).toHaveBeenCalled()
+    expect(lastStatus()).toEqual({ syncStatus: 'FAILED', errorMessage: 'Polar API error: 429' })
+  })
+
+  it('accepts one part without consent, but not all of them', async () => {
+    vi.mocked(polarService.syncSleep).mockRejectedValue(failure(403))
+    await expect(polarService.syncUser('user-1')).resolves.toMatchObject({ exercises: 1 })
+    expect(lastStatus()).toMatchObject({ syncStatus: 'SUCCESS' })
+
+    vi.mocked(polarService.syncExercises).mockRejectedValue(failure(403))
+    vi.mocked(polarService.syncNightlyRecharge).mockRejectedValue(failure(403))
+    await expect(polarService.syncUser('user-1')).rejects.toBeInstanceOf(IntegrationAuthError)
+    expect(lastStatus()).toMatchObject({ syncStatus: 'FAILED' })
+  })
+})
+
+describe('polarService.syncSleep', () => {
+  it('saves complete nights of the list and fetches only linked ones', async () => {
+    vi.mocked(listPolarSleeps).mockResolvedValue([
+      { date: '2026-01-01', sleep_score: 80 },
+      { date: '2026-01-02', url: 'https://example.test/sleep' }
+    ] as any)
+    vi.mocked(fetchPolarSleep).mockResolvedValue({ date: '2026-01-02' } as any)
+
+    await expect(polarService.syncSleep(baseIntegration as any)).resolves.toBe(2)
+    expect(fetchPolarSleep).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(wellnessRepository.upsert).mock.calls.map((call) => call[1])).toEqual([
+      '2026-01-01',
+      '2026-01-02'
+    ])
+  })
+})
+
 describe('polarService.syncExercises', () => {
   beforeEach(() => {
     vi.mocked(listPolarExercises).mockResolvedValue([{ id: 'a' }, { id: 'b' }] as any)
@@ -187,5 +265,23 @@ describe('polarService.syncExercises', () => {
       'Connection lost'
     )
     expect(workoutRepository.create).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('polarService.syncNightlyRecharge', () => {
+  it('keeps the score of the night and fills in a missing one', async () => {
+    vi.mocked(listPolarNightlyRecharges).mockResolvedValue([
+      { date: '2026-01-01', sleepScore: 95 },
+      { date: '2026-01-02', sleepScore: 85 }
+    ] as any)
+    vi.mocked(wellnessRepository.getByDate)
+      .mockResolvedValueOnce({ sleepScore: 81 } as any)
+      .mockResolvedValueOnce(null)
+    vi.mocked(wellnessRepository.upsert).mockClear()
+
+    await polarService.syncNightlyRecharge(baseIntegration as any)
+
+    const scores = vi.mocked(wellnessRepository.upsert).mock.calls.map(([, , data]) => data)
+    expect(scores).toMatchObject([{ sleepScore: null }, { sleepScore: 85 }])
   })
 })

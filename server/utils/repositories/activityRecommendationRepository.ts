@@ -19,6 +19,14 @@ export const activityRecommendationRepository = {
     })
   },
 
+  /** Today's latest finished advice, also while a newer one is being worked out or has failed. */
+  async findCompletedToday(userId: string, date: Date) {
+    return prisma.activityRecommendation.findFirst({
+      where: { userId, date, status: 'COMPLETED' },
+      select: { id: true }
+    })
+  },
+
   async findById(id: string, userId: string) {
     return prisma.activityRecommendation.findUnique({
       where: { id, userId },

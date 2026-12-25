@@ -1,6 +1,7 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { findDuplicateGroup, hideBehind } from '../../../utils/duplicate-group'
+import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
 import { pbDetectionService } from '../../../utils/services/pbDetectionService'
 import { recalculateStressAfterDate } from '../../../utils/calculate-workout-stress'
 
@@ -95,19 +96,18 @@ export default defineEventHandler(async (event) => {
     await prisma.$transaction(async (tx) => {
       // 1. Update the new primary (the one being promoted)
       // If it doesn't have a planned workout link but the old one did, take it
-      let plannedWorkoutIdUpdate = undefined
-      if (!workoutToPromote.plannedWorkoutId && oldPrimaryWorkout.plannedWorkoutId) {
-        plannedWorkoutIdUpdate = oldPrimaryWorkout.plannedWorkoutId
-      }
+      const plannedWorkoutId =
+        workoutToPromote.plannedWorkoutId || oldPrimaryWorkout.plannedWorkoutId
 
       await tx.workout.update({
         where: { id },
         data: {
           isDuplicate: false,
           duplicateOf: null,
-          ...(plannedWorkoutIdUpdate ? { plannedWorkoutId: plannedWorkoutIdUpdate } : {})
+          plannedWorkoutId
         }
       })
+      await completeLinkedPlan(tx, plannedWorkoutId)
 
       // 2. Hide the whole group behind it: the old primary, its other copies and anything
       // they are linked to

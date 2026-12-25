@@ -163,7 +163,7 @@ vi.mock('../../../../server/utils/db', () => ({
       findMany: vi.fn().mockResolvedValue([])
     },
     user: { findUnique: vi.fn().mockResolvedValue({ id: 'user', timezone: 'UTC' }) },
-    emailPreference: { findUnique: vi.fn() },
+    emailPreference: { findUnique: vi.fn().mockResolvedValue({ workoutAnalysis: true }) },
     emailDelivery: { findMany: vi.fn().mockResolvedValue([]) },
     workoutStreamV2: { findMany: vi.fn() },
     workoutStream: { findMany: vi.fn() }
@@ -232,4 +232,54 @@ describe('email chart stream projection', () => {
       })
     )
   })
+})
+
+describe('analysis emails that must not be sent', () => {
+  const day = 24 * 60 * 60 * 1000
+
+  it.each([
+    ['on-analysis-ready', { isDuplicate: true, date: new Date() }, 'duplicate_workout'],
+    ['on-analysis-ready', { date: new Date(Date.now() - 15 * day) }, 'workout_older_than_24_hours'],
+    ['on-adherence-ready', { date: new Date(Date.now() - 15 * day) }, 'workout_older_than_24_hours']
+  ] as const)('%s: %o', async (triggerType, overrides, reason) => {
+    await expectSkipped(triggerType, overrides, { workoutAnalysis: true }, reason)
+  })
+
+  it('sends no analysis email while no preferences are stored', async () => {
+    await expectSkipped(
+      'on-analysis-ready',
+      { date: new Date() },
+      null,
+      'email_preference_disabled'
+    )
+  })
+
+  async function expectSkipped(
+    triggerType: 'on-analysis-ready' | 'on-adherence-ready',
+    overrides: object,
+    preference: object | null,
+    reason: string
+  ) {
+    const { prisma } = await import('../../../../server/utils/db')
+    const { queueWorkoutInsightEmail } =
+      await import('../../../../server/utils/workout-insight-email')
+    const { buildWorkoutStreamInsights } =
+      await import('../../../../server/utils/workout-email-stream-insights')
+    vi.mocked(buildWorkoutStreamInsights).mockReturnValue({ bullets: [] } as any)
+    vi.mocked(prisma.emailPreference.findUnique).mockResolvedValue(preference as any)
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue({
+      id: 'ride',
+      userId: 'user',
+      type: 'Ride',
+      durationSec: 3600,
+      ...overrides
+    } as any)
+    vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValue([])
+    vi.mocked(prisma.workoutStream.findMany).mockResolvedValue([])
+
+    await expect(queueWorkoutInsightEmail({ workoutId: 'ride', triggerType })).resolves.toEqual({
+      queued: false,
+      reason
+    })
+  }
 })

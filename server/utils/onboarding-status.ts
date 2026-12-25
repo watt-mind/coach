@@ -112,7 +112,7 @@ export async function resolveOnboardingStatus(
     wellnessCount,
     nutritionCount,
     reportCount,
-    todayRecommendation,
+    completedRecommendation,
     restartLog,
     goals,
     activePlan
@@ -126,7 +126,7 @@ export async function resolveOnboardingStatus(
         status: 'COMPLETED'
       }
     }),
-    activityRecommendationRepository.findToday(userId, today),
+    activityRecommendationRepository.findCompletedToday(userId, today),
     getActiveOnboardingRestart(userId),
     prisma.goal.findMany({
       where: {
@@ -160,7 +160,7 @@ export async function resolveOnboardingStatus(
   const hasAnyData = workoutCount > 0 || wellnessCount > 0 || nutritionCount > 0
   const hasUsableData = workoutCount > 0 || wellnessCount > 0
   const hasFirstInsight = Boolean(
-    todayRecommendation ||
+    completedRecommendation ||
     reportCount > 0 ||
     (user.currentFitnessScore !== null && user.currentFitnessScore !== undefined) ||
     activationComplete

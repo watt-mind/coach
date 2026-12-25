@@ -47,6 +47,14 @@ export const useIntegrationStore = defineStore('integration', () => {
     })
   })
 
+  onTaskFailed(
+    'ingest-all',
+    () => {
+      syncingData.value = false
+    },
+    { statuses: ['CANCELED'] }
+  )
+
   const intervalsConnected = computed(
     () => integrationStatus.value?.integrations?.some((i) => i.provider === 'intervals') ?? false
   )

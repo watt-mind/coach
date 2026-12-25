@@ -152,7 +152,6 @@ export default defineEventHandler(async (event) => {
             externalUserId: account.providerAccountId,
             scope: account.scope,
             syncStatus: 'SUCCESS',
-            lastSyncAt: new Date(),
             ingestWorkouts: true
           }
         })

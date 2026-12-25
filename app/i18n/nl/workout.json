@@ -1371,5 +1371,6 @@
   "result_harder": "Zwaarder dan gepland",
   "result_planned": "gepland {value}",
   "result_target": "doel {value}",
-  "result_intervals": "{count, plural, one {# interval} other {# intervallen}}"
+  "result_intervals": "{count, plural, one {# interval} other {# intervallen}}",
+  "index_period_unavailable": "Gedetailleerde AI-inzichten zijn beschikbaar voor de laatste 7, 14, 30 of 90 dagen."
 }

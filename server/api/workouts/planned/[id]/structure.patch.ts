@@ -1,11 +1,13 @@
 import { z } from 'zod'
 import { getServerSession } from '../../../../utils/session'
 import { prisma } from '../../../../utils/db'
-import { WorkoutParser } from '../../../../utils/workout-parser'
+import { WorkoutParser, type ParsedWorkoutStep } from '../../../../utils/workout-parser'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
 import { resolveWorkoutTargeting } from '../../../../../trigger/utils/workout-targeting'
 import {
+  computeStructuredWorkoutMetrics,
   hasKnownStepDurations,
+  hasRenderableStructure,
   normalizeStructuredWorkoutForPersistence
 } from '../../../../utils/structured-workout-persistence'
 import { normalizeStructuredStrengthWorkout } from '../../../../utils/strength-exercise-library'
@@ -19,6 +21,18 @@ import { hasActiveStructureGenerationRun } from '../../../../utils/structure-gen
 import { athleteTakeoverFields } from '../../../../utils/planned-workout-takeover'
 import { PUBLISHED_EVENT_TARGETS } from '../../../../utils/published-event'
 import { syncManualPlannedWorkoutStructureToIntervalsIfSynced } from '../../../../utils/planned-workout-manual-structure-edit'
+
+function structureChangedError() {
+  return createError({
+    statusCode: 409,
+    message: 'This workout was changed after you opened it. Reload it before you save.',
+    data: { code: 'structure_changed' }
+  })
+}
+
+function hasEmptyRepeat(steps: ParsedWorkoutStep[]): boolean {
+  return steps.some((step) => step.steps && (!step.steps.length || hasEmptyRepeat(step.steps)))
+}
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -38,7 +52,9 @@ export default defineEventHandler(async (event) => {
     steps: providedSteps,
     exercises: providedExercises,
     blocks: providedBlocks,
-    durationSec: providedDurationSec
+    durationSec: providedDurationSec,
+    tss: providedTss,
+    structureRevision
   } = body
 
   if (
@@ -51,6 +67,17 @@ export default defineEventHandler(async (event) => {
       statusCode: 400,
       message: 'Structure text, steps array, exercises array, or blocks array is required'
     })
+  }
+
+  // Empty means that the load is calculated.
+  const enteredTss = providedTss == null || providedTss === '' ? null : Number(providedTss)
+  if (enteredTss !== null && !(Number.isFinite(enteredTss) && enteredTss >= 0)) {
+    throw createError({ statusCode: 400, message: 'TSS must be zero or more' })
+  }
+
+  // Clients that do not know the revision (the mobile app, tabs opened before a release) omit it.
+  if (structureRevision != null && !Number.isInteger(structureRevision)) {
+    throw createError({ statusCode: 400, message: 'Invalid structure revision' })
   }
 
   // 1. Verify ownership
@@ -80,12 +107,31 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  if (structureRevision != null && structureRevision !== workout.structureRevision) {
+    throw structureChangedError()
+  }
+
   // 2. Parse text to JSON or use provided steps
   const steps = Array.isArray(providedSteps)
     ? providedSteps
     : typeof text === 'string'
       ? WorkoutParser.parseIntervalsICU(text, { workoutType: workout.type || '' })
       : []
+  if (typeof text === 'string' && !Array.isArray(providedSteps)) {
+    if (!steps.length && hasRenderableStructure(workout.structuredWorkout)) {
+      throw createError({
+        statusCode: 400,
+        message: 'No steps were found in the text. Start each step with "-", such as "- 10m 60%".'
+      })
+    }
+    if (hasEmptyRepeat(steps)) {
+      throw createError({
+        statusCode: 400,
+        message:
+          'A repeat such as 4x needs its steps on the lines below it, indented by two spaces.'
+      })
+    }
+  }
   const rawStrengthStructure =
     Array.isArray(providedExercises) || Array.isArray(providedBlocks)
       ? {
@@ -165,9 +211,23 @@ export default defineEventHandler(async (event) => {
     !rawStrengthStructure &&
     hasKnownStepDurations(canonical, { refs, fallbackOrder, workoutType: workout.type })
 
+  // The editor always sends the load it shows. One that was calculated from the old exercises is
+  // calculated again; any other is the athlete's own.
+  const isCalculatedTss =
+    enteredTss === workout.tss &&
+    enteredTss ===
+      computeStructuredWorkoutMetrics(workout.structuredWorkout, {
+        refs,
+        fallbackOrder,
+        workoutType: workout.type
+      }).tss
+  const tssOverride =
+    rawStrengthStructure && enteredTss !== null && !isCalculatedTss ? { tss: enteredTss } : {}
+
   // 3. Update DB
   const persisted = await writeCanonicalPlannedWorkoutStructure({
     plannedWorkoutId: id,
+    expectedStructureRevision: structureRevision ?? undefined,
     source: 'MANUAL_EDIT',
     structure: canonical,
     zoneProfileSnapshot: canonical.zoneProfileSnapshot,
@@ -181,8 +241,9 @@ export default defineEventHandler(async (event) => {
         : calculatesDuration
           ? null
           : workout.durationSec,
-    extra: { ...athleteTakeoverFields(workout), modifiedLocally: true }
+    extra: { ...athleteTakeoverFields(workout), modifiedLocally: true, ...tssOverride }
   })
+  if (persisted.stale) throw structureChangedError()
   const updatedWorkout = persisted.workout!
 
   const sync = await syncManualPlannedWorkoutStructureToIntervalsIfSynced({

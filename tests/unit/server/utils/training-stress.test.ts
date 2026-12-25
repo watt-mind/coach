@@ -349,4 +349,48 @@ describe('Training Stress Utils', () => {
       expect(result[1].atl).toBeCloseTo(48.98, 2)
     })
   })
+
+  describe('with only one load entered by hand', () => {
+    const date = new Date('2026-03-02T00:00:00Z')
+    const entry = { date, ctl: 45, atl: null }
+    const range = [date, date] as const
+
+    it('shows the entered value and calculates the other', async () => {
+      vi.mocked(prisma.wellness.findMany).mockResolvedValue([
+        { ...entry, history: [{ source: 'manual', changes: 'created', changedFields: ['ctl'] }] }
+      ] as any)
+
+      const [day] = await calculatePMCForDateRange(...range, 'user1', 0, 7, undefined, {
+        timezone: 'UTC'
+      })
+
+      expect(day).toMatchObject({ ctl: 45, atl: 6 })
+    })
+
+    it('leaves a provider record with a missing value alone', async () => {
+      vi.mocked(prisma.wellness.findMany).mockResolvedValue([
+        { ...entry, history: [{ source: 'intervals', changes: 'created' }] }
+      ] as any)
+
+      const [day] = await calculatePMCForDateRange(...range, 'user1', 0, 7, undefined, {
+        timezone: 'UTC'
+      })
+
+      expect(day).toMatchObject({ ctl: 0, atl: 6 })
+    })
+
+    it('starts the calculation from it when there is nothing else', async () => {
+      vi.mocked(prisma.workout.findFirst).mockResolvedValue(null)
+      vi.mocked(prisma.wellness.findFirst)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ date } as any)
+      vi.mocked(prisma.wellness.findMany).mockResolvedValue([
+        { ...entry, history: [{ source: 'manual', changes: 'created', changedFields: ['ctl'] }] }
+      ] as any)
+
+      const summary = await getCurrentFitnessSummary('user1', undefined, { timezone: 'UTC' })
+
+      expect(summary.ctl).toBeGreaterThan(0)
+    })
+  })
 })

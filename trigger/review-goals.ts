@@ -18,6 +18,7 @@ import {
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { filterGoalsForContext } from '../server/utils/goal-context'
+import { resolveGoalCurrentValue } from '../shared/goal-current-value'
 import { LBS_TO_KG } from '../server/utils/number'
 import { formatPromptHeight } from '../server/utils/ai-prompt-format'
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
@@ -411,11 +412,11 @@ export const reviewGoalsTask = task({
             (Date.now() - new Date(g.createdAt).getTime()) / (1000 * 60 * 60 * 24)
           )
 
-          // Use the latest user weight if this is a weight goal to ensure accuracy
-          let effectiveCurrentValue = g.currentValue
-          if (g.metric === 'weight_kg' && effectiveWeight.value) {
-            effectiveCurrentValue = effectiveWeight.value
-          }
+          // The same value the goal card shows
+          const effectiveCurrentValue = resolveGoalCurrentValue(g, {
+            weight: effectiveWeight.value,
+            ftp: user.ftp
+          })
 
           let progressPct = null
           if (g.startValue !== null && effectiveCurrentValue !== null && g.targetValue !== null) {
@@ -431,9 +432,9 @@ Type: ${g.type}
 Description: ${g.description || 'N/A'}
 Priority: ${g.priority}
 Metric: ${g.metric || 'N/A'}
-Start Value: ${g.startValue || 'N/A'}
-Current Value: ${effectiveCurrentValue || 'N/A'} (Note: Using latest profile data for analysis)
-Target Value: ${g.targetValue || 'N/A'}
+Start Value: ${g.startValue ?? 'N/A'}
+Current Value: ${effectiveCurrentValue ?? 'N/A'} (Note: Using latest profile data for analysis)
+Target Value: ${g.targetValue ?? 'N/A'}
 Progress: ${progressPct !== null ? progressPct + '%' : 'N/A'}
 Target Date: ${g.targetDate ? formatStoredDay(g.targetDate, timezone) : 'N/A'}
 Days to Target: ${daysToTarget !== null ? daysToTarget : 'N/A'}

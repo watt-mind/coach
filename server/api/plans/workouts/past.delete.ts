@@ -42,7 +42,7 @@ export default defineEventHandler(async (event) => {
     OR: [{ trainingWeekId: null }, { trainingWeek: { block: { plan: { isTemplate: false } } } }],
     completed: false,
     completedWorkouts: {
-      none: {}
+      none: { isDuplicate: false }
     }
   } satisfies Prisma.PlannedWorkoutWhereInput
   const pastWorkouts = await prisma.plannedWorkout.findMany({

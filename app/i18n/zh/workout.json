@@ -1371,5 +1371,6 @@
   "result_harder": "比计划更累",
   "result_planned": "计划 {value}",
   "result_target": "目标 {value}",
-  "result_intervals": "{count, plural, other {# 组间歇}}"
+  "result_intervals": "{count, plural, other {# 组间歇}}",
+  "index_period_unavailable": "详细的 AI 分析仅适用于最近 7、14、30 或 90 天。"
 }

@@ -578,6 +578,7 @@ export function estimateStrengthExerciseDurationSec(exercise: any) {
     const restText = String(raw || '')
       .trim()
       .toLowerCase()
+      .replace(',', '.')
     if (!restText) return fallbackSeconds
     const mmss = parseMmSsToSeconds(restText)
     if (mmss !== null) return mmss

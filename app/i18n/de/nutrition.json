@@ -606,6 +606,7 @@
   "grocery_week_hint": "Der Zeitraum „Woche“ umfasst die angezeigte Planwoche ({start} – {end}).",
   "grocery_forward_hint": "Die anderen Zeiträume beginnen heute. Wähle „Woche“ für die angezeigte Planwoche.",
   "grocery_rows_note": "Die Liste enthält nur Zutaten aus geplanten Mahlzeiten, keine bloßen Ziele oder Empfehlungsvorschläge.",
+  "grocery_excluded_meals": "Nicht auf dieser Liste: Diese geplanten Mahlzeiten nennen ein Lebensmittel, das du inzwischen ausschließt. Ersetze sie in deinem Plan.",
   "tasks": "Aufgaben",
   "event_fallback": "Ereignis",
   "logged_manually": "Manuell erfasst",
@@ -693,5 +694,6 @@
   "fueling_suggestion_light": "Wenig reicht: ein Stück Obst oder 1 Energiegel.",
   "fueling_suggestion_light_generic": "Wenig reicht: ein kleiner Kohlenhydrat-Snack.",
   "prep_carbs": "{grams} g Kohlenhydrate",
-  "prep_protein": "{grams} g Protein"
+  "prep_protein": "{grams} g Protein",
+  "explanation_period_unavailable": "Detaillierte KI-Einblicke gibt es für die letzten 7, 14, 30 oder 90 Tage."
 }

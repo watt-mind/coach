@@ -2,12 +2,14 @@ import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { recommendationRepository } from '../../utils/repositories/recommendationRepository'
 import { toRecommendationResponse } from '../../utils/recommendation-response'
-import { athleteMetricsService } from '../../utils/athleteMetricsService'
+import { completeProfileRecommendation } from '../../utils/recommendation-actions'
 import { z } from 'zod/v3'
 
 const updateSchema = z.object({
   status: z.enum(['ACTIVE', 'COMPLETED', 'DISMISSED']).optional(),
-  isPinned: z.boolean().optional()
+  isPinned: z.boolean().optional(),
+  /** The version the athlete saw, for completing it. Clients may leave it out. */
+  generatedAt: z.string().datetime().optional()
 })
 
 export default defineEventHandler(async (event) => {
@@ -35,12 +37,20 @@ export default defineEventHandler(async (event) => {
   }
 
   const data: any = {}
-  if (result.data.status) {
-    data.status = result.data.status
-    if (result.data.status === 'COMPLETED') {
-      await athleteMetricsService.applyThresholdRecommendation(recommendation)
-      data.completedAt = new Date()
+  if (result.data.status === 'COMPLETED') {
+    const completion = await completeProfileRecommendation(
+      user.id,
+      recommendation.id,
+      result.data.generatedAt
+    )
+    if ('error' in completion) {
+      throw createError({
+        statusCode: completion.code === 'not_found' ? 404 : 409,
+        message: completion.error
+      })
     }
+  } else if (result.data.status) {
+    data.status = result.data.status
   }
   if (result.data.isPinned !== undefined) {
     data.isPinned = result.data.isPinned

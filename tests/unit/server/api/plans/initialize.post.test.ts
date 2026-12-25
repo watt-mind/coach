@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => ({
   findGoal: vi.fn(),
   findDrafts: vi.fn(),
+  findNewerPlan: vi.fn(),
+  deletePlans: vi.fn(),
   generate: vi.fn(),
   createPlan: vi.fn(),
   assertQuota: vi.fn()
@@ -13,7 +15,7 @@ vi.mock('../../../../../server/utils/db', () => {
     goal: { findUnique: h.findGoal },
     user: { findUnique: vi.fn().mockResolvedValue({}) },
     workout: { aggregate: vi.fn().mockResolvedValue({ _sum: {} }) },
-    trainingPlan: { deleteMany: vi.fn() },
+    trainingPlan: { findFirst: h.findNewerPlan, deleteMany: h.deletePlans },
     trainingWeek: { findMany: vi.fn().mockResolvedValue([]) },
     plannedWorkout: { findMany: vi.fn().mockResolvedValue([]) },
     $queryRaw: h.findDrafts,
@@ -80,6 +82,35 @@ describe('POST /api/plans/initialize goal ownership (CW-1146)', () => {
     await call('2027-01-05')
     expect(h.createPlan.mock.calls[0]![0].startDate).toEqual(new Date('2027-01-05T00:00:00Z'))
     await expect(call('2027-02-30')).rejects.toMatchObject({ statusCode: 400 })
+  })
+
+  it('leaves the drafts alone when a later request has finished first', async () => {
+    h.findGoal.mockResolvedValue(goalOf('user-1'))
+    const plans: { createdAt: Date }[] = []
+    h.createPlan.mockImplementation(async (plan: any) => {
+      plans.push({ id: 'newer', ...plan })
+      return { id: `plan-${plans.length}` }
+    })
+    h.findNewerPlan.mockImplementation(
+      async ({ where }: any) => plans.find((plan) => plan.createdAt > where.createdAt.gt) ?? null
+    )
+    let finishFirst = (_value: unknown) => {}
+    h.generate.mockReturnValueOnce(new Promise((resolve) => (finishFirst = resolve)))
+
+    const first = call()
+    await vi.waitFor(() => expect(h.generate).toHaveBeenCalledTimes(1))
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    await expect(call()).resolves.toMatchObject({ success: true })
+    h.deletePlans.mockClear()
+    finishFirst({ rationale: 'ok', blocks: [] })
+
+    await expect(first).rejects.toMatchObject({
+      statusCode: 409,
+      data: { newerPlanId: 'newer', newerPlanStatus: 'DRAFT' }
+    })
+    expect(h.deletePlans).not.toHaveBeenCalled()
+    expect(plans).toHaveLength(1)
+    h.findNewerPlan.mockReset()
   })
 })
 

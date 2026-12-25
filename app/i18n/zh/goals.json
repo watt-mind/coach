@@ -144,6 +144,8 @@
   "wizard_create": "创建目标",
   "wizard_current_weight_in": "当前体重（{unit}）",
   "wizard_current_value": "当前值",
+  "wizard_current_from_ftp": "取自运动设置中的 FTP。请在那里修改。",
+  "wizard_current_from_weight": "取自个人资料中的体重。请在基本设置中修改。",
   "wizard_ai_suggest": "AI 建议",
   "wizard_back_to_config": "返回设置",
   "wizard_description": "描述",
