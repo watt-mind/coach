@@ -15,27 +15,27 @@ function ensureNuxtChartBindings() {
 
   const nuxtApp =
     (typeof tryUseNuxtApp === 'function' ? tryUseNuxtApp() : null) ?? getActiveNuxtApp()
-  if (!nuxtApp) return
+  // This file can be loaded before the plugin that brings the translations has finished. The
+  // first chart tries again then.
+  if (!nuxtApp || !(nuxtApp as any).$tolgee) return
 
   nuxtBindingsInitialized = true
 
   // Not tied to the chart that happens to be drawn first.
   const bind = () => {
     const tolgee = () => (nuxtApp as any).$tolgee
-    if (tolgee()) {
-      ChartJS.register(
-        chartDescriptionPlugin(
-          (key, params) => tolgee().t({ key, ns: 'a11y', params }),
-          () => tolgee().getLanguage() ?? 'en'
-        )
+    ChartJS.register(
+      chartDescriptionPlugin(
+        (key, params) => tolgee().t({ key, ns: 'a11y', params }),
+        () => tolgee().getLanguage() ?? 'en'
       )
+    )
 
-      const setLocale = () => {
-        defaults.locale = currentDateLocale().code
-      }
-      setLocale()
-      tolgee().on('language', setLocale)
+    const setLocale = () => {
+      defaults.locale = currentDateLocale().code
     }
+    setLocale()
+    tolgee().on('language', setLocale)
 
     if (typeof useTheme === 'function') {
       const { isDark, colors } = useTheme()
