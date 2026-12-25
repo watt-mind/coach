@@ -591,7 +591,7 @@ describe('workoutStreamRepository', () => {
 
       expect(workoutStreamV2.findMany).toHaveBeenCalledWith({
         where: { workoutId: { in: ['workout-1'] } },
-        select: { workoutId: true, watts: true, time: true }
+        select: { workoutId: true, watts: true, time: true, updatedAt: true }
       })
       expect(watts.get('workout-1')).toEqual({ watts: [100, 110, 120], time: null })
       // V2 covered every ID, so the legacy table is never touched.
@@ -617,7 +617,7 @@ describe('workoutStreamRepository', () => {
 
       expect(prisma.workoutStream.findMany).toHaveBeenCalledWith({
         where: { workoutId: { in: ['workout-empty-v2', 'workout-v1-only'] } },
-        select: { workoutId: true, watts: true, time: true }
+        select: { workoutId: true, watts: true, time: true, updatedAt: true }
       })
       expect(watts.get('workout-v2')).toEqual({ watts: [200], time: null })
       expect(watts.get('workout-empty-v2')).toEqual({ watts: [150], time: null })

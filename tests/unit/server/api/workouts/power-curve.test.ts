@@ -269,7 +269,7 @@ describe('GET /api/workouts/power-curve', () => {
   const mockRides = (rides: Array<{ id: string; date: Date; watts: number }>) => {
     vi.mocked(workoutRepository.getForUser).mockImplementation(
       async (_userId: string, options: any) =>
-        rides.filter((ride) => ride.date >= options.startDate) as any
+        rides.filter((ride) => !options.startDate || ride.date >= options.startDate) as any
     )
     vi.mocked(workoutStreamRepository.findWattsByWorkoutIds).mockResolvedValue(
       new Map(rides.map((ride) => [ride.id, steadyRide(ride.watts)]))
@@ -295,6 +295,19 @@ describe('GET /api/workouts/power-curve', () => {
     mockRides([
       { id: 'workout-recent', date: daysAgo(10), watts: 300 },
       { id: 'workout-old', date: daysAgo(1100), watts: 350 }
+    ])
+
+    const result = await handler({ path: '/?days=90' } as any)
+
+    expect(watts300(result.current)).toBe(300)
+    expect(watts300(result.allTime)).toBe(350)
+  })
+
+  it('counts a best of more than ten years ago as the all-time best', async () => {
+    const handler = await getHandler()
+    mockRides([
+      { id: 'workout-recent', date: daysAgo(10), watts: 300 },
+      { id: 'workout-old', date: daysAgo(4000), watts: 350 }
     ])
 
     const result = await handler({ path: '/?days=90' } as any)

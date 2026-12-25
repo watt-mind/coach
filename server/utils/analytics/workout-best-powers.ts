@@ -55,14 +55,15 @@ async function readBestPowers(userId: string, workoutIds: string[]) {
       missing.slice(start, start + STREAM_BATCH_SIZE)
     )
     const entries: Record<string, string> = {}
-    for (const [workoutId, { watts, time }] of streams) {
+    for (const [workoutId, { watts, time, version }] of streams) {
       const bests = calculateBestPowers(watts, time, POWER_CURVE_DURATIONS)
       result.set(workoutId, bests)
-      entries[workoutId] = `${versions.get(workoutId)}|${bests.join(',')}`
+      // A failed read falls back to the older stream: use it now, but do not keep it
+      if (version === versions.get(workoutId)) entries[workoutId] = `${version}|${bests.join(',')}`
       // Years of rides take many seconds: let other requests in between
       await nextTurn()
     }
-    if (streams.size > 0) await useCache((redis) => redis.hset(key, entries))
+    if (Object.keys(entries).length > 0) await useCache((redis) => redis.hset(key, entries))
   }
   if (result.size > 0) await useCache((redis) => redis.expire(key, CACHE_TTL_SECONDS))
 
