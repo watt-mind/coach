@@ -234,7 +234,7 @@ export default defineAppConfig({
           color: 'primary' as const,
           variant: 'solid' as const,
           class:
-            'dark:bg-green-700 dark:text-white dark:hover:bg-green-800 dark:active:bg-green-800'
+            'dark:bg-green-700 dark:text-white dark:hover:bg-green-800 dark:active:bg-green-800 dark:disabled:bg-green-700 dark:aria-disabled:bg-green-700'
         }
       ]
     },

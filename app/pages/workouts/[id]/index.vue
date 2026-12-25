@@ -191,7 +191,7 @@
     </template>
 
     <template #body>
-      <div class="mx-auto w-full max-w-6xl shrink-0 overflow-x-clip">
+      <div class="mx-auto w-full max-w-6xl shrink-0 overflow-x-clip pt-3">
         <WorkoutDetailSkeleton v-if="loading" />
 
         <UAlert
