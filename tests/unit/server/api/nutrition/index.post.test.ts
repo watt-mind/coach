@@ -40,7 +40,7 @@ vi.mock('../../../../../server/utils/services/nutritionPlanService', () => ({
 }))
 
 vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
-  parseIsoDateOrTimestamp: (await importOriginal<any>()).parseIsoDateOrTimestamp,
+  ...(await importOriginal<object>()),
   getUserTimezone: vi.fn(async () => 'UTC'),
   getStartOfLocalDateUTC: vi.fn(),
   formatUserTime: vi.fn(() => '12:00')
@@ -375,6 +375,27 @@ describe('POST /api/nutrition dates', () => {
   })
   afterAll(() => {
     vi.unstubAllGlobals()
+  })
+
+  it.each([
+    ['2026-12-24', '2026-12-24'],
+    ['2026-12-24T00:00:00.000Z', '2026-12-24'],
+    ['2026-12-24T20:30:00-08:00', '2026-12-24'],
+    ['2026-12-24T20:30:00', '2026-12-24']
+  ])("stores %s on the athlete's day %s", async (date, day) => {
+    body = { date, calories: 100 }
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
+    vi.mocked(getUserTimezone).mockResolvedValue('America/Los_Angeles')
+    vi.mocked(getUserNutritionSettings).mockResolvedValue({ mealPattern: [] } as any)
+    vi.mocked(nutritionRepository.saveWithVersionCheck).mockReset()
+    vi.mocked(nutritionRepository.saveWithVersionCheck).mockResolvedValue({ id: 'n1' } as any)
+    const handler = (await import('../../../../../server/api/nutrition/index.post')).default
+
+    await handler({ context: {} } as any)
+
+    expect(vi.mocked(nutritionRepository.saveWithVersionCheck).mock.calls[0]![1]).toEqual(
+      new Date(`${day}T00:00:00Z`)
+    )
   })
 
   it.each(['2026-02-30', '2026-01-01junk'])('rejects %s', async (date) => {
