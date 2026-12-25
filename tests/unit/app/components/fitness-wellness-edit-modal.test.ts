@@ -1,0 +1,68 @@
+// @vitest-environment nuxt
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
+import { computed } from 'vue'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import FitnessWellnessEditModal from '../../../../app/components/fitness/FitnessWellnessEditModal.vue'
+
+vi.mock('@tolgee/vue', () => ({
+  useTranslate: () => ({ t: computed(() => (key: string) => key) }),
+  useTolgee: () => ({ value: { getLanguage: () => 'en' } })
+}))
+
+// Stored seconds that do not match the rounded hours, and readiness as a device writes it
+const stored = {
+  id: 'wellness-1',
+  date: '2026-03-08T00:00:00.000Z',
+  hrv: 45,
+  sleepHours: 7.4,
+  sleepSecs: 26700,
+  readiness: 9,
+  weight: 70.123,
+  lastSource: 'oura'
+}
+
+async function open() {
+  const fetchMock = vi.fn().mockResolvedValue({ success: true })
+  vi.stubGlobal('$fetch', fetchMock)
+  const wrapper = await mountSuspended(FitnessWellnessEditModal, {
+    props: { open: true, wellness: stored },
+    global: {
+      stubs: { UModal: { template: '<div><slot name="body" /><slot name="footer" /></div>' } }
+    }
+  })
+  const save = async () => {
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    return fetchMock.mock.calls[0]![1].body
+  }
+  return { wrapper, save }
+}
+
+describe('FitnessWellnessEditModal', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('sends only what the athlete changed', async () => {
+    const { wrapper, save } = await open()
+
+    await wrapper.find('textarea').setValue('Felt fine')
+
+    expect(await save()).toEqual({ comments: 'Felt fine' })
+  })
+
+  it('shows readiness as a percentage and sends a cleared field', async () => {
+    const { wrapper, save } = await open()
+    const inputs = wrapper.findAll('input').map((i) => i.element as HTMLInputElement)
+    expect(inputs.map((i) => i.value)).toContain('90')
+    const hrv = wrapper
+      .findAll('input')
+      .find((i) => (i.element as HTMLInputElement).value === '45')!
+
+    await hrv.setValue('')
+
+    expect(await save()).toEqual({ hrv: null })
+  })
+})

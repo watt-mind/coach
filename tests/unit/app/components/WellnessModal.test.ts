@@ -196,3 +196,22 @@ describe('WellnessModal reload after an analysis (CW-1343)', () => {
     expect(modal.loading).toBe(false)
   })
 })
+
+// Fails on local date arithmetic only when run with a zone that changes clocks
+describe(`WellnessModal seven day trend (TZ=${process.env.TZ})`, () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('asks for seven calendar days across a clock change', async () => {
+    const { wrapper, fetchMock } = await openWith({ id: 'wellness-1' })
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ date: new Date('2026-11-03T00:00:00Z'), open: true })
+
+    await vi.waitFor(() =>
+      expect(fetchMock.mock.calls.map(([url]) => url)).toContain(
+        '/api/wellness/trend?startDate=2026-10-28&endDate=2026-11-03'
+      )
+    )
+  })
+})

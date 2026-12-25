@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { buildAthleteContext } from '../../../../../server/utils/services/chatContextService'
 import { prisma } from '../../../../../server/utils/db'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
+import { wellnessRepository } from '../../../../../server/utils/repositories/wellnessRepository'
 
 // Mock dependencies
 vi.mock('../../../../../server/utils/db', () => ({
@@ -212,5 +213,51 @@ describe('CW-193: chat context honors distance/temperature unit preferences', ()
     expect(result.context).not.toMatch(/\d+\.\d+\s*mi\b/)
     expect(result.systemInstruction).toContain('**Kilometers** for distance/pace/elevation')
     expect(result.systemInstruction).toContain('**Celsius** for temperature')
+  })
+})
+
+describe('chat context recent days and readiness', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    // 9 March, 02:20 UTC is 8 March, 21:20 in New York
+    vi.setSystemTime(new Date('2026-03-09T02:20:00Z'))
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      name: 'NY Athlete',
+      timezone: 'America/New_York'
+    } as any)
+    vi.mocked(prisma.goal.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.trainingAvailability.findMany).mockResolvedValue([])
+    vi.mocked(prisma.weeklyTrainingPlan.findFirst).mockResolvedValue(null)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('covers seven local days, today included', async () => {
+    await buildAthleteContext('user-123')
+
+    // Midnight of 2 March in New York, and the stored day 2 March
+    expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!.startDate).toEqual(
+      new Date('2026-03-02T05:00:00Z')
+    )
+    expect(vi.mocked(wellnessRepository.getForUser).mock.calls[0]![1]!.startDate).toEqual(
+      new Date('2026-03-02T00:00:00Z')
+    )
+  })
+
+  it('words readiness by its stored scale', async () => {
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+      { date: new Date('2026-03-08T00:00:00Z'), readiness: 85 },
+      { date: new Date('2026-03-07T00:00:00Z'), readiness: 9 }
+    ] as any)
+
+    const { context } = await buildAthleteContext('user-123')
+
+    expect(context).toContain('Readiness: 85%')
+    expect(context).toContain('Readiness: 9/10')
+    expect(context).not.toContain('850%')
   })
 })

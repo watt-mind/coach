@@ -192,7 +192,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('report')
-  const { formatDate, getUserLocalDate } = useFormat()
+  const { formatDateUTC, getUserLocalDate } = useFormat()
 
   interface ReportConfig {
     dataType: 'workouts' | 'nutrition' | 'both'
@@ -335,8 +335,8 @@
       summary = t.value(`${prefix}_count`, { count })
     } else if (timeframeType === 'range' && startDate && endDate) {
       summary = t.value(`${prefix}_range`, {
-        from: formatDate(startDate),
-        to: formatDate(endDate)
+        from: formatDateUTC(startDate),
+        to: formatDateUTC(endDate)
       })
     }
 

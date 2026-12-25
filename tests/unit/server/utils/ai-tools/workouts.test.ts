@@ -75,6 +75,19 @@ describe('workoutTools', () => {
   })
 
   describe('get_recent_workouts', () => {
+    it('counts today as one of the days asked for', async () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-03-08T12:00:00Z'))
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
+
+      await tools.get_recent_workouts.execute!({ days: 7 }, {} as any)
+
+      expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!.where).toEqual({
+        date: { gte: new Date('2026-03-02T00:00:00Z') }
+      })
+      vi.useRealTimers()
+    })
+
     it('lists the whole period and counts with the same filter when days is given', async () => {
       vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
 

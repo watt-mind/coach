@@ -14,7 +14,8 @@ import {
   formatStoredDay,
   formatUserDate,
   formatDateUTC,
-  daysUntilStoredDay
+  daysUntilStoredDay,
+  getStartOfDaysAgoUTC
 } from '../date'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { nutritionRepository } from '../repositories/nutritionRepository'
@@ -25,6 +26,7 @@ import { filterGoalsForContext } from '../goal-context'
 import { sortGoalsByPriority } from '../goal-priority'
 import { getUserAiSettings } from '../ai-user-settings'
 import { formatPromptDistance, formatPromptHeight, formatPromptWeight } from '../ai-prompt-format'
+import { formatReadiness } from '../../../shared/readiness'
 
 type BuildAthleteContextOptions = {
   includeDomainToolInstructions?: boolean
@@ -159,12 +161,14 @@ export async function buildAthleteContext(
   )
 
   // 2. Fetch Recent Activity Data (Last 7 Days)
-  const sevenDaysAgo = new Date(todayDate)
-  sevenDaysAgo.setUTCDate(sevenDaysAgo.getUTCDate() - 7)
+  // Today is one of the seven days. Workouts are instants, so they start at local midnight;
+  // nutrition and wellness are stored per calendar day.
+  const firstRecentDay = new Date(todayDate)
+  firstRecentDay.setUTCDate(firstRecentDay.getUTCDate() - 6)
 
   // Fetch recent workouts
   const recentWorkouts = await workoutRepository.getForUser(userId, {
-    startDate: sevenDaysAgo,
+    startDate: getStartOfDaysAgoUTC(userTimezone, 6),
     orderBy: { date: 'desc' },
     select: {
       id: true,
@@ -190,7 +194,7 @@ export async function buildAthleteContext(
   // Fetch recent nutrition only when nutrition tracking is enabled
   const recentNutrition = nutritionTrackingEnabled
     ? await nutritionRepository.getForUser(userId, {
-        startDate: sevenDaysAgo,
+        startDate: firstRecentDay,
         orderBy: { date: 'desc' },
         select: {
           id: true,
@@ -208,7 +212,7 @@ export async function buildAthleteContext(
 
   // Fetch recent wellness
   const recentWellness = await wellnessRepository.getForUser(userId, {
-    startDate: sevenDaysAgo,
+    startDate: firstRecentDay,
     orderBy: { date: 'desc' },
     select: {
       id: true,
@@ -219,6 +223,7 @@ export async function buildAthleteContext(
       sleepHours: true,
       sleepScore: true,
       readiness: true,
+      lastSource: true,
       fatigue: true,
       soreness: true,
       stress: true,
@@ -587,17 +592,8 @@ export async function buildAthleteContext(
         }
       }
       if (wellness.readiness) {
-        if (readinessScale === 'STANDARD') {
-          // 0-100
-          // DB stores 1-10. We need to convert to 0-100.
-          metrics.push(`Readiness: ${wellness.readiness * 10}%`)
-        } else if (readinessScale === 'HRV4TRAINING') {
-          // DB already stores 1-100 for HRV4TRAINING
-          metrics.push(`Readiness: ${wellness.readiness}%`)
-        } else {
-          // TEN_POINT, POLAR (1-6 ~ 1-10 normalized), or default fallback
-          metrics.push(`Readiness: ${wellness.readiness}/10`)
-        }
+        const origin = { readinessScale, lastSource: wellness.lastSource }
+        metrics.push(`Readiness: ${formatReadiness(wellness.readiness, origin)}`)
       }
       if (wellness.injury)
         metrics.push(`Injury: ${wellness.injury} (${getInjuryLabel(wellness.injury)})`)

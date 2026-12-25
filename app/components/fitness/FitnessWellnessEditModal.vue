@@ -435,6 +435,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { z } from 'zod'
+  import { readinessPercent } from '#shared/readiness'
 
   const { errorText } = useServerMessage()
 
@@ -496,6 +497,10 @@
     vo2max: ''
   })
 
+  // What the form showed when it opened. Saving sends only what differs from it, so a reading
+  // that a device synced in the meantime is neither overwritten nor marked as a manual one.
+  let openedBody: ReturnType<typeof formBody> | null = null
+
   watch(
     [isOpen, () => props.wellness],
     ([open]) => {
@@ -511,7 +516,10 @@
       state.sleepHours = numberOrEmpty(props.wellness.sleepHours)
       state.sleepScore = numberOrEmpty(props.wellness.sleepScore)
       state.sleepQuality = numberOrEmpty(props.wellness.sleepQuality)
-      state.readiness = numberOrEmpty(props.wellness.readiness)
+      state.readiness = numberOrEmpty(
+        props.wellness.readiness &&
+          readinessPercent(props.wellness.readiness, { lastSource: props.wellness.lastSource })
+      )
       state.recoveryScore = numberOrEmpty(props.wellness.recoveryScore)
       state.soreness = numberOrEmpty(props.wellness.soreness)
       state.fatigue = numberOrEmpty(props.wellness.fatigue)
@@ -535,6 +543,7 @@
       state.skinTemp = numberOrEmpty(props.wellness.skinTemp)
       state.systolic = numberOrEmpty(props.wellness.systolic)
       state.vo2max = numberOrEmpty(props.wellness.vo2max)
+      openedBody = formBody()
     },
     { immediate: true }
   )
@@ -577,6 +586,54 @@
     return hours === null ? null : Math.round(hours * 3600)
   }
 
+  function formBody() {
+    return {
+      date: state.date,
+      comments: parseStringOrNull(state.comments),
+      tags: parseStringOrNull(state.tags),
+      hrv: parseFloatOrNull(state.hrv),
+      hrvSdnn: parseFloatOrNull(state.hrvSdnn),
+      restingHr: parseIntOrNull(state.restingHr),
+      avgSleepingHr: parseIntOrNull(state.avgSleepingHr),
+      sleepSecs: sleepSecsFor(parseFloatOrNull(state.sleepHours)),
+      sleepHours: parseFloatOrNull(state.sleepHours),
+      sleepScore: parseIntOrNull(state.sleepScore),
+      sleepQuality: parseIntOrNull(state.sleepQuality),
+      readiness: parseIntOrNull(state.readiness),
+      recoveryScore: parseIntOrNull(state.recoveryScore),
+      soreness: parseIntOrNull(state.soreness),
+      fatigue: parseIntOrNull(state.fatigue),
+      stress: parseIntOrNull(state.stress),
+      mood: parseIntOrNull(state.mood),
+      motivation: parseIntOrNull(state.motivation),
+      weight: parseFloatOrNull(state.weight),
+      spO2: parseFloatOrNull(state.spO2),
+      ctl: parseFloatOrNull(state.ctl),
+      atl: parseFloatOrNull(state.atl),
+      abdomen: parseFloatOrNull(state.abdomen),
+      bloodGlucose: parseFloatOrNull(state.bloodGlucose),
+      bodyFat: parseFloatOrNull(state.bodyFat),
+      diastolic: parseIntOrNull(state.diastolic),
+      hydration: parseStringOrNull(state.hydration),
+      hydrationVolume: parseFloatOrNull(state.hydrationVolume),
+      injury: parseStringOrNull(state.injury),
+      lactate: parseFloatOrNull(state.lactate),
+      menstrualPhase: parseStringOrNull(state.menstrualPhase),
+      respiration: parseFloatOrNull(state.respiration),
+      skinTemp: parseFloatOrNull(state.skinTemp),
+      systolic: parseIntOrNull(state.systolic),
+      vo2max: parseFloatOrNull(state.vo2max)
+    }
+  }
+
+  function changedSinceOpened() {
+    return Object.fromEntries(
+      Object.entries(formBody()).filter(
+        ([key, value]) => value !== openedBody?.[key as keyof typeof openedBody]
+      )
+    )
+  }
+
   async function onSubmit() {
     if (!props.wellness?.id) return
 
@@ -584,43 +641,7 @@
     try {
       await $fetch<any, string & {}>(`/api/wellness/${props.wellness.id}`, {
         method: 'PATCH',
-        body: {
-          date: state.date,
-          comments: parseStringOrNull(state.comments),
-          tags: parseStringOrNull(state.tags),
-          hrv: parseFloatOrNull(state.hrv),
-          hrvSdnn: parseFloatOrNull(state.hrvSdnn),
-          restingHr: parseIntOrNull(state.restingHr),
-          avgSleepingHr: parseIntOrNull(state.avgSleepingHr),
-          sleepSecs: sleepSecsFor(parseFloatOrNull(state.sleepHours)),
-          sleepHours: parseFloatOrNull(state.sleepHours),
-          sleepScore: parseIntOrNull(state.sleepScore),
-          sleepQuality: parseIntOrNull(state.sleepQuality),
-          readiness: parseIntOrNull(state.readiness),
-          recoveryScore: parseIntOrNull(state.recoveryScore),
-          soreness: parseIntOrNull(state.soreness),
-          fatigue: parseIntOrNull(state.fatigue),
-          stress: parseIntOrNull(state.stress),
-          mood: parseIntOrNull(state.mood),
-          motivation: parseIntOrNull(state.motivation),
-          weight: parseFloatOrNull(state.weight),
-          spO2: parseFloatOrNull(state.spO2),
-          ctl: parseFloatOrNull(state.ctl),
-          atl: parseFloatOrNull(state.atl),
-          abdomen: parseFloatOrNull(state.abdomen),
-          bloodGlucose: parseFloatOrNull(state.bloodGlucose),
-          bodyFat: parseFloatOrNull(state.bodyFat),
-          diastolic: parseIntOrNull(state.diastolic),
-          hydration: parseStringOrNull(state.hydration),
-          hydrationVolume: parseFloatOrNull(state.hydrationVolume),
-          injury: parseStringOrNull(state.injury),
-          lactate: parseFloatOrNull(state.lactate),
-          menstrualPhase: parseStringOrNull(state.menstrualPhase),
-          respiration: parseFloatOrNull(state.respiration),
-          skinTemp: parseFloatOrNull(state.skinTemp),
-          systolic: parseIntOrNull(state.systolic),
-          vo2max: parseFloatOrNull(state.vo2max)
-        }
+        body: changedSinceOpened()
       })
 
       toast.add({

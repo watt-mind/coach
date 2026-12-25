@@ -133,7 +133,7 @@
               }}</span>
             </div>
             <div class="text-2xl font-semibold text-highlighted">
-              {{ wellnessData.readiness }}{{ wellnessData.readiness > 10 ? '%' : '/10' }}
+              {{ formatReadiness(wellnessData.readiness) }}
             </div>
             <div v-if="trendData.length > 0" class="mt-2">
               <TrendIndicator
@@ -768,8 +768,9 @@
 </template>
 
 <script setup lang="ts">
+  import { formatReadiness } from '#shared/readiness'
   import { useTranslate } from '@tolgee/vue'
-  import { subDays, format as formatDateFns } from 'date-fns'
+  import { format as formatDateFns } from 'date-fns'
   import { getMoodLabel, getStressLabel, normalizeStressScore } from '~/utils/wellness'
   import { isAnalysisProcessing } from '#shared/analysis-status'
 
@@ -957,7 +958,8 @@
       wellnessData.value = response
 
       // Fetch 7-day trend data
-      const startDate = formatDateUTC(subDays(date, 6), 'yyyy-MM-dd')
+      // The day is a UTC calendar date; local date arithmetic gains a day across a clock change.
+      const startDate = formatDateUTC(new Date(date.getTime() - 6 * 86_400_000), 'yyyy-MM-dd')
       const endDate = dateStr
       const trendResponse = (await ($fetch as any)(
         `/api/wellness/trend?startDate=${startDate}&endDate=${endDate}`

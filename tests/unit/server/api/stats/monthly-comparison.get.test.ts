@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { PLANNED_SESSION_WHERE } from '../../../../../server/utils/planned-sessions'
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { getEffectiveUserId } from '../../../../../server/utils/coaching'
 import { getUserLocalDate, getUserTimezone } from '../../../../../server/utils/date'
@@ -68,6 +69,16 @@ describe('GET /api/stats/monthly-comparison', () => {
     vi.mocked(getUserLocalDate).mockReturnValue(new Date('2026-04-08T00:00:00Z'))
     vi.mocked(workoutRepositoryMock.getForUser).mockResolvedValue([] as any)
     vi.mocked(prismaMock.plannedWorkout.findMany).mockResolvedValue([] as any)
+  })
+
+  it('leaves rest days and notes out of the planned training', async () => {
+    const handler = await getHandler()
+
+    await handler({ query: { sport: 'all' } } as any)
+
+    expect(prismaMock.plannedWorkout.findMany.mock.calls[0]![0].where).toMatchObject(
+      PLANNED_SESSION_WHERE
+    )
   })
 
   it('uses adjacent local months for labels and completed workout query bounds', async () => {
@@ -204,7 +215,8 @@ describe('GET /api/stats/monthly-comparison', () => {
           date: {
             gte: new Date('2026-11-01T00:00:00Z'),
             lte: new Date('2026-11-30T00:00:00Z')
-          }
+          },
+          ...PLANNED_SESSION_WHERE
         }
       })
     )

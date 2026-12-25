@@ -25,7 +25,7 @@
             <UiStatCard
               v-if="wellness.readiness"
               :label="t('wellness_readiness')"
-              :value="`${wellness.readiness}${wellness.readiness > 10 ? '%' : '/10'}`"
+              :value="formatReadiness(wellness.readiness)"
             />
             <UiStatCard
               v-if="wellness.sleepHours"
@@ -193,6 +193,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatReadiness } from '#shared/readiness'
   import { useTranslate } from '@tolgee/vue'
   import { normalizeStressScore } from '~/utils/wellness'
 

@@ -485,6 +485,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatReadiness } from '#shared/readiness'
   import { useTranslate } from '@tolgee/vue'
   import SleepAnalysis from '~/components/fitness/SleepAnalysis.vue'
   import JsonViewer from '~/components/JsonViewer.vue'
@@ -608,8 +609,8 @@
       {
         key: 'readiness',
         label: t.value('detail_readiness'),
-        value: w.readiness,
-        unit: w.readiness > 10 ? '%' : ''
+        value: w.readiness && formatReadiness(w.readiness),
+        unit: ''
       },
       {
         key: 'sleepHours',

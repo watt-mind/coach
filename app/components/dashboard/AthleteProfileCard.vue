@@ -496,7 +496,11 @@
                   <template v-else>N/A</template>
                 </template>
                 <template v-else-if="metric.key === 'readiness'">
-                  {{ userStore.profile.recentReadiness || 'N/A' }}
+                  {{
+                    userStore.profile.recentReadiness
+                      ? formatReadiness(userStore.profile.recentReadiness)
+                      : 'N/A'
+                  }}
                 </template>
                 <template v-else-if="metric.key === 'fatigue'">
                   {{ userStore.profile.recentFatigue || 'N/A' }}
@@ -724,6 +728,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatReadiness } from '#shared/readiness'
   import { useTranslate } from '@tolgee/vue'
   import { isMultiDayEventRunning } from '#shared/event-dates'
   import { countries } from '~/utils/countries'
