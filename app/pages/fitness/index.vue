@@ -627,7 +627,7 @@
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
     const labels = recentWellness.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric' })
+      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
     )
 
     const settings = chartSettings.value.recovery || defaultChartSettings.recovery
@@ -770,7 +770,7 @@
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
     const labels = recentWellness.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric' })
+      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
     )
 
     const estimates = recentWellness.map((entry, index) => {
@@ -949,7 +949,7 @@
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
     const labels = recentWellness.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric' })
+      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
     )
 
     return {
@@ -970,7 +970,7 @@
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
     const labels = recentWellness.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric' })
+      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
     )
 
     return {
@@ -991,7 +991,7 @@
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
     const labels = recentWellness.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric' })
+      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
     )
 
     return {
@@ -1012,7 +1012,7 @@
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
     const labels = recentWellness.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric' })
+      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
     )
 
     const weights = recentWellness.map((w) => {
@@ -1040,7 +1040,7 @@
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
     const labels = recentWellness.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric' })
+      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
     )
 
     const datasets: any[] = []

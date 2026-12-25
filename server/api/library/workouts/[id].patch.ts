@@ -4,6 +4,7 @@ import {
   computeStructuredWorkoutDurationSec,
   computeStrengthExerciseMetrics
 } from '../../../utils/structured-workout-persistence'
+import { recalculateTemplateLoad } from '../../../utils/template-load'
 import { z } from 'zod/v3'
 import {
   annotateLibraryOwner,
@@ -109,6 +110,11 @@ export default defineEventHandler(async (event) => {
     data.structuredWorkout = canonical
   }
 
+  // The editors send the whole template back, so only a changed load is one set in this request.
+  const setsLoad = data.tss !== undefined && data.tss !== existing.tss
+  const setsIntensity =
+    data.workIntensity !== undefined && data.workIntensity !== existing.workIntensity
+
   // Re-calculate duration/load if structure changed
   if (data.structuredWorkout && !data.durationSec) {
     data.durationSec = computeStructuredWorkoutDurationSec(
@@ -118,9 +124,23 @@ export default defineEventHandler(async (event) => {
   }
   if (Array.isArray(data.structuredWorkout?.exercises)) {
     const strengthMetrics = computeStrengthExerciseMetrics(data.structuredWorkout.exercises)
-    if (!data.tss && strengthMetrics.tss > 0) data.tss = strengthMetrics.tss
+    // An emptied load is calculated again; one that was not sent stays.
+    const needsLoad = data.tss === undefined ? !existing.tss : !data.tss
+    if (needsLoad && strengthMetrics.tss > 0) data.tss = strengthMetrics.tss
     if (!data.workIntensity && strengthMetrics.workIntensity !== null) {
       data.workIntensity = strengthMetrics.workIntensity
+    }
+  }
+
+  if (data.structuredWorkout) {
+    const load = await recalculateTemplateLoad(
+      existing,
+      { type: data.type ?? existing.type, structuredWorkout: data.structuredWorkout },
+      [ownerUserId, context.effectiveUserId]
+    )
+    if (load) {
+      if (!setsLoad) data.tss = load.tss
+      if (!setsIntensity) data.workIntensity = load.workIntensity
     }
   }
 

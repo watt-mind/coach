@@ -1,5 +1,5 @@
 import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adherence'
-import { keepManualEdits } from '../workout-edits'
+import { EFFORT_SELECT, keepManualEdits } from '../workout-edits'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
 import { prisma } from '../db'
 import { shouldIngestActivities } from '../integration-settings'
@@ -103,7 +103,7 @@ export async function processWahooWebhookEvent(payload: any) {
           externalId: normalized.externalId
         }
       },
-      select: { manuallyEditedFields: true, ...MEASURED_SELECT }
+      select: { manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }
     })
 
     const update = await buildWahooSummaryUpdate(integration.userId, normalized)

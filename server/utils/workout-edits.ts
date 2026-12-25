@@ -1,3 +1,5 @@
+import { getSessionRpe } from '../../shared/training-load'
+
 /** Imported workout values the athlete can correct. A later sync leaves a corrected one alone. */
 const EDITABLE_FIELDS = [
   'title',
@@ -48,10 +50,15 @@ export function hasEditedTss(workout: {
   return workout.source === 'manual' && workout.tss !== workout.tssEstimate
 }
 
+/** The stored values that `keepManualEdits` needs to keep the session-RPE load in step. */
+export const EFFORT_SELECT = { rpe: true, durationSec: true } as const
+
+type StoredEffort = { rpe?: number | null; durationSec?: number; sessionRpe?: number | null }
+
 /** An import's update without the values the athlete corrected on the stored workout. */
 export function keepManualEdits<T extends object>(
   update: T,
-  stored?: { manuallyEditedFields?: string[] | null } | null
+  stored?: (StoredEffort & { manuallyEditedFields?: string[] | null }) | null
 ): T {
   const edited = stored?.manuallyEditedFields
   if (!edited?.length) return update
@@ -59,5 +66,16 @@ export function keepManualEdits<T extends object>(
   const kept: Record<string, unknown> = { ...(update as Record<string, unknown>) }
   for (const field of edited) Reflect.deleteProperty(kept, field)
   if (edited.includes('tss')) Reflect.deleteProperty(kept, 'tssEstimate')
+
+  // The athlete can't enter the session-RPE load itself: an edited one was derived from effort and
+  // duration, so it follows both, whichever side each one comes from.
+  if (['rpe', 'durationSec', 'sessionRpe'].some((field) => edited.includes(field))) {
+    const rpe = (kept.rpe === undefined ? stored!.rpe : kept.rpe) as number | null | undefined
+    const durationSec = (kept.durationSec ?? stored!.durationSec) as number | undefined
+    const load = getSessionRpe(rpe, durationSec ?? 0)
+    if (load !== null) kept.sessionRpe = load
+    else if (kept.rpe === null)
+      kept.sessionRpe = (update as { sessionRpe?: number | null }).sessionRpe ?? null
+  }
   return kept as T
 }

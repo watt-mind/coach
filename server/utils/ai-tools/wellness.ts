@@ -9,6 +9,8 @@ import {
   getStartOfLocalDateUTC,
   getEndOfLocalDateUTC
 } from '../../utils/date'
+import { formatReadiness } from '../../../shared/readiness'
+import { getReadinessScale } from '../readiness-scale'
 
 export const wellnessTools = (userId: string, timezone: string) => ({
   get_wellness_metrics: tool({
@@ -44,6 +46,7 @@ export const wellnessTools = (userId: string, timezone: string) => ({
           sleepScore: true,
           spO2: true,
           readiness: true,
+          lastSource: true,
           fatigue: true,
           soreness: true,
           stress: true,
@@ -54,6 +57,8 @@ export const wellnessTools = (userId: string, timezone: string) => ({
       if (wellness.length === 0) {
         return { message: 'No wellness data found for the specified date range' }
       }
+
+      const readinessScale = await getReadinessScale(userId)
 
       return {
         count: wellness.length,
@@ -67,7 +72,10 @@ export const wellnessTools = (userId: string, timezone: string) => ({
             recovery_score: w.recoveryScore,
             hrv: w.hrv,
             resting_hr: w.restingHr,
-            readiness: w.readiness
+            readiness:
+              w.readiness == null
+                ? null
+                : formatReadiness(w.readiness, { readinessScale, lastSource: w.lastSource })
           },
           sleep: {
             hours: w.sleepHours,

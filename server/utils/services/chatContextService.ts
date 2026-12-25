@@ -14,7 +14,9 @@ import {
   formatStoredDay,
   formatUserDate,
   formatDateUTC,
-  daysUntilStoredDay
+  daysUntilStoredDay,
+  getEndOfDayUTC,
+  getStartOfDaysAgoUTC
 } from '../date'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { nutritionRepository } from '../repositories/nutritionRepository'
@@ -25,6 +27,8 @@ import { filterGoalsForContext } from '../goal-context'
 import { sortGoalsByPriority } from '../goal-priority'
 import { getUserAiSettings } from '../ai-user-settings'
 import { formatPromptDistance, formatPromptHeight, formatPromptWeight } from '../ai-prompt-format'
+import { getCalendarNoteDisplayEndDate } from '../calendar-notes'
+import { formatReadiness } from '../../../shared/readiness'
 
 type BuildAthleteContextOptions = {
   includeDomainToolInstructions?: boolean
@@ -159,12 +163,14 @@ export async function buildAthleteContext(
   )
 
   // 2. Fetch Recent Activity Data (Last 7 Days)
-  const sevenDaysAgo = new Date(todayDate)
-  sevenDaysAgo.setUTCDate(sevenDaysAgo.getUTCDate() - 7)
+  // Today is one of the seven days. Workouts are instants, so they start at local midnight;
+  // nutrition and wellness are stored per calendar day.
+  const firstRecentDay = new Date(todayDate)
+  firstRecentDay.setUTCDate(firstRecentDay.getUTCDate() - 6)
 
   // Fetch recent workouts
   const recentWorkouts = await workoutRepository.getForUser(userId, {
-    startDate: sevenDaysAgo,
+    startDate: getStartOfDaysAgoUTC(userTimezone, 6),
     orderBy: { date: 'desc' },
     select: {
       id: true,
@@ -190,7 +196,7 @@ export async function buildAthleteContext(
   // Fetch recent nutrition only when nutrition tracking is enabled
   const recentNutrition = nutritionTrackingEnabled
     ? await nutritionRepository.getForUser(userId, {
-        startDate: sevenDaysAgo,
+        startDate: firstRecentDay,
         orderBy: { date: 'desc' },
         select: {
           id: true,
@@ -208,7 +214,7 @@ export async function buildAthleteContext(
 
   // Fetch recent wellness
   const recentWellness = await wellnessRepository.getForUser(userId, {
-    startDate: sevenDaysAgo,
+    startDate: firstRecentDay,
     orderBy: { date: 'desc' },
     select: {
       id: true,
@@ -219,6 +225,7 @@ export async function buildAthleteContext(
       sleepHours: true,
       sleepScore: true,
       readiness: true,
+      lastSource: true,
       fatigue: true,
       soreness: true,
       stress: true,
@@ -230,14 +237,15 @@ export async function buildAthleteContext(
   })
 
   // Fetch recent context events (last 14 days)
-  const contextFourteenDaysAgo = new Date(todayDate)
-  contextFourteenDaysAgo.setUTCDate(todayDate.getUTCDate() - 14)
+  const firstContextDay = new Date(todayDate)
+  firstContextDay.setUTCDate(todayDate.getUTCDate() - 13)
+  const fourteenDaysStart = getStartOfDaysAgoUTC(userTimezone, 13)
 
-  const [calendarNotes, journeyEvents] = await Promise.all([
+  const [storedNotes, journeyEvents] = await Promise.all([
     prisma.calendarNote.findMany({
       where: {
         userId,
-        startDate: { gte: contextFourteenDaysAgo }
+        OR: [{ startDate: { gte: firstContextDay } }, { endDate: { gte: firstContextDay } }]
       },
       orderBy: { startDate: 'desc' },
       select: {
@@ -246,13 +254,15 @@ export async function buildAthleteContext(
         endDate: true,
         title: true,
         description: true,
-        category: true
+        category: true,
+        source: true,
+        rawJson: true
       }
     }),
     prisma.athleteJourneyEvent.findMany({
       where: {
         userId,
-        timestamp: { gte: contextFourteenDaysAgo }
+        timestamp: { gte: fourteenDaysStart }
       },
       orderBy: { timestamp: 'desc' },
       select: {
@@ -264,6 +274,10 @@ export async function buildAthleteContext(
       }
     })
   ])
+
+  const calendarNotes = storedNotes
+    .map((note) => ({ ...note, lastDay: getCalendarNoteDisplayEndDate(note) ?? note.startDate }))
+    .filter((note) => note.lastDay >= firstContextDay)
 
   // Fetch planned workouts (next 14 days)
   const fourteenDaysAhead = new Date(todayDate)
@@ -504,15 +518,17 @@ export async function buildAthleteContext(
   }
 
   // Generate comprehensive training context for last 14 days
-  const fourteenDaysAgo = new Date(todayDate)
-  fourteenDaysAgo.setUTCDate(todayDate.getUTCDate() - 14)
-
-  const trainingContext = await generateTrainingContext(userId, fourteenDaysAgo, todayDate, {
-    includeZones: false, // Skip expensive zone calculation for chat context
-    period: 'Last 14 Days',
-    timezone: userProfile?.timezone || 'UTC',
-    adjustForTodayUncompletedPlannedTSS: true
-  })
+  const trainingContext = await generateTrainingContext(
+    userId,
+    fourteenDaysStart,
+    getEndOfDayUTC(userTimezone),
+    {
+      includeZones: false, // Skip expensive zone calculation for chat context
+      period: 'Last 14 Days',
+      timezone: userProfile?.timezone || 'UTC',
+      adjustForTodayUncompletedPlannedTSS: true
+    }
+  )
 
   const formattedTrainingContext = formatTrainingContextForPrompt(trainingContext)
 
@@ -587,17 +603,8 @@ export async function buildAthleteContext(
         }
       }
       if (wellness.readiness) {
-        if (readinessScale === 'STANDARD') {
-          // 0-100
-          // DB stores 1-10. We need to convert to 0-100.
-          metrics.push(`Readiness: ${wellness.readiness * 10}%`)
-        } else if (readinessScale === 'HRV4TRAINING') {
-          // DB already stores 1-100 for HRV4TRAINING
-          metrics.push(`Readiness: ${wellness.readiness}%`)
-        } else {
-          // TEN_POINT, POLAR (1-6 ~ 1-10 normalized), or default fallback
-          metrics.push(`Readiness: ${wellness.readiness}/10`)
-        }
+        const origin = { readinessScale, lastSource: wellness.lastSource }
+        metrics.push(`Readiness: ${formatReadiness(wellness.readiness, origin)}`)
       }
       if (wellness.injury)
         metrics.push(`Injury: ${wellness.injury} (${getInjuryLabel(wellness.injury)})`)
@@ -635,7 +642,9 @@ export async function buildAthleteContext(
 
     // Add Calendar Notes (Intervals.icu periods)
     for (const note of calendarNotes) {
-      const dateStr = formatDateUTC(note.startDate)
+      const firstDay = formatDateUTC(note.startDate)
+      const lastDay = formatDateUTC(note.lastDay)
+      const dateStr = lastDay === firstDay ? firstDay : `${firstDay} to ${lastDay}`
       athleteContext += `- **${dateStr}** [PERIOD]: **${note.title}** (${note.category})\n`
       if (note.description) athleteContext += `  - *Context*: ${note.description}\n`
     }

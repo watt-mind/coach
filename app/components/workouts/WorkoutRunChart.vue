@@ -972,9 +972,16 @@
     return `${zone.longName || zone.name}: ${formatDuration(zone.duration)} (${percent}%) (${t.value(chartPreference.value === 'hr' ? 'chart_hr' : 'chart_power')})`
   }
 
-  function getHeartRateReference(): number {
+  /** 0 when unknown: no bpm then follows from a share of the threshold. */
+  function getThresholdHeartRate(): number {
     const lthr = Number(effectiveSportSettings.value?.lthr)
-    if (Number.isFinite(lthr) && lthr > 0) return lthr
+    return Number.isFinite(lthr) && lthr > 0 ? lthr : 0
+  }
+
+  /** What heart rates are drawn against. Without a threshold only good for the chart. */
+  function getHeartRateReference(): number {
+    const lthr = getThresholdHeartRate()
+    if (lthr) return lthr
 
     const maxHr = Number(effectiveSportSettings.value?.maxHr)
     if (Number.isFinite(maxHr) && maxHr > 0) return maxHr
@@ -1357,6 +1364,12 @@
       const maxHrPercent = getMaxHrPercent(normalized)
       if (maxHrPercent) return `${maxHrPercent.map(Math.round).join('-')}% max HR`
 
+      const { originalUnits, originalRange, originalValue } = normalized as WorkoutTarget
+      if (originalUnits === 'bpm' && !getThresholdHeartRate()) {
+        const bpm = originalRange ? [originalRange.start, originalRange.end] : [originalValue!]
+        return `${bpm.map(Math.round).join('-')} bpm`
+      }
+
       if (normalized.range) {
         return `${Math.round(normalized.range.start * 100)}-${Math.round(normalized.range.end * 100)}% LTHR`
       }
@@ -1500,6 +1513,14 @@
     const normalized = normalizeMetricTarget(step.heartRate, 'hr')
     const value = getTargetValue(normalized)
     if (value === undefined) return '-'
+    const { approximate, originalUnits } = normalized as WorkoutTarget
+    // Without the heart rates to place it in a zone, the target is shown as written.
+    if (
+      approximate ||
+      (!getThresholdHeartRate() && (originalUnits || isZoneTarget(step.heartRate)))
+    ) {
+      return formatTargetLabel(step.heartRate, 'hr') || '-'
+    }
     return `${getZoneName(value)} ${t.value('chart_hr')}`
   }
 
@@ -1568,6 +1589,12 @@
       if (!(maxHr > 0)) return null
       return `${maxHrPercent.map((percent) => Math.round((percent / 100) * maxHr)).join('-')} bpm`
     }
+
+    // Zone limits and written bpm are heart rates already; a share needs the threshold.
+    const { approximate, originalUnits } = normalized as WorkoutTarget
+    const isZone = isZoneTarget(step.heartRate)
+    if (approximate) return null
+    if (!getThresholdHeartRate() && !isZone) return null
 
     const reference = getHeartRateReference()
     if (normalized.range) {

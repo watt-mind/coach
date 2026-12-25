@@ -54,14 +54,19 @@ export default defineEventHandler(async (event) => {
     })
 
     // 2. Update local event
-    const updatedEvent = await keepGoalDeadlines(userId, { id }, () =>
-      eventRepository.update(id, userId, {
-        ...result.data,
-        priority: result.data.priority || null,
-        date,
-        endDate,
-        syncStatus: integration ? 'PENDING' : 'LOCAL_ONLY'
-      })
+    const updatedEvent = await keepGoalDeadlines(
+      userId,
+      { id },
+      () =>
+        eventRepository.update(id, userId, {
+          ...result.data,
+          priority: result.data.priority || null,
+          date,
+          endDate,
+          syncStatus: integration ? 'PENDING' : 'LOCAL_ONLY'
+        }),
+      prisma,
+      result.data.goalIds
     )
 
     let finalEvent = updatedEvent

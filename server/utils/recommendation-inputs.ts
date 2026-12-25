@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
-import type { Prisma } from '@prisma/client'
+import type { PlannedWorkout, Prisma } from '@prisma/client'
 import { getStressScore, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
+import { getTimestampDateKey } from './date'
 import { prisma } from './db'
+import { normalizeIntervalsSportType } from './intervals'
 import { OPEN_PLANNED_WORKOUT_WHERE } from './recommendation-guardrails'
 import { auditLogRepository } from './repositories/auditLogRepository'
 import { getCanonicalWellnessStress } from './wellness'
@@ -76,13 +78,63 @@ function wellnessInputs({
 /** About one meal before a workout: a snack alone rarely reaches the next step. */
 const CARBS_STEP = 60
 
+const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+
+/** A session planned for today, as far as the advice reads it. */
+export function plannedSession(
+  workout: Pick<PlannedWorkout, 'title' | 'type' | 'durationSec' | 'tss'>
+) {
+  const { title, type, durationSec, tss } = workout
+  return { title, type, durationSec, tss }
+}
+export type PlannedSession = ReturnType<typeof plannedSession>
+
+/**
+ * Stored in `analysisJson` of accepted advice: the session it changed, before and after. Without
+ * `before` it added the session.
+ */
+export type RecommendationAcceptance = {
+  plannedWorkoutId: string
+  before: PlannedSession | null
+  after: PlannedSession
+}
+
+/** Unknown values are filled in later, by the generated steps or by Intervals.icu. */
+const isNear = (a: number | null, b: number | null, share: number, atLeast: number) =>
+  !a || !b || Math.abs(a - b) <= Math.max(atLeast, share * Math.max(a, b))
+
+/**
+ * Whether an accepted session is still the same one. Generated steps change its length and load a
+ * little, and Intervals.icu returns it with another start time, description and name of the sport.
+ */
+function isSameSession(a: PlannedSession, b: PlannedSession) {
+  const title = (session: PlannedSession) => session.title.trim().replace(/\s+/g, ' ').toLowerCase()
+  return (
+    title(a) === title(b) &&
+    normalizeIntervalsSportType(a.type) === normalizeIntervalsSportType(b.type) &&
+    isNear(a.durationSec, b.durationSec, 0.3, 10 * 60) &&
+    isNear(a.tss, b.tss, 0.5, 20)
+  )
+}
+
+type PlanInputs = {
+  /** The sessions of today by ID; `hash` also covers what `isSameSession` ignores. */
+  today: Record<string, PlannedSession & { hash: string }>
+  /** Hash of the days after today. */
+  later: string
+  /** In steps, or null for an athlete who does not track nutrition. */
+  carbs: number | null
+}
+
+/** What a recommendation is made from. `inputs` is a hash of all but the plan. */
+export type RecommendationInputs = { inputs: string; plan: PlanInputs }
+
 /**
  * Tells whether new data arrived since a recommendation was started. A sync writes the same rows
  * again, so neither its counts nor `updatedAt` tell that. Every difference can cost an AI call, so
- * only what changes the advice belongs here. `today` is a stored day. The part after the colon is
- * about the plan, which the athlete changes by accepting the advice.
+ * only what changes the advice belongs here. `today` is a stored day.
  */
-export async function recommendationInputs(userId: string, today: Date): Promise<string> {
+async function readInputs(userId: string, today: Date) {
   const date = { gte: new Date(today.getTime() - 7 * DAY_MS) }
   const [wellness, workouts, planned, notes, checkins, user, nutrition] = await Promise.all([
     prisma.wellness.findMany({
@@ -155,35 +207,81 @@ export async function recommendationInputs(userId: string, today: Date): Promise
           }))
           .filter(({ answers, userNotes }) => answers.length > 0 || userNotes)
       ),
-    prisma.user.findUnique({ where: { id: userId }, select: { nutritionTrackingEnabled: true } }),
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { nutritionTrackingEnabled: true, timezone: true }
+    }),
     prisma.nutrition.findUnique({
       where: { userId_date: { userId, date: today } },
       select: { carbs: true }
     })
   ])
 
+  const timezone = user?.timezone || 'UTC'
+  const athlete = (dayOf: (date: Date) => string) =>
+    hash([
+      wellness.map(wellnessInputs),
+      workouts.map(({ date, type, durationSec, rpe, sessionRpe, feel, ...load }) => ({
+        day: dayOf(date),
+        type,
+        minutes: inSteps(durationSec, 60),
+        rpe,
+        sessionRpe,
+        feel,
+        load: inSteps(getStressScore(load), 5)
+      })),
+      notes,
+      checkins
+    ])
+  const isToday = (workout: { date: Date }) => workout.date.getTime() === today.getTime()
+  const tracksNutrition = user?.nutritionTrackingEnabled !== false
+  const carbs = tracksNutrition ? Math.floor((nutrition?.carbs ?? 0) / CARBS_STEP) : null
+
+  const current: RecommendationInputs = {
+    // The same days as in the recommendation
+    inputs: athlete((date) => getTimestampDateKey(date, timezone)),
+    plan: {
+      today: Object.fromEntries(
+        planned
+          .filter(isToday)
+          .map((workout) => [workout.id, { ...plannedSession(workout), hash: hash(workout) }])
+      ),
+      later: hash(planned.filter((workout) => !isToday(workout))),
+      carbs
+    }
+  }
+  // As runs from before CW-1353 stored it: two hashes, with the days in UTC.
+  const legacy = {
+    athlete: athlete((date) => date.toISOString().slice(0, 10)),
+    plan: hash([planned, planned.some(isToday) ? carbs : null])
+  }
+  return { current, legacy }
+}
+
+export async function recommendationInputs(
+  userId: string,
+  today: Date
+): Promise<RecommendationInputs> {
+  return (await readInputs(userId, today)).current
+}
+
+/** Whether the plan is the one of the run, apart from what accepting the advice changed. */
+function hasSamePlan(run: PlanInputs, now: PlanInputs, acceptances: RecommendationAcceptance[]) {
+  if (run.later !== now.later) return false
+  const sessions = Object.keys(now.today)
   // Meals are only advised for a workout that is still to come.
-  const isFueling =
-    user?.nutritionTrackingEnabled !== false &&
-    planned.some((workout) => workout.date.getTime() === today.getTime())
-  const athlete = [
-    wellness.map(wellnessInputs),
-    workouts.map(({ date, type, durationSec, rpe, sessionRpe, feel, ...load }) => ({
-      day: date.toISOString().slice(0, 10),
-      type,
-      minutes: inSteps(durationSec, 60),
-      rpe,
-      sessionRpe,
-      feel,
-      load: inSteps(getStressScore(load), 5)
-    })),
-    notes,
-    checkins
-  ]
-  const plan = [planned, isFueling ? Math.floor((nutrition?.carbs ?? 0) / CARBS_STEP) : null]
-  return [athlete, plan]
-    .map((part) => createHash('sha256').update(JSON.stringify(part)).digest('hex'))
-    .join(':')
+  if (sessions.length > 0 && run.carbs !== now.carbs) return false
+  return [...new Set([...Object.keys(run.today), ...sessions])].every((id) => {
+    const [before, after] = [run.today[id], now.today[id]]
+    if (before?.hash === after?.hash) return true
+    const accepted = acceptances.filter(({ plannedWorkoutId }) => plannedWorkoutId === id)
+    if (!after || accepted.length === 0) return false
+    // A sync can bring the old session back until the accepted one is published.
+    return [
+      before,
+      ...accepted.flatMap((acceptance) => [acceptance.before, acceptance.after])
+    ].some((session) => session && isSameSession(session, after))
+  })
 }
 
 /**
@@ -199,7 +297,7 @@ export async function logManualRecommendation(userId: string, today: Date) {
       metadata: {
         day: today.toISOString().slice(0, 10),
         source: 'manual',
-        inputs: await recommendationInputs(userId, today)
+        ...(await recommendationInputs(userId, today))
       }
     })
   } catch (error) {
@@ -207,43 +305,59 @@ export async function logManualRecommendation(userId: string, today: Date) {
   }
 }
 
+type RunMetadata = { source?: string; job?: string; inputs?: string; plan?: PlanInputs }
+
 /**
  * The last recommendation that was started today, whether it was made from the data that is still the
  * latest, and how often a sync renewed the first one.
  */
 export async function findTodaysRecommendationRun(userId: string, today: Date) {
-  const inputs = await recommendationInputs(userId, today)
-  const runs = await prisma.auditLog.findMany({
+  const { current, legacy } = await readInputs(userId, today)
+  const entries = await prisma.auditLog.findMany({
     where: {
       userId,
       action: AUTO_RUN_ACTION,
       metadata: { path: ['day'], equals: today.toISOString().slice(0, 10) }
     },
-    orderBy: { createdAt: 'asc' },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     select: { id: true, createdAt: true, metadata: true }
   })
+  // Syncs at the same time each log the one job that they started.
+  const jobs = new Set<string>()
+  const runs = entries.flatMap(({ metadata, ...entry }) => {
+    const run = { ...entry, ...(metadata as RunMetadata), id: entry.id }
+    const job = run.job ?? run.id
+    if (jobs.has(job)) return []
+    jobs.add(job)
+    return [run]
+  })
   const run = runs.at(-1)
-  if (!run) return { inputs, lastRunId: null, isCurrent: false, syncRenewals: 0 }
+  if (!run) return { current, lastRunId: null, isCurrent: false, syncRenewals: 0 }
 
-  const syncRenewals = runs
-    .slice(1)
-    .filter(({ metadata }) => (metadata as { source?: string }).source === SYNC_SOURCE).length
-  const ofToday = { userId, date: today, status: 'COMPLETED' }
-  const lastInputs = (run.metadata as { inputs?: string }).inputs
-  const hasSameData =
-    lastInputs === inputs ||
-    // Accepting the advice changes the plan, which is no reason for other advice.
-    (lastInputs?.split(':')[0] === inputs.split(':')[0] &&
-      !!(await prisma.activityRecommendation.findFirst({
-        where: { ...ofToday, userAccepted: true },
-        select: { id: true }
-      })))
+  const syncRenewals = runs.slice(1).filter(({ source }) => source === SYNC_SOURCE).length
+  const recommendations = await prisma.activityRecommendation.findMany({
+    where: { userId, date: today },
+    select: { status: true, createdAt: true, userAccepted: true, analysisJson: true }
+  })
+  const acceptances = recommendations.flatMap(({ analysisJson }) => {
+    const { acceptance } = (analysisJson ?? {}) as { acceptance?: RecommendationAcceptance }
+    return acceptance ? [acceptance] : []
+  })
+  // Advice accepted before CW-1353 does not tell what it changed, so its day has no plan changes.
+  const hasUnknownChange = recommendations.some(
+    ({ userAccepted, analysisJson }) => userAccepted && !(analysisJson as any)?.acceptance
+  )
+  const [legacyAthlete, legacyPlan] = run.inputs?.split(':') ?? []
+  const hasSameData = run.plan
+    ? run.inputs === current.inputs &&
+      (hasUnknownChange || hasSamePlan(run.plan, current.plan, acceptances))
+    : legacyAthlete === legacy.athlete &&
+      (hasUnknownChange || acceptances.length > 0 || legacyPlan === legacy.plan)
   // Without a result the run failed or was lost, so a sync makes up for it.
   const isCurrent =
     hasSameData &&
-    !!(await prisma.activityRecommendation.findFirst({
-      where: { ...ofToday, createdAt: { gte: run.createdAt } },
-      select: { id: true }
-    }))
-  return { inputs, lastRunId: run.id, isCurrent, syncRenewals }
+    recommendations.some(
+      ({ status, createdAt }) => status === 'COMPLETED' && createdAt >= run.createdAt
+    )
+  return { current, lastRunId: run.id, isCurrent, syncRenewals }
 }

@@ -122,6 +122,20 @@ describe('analysisTools', () => {
       })
     })
 
+    it('covers seven days, today included, in a weekly report', async () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-03-08T12:00:00Z'))
+      vi.mocked(prisma.report.create).mockResolvedValue({ id: 'r1' } as any)
+      vi.mocked(dispatchTask).mockResolvedValueOnce({ id: 'run' } as any)
+      const execute = analysisTools(userId, 'UTC', mockSettings).generate_report.execute!
+      await execute({ type: 'WEEKLY_TRAINING' }, { toolCallId: '1', messages: [], context: {} })
+      vi.useRealTimers()
+
+      expect(vi.mocked(prisma.report.create).mock.lastCall![0].data.dateRangeStart).toEqual(
+        new Date('2026-03-02T00:00:00Z')
+      )
+    })
+
     it('should only include nutrition reports when enabled', () => {
       const settingsWithNutrition = { ...mockSettings, nutritionTrackingEnabled: true }
       const toolsWithNutrition = analysisTools(userId, timezone, settingsWithNutrition)

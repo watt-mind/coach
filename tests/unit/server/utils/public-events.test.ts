@@ -142,6 +142,7 @@ describe('public events', () => {
           })
         },
         goal: {
+          findMany: vi.fn().mockResolvedValue([]),
           create: vi.fn()
         }
       })
@@ -174,7 +175,7 @@ describe('public events', () => {
           findUnique: vi.fn().mockResolvedValue(null),
           upsert: upsertEvent
         },
-        goal: { create: createGoal }
+        goal: { findMany: vi.fn().mockResolvedValue([]), create: createGoal }
       })
     )
 
