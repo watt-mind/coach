@@ -7,6 +7,11 @@ import { restoreRun } from '../../cli/backfill/hidden-duplicates'
 import { readUndoFile, UndoFile } from '../../cli/backfill/hidden-duplicates-undo'
 import { findRepeatedUploads, hideRepeatedUploads } from '../../cli/backfill/repeated-uploads'
 import { prisma } from '../../server/utils/db'
+import { attachStreamsToWorkouts } from '../../server/utils/repositories/workoutStreamRepository'
+import {
+  DEDUPLICATE_WORKOUT_SELECT,
+  deduplicationService
+} from '../../server/utils/services/deduplicationService'
 
 const userId = 'repeated-uploads-user'
 const db = prisma as any
@@ -46,6 +51,21 @@ const snapshot = () =>
     orderBy: { id: 'asc' }
   })
 const visible = async () => (await snapshot()).filter((w) => !w.isDuplicate).map((w) => w.id)
+const addStream = (workoutId: string, lat: number[] = []) =>
+  prisma.workoutStreamV2.create({
+    data: { workoutId, time: [0, 1], heartrate: [100, 101], lat, lng: lat }
+  })
+/** What the deduplication after the next sync would change. */
+const findLaterGroups = async () => {
+  const workouts = await prisma.workout.findMany({
+    where: { userId },
+    select: DEDUPLICATE_WORKOUT_SELECT,
+    orderBy: { id: 'desc' }
+  })
+  return deduplicationService.findDuplicateGroups(
+    await attachStreamsToWorkouts(workouts, { fields: [] })
+  )
+}
 const newUndoFile = () => new UndoFile(join(folder, `${++run}.jsonl`), false)
 const hide = async () => {
   const undo = newUndoFile()
@@ -97,6 +117,42 @@ describe('repeated uploads (CW-1367)', () => {
     await upload('a', { averageHr: 110 })
     await upload('b', { averageHr: 110, ...extra })
     expect((await findRepeatedUploads(db, userId)).groups).toEqual([])
+  })
+
+  it.each(['a', 'b', 'c'])('keeps the one with a GPS track (%s), also later', async (id) => {
+    await upload('a', { averageHr: 110 })
+    await upload('b', { averageHr: 110, calories: 200, elevationGain: 30 })
+    await upload('c', { averageHr: 110 })
+    for (const other of ['a', 'b', 'c']) await addStream(other, other === id ? [47.5, 47.6] : [])
+    expect((await hide()).result.hidden).toBe(2)
+    expect(await visible()).toEqual([id])
+    expect(await findLaterGroups()).toEqual([])
+  })
+
+  it('keeps the corrected one also after a later deduplication', async () => {
+    await upload('a', { type: 'Ride', averageWatts: 150, averageHr: 110 })
+    await upload('b', { averageWatts: 150, manuallyEditedFields: ['type'] })
+    await hide()
+    expect(await visible()).toEqual(['b'])
+    expect(await findLaterGroups()).toEqual([])
+  })
+
+  it('keeps a copy with heart rate beside one with only a GPS track', async () => {
+    await upload('a', { averageHr: 110 })
+    await upload('b')
+    await addStream('a')
+    await addStream('b', [47.5, 47.6])
+    expect((await findRepeatedUploads(db, userId)).groups).toEqual([])
+  })
+
+  it('keeps one upload of each variant', async () => {
+    for (const id of ['a', 'b', 'c']) await upload(id, { calories: 100 })
+    for (const id of ['d', 'e', 'f']) await upload(id, { calories: 150 })
+    expect((await findRepeatedUploads(db, userId)).kept).toBe(0)
+    expect((await hide()).result.hidden).toBe(4)
+    const kept = await prisma.workout.findMany({ where: { userId, isDuplicate: false } })
+    expect(kept.map((w) => w.calories).sort()).toEqual([100, 150])
+    expect(await findRepeatedUploads(db, userId)).toEqual({ groups: [], kept: 2 })
   })
 
   it('keeps the ones that the athlete corrected', async () => {
