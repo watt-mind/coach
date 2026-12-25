@@ -27,6 +27,7 @@ export const calendarNoteRepository = {
       startDate?: Date
       endDate?: Date
       orderBy?: Prisma.CalendarNoteOrderByWithRelationInput
+      select?: Prisma.CalendarNoteSelect
     } = {}
   ) {
     const where: Prisma.CalendarNoteWhereInput = {
@@ -50,7 +51,8 @@ export const calendarNoteRepository = {
 
     return prisma.calendarNote.findMany({
       where,
-      orderBy: options.orderBy || { startDate: 'asc' }
+      orderBy: options.orderBy || { startDate: 'asc' },
+      ...(options.select ? { select: options.select } : {})
     })
   },
 
