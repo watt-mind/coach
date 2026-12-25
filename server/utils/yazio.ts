@@ -412,6 +412,23 @@ export function mergeYazioNutritionWithExisting(
   }
   const totals = recalculateNutritionTotals(mergedNutrition)
 
+  // Without a product's nutrients the items add up to too little: take Yazio's own figures for
+  // its part of the day.
+  if (hasUnresolvedYazioItems(incomingNutrition)) {
+    const others = recalculateNutritionTotals(
+      Object.fromEntries(
+        MEAL_KEYS.map((mealKey) => [
+          mealKey,
+          mergedMealItems[mealKey].filter((item) => !isLikelyYazioItem(item, incomingIdentities))
+        ])
+      )
+    )
+    for (const key of ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar'] as const) {
+      totals[key] = Math.max(totals[key], (incomingNutrition[key] ?? 0) + others[key])
+    }
+    totals.calories = Math.round(totals.calories)
+  }
+
   return {
     ...mergedNutrition,
     calories: totals.calories,
@@ -433,9 +450,24 @@ function mergeWaterMl(
   return hasFluid ? mergeSyncedWaterMl(yazioWaterMl, meals) : yazioWaterMl
 }
 
-export function hasStoredYazioItems(nutrition: any): boolean {
+export function hasStoredYazioData(nutrition: any): boolean {
+  return (
+    nutrition?.rawJson?.summary?.water_intake > 0 ||
+    MEAL_KEYS.some((mealKey) =>
+      asItemArray(nutrition?.[mealKey]).some((item) => isLikelyYazioItem(item, new Set()))
+    )
+  )
+}
+
+export function hasUnresolvedYazioItems(nutrition: any): boolean {
   return MEAL_KEYS.some((mealKey) =>
-    asItemArray(nutrition?.[mealKey]).some((item) => isLikelyYazioItem(item, new Set()))
+    asItemArray(nutrition?.[mealKey]).some((item) => item?.unresolved_product)
+  )
+}
+
+export function findStoredYazioProduct(nutrition: any, productId: string): any {
+  return MEAL_KEYS.flatMap((mealKey) => asItemArray(nutrition?.[mealKey])).find(
+    (item) => item?.product_id === productId && item.product_nutrients
   )
 }
 
