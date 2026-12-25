@@ -14,7 +14,7 @@
           <USelect v-model="state.mealType" :items="mealTypes" class="w-full" />
         </UFormField>
 
-        <div class="flex items-end gap-2">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-end">
           <UFormField :label="t('field_food_name')" name="name" class="flex-1">
             <UInput v-model="state.name" :placeholder="t('food_name_placeholder')" class="w-full" />
           </UFormField>
@@ -22,7 +22,7 @@
             color="neutral"
             variant="outline"
             icon="i-ph-magnifying-glass-bold"
-            class="mb-[2px]"
+            class="justify-center sm:mb-0.5"
             @click="
               () => {
                 isSearchModalOpen = true

@@ -298,7 +298,7 @@
               <WellnessMetricRow
                 v-if="wellness.sleepHours"
                 :label="t('detail_duration')"
-                :value="`${wellness.sleepHours.toFixed(1)}h`"
+                :value="`${wellness.sleepHours.toFixed(1)} h`"
               />
               <WellnessMetricRow
                 v-if="wellness.sleepQuality"

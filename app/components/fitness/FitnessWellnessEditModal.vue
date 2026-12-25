@@ -575,7 +575,7 @@
 
   /** The form asks for hours only. The stored seconds are kept unless the hours were changed. */
   function sleepSecsFor(hours: number | null) {
-    if (hours === (props.wellness.sleepHours ?? null)) return props.wellness.sleepSecs ?? null
+    if (hours === (props.wellness?.sleepHours ?? null)) return props.wellness?.sleepSecs ?? null
     return hours === null ? null : Math.round(hours * 3600)
   }
 
