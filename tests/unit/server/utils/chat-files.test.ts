@@ -214,7 +214,12 @@ describe('chat files', () => {
     authType.current = auth
     parts = [
       ...(purpose ? [{ name: 'purpose', data: Buffer.from(purpose) }] : []),
-      { name: 'file', filename: 'a.b/../jpg', type: 'image/jpeg', data: Buffer.from('x') }
+      {
+        name: 'file',
+        filename: 'a.b/../jpg',
+        type: 'image/jpeg',
+        data: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46])
+      }
     ]
 
     const result = await upload({ context: {} })

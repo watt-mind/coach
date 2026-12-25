@@ -252,8 +252,10 @@
 
   const emit = defineEmits<{
     close: []
+    changed: []
   }>()
 
+  const route = useRoute()
   const { status } = useAuth()
   const userStore = useUserStore()
   const { createCheckoutSession, openCustomerPortal, previewPlanChange, changePlan } = useStripe()
@@ -496,8 +498,13 @@
       )
       if (success) {
         showConfirmModal.value = false
+        loading.value = false
+        selectedPlan.value = null
+        emit('changed')
         emit('close')
-        navigateTo('/settings/billing?success=true')
+        if (route.path !== '/settings/billing') {
+          navigateTo('/settings/billing?success=true')
+        }
         return
       }
       // The refusal can mean that the plan changed since this page was opened.

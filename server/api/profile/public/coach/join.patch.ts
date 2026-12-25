@@ -3,6 +3,7 @@ import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { toPrismaNullableJsonValue } from '../../../../utils/prisma-json'
 import {
+  collectStoredProfileUrls,
   resolveCoachPublicProfile,
   normalizeCoachPublicProfile
 } from '../../../../utils/public-presence'
@@ -40,13 +41,16 @@ export default defineEventHandler(async (event) => {
     }
 
     const profile = resolveCoachPublicProfile(existingUser)
-    const updatedProfile = normalizeCoachPublicProfile({
-      ...profile,
-      joinPage: {
-        ...profile.joinPage,
-        ...(body || {})
-      }
-    })
+    const updatedProfile = normalizeCoachPublicProfile(
+      {
+        ...profile,
+        joinPage: {
+          ...profile.joinPage,
+          ...(body || {})
+        }
+      },
+      { allowedLegacyUrls: collectStoredProfileUrls(profile) }
+    )
 
     await tx.user.update({
       where: { id: user.id },

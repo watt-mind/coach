@@ -14,10 +14,17 @@ const { keys, db } = vi.hoisted(() => {
         const { appId, tokenId, toolName, idempotencyKey } = data
         const id = { appId, tokenId, toolName, idempotencyKey }
         if (find({ appId_tokenId_toolName_idempotencyKey: id })) throw new Error('unique')
-        keys.push({ ...data })
+        keys.push({ id: `key-row-${keys.length}`, ...data })
       }),
       findUnique: vi.fn(async ({ where }: any) => find(where) ?? null),
-      update: vi.fn(async ({ where, data }: any) => Object.assign(find(where), data))
+      update: vi.fn(async ({ where, data }: any) => Object.assign(find(where), data)),
+      updateMany: vi.fn(async ({ where, data }: any) => {
+        const rows = keys.filter(
+          (row) => row.id === where.id && row.expiresAt <= where.expiresAt.lte
+        )
+        rows.forEach((row) => Object.assign(row, data))
+        return { count: rows.length }
+      })
     },
     mcpToolExecution: { create: vi.fn(async () => ({ id: 'audit-1' })), update: vi.fn() },
     user: { findUnique: vi.fn(async () => ({ id: 'user-1', timezone: 'UTC' })) }
@@ -97,5 +104,31 @@ describe('MCP retries with an idempotency key', () => {
 
     for (let i = 0; i < 119; i += 1) await call({}, 'token-2')
     await expect(call({}, 'token-2')).rejects.toMatchObject({ code: 'rate_limit_exceeded' })
+  })
+
+  it('allows reusing an idempotency key after its expiration time passes', async () => {
+    execute.mockResolvedValueOnce({ workout_id: 'workout-old' })
+    const first = await call({}, 'token-3')
+    expect(first.structuredContent).toEqual({ workout_id: 'workout-old' })
+
+    // Simulate expiration of the stored idempotency row
+    keys[0].expiresAt = new Date(Date.now() - 1000)
+
+    execute.mockResolvedValueOnce({ workout_id: 'workout-new' })
+    const second = await call({}, 'token-3')
+    expect(second.structuredContent).toEqual({ workout_id: 'workout-new' })
+    expect(execute).toHaveBeenCalledTimes(2)
+  })
+
+  it('runs the tool once when two requests find the same expired key', async () => {
+    execute.mockResolvedValueOnce({ workout_id: 'workout-old' })
+    await call()
+    keys[0].expiresAt = new Date(Date.now() - 1000)
+
+    execute.mockResolvedValue({ workout_id: 'workout-new' })
+    const results = await Promise.allSettled([call(), call()])
+
+    expect(execute).toHaveBeenCalledTimes(2)
+    expect(results.filter(({ status }) => status === 'rejected')).toHaveLength(1)
   })
 })

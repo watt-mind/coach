@@ -6,7 +6,9 @@ import { issuesRepository } from '../../../../../server/utils/repositories/issue
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     bugReport: {
-      findUnique: vi.fn()
+      findUnique: vi.fn(),
+      count: vi.fn(),
+      findMany: vi.fn()
     },
     bugReportComment: {
       findFirst: vi.fn(),
@@ -41,6 +43,29 @@ describe('issuesRepository.getById comment visibility', () => {
     await issuesRepository.getById('issue-1', undefined, true)
 
     expect(prisma.bugReport.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          comments: expect.objectContaining({ where: undefined })
+        })
+      })
+    )
+  })
+
+  it('filters internal notes in list() unless admin context is supplied', async () => {
+    vi.mocked(prisma.bugReport.count).mockResolvedValue(0)
+    vi.mocked(prisma.bugReport.findMany).mockResolvedValue([])
+
+    await issuesRepository.list({ userId: 'user-1' }, 1, 10)
+    expect(prisma.bugReport.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          comments: expect.objectContaining({ where: { type: 'MESSAGE' } })
+        })
+      })
+    )
+
+    await issuesRepository.list({ userId: 'user-1' }, 1, 10, true)
+    expect(prisma.bugReport.findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({
         include: expect.objectContaining({
           comments: expect.objectContaining({ where: undefined })

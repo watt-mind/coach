@@ -12,12 +12,17 @@ export const ACCESS_RESET_EVENT = 'access_reset'
 /** Sent with an `appId` when a user revokes an app; the app's peers are then disconnected. */
 export const APP_ACCESS_REVOKED_EVENT = 'app_access_revoked'
 
+/** Sent with an `actorId` when a coaching relationship ends or is suspended; that coach's peers for the athlete are disconnected. */
+export const COACHING_ACCESS_REVOKED_EVENT = 'coaching_access_revoked'
+
 export type PeerContext = {
   userId?: string
   /** Signed-in account when it is viewing as `userId`. */
   actorId?: string
   /** App whose OAuth token opened the socket. */
   appId?: string
+  /** True when the socket belongs to a coach acting as `userId`. */
+  isCoaching?: boolean
   /** `null` = unrestricted (session / API key). */
   scopes?: string[] | null
   /** Pending `authenticate` request, so later messages wait for its result. */
@@ -173,6 +178,9 @@ function isTarget(ctx: PeerContext, userId: string, data: any): boolean {
     data?.type === ACCOUNT_DEACTIVATED_EVENT || data?.type === ACCESS_RESET_EVENT
   if (endsAllAccess && ctx.actorId === userId) return true
   if (ctx.userId !== userId) return false
+  if (data?.type === COACHING_ACCESS_REVOKED_EVENT) {
+    return Boolean(ctx.isCoaching && (!data.actorId || ctx.actorId === data.actorId))
+  }
   return data?.type !== APP_ACCESS_REVOKED_EVENT || (!!ctx.appId && ctx.appId === data.appId)
 }
 
@@ -209,7 +217,11 @@ export function sendToUserLocal(userId: string, data: any) {
           console.error(`Failed to send WS message to user ${userId}:`, e)
         }
         if (data?.type === ACCOUNT_DEACTIVATED_EVENT) disconnectPeer(peer)
-        if (data?.type === ACCESS_RESET_EVENT || data?.type === APP_ACCESS_REVOKED_EVENT) {
+        if (
+          data?.type === ACCESS_RESET_EVENT ||
+          data?.type === APP_ACCESS_REVOKED_EVENT ||
+          data?.type === COACHING_ACCESS_REVOKED_EVENT
+        ) {
           disconnectPeer(peer, 'Access revoked')
         }
       }

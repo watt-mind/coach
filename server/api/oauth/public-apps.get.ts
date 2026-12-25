@@ -1,4 +1,5 @@
 import { prisma } from '../../utils/db'
+import { toSafeLinkUrl } from '../../../shared/safe-url'
 
 defineRouteMeta({
   openAPI: {
@@ -32,7 +33,7 @@ defineRouteMeta({
 })
 
 export default defineEventHandler(async () => {
-  return await prisma.oAuthApp.findMany({
+  const apps = await prisma.oAuthApp.findMany({
     where: { isPublic: true },
     select: {
       id: true,
@@ -45,4 +46,9 @@ export default defineEventHandler(async () => {
     },
     orderBy: [{ name: 'asc' }, { createdAt: 'desc' }]
   })
+
+  return apps.map((app) => ({
+    ...app,
+    homepageUrl: toSafeLinkUrl(app.homepageUrl)
+  }))
 })
