@@ -3,6 +3,7 @@ import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { recalculateStressAfterDate } from '../calculate-workout-stress'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
+import { readIntervalsLoad } from '../intervals-loads'
 import { discardPlanAdherence } from '../outdated-adherence'
 import { normalizeTSS } from '../normalize-tss'
 import { changedWorkoutFields } from '../workout-edits'
@@ -61,11 +62,14 @@ export async function editWorkout(
     (edit.trainingLoad === null && edit.tss === undefined && workout.tss === null)
   if (isLoadCleared) {
     // Clearing a correction gives the load back to the provider, or to our calculation.
-    const raw = workout.rawJson as { icu_training_load?: unknown } | null
-    const providerLoad = workout.source === 'intervals' ? raw?.icu_training_load : null
+    const raw = (workout.rawJson ?? {}) as Record<string, unknown>
+    const hasProviderLoad =
+      workout.source === 'intervals' && typeof raw.icu_training_load === 'number'
     const unedited = storedEdits.includes('trainingLoad') ? null : workout.trainingLoad
     updateData.tss = null
-    updateData.trainingLoad = typeof providerLoad === 'number' ? providerLoad : unedited
+    updateData.trainingLoad = hasProviderLoad
+      ? readIntervalsLoad(raw, 'icu_training_load')
+      : unedited
     storedEdits = storedEdits.filter((field) => field !== 'tss' && field !== 'trainingLoad')
   }
 

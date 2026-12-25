@@ -27,6 +27,7 @@ import {
   finishFitFileReplacement,
   removeOutdatedFitFile
 } from '../server/utils/fit-file-versions'
+import { findWorkoutOfRepeatedFitFile } from '../server/utils/repeated-fit-file'
 import { waitForSharedLock } from '../server/utils/shared-lock'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
 import { triggerWorkoutDeduplicationIfEnabled } from '../server/utils/trigger-workout-deduplication'
@@ -194,8 +195,16 @@ export async function runIngestFitFile(payload: {
       source: source === 'wahoo' ? source : firstSession.source,
       externalId: baseExternalId || firstSession.externalId
     }
+    // Without an id from the sender, ours contains the filename. The same recording can arrive
+    // under several names at once, so those wait for each other by their start.
+    const isUnidentified =
+      !providedExternalId &&
+      source !== 'wahoo' &&
+      parts.every(({ session }) => Boolean(session?.start_time))
     releaseLock = await waitForSharedLock(
-      `fit-import:${userId}:${identity.source}:${identity.externalId}`,
+      isUnidentified
+        ? `fit-import:${userId}:start:${firstSession.date.getTime()}`
+        : `fit-import:${userId}:${identity.source}:${identity.externalId}`,
       {
         waitMs: IMPORT_LOCK_WAIT_MS,
         busyError: () => new Error('Another file of this workout is still being imported.')
@@ -214,6 +223,20 @@ export async function runIngestFitFile(payload: {
       identity.source,
       identity.externalId
     )
+    if (!known && isUnidentified) {
+      const storedId = await findWorkoutOfRepeatedFitFile(
+        userId,
+        parts.map((part) => ({
+          summary: normalizeFitSession(part.session, userId, fitFileMeta.filename),
+          records: part.fitData.records
+        }))
+      )
+      if (storedId) {
+        logger.log('The recording of this file is stored already', { fitFileId, storedId })
+        await removeOutdatedFitFile(fitFileId, current.createdAt)
+        return { success: true, workoutId: storedId, filename: fitFileMeta.filename }
+      }
+    }
     const turn = known ? await beginFitFileReplacement(known.id, current) : { replacedId: null }
     if (known && !turn) {
       logger.log('A newer file of this workout is stored already', { fitFileId })

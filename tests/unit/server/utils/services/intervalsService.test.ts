@@ -354,6 +354,24 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
     )
   })
 
+  it('clears the stored load when a thin payload has an impossible one', async () => {
+    vi.mocked(workoutRepository.getByExternalId).mockResolvedValue({
+      id: 'w-load',
+      tss: 400,
+      rawJson: { moving_time: 3600 },
+      tags: []
+    } as any)
+
+    await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPDATED', {
+      activity: { id: 'i998', icu_training_load: 400, icu_ctl: -91_000_000 }
+    })
+
+    expect(workoutRepository.update).toHaveBeenCalledWith(
+      'w-load',
+      expect.objectContaining({ trainingLoad: null, tss: null, ctl: null })
+    )
+  })
+
   it('skips full sync when payload is thin and workout does not exist locally', async () => {
     vi.mocked(workoutRepository.getByExternalId).mockResolvedValue(null)
 

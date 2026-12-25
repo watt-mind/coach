@@ -15,16 +15,18 @@ import {
   getLoadTimezone,
   LOAD_HISTORY_DAYS,
   readIntervalsLoads,
+  REAL_LOADS_WHERE,
   startOfLoadDay
 } from './training-stress'
 import { getUserLocalDate } from './date'
 import { userRepository } from './repositories/userRepository'
 import { normalizeTSS } from './normalize-tss'
+import { readIntervalsFitness } from './intervals-loads'
 import { hasEditedTss } from './workout-edits'
 import {
   calculateNormalizedPower,
   coversWorkoutWithPower,
-  isImplausiblePowerTSS,
+  isImplausibleLoad,
   resampleToSeconds
 } from './power-metrics'
 import { dispatchTask } from './task-dispatcher'
@@ -38,10 +40,10 @@ function getIntervalsSourceLoad(workout: {
 }): { ctl: number; atl: number } | null {
   if (workout.source !== 'intervals') return null
 
-  const ctl = workout?.rawJson?.icu_ctl
-  const atl = workout?.rawJson?.icu_atl
+  const ctl = readIntervalsFitness(workout.rawJson?.icu_ctl)
+  const atl = readIntervalsFitness(workout.rawJson?.icu_atl)
 
-  if (typeof ctl !== 'number' || typeof atl !== 'number') return null
+  if (ctl === null || atl === null) return null
 
   return { ctl, atl }
 }
@@ -129,8 +131,7 @@ async function updateDailyLoads(
             ...(baselineDay !== null && { gte: new Date(baselineDay) }),
             ...(lastDay !== undefined && { lte: new Date(lastDay) })
           },
-          ctl: { not: null },
-          atl: { not: null }
+          ...REAL_LOADS_WHERE
         },
         orderBy: { date: 'asc' },
         select: { date: true, ctl: true, atl: true }
@@ -306,7 +307,9 @@ async function ensureStressScore(
 
   // Calculate stress score
   // Not getStressScore: a training or heart rate load must not stop normalizeTSS from storing a TSS.
-  let tss = workout.tss ?? workout.trimp ?? 0
+  const trimp =
+    workout.trimp && !isImplausibleLoad(workout.trimp, workout.durationSec) ? workout.trimp : 0
+  let tss = workout.tss ?? trimp
   if (verboseWorkoutStressLogs) {
     console.log(
       `[calculateWorkoutStress] Workout ${workout.id}: Initial TSS=${tss} (from DB=${workout.tss}, TRIMP=${workout.trimp})`
@@ -347,7 +350,7 @@ async function ensureStressScore(
           )
         }
 
-        if (calculatedTss > 0 && !isImplausiblePowerTSS(calculatedTss, durationSec)) {
+        if (calculatedTss > 0 && !isImplausibleLoad(calculatedTss, durationSec)) {
           // Update workout with calculated TSS
           await prisma.workout.update({
             where: { id: workoutId },

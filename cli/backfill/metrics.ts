@@ -4,6 +4,7 @@ import 'dotenv/config'
 import { Prisma, PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
+import { readIntervalsLoad } from '../../server/utils/intervals-loads'
 import { keepManualEdits } from '../../server/utils/workout-edits'
 
 const backfillMetricsCommand = new Command('metrics')
@@ -78,11 +79,8 @@ const backfillMetricsCommand = new Command('metrics')
           // TSS Mapping for Intervals
           // Intervals 'Load' (icu_training_load) is their calculated TSS
           // We prioritize icu_training_load as it's the main 'Load' field in Intervals
-          if (raw.icu_training_load !== undefined && raw.icu_training_load !== null) {
-            updates.tss = raw.icu_training_load
-          } else if (raw.tss !== undefined && raw.tss !== null) {
-            updates.tss = raw.tss
-          }
+          const tss = readIntervalsLoad(raw, 'icu_training_load') ?? readIntervalsLoad(raw, 'tss')
+          if (tss !== null) updates.tss = tss
 
           // HR Load
 

@@ -1,7 +1,7 @@
 import { Command } from 'commander'
 import chalk from 'chalk'
 import type { PrismaClient } from '@prisma/client'
-import { isImplausiblePowerTSS } from '../../server/utils/power-metrics'
+import { isImplausibleLoad } from '../../server/utils/power-metrics'
 import { hasEditedTss } from '../../server/utils/workout-edits'
 import {
   EDIT_SELECT,
@@ -27,7 +27,7 @@ export async function findImpossibleLoads(prisma: PrismaClient, userId: string, 
     select: { id: true, type: true, durationSec: true, ...EDIT_SELECT },
     orderBy: { date: 'asc' }
   })
-  return workouts.filter((w) => isImplausiblePowerTSS(w.tss!, w.durationSec) && !hasEditedTss(w))
+  return workouts.filter((w) => isImplausibleLoad(w.tss!, w.durationSec) && !hasEditedTss(w))
 }
 
 const impossibleLoadsCommand = new Command('impossible-loads')

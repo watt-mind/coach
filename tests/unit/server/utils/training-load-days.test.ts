@@ -25,6 +25,8 @@ vi.mock('../../../../server/utils/db', () => {
       }
       if (value === null || typeof value !== 'object') return row[key] === value
       if ('not' in value) return row[key] !== value.not
+      // Like SQL: nothing compares with a missing value.
+      if (row[key] == null) return false
       return (
         (!value.gte || row[key] >= value.gte) &&
         (!value.gt || row[key] > value.gt) &&
