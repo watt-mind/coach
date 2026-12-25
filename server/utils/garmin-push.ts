@@ -177,10 +177,14 @@ function collectMetricCandidates(
   // A target whose conversion needs an unknown threshold is left out
   const push = (kind: 'POWER' | 'HEART_RATE', target: any, convert: typeof toAbsolutePower) => {
     if (target?.range) {
-      const low = convert(Number(target.range.start) || 0, target.units, thresholds)
-      const high = convert(Number(target.range.end) || 0, target.units, thresholds)
-      if (low !== null && high !== null) {
-        candidates.push({ kind, targetValueLow: low, targetValueHigh: high })
+      const startVal = convert(Number(target.range.start) || 0, target.units, thresholds)
+      const endVal = convert(Number(target.range.end) || 0, target.units, thresholds)
+      if (startVal !== null && endVal !== null) {
+        candidates.push({
+          kind,
+          targetValueLow: Math.min(startVal, endVal),
+          targetValueHigh: Math.max(startVal, endVal)
+        })
       }
     } else if (typeof target?.value === 'number') {
       const value = convert(target.value, target.units, thresholds)
@@ -208,10 +212,12 @@ function collectMetricCandidates(
   }
 
   if (pace?.range) {
+    const startVal = Number(pace.range.start) || 0
+    const endVal = Number(pace.range.end) || 0
     candidates.push({
       kind: 'PACE',
-      targetValueLow: Number(pace.range.start) || 0,
-      targetValueHigh: Number(pace.range.end) || 0
+      targetValueLow: Math.min(startVal, endVal),
+      targetValueHigh: Math.max(startVal, endVal)
     })
   } else if (typeof pace?.value === 'number') {
     candidates.push({ kind: 'PACE', targetValue: pace.value })
