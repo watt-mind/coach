@@ -1,3 +1,5 @@
+import { estimatePauseGapSeconds } from './interval-detection'
+
 export interface PowerCurveWindow {
   duration: number
   durationLabel: string
@@ -25,6 +27,19 @@ export function formatPowerCurveDuration(seconds: number): string {
   return `${Math.floor(seconds / 3600)}h`
 }
 
+/**
+ * The number of 0 W samples each pause stands for, at the index of the sample that ends it.
+ * A pause is a gap well above the stream's own spacing, so sparse streams have none.
+ */
+function pausedSamples(time: number[]): number[] {
+  const gaps = time.map((value, index) => (index ? value - time[index - 1]! : 0))
+  const positive = gaps.filter((gap) => gap > 0).sort((a, b) => a - b)
+  const step = positive[Math.floor(positive.length / 2)] || 1
+  const pauseAfter = estimatePauseGapSeconds(time)
+
+  return gaps.map((gap) => (gap > pauseAfter ? (gap - step) / step : 0))
+}
+
 export function computePowerCurveWindows(
   wattsInput: unknown,
   timeInput: unknown,
@@ -45,6 +60,7 @@ export function computePowerCurveWindows(
 
   if (time.length < 2) return []
 
+  const paused = pausedSamples(time)
   const windows: PowerCurveWindow[] = []
 
   for (const duration of durations) {
@@ -58,10 +74,12 @@ export function computePowerCurveWindows(
     let bestStartIndex = -1
     let bestEndIndex = -1
     let currentSum = 0
+    let currentPaused = 0
     let startIndex = 0
 
     for (let endIndex = 0; endIndex < watts.length; endIndex++) {
       currentSum += watts[endIndex] || 0
+      if (endIndex > startIndex) currentPaused += paused[endIndex]!
 
       while (
         startIndex < endIndex &&
@@ -71,6 +89,7 @@ export function computePowerCurveWindows(
       ) {
         currentSum -= watts[startIndex] || 0
         startIndex++
+        currentPaused -= paused[startIndex]!
       }
 
       const startTime = time[startIndex]
@@ -80,7 +99,7 @@ export function computePowerCurveWindows(
       const windowDuration = endTime - startTime
       if (windowDuration < duration * 0.95) continue
 
-      const average = currentSum / (endIndex - startIndex + 1)
+      const average = currentSum / (endIndex - startIndex + 1 + currentPaused)
       if (average > bestAverage) {
         bestAverage = average
         bestStartIndex = startIndex

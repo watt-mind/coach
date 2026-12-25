@@ -7,6 +7,10 @@ import { queuePlannedWorkoutRemoval } from '../../../utils/intervals-sync'
 import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
 import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
+import { refreshStoredFuelingPlans } from '../../../utils/nutrition/refresh-stored-fueling'
+import { processQueuedRemovals } from '../../../utils/planned-workout-service'
+import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../../../utils/published-event'
+import { deletePlannedWorkoutsAndQueueRemovals } from '../../../utils/published-event-removal'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -38,6 +42,15 @@ export default defineEventHandler(async (event) => {
   // PlannedWorkout.date is a calendar date, so "today" is the athlete's local day.
   const today = getUserLocalDate(await getUserTimezone(userId))
 
+  const orphanSelect = {
+    id: true,
+    externalId: true,
+    date: true,
+    managedBy: true,
+    publishTargets: PUBLISHED_EVENT_TARGETS,
+    completedWorkouts: { select: { id: true }, take: 1 }
+  } as const
+
   const localOrphans = await prisma.plannedWorkout.findMany({
     where: {
       userId,
@@ -53,7 +66,7 @@ export default defineEventHandler(async (event) => {
         }
       ]
     },
-    select: { id: true, externalId: true, date: true }
+    select: orphanSelect
   })
 
   // Also include future ones with no week IF they look like plan-fillers (e.g. part of a deleted plan sequence)
@@ -66,7 +79,7 @@ export default defineEventHandler(async (event) => {
       trainingWeekId: null,
       date: { gt: today }
     },
-    select: { id: true, externalId: true, date: true, title: true }
+    select: orphanSelect
   })
 
   // For future ones with no week, we only delete them if they don't look like today's recommendation.
@@ -93,6 +106,11 @@ export default defineEventHandler(async (event) => {
   let remoteDeleteCount = 0
   let pendingCount = 0
   const deletedLocalIds = new Set<string>(allOrphans.map((o) => o.id))
+  const removedDates: Date[] = allOrphans.map((o) => o.date)
+  // Events the scan removes or queues, and those for which both failed.
+  const scannedEventIds = new Set<string>()
+  const failedEventIds = new Set<string>()
+  const keptLocalIds = new Set<string>()
 
   if (integration) {
     try {
@@ -149,17 +167,25 @@ export default defineEventHandler(async (event) => {
               } else {
                 shouldDelete = true
                 deletedLocalIds.add(localWorkout.id)
+                removedDates.push(localWorkout.date)
               }
             }
 
             if (shouldDelete) {
+              scannedEventIds.add(externalId)
               try {
                 await deleteIntervalsPlannedWorkout(integration, externalId)
                 remoteDeleteCount++
               } catch (err) {
                 console.error(`Failed to delete remote orphan ${externalId}`, err)
-                await queuePlannedWorkoutRemoval(userId, externalId, externalId, err)
-                pendingCount++
+                try {
+                  await queuePlannedWorkoutRemoval(userId, externalId, externalId, err)
+                  pendingCount++
+                } catch (queueError) {
+                  console.error(`Failed to queue the removal of orphan ${externalId}`, queueError)
+                  failedEventIds.add(externalId)
+                  if (localWorkout) keptLocalIds.add(localWorkout.id)
+                }
               }
             }
           })
@@ -173,15 +199,53 @@ export default defineEventHandler(async (event) => {
 
   // 4. Final local cleanup for anything identified
   // Combine localOrphans and any new orphans found during remote scan
+  for (const orphan of allOrphans) {
+    const eventId = getPublishedEventId(orphan)
+    if (eventId && failedEventIds.has(eventId)) keptLocalIds.add(orphan.id)
+  }
+  for (const id of keptLocalIds) deletedLocalIds.delete(id)
+
+  // Published events that the scan did not reach, for example of older workouts. The event of a
+  // completed workout stays with its activity.
+  const unreachedIds = integration
+    ? allOrphans
+        .filter((orphan) => {
+          const eventId = getPublishedEventId(orphan)
+          return (
+            deletedLocalIds.has(orphan.id) &&
+            eventId &&
+            !scannedEventIds.has(eventId) &&
+            !orphan.completedWorkouts?.length
+          )
+        })
+        .map((orphan) => orphan.id)
+    : []
+
+  let localCount = 0
+  if (unreachedIds.length > 0) {
+    const removal = await prisma.$transaction((tx) =>
+      deletePlannedWorkoutsAndQueueRemovals(tx, userId, {
+        id: { in: unreachedIds },
+        completedWorkouts: { none: {} }
+      })
+    )
+    localCount = removal.deleted.count
+    pendingCount += removal.queued
+    await processQueuedRemovals(removal.queued)
+    for (const id of unreachedIds) deletedLocalIds.delete(id)
+  }
+
   const finalLocalDeleteResult = await prisma.plannedWorkout.deleteMany({
     where: {
       id: { in: Array.from(deletedLocalIds) }
     }
   })
 
+  await refreshStoredFuelingPlans(userId, removedDates, 'PlanOrphanedDelete')
+
   return {
     success: true,
-    localCount: finalLocalDeleteResult.count,
+    localCount: localCount + finalLocalDeleteResult.count,
     remoteCount: remoteDeleteCount,
     pendingCount
   }

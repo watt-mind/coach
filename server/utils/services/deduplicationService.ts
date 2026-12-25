@@ -2,6 +2,7 @@ import { prisma } from '../db'
 import { logger } from '@trigger.dev/sdk/v3'
 import { findMatchingPlannedWorkoutForWorkout } from '../planned-workout-linking'
 import { isEstimatedTSS } from '../normalize-tss'
+import { pbDetectionService } from './pbDetectionService'
 
 export interface DuplicateGroup {
   workouts: Array<any> // Full workout objects
@@ -1021,7 +1022,8 @@ export const deduplicationService = {
     // therefore runs first and makes the primary's existence a precondition
     // enforced by the `P2025` catch, before anything depends on it. `completenessScore`
     // is derived in memory above, so the transaction holds its connection only for
-    // queries. The block changes no local state, so starting it again is safe.
+    // queries. The block resets the only local state it changes, so starting it again is safe.
+    let pbTypes: string[] = []
     try {
       await retryTransactionStart(() =>
         prisma.$transaction(async (tx) => {
@@ -1103,7 +1105,20 @@ export const deduplicationService = {
             }
           }
 
-          // 5. Mark duplicates with both boolean and explicit link
+          // 5. Records of the copies move to the visible workout. A whole copy also covers the
+          //    other parts, so its records are worked out again after the merge.
+          await tx.personalBest.updateMany({
+            where: { workoutId: { in: group.toDelete.filter(isDonor) } },
+            data: {
+              workoutId: (group.keepWinnerHidden && bestWorkout.duplicateOf) || bestWorkout.id
+            }
+          })
+          pbTypes = []
+          for (const id of group.wholeCopyIds ?? []) {
+            pbTypes.push(...(await pbDetectionService.removeForWorkout(bestWorkout.userId, id, tx)))
+          }
+
+          // 6. Mark duplicates with both boolean and explicit link
           for (const id of group.toDelete) {
             await tx.workout.update({
               where: { id },
@@ -1116,7 +1131,7 @@ export const deduplicationService = {
             })
           }
 
-          // 6. Parts that were hidden behind a whole copy count again
+          // 7. Parts that were hidden behind a whole copy count again
           if (group.toShow?.length) {
             await tx.workout.updateMany({
               where: { id: { in: group.toShow }, duplicateOf: { in: group.wholeCopyIds } },
@@ -1148,6 +1163,8 @@ export const deduplicationService = {
 
       throw error
     }
+
+    await pbDetectionService.rebuildPBs(bestWorkout.userId, pbTypes)
 
     // Update local bestWorkout object for consistency if needed by caller
     Object.assign(bestWorkout, updates)

@@ -31,9 +31,9 @@
             <div class="text-sm font-medium text-highlighted">{{ workout.title }}</div>
             <div class="text-xs text-muted flex gap-2 mt-1">
               <span>{{ formatDayTime(workout.date) }}</span>
-              <template v-if="workout.tss">
+              <template v-if="formatStressScore(workout)">
                 <span>•</span>
-                <span>{{ Math.round(workout.tss) }} TSS</span>
+                <span>{{ formatStressScore(workout) }}</span>
               </template>
             </div>
           </div>
@@ -116,6 +116,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatStressScore } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
 

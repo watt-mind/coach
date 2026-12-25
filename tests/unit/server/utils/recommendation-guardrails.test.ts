@@ -96,4 +96,29 @@ describe('recommendation guardrails', () => {
         'That workout changed after this recommendation was generated. Refresh today’s guidance before applying changes.'
     })
   })
+
+  it.each([
+    [2, 2, true],
+    [3, 2, false],
+    [2, undefined, false],
+    [1, undefined, true]
+  ])('with %i open workouts and %s at generation accepts: %s', (now, then, ok) => {
+    const result = validateRecommendationAcceptanceTarget({
+      recommendationDate: new Date('2026-04-06T00:00:00.000Z'),
+      activeWorkoutCountForDate: now,
+      plannedWorkoutCandidateCount: then,
+      targetSnapshot: {
+        id: 'w1',
+        date: null,
+        title: null,
+        type: null,
+        durationSec: null,
+        tss: null,
+        updatedAt: null
+      },
+      currentWorkout: { id: 'w1' }
+    })
+
+    expect(result.ok).toBe(ok)
+  })
 })

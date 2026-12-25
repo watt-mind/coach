@@ -353,7 +353,7 @@
           :day-target-carbs="recommendationContext.dayTargetCarbs"
           :day-planned-carbs="recommendationContext.dayPlannedCarbs"
           :current-assigned-carbs="recommendationContext.currentAssignedCarbs"
-          @updated="refresh"
+          @updated="onRecommendationUpdated"
         />
       </div>
     </template>
@@ -374,6 +374,7 @@
   import { chartAlpha } from '~/utils/chart-colors'
   import { format, parseISO, addDays, startOfWeek, subDays } from 'date-fns'
   import { useTranslate } from '@tolgee/vue'
+  import { useDocumentVisibility } from '@vueuse/core'
   import RecoveryContextSlideover from '~/components/recovery/RecoveryContextSlideover.vue'
   import { getCalendarActivities } from '~/utils/calendar'
   import {
@@ -411,7 +412,8 @@
   ])
 
   const { formatDate, formatDateUTC, getUserLocalDate } = useFormat()
-  const today = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
+  const currentDateKey = () => formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
+  const today = ref(currentDateKey())
   const {
     nutrition: dayNutrition,
     settings: nutritionSettings,
@@ -420,7 +422,7 @@
     timeline,
     fuelState,
     load: loadDay
-  } = useNutritionDay(() => today)
+  } = useNutritionDay(() => today.value)
 
   const loadingWave = ref(true)
   const loadingStrategy = ref(true)
@@ -483,7 +485,26 @@
   const itemModalMode = ref<'add' | 'edit'>('add')
   const itemModalData = ref<any>(null)
 
+  /** A tab can stay open past midnight. An open dialog keeps the day it was opened for. */
+  function syncToday() {
+    const next = currentDateKey()
+    if (next === today.value) return
+    if (showItemModal.value || showAiHelper.value || showRecommendations.value) return
+
+    // The week view follows only while it shows the current week, not one the athlete paged to
+    const weekOf = (date: Date) => format(startOfWeek(date, { weekStartsOn: 1 }), 'yyyy-MM-dd')
+    if (weekOf(baseDate.value) === weekOf(parseISO(today.value))) baseDate.value = parseISO(next)
+
+    today.value = next
+    refresh()
+  }
+
+  watch(useDocumentVisibility(), (visibility) => {
+    if (visibility === 'visible') syncToday()
+  })
+
   function logFood(window: any) {
+    syncToday()
     itemModalMode.value = 'add'
     const meals = window?.meals ?? (window?.slotName ? [window.slotName] : [])
     itemModalData.value = { mealType: mealTypeForWindow({ type: window?.type, meals }) }
@@ -491,6 +512,7 @@
   }
 
   function logWithAi(window: any) {
+    syncToday()
     aiHelperContext.value = { mealType: mealTypeForWindow(window) }
     showAiHelper.value = true
   }
@@ -677,6 +699,11 @@
     ])
   }
 
+  async function onRecommendationUpdated() {
+    planDashboard.value?.refresh()
+    await refresh()
+  }
+
   async function generatePlan() {
     generatingPlan.value = true
     try {
@@ -716,6 +743,7 @@
   })
 
   function openAiHelper(context: any) {
+    syncToday()
     // If we have targetCarbs and windowType, it's a recommendation request
     if ((context.carbs || context.targetCarbs) && (context.basedOnWindowType || context.type)) {
       recommendationContext.value = {
@@ -752,6 +780,7 @@
   }
 
   function openAiHelperForWindow(window: any) {
+    syncToday()
     // This is the new recommendation flow
     const dateFromWindow =
       window.dateKey ||

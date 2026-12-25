@@ -38,12 +38,19 @@ vi.mock('../../../../../../server/utils/db', () => ({
     plannedWorkout: {
       update: vi.fn(),
       create: vi.fn(),
-      deleteMany: vi.fn()
+      deleteMany: vi.fn(async () => ({ count: 1 })),
+      findMany: vi.fn(async ({ where }: any) =>
+        (where.id.in ?? []).map((id: string) => ({ id, externalId: id, managedBy: 'COACH_WATTS' }))
+      )
     },
+    integration: { findFirst: vi.fn(async (): Promise<any> => null) },
+    syncQueue: { createMany: vi.fn() },
     $executeRaw: vi.fn(),
     $transaction: vi.fn()
   }
 }))
+
+vi.mock('../../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
 
 vi.mock('../../../../../../shared/structured-workout-contract', () => ({
   adaptStructuredWorkout: vi.fn((structure: any) => structure)
@@ -450,12 +457,31 @@ describe('PATCH /api/library/plans/:id/architect moves and removals', () => {
 
     expect(prisma.plannedWorkout.deleteMany).toHaveBeenCalledExactlyOnceWith({
       where: {
+        userId: 'coach-1',
         id: { in: ['workout-1'] },
         trainingWeek: { block: { trainingPlanId: 'plan-1' } }
       }
     })
     expect(prisma.trainingWeek.deleteMany).not.toHaveBeenCalled()
     expect(prisma.trainingBlock.deleteMany).not.toHaveBeenCalled()
+  })
+
+  it('queues the removal of the published event of a removed workout', async () => {
+    vi.mocked(prisma.integration.findFirst).mockResolvedValueOnce({ id: 'int-1' } as any)
+    vi.mocked(prisma.plannedWorkout.findMany)
+      .mockResolvedValueOnce([
+        { id: 'workout-1', externalId: '111', managedBy: 'COACH_WATTS' }
+      ] as any)
+      .mockResolvedValueOnce([])
+
+    await save([
+      block('block-1', [week('week-1', []), week('week-2', ['workout-2'])]),
+      block('block-2', [week('week-3', ['workout-3'])])
+    ])
+
+    expect(vi.mocked(prisma.syncQueue.createMany).mock.calls[0]![0]!.data).toEqual([
+      expect.objectContaining({ operation: 'DELETE', payload: { externalId: '111' } })
+    ])
   })
 
   it('keeps the workouts of a removed week when the plan is active', async () => {

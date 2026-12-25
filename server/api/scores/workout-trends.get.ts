@@ -2,8 +2,14 @@ import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { defineEventHandler, createError, getQuery } from 'h3'
-import { eachDayOfInterval, format, isSameDay } from 'date-fns'
-import { getUserTimezone, getStartOfYearUTC, getUserLocalDate } from '../../utils/date'
+import {
+  getUserTimezone,
+  getUserLocalDate,
+  getStartOfLocalDateUTC,
+  getTimestampDateKey,
+  formatDateUTC,
+  parseWorkoutInstant
+} from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 
 defineRouteMeta({
@@ -99,17 +105,17 @@ export default defineEventHandler(async (event) => {
 
   const timezone = await getUserTimezone(user.id)
   const endDate = getUserLocalDate(timezone)
-  let startDate = getUserLocalDate(timezone)
+  const firstDay = getUserLocalDate(timezone)
 
   if (query.days === 'YTD') {
-    startDate = getStartOfYearUTC(timezone)
+    firstDay.setUTCMonth(0, 1)
   } else {
     const daysRequested = parseInt(query.days as string) || 30
-    startDate.setUTCDate(startDate.getUTCDate() - daysRequested)
+    firstDay.setUTCDate(firstDay.getUTCDate() - daysRequested)
   }
 
   const workouts = await workoutRepository.getForUser(user.id, {
-    startDate,
+    startDate: getStartOfLocalDateUTC(timezone, formatDateUTC(firstDay)),
     tags,
     where: sport ? { type: sport } : undefined,
     orderBy: { date: 'asc' }
@@ -117,7 +123,16 @@ export default defineEventHandler(async (event) => {
 
   // Fill in missing days for smoother trends
   const filledWorkouts = []
-  const allDays = eachDayOfInterval({ start: startDate, end: endDate })
+  // The athlete's calendar days, as keys
+  const allDays: string[] = []
+  for (const day = new Date(firstDay); day <= endDate; day.setUTCDate(day.getUTCDate() + 1)) {
+    allDays.push(formatDateUTC(day))
+  }
+  const workoutsByDay = new Map<string, typeof workouts>()
+  for (const workout of workouts) {
+    const key = getTimestampDateKey(workout.date, timezone)
+    workoutsByDay.set(key, [...(workoutsByDay.get(key) || []), workout])
+  }
 
   // Initialize with the first available non-zero value to avoid starting at 0
   // If no data exists in the period, it defaults to 0
@@ -128,22 +143,22 @@ export default defineEventHandler(async (event) => {
   let lastExecution = workouts.find((w) => w.executionScore)?.executionScore || 0
 
   for (const day of allDays) {
-    const workoutOnDay = workouts.find((w) => isSameDay(new Date(w.date), day))
+    const workoutsOnDay = workoutsByDay.get(day) || []
 
-    if (workoutOnDay) {
+    for (const workout of workoutsOnDay) {
       // If the workout has a score, update the running "last" value
       // If it doesn't (null/0), keep the previous value (carry forward)
-      lastOverall = workoutOnDay.overallScore || lastOverall
-      lastTechnical = workoutOnDay.technicalScore || lastTechnical
-      lastEffort = workoutOnDay.effortScore || lastEffort
-      lastPacing = workoutOnDay.pacingScore || lastPacing
-      lastExecution = workoutOnDay.executionScore || lastExecution
+      lastOverall = workout.overallScore || lastOverall
+      lastTechnical = workout.technicalScore || lastTechnical
+      lastEffort = workout.effortScore || lastEffort
+      lastPacing = workout.pacingScore || lastPacing
+      lastExecution = workout.executionScore || lastExecution
 
       // Push a new object with the potentially backfilled scores
       // limiting to the fields we need to avoid circular refs or massive payloads (Fixes COACH-WATTS-6)
       filledWorkouts.push({
-        id: workoutOnDay.id,
-        date: workoutOnDay.date,
+        id: workout.id,
+        date: workout.date,
         overallScore: lastOverall,
         technicalScore: lastTechnical,
         effortScore: lastEffort,
@@ -151,11 +166,14 @@ export default defineEventHandler(async (event) => {
         executionScore: lastExecution,
         isGhost: false
       })
-    } else {
+    }
+
+    if (workoutsOnDay.length === 0) {
       // Create a "ghost" workout entry for charting continuity
       // We only include the scores for the trend line
       filledWorkouts.push({
-        date: day,
+        // Noon of that day, so the chart labels it with the same date
+        date: parseWorkoutInstant(day, timezone),
         overallScore: lastOverall,
         technicalScore: lastTechnical,
         effortScore: lastEffort,

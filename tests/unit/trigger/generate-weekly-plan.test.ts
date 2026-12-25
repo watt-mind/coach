@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { runGenerateWeeklyPlan } from '../../../trigger/generate-weekly-plan'
 import { prisma } from '../../../server/utils/db'
+import { refreshStoredFuelingPlans } from '../../../server/utils/nutrition/refresh-stored-fueling'
 
 vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@trigger.dev/sdk/v3')>()
@@ -10,6 +11,9 @@ vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => {
   }
 })
 
+vi.mock('../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshStoredFuelingPlans: vi.fn()
+}))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
@@ -237,6 +241,8 @@ describe('generateWeeklyPlan task', () => {
         const writes = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]![0]!.data as any[]
         expect(writes.map((w) => w.date.toISOString().slice(0, 10))).toEqual(dates)
         expect(writes.every((w) => w.trainingWeekId === trainingWeek.id)).toBe(true)
+        const refreshed = vi.mocked(refreshStoredFuelingPlans).mock.calls.at(-1)![1] as Date[]
+        expect(refreshed.map((date) => date.toISOString().slice(0, 10))).toEqual(dates)
         expect(prisma.plannedWorkout.deleteMany).toHaveBeenCalledWith({
           where: {
             userId: user.id,

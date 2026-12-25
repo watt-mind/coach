@@ -1,6 +1,6 @@
 import { tool } from 'ai'
 import { z } from 'zod/v3'
-import { getStressScore } from '../../../shared/training-load'
+import { getStressScore, WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { dispatchTask } from '../task-dispatcher'
 import { prisma } from '../../utils/db'
@@ -105,13 +105,13 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
         orderBy: { date: 'asc' },
         select: {
           date: true,
-          tss: true,
+          ...WORKOUT_LOAD_SELECT,
           durationSec: true
         } as any // Cast because repo types might be slightly strict on select vs include
       })
 
       // Simple aggregation (in reality would fetch pre-calculated metrics)
-      const totalTSS = workouts.reduce((sum: number, w: any) => sum + (w.tss || 0), 0)
+      const totalTSS = workouts.reduce((sum: number, w: any) => sum + getStressScore(w), 0)
       const avgTSS = totalTSS / (workouts.length || 1)
 
       return {

@@ -124,14 +124,21 @@ export async function syncPlannedWorkoutToIntervals(
           result = await createIntervalsPlannedWorkout(integration, workoutData)
           created = true
           if (workoutData.id && result?.id) {
-            // A workout deleted meanwhile is handled below.
-            await prisma.plannedWorkout.updateMany({
-              where: { id: workoutData.id },
-              data: {
-                externalId: String(result.id),
-                syncError: null
-              }
-            })
+            // Both in one write: a target with the old ID would clear who created the new event.
+            const externalId = String(result.id)
+            try {
+              await prisma.plannedWorkout.update({
+                where: { id: workoutData.id },
+                data: {
+                  externalId,
+                  syncError: null,
+                  publishTargets: intervalsPublishTarget(workoutData.id, externalId)
+                }
+              })
+            } catch (error: any) {
+              // A workout deleted meanwhile is handled below.
+              if (error?.code !== 'P2025') throw error
+            }
           }
         }
         break

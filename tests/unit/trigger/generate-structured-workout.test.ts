@@ -537,7 +537,42 @@ describe('publishing a generated structure to Intervals.icu', () => {
     expect(mocks.removeEvents.mock.calls).toEqual(
       isDeleted ? [['user-1', [{ id: 'planned-1', externalId: '777' }]]] : []
     )
+    const saveId = {
+      where: { id: 'planned-1', externalId: 'ai-gen-1' },
+      data: { externalId: '777' }
+    }
+    if (isDeleted) expect(mocks.updatePlanned).not.toHaveBeenCalledWith(saveId)
+    else expect(mocks.updatePlanned).toHaveBeenCalledWith(saveId)
   })
+
+  it.each([
+    ['succeeded', { success: true, synced: true, result: { id: 777 } }, { externalId: '777' }],
+    ['failed', { synced: false, error: 'down' }, { syncStatus: 'PENDING' }]
+  ])(
+    'records a publish that %s on the revision of the structure write, not of the run (CW-1272)',
+    async (_name, syncResult, data) => {
+      mocks.sportSettings.mockResolvedValue({ ftp: null, powerZones })
+      mocks.generateStructuredAnalysis
+        .mockReset()
+        .mockImplementation(async () => ride(active({ power: { value: 0.7, units: '%' } })))
+      // Earlier failed runs raised generationRevision past structureRevision.
+      mocks.findPlanned.mockResolvedValue({ ...planned, structureRevision: 1 })
+      mocks.updatePlanned.mockReset().mockResolvedValue({ count: 1 })
+      mocks.sync.mockReset().mockResolvedValue(syncResult)
+
+      await runGenerateStructuredWorkout({
+        plannedWorkoutId: 'planned-1',
+        generationRevision: 3,
+        generatorOverride: 'legacy_json',
+        quotaCheckedAtEnqueue: true
+      })
+
+      expect(mocks.updatePlanned).toHaveBeenCalledWith({
+        where: { id: 'planned-1', structureRevision: 1 },
+        data: expect.objectContaining(data)
+      })
+    }
+  )
 })
 
 describe('generate structured workout FTP handling', () => {
