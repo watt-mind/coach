@@ -6,7 +6,7 @@ const { add, findFirst, upsert } = vi.hoisted(() => ({
   upsert: vi.fn()
 }))
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { integration: { findFirst }, workout: { upsert } }
+  prisma: { integration: { findFirst }, workout: { upsert, findUnique: vi.fn() } }
 }))
 // The real dispatcher runs, so these tests see the options the queue gets.
 vi.mock('../../../../../server/utils/queue', () => ({ mainTaskQueue: { add } }))

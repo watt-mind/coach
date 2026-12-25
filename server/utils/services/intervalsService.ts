@@ -59,6 +59,7 @@ import { enqueueIntervalsStreamSync } from '../intervals-stream-queue'
 import { roundToTwoDecimals } from '../number'
 import { summarizePowerFromWatts } from '../power-metrics'
 import { bodyMeasurementService } from './bodyMeasurementService'
+import { keepManualEdits } from '../workout-edits'
 import { mergeWorkoutTags } from '../workout-tags'
 import { createZoneProfileSnapshot } from '../../../shared/structured-workout-contract'
 import { normalizeWorkoutSport } from '../../../shared/workout-support-matrix'
@@ -984,7 +985,8 @@ export const IntervalsService = {
           averageWatts: true,
           maxWatts: true,
           normalizedPower: true,
-          elevationGain: true
+          elevationGain: true,
+          manuallyEditedFields: true
         }
       })
 
@@ -1011,7 +1013,11 @@ export const IntervalsService = {
         }
 
         // Prefer stream-derived elevation when valid altitude samples exist.
-        if (streamElevationGain !== null && workout.elevationGain !== streamElevationGain) {
+        if (
+          streamElevationGain !== null &&
+          workout.elevationGain !== streamElevationGain &&
+          !workout.manuallyEditedFields?.includes('elevationGain')
+        ) {
           updateData.elevationGain = streamElevationGain
         }
 
@@ -1874,7 +1880,7 @@ export const IntervalsService = {
             }
 
             if (Object.keys(deltaData).length > 0) {
-              await workoutRepository.update(existing.id, deltaData)
+              await workoutRepository.update(existing.id, keepManualEdits(deltaData, existing))
               await updateWorkoutLoad(userId, existing.id, {
                 from: existing.date,
                 to: deltaData.date

@@ -1,3 +1,5 @@
+import { getUserLocalDate } from './date'
+import { resolveWellnessDay } from './wellness-day'
 import type { Integration } from '@prisma/client'
 import { prisma } from './db'
 import { normalizeWhoopSport } from './activity-mapping'
@@ -422,7 +424,8 @@ export async function fetchWhoopUser(tokenOrIntegration: string | Integration): 
 export function normalizeWhoopRecovery(
   recovery: WhoopRecovery,
   userId: string,
-  sleep?: WhoopSleep | null
+  sleep?: WhoopSleep | null,
+  timezone: string = 'UTC'
 ) {
   // Only process if recovery has a score (state is SCORED)
   if (!recovery.score || recovery.score_state !== 'SCORED') {
@@ -432,12 +435,8 @@ export function normalizeWhoopRecovery(
     return null
   }
 
-  // Parse the date - use created_at for the recovery date
-  const recoveryDate = new Date(recovery.created_at)
-  // Create date-only (removing time component) in UTC
-  const dateOnly = new Date(
-    Date.UTC(recoveryDate.getUTCFullYear(), recoveryDate.getUTCMonth(), recoveryDate.getUTCDate())
-  )
+  // The athlete's local day on which the sleep behind the recovery ended
+  const dateOnly = getUserLocalDate(timezone, new Date(sleep?.end || recovery.created_at))
 
   // Extract sleep data if available
   let sleepSecs = null
@@ -551,4 +550,14 @@ export function extractWhoopHrZones(workout: WhoopWorkout) {
     Math.round(zones.zone_four_milli / 1000),
     Math.round(zones.zone_five_milli / 1000)
   ]
+}
+
+/** The day to store a recovery under, see resolveWellnessDay. */
+export function resolveWhoopRecoveryDay(userId: string, recovery: WhoopRecovery, localDay: Date) {
+  return resolveWellnessDay(
+    userId,
+    localDay,
+    getUserLocalDate('UTC', new Date(recovery.created_at)),
+    (row) => row.rawJson?.recovery?.cycle_id === recovery.cycle_id
+  )
 }

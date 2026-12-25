@@ -36,8 +36,11 @@ vi.mock('../../../../../server/utils/db', () => {
         const { separatedFromIds, ...rest } = data
         const row = db.workouts.find((w) => w.id === where.id)!
         Object.assign(row, rest, separatedFromIds && { separatedFromIds: separatedFromIds.set })
-      }
-    }
+      },
+      updateMany: async ({ where, data }: any) =>
+        db.workouts.filter((w) => matches(w, where)).forEach((w) => Object.assign(w, data))
+    },
+    personalBest: { updateMany: async () => ({ count: 0 }) }
   }
   client.$transaction = async (fn: any) => fn(client)
   return { prisma: client }

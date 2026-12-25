@@ -5,6 +5,7 @@ import { publishActivityEvent } from '../activity-realtime'
 import { resetPlanWithoutActivities } from '../planned-workout-linking'
 import { recalculateStressAfterMove } from '../calculate-workout-stress'
 import { promoteBestDuplicate } from '../duplicate-promotion'
+import { keepManualEdits } from '../workout-edits'
 import { pbDetectionService } from '../services/pbDetectionService'
 
 export const workoutRepository = {
@@ -344,7 +345,7 @@ export const workoutRepository = {
         }
       },
       create: createData,
-      update: updateData
+      update: keepManualEdits(updateData, existing)
     })
 
     if (existing && !existing.isDuplicate && existing.date && record.date) {

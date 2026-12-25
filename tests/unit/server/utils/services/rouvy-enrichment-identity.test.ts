@@ -17,6 +17,7 @@ const { rows, streams, prismaMock } = vi.hoisted(() => {
       integration: { findUnique: vi.fn(async () => ({ id: 'integration-1' })) },
       fitFile: { upsert: vi.fn() },
       workout: {
+        findUnique: vi.fn(async () => null),
         findFirst: vi.fn(async ({ where }: any) =>
           // The high-priority-source guard filters on a list of sources.
           typeof where.source === 'string'

@@ -2,6 +2,7 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import { prisma } from '../server/utils/db'
+import { keepManualEdits } from '../server/utils/workout-edits'
 import {
   integrationDisconnectedResult,
   writeSyncStatus
@@ -149,13 +150,16 @@ export const ingestHevyTask = task({
                 externalId: normalized.externalId
               }
             },
-            update: {
-              ...normalized,
-              // Update stats that might change
-              kilojoules: Math.round(totalVolume / 100) // Rough proxy or just store somewhere else?
-              // Using kilojoules for Volume (load) is confusing but common hack if field missing.
-              // Better to maybe put in notes or rawJson for now.
-            },
+            update: keepManualEdits(
+              {
+                ...normalized,
+                // Update stats that might change
+                kilojoules: Math.round(totalVolume / 100) // Rough proxy or just store somewhere else?
+                // Using kilojoules for Volume (load) is confusing but common hack if field missing.
+                // Better to maybe put in notes or rawJson for now.
+              },
+              existingWorkout
+            ),
             create: normalized
           })
 

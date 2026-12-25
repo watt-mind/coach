@@ -728,6 +728,8 @@ model Workout {
   autoLinkDisabledAt              DateTime?
   /// Activities the athlete separated this one from; deduplication keeps them apart.
   separatedFromIds                String[]          @default([])
+  /// Imported values the athlete corrected; a later sync leaves them alone.
+  manuallyEditedFields            String[]          @default([])
   calories                        Int?
   commute                         Boolean?          @default(false)
   deviceName                      String?

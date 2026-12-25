@@ -2,6 +2,7 @@ import './init'
 import { createHash } from 'node:crypto'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
+import { keepManualEdits } from '../server/utils/workout-edits'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
 import {
   fetchAllLiftosaurHistory,
@@ -152,7 +153,7 @@ export const ingestLiftosaurTask = task({
               where: {
                 userId_source_externalId: { userId, source: 'liftosaur', externalId }
               },
-              select: { id: true }
+              select: { id: true, manuallyEditedFields: true }
             })
 
             await prisma.$transaction(async (tx) => {
@@ -181,24 +182,27 @@ export const ingestLiftosaurTask = task({
                     }
                   }
                 },
-                update: {
-                  date: parsed.date,
-                  title: parsed.dayName || parsed.program || 'Liftosaur Strength Workout',
-                  description: parsed.program
-                    ? `${parsed.program}${parsed.dayName ? ` — ${parsed.dayName}` : ''}`
-                    : parsed.dayName,
-                  type: 'WeightTraining',
-                  durationSec: parsed.durationSec,
-                  rawJson: {
-                    liftosaur: {
-                      id: record.id,
-                      text: record.text,
-                      metadata: parsed.metadata,
-                      warnings: parsed.warnings,
-                      exercises: parsed.exercises
+                update: keepManualEdits(
+                  {
+                    date: parsed.date,
+                    title: parsed.dayName || parsed.program || 'Liftosaur Strength Workout',
+                    description: parsed.program
+                      ? `${parsed.program}${parsed.dayName ? ` — ${parsed.dayName}` : ''}`
+                      : parsed.dayName,
+                    type: 'WeightTraining',
+                    durationSec: parsed.durationSec,
+                    rawJson: {
+                      liftosaur: {
+                        id: record.id,
+                        text: record.text,
+                        metadata: parsed.metadata,
+                        warnings: parsed.warnings,
+                        exercises: parsed.exercises
+                      }
                     }
-                  }
-                }
+                  },
+                  existing
+                )
               })
 
               await tx.workoutExercise.deleteMany({ where: { workoutId: workout.id } })
