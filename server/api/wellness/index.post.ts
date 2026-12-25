@@ -4,6 +4,7 @@ import { requireAuth } from '../../utils/auth-guard'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 import { bodyMeasurementService } from '../../utils/services/bodyMeasurementService'
 import { normalizeWellnessFields } from '../../utils/wellnessNormalization'
+import { isAthleteWrite } from '../../utils/wellness-edits'
 import { prisma } from '../../utils/db'
 
 const wellnessUploadSchema = z.object({
@@ -218,15 +219,16 @@ export default defineEventHandler(async (event) => {
   )
 
   // Only measurements sent in this request belong to this source; the merged record
-  // also holds values from other sources.
+  // also holds values from other sources. A value the athlete cleared stays cleared there.
   await bodyMeasurementService.recordWellnessMetrics(
     user.id,
     {
       id: record.id,
       date: record.date,
-      weight: data.weight,
-      bodyFat: data.bodyFat,
-      rawJson
+      weight: record.weight === null ? undefined : data.weight,
+      bodyFat: record.bodyFat === null ? undefined : data.bodyFat,
+      rawJson,
+      athleteEntry: athleteEntry || isAthleteWrite(writeSource)
     },
     writeSource
   )

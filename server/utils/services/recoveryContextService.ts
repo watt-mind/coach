@@ -1,5 +1,10 @@
 import { prisma } from '../db'
-import { formatUserDate } from '../date'
+import {
+  formatDateUTC,
+  formatUserDate,
+  getEndOfLocalDateUTC,
+  getStartOfLocalDateUTC
+} from '../date'
 import { dailyCheckinRepository } from '../repositories/dailyCheckinRepository'
 import { getWellnessEventOverlaysForUser, type WellnessEventOverlay } from './wellnessEventService'
 
@@ -145,8 +150,10 @@ function mapWellnessOverlayToRecoveryItem(event: WellnessEventOverlay): Recovery
 export async function getRecoveryContextItemsForUser(
   userId: string,
   options: {
+    /** The first and last day, as UTC midnight and UTC end of day like the stored calendar days. */
     startDate: Date
     endDate: Date
+    timezone: string
   }
 ) {
   const [wellnessEvents, journeyEvents, checkins] = await Promise.all([
@@ -155,8 +162,9 @@ export async function getRecoveryContextItemsForUser(
       where: {
         userId,
         timestamp: {
-          gte: options.startDate,
-          lte: options.endDate
+          // Journey events are instants, so their days begin and end in the athlete's timezone.
+          gte: getStartOfLocalDateUTC(options.timezone, formatDateUTC(options.startDate)),
+          lte: getEndOfLocalDateUTC(options.timezone, formatDateUTC(options.endDate))
         }
       },
       orderBy: { timestamp: 'desc' }

@@ -72,6 +72,16 @@ describe('POST /api/wellness measurement attribution', () => {
     ])
   })
 
+  it('records no weight that the athlete cleared in the wellness record', async () => {
+    vi.mocked(wellnessRepository.upsert).mockResolvedValue({
+      record: { id: 'wellness-1', date: new Date('2026-03-04'), weight: null, bodyFat: 18 }
+    } as any)
+
+    await upload({ weight: 70, bodyFat: 18, rawJson: { source: 'healthkit' } })
+
+    expect(recorded()).toEqual([['body_fat_pct', 18, 'manual']])
+  })
+
   it('records rawJson-only body composition from the request', async () => {
     await upload({ rawJson: { muscleMass: 33 } })
 

@@ -45,10 +45,17 @@ export const athleteMetricsService = {
     const user = await userRepository.getById(userId)
     if (!user) throw new Error('User not found')
 
+    // The wellness day of the weight: the given one, or the athlete's own today.
+    const getWeightDay = async () => {
+      if (!metrics.date) return getUserLocalDate(await getUserTimezone(userId))
+      const day = new Date(metrics.date)
+      day.setUTCHours(0, 0, 0, 0)
+      return day
+    }
+
     // A sync must not replace a weight the athlete corrected for that day.
     if (weightUpdateSource === 'sync' && metrics.weight != null) {
-      const day = new Date(metrics.date || new Date())
-      day.setUTCHours(0, 0, 0, 0)
+      const day = await getWeightDay()
       const stored = await prisma.wellness.findUnique({
         where: { userId_date: { userId, date: day } },
         select: { weight: true, history: true }
@@ -181,9 +188,7 @@ export const athleteMetricsService = {
 
     // 5. Weight History
     if (metrics.weight !== undefined && metrics.weight !== null) {
-      const effectiveDate = metrics.date || new Date()
-      const dateOnly = new Date(effectiveDate)
-      dateOnly.setUTCHours(0, 0, 0, 0)
+      const dateOnly = await getWeightDay()
       const roundedWeight = roundToTwoDecimals(metrics.weight)
 
       try {

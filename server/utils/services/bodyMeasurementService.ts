@@ -15,6 +15,8 @@ type BodyMeasurementInput = {
   notes?: string | null
   // Set by replays of stored data, which must not override the user even as `manual_edit`.
   keepUserEdits?: boolean
+  // The athlete entered this value, also when the client writes under another source.
+  athleteEntry?: boolean
 }
 
 type WellnessMeasurementInput = {
@@ -23,6 +25,7 @@ type WellnessMeasurementInput = {
   weight?: number | null
   bodyFat?: number | null
   rawJson?: unknown
+  athleteEntry?: boolean
 }
 
 const CM_PER_INCH = 2.54
@@ -53,14 +56,17 @@ function isLockedByUserEdit(
   value: number
 ) {
   // Manual wellness edits are the user's own writes, so they still apply.
-  if (input.source === 'manual_edit' && !input.keepUserEdits) return false
+  if ((input.source === 'manual_edit' || input.athleteEntry) && !input.keepUserEdits) return false
+
+  // Only the athlete removes entries, here or by clearing the wellness value.
+  if (entry.isDeleted) return true
 
   const metrics = entry.customMetrics as Record<string, unknown> | null
   if (metrics?.[USER_EDITED_KEY] !== true) return false
 
   // A correction holds against the values it replaced, not against a new reading.
   const previous = metrics[PREVIOUS_VALUES_KEY]
-  return entry.isDeleted === true || !Array.isArray(previous) || previous.includes(value)
+  return !Array.isArray(previous) || previous.includes(value)
 }
 
 function normalizeUnit(unit: string) {
@@ -348,7 +354,8 @@ export const bodyMeasurementService = {
             unit: measurement.unit,
             source,
             sourceRefType: 'wellness',
-            sourceRefId: wellness.id
+            sourceRefId: wellness.id,
+            athleteEntry: wellness.athleteEntry
           },
           client
         )
