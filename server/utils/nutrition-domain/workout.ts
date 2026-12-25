@@ -9,10 +9,11 @@ export function getWorkoutDate(workout: any, timezone: string): number {
     return 0
   }
 
-  const isCompleted =
-    workout.source === 'completed' ||
-    workout.source === 'intervals' ||
-    workout.status === 'completed'
+  // Planned rows have a `completed` field, Workout rows don't. Any other row happened, so its
+  // timestamp is trusted unless it is midnight UTC, which means a date without a time.
+  const isPlanned =
+    workout.source === 'planned' || workout.completed === false || workout.completed === null
+  const isCompleted = workout.status === 'completed' || !isPlanned
   const hasTime = d.getUTCHours() !== 0 || d.getUTCMinutes() !== 0 || d.getUTCSeconds() !== 0
 
   if (isCompleted && hasTime) {
