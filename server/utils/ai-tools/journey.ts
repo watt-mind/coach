@@ -1,6 +1,6 @@
 import { tool } from 'ai'
 import { z } from 'zod/v3'
-import { journeyService } from '../services/journeyService'
+import { journeyService, refreshFuelingAfterSymptom } from '../services/journeyService'
 import { prisma } from '../db'
 import {
   getUserTimezone,
@@ -170,6 +170,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
           timestamp: eventTime
         }
       })
+      await refreshFuelingAfterSymptom(userId, [existing, updated])
 
       return {
         message: 'Successfully updated wellness event.',
@@ -202,6 +203,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
       await prisma.athleteJourneyEvent.delete({
         where: { id }
       })
+      await refreshFuelingAfterSymptom(userId, [existing])
 
       return { message: 'Successfully deleted wellness event.' }
     }

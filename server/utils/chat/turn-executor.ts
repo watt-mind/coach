@@ -699,9 +699,13 @@ function buildWorkoutAnalysisFallback(analysis: any): string | null {
   const title = analysis?.title || structured?.title || 'Workout analysis'
   const lines = [`## ${title}`]
   if (analysis?.date) lines.push('', `Date: ${analysis.date}`)
+  if (status === 'OUTDATED') {
+    lines.push('', 'The workout was edited after this analysis, so it describes the old values.')
+  }
   if (summary) lines.push('', summary)
 
-  const scores = structured?.scores || {}
+  // The scores of an outdated analysis are withdrawn.
+  const scores = (status !== 'OUTDATED' && structured?.scores) || {}
   const scoreEntries = [
     ['Overall', analysis?.overallScore ?? scores.overall],
     ['Technical', analysis?.technicalScore ?? scores.technical],

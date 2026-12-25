@@ -14,7 +14,8 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
     getForUser: vi.fn(),
     count: vi.fn().mockResolvedValue(12),
     getById: vi.fn(),
-    update: vi.fn()
+    update: vi.fn(),
+    markAnalysisOutdated: vi.fn(async () => true)
   }
 }))
 
@@ -518,6 +519,43 @@ describe('workoutTools', () => {
   })
 
   describe('get_workout_analysis', () => {
+    it('says that the workout was edited after its analysis', async () => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        date: new Date('2026-07-18T12:00:00Z'),
+        aiAnalysisJson: { executive_summary: 'Strong.' },
+        aiAnalysisStatus: 'OUTDATED'
+      } as any)
+
+      const result = await tools.get_workout_analysis.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject({ outdated: true, message: expect.stringContaining('edited') })
+      expect(dispatchTask).not.toHaveBeenCalled()
+    })
+
+    it('queues an analysis that an edit had stopped', async () => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        date: new Date('2026-07-18T12:00:00Z'),
+        aiAnalysis: null,
+        aiAnalysisJson: null,
+        aiAnalysisStatus: 'OUTDATED'
+      } as any)
+      vi.mocked(prisma.workout.updateMany).mockResolvedValue({ count: 1 })
+      vi.mocked(dispatchTask).mockResolvedValue({ id: 'run-1' } as any)
+
+      const result = await tools.get_workout_analysis.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject({ analysis_queued: true })
+      expect(result).not.toHaveProperty('outdated')
+    })
+
     it('omits the duplicate markdown report when structured analysis is available', async () => {
       vi.mocked(workoutRepository.getById).mockResolvedValue({
         id: 'w1',
@@ -645,6 +683,36 @@ describe('workoutTools', () => {
   })
 
   describe('update_workout', () => {
+    it('protects corrected values from the next sync and marks the analysis outdated', async () => {
+      const stored = {
+        id: 'w1',
+        date: new Date('2026-07-24T08:00:00Z'),
+        title: 'Ride',
+        durationSec: 3600,
+        distanceMeters: 30000,
+        manuallyEditedFields: ['title'],
+        aiAnalysisStatus: 'COMPLETED'
+      }
+      vi.mocked(workoutRepository.getById).mockResolvedValue(stored as any)
+      vi.mocked(workoutRepository.update).mockImplementation(
+        async (_id, data) => ({ ...stored, ...(data as object) }) as any
+      )
+
+      const result = await tools.update_workout.execute(
+        { workout_id: 'w1', distance_meters: 42000, duration_seconds: 3600, feel: 7 },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(workoutRepository.update).toHaveBeenCalledWith('w1', {
+        distanceMeters: 42000,
+        durationSec: 3600,
+        feel: 7,
+        manuallyEditedFields: ['title', 'distanceMeters']
+      })
+      expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith('w1')
+      expect(result).toMatchObject({ success: true, analysis_outdated: true })
+    })
+
     it('reports that completed workout edits are local only', async () => {
       vi.mocked(workoutRepository.getById).mockResolvedValue({
         id: 'w1',
@@ -682,7 +750,10 @@ describe('workoutTools', () => {
     })
 
     it("keeps a date without a time on that day in the user's timezone", async () => {
-      vi.mocked(workoutRepository.getById).mockResolvedValue({ id: 'w1' } as any)
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        date: new Date('2026-12-19T17:00:00Z')
+      } as any)
       vi.mocked(workoutRepository.update).mockResolvedValue({ id: 'w1', date: new Date() } as any)
       const nyTools = workoutTools(userId, 'America/New_York', {} as any)
 
@@ -692,7 +763,8 @@ describe('workoutTools', () => {
       )
 
       expect(workoutRepository.update).toHaveBeenCalledWith('w1', {
-        date: new Date('2026-12-20T17:00:00Z')
+        date: new Date('2026-12-20T17:00:00Z'),
+        manuallyEditedFields: ['date']
       })
     })
 
