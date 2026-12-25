@@ -75,11 +75,28 @@ export const MAX_COASTING_SEC = 10 * 60
  * much of the moving time that another source has to.
  */
 export function coversWorkoutWithPower(
-  streams: { watts?: unknown; time?: unknown; extrasMeta?: unknown } | null | undefined,
+  streams:
+    { watts?: unknown; time?: unknown; cadence?: unknown; extrasMeta?: unknown } | null | undefined,
   durationSec?: number | null
 ): boolean {
   const watts = streams?.watts
   if (!Array.isArray(watts) || watts.length === 0) return false
+
+  const time = streams?.time
+  const isTimed = Array.isArray(time) && time.length === watts.length
+  const seconds = isTimed ? sampleSeconds(time) : watts.map(() => 1)
+  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
+  const streamSec = (isTimed && durationSec) || sum(seconds)
+
+  // Nobody pedals for long without power, so these zeros are missing readings. Short ones are
+  // normal: cadence sensors lag behind.
+  const cadence = streams?.cadence
+  const isMissing = (i: number) =>
+    Array.isArray(cadence) &&
+    cadence.length === watts.length &&
+    cadence[i] > 0 &&
+    !(Number(watts[i]) > 0)
+  if (sum(seconds.filter((_, i) => isMissing(i))) > streamSec / 4) return false
 
   const readings = (streams?.extrasMeta as { powerReadings?: PowerReadings } | null | undefined)
     ?.powerReadings
@@ -95,23 +112,26 @@ export function coversWorkoutWithPower(
 
   // Other streams don't tell a missing reading from coasting. But descents have short stretches of
   // pedalling, and a meter that is off has none.
-  const time = streams?.time
-  const isTimed = Array.isArray(time) && time.length === watts.length
-  const seconds = isTimed ? sampleSeconds(time) : watts.map(() => 1)
-  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
   let measuredSec = 0
-  let coastedSec = 0
+  let silentSec = 0
+  let missingSec = 0
+  const endSilence = () => {
+    if (silentSec < MAX_COASTING_SEC) measuredSec += silentSec - missingSec
+    silentSec = 0
+    missingSec = 0
+  }
   watts.forEach((value, i) => {
     if (!(Number(value) > 0)) {
-      coastedSec += seconds[i]!
+      silentSec += seconds[i]!
+      if (isMissing(i)) missingSec += seconds[i]!
       return
     }
-    measuredSec += seconds[i]! + (coastedSec < MAX_COASTING_SEC ? coastedSec : 0)
-    coastedSec = 0
+    endSilence()
+    measuredSec += seconds[i]!
   })
   // A last stretch of coasting counts too, but not when nothing was measured at all.
-  if (measuredSec > 0 && coastedSec < MAX_COASTING_SEC) measuredSec += coastedSec
-  return measuredSec > 0 && measuredSec >= ((isTimed && durationSec) || sum(seconds)) / 2
+  if (measuredSec > 0) endSilence()
+  return measuredSec > 0 && measuredSec >= streamSec / 2
 }
 
 export function calculateNormalizedPower(wattsArray: number[]): number {

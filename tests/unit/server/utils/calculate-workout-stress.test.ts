@@ -232,6 +232,41 @@ describe('calculate-workout-stress', () => {
       })
     })
 
+    describe('of a meter that sends zeros while the athlete pedals (CW-1346)', () => {
+      const seconds = (count: number, watts: number, cadence: number) =>
+        Array.from({ length: count }, () => ({ watts, cadence }))
+      const deriveRide = (parts: { watts: number; cadence: number }[], extrasMeta?: object) =>
+        derive(
+          {
+            watts: parts.map((part) => part.watts),
+            cadence: parts.map((part) => part.cadence),
+            time: parts.map((_, i) => i),
+            extrasMeta
+          } as any,
+          hour
+        )
+      const times = <T>(count: number, part: T[]) => Array(count).fill(part).flat() as T[]
+
+      it.each([undefined, { powerReadings: { readingSec: 3600, stoppedSec: 0, coastingSec: 0 } }])(
+        'leaves the load to another source (%o)',
+        async (extrasMeta) => {
+          const failing = times(8, [...seconds(30, 200, 85), ...seconds(420, 0, 85)])
+          expect(await deriveRide(failing, extrasMeta)).toBeNull()
+          expect(normalizeTSS).toHaveBeenCalled()
+        }
+      )
+
+      it('keeps the power of a ride with long descents', async () => {
+        const ride = times(8, [...seconds(30, 200, 85), ...seconds(420, 0, 0)])
+        expect(await deriveRide(ride)).toBeGreaterThan(0)
+      })
+
+      it('allows a cadence that lags behind each time', async () => {
+        const part = [...seconds(40, 200, 85), ...seconds(5, 0, 80), ...seconds(15, 0, 0)]
+        expect(await deriveRide(times(60, part))).toBeGreaterThan(0)
+      })
+    })
+
     it('weights irregular samples by their time', async () => {
       // 30 min at 100 W, one sample a second, then 30 min at 300 W, one every ten seconds
       const watts = [...Array(1800).fill(100), ...Array(180).fill(300)]
