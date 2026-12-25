@@ -7,6 +7,7 @@ import { queuePlannedWorkoutRemoval } from '../../../utils/intervals-sync'
 import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
 import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
+import { refreshStoredFuelingPlans } from '../../../utils/nutrition/refresh-stored-fueling'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -93,6 +94,7 @@ export default defineEventHandler(async (event) => {
   let remoteDeleteCount = 0
   let pendingCount = 0
   const deletedLocalIds = new Set<string>(allOrphans.map((o) => o.id))
+  const removedDates: Date[] = allOrphans.map((o) => o.date)
 
   if (integration) {
     try {
@@ -149,6 +151,7 @@ export default defineEventHandler(async (event) => {
               } else {
                 shouldDelete = true
                 deletedLocalIds.add(localWorkout.id)
+                removedDates.push(localWorkout.date)
               }
             }
 
@@ -178,6 +181,8 @@ export default defineEventHandler(async (event) => {
       id: { in: Array.from(deletedLocalIds) }
     }
   })
+
+  await refreshStoredFuelingPlans(userId, removedDates, 'PlanOrphanedDelete')
 
   return {
     success: true,

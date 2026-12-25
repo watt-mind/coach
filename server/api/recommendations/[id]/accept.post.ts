@@ -13,6 +13,7 @@ import { buildStructureClearFields } from '../../../utils/planned-workout-struct
 import { supersedeActiveStructureGenerationRuns } from '../../../utils/structure-generation-run'
 import { validateRecommendationAcceptanceTarget } from '../../../utils/recommendation-guardrails'
 import { enqueuePlannedWorkoutStructureGeneration } from '../../../utils/planned-workout-structure-trigger'
+import { refreshStoredFuelingPlans } from '../../../utils/nutrition/refresh-stored-fueling'
 
 defineRouteMeta({
   openAPI: {
@@ -237,6 +238,12 @@ export default defineEventHandler(async (event) => {
       plannedWorkoutId: targetPlannedWorkoutId
     }
   })
+
+  await refreshStoredFuelingPlans(
+    userId,
+    [recommendation.date, updatedWorkout.date],
+    'RecommendationAccept'
+  )
 
   return {
     success: true,

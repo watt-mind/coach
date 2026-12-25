@@ -23,6 +23,7 @@ import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { TRAINING_BLOCK_TYPES, TRAINING_BLOCK_FOCUSES } from '../app/utils/training-constants'
 import { availabilityRepository } from '../server/utils/repositories/availabilityRepository'
 import { enqueuePlannedWorkoutStructureGeneration } from '../server/utils/planned-workout-structure-trigger'
+import { refreshStoredFuelingPlans } from '../server/utils/nutrition/refresh-stored-fueling'
 import {
   autoUploadPlannedWorkoutToIntervalsIfEnabled,
   processSyncQueueItem
@@ -583,6 +584,7 @@ Return valid JSON matching the schema provided.`
   const intervalsDeleteItems: SyncQueue[] = []
 
   try {
+    const changedDates: Date[] = []
     const isSaved = await prisma.$transaction(
       async (tx) => {
         // Verify block still exists (it might have been deleted while Gemini was thinking)
@@ -655,10 +657,12 @@ Return valid JSON matching the schema provided.`
               id: true,
               userId: true,
               externalId: true,
+              date: true,
               managedBy: true,
               publishTargets: PUBLISHED_EVENT_TARGETS
             }
           })
+          changedDates.push(...replacedWorkouts.map((workout) => workout.date))
 
           // Keep remote identities durable before deleting rows and cascading targets.
           for (const workout of replacedWorkouts) {
@@ -829,6 +833,7 @@ Return valid JSON matching the schema provided.`
 
             if (workoutsToCreate.length > 0) {
               await tx.plannedWorkout.createMany({ data: workoutsToCreate })
+              changedDates.push(...workoutsToCreate.map((workout: any) => workout.date))
               createdExternalIds.push(...workoutsToCreate.map((workout: any) => workout.externalId))
 
               if (triggerStructureForWeekNumber === schedule.weekNumber) {
@@ -851,6 +856,8 @@ Return valid JSON matching the schema provided.`
       { timeout: 40000 }
     )
     if (!isSaved) return { success: true, blockId, skipped: true }
+
+    await refreshStoredFuelingPlans(userId, changedDates, 'GenerateBlock')
 
     // Leave these idempotent DELETE items PENDING until processing completes. A
     // caller crash must leave them available to the shared retry worker; concurrent

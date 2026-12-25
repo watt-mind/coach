@@ -6,6 +6,10 @@ import {
   processQueuedRemovals
 } from '../../../utils/planned-workout-service'
 import { trainingPlanRepository } from '../../../utils/repositories/trainingPlanRepository'
+import {
+  findPlannedWorkoutDates,
+  refreshStoredFuelingPlans
+} from '../../../utils/nutrition/refresh-stored-fueling'
 
 export default defineEventHandler(async (event) => {
   const authUser = await requireAuth(event, ['plan:write'])
@@ -31,6 +35,12 @@ export default defineEventHandler(async (event) => {
   // Future workouts are those from today on, in the athlete's local calendar
   const today = getUserLocalDate(await getUserTimezone(userId))
 
+  const removedDates = await findPlannedWorkoutDates({
+    userId,
+    trainingWeek: { block: { trainingPlanId: planId } },
+    date: { gte: today }
+  })
+
   const result = await prisma.$transaction(
     async (tx) => {
       // 2. Mark as ABANDONED
@@ -52,6 +62,7 @@ export default defineEventHandler(async (event) => {
   }
 
   await processQueuedRemovals(result.queuedRemovals)
+  await refreshStoredFuelingPlans(userId, removedDates, 'PlanAbandon')
 
   return {
     success: true,

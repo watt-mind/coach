@@ -2,6 +2,10 @@ import { z } from 'zod/v3'
 import type { Prisma } from '@prisma/client'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import {
+  findPlannedWorkoutDates,
+  refreshStoredFuelingPlans
+} from '../../../utils/nutrition/refresh-stored-fueling'
 
 const bodySchema = z.object({
   startDate: z.string().date(), // YYYY-MM-DD
@@ -196,11 +200,15 @@ export default defineEventHandler(async (event) => {
         ? plannedWorkoutWhere
         : { userId, id: { in: await loadPlannedIdsForSource() } }
 
+    const removedDates = await findPlannedWorkoutDates(plannedDeleteWhere)
+
     const [deletedWorkouts, deletedEvents, deletedNotes] = await prisma.$transaction([
       prisma.plannedWorkout.deleteMany({ where: plannedDeleteWhere }),
       prisma.event.deleteMany({ where: eventWhere }),
       prisma.calendarNote.deleteMany({ where: noteWhere })
     ])
+
+    await refreshStoredFuelingPlans(userId, removedDates, 'PlannedBulkDelete')
 
     return {
       success: true,

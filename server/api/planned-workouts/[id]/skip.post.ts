@@ -1,5 +1,6 @@
 import { requireAuth } from '../../../utils/auth-guard'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
+import { refreshStoredFuelingPlans } from '../../../utils/nutrition/refresh-stored-fueling'
 
 defineRouteMeta({
   openAPI: {
@@ -63,6 +64,8 @@ export default defineEventHandler(async (event) => {
       completed: false,
       completionStatus: 'SKIPPED'
     })
+
+    await refreshStoredFuelingPlans(user.id, [plannedWorkout.date], 'PlannedWorkoutSkip')
 
     return {
       success: true,

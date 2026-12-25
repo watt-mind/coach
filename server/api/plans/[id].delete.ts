@@ -1,6 +1,10 @@
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { trainingPlanRepository } from '../../utils/repositories/trainingPlanRepository'
+import {
+  findPlannedWorkoutDates,
+  refreshStoredFuelingPlans
+} from '../../utils/nutrition/refresh-stored-fueling'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -29,19 +33,21 @@ export default defineEventHandler(async (event) => {
   }
 
   // Manual cleanup of AI-managed workouts (Cascade setNull leaves them as orphans)
-  await prisma.plannedWorkout.deleteMany({
-    where: {
-      userId,
-      trainingWeek: {
-        block: {
-          trainingPlanId: id
-        }
-      },
-      managedBy: 'COACH_WATTS'
-    }
-  })
+  const where = {
+    userId,
+    trainingWeek: {
+      block: {
+        trainingPlanId: id
+      }
+    },
+    managedBy: 'COACH_WATTS'
+  }
+  const removedDates = await findPlannedWorkoutDates(where)
+  await prisma.plannedWorkout.deleteMany({ where })
 
   await trainingPlanRepository.delete(id, userId)
+
+  await refreshStoredFuelingPlans(userId, removedDates, 'PlanDelete')
 
   return { success: true }
 })

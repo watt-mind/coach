@@ -58,6 +58,7 @@ import {
 import { TSS_PER_HOUR } from '../server/utils/plans/week-targets'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
+import { refreshStoredFuelingPlans } from '../server/utils/nutrition/refresh-stored-fueling'
 
 const weeklyPlanSchema = {
   type: 'object',
@@ -1230,6 +1231,16 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   })
 
   await removeReplacedPlannedWorkoutsFromIntervals(userId, replaced)
+
+  // Every day of the planned range can have lost or gained a session.
+  await refreshStoredFuelingPlans(
+    userId,
+    Array.from(
+      { length: effectiveDaysToPlan },
+      (_, day) => new Date(calendarStart.getTime() + day * 86400000)
+    ),
+    'GenerateWeeklyPlan'
+  )
 
   const createdExternalIds = workoutsToCreate.map((w: any) => w?.externalId).filter(Boolean)
   if (createdExternalIds.length > 0) {

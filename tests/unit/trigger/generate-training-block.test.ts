@@ -1,4 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
+import { refreshStoredFuelingPlans } from '../../../server/utils/nutrition/refresh-stored-fueling'
 import { logger } from '@trigger.dev/sdk/v3'
 import { runGenerateTrainingBlock } from '../../../trigger/generate-training-block'
 
@@ -38,6 +39,9 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
 }))
 vi.mock('../../../server/utils/task-registry', () => ({
   registerTaskHandler: vi.fn()
+}))
+vi.mock('../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshStoredFuelingPlans: vi.fn()
 }))
 vi.mock('../../../server/utils/db', () => ({ prisma: mocks.prisma }))
 vi.mock('../../../server/utils/gemini', () => ({
@@ -434,6 +438,14 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       })
     )
     expect(mocks.structure).not.toHaveBeenCalled()
+    const created = mocks.tx.plannedWorkout.createMany.mock.calls.flatMap(([{ data }]) =>
+      data.map((row: Workout) => row.date)
+    )
+    expect(refreshStoredFuelingPlans).toHaveBeenCalledWith(
+      'user-1',
+      expect.arrayContaining(created),
+      expect.any(String)
+    )
     expect(
       mocks.prisma.trainingBlock.findUnique.mock.calls[0]![0].include.plan.include.goal.include
         .events

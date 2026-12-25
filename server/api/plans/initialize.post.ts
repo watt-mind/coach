@@ -16,6 +16,10 @@ import {
 import { eventLastDay } from '../../../shared/event-dates'
 import { describeEventDates, multiDayEventGuidance } from '../../utils/event-schedule'
 import { getRampBaseMinutes } from '../../utils/plans/recent-volume'
+import {
+  findPlannedWorkoutDates,
+  refreshStoredFuelingPlans
+} from '../../utils/nutrition/refresh-stored-fueling'
 
 const initializePlanSchema = z.object({
   goalId: z.string(),
@@ -101,22 +105,23 @@ export default defineEventHandler(async (event) => {
     const draftIds = existingDrafts.map((d) => d.id)
 
     // Delete AI-managed workouts for these drafts
-    await prisma.plannedWorkout.deleteMany({
-      where: {
-        userId,
-        trainingWeek: {
-          block: {
-            trainingPlanId: { in: draftIds }
-          }
-        },
-        managedBy: 'COACH_WATTS'
-      }
-    })
+    const where = {
+      userId,
+      trainingWeek: {
+        block: {
+          trainingPlanId: { in: draftIds }
+        }
+      },
+      managedBy: 'COACH_WATTS'
+    }
+    const removedDates = await findPlannedWorkoutDates(where)
+    await prisma.plannedWorkout.deleteMany({ where })
 
     // Delete the plans themselves (cascades to blocks/weeks)
     await prisma.trainingPlan.deleteMany({
       where: { id: { in: draftIds } }
     })
+    await refreshStoredFuelingPlans(userId, removedDates, 'PlanInitialize')
   }
 
   // 2. Calculate Timeline
