@@ -306,7 +306,7 @@ function parseGymAmount(text: string): GymAmount | null {
     : null
 }
 
-/** Reads "5 reps, 80kg, rest 90s", where each part is optional. */
+/** Reads "5 reps, 80kg, rest 90s", where each part is optional. A load alone is "@ 80". */
 function parseGymSetLine(text: string): Omit<GymSetRow, 'index'> {
   const rest = text.match(/(?:^|,\s*)rest\s+(.+)$/i)
   const work = (rest ? text.slice(0, rest.index) : text).trim()
@@ -317,7 +317,7 @@ function parseGymSetLine(text: string): Omit<GymSetRow, 'index'> {
   const isLoad =
     !amount ||
     (amount.mode === 'reps' && !/\breps\b|^\d|^amrap$/i.test(split![1]!.trim()) && !split![2])
-  const load = isLoad ? work : split![2]?.trim()
+  const load = isLoad ? work.replace(/^@\s+/, '') : split![2]?.trim()
   return {
     ...(isLoad ? {} : { amount: { ...amount!, text: split![1]!.trim() } }),
     ...(load ? { load } : {}),

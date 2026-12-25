@@ -332,5 +332,61 @@ describe('EventGoalWizard', () => {
         eventIds: ['race']
       })
     })
+
+    describe('when the current value follows the profile', () => {
+      const slots = { template: '<div><slot name="label" /><slot /><slot name="help" /></div>' }
+      const open = (goal: Record<string, unknown> | undefined, liveValues?: any) =>
+        mount(EventGoalWizard, {
+          props: { goal, liveValues },
+          global: {
+            stubs: {
+              ...stubs,
+              UFormField: slots,
+              UInputNumber: true,
+              UTextarea: true,
+              UButton: {
+                props: ['to'],
+                template: '<a v-if="to" :href="to"><slot /></a><button v-else />'
+              }
+            }
+          }
+        })
+      const shown = (wrapper: any) =>
+        wrapper
+          .findAllComponents({ name: 'UInput' })
+          .map((input: any) => input.props('modelValue'))
+          .filter((value: any) => / (W|kg)$/.test(value))
+      const live = { ftp: 250, weight: 72.4 }
+
+      it.each([
+        ['FTP (Watts)', '250 W', '/profile/settings?tab=sports'],
+        ['weight_kg', '72.4 kg', '/profile/settings?tab=basic']
+      ])('shows %s read-only with the way to its setting', (metric, text, path) => {
+        const wrapper = open({ ...performance, metric }, live)
+
+        expect(shown(wrapper)).toEqual([text])
+        expect(wrapper.find(`a[href="${path}"]`).exists()).toBe(true)
+      })
+
+      it.each([
+        ['another metric', 'VO2 Max', live],
+        ['a profile without FTP', 'FTP (Watts)', { ftp: null, weight: 72.4 }]
+      ])('keeps the field editable for %s', (_name, metric, liveValues) => {
+        const wrapper = open({ ...performance, metric }, liveValues)
+
+        expect(shown(wrapper)).toEqual([])
+        expect(wrapper.find('a').exists()).toBe(false)
+      })
+
+      it('starts a new goal from the live value', async () => {
+        const wrapper = open(undefined, live)
+        const vm = wrapper.vm as any
+        vm.selectType('PERFORMANCE')
+        vm.form.metric = 'FTP (Watts)'
+        await vm.saveGoal()
+
+        expect(body('POST')).toMatchObject({ startValue: 250 })
+      })
+    })
   })
 })

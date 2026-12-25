@@ -5,6 +5,7 @@ import { publishActivityEvent } from '../activity-realtime'
 import { resetPlanWithoutActivities } from '../planned-workout-linking'
 import { recalculateStressAfterMove } from '../calculate-workout-stress'
 import { promoteBestDuplicate } from '../duplicate-promotion'
+import { discardAdherenceIfRemeasured } from '../outdated-adherence'
 import { keepManualEdits } from '../workout-edits'
 import { pbDetectionService } from '../services/pbDetectionService'
 
@@ -369,6 +370,7 @@ export const workoutRepository = {
       create: createData,
       update: keepManualEdits(updateData, existing)
     })
+    await discardAdherenceIfRemeasured(existing, record)
 
     if (existing && !existing.isDuplicate && existing.date && record.date) {
       try {
