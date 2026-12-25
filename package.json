@@ -181,6 +181,7 @@
     "generate": "nuxt generate",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
+    "colors": "tsx scripts/generate-color-tokens.ts",
     "typecheck": "NODE_OPTIONS='--max-old-space-size=8192' nuxt typecheck --checker=vue-tsc",
     "typecheck:prepare": "nuxt prepare",
     "typecheck:fast": "NODE_OPTIONS='--max-old-space-size=8192' vue-tsc -b --noEmit",

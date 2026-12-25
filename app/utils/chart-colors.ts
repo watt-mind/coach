@@ -1,27 +1,41 @@
+import { shallowRef } from 'vue'
+import tokens from '~~/shared/colors/tokens.json'
+
 /**
- * The colours of data: charts, zones, sports and legends. Same values as the `data-*` colours in
- * app/assets/css/main.css, for places that need a string, such as Chart.js and SVG attributes.
+ * The colours of data as strings, for places that cannot read CSS, such as Chart.js. The values
+ * are in shared/colors/tokens.json; templates use the classes `bg-data-blue`, `text-data-blue`.
+ *
+ * They follow light and dark mode: read them where they are used, in a computed or a template, and
+ * a chart gets its new colours when the mode changes. A constant would keep the colour it started
+ * with.
  */
-export const chartColors = {
-  green: '#3d8f68',
-  blue: '#4a7dc9',
-  amber: '#e0ad48',
-  orange: '#dd7d42',
-  red: '#bd474e',
-  purple: '#7f66c2',
-  pink: '#c96a98',
-  cyan: '#3f97a6',
-  indigo: '#6872c2',
-  gray: '#8b938e'
-} as const
+export type ChartColor = keyof typeof tokens.light.data
 
-export type ChartColor = keyof typeof chartColors
+const isDark = shallowRef(false)
 
-/** Purple and red are too dim for a thin line on a dark card. */
-const darkLines: Partial<Record<ChartColor, string>> = { purple: '#b3a3e6', red: '#e08f8f' }
+/** Called by app/plugins/chart-colors.client.ts. The server always draws the light colours. */
+export const setDarkChartColors = (dark: boolean) => {
+  isDark.value = dark
+}
 
-export const chartLineColor = (color: ChartColor, isDark: boolean): string =>
-  (isDark && darkLines[color]) || chartColors[color]
+const names = Object.keys(tokens.light.data) as ChartColor[]
+
+const palette = () => (isDark.value ? tokens.dark : tokens.light)
+
+/** Areas, bars, dots and lines. */
+export const chartColors = Object.defineProperties(
+  {},
+  Object.fromEntries(
+    names.map((name) => [name, { enumerable: true, get: () => palette().data[name] }])
+  )
+) as Readonly<Record<ChartColor, string>>
+
+/** Thin lines: amber is too pale for one on a white card. */
+export const chartLineColor = (color: ChartColor): string =>
+  (palette().line as Partial<Record<ChartColor, string>>)[color] ?? chartColors[color]
+
+/** Z8, which some sports have above the seven zone colours. */
+export const extraZoneColor = () => palette().zone8
 
 /** A data colour with transparency, for the area under a line or a band behind it. */
 export const chartAlpha = (color: ChartColor, alpha: number): string => {

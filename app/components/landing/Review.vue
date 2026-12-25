@@ -62,7 +62,7 @@
             :y="c.targetY"
             :width="c.intervalWidth"
             :height="c.baseY - c.targetY"
-            fill="var(--zone-4)"
+            fill="var(--effort-threshold)"
             :opacity="interval.last ? 0.55 : 0.26"
           />
           <path

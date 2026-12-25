@@ -1,4 +1,4 @@
-import { ZONE_COLORS, FALLBACK_ZONE_COLOR } from './zone-colors'
+import { ZONE_COLORS, fallbackZoneColor } from './zone-colors'
 
 export interface ZoneDistribution {
   zoneIndex: number

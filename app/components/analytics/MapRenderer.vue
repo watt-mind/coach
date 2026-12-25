@@ -177,7 +177,7 @@
   const { tileUrl } = useMapTiles()
 
   const attribution = '&copy; OpenStreetMap contributors &copy; CARTO'
-  const primaryColor = chartColors.green
+  const primaryColor = computed(() => chartColors.green)
 
   const mapOptions = computed(() => ({
     scrollWheelZoom: false,

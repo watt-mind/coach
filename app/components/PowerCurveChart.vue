@@ -56,7 +56,7 @@
 </template>
 
 <script setup lang="ts">
-  import { chartAlpha, chartColors } from '~/utils/chart-colors'
+  import { chartAlpha, chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import { ChartDataLabels } from '~/utils/chart-data-labels'
@@ -282,7 +282,7 @@
         const state = point?.freshnessState
 
         if (state === 'fresh') return chartColors.blue // blue
-        if (state === 'aging') return chartColors.amber // amber
+        if (state === 'aging') return chartLineColor('amber')
         if (state === 'stale') return chartColors.red // red
         return chartColors.gray
       }
@@ -361,7 +361,7 @@
           {
             label: t.value('chart_max_power'),
             data: powers,
-            borderColor: theme.colors.value.get('blue', 500),
+            borderColor: chartColors.blue,
             backgroundColor: 'transparent',
             borderWidth: 3,
             pointRadius: 0,

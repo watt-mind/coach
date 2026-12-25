@@ -1,6 +1,7 @@
 @import 'tailwindcss' theme(static);
 @import '@nuxt/ui';
 @import '@fontsource-variable/inter';
+@import './tokens.css';
 
 /*
  * `prose` styles raw HTML (v-html, the TipTap editors). Do not put it around <MDC> or
@@ -42,30 +43,6 @@
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.125rem;
 
-  --color-green-50: #f1f8f4;
-  --color-green-100: #dcefe4;
-  --color-green-200: #bbdfcb;
-  --color-green-300: #93cdb0;
-  --color-green-400: #6cbd96;
-  --color-green-500: #45a178;
-  --color-green-600: #328860;
-  --color-green-700: #206a4a;
-  --color-green-800: #1a573d;
-  --color-green-900: #164634;
-  --color-green-950: #0d2b1f;
-
-  /* Colours of data (charts, zones, sports). Keep in step with app/utils/chart-colors.ts. */
-  --color-data-green: #3d8f68;
-  --color-data-blue: #4a7dc9;
-  --color-data-amber: #e0ad48;
-  --color-data-orange: #dd7d42;
-  --color-data-red: #bd474e;
-  --color-data-purple: #7f66c2;
-  --color-data-pink: #c96a98;
-  --color-data-cyan: #3f97a6;
-  --color-data-indigo: #6872c2;
-  --color-data-gray: #8b938e;
-
   /* Same greys as the Nuxt UI neutral (zinc). Tailwind's own grey is blue and clashed in dark mode. */
   --color-gray-50: oklch(98.5% 0 0);
   --color-gray-100: oklch(96.7% 0.001 286.375);
@@ -80,86 +57,19 @@
   --color-gray-950: oklch(14.1% 0.005 285.823);
 }
 
-/* Page background behind the cards. Text on the primary colour stays readable in both themes. */
+/*
+ * The colours come from shared/colors/tokens.json through tokens.css. Here are only the shades of
+ * the green scale that Nuxt UI should use for text and fills, because the mid greens are too pale
+ * on white.
+ */
 :root {
-  /*
-   * Calm for long reading: white cards on an almost neutral page and soft green-gray text instead
-   * of black. The page only hints at green; a clear tint over every screen tires the eyes.
-   */
-  --ui-canvas: #f1f3ee;
-  --ui-border: #dadfd8;
-  --ui-border-muted: #e5e9e3;
-  --ui-border-accented: #b4bdb5;
-  --ui-text-dimmed: #5f6762;
-  --ui-text-muted: #535d57;
-  --ui-text-toned: #434d47;
-  --ui-text: #333d37;
-  --ui-text-highlighted: #1f2923;
-  --ui-bg-muted: #f5f7f3;
-  --ui-bg-elevated: #e8ece6;
-  --ui-bg-accented: #d6dcd5;
-  --ui-primary: var(--ui-color-primary-700);
-  /* The mid greens are too pale on white, so the shades used for text and fills go darker. */
   --ui-color-primary-500: var(--color-green-700);
   --ui-color-primary-600: var(--color-green-700);
-  --ui-success: var(--color-green-700);
-  --ui-warning: #8a4812;
-  --ui-error: #a5363d;
-  --ui-info: #33609f;
 }
 
-/* Same specificity as Nuxt UI's own dark block, which these light values would otherwise beat. */
 .dark {
-  /* Charcoal with a hint of green: page, card, raised, each a step up. Text stays off pure white. */
-  --ui-canvas: #131715;
-  --ui-bg: #1b201e;
-  --ui-bg-muted: #212724;
-  --ui-bg-elevated: #2a312d;
-  --ui-bg-accented: #38413c;
-  --ui-border: #2e3632;
-  --ui-border-muted: #2e3632;
-  --ui-border-accented: #465049;
-  --ui-text-dimmed: #949e98;
-  --ui-text-muted: #a9b2ac;
-  --ui-text-toned: #bfc7c2;
-  --ui-text: #d0d6d2;
-  --ui-text-highlighted: #e8ece9;
-  /* A calmer green than the logo's neon: it marks actions and links all over the page. */
-  --ui-primary: var(--color-green-400);
   --ui-color-primary-500: var(--color-green-400);
   --ui-color-primary-600: var(--color-green-500);
-  --ui-success: var(--color-green-400);
-  --ui-warning: #dcb163;
-  --ui-error: #e08f8f;
-  --ui-info: #85a9de;
-}
-
-/*
- * The menu is a soft deep green in light mode. It redefines the theme tokens for everything inside it,
- * so its content uses the ordinary classes. To go back to a white menu, delete this block.
- */
-html:not(.dark) .app-sidebar,
-.brand-surface {
-  --ui-bg: #1d4233;
-  --ui-bg-muted: #24493a;
-  --ui-bg-elevated: #2b5343;
-  --ui-bg-accented: #38624f;
-  --ui-border: #33594a;
-  --ui-border-muted: #33594a;
-  --ui-border-accented: #457060;
-  --ui-text: #e3ede7;
-  --ui-text-toned: #d6e3dc;
-  --ui-text-muted: #b8cec3;
-  --ui-text-dimmed: #a9c4b6;
-  --ui-text-highlighted: white;
-  --ui-text-inverted: #12291f;
-  --ui-primary: #6fd3a3;
-  color: var(--ui-text);
-}
-
-/* The menu keeps its own green in dark mode, one shade away from the page. */
-.dark .app-sidebar {
-  --ui-canvas: #161c19;
 }
 
 @theme inline {

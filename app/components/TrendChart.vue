@@ -73,27 +73,27 @@
         {
           key: 'overallScore',
           label: t.value('score_overall'),
-          color: theme.colors.value.get('amber', 500)
+          color: chartLineColor('amber')
         },
         {
           key: 'technicalScore',
           label: t.value('score_technical'),
-          color: theme.colors.value.get('blue', 500)
+          color: chartColors.blue
         },
         {
           key: 'effortScore',
           label: t.value('score_effort'),
-          color: theme.colors.value.get('red', 500)
+          color: chartColors.red
         },
         {
           key: 'pacingScore',
           label: t.value('score_pacing'),
-          color: theme.colors.value.get('green', 500)
+          color: chartColors.green
         },
         {
           key: 'executionScore',
           label: t.value('score_execution'),
-          color: theme.colors.value.get('purple', 500)
+          color: chartColors.purple
         }
       ]
     } else {
@@ -101,27 +101,27 @@
         {
           key: 'overallScore',
           label: t.value('score_overall'),
-          color: theme.colors.value.get('amber', 500)
+          color: chartLineColor('amber')
         },
         {
           key: 'macroBalanceScore',
           label: t.value('score_macro_balance'),
-          color: theme.colors.value.get('blue', 500)
+          color: chartColors.blue
         },
         {
           key: 'qualityScore',
           label: t.value('score_quality'),
-          color: theme.colors.value.get('green', 500)
+          color: chartColors.green
         },
         {
           key: 'adherenceScore',
           label: t.value('score_adherence'),
-          color: theme.colors.value.get('purple', 500)
+          color: chartColors.purple
         },
         {
           key: 'hydrationScore',
           label: t.value('score_hydration'),
-          color: theme.colors.value.get('cyan', 500)
+          color: chartColors.cyan
         }
       ]
     }

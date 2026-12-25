@@ -106,14 +106,14 @@
     HUNGER: '🍴'
   }
 
-  const categoryColors: Record<string, string> = {
+  const categoryColors = computed<Record<string, string>>(() => ({
     GI_DISTRESS: chartColors.orange,
     MUSCLE_PAIN: chartColors.red,
     FATIGUE: chartColors.purple,
     CRAMPING: chartColors.red,
     DIZZINESS: chartColors.amber,
     HUNGER: chartColors.blue
-  }
+  }))
 
   const chartData = computed(() => {
     return {
@@ -195,7 +195,9 @@
               const pTime = p.timestamp
               return Math.abs(eTime.getTime() - pTime) < (15 * 60000) / 2
             })
-            return event ? categoryColors[event.category] || chartColors.orange : 'transparent'
+            return event
+              ? categoryColors.value[event.category] || chartColors.orange
+              : 'transparent'
           },
           pointStyle: 'rectRounded',
           showLine: false

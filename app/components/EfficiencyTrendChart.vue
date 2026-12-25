@@ -83,7 +83,7 @@
             workoutId: t.workoutId,
             date: t.date
           })),
-          borderColor: theme.colors.value.get('purple', 500),
+          borderColor: chartColors.purple,
           backgroundColor: 'transparent',
           borderWidth: 3,
           pointRadius: (ctx: any) => (chartSettings.value.showPoints ? 3 : 0),
