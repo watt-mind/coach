@@ -1668,8 +1668,6 @@ describe('thresholdDetectionService', () => {
         lthr: 170,
         maxHr: 190
       } as any)
-      vi.mocked(prisma.recommendation.findFirst).mockResolvedValue(null)
-      vi.mocked(prisma.recommendation.create).mockResolvedValue({ id: 'rec-1' } as any)
 
       await thresholdDetectionService.detectThresholdIncreases(workout, { noNotify: true })
 
