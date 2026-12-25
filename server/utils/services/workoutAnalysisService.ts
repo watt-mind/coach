@@ -354,7 +354,7 @@ export async function runWorkoutAnalysis(
       // ignore publishing error
     }
 
-    // The athlete's email preferences, including the defaults when none are stored, are checked there
+    // The athlete's email preferences are checked there
     if (source === 'AUTOMATIC') {
       try {
         const planAdherence = await prisma.planAdherence.findUnique({
