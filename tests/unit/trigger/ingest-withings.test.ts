@@ -162,8 +162,17 @@ describe('Withings ingest', () => {
         { source: 'garmin', changes: { hrv: { old: null, new: 60 } } }
       ],
       7
-    ]
-  ])('keeps the sleep of another device: %s', async (_, history, hours) => {
+    ],
+    [
+      'the athlete corrected a night of withings',
+      [
+        { source: 'withings', changes: 'created' },
+        { source: 'manual_edit', changes: { sleepHours: { old: 7, new: 8 } } }
+      ],
+      7
+    ],
+    ['the athlete created the day', [{ source: 'manual', changes: 'created' }], 7]
+  ])('imports a night unless another device recorded it: %s', async (_, history, hours) => {
     mocks.rows.set('2026-01-12T00:00:00.000Z', { sleepSecs: 28800, sleepHours: 8, history })
     mocks.sleeps = [{ date: '2026-01-12', data: { total_sleep_time: 25200 } }]
 
@@ -177,6 +186,21 @@ describe('Withings ingest', () => {
     mocks.workoutUpsert.mockRejectedValueOnce(new Error('invalid input'))
 
     await expect(run()).resolves.toMatchObject({ success: true, counts: { workouts: 1 } })
+  })
+
+  it('finishes the run when the only new night cannot be saved', async () => {
+    mocks.sleeps = [{ date: '2026-01-12', data: { total_sleep_time: 25200 } }]
+    mocks.wellnessUpsert.mockRejectedValueOnce(new Error('invalid input'))
+
+    await expect(run()).resolves.toMatchObject({ success: true, counts: { sleep: 0 } })
+  })
+
+  it('imports sleep when a measurement cannot be saved', async () => {
+    mocks.measures = [weighIn(1, '2026-01-11T07:00:00Z', 70)]
+    mocks.sleeps = [{ date: '2026-01-12', data: { total_sleep_time: 25200 } }]
+    mocks.wellnessUpsert.mockRejectedValueOnce(new Error('invalid input'))
+
+    await expect(run()).resolves.toMatchObject({ counts: { wellness: 0, sleep: 1 } })
   })
 
   it('fails the run when no workout can be saved', async () => {
