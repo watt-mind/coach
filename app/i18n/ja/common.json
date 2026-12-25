@@ -580,5 +580,10 @@
   "sport_sauna": "サウナ",
   "sport_icebath": "アイスバス",
   "sport_massage": "マッサージ",
-  "sport_meditation": "瞑想"
+  "sport_meditation": "瞑想",
+  "trend_better": "改善",
+  "trend_worse": "悪化",
+  "trend_stable": "安定",
+  "trend_higher": "上昇",
+  "trend_lower": "低下"
 }

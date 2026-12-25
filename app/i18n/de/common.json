@@ -580,5 +580,10 @@
   "sport_sauna": "Sauna",
   "sport_icebath": "Eisbad",
   "sport_massage": "Massage",
-  "sport_meditation": "Meditation"
+  "sport_meditation": "Meditation",
+  "trend_better": "Besser",
+  "trend_worse": "Schlechter",
+  "trend_stable": "Stabil",
+  "trend_higher": "Höher",
+  "trend_lower": "Niedriger"
 }

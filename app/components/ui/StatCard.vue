@@ -8,7 +8,7 @@
       clickable && 'transition-colors hover:border-accented hover:bg-muted'
     ]"
   >
-    <div class="mb-1 flex items-center justify-between gap-2">
+    <div class="mb-1 flex items-center gap-2" :class="!flat && 'justify-between'">
       <span class="min-w-0 text-sm text-muted">{{ label }}</span>
       <slot name="icon">
         <UIcon v-if="icon" :name="icon" class="size-4 shrink-0 text-primary" />

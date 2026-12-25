@@ -580,5 +580,10 @@
   "sport_sauna": "Сауна",
   "sport_icebath": "Ледяная ванна",
   "sport_massage": "Массаж",
-  "sport_meditation": "Медитация"
+  "sport_meditation": "Медитация",
+  "trend_better": "Лучше",
+  "trend_worse": "Хуже",
+  "trend_stable": "Стабильно",
+  "trend_higher": "Выше",
+  "trend_lower": "Ниже"
 }

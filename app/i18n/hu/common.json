@@ -580,5 +580,10 @@
   "sport_sauna": "Szauna",
   "sport_icebath": "Jeges fürdő",
   "sport_massage": "Masszázs",
-  "sport_meditation": "Meditáció"
+  "sport_meditation": "Meditáció",
+  "trend_better": "Jobb",
+  "trend_worse": "Rosszabb",
+  "trend_stable": "Stabil",
+  "trend_higher": "Magasabb",
+  "trend_lower": "Alacsonyabb"
 }

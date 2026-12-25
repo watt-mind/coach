@@ -2,7 +2,7 @@
   <div class="flex items-center gap-1.5" :class="compact ? 'text-xs' : 'text-sm'">
     <div
       :role="iconOnly ? 'img' : undefined"
-      :aria-label="iconOnly ? label || trend.label : undefined"
+      :aria-label="iconOnly ? trendLabel : undefined"
       class="flex items-center justify-center rounded-full flex-shrink-0"
       :class="[trend.color, compact ? 'w-4 h-4 bg-opacity-10' : 'w-5 h-5 bg-opacity-10']"
     >
@@ -11,7 +11,7 @@
 
     <div v-if="!iconOnly" class="flex flex-col leading-none">
       <span v-if="!valueOnly" class="font-semibold whitespace-nowrap" :class="trend.color">
-        {{ label || trend.label }}
+        {{ trendLabel }}
       </span>
       <span v-if="showValue || valueOnly" class="font-semibold mt-0.5" :class="trend.color">
         {{ formattedChange }}
@@ -28,6 +28,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import type { TrendType } from '~/composables/useTrend'
 
   const props = defineProps<{
@@ -44,6 +45,7 @@
     absolute?: boolean
   }>()
 
+  const { t } = useTranslate('common')
   const { calculateTrend } = useTrend()
 
   const trend = computed(() => {
@@ -54,6 +56,8 @@
       props.threshold || 1
     )
   })
+
+  const trendLabel = computed(() => props.label || t.value(`trend_${trend.value.label}`))
 
   const formattedChange = computed(() => {
     const { delta, percent } = trend.value

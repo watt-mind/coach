@@ -22,7 +22,7 @@
   "meta_description": "FTPの推移、トレーニング負荷、栄養の質、ワークアウトの遂行度など、パフォーマンスの詳細な分析です。",
   "nav_customize": "カスタマイズ",
   "nav_generate_insights": "インサイトを生成",
-  "no_insights_available": "インサイトはまだありません。「インサイトを生成」をクリックして作成してください。",
+  "no_insights_available": "まだ分析がありません。",
   "nutrition_adherence_full": "目標遵守",
   "nutrition_adherence_title": "遵守度",
   "nutrition_header": "栄養の質",

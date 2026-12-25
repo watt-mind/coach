@@ -580,5 +580,10 @@
   "sport_sauna": "桑拿",
   "sport_icebath": "冰浴",
   "sport_massage": "按摩",
-  "sport_meditation": "冥想"
+  "sport_meditation": "冥想",
+  "trend_better": "好转",
+  "trend_worse": "变差",
+  "trend_stable": "稳定",
+  "trend_higher": "上升",
+  "trend_lower": "下降"
 }
