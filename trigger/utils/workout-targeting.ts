@@ -9,6 +9,7 @@ import {
   normalizeTargetFormatPolicy,
   type TargetFormatPolicy
 } from '../../server/utils/workout-target-format-policy'
+import { heartRateShareOfThreshold, isMaxHeartRateUnit } from '../../shared/heart-rate-units'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 
 type TargetStepMetric = 'power' | 'heartRate' | 'pace' | 'rpe'
@@ -263,22 +264,27 @@ function inferIntentFromFactor(
 function targetFactor(
   target: any,
   metric: TargetStepMetric,
-  refs: { ftp: number; lthr: number; thresholdPace: number }
+  refs: { ftp: number; lthr: number; maxHr?: number; thresholdPace: number }
 ): number | null {
   const base = toTargetObject(target)
   const value = targetMidpoint(base)
   if (value === null) return null
-  const units = String(base?.units || '').toLowerCase()
+  const units = String(base?.units || '')
+    .trim()
+    .toLowerCase()
 
   if (metric === 'heartRate') {
-    if (units === 'bpm') return refs.lthr > 0 ? value / refs.lthr : null
-    if (value > 2) return value / 100
-    return value
+    if (units.includes('zone')) return null
+    if (units === 'bpm' || (!units && value > 3)) return refs.lthr > 0 ? value / refs.lthr : null
+    const share = value > 2 ? value / 100 : value
+    return heartRateShareOfThreshold(share, units, refs)
   }
 
   if (metric === 'power') {
     if (units.includes('zone')) return null
-    if (units === 'w' || units === 'watts') return refs.ftp > 0 ? value / refs.ftp : null
+    if (units === 'w' || units === 'watts' || (!units && value > 3)) {
+      return refs.ftp > 0 ? value / refs.ftp : null
+    }
     if (value > 3) return value / 100
     return value
   }
@@ -325,7 +331,7 @@ function clampTargetInOwnUnits(
   metric: 'heartRate' | 'power' | 'pace',
   nextFactor: number,
   step: any,
-  refs: { ftp: number; lthr: number; thresholdPace: number }
+  refs: { ftp: number; lthr: number; maxHr?: number; thresholdPace: number }
 ): any | null {
   const units = String(target?.units || '').trim()
   const normalized = units.toLowerCase()
@@ -353,7 +359,7 @@ function clampTargetInOwnUnits(
     const isBpm = normalized === 'bpm' || (!normalized && rawMid > 3)
     if (isBpm) {
       if (!(refs.lthr > 0)) return null
-      const clampedMid = Math.floor(nextFactor * refs.lthr)
+      const clampedMid = Math.floor(nextFactor * refs.lthr + 1e-9)
       if (target?.range) {
         const halfWidth = Math.max(0, Math.abs(target.range.end - target.range.start) / 2)
         return {
@@ -370,7 +376,13 @@ function clampTargetInOwnUnits(
     }
 
     const isPercent100 = rawMid > 2
-    const clampedValue = isPercent100 ? Math.round(nextFactor * 100) : Number(nextFactor.toFixed(4))
+    const targetShare =
+      isMaxHeartRateUnit(units) && refs.lthr > 0 && refs.maxHr && refs.maxHr > 0
+        ? (nextFactor * refs.lthr) / refs.maxHr
+        : nextFactor
+    const clampedValue = isPercent100
+      ? Math.round(targetShare * 100)
+      : Number(targetShare.toFixed(4))
     if (target?.range) {
       const halfWidth = Math.max(0, Math.abs(target.range.end - target.range.start) / 2)
       const roundFn = isPercent100 ? Math.round : (v: number) => Number(v.toFixed(4))
@@ -443,8 +455,7 @@ function clampTargetInOwnUnits(
     return { value: nextValue, units }
   }
 
-  const isPercent100 =
-    (normalized === '%pace' || normalized === 'percentpace') && rawMid > 20 && rawMid <= 150
+  const isPercent100 = rawMid > 20 && rawMid <= 150
   const clampedValue = isPercent100 ? Math.round(nextFactor * 100) : Number(nextFactor.toFixed(4))
   if (target?.range) {
     const halfWidth = Math.max(0, Math.abs(target.range.end - target.range.start) / 2)
@@ -459,7 +470,7 @@ function clampTargetInOwnUnits(
 
 export function applyStepIntentGuard(
   step: any,
-  refs: { ftp: number; lthr: number; thresholdPace: number }
+  refs: { ftp: number; lthr: number; maxHr?: number; thresholdPace: number }
 ) {
   const explicitIntent = normalizeIntent(step?.intent)
   const intent = explicitIntent || defaultIntentForStepType(step?.type)
@@ -792,16 +803,17 @@ function normalizeHeartRateTarget(
 
   // null when the threshold needed for the conversion is unknown: never assume one
   const convert = (value: number, to: 'bpm' | 'lthr' | 'maxHr'): number | null => {
-    const units = String(target.units || '').toLowerCase()
-    const from =
-      units === 'lthr'
+    const units = String(target.units || '')
+      .trim()
+      .toLowerCase()
+    const from = isMaxHeartRateUnit(units)
+      ? 'maxHr'
+      : units === 'lthr' || units.includes('%')
         ? 'lthr'
-        : units === 'hr' || units === 'maxhr'
-          ? 'maxHr'
-          : units === 'bpm' || value > 3
-            ? 'bpm'
-            : 'lthr'
-    const source = units === 'lthr' && value > 2 ? value / 100 : value
+        : units === 'bpm' || value > 3
+          ? 'bpm'
+          : 'lthr'
+    const source = from !== 'bpm' && value > 2 ? value / 100 : value
     if (from === to) return source
     const bpm = from === 'bpm' ? source : refs[from] > 0 ? source * refs[from] : null
     if (bpm === null || to === 'bpm') return bpm

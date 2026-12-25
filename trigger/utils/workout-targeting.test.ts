@@ -152,6 +152,154 @@ describe('applyStepIntentGuard', () => {
     expect(powerWattsStep.power.units).toBe('w')
     expect(powerWattsStep.power.range).toEqual({ start: 165, end: 185 })
   })
+
+  it.each([
+    {
+      label: 'LTHR fraction (80% -> 70%, threshold 170)',
+      metric: 'heartRate',
+      input: { value: 0.8, units: 'LTHR' },
+      refs: { ftp: 250, lthr: 170, maxHr: 200, thresholdPace: 3.33 },
+      expected: { value: 0.7, units: 'LTHR' }
+    },
+    {
+      label: 'LTHR whole percent (80 -> 70, threshold 170)',
+      metric: 'heartRate',
+      input: { value: 80, units: 'LTHR' },
+      refs: { ftp: 250, lthr: 170, maxHr: 200, thresholdPace: 3.33 },
+      expected: { value: 70, units: 'LTHR' }
+    },
+    {
+      label: 'LTHR range',
+      metric: 'heartRate',
+      input: { range: { start: 0.75, end: 0.85 }, units: 'LTHR' },
+      refs: { ftp: 250, lthr: 170, maxHr: 200, thresholdPace: 3.33 },
+      expected: { range: { start: 0.65, end: 0.75 }, ramp: true, units: 'LTHR' }
+    },
+    {
+      label: 'HR fraction converted via maxHr and lthr',
+      metric: 'heartRate',
+      input: { value: 0.8, units: 'HR' },
+      refs: { ftp: 250, lthr: 170, maxHr: 200, thresholdPace: 3.33 },
+      expected: { value: 0.595, units: 'HR' }
+    },
+    {
+      label: '%HR whole percent converted via maxHr and lthr',
+      metric: 'heartRate',
+      input: { value: 80, units: '%HR' },
+      refs: { ftp: 250, lthr: 170, maxHr: 200, thresholdPace: 3.33 },
+      expected: { value: 60, units: '%HR' }
+    },
+    {
+      label: '%HR range without maxHr stays in %HR',
+      metric: 'heartRate',
+      input: { range: { start: 75, end: 85 }, units: '%HR' },
+      refs: { ftp: 250, lthr: 170, thresholdPace: 3.33 },
+      expected: { range: { start: 65, end: 75 }, ramp: true, units: '%HR' }
+    },
+    {
+      label: 'BPM single value',
+      metric: 'heartRate',
+      input: { value: 150, units: 'bpm' },
+      refs: { ftp: 250, lthr: 170, maxHr: 200, thresholdPace: 3.33 },
+      expected: { value: 119, units: 'bpm' }
+    },
+    {
+      label: 'BPM range',
+      metric: 'heartRate',
+      input: { range: { start: 140, end: 160 }, units: 'bpm' },
+      refs: { ftp: 250, lthr: 170, maxHr: 200, thresholdPace: 3.33 },
+      expected: { range: { start: 109, end: 129 }, ramp: true, units: 'bpm' }
+    },
+    {
+      label: 'W single value',
+      metric: 'power',
+      input: { value: 225, units: 'W' },
+      refs: { ftp: 250, lthr: 170, thresholdPace: 3.33 },
+      expected: { value: 175, units: 'W' }
+    },
+    {
+      label: '%FTP whole percent',
+      metric: 'power',
+      input: { value: 90, units: '%FTP' },
+      refs: { ftp: 250, lthr: 170, thresholdPace: 3.33 },
+      expected: { value: 70, units: '%FTP' }
+    },
+    {
+      label: '%FTP fraction range',
+      metric: 'power',
+      input: { range: { start: 0.8, end: 0.9 }, units: '%FTP' },
+      refs: { ftp: 250, lthr: 170, thresholdPace: 3.33 },
+      expected: { range: { start: 0.65, end: 0.75 }, ramp: true, units: '%FTP' }
+    },
+    {
+      label: 'pace /km single value',
+      metric: 'pace',
+      input: { value: 6, units: '/km' },
+      refs: { ftp: 0, lthr: 170, thresholdPace: 3.33 },
+      expected: { value: 7.15, units: '/km' }
+    },
+    {
+      label: 'pace /km range',
+      metric: 'pace',
+      input: { range: { start: 5.5, end: 5.0 }, units: '/km' },
+      refs: { ftp: 0, lthr: 170, thresholdPace: 3.33 },
+      expected: { range: { start: 7.65, end: 6.71 }, ramp: true, units: '/km' }
+    },
+    {
+      label: 'pace /mi single value',
+      metric: 'pace',
+      input: { value: 8, units: '/mi' },
+      refs: { ftp: 0, lthr: 170, thresholdPace: 3.33 },
+      expected: { value: 11.51, units: '/mi' }
+    },
+    {
+      label: 'pace /100m single value',
+      metric: 'pace',
+      input: { value: 1.5, units: '/100m' },
+      refs: { ftp: 0, lthr: 170, thresholdPace: 1.0 },
+      expected: { value: 2.38, units: '/100m' }
+    },
+    {
+      label: 'pace /500m single value',
+      metric: 'pace',
+      input: { value: 2, units: '/500m' },
+      refs: { ftp: 0, lthr: 170, thresholdPace: 4.0 },
+      expected: { value: 2.98, units: '/500m' }
+    },
+    {
+      label: 'pace m/s single value',
+      metric: 'pace',
+      input: { value: 3.0, units: 'm/s' },
+      refs: { ftp: 0, lthr: 170, thresholdPace: 3.33 },
+      expected: { value: 2.331, units: 'm/s' }
+    },
+    {
+      label: '%pace whole percent',
+      metric: 'pace',
+      input: { value: 85, units: '%pace' },
+      refs: { ftp: 0, lthr: 170, thresholdPace: 3.33 },
+      expected: { value: 70, units: '%pace' }
+    },
+    {
+      label: 'Pace whole-percent range stays in whole-percent scale',
+      metric: 'pace',
+      input: { range: { start: 75, end: 85 }, units: 'Pace' },
+      refs: { ftp: 0, lthr: 170, thresholdPace: 3.33 },
+      expected: { range: { start: 65, end: 75 }, ramp: true, units: 'Pace' }
+    }
+  ])('clamps warmup target back into its own unit: $label', ({ metric, input, refs, expected }) => {
+    const step: any = {
+      type: 'Warmup',
+      durationSeconds: 600,
+      primaryTarget: metric,
+      [metric]: JSON.parse(JSON.stringify(input))
+    }
+
+    applyStepIntentGuard(step, refs)
+
+    expect(step.intent).toBe('warmup')
+    expect(step[metric]).toEqual(expected)
+  })
 })
 
 describe('applyTargetPolicyToStep', () => {
@@ -633,4 +781,57 @@ describe('pace unit conversions in applyTargetFormatPolicyToStep', () => {
     })
     expect(swimStep.pace.value).toBeCloseTo(100 / 105 / 1.0, 3)
   })
+})
+
+describe('heart rate whole-percent normalization in applyTargetFormatPolicyToStep', () => {
+  const hrPolicy = (mode: 'bpm' | 'percentMaxHr' | 'percentLthr') => ({
+    heartRate: { mode, preferRange: false },
+    power: { mode: 'percentFtp' as const, preferRange: false },
+    pace: { mode: 'percentPace' as const, preferRange: false },
+    cadence: { mode: 'rpm' as const }
+  })
+
+  const refs = {
+    ftp: 250,
+    lthr: 170,
+    maxHr: 200,
+    thresholdPace: 3.33,
+    hrZones: [],
+    powerZones: [],
+    paceZones: []
+  }
+
+  it.each([
+    ['HR', { value: 80, units: 'HR' }, 'bpm', { value: 160, units: 'bpm' }],
+    ['%HR', { value: 80, units: '%HR' }, 'bpm', { value: 160, units: 'bpm' }],
+    ['%HRmax', { value: 80, units: '%HRmax' }, 'bpm', { value: 160, units: 'bpm' }],
+    ['maxHr', { value: 80, units: 'maxHr' }, 'bpm', { value: 160, units: 'bpm' }],
+    ['LTHR', { value: 80, units: 'LTHR' }, 'bpm', { value: 136, units: 'bpm' }],
+    ['%LTHR', { value: 80, units: '%LTHR' }, 'bpm', { value: 136, units: 'bpm' }],
+    [
+      'HR range',
+      { range: { start: 70, end: 80 }, units: 'HR' },
+      'bpm',
+      { range: { start: 140, end: 160 }, ramp: false, units: 'bpm' }
+    ],
+    [
+      'HR -> percentMaxHr normalizes 80 to 0.8',
+      { value: 80, units: 'HR' },
+      'percentMaxHr',
+      { value: 0.8, units: 'HR' }
+    ]
+  ])(
+    'normalizes whole-percentage %s instead of multiplying by 100x',
+    (_label, hr, mode, expected) => {
+      const step: any = {
+        type: 'Active',
+        primaryTarget: 'heartRate',
+        heartRate: JSON.parse(JSON.stringify(hr))
+      }
+
+      applyTargetFormatPolicyToStep(step, hrPolicy(mode as any), refs)
+
+      expect(step.heartRate).toEqual(expected)
+    }
+  )
 })

@@ -459,6 +459,33 @@ It has multiple lines.
       expect(steps[0].heartRate.range).toEqual({ start: 0.7, end: 0.8 })
       expect(steps[0].hr).toBeUndefined()
     })
+
+    it('normalizes whole-percentage relative heartRate units without scaling bpm or hr_zone', () => {
+      const input = {
+        id: 'event-107',
+        start_date_local: '2026-01-20T06:00:00',
+        name: 'HR Units Test',
+        category: 'WORKOUT',
+        workout_doc: {
+          steps: [
+            { duration: 600, heartRate: { value: 80, units: 'HR' } },
+            { duration: 600, heartRate: { start: 75, end: 85, units: 'LTHR' } },
+            { duration: 600, heartRate: { value: 80, units: '%HRmax' } },
+            { duration: 600, heartRate: { value: 150, units: 'bpm' } },
+            { duration: 600, heartRate: { value: 2, units: 'hr_zone' } }
+          ]
+        }
+      }
+
+      const result = normalizeIntervalsPlannedWorkout(input as any, USER_ID)
+      const steps = result.structuredWorkout!.steps
+
+      expect(steps[0].heartRate).toEqual({ value: 0.8, units: 'HR' })
+      expect(steps[1].heartRate).toEqual({ range: { start: 0.75, end: 0.85 }, units: 'LTHR' })
+      expect(steps[2].heartRate).toEqual({ value: 0.8, units: '%HRmax' })
+      expect(steps[3].heartRate).toEqual({ value: 150, units: 'bpm' })
+      expect(steps[4].heartRate).toEqual({ value: 2, units: 'hr_zone' })
+    })
   })
 
   describe('normalizeIntervalsWellness', () => {

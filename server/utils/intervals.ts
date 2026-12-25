@@ -5,6 +5,7 @@ import { mergeWorkoutTags } from './workout-tags'
 
 import { WorkoutConverter } from './workout-converter'
 import { WorkoutParser } from './workout-parser'
+import { isMaxHeartRateUnit } from '../../shared/heart-rate-units'
 import {
   adaptStructuredWorkout,
   createZoneProfileSnapshot,
@@ -1450,9 +1451,12 @@ function normalizeWorkoutSteps(steps: any[]): any[] {
       }
 
       // Scale: % -> Ratio
-      const units = step.heartRate.units || ''
+      const units = String(step.heartRate.units || '').trim()
+      const normalizedUnits = units.toLowerCase()
       const isPercent =
         units.includes('%') ||
+        normalizedUnits === 'lthr' ||
+        isMaxHeartRateUnit(units) ||
         (!units && (step.heartRate.value > 5 || step.heartRate.range?.start > 5))
 
       if (isPercent) {
