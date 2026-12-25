@@ -20,6 +20,10 @@ import {
   MAX_INVITE_CODE_RETRIES
 } from '../invite-code'
 
+const NOT_COMPLETED_WHERE: Prisma.PlannedWorkoutWhereInput = {
+  OR: [{ completed: false }, { completed: null }]
+}
+
 function getReadinessScore(
   wellness:
     (ReadinessOrigin & { readiness?: number | null; recoveryScore?: number | null }) | undefined,
@@ -250,9 +254,8 @@ export const coachingRepository = {
       prisma.plannedWorkout.findMany({
         where: {
           ...ofAthletes,
-          ...PLANNED_SESSION_WHERE,
+          AND: [...PLANNED_SESSION_WHERE.AND, NOT_COMPLETED_WHERE],
           date: { gte: today },
-          completed: false,
           completionStatus: { not: 'SKIPPED' }
         },
         distinct: ['userId'],
@@ -445,8 +448,7 @@ export const coachingRepository = {
         where: {
           userId: athleteIdStr,
           date: { lt: new Date(new Date().setHours(0, 0, 0, 0)) },
-          ...PLANNED_SESSION_WHERE,
-          completed: false
+          AND: [...PLANNED_SESSION_WHERE.AND, NOT_COMPLETED_WHERE]
         }
       }),
       getCurrentFitnessSummary(athleteIdStr, undefined, {

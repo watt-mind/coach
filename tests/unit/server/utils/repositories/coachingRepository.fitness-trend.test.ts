@@ -10,6 +10,11 @@ const corrected = [
 /** The last day as in the summary, without the training that is still planned. */
 const shown = [corrected[0], { date: new Date('2026-12-24'), ctl: 49, atl: 34 }]
 
+const { plannedWorkoutFindMany, plannedWorkoutCount } = vi.hoisted(() => ({
+  plannedWorkoutFindMany: vi.fn(async () => []),
+  plannedWorkoutCount: vi.fn(async () => 0)
+}))
+
 vi.mock('../../../../../server/utils/db', () => {
   const edited = [{ source: 'manual_edit', changes: { readiness: { old: null, new: 8 } } }]
   const athlete = { id: 'athlete-1', wellness: [{ date: new Date('2026-12-23'), ctl: 5, atl: 4 }] }
@@ -19,7 +24,11 @@ vi.mock('../../../../../server/utils/db', () => {
         findMany: async () => [{ athlete }],
         findFirst: async () => ({ athlete })
       },
-      plannedWorkout: { count: async () => 0, groupBy: async () => [], findMany: async () => [] },
+      plannedWorkout: {
+        count: plannedWorkoutCount,
+        groupBy: async () => [],
+        findMany: plannedWorkoutFindMany
+      },
       event: { findMany: async () => [] },
       activityRecommendation: { findMany: async () => [] },
       workout: { findMany: async () => [] },
@@ -71,4 +80,31 @@ it("gives coaches the athlete's corrected fitness trend", async () => {
   // Entered as 8%, not 8 out of 10
   expect(listed!.athlete.readinessSummary).toMatchObject({ score: 8, status: 'Low' })
   expect(detail!.readinessSummary).toMatchObject({ score: 8, status: 'Low' })
+})
+
+it('treats NULL completed values as uncompleted in next-session and overdue queries', async () => {
+  plannedWorkoutFindMany.mockClear()
+  plannedWorkoutCount.mockClear()
+
+  await coachingRepository.getAthletesForCoach('coach-1')
+  await coachingRepository.getEnrichedAthleteForCoach('coach-1', 'athlete-1')
+
+  expect(plannedWorkoutFindMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: expect.objectContaining({
+        AND: expect.arrayContaining([{ OR: [{ completed: false }, { completed: null }] }])
+      })
+    })
+  )
+  expect(plannedWorkoutFindMany.mock.calls[0]?.[0]?.where).not.toHaveProperty('completed')
+
+  const overdueCountCall = plannedWorkoutCount.mock.calls.find(
+    ([arg]) => arg?.where?.date?.lt instanceof Date
+  )
+  expect(overdueCountCall?.[0]?.where).toEqual(
+    expect.objectContaining({
+      AND: expect.arrayContaining([{ OR: [{ completed: false }, { completed: null }] }])
+    })
+  )
+  expect(overdueCountCall?.[0]?.where).not.toHaveProperty('completed')
 })
