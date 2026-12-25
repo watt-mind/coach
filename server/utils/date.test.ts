@@ -1,14 +1,17 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   adjustCalendarDate,
   getEndOfDayUTC,
   getEndOfLocalDateUTC,
   getStartOfDayUTC,
   getStartOfLocalDateUTC,
+  getUserTimezone,
+  invalidateUserTimezoneCache,
   parseCalendarDate,
   parseIsoDateOrTimestamp,
   resolveRelativeDateReference
 } from './date'
+import { prisma } from './db'
 
 vi.mock('./db', () => ({
   prisma: {
@@ -127,5 +130,48 @@ describe('parseIsoDateOrTimestamp', () => {
     ''
   ])('rejects %j', (value) => {
     expect(parseIsoDateOrTimestamp(value)).toBeNull()
+  })
+})
+
+describe('getUserTimezone cache', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers({ now: new Date('2026-07-01T12:00:00Z') })
+    invalidateUserTimezoneCache()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    invalidateUserTimezoneCache()
+  })
+
+  it('caches repeated lookups within the TTL and refreshes after expiration', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ timezone: 'Europe/Budapest' } as any)
+
+    expect(await getUserTimezone('user-1')).toBe('Europe/Budapest')
+    expect(await getUserTimezone('user-1')).toBe('Europe/Budapest')
+    expect(prisma.user.findUnique).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersByTime(61_000)
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ timezone: 'America/New_York' } as any)
+
+    expect(await getUserTimezone('user-1')).toBe('America/New_York')
+    expect(prisma.user.findUnique).toHaveBeenCalledTimes(2)
+  })
+
+  it('clears only the invalidated user entry', async () => {
+    vi.mocked(prisma.user.findUnique)
+      .mockResolvedValueOnce({ timezone: 'Europe/Budapest' } as any)
+      .mockResolvedValueOnce({ timezone: 'Asia/Tokyo' } as any)
+      .mockResolvedValueOnce({ timezone: 'America/Chicago' } as any)
+
+    expect(await getUserTimezone('user-1')).toBe('Europe/Budapest')
+    expect(await getUserTimezone('user-2')).toBe('Asia/Tokyo')
+
+    invalidateUserTimezoneCache('user-1')
+
+    expect(await getUserTimezone('user-1')).toBe('America/Chicago')
+    expect(await getUserTimezone('user-2')).toBe('Asia/Tokyo')
+    expect(prisma.user.findUnique).toHaveBeenCalledTimes(3)
   })
 })

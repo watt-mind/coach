@@ -1,6 +1,11 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
-import { getUserTimezone, getUserLocalDate, formatUserTime } from '../server/utils/date'
+import {
+  DEFAULT_TIMEZONE,
+  getUserTimezone,
+  getUserLocalDate,
+  formatUserTime
+} from '../server/utils/date'
 import { metabolicService } from '../server/utils/services/metabolicService'
 import { prisma } from '../server/utils/db'
 
@@ -25,14 +30,21 @@ export const criticalFuelingAlertCron = task({
         user: { deactivatedAt: null, nutritionTrackingEnabled: true }
       },
       distinct: ['userId'],
-      select: { userId: true }
+      select: {
+        userId: true,
+        user: { select: { timezone: true } }
+      }
     })
 
     let checked = 0
     let failed = 0
-    for (const { userId } of candidates) {
+    for (const candidate of candidates) {
+      const { userId } = candidate
       try {
-        const timezone = await getUserTimezone(userId)
+        const timezone =
+          candidate.user !== undefined
+            ? candidate.user?.timezone || DEFAULT_TIMEZONE
+            : await getUserTimezone(userId)
         if (formatUserTime(now, timezone).slice(0, 2) !== ALERT_HOUR) continue
 
         const tomorrow = new Date(getUserLocalDate(timezone).getTime() + DAY_MS)

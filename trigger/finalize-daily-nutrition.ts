@@ -1,5 +1,5 @@
 import { logger, task } from '@trigger.dev/sdk/v3'
-import { getUserTimezone, getUserLocalDate } from '../server/utils/date'
+import { DEFAULT_TIMEZONE, getUserTimezone, getUserLocalDate } from '../server/utils/date'
 import { metabolicService } from '../server/utils/services/metabolicService'
 import { prisma } from '../server/utils/db'
 import { dispatchTask } from '../server/utils/task-dispatcher'
@@ -8,9 +8,9 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 export const finalizeDailyNutritionTask = task({
   id: 'finalize-daily-nutrition',
-  run: async (payload: { userId: string; date?: string }) => {
+  run: async (payload: { userId: string; date?: string; timezone?: string }) => {
     const { userId, date } = payload
-    const timezone = await getUserTimezone(userId)
+    const timezone = payload.timezone || (await getUserTimezone(userId))
     const today = getUserLocalDate(timezone)
     // The nightly run closes the day that has ended; the current local day is still open everywhere.
     const targetDate = date ? new Date(date) : new Date(today.getTime() - DAY_MS)
@@ -43,7 +43,8 @@ export const finalizeDailyNutritionCron = task({
         nutritionTrackingEnabled: true
       },
       select: {
-        id: true
+        id: true,
+        timezone: true
       }
     })
 
@@ -58,7 +59,8 @@ export const finalizeDailyNutritionCron = task({
         batch.map(async (u) => {
           try {
             await dispatchTask('finalize-daily-nutrition', {
-              userId: u.id
+              userId: u.id,
+              timezone: u.timezone || DEFAULT_TIMEZONE
             })
             return true
           } catch (error) {

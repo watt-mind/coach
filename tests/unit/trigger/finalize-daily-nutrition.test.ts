@@ -1,15 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { userFindMany, dispatchTask, loggerError, loggerWarn, loggerLog, finalizeDay } = vi.hoisted(
-  () => ({
-    finalizeDay: vi.fn(),
-    userFindMany: vi.fn(),
-    dispatchTask: vi.fn(),
-    loggerError: vi.fn(),
-    loggerWarn: vi.fn(),
-    loggerLog: vi.fn()
-  })
-)
+const {
+  userFindMany,
+  dispatchTask,
+  loggerError,
+  loggerWarn,
+  loggerLog,
+  finalizeDay,
+  getUserTimezoneMock,
+  getUserLocalDateMock
+} = vi.hoisted(() => ({
+  finalizeDay: vi.fn(),
+  userFindMany: vi.fn(),
+  dispatchTask: vi.fn(),
+  loggerError: vi.fn(),
+  loggerWarn: vi.fn(),
+  loggerLog: vi.fn(),
+  getUserTimezoneMock: vi.fn().mockResolvedValue('UTC'),
+  getUserLocalDateMock: vi.fn(() => new Date('2026-07-28T00:00:00Z'))
+}))
 
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
@@ -24,8 +33,9 @@ vi.mock('../../../server/utils/task-dispatcher', () => ({
 }))
 
 vi.mock('../../../server/utils/date', () => ({
-  getUserTimezone: vi.fn(),
-  getUserLocalDate: vi.fn(() => new Date('2026-07-28T00:00:00Z'))
+  DEFAULT_TIMEZONE: 'UTC',
+  getUserTimezone: getUserTimezoneMock,
+  getUserLocalDate: getUserLocalDateMock
 }))
 
 vi.mock('../../../server/utils/services/metabolicService', () => ({
@@ -57,7 +67,11 @@ describe('finalizeDailyNutritionCron', () => {
   })
 
   it('continues dispatching after a mid-batch failure and reports partial counts', async () => {
-    userFindMany.mockResolvedValue([{ id: 'user-1' }, { id: 'user-2' }, { id: 'user-3' }])
+    userFindMany.mockResolvedValue([
+      { id: 'user-1', timezone: 'Europe/Budapest' },
+      { id: 'user-2', timezone: null },
+      { id: 'user-3', timezone: 'America/New_York' }
+    ])
     dispatchTask
       .mockResolvedValueOnce({ id: 'run-1' })
       .mockRejectedValueOnce(new Error('dispatch failed'))
@@ -66,15 +80,23 @@ describe('finalizeDailyNutritionCron', () => {
     const { finalizeDailyNutritionCron } = await import('../../../trigger/finalize-daily-nutrition')
     const result = await (finalizeDailyNutritionCron as any).run()
 
+    expect(userFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: { id: true, timezone: true }
+      })
+    )
     expect(dispatchTask).toHaveBeenCalledTimes(3)
     expect(dispatchTask).toHaveBeenNthCalledWith(1, 'finalize-daily-nutrition', {
-      userId: 'user-1'
+      userId: 'user-1',
+      timezone: 'Europe/Budapest'
     })
     expect(dispatchTask).toHaveBeenNthCalledWith(2, 'finalize-daily-nutrition', {
-      userId: 'user-2'
+      userId: 'user-2',
+      timezone: 'UTC'
     })
     expect(dispatchTask).toHaveBeenNthCalledWith(3, 'finalize-daily-nutrition', {
-      userId: 'user-3'
+      userId: 'user-3',
+      timezone: 'America/New_York'
     })
     expect(loggerError).toHaveBeenCalledWith(
       'Failed to dispatch finalize-daily-nutrition',
@@ -101,6 +123,19 @@ describe('finalizeDailyNutritionTask', () => {
     const { finalizeDailyNutritionTask } = await import('../../../trigger/finalize-daily-nutrition')
     await (finalizeDailyNutritionTask as any).run({ userId: 'user-1' })
 
+    expect(getUserTimezoneMock).toHaveBeenCalledWith('user-1')
+    expect(finalizeDay).toHaveBeenCalledWith('user-1', day('2026-07-27'))
+  })
+
+  it('uses the timezone passed from the cron payload without querying the database', async () => {
+    const { finalizeDailyNutritionTask } = await import('../../../trigger/finalize-daily-nutrition')
+    await (finalizeDailyNutritionTask as any).run({
+      userId: 'user-1',
+      timezone: 'America/Los_Angeles'
+    })
+
+    expect(getUserTimezoneMock).not.toHaveBeenCalled()
+    expect(getUserLocalDateMock).toHaveBeenCalledWith('America/Los_Angeles')
     expect(finalizeDay).toHaveBeenCalledWith('user-1', day('2026-07-27'))
   })
 
