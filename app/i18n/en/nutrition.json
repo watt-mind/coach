@@ -431,7 +431,7 @@
   "planned_target": "Planned / target",
   "sync_age": "Plan sync age",
   "resync": "Re-sync to match current training",
-  "week_load_error": "Could not load the weekly plan. The grid below may be incomplete.",
+  "week_load_error": "Could not load the weekly plan.",
   "col_day": "Day",
   "col_training": "Training",
   "col_fueling_plan": "Fueling plan",
