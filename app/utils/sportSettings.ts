@@ -98,3 +98,38 @@ export function getPreferredMetric(
 
   return 'hr' // Final fallback
 }
+
+const isEmptyValue = (value: unknown) =>
+  value === null || value === undefined || (Array.isArray(value) && value.length === 0)
+
+/** The fields of `edited` that differ from `original`. */
+export function changedFields(original: any, edited: any): Record<string, any> {
+  return Object.fromEntries(
+    Object.entries(edited).filter(([key, value]) => {
+      const before = original[key]
+      if (isEmptyValue(value) && isEmptyValue(before)) return false
+      return JSON.stringify(value) !== JSON.stringify(before)
+    })
+  )
+}
+
+const isSameProfile = (a: any, b: any) =>
+  a.id && b.id ? a.id === b.id : !!a.externalId && a.externalId === b.externalId
+
+/**
+ * What to save of a list of sport profiles: new ones, and only the changes of stored ones, so that
+ * values changed elsewhere since `loaded` was read are kept.
+ */
+export function sportSettingsChanges(loaded: any[], edited: any[]): any[] {
+  return edited.flatMap((profile) => {
+    const before = profile.id && loaded.find((other) => other.id === profile.id)
+    if (!before) return [profile]
+    const changes = changedFields(before, profile)
+    return Object.keys(changes).length > 0 ? [{ ...changes, id: profile.id }] : []
+  })
+}
+
+/** The list with the profiles that a save returned, which are only the sent ones. */
+export function mergeSavedSportSettings(list: any[], saved: any[]): any[] {
+  return list.map((profile) => saved.find((other) => isSameProfile(other, profile)) ?? profile)
+}

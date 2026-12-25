@@ -83,17 +83,28 @@ export function resolveZonesForUpdate(existing: any, setting: any) {
       existing.hrZones,
       HR_ZONE_MODELS,
       changed('lthr') || changed('maxHr')
-    )
+    ),
+    paceZones: resolvePaceZones(existing, setting)
   }
+}
+
+function resolvePaceZones(existing: any, { thresholdPace, paceZones: sent }: any) {
+  const isChanged =
+    thresholdPace !== undefined &&
+    Math.abs((thresholdPace ?? 0) - (existing.thresholdPace ?? 0)) > 0.001
+  if (!isChanged || (sent && !sameZones(sent, existing.paceZones ?? []))) return sent || undefined
+  // `sent` has the stored bounds here, but it may carry new names.
+  const profile = { ...existing, paceZones: sent ?? existing.paceZones }
+  return movePaceZones(profile, thresholdPace) ?? (sent || undefined)
 }
 
 /**
  * The pace zones of a profile for a new pace in m/s, in the model that calculated them and with the
- * names the athlete gave them. Undefined for custom zones, which are kept.
+ * names the athlete gave them; none without a pace. Undefined for custom zones, which are kept.
  */
 export function movePaceZones(
   profile: { paceZones?: unknown; thresholdPace?: number | null },
-  newPace: number
+  newPace: number | null
 ) {
   const stored: any[] = Array.isArray(profile.paceZones) ? profile.paceZones : []
   const model =
@@ -110,7 +121,8 @@ export function movePaceZones(
             )
           )
         })
+  if (model && !newPace) return []
   return model
-    ?.build(newPace)
+    ?.build(newPace!)
     .map((zone, i) => ({ ...zone, name: (stored[i]?.name as string | undefined) ?? zone.name }))
 }

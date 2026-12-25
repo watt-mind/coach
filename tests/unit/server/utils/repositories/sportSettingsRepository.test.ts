@@ -3,10 +3,12 @@ import { sportSettingsRepository } from '../../../../../server/utils/repositorie
 import { prisma } from '../../../../../server/utils/db'
 import {
   buildHrZonesFromThreshold,
+  buildPaceZonesFromThreshold,
   buildPowerZonesFromFtp
 } from '../../../../../shared/sport-zones'
 import {
   calculateHrZones,
+  calculatePaceZones,
   calculatePowerZones,
   calculateProfileHrZones
 } from '../../../../../server/utils/zones'
@@ -365,6 +367,91 @@ describe('sportSettingsRepository', () => {
       )
 
       expect(data.powerZones).toEqual(custom)
+    })
+  })
+
+  describe('pace zones (CW-1346)', () => {
+    const save = async (existing: any, setting: any, by: 'id' | 'externalId' = 'id') => {
+      const stored = { id: 's-1', userId, ...existing }
+      vi.mocked(prisma.sportSettings.findUnique).mockResolvedValue(stored)
+      vi.mocked(prisma.sportSettings.update).mockResolvedValue(stored)
+      vi.mocked(prisma.sportSettings.upsert).mockResolvedValue(stored)
+      const key = by === 'id' ? { id: 's-1' } : { source: 'intervals', externalId: 'run' }
+      await sportSettingsRepository.upsertSettings(userId, [{ ...key, ...setting }])
+      return by === 'id'
+        ? (vi.mocked(prisma.sportSettings.update).mock.calls[0]![0].data as any)
+        : (vi.mocked(prisma.sportSettings.upsert).mock.calls[0]![0].update as any)
+    }
+
+    describe.each(['id', 'externalId'] as const)('of a profile stored by %s', (by) => {
+      it.each([calculatePaceZones, buildPaceZonesFromThreshold])(
+        'follow the pace in the model of %o, whether they are sent or not',
+        async (build) => {
+          const existing = { thresholdPace: 4, paceZones: build(4) }
+          expect((await save(existing, { thresholdPace: 5 }, by)).paceZones).toEqual(build(5))
+          vi.clearAllMocks()
+          const resent = { thresholdPace: 5, paceZones: existing.paceZones }
+          expect((await save(existing, resent, by)).paceZones).toEqual(build(5))
+        }
+      )
+    })
+
+    it('stay when the athlete edited them, now or before', async () => {
+      const calculated = calculatePaceZones(4)
+      const edited = calculated.map((zone, i) => (i === 1 ? { ...zone, max: 3.7 } : zone))
+      const custom = { thresholdPace: 4, paceZones: edited }
+
+      expect((await save(custom, { thresholdPace: 5 })).paceZones).toBeUndefined()
+      vi.clearAllMocks()
+      expect((await save(custom, { ...custom, thresholdPace: 5 })).paceZones).toEqual(edited)
+      vi.clearAllMocks()
+      const now = { thresholdPace: 5, paceZones: edited }
+      expect((await save({ ...custom, paceZones: calculated }, now)).paceZones).toEqual(edited)
+    })
+
+    it('are left alone when the pace is not sent or the same', async () => {
+      const existing = { thresholdPace: 4, paceZones: calculatePaceZones(4) }
+      expect((await save(existing, { name: 'Running' })).paceZones).toBeUndefined()
+      vi.clearAllMocks()
+      expect((await save(existing, { thresholdPace: 4 })).paceZones).toBeUndefined()
+    })
+
+    it('go with a cleared pace, as power zones do with a cleared FTP', async () => {
+      const existing = { thresholdPace: 4, paceZones: calculatePaceZones(4) }
+      expect((await save(existing, { thresholdPace: null })).paceZones).toEqual([])
+    })
+
+    const read = async (setting: any) => {
+      const row = { isDefault: true, id: 's-1', ...setting }
+      vi.mocked(prisma.sportSettings.findMany).mockResolvedValue([row])
+      return (await sportSettingsRepository.getByUserId(userId))[0]
+    }
+
+    it.each([
+      ['calculated here', calculatePaceZones(0.8)],
+      // 999 from Intervals.icu, converted to m/s
+      ['synced', [{ name: 'Z1', min: 0, max: 0.7 }, { name: 'Z2', min: 0.7, max: 16.65 }]] // prettier-ignore
+    ])('of a slow swimmer that were %s stay in m/s', async (_name, paceZones) => {
+      expect(await read({ thresholdPace: 0.8, paceZones })).toMatchObject({
+        thresholdPace: 0.8,
+        paceZones
+      })
+    })
+
+    it.each([
+      ['a run', 4, 4],
+      ['a swim', 0.8, 0.8],
+      ['a swim with the pace in metres/minute too', 48, 0.8]
+    ])('of an old row in metres/minute are converted for %s', async (_name, stored, mps) => {
+      const paceZones = [
+        { name: 'Z1', min: 0, max: mps * 60 },
+        { name: 'Z2', min: mps * 60, max: 999 }
+      ]
+      const setting = await read({ thresholdPace: stored, paceZones })
+
+      expect(setting.thresholdPace).toBeCloseTo(mps)
+      expect(setting.paceZones[0].max).toBeCloseTo(mps)
+      expect(setting.paceZones[1].max).toBeCloseTo(16.65)
     })
   })
 

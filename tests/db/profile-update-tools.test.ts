@@ -185,3 +185,32 @@ it('does not bring back an older value that the Default profile still has (CW-13
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } })
   expect(user).toMatchObject({ restingHr: 52, lthr: 165 })
 })
+
+it('keeps newer values of a profile whose form sends only a new name (CW-1346)', async () => {
+  const userId = ids[0]!
+  const { id } = await sportSettingsRepository.getDefault(userId)
+  const values = { types: ['Ride'], ftp: 280, lthr: 165, thresholdPace: 4 }
+  await patchProfile({
+    userId,
+    body: { sportSettings: [{ id, ...values, paceZones: calculatePaceZones(4) }] }
+  })
+  const before = await prisma.sportSettings.findUniqueOrThrow({ where: { id } })
+
+  await patchProfile({ userId, body: { sportSettings: [{ id, name: 'Mine' }] } })
+
+  const after = await prisma.sportSettings.findUniqueOrThrow({ where: { id } })
+  expect(after).toEqual({ ...before, name: 'Mine', updatedAt: after.updatedAt })
+  expect(await prisma.user.findUniqueOrThrow({ where: { id: userId } })).toMatchObject({
+    ftp: 280,
+    lthr: 165
+  })
+})
+
+it('does not create a deleted profile again from a few changes (CW-1346)', async () => {
+  const userId = ids[0]!
+  const save = (setting: object) => patchProfile({ userId, body: { sportSettings: [setting] } })
+
+  await expect(save({ id: 'gone', ftp: 300 })).rejects.toMatchObject({ statusCode: 404 })
+  await expect(save({ ftp: 300 })).rejects.toMatchObject({ statusCode: 400 })
+  expect(await prisma.sportSettings.count({ where: { userId, isDefault: false } })).toBe(0)
+})
