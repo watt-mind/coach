@@ -97,6 +97,8 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
           report_id: report.id
         }
       } catch (e: any) {
+        // Nothing will ever finish this report.
+        await prisma.report.update({ where: { id: report.id }, data: { status: 'FAILED' } })
         return { error: `Failed to trigger profile update: ${e.message}` }
       }
     }

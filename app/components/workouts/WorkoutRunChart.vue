@@ -208,7 +208,7 @@
                     v-if="showCadenceColumn && step.cadence"
                     class="px-1.5 py-0.5 rounded bg-elevated text-info"
                   >
-                    {{ step.cadence }} SPM
+                    {{ formatStepCadence(step.cadence) }}
                   </span>
                   <div
                     v-if="showHrColumn && hasMetricTarget(step.heartRate) && getStepBpmLabel(step)"
@@ -282,7 +282,7 @@
                   v-if="showCadenceColumn"
                   class="text-sm text-info font-semibold text-center whitespace-nowrap"
                 >
-                  <span v-if="step.cadence">{{ step.cadence }} SPM</span>
+                  <span v-if="step.cadence">{{ formatStepCadence(step.cadence) }}</span>
                   <span v-else class="text-dimmed">-</span>
                 </div>
               </div>
@@ -352,6 +352,7 @@
   import { isZoneTarget, toThresholdShare, type WorkoutTarget } from '~/utils/workout-target-share'
   import { stepTypeRepeatsName } from '~/utils/step-type-label'
   import { formatCompactDuration } from '~/utils/duration'
+  import { formatCadenceWithUnit, toCanonicalCadence } from '#shared/cadence'
   import { ZONE_COLORS } from '~/utils/zone-colors'
   import {
     getStructuredWorkoutPayload,
@@ -835,6 +836,10 @@
   const showPaceColumn = computed(() =>
     normalizedSteps.value.some((step: any) => hasMetricTarget(step.pace))
   )
+  /** A run stores one leg or both, depending on where the step came from. */
+  const formatStepCadence = (cadence: unknown) =>
+    formatCadenceWithUnit(toCanonicalCadence(Number(cadence), true), 'Run')
+
   const showCadenceColumn = computed(() =>
     normalizedSteps.value.some((step: any) => Number(step.cadence) > 0)
   )
