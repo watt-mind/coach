@@ -280,7 +280,7 @@
 
   <!-- Score Detail Modal -->
   <LazyScoreDetailModal
-    v-if="showScoreModal"
+    v-if="hasScoreModalOpened"
     v-model="showScoreModal"
     :title="scoreModalData.title"
     :score="scoreModalData.score"
@@ -634,6 +634,7 @@
 
   // Score detail modal state
   const showScoreModal = ref(false)
+  const hasScoreModalOpened = useOpenedOnce(showScoreModal)
   const scoreModalData = ref<{
     title: string
     score: number | null
