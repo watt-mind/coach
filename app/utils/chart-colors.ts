@@ -3,22 +3,22 @@
  * app/assets/css/main.css, for places that need a string, such as Chart.js and SVG attributes.
  */
 export const chartColors = {
-  green: '#0a9150',
-  blue: '#1f6feb',
-  amber: '#f2a20c',
-  orange: '#f0641e',
-  red: '#e0362c',
-  purple: '#7c4ddb',
-  pink: '#d63a8a',
-  cyan: '#0c9db0',
-  indigo: '#4f5fe0',
+  green: '#3d8f68',
+  blue: '#4a7dc9',
+  amber: '#e0ad48',
+  orange: '#dd7d42',
+  red: '#bd474e',
+  purple: '#7f66c2',
+  pink: '#c96a98',
+  cyan: '#3f97a6',
+  indigo: '#6872c2',
   gray: '#8b938e'
 } as const
 
 export type ChartColor = keyof typeof chartColors
 
 /** Purple and red are too dim for a thin line on a dark card. */
-const darkLines: Partial<Record<ChartColor, string>> = { purple: '#b49aff', red: '#ff8585' }
+const darkLines: Partial<Record<ChartColor, string>> = { purple: '#b3a3e6', red: '#e08f8f' }
 
 export const chartLineColor = (color: ChartColor, isDark: boolean): string =>
   (isDark && darkLines[color]) || chartColors[color]

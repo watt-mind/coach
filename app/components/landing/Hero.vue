@@ -287,19 +287,19 @@
     padding: 8px 18px;
     font-weight: 600;
     color: var(--ui-text-highlighted);
-    border: 1.5px solid #6f9a84;
+    border: 1.5px solid #8db3a0;
     border-radius: 8px;
   }
   .actions button:hover {
     border-color: white;
   }
   .actions .main {
-    color: #06301d;
+    color: #1d4233;
     background: white;
     border-color: white;
   }
   .actions .main:hover {
-    background: #dff3e8;
+    background: #e4efe8;
   }
   button:focus-visible {
     outline: 3px solid var(--ui-primary);

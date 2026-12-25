@@ -46,30 +46,30 @@
 
   // White on each of these reaches 3:1, the minimum for icons.
   const TONE: Record<WorkoutTone, string> = {
-    ride: 'text-white bg-[#0a9150]',
-    run: 'text-white bg-[#e2570f]',
-    water: 'text-white bg-[#1f6feb]',
-    strength: 'text-white bg-[#7c4ddb]',
-    outdoor: 'text-white bg-[#0f8a8a]',
-    mind: 'text-white bg-[#c93a7a]',
+    ride: 'text-white bg-[#3d8f68]',
+    run: 'text-white bg-[#cb6a33]',
+    water: 'text-white bg-[#4a7dc9]',
+    strength: 'text-white bg-[#7f66c2]',
+    outdoor: 'text-white bg-[#3d8686]',
+    mind: 'text-white bg-[#b85a86]',
     neutral: 'text-white bg-zinc-500'
   }
   const COLOR: Record<WorkoutTone, string> = {
-    ride: 'text-[#0a9150] dark:text-[#34d17f]',
-    run: 'text-[#e2570f] dark:text-[#ff8a3d]',
-    water: 'text-[#1f6feb] dark:text-[#5b9dff]',
-    strength: 'text-[#7c4ddb] dark:text-[#a98bff]',
-    outdoor: 'text-[#0f8a8a] dark:text-[#2dd4bf]',
-    mind: 'text-[#c93a7a] dark:text-[#f472b6]',
+    ride: 'text-[#3d8f68] dark:text-[#6cbd96]',
+    run: 'text-[#cb6a33] dark:text-[#e69a68]',
+    water: 'text-[#4a7dc9] dark:text-[#85a9de]',
+    strength: 'text-[#7f66c2] dark:text-[#b3a3e6]',
+    outdoor: 'text-[#3d8686] dark:text-[#6dbdb8]',
+    mind: 'text-[#b85a86] dark:text-[#dd93b8]',
     neutral: 'text-muted'
   }
   const PLANNED: Record<WorkoutTone, string> = {
-    ride: `bg-[#0a9150]/15 ${COLOR.ride}`,
-    run: `bg-[#e2570f]/15 ${COLOR.run}`,
-    water: `bg-[#1f6feb]/15 ${COLOR.water}`,
-    strength: `bg-[#7c4ddb]/15 ${COLOR.strength}`,
-    outdoor: `bg-[#0f8a8a]/15 ${COLOR.outdoor}`,
-    mind: `bg-[#c93a7a]/15 ${COLOR.mind}`,
+    ride: `bg-[#3d8f68]/15 ${COLOR.ride}`,
+    run: `bg-[#cb6a33]/15 ${COLOR.run}`,
+    water: `bg-[#4a7dc9]/15 ${COLOR.water}`,
+    strength: `bg-[#7f66c2]/15 ${COLOR.strength}`,
+    outdoor: `bg-[#3d8686]/15 ${COLOR.outdoor}`,
+    mind: `bg-[#b85a86]/15 ${COLOR.mind}`,
     neutral: 'bg-elevated text-muted'
   }
 </script>

@@ -36,7 +36,7 @@ export const useTheme = () => {
 
     return {
       // The brand green of --ui-primary, as hex for canvas charts.
-      primary: isDark.value ? '#4fcf94' : '#006b39',
+      primary: isDark.value ? '#6cbd96' : '#206a4a',
       success: isDark.value ? getHex(success, 400) : getHex(success, 600),
       warning: isDark.value ? getHex(warning, 400) : getHex(warning, 600),
       error: isDark.value ? getHex(error, 400) : getHex(error, 600),
@@ -50,13 +50,13 @@ export const useTheme = () => {
 
       // Chart specific
       chartGrid: isDark.value ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.06)',
-      chartText: isDark.value ? '#a9bab1' : '#52525b', // the muted text color
-      chartMuted: isDark.value ? '#84978d' : '#8b938e', // comparison lines
+      chartText: isDark.value ? '#a9b2ac' : '#535d57', // the muted text color
+      chartMuted: isDark.value ? '#949e98' : '#8b938e', // comparison lines
       chartTooltip: {
-        backgroundColor: isDark.value ? '#22302a' : '#ffffff',
-        titleColor: isDark.value ? '#fafafa' : '#18181b',
-        bodyColor: isDark.value ? '#d4d4d8' : '#52525b',
-        borderColor: isDark.value ? '#41554b' : '#cdd5cf',
+        backgroundColor: isDark.value ? '#2a312d' : '#ffffff',
+        titleColor: isDark.value ? '#e8ece9' : '#1f2923',
+        bodyColor: isDark.value ? '#d0d6d2' : '#535d57',
+        borderColor: isDark.value ? '#465049' : '#dadfd8',
         borderWidth: 1,
         padding: 10,
         cornerRadius: 8

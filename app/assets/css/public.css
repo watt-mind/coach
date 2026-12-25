@@ -4,13 +4,13 @@
  */
 .public-site {
   --public-gutter: clamp(20px, 5vw, 72px);
-  --public-deeper: #042416;
+  --public-deeper: #163529;
 }
 
 .public-site .brand-surface {
-  --ui-bg: #06301d;
-  --ui-border: #1c553a;
-  --ui-text-muted: #b9d3c5;
+  --ui-bg: #1d4233;
+  --ui-border: #33594a;
+  --ui-text-muted: #c0d4ca;
 }
 
 /* On the green band the main button stays bright; the app's dark mode would sink it into the green. */
@@ -105,22 +105,22 @@
 
 /* Colours of the training zones in the example sessions, bright enough for the dark green. */
 .public-site {
-  --zone-2: #0fae66;
-  --zone-3: #f2a20c;
-  --zone-4: #f0641e;
-  --zone-5: #f2483a;
-  --signal-bad: #c22d20;
+  --zone-2: #45a178;
+  --zone-3: #e0ad48;
+  --zone-4: #dd7d42;
+  --zone-5: #dc6560;
+  --signal-bad: #a5363d;
 }
 
 .dark .public-site,
 .public-site .brand-surface {
-  --signal-bad: #ffb3a8;
+  --signal-bad: #eeb0ac;
 }
 
 .public-site {
-  --usual-range: #cfe6d8;
+  --usual-range: #d3e5da;
 }
 
 .dark .public-site {
-  --usual-range: #14603a;
+  --usual-range: #2f5a47;
 }
