@@ -475,3 +475,192 @@ describe('pauses, short efforts and skipped intervals (CW-1329)', () => {
     expect(intervals.map((interval) => interval.type)).toEqual(['WARMUP', 'WORK', 'COOLDOWN'])
   })
 })
+
+describe('steady blocks, long series of skipped reps and stopped sets (CW-1329)', () => {
+  const watts = (durationSeconds: number, value: number, type = 'Active') => ({
+    type,
+    durationSeconds,
+    power: { value, units: 'w' }
+  })
+  const speed = (durationSeconds: number, value: number, type = 'Active') => ({
+    type,
+    durationSeconds,
+    pace: { value, units: 'm/s' }
+  })
+  const set = (reps: number, ...steps: any[]) => Array.from({ length: reps }, () => steps).flat()
+  const run = (steps: any[], parts: Array<[number, number]>, type = 'Ride') => {
+    const values = parts.flatMap(([seconds, value]) => Array<number>(seconds).fill(value))
+    const stream = type === 'Run' ? 'velocity' : 'watts'
+    const workout = {
+      id: 'workout',
+      title: 'Session',
+      type,
+      durationSec: values.length,
+      deviceName: 'Garmin',
+      streams: { time: values.map((_, index) => index), [stream]: values }
+    }
+    const plan = { durationSec: values.length, structuredWorkout: { steps } }
+    const refs = { ...REFS, ftp: 250 }
+    return {
+      work: buildDetectedIntervalCandidate(workout, plan, refs).intervals.filter(
+        (interval) => interval.type === 'WORK'
+      ),
+      adherence: buildWorkoutAnalysisFactsV2({
+        workout,
+        plannedWorkout: plan,
+        sportSettings: { ftp: 250, thresholdPace: 4 } as any
+      }).adherence
+    }
+  }
+  const onTarget = { workIntervalHitRate: 100, executionClassification: 'as_prescribed' }
+
+  it('keeps a steady block ridden on target after a brisk warm-up', () => {
+    const { work, adherence } = run(
+      [
+        watts(600, 140, 'Warmup'),
+        watts(3600, 170),
+        watts(1200, 230),
+        watts(600, 125, 'Cooldown')
+      ],
+      [
+        [600, 162],
+        [3600, 170],
+        [1200, 230],
+        [600, 125]
+      ]
+    )
+    expect(work.map((interval) => Math.round(interval.avg_power!))).toEqual([170, 230])
+    expect(adherence).toMatchObject(onTarget)
+  })
+
+  it.each([
+    [
+      'a steady block after the warm-up',
+      [
+        [600, 3.0],
+        [2400, 3.15],
+        [600, 3.8],
+        [600, 2.8]
+      ],
+      [600, 3000]
+    ],
+    [
+      'a progression run',
+      [
+        [600, 3.05],
+        [600, 3.2],
+        [600, 3.4],
+        [600, 3.8],
+        [600, 2.8]
+      ],
+      [600, 1200, 1800]
+    ]
+  ] as Array<[string, Array<[number, number]>, number[]]>)(
+    'keeps %s of a run done as planned',
+    (_name, parts, starts) => {
+      const steps = parts.map(([seconds, value], index) =>
+        speed(
+          seconds,
+          value,
+          index === 0 ? 'Warmup' : index === parts.length - 1 ? 'Cooldown' : 'Active'
+        )
+      )
+      const { work, adherence } = run(steps, parts, 'Run')
+      expect(work.map((interval) => interval.start_index)).toEqual(starts)
+      expect(adherence).toMatchObject(onTarget)
+    }
+  )
+
+  it('keeps an endurance block between two sets with brisk recoveries', () => {
+    const reps = set(4, watts(240, 270), watts(180, 130, 'Rest'))
+    const ridden = set<[number, number]>(4, [240, 270], [180, 165])
+    const { work, adherence } = run(
+      [
+        watts(600, 140, 'Warmup'),
+        ...reps,
+        watts(1200, 170),
+        ...reps,
+        watts(600, 125, 'Cooldown')
+      ],
+      [[600, 150], ...ridden, [1200, 170], ...ridden, [600, 125]]
+    )
+    expect(work).toHaveLength(9)
+    expect(adherence).toMatchObject(onTarget)
+  })
+
+  it.each([
+    ['10 x 1 min', 10, 60, 300, 4],
+    ['20 x 30/30', 20, 30, 320, 5]
+  ])('labels the reps of %s when the last ones were skipped', (_name, reps, on, hard, skipped) => {
+    const done = reps - skipped
+    const { work } = run(
+      [
+        watts(600, 130, 'Warmup'),
+        ...set(reps, watts(on, hard), watts(on, 125, 'Rest')),
+        watts(600, 125, 'Cooldown')
+      ],
+      [
+        [600, 135],
+        ...set<[number, number]>(done, [on, hard], [on, 125]),
+        [skipped * on * 2, 125],
+        [600, 120]
+      ]
+    )
+    expect(work.map((interval) => [interval.planned_step_id, interval.start_index])).toEqual(
+      Array.from({ length: done }, (_, index) => [`step-${1 + 2 * index}`, 600 + index * 2 * on])
+    )
+  })
+
+  it.each([600, 1200, 2400])(
+    'calls a set stopped after two reps shortened, with %i s ridden home',
+    (home) => {
+      const { adherence } = run(
+        [
+          watts(600, 130, 'Warmup'),
+          ...[6, 5, 4, 3, 2, 1].flatMap((minutes) => [
+            watts(minutes * 60, 280),
+            watts(120, 125, 'Rest')
+          ]),
+          watts(600, 125, 'Cooldown')
+        ],
+        [
+          [600, 130],
+          [360, 280],
+          [120, 125],
+          [300, 280],
+          [120, 125],
+          [home, 130]
+        ]
+      )
+      expect(adherence.executionClassification).toBe('shortened')
+    }
+  )
+
+  it('counts a recovery spent in a pause by the time that passed', () => {
+    const parts: Array<[number, number]> = [
+      [600, 130],
+      ...set<[number, number]>(5, [300, 270], [10, 120]),
+      [600, 120]
+    ]
+    const values = parts.flatMap(([seconds, value]) => Array<number>(seconds).fill(value))
+    let second = -1
+    const time = values.map((value, index) => {
+      // Recording stopped for the rest of each recovery
+      second += index > 0 && value === 270 && values[index - 1] === 120 ? 171 : 1
+      return second
+    })
+    const steps = [
+      watts(600, 130, 'Warmup'),
+      ...set(5, watts(300, 270), watts(180, 120, 'Rest')),
+      watts(600, 120, 'Cooldown')
+    ]
+    const rests = buildDetectedIntervalCandidate(
+      { type: 'Ride', streams: { time, watts: values } },
+      { structuredWorkout: { steps } },
+      { ...REFS, ftp: 250 }
+    ).intervals.filter((interval) => interval.type === 'RECOVERY')
+
+    // The last one has no pause after it
+    expect(rests.slice(0, 4).map((interval) => interval.duration)).toEqual(Array(4).fill(179))
+  })
+})

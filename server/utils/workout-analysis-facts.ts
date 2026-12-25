@@ -4544,7 +4544,16 @@ function deriveAdherence(params: {
       planned.classification === 'work' && !actual && (planned.stepIndex ?? 0) < lastDoneStep
   )
   const hasSkippedWork = skippedWork.length > 0
-  const followedPlan = hasSkippedWork && skippedWork.length <= plannedWork.length / 2
+  // Most of the set, or a set that was stopped early after reps done as planned
+  const doneWork = alignment.pairs.filter(
+    ({ planned, actual }) => planned.classification === 'work' && actual
+  )
+  const stoppedEarly =
+    actualWork.length <= doneWork.length &&
+    doneWork.length > 0 &&
+    doneWork.every(({ planned, actual }) => pairMetric(planned, actual).hit)
+  const followedPlan =
+    hasSkippedWork && (skippedWork.length <= plannedWork.length / 2 || stoppedEarly)
   const structureMatched =
     followedPlan ||
     (plannedWork.length > 0 &&

@@ -2116,9 +2116,16 @@ function reviewEfforts(
     return false
   }
   const isNoHarderThan = (mean: number, nearby: number) => mean < nearby * (1 + ATTEMPT_MIN_LIFT)
+  // Only a step planned as hard can be missed. A steady block ridden as planned can look like the
+  // riding next to it, after a brisk warm-up for example
+  const plannedEasy = medianOfNumbers(levels.filter((_, index) => steps[index]!.type !== 'WORK'))
+  const plannedMiddle = (plannedEasy + Math.max(...levels)) / 2
   return {
     missing: efforts
-      .filter(({ segment, mean, nearby }) => isNoHarderThan(mean, nearby) && !hasAttempt(segment))
+      .filter(
+        ({ segment, mean, nearby }) =>
+          levelOf(segment) >= plannedMiddle && isNoHarderThan(mean, nearby) && !hasAttempt(segment)
+      )
       .map(({ segment }) => segment),
     hardEasySteps: easyMeans.filter((mean) => mean >= attemptLevel).length,
     isEasyRiding: (segment) =>
@@ -2211,15 +2218,21 @@ function detectIntervalsFromPlannedSteps(
     segments = locatePlannedSegments(context, endTimes)
     const review = reviewEfforts(context, segments)
     let absent = review.missing
-    // Forcing a missing interval in can have moved its neighbours, or taken the place of one
-    if (absent.length > 0 || review.hardEasySteps > 0) {
+    // With this many missing, the aligned steps were placed on easy riding too
+    if (absent.length > ALIGN_MAX_MISSING) {
+      segments = locatePlannedSegments(context, planEndTimes)
+      absent = reviewEfforts(context, segments).missing
+    }
+    // Forcing a missing interval in can have moved its neighbours, or taken the place of one.
+    // With more missing than can be looked for, a new alignment would leave out the wrong ones
+    if (absent.length <= ALIGN_MAX_MISSING && (absent.length > 0 || review.hardEasySteps > 0)) {
       const realigned = alignPlannedStepEndTimes(
         recorded,
         placing,
         flattened,
         endTimes,
         pauses,
-        Math.min(ALIGN_MAX_MISSING, Math.max(1, absent.length))
+        Math.max(1, absent.length)
       )
       if (realigned) {
         const candidate = locatePlannedSegments(context, realigned.endTimes, realigned.missing)
@@ -2261,8 +2274,18 @@ function detectIntervalsFromPlannedSteps(
         cadenceValues,
         hrRefs
       )
-      // A pause is not part of the effort that the plan asked for
-      if (recorded !== times) interval.duration = recorded[end]! - recorded[start]!
+      // A pause is not part of the effort that the plan asked for. A recovery can have been spent
+      // in one
+      if (recorded !== times) {
+        const onRecord = recorded[end]! - recorded[start]!
+        // The samples of a step as long as planned are one spacing less apart than its length
+        // Up to the next sample, as the pause can come right after the step
+        const elapsed = (times[end + 1] ?? times[end]! + secondsPerSample) - times[start]!
+        interval.duration =
+          step.type === 'WORK'
+            ? onRecord
+            : Math.max(onRecord, Math.min(elapsed, step.durationSeconds) - secondsPerSample)
+      }
       interval.label = step.name
       interval.planned_step_id = step.id
       interval.match_score = Math.max(
