@@ -231,52 +231,18 @@ describe('calculate-workout-stress', () => {
     })
 
     it('uses raw Intervals loads, including zero, as the values of their day', async () => {
-      add('base', '2026-03-01', 0, base)
-      add('raw', '2026-03-02T06:00:00.000Z', 0, {
+      add('base', '2026-03-01', 50, base)
+      add('raw', '2026-03-02T06:00:00.000Z', 30, {
         ...stale,
         source: 'intervals',
         rawJson: { icu_ctl: 0, icu_atl: 12 }
       })
-      add('x', '2026-03-02', 0, stale)
+      add('x', '2026-03-02', 40, stale)
 
       await paths[path]()
 
       expect(loads('raw')).toEqual({ ctl: 0, atl: 12 })
       expect(loads('x')).toEqual({ ctl: 0, atl: 12 })
-    })
-
-    it('keeps our loads when Intervals knows fewer workouts', async () => {
-      for (let day = 10; day <= 28; day++) add(`w${day}`, `2026-02-${day}`, 30)
-      await recalculateStressAfterDate('user-1', new Date('2026-02-10'))
-      add('x', '2026-03-01', 40, {
-        source: 'intervals',
-        rawJson: { icu_ctl: 1.2, icu_atl: 5 }
-      })
-
-      await paths[path]()
-
-      expect(loads('x')).toEqual(afterDays({ ctl: 0, atl: 0 }, [...Array(19).fill(30), 40]))
-    })
-
-    it('recovers from loads that were stored after such a workout', async () => {
-      for (let day = 10; day <= 28; day++) add(`w${day}`, `2026-02-${day}`, 30, stale)
-      add('x', '2026-03-01', 40)
-
-      await paths[path]()
-
-      expect(loads('x')).toEqual(afterDays({ ctl: 0, atl: 0 }, [...Array(19).fill(30), 40]))
-    })
-
-    it('takes over the higher loads of an Intervals history that we do not hold', async () => {
-      add('w1', '2026-03-01', 50)
-      add('x', '2026-03-02', 40, {
-        source: 'intervals',
-        rawJson: { icu_ctl: 60, icu_atl: 55 }
-      })
-
-      await paths[path]()
-
-      expect(loads('x')).toEqual({ ctl: 60, atl: 55 })
     })
 
     it('ignores a partial raw Intervals pair', async () => {

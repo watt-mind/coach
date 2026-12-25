@@ -92,8 +92,11 @@ export function withoutPlannedWorkout<
   const { planned_workout: _planned, ...rest } = analysis
   const proposal = analysis.suggested_modifications
   const suggestsSession =
-    analysis.recommendation !== 'rest' && !!proposal && proposal.new_type !== 'Rest'
-  return { ...rest, recommendation: suggestsSession ? 'modify' : 'rest' }
+    proposal?.new_type !== 'Rest' &&
+    (analysis.recommendation === 'modify' || (analysis.recommendation !== 'rest' && !!proposal))
+  if (suggestsSession) return { ...rest, recommendation: 'modify' }
+  // A session proposed next to a rest day could still be accepted.
+  return { ...rest, recommendation: 'rest', suggested_modifications: undefined }
 }
 
 export function attachRecommendationGuardrails(

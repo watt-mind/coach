@@ -5,13 +5,6 @@ export function isAthleteWrite(source: string) {
   return ATHLETE_SOURCES.includes(source)
 }
 
-/** Records with a write the athlete made; athleteEditedFields tells which fields it covers. */
-export const ATHLETE_EDITED_WHERE = {
-  OR: [...ATHLETE_SOURCES.map((source) => ({ source })), { athleteEntry: true }].map((entry) => ({
-    history: { array_contains: [entry] }
-  }))
-}
-
 /** The wellness fields the athlete has entered or corrected, read from the record's history. */
 export function athleteEditedFields(history: unknown): Set<string> {
   const fields = new Set<string>()

@@ -229,6 +229,22 @@ describe('resolveGeneratedWeeks', () => {
     ])
   })
 
+  it('ignores one week too many', () => {
+    const four = [1, 2, 3, 4].map((weekNumber) => ({ weekNumber, volumeTargetMinutes: 300 }))
+    const { weeks } = resolveGeneratedWeeks(
+      [1, 2, 3, 4, 5].map((n) => week(n)),
+      four,
+      2
+    )
+
+    expect(weeks.map((resolved) => resolved.workouts?.[0]?.title)).toEqual([
+      'Week 1',
+      'Week 2',
+      'Week 3',
+      'Week 4'
+    ])
+  })
+
   it('reads week numbers within the block or within the plan', () => {
     const withinBlock = resolveGeneratedWeeks([week(2), week(1)], targets, 5)
     expect(withinBlock.missing).toEqual([])
