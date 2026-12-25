@@ -133,3 +133,15 @@ it.each(paths)(
     expect(db.plan.completed).toBe(true)
   }
 )
+
+it('completes the own plan of the copy shown in place of a deleted activity', async () => {
+  db.plan = { completed: false, completionStatus: 'PENDING' }
+  db.workouts = [
+    activity('w', { plannedWorkoutId: null }),
+    activity('copy', { isDuplicate: true, duplicateOf: 'w' })
+  ]
+
+  await workoutRepository.delete('w', 'user')
+
+  expect(db.plan).toEqual({ completed: true, completionStatus: 'COMPLETED' })
+})

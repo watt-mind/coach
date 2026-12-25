@@ -885,5 +885,12 @@
   "checkin_loading_training": "A legutóbbi edzéseid áttekintése…",
   "checkin_loading_events": "A következő eseményeid áttekintése…",
   "checkin_loading_questions": "A kérdéseid előkészítése…",
-  "activity_nutrition": "Táplálkozás"
+  "activity_nutrition": "Táplálkozás",
+  "today_ready_label": "Készen állsz?",
+  "today_ready_optimal": "Jól regenerálódtál",
+  "today_ready_balanced": "Mehet az edzés",
+  "today_ready_strained": "A szokásosnál gyengébb regeneráció",
+  "today_ready_unknown": "Mára még nincs mérés",
+  "today_also": "Ma még",
+  "today_see_result": "Megnézem, hogy sikerült"
 }

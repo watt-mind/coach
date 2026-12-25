@@ -885,5 +885,12 @@
   "checkin_loading_training": "Je recente trainingen worden bekeken…",
   "checkin_loading_events": "Je volgende evenementen worden bekeken…",
   "checkin_loading_questions": "Je vragen worden voorbereid…",
-  "activity_nutrition": "Voeding"
+  "activity_nutrition": "Voeding",
+  "today_ready_label": "Ben je er klaar voor?",
+  "today_ready_optimal": "Goed hersteld",
+  "today_ready_balanced": "Klaar om te trainen",
+  "today_ready_strained": "Herstel onder normaal",
+  "today_ready_unknown": "Nog geen meting van vandaag",
+  "today_also": "Ook vandaag",
+  "today_see_result": "Bekijk hoe het ging"
 }

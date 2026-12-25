@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { prisma } from '../../../server/utils/db'
 import { checkQuota } from '../../../server/utils/quotas/engine'
 import { adherenceSchema, analyzePlanAdherenceTask } from '../../../trigger/analyze-plan-adherence'
 
@@ -17,10 +18,13 @@ vi.mock('../../../server/utils/gemini', () => ({ generateStructuredAnalysis: gen
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     llmUsage: { findFirst: usageFindFirst },
-    workout: { findUnique: vi.fn().mockResolvedValue({ userId: 'u1', user: {} }) },
+    workout: {
+      findUnique: vi.fn().mockResolvedValue({ userId: 'u1', user: {}, plannedWorkoutId: 'p1' })
+    },
     plannedWorkout: { findUnique: vi.fn().mockResolvedValue({ title: 'Easy' }) },
     planAdherence: {
       upsert: vi.fn(),
+      deleteMany: vi.fn(),
       updateMany: vi.fn().mockResolvedValue({ count: 1 })
     }
   }
@@ -84,5 +88,31 @@ describe('plan adherence allowance (CW-1242)', () => {
 
     expect(checkQuota).not.toHaveBeenCalled()
     expect(generate.mock.calls[0]![3]).toMatchObject({ counted: false })
+  })
+})
+
+describe('plan adherence after a relink', () => {
+  const payload = { workoutId: 'w1', plannedWorkoutId: 'p1' }
+
+  it('saves only while the activity still belongs to the analyzed plan', async () => {
+    vi.clearAllMocks()
+    generate.mockResolvedValue({ summary: 'ok' })
+
+    await (analyzePlanAdherenceTask as any).run(payload)
+
+    expect(vi.mocked(prisma.planAdherence.updateMany).mock.calls.at(-1)![0].where).toMatchObject({
+      plannedWorkoutId: 'p1',
+      workout: { plannedWorkoutId: 'p1' }
+    })
+  })
+
+  it('does not analyze a plan the activity has left', async () => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({ plannedWorkoutId: 'p2' } as any)
+
+    await (analyzePlanAdherenceTask as any).run(payload)
+
+    expect(generate).not.toHaveBeenCalled()
+    expect(prisma.planAdherence.upsert).not.toHaveBeenCalled()
   })
 })

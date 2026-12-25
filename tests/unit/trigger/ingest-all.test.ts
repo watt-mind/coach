@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { dispatchTaskAndWait } from '../../../server/utils/task-dispatcher'
 import { ingestAllTask } from '../../../trigger/ingest-all'
 
@@ -14,7 +14,10 @@ vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => ({
 }))
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../server/utils/db', () => ({
-  prisma: { integration: { findMany: h.integrations } }
+  prisma: {
+    integration: { findMany: h.integrations },
+    user: { findUnique: vi.fn(async () => ({ timezone: 'Pacific/Auckland' })) }
+  }
 }))
 vi.mock('../../../server/utils/trigger-workout-deduplication', () => ({
   triggerWorkoutDeduplicationIfEnabled: h.deduplicate
@@ -28,11 +31,11 @@ vi.mock('../../../server/utils/task-dispatcher', () => ({
   isTaskRunningForUser: vi.fn()
 }))
 
-const run = () =>
+const run = (endDate = '2026-03-10T00:00:00.000Z') =>
   (ingestAllTask as any).run({
     userId: 'user-1',
     startDate: '2026-03-01T00:00:00.000Z',
-    endDate: '2026-03-10T00:00:00.000Z'
+    endDate
   })
 
 describe('ingest-all', () => {
@@ -72,6 +75,49 @@ describe('ingest-all', () => {
       { provider: 'polar', status: 'success', data: outputs['ingest-polar'] }
     ])
     expect(h.deduplicate).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('ingest-all date ranges', () => {
+  const now = '2026-03-09T20:00:00.000Z' // March 10 in Auckland
+  const ends = () =>
+    Object.fromEntries(
+      vi
+        .mocked(dispatchTaskAndWait)
+        .mock.calls.filter(([taskId]) => taskId !== 'process-sync-queue')
+        .map(([taskId, payload]) => [taskId, (payload as any).endDate])
+    )
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date(now), toFake: ['Date'] })
+    vi.mocked(dispatchTaskAndWait).mockReset()
+    vi.mocked(dispatchTaskAndWait).mockResolvedValue({ ok: true, output: { success: true } } as any)
+    h.integrations.mockResolvedValue(
+      ['intervals', 'strava', 'yazio', 'oura'].map((provider) => ({ provider, lastSyncAt: null }))
+    )
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it.each(['2026-04-09T00:00:00.000Z', '2026-03-10'])(
+    'sends days ahead only to Intervals.icu for a sync up to %s',
+    async (endDate) => {
+      await run(endDate)
+
+      expect(ends()).toEqual({
+        'ingest-intervals': endDate,
+        'ingest-strava': now,
+        'ingest-yazio': '2026-03-10T00:00:00.000Z',
+        'ingest-oura': '2026-03-11T00:00:00.000Z'
+      })
+    }
+  )
+
+  it('keeps a range in the past', async () => {
+    await run('2026-02-10')
+
+    expect(new Set(Object.values(ends()))).toEqual(new Set(['2026-02-10']))
   })
 })
 

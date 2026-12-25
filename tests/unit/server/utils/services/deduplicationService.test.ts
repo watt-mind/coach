@@ -61,6 +61,12 @@ describe('deduplicationService.areDuplicates', () => {
       ).toBe(true)
     })
 
+    it('never match each other in a file of Wahoo', () => {
+      const parts = [session(1, 'Ride', 0, 25), session(2, 'Ride', 3, 25)]
+      const [first, second] = parts.map((part) => ({ ...part, source: 'wahoo' }))
+      expect(deduplicationService.areDuplicates(first, second)).toBe(false)
+    })
+
     const permutations = (items: any[]): any[][] =>
       items.length < 2
         ? [items]
@@ -530,7 +536,11 @@ function createTransactionDouble(liveWorkoutIds: string[]) {
         return { count: 1 }
       })
     },
-    workout: { update: workoutUpdate, findUnique: vi.fn(async (_args: any) => null as any) }
+    workout: {
+      findMany: vi.fn(async () => [] as any[]),
+      update: workoutUpdate,
+      findUnique: vi.fn(async (_args: any) => null as any)
+    }
   }
 
   return { live, tx, workoutUpdate }
@@ -591,6 +601,27 @@ function buildGroup(
     toDelete: [duplicateId]
   }
 }
+
+describe('deduplicationService.mergeDuplicateGroup with two planned workouts', () => {
+  it.each([
+    [false, ['planned-other']],
+    [true, []]
+  ])('plans the one of a copy again (hidden before: %s)', async (isDuplicate, expected) => {
+    const { tx } = installTransactionDouble({ liveWorkoutIds: ['garmin', 'strava'] })
+    const update = vi.fn()
+    Object.assign(tx, {
+      $queryRaw: vi.fn(async () => []),
+      plannedWorkout: { update },
+      workout: { ...tx.workout, count: vi.fn(async () => 0) }
+    })
+
+    await deduplicationService.mergeDuplicateGroup(
+      buildGroup('garmin', 'strava', { plannedWorkoutId: 'planned-other', isDuplicate })
+    )
+
+    expect(update.mock.calls.map(([args]) => args.where.id)).toEqual(expected)
+  })
+})
 
 describe('deduplicationService.mergeDuplicateGroup concurrent deletion', () => {
   beforeEach(() => {
@@ -1003,6 +1034,9 @@ describe('deduplicationService.planDuplicateRepair (CW-1180)', () => {
     expect(held(ride, ride, '10:30')).toEqual(['hidden'])
     expect(held(ride, ride, '10:45')).toEqual(['hidden'])
     expect(held(ride, ride, '10:15')).toEqual([])
+    const at = (time: string) => ({ date: new Date(`2026-12-20T${time}Z`) })
+    expect(held(ride, { ...ride, ...at('19:01:36') }, '19:01')).toEqual(['hidden'])
+    expect(held(ride, { ...ride, ...at('18:03:00') }, '18:03')).toEqual([])
     expect(held(ride, { ...ride, distanceMeters: null }, '10:00')).toEqual(['hidden'])
 
     const yoga = { type: 'Yoga', title: 'Yoga', durationSec: 3600 }
@@ -1017,6 +1051,27 @@ describe('deduplicationService.planDuplicateRepair (CW-1180)', () => {
         row('logged', 'manual', '10:00', null, strength)
       ])
     ).toMatchObject({ toShow: ['logged'], held: [] })
+  })
+
+  it('does not hold back what only a broken record covers', () => {
+    const day = 24 * 60 * 60
+    const held = (record: object) =>
+      deduplicationService.planDuplicateRepair([
+        row('record', 'garmin', '00:00', undefined, { type: 'Run', title: 'Long', ...record }),
+        row('run', 'garmin', '10:00', null, { type: 'Run', title: 'Run', durationSec: 900 })
+      ]).held
+    expect(held({ durationSec: 50 * day, distanceMeters: 40_000 })).toEqual([])
+    expect(held({ durationSec: 50 * day, distanceMeters: 5_000_000 })).toEqual([])
+    expect(held({ durationSec: day, distanceMeters: null })).toEqual([])
+    // A 24-hour race, and a session of normal length without a distance
+    expect(held({ durationSec: day, distanceMeters: 120_000 })).toEqual(['run'])
+    expect(held({ durationSec: 11 * 3600 })).toEqual(['run'])
+    // With both hidden, the run is shown and the record is not, whichever has more data
+    const plan = deduplicationService.planDuplicateRepair([
+      row('record', 'garmin', '00:00', null, { durationSec: 50 * day, averageHr: 120 }),
+      row('run', 'garmin', '10:00', null, { durationSec: 900 })
+    ])
+    expect(plan).toMatchObject({ toShow: ['run'], held: ['record'] })
   })
 
   it('checks the other steps again after it held one back', () => {

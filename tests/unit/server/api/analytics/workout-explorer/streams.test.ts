@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getAccessibleWorkout } from '../../../../../../server/utils/analyticsScope'
 import { sportSettingsRepository } from '../../../../../../server/utils/repositories/sportSettingsRepository'
 import handler from '../../../../../../server/api/analytics/workout-explorer/streams.post'
+import { attachStreamToWorkout } from '../../../../../../server/utils/repositories/workoutStreamRepository'
 
 vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -68,5 +69,31 @@ describe('POST /api/analytics/workout-explorer/streams settings owner', () => {
     })
 
     expect(result.unsupportedReason).toContain('Set an FTP')
+  })
+
+  it('cuts a range in its own unit on a chart with another axis', async () => {
+    vi.mocked(getAccessibleWorkout).mockResolvedValue({
+      id: 'w-1',
+      userId: 'athlete',
+      type: 'Ride',
+      date: new Date('2026-03-10T00:00:00Z')
+    } as any)
+    vi.mocked(attachStreamToWorkout).mockResolvedValueOnce({
+      streams: { time: [0, 10, 20, 30], distance: [0, 100, 200, 300], watts: [1, 2, 3, 4] }
+    } as any)
+
+    const result = await (handler as any)({
+      body: {
+        analysis: {
+          type: 'single_workout',
+          mode: 'stream',
+          workoutId: 'w-1',
+          alignment: 'distance',
+          range: { start: 10, end: 20, alignment: 'elapsed_time' }
+        }
+      }
+    })
+
+    expect(result.datasets[0].data.map((point: any) => point.x)).toEqual([100, 200])
   })
 })

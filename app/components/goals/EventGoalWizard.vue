@@ -848,7 +848,11 @@
       targetValue: form.targetValue,
       type: selectedType.value,
       aiContext,
-      metric: form.metric,
+      // Weight goals have no metric field in this form
+      metric:
+        selectedType.value === 'BODY_COMPOSITION'
+          ? (isEditMode.value && form.metric) || 'weight_kg'
+          : form.metric || undefined,
       phase: form.phase,
       eventId: form.eventId,
       eventIds: form.eventIds,
@@ -933,6 +937,7 @@
       form.expectedDuration = props.goal.duration
       form.terrain = props.goal.terrain || 'Rolling'
       form.phase = props.goal.phase || 'BASE'
+      form.metric = props.goal.metric || ''
       form.eventId = props.goal.eventId
       form.eventIds =
         props.goal.events?.map((e: any) => e.id) || (props.goal.eventId ? [props.goal.eventId] : []) // Note: events relation usually returns Event objects with id, not join table with eventId

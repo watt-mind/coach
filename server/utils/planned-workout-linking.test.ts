@@ -80,6 +80,7 @@ describe('planned workout linking', () => {
     ] as any)
 
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
       workout: {
         findFirst: vi.fn().mockResolvedValue({ plannedWorkoutId: null }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 })
@@ -347,6 +348,7 @@ describe('planned workout linking', () => {
   it('lets an unlink that lands before the transaction win', async () => {
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([runPlan] as any)
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
       workout: {
         findFirst: vi
           .fn()
@@ -369,6 +371,7 @@ describe('planned workout linking', () => {
     ['leaves an unlinked activity and its plan alone', 0]
   ])('provider pairing %s', async (_name, count) => {
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
       workout: {
         findFirst: vi.fn().mockResolvedValue(null),
         updateMany: vi.fn().mockResolvedValue({ count })
@@ -388,4 +391,31 @@ describe('planned workout linking', () => {
       count ? ['workout-1', 'planned-1'] : []
     )
   })
+
+  it.each([
+    ['another plan', 'planned-0', ['planned-1', 'planned-0']],
+    ['the same plan', 'planned-1', ['planned-1']]
+  ])(
+    'provider pairing after %s reopens only a plan left behind',
+    async (_name, before, updated) => {
+      const tx = {
+        $queryRaw: vi.fn(),
+        planAdherence: { deleteMany: vi.fn() },
+        workout: {
+          findFirst: vi
+            .fn()
+            .mockResolvedValueOnce(null)
+            .mockResolvedValue({ plannedWorkoutId: before }),
+          updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+          count: vi.fn().mockResolvedValue(0)
+        },
+        plannedWorkout: { update: vi.fn() }
+      }
+      vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => callback(tx))
+
+      await linkWorkoutToPairedPlannedWorkout('user-1', 'workout-1', 'planned-1')
+
+      expect(tx.plannedWorkout.update.mock.calls.map(([call]) => call.where.id)).toEqual(updated)
+    }
+  )
 })

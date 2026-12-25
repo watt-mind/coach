@@ -1,8 +1,8 @@
 <template>
-  <UCard
+  <section
     v-if="isOnboarded"
-    :ui="{ root: 'rounded-xl' }"
-    class="relative flex h-full flex-col overflow-hidden"
+    class="relative rounded-xl border border-default bg-default p-4 sm:p-5"
+    data-testid="today-answer"
   >
     <UDropdownMenu :items="moreItems" :content="{ align: 'end' }">
       <UButton
@@ -13,286 +13,284 @@
         :aria-label="$t({ key: 'navbar_more_actions', ns: 'common' })"
       />
     </UDropdownMenu>
-    <div
-      v-if="
-        recommendationStore.loading ||
-        recommendationStore.workoutsLoaded === false ||
-        recommendationStore.generating ||
-        recommendationStore.generatingAdHoc
-      "
-      class="text-sm text-muted py-4 text-center flex-grow"
-    >
-      <UIcon name="i-ph-circle-notch-bold" class="w-5 h-5 animate-spin inline" />
-      <p class="mt-2">{{ getLoadingText() }}</p>
-      <p
-        v-if="recommendationStore.generating || recommendationStore.generatingAdHoc"
-        class="text-xs mt-1"
-      >
-        {{ t('training_recommendation_loading_time_warning') }}
-      </p>
-    </div>
 
-    <div v-else class="flex-grow space-y-5">
-      <div v-if="decision" class="max-w-prose space-y-1 pr-8">
-        <p class="text-sm font-medium text-muted">
-          {{ t('training_recommendation_coach_says') }}
-        </p>
-        <h2 class="text-2xl font-semibold text-highlighted sm:text-3xl">{{ decision }}</h2>
-        <p class="break-words text-base leading-relaxed text-default">
-          {{ recommendationStore.todayRecommendation?.reasoning }}
+    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-8">
+      <!-- What to do today -->
+      <div v-if="isBusy" class="self-center py-8 text-center text-sm text-muted" role="status">
+        <UIcon name="i-ph-circle-notch-bold" class="inline size-5 animate-spin" />
+        <p class="mt-2">{{ getLoadingText() }}</p>
+        <p
+          v-if="recommendationStore.generating || recommendationStore.generatingAdHoc"
+          class="mt-1 text-xs"
+        >
+          {{ t('training_recommendation_loading_time_warning') }}
         </p>
       </div>
 
-      <!-- The Plan Section -->
-      <div :class="decision && 'border-t border-default pt-5'">
-        <ul v-if="recommendationStore.todayWorkouts.length > 0" class="divide-y divide-default">
-          <li
-            v-for="workout in recommendationStore.todayWorkouts"
-            :key="workout.id"
-            class="py-4 first:pt-0 last:pb-0"
+      <div v-else class="min-w-0 space-y-5">
+        <div v-if="answer" class="max-w-prose space-y-1 pr-8">
+          <p v-if="answer.label" class="text-sm font-medium text-muted">{{ answer.label }}</p>
+          <h2 class="text-2xl font-semibold text-highlighted sm:text-3xl">{{ answer.title }}</h2>
+          <p class="break-words text-base leading-relaxed text-default">{{ answer.text }}</p>
+        </div>
+
+        <template v-if="today.adviceApplies">
+          <p
+            v-if="answer?.text !== recommendation.reasoning"
+            class="max-w-prose pr-8 break-words text-base leading-relaxed text-default"
           >
-            <NuxtLink :to="`/workouts/planned/${workout.id}`" class="group block space-y-4">
-              <span class="flex min-w-0 items-start gap-3 pr-8">
-                <UiSportIcon :type="workout.type" size="lg" />
-                <span class="min-w-0">
-                  <span class="flex flex-wrap items-center gap-x-2">
-                    <span
-                      class="break-words font-semibold text-highlighted transition-colors group-hover:text-primary"
-                      :class="decision ? 'text-lg' : 'text-xl leading-7 sm:text-3xl sm:leading-9'"
-                      >{{ workout.title }}</span
-                    >
-                    <UBadge
-                      v-if="workout.completed"
-                      color="success"
-                      variant="subtle"
-                      size="sm"
-                      class="shrink-0"
-                    >
-                      {{ t('training_recommendation_done') }}
-                    </UBadge>
-                  </span>
-                  <span class="block text-base text-muted">{{ workoutMeta(workout) }}</span>
-                </span>
-              </span>
-              <MiniWorkoutChart
-                v-if="hasIntensityChart(workout)"
-                class="h-20 w-full sm:h-36"
-                :workout="workout"
-                :sport-settings="getChartSportSettings(workout)"
-                :preference="getChartPreference(workout)"
-              />
-            </NuxtLink>
-          </li>
-        </ul>
+            {{ recommendation.reasoning }}
+          </p>
+
+          <div
+            v-if="recommendation.analysisJson?.suggested_modifications"
+            class="max-w-prose rounded-lg bg-muted p-4"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <h3 class="text-sm font-semibold text-highlighted">
+                {{ t('training_recommendation_suggested_modification') }}
+              </h3>
+              <UBadge
+                v-if="recommendation.userAccepted"
+                color="success"
+                variant="subtle"
+                size="sm"
+                icon="i-ph-check-bold"
+              >
+                {{ t('training_recommendation_accepted') }}
+              </UBadge>
+            </div>
+            <p class="mt-1 break-words text-base text-default">
+              {{ recommendation.analysisJson.suggested_modifications.description }}
+            </p>
+            <p v-if="canAccept" class="mt-1 text-sm text-muted">
+              {{ t('training_recommendation_proposal_only') }}
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <UButton v-if="canAccept" size="lg" :loading="accepting" @click="handleAccept">
+              {{ t('training_recommendation_accept_button') }}
+            </UButton>
+            <UButton
+              size="lg"
+              color="neutral"
+              variant="outline"
+              :icon="
+                isRecommendationLocked ? 'i-ph-lock-simple-bold' : 'i-ph-sliders-horizontal-bold'
+              "
+              :loading="isSyncingForAnalysis"
+              @click="handleAnalyzeClick"
+            >
+              {{ getButtonLabel() }}
+            </UButton>
+            <UBadge v-if="adviceNote" v-bind="adviceNote" size="sm" />
+            <AiFeedback
+              v-if="recommendation.llmUsageId"
+              class="ml-auto"
+              :llm-usage-id="recommendation.llmUsageId"
+              :initial-feedback="recommendation.feedback"
+              :initial-feedback-text="recommendation.feedbackText"
+            />
+          </div>
+        </template>
+
+        <div v-if="mainWorkout" class="space-y-4" :class="answer && 'border-t border-default pt-5'">
+          <component
+            :is="answer ? 'h3' : 'h2'"
+            class="flex min-w-0 items-start gap-3"
+            :class="!answer && 'pr-8'"
+          >
+            <UiSportIcon :type="mainWorkout.type" size="lg" />
+            <span class="min-w-0">
+              <NuxtLink
+                :to="workoutLink(mainWorkout)"
+                class="break-words font-semibold text-highlighted transition-colors hover:text-primary"
+                :class="answer ? 'text-lg' : 'text-xl leading-7 sm:text-3xl sm:leading-9'"
+                >{{ mainWorkout.title }}</NuxtLink
+              >
+              <span class="block text-base font-normal text-muted">{{
+                workoutMeta(mainWorkout)
+              }}</span>
+            </span>
+          </component>
+          <NuxtLink
+            v-if="hasIntensityChart(mainWorkout) && !mainWorkout.completed"
+            :to="workoutLink(mainWorkout)"
+            tabindex="-1"
+            aria-hidden="true"
+            class="block"
+          >
+            <MiniWorkoutChart
+              class="h-20 w-full sm:h-36"
+              :class="{ 'lg:h-56': !answer }"
+              :workout="mainWorkout"
+              :sport-settings="getChartSportSettings(mainWorkout)"
+              :preference="getChartPreference(mainWorkout)"
+            />
+          </NuxtLink>
+          <ul
+            v-if="exercises.length && !mainWorkout.completed"
+            class="max-w-md divide-y divide-default"
+          >
+            <li
+              v-for="exercise in exercises"
+              :key="exercise.id"
+              class="flex items-baseline justify-between gap-4 py-2 text-base"
+            >
+              <span class="min-w-0 break-words text-default">{{ exercise.name }}</span>
+              <span class="shrink-0 tabular-nums text-muted">{{ exercise.amount }}</span>
+            </li>
+          </ul>
+          <p
+            v-else-if="showsDescription"
+            class="line-clamp-4 max-w-prose whitespace-pre-line break-words text-base text-toned"
+          >
+            {{ mainWorkout.description }}
+          </p>
+          <UButton
+            v-if="allDone && completedActivity(mainWorkout)"
+            :to="workoutLink(mainWorkout)"
+            color="neutral"
+            variant="outline"
+          >
+            {{ t('today_see_result') }}
+          </UButton>
+        </div>
 
         <div v-else class="space-y-3">
-          <h2 v-if="!decision" class="text-2xl font-semibold text-highlighted sm:text-3xl">
+          <h2 v-if="!answer" class="pr-8 text-2xl font-semibold text-highlighted sm:text-3xl">
             {{ t('training_recommendation_no_workout') }}
           </h2>
-          <p v-else class="text-sm text-muted">{{ t('training_recommendation_no_workout') }}</p>
           <UButton
             size="sm"
             color="neutral"
             variant="outline"
             icon="i-ph-sparkle-bold"
-            @click="
-              () => {
-                void openCreateAdHoc()
-              }
-            "
+            @click="openCreateAdHoc"
           >
             {{ t('training_recommendation_generate') }}
           </UButton>
         </div>
+
+        <div v-if="otherWorkouts.length">
+          <h3 class="text-sm font-medium text-muted">{{ t('today_also') }}</h3>
+          <ul class="mt-1 divide-y divide-default">
+            <li v-for="workout in otherWorkouts" :key="workout.id">
+              <NuxtLink
+                :to="workoutLink(workout)"
+                class="group flex items-center gap-3 py-2.5 text-sm"
+              >
+                <UiSportIcon :type="workout.type" />
+                <span class="min-w-0 flex-1">
+                  <span
+                    class="block break-words font-medium text-highlighted transition-colors group-hover:text-primary"
+                    >{{ workout.title }}</span
+                  >
+                  <span class="block text-muted">{{ workoutMeta(workout) }}</span>
+                </span>
+                <UBadge v-if="workout.completed" color="success" variant="subtle" size="sm">
+                  {{ t('training_recommendation_done') }}
+                </UBadge>
+              </NuxtLink>
+            </li>
+          </ul>
+        </div>
+
+        <UButton
+          v-if="mayHaveTrained"
+          size="lg"
+          color="neutral"
+          variant="link"
+          class="px-0"
+          :loading="integrationStore.syncingData"
+          @click="$emit('sync')"
+        >
+          {{ t('training_recommendation_already_trained') }}
+        </UButton>
       </div>
 
-      <div v-if="activeRecoveryItems.length" class="space-y-2">
-        <h3 class="text-sm font-medium text-muted">
-          {{ t('training_recommendation_recovery_title') }}
-        </h3>
-        <div class="flex flex-wrap gap-2">
+      <!-- Am I ready for it -->
+      <DashboardReadinessPanel
+        :training-ahead="today.clearToTrain && !hasComplaint"
+        class="border-t border-default pt-5 lg:border-l lg:border-t-0 lg:pl-8 lg:pr-6 lg:pt-0"
+      >
+        <div v-if="contextItems.length" class="flex flex-wrap gap-2">
           <button
-            v-for="item in activeRecoveryItems"
+            v-for="item in contextItems"
             :key="item.id"
             type="button"
             class="inline-flex items-center gap-2 rounded-full border bg-default px-3 py-1.5 text-xs font-medium transition-colors hover:bg-muted"
             :class="contextChipClass(item.sourceType)"
-            @click="
-              () => {
-                void openRecoveryItem(item)
-              }
-            "
+            @click="openRecoveryItem(item)"
           >
-            <div
+            <span
               class="flex size-6 items-center justify-center rounded-full"
               :style="{ backgroundColor: item.color }"
             >
               <UIcon :name="item.icon" class="size-3.5 text-highlighted" />
-            </div>
+            </span>
             <span>{{ item.label }}</span>
             <span class="text-2xs font-medium text-muted">{{
               contextSourceLabel(item.sourceType)
             }}</span>
           </button>
         </div>
-      </div>
 
-      <!-- The Insight Section -->
-      <div
-        v-if="recommendationStore.todayRecommendation"
-        class="space-y-4 border-t border-default pt-4"
-      >
-        <p v-if="!decision" class="max-w-prose break-words text-base leading-relaxed text-default">
-          {{ recommendationStore.todayRecommendation.reasoning }}
-        </p>
-
-        <div v-if="checkinStore.currentCheckin?.questions?.length">
+        <div v-if="checkinStore.isCompleted" class="border-t border-default pt-4">
           <div class="flex items-center justify-between gap-2">
-            <p class="text-sm font-semibold text-highlighted">
-              {{ t('training_recommendation_submission') }}
-            </p>
+            <h3 class="text-sm font-semibold text-highlighted">
+              {{ t('training_recommendation_checkin_title') }}
+            </h3>
             <UButton
               color="neutral"
               variant="ghost"
               size="xs"
-              @click="
-                () => {
-                  void $emit('open-checkin')
-                }
-              "
+              icon="i-ph-pencil-simple-bold"
+              :aria-label="t('training_recommendation_checkin_edit')"
+              @click="$emit('open-checkin')"
+            />
+          </div>
+          <ul v-if="checkinAnswers.length" class="mt-1 space-y-0.5 text-sm text-muted">
+            <li v-for="item in checkinAnswers" :key="item.text">
+              {{ item.text }} <span class="font-medium text-default">{{ item.answer }}</span>
+            </li>
+          </ul>
+          <p v-if="checkinNote" class="mt-1 break-words text-sm text-muted">{{ checkinNote }}</p>
+        </div>
+
+        <div v-if="nextStep && !isBusy" class="space-y-3 border-t border-default pt-4">
+          <div>
+            <h3 class="text-base font-semibold text-highlighted">{{ nextStep.title }}</h3>
+            <p v-if="nextStep.hint" class="text-sm text-muted">{{ nextStep.hint }}</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <UButton
+              v-if="!checkinStore.isCompleted"
+              icon="i-ph-clipboard-text-bold"
+              size="lg"
+              :color="canAccept ? 'neutral' : 'primary'"
+              :variant="canAccept ? 'outline' : 'solid'"
+              @click="$emit('open-checkin')"
             >
-              {{ t('training_recommendation_checkin_edit') }}
+              {{ t('training_recommendation_daily_checkin_button') }}
             </UButton>
+            <template v-else>
+              <UButton
+                size="lg"
+                :icon="isRecommendationLocked ? 'i-ph-lock-simple-bold' : 'i-ph-sparkle-bold'"
+                :loading="isSyncingForAnalysis"
+                @click="handleAnalyzeClick"
+              >
+                {{ getButtonLabel() }}
+              </UButton>
+              <UBadge v-if="adviceNote" v-bind="adviceNote" size="sm" />
+            </template>
           </div>
-          <p class="mt-1 text-xs text-muted">
-            {{ todayCheckinSummary }}
-          </p>
         </div>
-
-        <div
-          v-if="recommendationStore.todayRecommendation.analysisJson?.suggested_modifications"
-          class="border-l-2 border-primary pl-4"
-        >
-          <div class="flex justify-between items-start mb-2 gap-2">
-            <p class="text-sm font-semibold text-highlighted">
-              {{ t('training_recommendation_suggested_modification') }}
-            </p>
-            <div
-              v-if="recommendationStore.todayRecommendation.userAccepted"
-              class="shrink-0 flex items-center gap-1 text-success text-xs font-semibold bg-success/10 px-2 py-0.5 rounded"
-            >
-              <UIcon name="i-ph-check-bold" class="w-3 h-3" />
-              <span>{{ t('training_recommendation_accepted') }}</span>
-            </div>
-          </div>
-          <p class="text-sm text-default break-words leading-snug">
-            {{
-              recommendationStore.todayRecommendation.analysisJson.suggested_modifications
-                .description
-            }}
-          </p>
-          <p class="mt-2 text-2xs text-muted">
-            {{ t('training_recommendation_proposal_only') }}
-          </p>
-        </div>
-
-        <div class="flex justify-end pt-2">
-          <AiFeedback
-            v-if="recommendationStore.todayRecommendation.llmUsageId"
-            :llm-usage-id="recommendationStore.todayRecommendation.llmUsageId"
-            :initial-feedback="recommendationStore.todayRecommendation.feedback"
-            :initial-feedback-text="recommendationStore.todayRecommendation.feedbackText"
-          />
-        </div>
-      </div>
+      </DashboardReadinessPanel>
     </div>
-
-    <template #footer>
-      <div class="space-y-3 border-t border-default pt-4">
-        <div v-if="nextStep">
-          <p class="text-lg font-semibold text-highlighted">{{ nextStep.title }}</p>
-          <p v-if="nextStep.hint" class="max-w-prose text-base text-muted">{{ nextStep.hint }}</p>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <UButton
-            v-if="canAccept && !recommendationStore.generating"
-            size="lg"
-            :loading="accepting"
-            @click="
-              () => {
-                void handleAccept()
-              }
-            "
-          >
-            {{ t('training_recommendation_accept_button') }}
-          </UButton>
-          <UButton
-            v-if="!checkinStore.isCompleted && !allDone"
-            icon="i-ph-clipboard-text-bold"
-            size="lg"
-            :color="canAccept ? 'neutral' : 'primary'"
-            :variant="canAccept ? 'outline' : 'solid'"
-            @click.stop="$emit('open-checkin')"
-          >
-            {{ t('training_recommendation_daily_checkin_button') }}
-          </UButton>
-          <UButton
-            v-if="showAdviceButton"
-            size="lg"
-            :color="checkinStore.isCompleted && !canAccept && !hasAdvice ? 'primary' : 'neutral'"
-            :variant="checkinStore.isCompleted && !canAccept && !hasAdvice ? 'solid' : 'outline'"
-            :loading="recommendationStore.generating || isSyncingForAnalysis"
-            :disabled="
-              recommendationStore.generating ||
-              recommendationStore.generatingAdHoc ||
-              isSyncingForAnalysis
-            "
-            :icon="
-              isRecommendationLocked
-                ? 'i-ph-lock-simple-bold'
-                : !recommendationStore.todayRecommendation
-                  ? 'i-ph-sparkle-bold'
-                  : 'i-ph-sliders-horizontal-bold'
-            "
-            @click="
-              () => {
-                void handleAnalyzeClick()
-              }
-            "
-          >
-            {{ getButtonLabel() }}
-          </UButton>
-          <UButton
-            v-if="mayHaveTrained"
-            size="lg"
-            color="neutral"
-            variant="link"
-            class="px-0 sm:px-2"
-            :loading="integrationStore.syncingData"
-            @click="$emit('sync')"
-          >
-            {{ t('training_recommendation_already_trained') }}
-          </UButton>
-          <UBadge
-            v-if="showAdviceButton && isRecommendationLocked"
-            color="warning"
-            variant="subtle"
-            size="xs"
-          >
-            {{ lockedTierLabel }}
-          </UBadge>
-          <UBadge
-            v-else-if="showAdviceButton && recommendationRemainingLabel"
-            color="neutral"
-            variant="subtle"
-            size="xs"
-          >
-            {{ recommendationRemainingLabel }}
-          </UBadge>
-        </div>
-      </div>
-    </template>
-  </UCard>
+  </section>
 
   <DashboardCreateAdHocModal
     v-model:open="showCreateAdHoc"
@@ -323,11 +321,18 @@
   import DashboardCreateAdHocModal from '~/components/dashboard/DashboardCreateAdHocModal.vue'
   import DashboardRefineRecommendationModal from '~/components/dashboard/DashboardRefineRecommendationModal.vue'
   import RecoveryContextSlideover from '~/components/recovery/RecoveryContextSlideover.vue'
+  import DashboardReadinessPanel from '~/components/dashboard/ReadinessPanel.vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
   import { formatCompactDuration } from '~/utils/duration'
-  import { isUnplannedSessionAdvice } from '~/utils/recommendation'
+  import { planResult } from '~/utils/plan-vs-done'
+  import { todayAnswer } from '~/utils/today-answer'
+  import {
+    flattenStrengthBlocksToExercises,
+    normalizeStrengthBlocks
+  } from '~/utils/strengthWorkout'
   import { getDefaultSportSettings, getSportSettingsForActivity } from '~/utils/sportSettings'
+  import { formatStressScore } from '~~/shared/training-load'
   import type { RecoveryContextItem, RecoveryContextSourceType } from '~/types/recovery-context'
 
   const { activityTypeLabel } = useEnumLabel()
@@ -340,13 +345,29 @@
     !workout.structuredWorkout.blocks?.length
 
   const { t } = useTranslate('dashboard')
+  const { t: tWorkout } = useTranslate('workout')
 
+  /** The latest recorded activity of a planned workout, once there is one. */
+  const completedActivity = (workout: any) =>
+    (workout.completed && workout.completedWorkouts?.[0]) || null
+
+  const workoutLink = (workout: any) => {
+    const activity = completedActivity(workout)
+    return activity ? `/workouts/${activity.id}` : `/workouts/planned/${workout.id}`
+  }
+
+  /** What is planned, or how it went once it is done. */
   function workoutMeta(workout: any): string {
     if (workout.type === 'Rest') return t.value('training_recommendation_rest_day')
+    const activity = completedActivity(workout)
+    // A plan done in several recordings can't be measured by one of them.
+    const whole = workout.completedWorkouts?.length === 1 ? activity : null
+    const amounts = whole ?? workout
+    const result = planResult(workout, whole)
     return [
-      workout.durationSec && formatCompactDuration(Math.round(workout.durationSec / 60) * 60),
-      workout.tss && `${Math.round(workout.tss)} TSS`,
-      activityTypeLabel(workout.type)
+      amounts.durationSec && formatCompactDuration(Math.round(amounts.durationSec / 60) * 60),
+      formatStressScore(amounts),
+      result ? tWorkout.value(`result_${result}`) : activityTypeLabel(workout.type)
     ]
       .filter(Boolean)
       .join(' · ')
@@ -396,74 +417,123 @@
     computed(() => 14)
   )
 
+  // The check-in has its own place below the numbers.
+  const contextItems = computed(() =>
+    (activeRecoveryItems.value as RecoveryContextItem[]).filter(
+      ({ kind }) => kind !== 'daily_checkin'
+    )
+  )
+
+  /** Something the athlete logged, or an illness or injury in the calendar: no "ready to train". */
+  const hasComplaint = computed(() =>
+    contextItems.value.some(
+      ({ sourceType, category, label }) =>
+        sourceType === 'manual_event' ||
+        /\b(sick|ill|illness|injur\w*)\b/i.test(`${category} ${label}`)
+    )
+  )
+
   onMounted(async () => {
     await recommendationStore.fetchTodayWorkout()
   })
 
-  const todayCheckinSummary = computed(() => {
-    const questions = checkinStore.currentCheckin?.questions || []
-    const answered = questions.filter((question: any) => question.answer)
-    const summary = answered
-      .slice(0, 2)
-      .map((question: any) => `${question.text}: ${question.answer}`)
-      .join(' • ')
-
-    if (summary && checkinStore.currentCheckin?.userNotes) {
-      return `${summary} • ${checkinStore.currentCheckin.userNotes}`
-    }
-
-    return (
-      summary ||
-      checkinStore.currentCheckin?.userNotes ||
-      t.value('training_recommendation_checkin_submitted')
-    )
-  })
-
-  /** The coach's answer in a few words, once there is one for today. */
-  const decision = computed(() => {
-    const recommendation = recommendationStore.todayRecommendation
-    if (recommendation?.status !== 'COMPLETED' || !recommendation.recommendation) return ''
-    // Without a planned workout, "proceed" or "modify" has nothing to refer to.
-    if (isUnplannedSessionAdvice(recommendation)) return ''
-    return getRecommendationLabel(recommendation.recommendation)
-  })
-
-  const hasAdvice = computed(
-    () => !!decision.value || isUnplannedSessionAdvice(recommendationStore.todayRecommendation)
+  const checkinAnswers = computed(() =>
+    ((checkinStore.currentCheckin?.questions || []) as { text: string; answer?: string }[])
+      .filter(({ answer }) => answer)
+      .slice(0, 3)
+      .map(({ text, answer }) => ({
+        text: text.endsWith('?') ? text : `${text}:`,
+        answer:
+          answer === 'YES'
+            ? t.value('daily_checkin_answer_yes')
+            : answer === 'NO'
+              ? t.value('daily_checkin_answer_no')
+              : answer
+      }))
   )
+  const checkinNote = computed(
+    () =>
+      checkinStore.currentCheckin?.userNotes ||
+      (checkinAnswers.value.length ? '' : t.value('training_recommendation_checkin_submitted'))
+  )
+
+  const recommendation = computed(() => recommendationStore.todayRecommendation)
+
+  const isBusy = computed(
+    () =>
+      recommendationStore.loading ||
+      recommendationStore.workoutsLoaded === false ||
+      recommendationStore.generating ||
+      recommendationStore.generatingAdHoc
+  )
+
+  const today = computed(() => todayAnswer(recommendationStore.todayWorkouts, recommendation.value))
+  const allDone = computed(() => today.value.allDone)
+
+  /** What the card opens with. Without an answer yet, the workout itself is the headline. */
+  const answer = computed(() => {
+    const { lead } = today.value
+    if (!lead) return null
+    if (lead === 'done') {
+      return {
+        label: '',
+        title: t.value('training_recommendation_done_title'),
+        text: t.value('training_recommendation_done_hint')
+      }
+    }
+    return {
+      label: t.value('training_recommendation_coach_says'),
+      // Without a plan for today there is nothing to go ahead with or to change.
+      title:
+        lead === 'decision'
+          ? getRecommendationLabel(recommendation.value.recommendation)
+          : t.value('training_recommendation_no_workout'),
+      text: recommendation.value.reasoning
+    }
+  })
 
   const { getUserLocalTime } = useFormat()
 
-  const plannedToday = computed(() =>
-    recommendationStore.todayWorkouts.filter((workout: any) => workout.type !== 'Rest')
+  const mainWorkout = computed(() => today.value.main)
+  const MAX_EXERCISES = 6
+  const exercises = computed(() => {
+    if (!mainWorkout.value || hasIntensityChart(mainWorkout.value)) return []
+    return flattenStrengthBlocksToExercises(
+      normalizeStrengthBlocks(mainWorkout.value.structuredWorkout)
+    )
+      .filter(({ name }) => name)
+      .slice(0, MAX_EXERCISES)
+      .map(({ id, name, sets, reps }) => ({ id, name, amount: reps ? `${sets} × ${reps}` : '' }))
+  })
+  // A workout with a chart or a list explains itself.
+  const showsDescription = computed(
+    () =>
+      Boolean(mainWorkout.value?.description) &&
+      !mainWorkout.value.completed &&
+      !hasIntensityChart(mainWorkout.value)
   )
-  const allDone = computed(
-    () => plannedToday.value.length > 0 && plannedToday.value.every((w: any) => w.completed)
+
+  const otherWorkouts = computed(() =>
+    recommendationStore.todayWorkouts.filter((w: any) => w !== mainWorkout.value)
   )
   const now = useNow({ interval: 60_000 })
   const isMorning = computed(() => !!now.value && getUserLocalTime() < '11:00')
 
   /** A planned workout that is still open late in the day may only be missing its upload. */
-  const mayHaveTrained = computed(
-    () => !isMorning.value && plannedToday.value.some((workout: any) => !workout.completed)
-  )
+  const mayHaveTrained = computed(() => !isMorning.value && today.value.open.length > 0)
 
   /** The one thing to do before the coach can give advice. */
   const nextStep = computed(() => {
-    if (hasAdvice.value) return null
-    if (allDone.value) {
-      return {
-        title: t.value('training_recommendation_done_title'),
-        hint: t.value('training_recommendation_done_hint')
-      }
-    }
+    if (allDone.value) return null
+    // The advice, also one that failed, has its own button.
+    if (recommendation.value && checkinStore.isCompleted) return null
     if (checkinStore.isCompleted) {
       return {
         title: t.value('training_recommendation_ready_title'),
         hint: t.value('training_recommendation_ready_hint')
       }
     }
-    if (!plannedToday.value.length) {
+    if (!today.value.open.length) {
       return { title: t.value('training_recommendation_checkin_question_today'), hint: '' }
     }
     return {
@@ -478,8 +548,22 @@
 
   // Before the check-in the advice waits in the menu, so that the card asks for one thing.
   const showAdviceButton = computed(
-    () => !!recommendationStore.todayRecommendation || (checkinStore.isCompleted && !allDone.value)
+    () => today.value.adviceApplies || (!allDone.value && checkinStore.isCompleted)
   )
+
+  /** What the advice costs: a plan the athlete doesn't have, or one of the few left this week. */
+  const adviceNote = computed(() => {
+    if (isRecommendationLocked.value) {
+      return { color: 'warning', variant: 'subtle', label: lockedTierLabel.value } as const
+    }
+    return recommendationRemainingLabel.value
+      ? ({
+          color: 'neutral',
+          variant: 'subtle',
+          label: recommendationRemainingLabel.value
+        } as const)
+      : null
+  })
 
   const moreItems = computed(() => [
     [
@@ -530,12 +614,12 @@
     ]
   ])
 
-  const canAccept = computed(() => {
-    return (
-      recommendationStore.todayRecommendation?.analysisJson?.suggested_modifications &&
-      !recommendationStore.todayRecommendation?.userAccepted
-    )
-  })
+  const canAccept = computed(
+    () =>
+      today.value.adviceApplies &&
+      Boolean(recommendation.value?.analysisJson?.suggested_modifications) &&
+      !recommendation.value.userAccepted
+  )
 
   function getChartPreference(workout: any): 'power' | 'hr' | 'pace' {
     const primaryMetric = String(

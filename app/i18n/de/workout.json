@@ -1363,5 +1363,13 @@
   "interval_type": "Art",
   "detail_copy_failed": "Der Link konnte nicht kopiert werden. Markiere und kopiere ihn von Hand.",
   "map_no_laps": "Keine Runden in dieser Aufzeichnung",
-  "pacing_no_recording": "Diese Aufzeichnung enthält keine Distanz im Zeitverlauf, daher gibt es keine Pacing-Auswertung."
+  "pacing_no_recording": "Diese Aufzeichnung enthält keine Distanz im Zeitverlauf, daher gibt es keine Pacing-Auswertung.",
+  "result_as_planned": "Wie geplant absolviert",
+  "result_shorter": "Kürzer als geplant",
+  "result_longer": "Länger als geplant",
+  "result_easier": "Leichter als geplant",
+  "result_harder": "Härter als geplant",
+  "result_planned": "geplant {value}",
+  "result_target": "Ziel {value}",
+  "result_intervals": "{count, plural, one {# Intervall} other {# Intervalle}}"
 }

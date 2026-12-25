@@ -61,7 +61,7 @@ backfillFeelCommand
         processedCount++
 
         const raw = workout.rawJson as any
-        if (!raw) {
+        if (!raw || workout.manuallyEditedFields.includes('feel')) {
           skippedCount++
           continue
         }

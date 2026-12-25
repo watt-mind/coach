@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { findDuplicateGroup, hideBehind } from '../../utils/duplicate-group'
+import { completeLinkedPlan } from '../../utils/planned-workout-linking'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
 
 defineRouteMeta({
@@ -99,39 +100,32 @@ export default defineEventHandler(async (event) => {
         secondaryWorkoutId
       ])
 
-      // If primary needs a planned workout link and secondary has one, take it
-      if (!primaryWorkout.plannedWorkoutId && secondaryWorkout.plannedWorkoutId) {
+      // If primary needs a planned workout link, take the one of a visible workout first: the plan
+      // of a hidden copy may be open again
+      const linked = copies.filter((w) => !w.isDuplicate && w.plannedWorkoutId)
+      const copiedPlanId = (
+        linked.find((w) => w.id === secondaryWorkoutId) ??
+        linked[0] ??
+        secondaryWorkout
+      ).plannedWorkoutId
+      if (!primaryWorkout.plannedWorkoutId && copiedPlanId) {
         await tx.workout.update({
           where: { id: primaryWorkoutId },
           data: {
-            plannedWorkoutId: secondaryWorkout.plannedWorkoutId
-          }
-        })
-
-        // Ensure the planned workout is marked as completed
-        await tx.plannedWorkout.update({
-          where: { id: secondaryWorkout.plannedWorkoutId },
-          data: {
-            completed: true,
-            completionStatus: 'COMPLETED'
+            plannedWorkoutId: copiedPlanId
           }
         })
       }
 
       // An unlink of either copy applies to both, unless the merged activity has a plan
       const autoLinkDisabledAt =
-        primaryWorkout.plannedWorkoutId || secondaryWorkout.plannedWorkoutId
+        primaryWorkout.plannedWorkoutId || copiedPlanId
           ? null
           : (primaryWorkout.autoLinkDisabledAt ?? secondaryWorkout.autoLinkDisabledAt)
 
-      // Mark secondary as duplicate
       await tx.workout.update({
         where: { id: secondaryWorkoutId },
-        data: {
-          isDuplicate: true,
-          duplicateOf: primaryWorkoutId,
-          autoLinkDisabledAt
-        }
+        data: { autoLinkDisabledAt }
       })
 
       // Merging by hand lifts an earlier separation of these activities and their copies
@@ -154,8 +148,10 @@ export default defineEventHandler(async (event) => {
           autoLinkDisabledAt
         }
       })
+      await completeLinkedPlan(tx, primaryWorkout.plannedWorkoutId || copiedPlanId)
 
-      // Copies of either side must not stay behind a workout that is now hidden
+      // Mark the secondary as duplicate. Copies of either side must not stay behind a workout that
+      // is now hidden.
       await hideBehind(tx, primaryWorkout.userId, primaryWorkoutId, [...copyIds])
     })
 

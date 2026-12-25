@@ -143,6 +143,10 @@ describe('buildWorkoutAnalysisData', () => {
     expect(data.intervals[1].type).toBe('RECOVERY')
   })
 
+  it('passes the calories burned on', () => {
+    expect(buildWorkoutAnalysisData({ type: 'Run', calories: 500 }).calories).toBe(500)
+  })
+
   it('doubles per-foot cadence for running workouts', () => {
     const data = buildWorkoutAnalysisData({
       type: 'TrailRun',

@@ -471,6 +471,7 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
   }
   if (workout.intensity) data.intensity = workout.intensity
   if (workout.kilojoules) data.kilojoules = workout.kilojoules
+  if (workout.calories) data.calories = workout.calories
 
   // Performance metrics
   if (workout.variabilityIndex) data.variability_index = workout.variabilityIndex
@@ -1569,7 +1570,9 @@ When analyzing "Execution" and "Effort", specifically reference how well the ath
   if (workoutData.load)
     prompt += `- ${workoutData.load_unit}: ${formatMetric(workoutData.load, 0)}\n`
   if (workoutData.kilojoules)
-    prompt += `- Kilojoules: ${formatMetric(workoutData.kilojoules, 1)} kJ\n`
+    prompt += `- Mechanical Work: ${formatMetric(workoutData.kilojoules, 1)} kJ\n`
+  if (workoutData.calories)
+    prompt += `- Calories Burned: ${formatMetric(workoutData.calories, 0)} kcal\n`
 
   if (workoutData.ctl || workoutData.atl) {
     prompt += '\n## Fitness Status\n'

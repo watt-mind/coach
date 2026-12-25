@@ -12,6 +12,15 @@ interface OuraTokenResponse {
   token_type: string
 }
 
+/** The scope of each endpoint that every connection asks access to. */
+const REQUESTED_ENDPOINT_SCOPES: Record<string, string> = {
+  daily_sleep: 'daily',
+  sleep: 'daily',
+  daily_activity: 'daily',
+  daily_readiness: 'daily',
+  workout: 'workout'
+}
+
 /** Endpoints that may be unavailable when the user did not grant an optional OAuth scope. */
 const OPTIONAL_SCOPE_ENDPOINTS = new Set(['daily_spo2'])
 
@@ -284,18 +293,28 @@ async function ensureValidToken(integration: Integration): Promise<Integration> 
 
 // --- Data Fetching ---
 
+/**
+ * Fetches all records of a date range. An endpoint the athlete gave no access to returns nothing
+ * and is added to `denied`; a revoked authorization throws.
+ */
 export async function fetchOuraData(
   integration: Integration,
   endpoint: string,
   startDate: Date,
-  endDate: Date
+  endDate: Date,
+  denied?: Set<string>
 ) {
   const cacheKey = unauthorizedEndpointKey(integration.id, endpoint)
   if (OPTIONAL_SCOPE_ENDPOINTS.has(endpoint) && unauthorizedEndpointsByIntegration.has(cacheKey)) {
     return []
   }
 
-  const validIntegration = await ensureValidToken(integration)
+  let validIntegration = await ensureValidToken(integration)
+  const requestedScope = REQUESTED_ENDPOINT_SCOPES[endpoint]
+  // A denial of an endpoint the athlete gave no access to says nothing about the token.
+  let canRefresh =
+    requestedScope !== undefined &&
+    (!validIntegration.scope || hasOuraScope(validIntegration, requestedScope))
 
   const url = new URL(`https://api.ouraring.com/v2/usercollection/${endpoint}`)
   // Oura expects YYYY-MM-DD for most daily endpoints, but ISO for others.
@@ -308,7 +327,7 @@ export async function fetchOuraData(
   const allRecords: any[] = []
   let nextToken: string | undefined
 
-  do {
+  while (true) {
     if (nextToken) {
       url.searchParams.set('next_token', nextToken)
     }
@@ -326,6 +345,13 @@ export async function fetchOuraData(
           unauthorizedEndpointsByIntegration.add(cacheKey)
           return []
         }
+        if (response.status === 401 && canRefresh) {
+          // The refresh fails for a revoked authorization, so a denial after it is a missing scope.
+          validIntegration = await refreshOuraToken(validIntegration)
+          canRefresh = false
+          continue
+        }
+        denied?.add(endpoint)
         console.warn(`[Oura] Skipping ${endpoint}: Token not authorized (check scopes).`)
         return []
       }
@@ -345,45 +371,53 @@ export async function fetchOuraData(
     const data = await response.json()
     allRecords.push(...(data.data || [])) // Oura V2 usually wraps list in 'data'
     nextToken = data.next_token
-  } while (nextToken)
-
-  return allRecords
+    if (!nextToken) return allRecords
+  }
 }
 
 export async function fetchOuraDailySleep(
   integration: Integration,
   startDate: Date,
-  endDate: Date
+  endDate: Date,
+  denied?: Set<string>
 ) {
-  return fetchOuraData(integration, 'daily_sleep', startDate, endDate)
+  return fetchOuraData(integration, 'daily_sleep', startDate, endDate, denied)
 }
 
 export async function fetchOuraSleepPeriods(
   integration: Integration,
   startDate: Date,
-  endDate: Date
+  endDate: Date,
+  denied?: Set<string>
 ) {
-  return fetchOuraData(integration, 'sleep', startDate, endDate)
+  return fetchOuraData(integration, 'sleep', startDate, endDate, denied)
 }
 
 export async function fetchOuraDailyActivity(
   integration: Integration,
   startDate: Date,
-  endDate: Date
+  endDate: Date,
+  denied?: Set<string>
 ) {
-  return fetchOuraData(integration, 'daily_activity', startDate, endDate)
+  return fetchOuraData(integration, 'daily_activity', startDate, endDate, denied)
 }
 
 export async function fetchOuraDailyReadiness(
   integration: Integration,
   startDate: Date,
-  endDate: Date
+  endDate: Date,
+  denied?: Set<string>
 ) {
-  return fetchOuraData(integration, 'daily_readiness', startDate, endDate)
+  return fetchOuraData(integration, 'daily_readiness', startDate, endDate, denied)
 }
 
-export async function fetchOuraWorkouts(integration: Integration, startDate: Date, endDate: Date) {
-  return fetchOuraData(integration, 'workout', startDate, endDate)
+export async function fetchOuraWorkouts(
+  integration: Integration,
+  startDate: Date,
+  endDate: Date,
+  denied?: Set<string>
+) {
+  return fetchOuraData(integration, 'workout', startDate, endDate, denied)
 }
 
 export async function fetchOuraDailySpO2(integration: Integration, startDate: Date, endDate: Date) {
@@ -560,7 +594,8 @@ export function normalizeOuraWorkout(workout: any, userId: string) {
     elevationGain: null,
     averageHr: null, // PublicWorkout V2 doesn't have average heart rate
     maxHr: null,
-    kilojoules: workout.calories ? Math.round(workout.calories * 4.184) : null,
+    calories: workout.calories ? Math.round(workout.calories) : null,
+    kilojoules: null, // Oura sends the energy burned, not the mechanical work
     rawJson: workout
   }
 }

@@ -10,6 +10,8 @@
     chartType: 'heatmap'
     xLabels: string[]
     yLabels: string[]
+    /** What `matrix[].y` refers to; the labels themselves when absent. */
+    yKeys?: string[]
     matrix: HeatmapPoint[]
     valueLabel?: string
   }
@@ -25,6 +27,10 @@
       (props.data.matrix as HeatmapPoint[]).map((point) => [`${point.y}::${point.x}`, point.value])
     )
   })
+
+  const rows = computed(() =>
+    props.data.yLabels.map((name, index) => ({ key: props.data.yKeys?.[index] ?? name, name }))
+  )
 
   function heatmapColor(value: number | null) {
     if (value === null || Number.isNaN(value)) {
@@ -68,27 +74,27 @@
       </div>
 
       <div
-        v-for="athlete in data.yLabels"
-        :key="athlete"
+        v-for="athlete in rows"
+        :key="athlete.key"
         class="grid items-center gap-2"
         :style="{
           gridTemplateColumns: `180px repeat(${data.xLabels.length}, minmax(48px, 1fr))`
         }"
       >
         <div class="truncate pr-3 text-sm font-semibold text-highlighted">
-          {{ athlete }}
+          {{ athlete.name }}
         </div>
         <div
           v-for="label in data.xLabels"
-          :key="`${athlete}-${label}`"
+          :key="`${athlete.key}-${label}`"
           role="img"
-          :aria-label="`${athlete}, ${label}: ${heatmapMatrix.get(`${athlete}::${label}`) ?? '—'}`"
+          :aria-label="`${athlete.name}, ${label}: ${heatmapMatrix.get(`${athlete.key}::${label}`) ?? '—'}`"
           class="flex h-12 items-center justify-center rounded-xl border border-default text-xs font-semibold text-highlighted"
           :style="{
-            backgroundColor: heatmapColor(heatmapMatrix.get(`${athlete}::${label}`) ?? null)
+            backgroundColor: heatmapColor(heatmapMatrix.get(`${athlete.key}::${label}`) ?? null)
           }"
         >
-          {{ heatmapMatrix.get(`${athlete}::${label}`) ?? '—' }}
+          {{ heatmapMatrix.get(`${athlete.key}::${label}`) ?? '—' }}
         </div>
       </div>
     </div>

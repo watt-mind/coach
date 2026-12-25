@@ -119,7 +119,14 @@ export async function ingestRouvyFitFile(payload: IngestRouvyFitPayload) {
 
     // Update workout with detailed data from FIT
     // The provider identity set by the activity sync must survive: resync looks it up.
-    const { externalId: _externalId, source: _source, ...fitDetails } = workoutData
+    // So must the title and sport of ROUVY, because the file only has generic ones.
+    const {
+      externalId: _externalId,
+      source: _source,
+      title: _title,
+      type: _type,
+      ...fitDetails
+    } = workoutData
     const stored = await prisma.workout.findUnique({
       where: { id: workoutId },
       select: { manuallyEditedFields: true }

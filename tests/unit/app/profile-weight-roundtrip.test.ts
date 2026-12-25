@@ -13,6 +13,7 @@ vi.mock('@tolgee/vue', () => ({
 }))
 
 mockNuxtImport('useAuth', () => () => ({
+  getSession: vi.fn(async () => null),
   signIn: vi.fn(),
   status: { value: 'authenticated' },
   data: { value: { user: {} } }
@@ -35,7 +36,7 @@ mockNuxtImport('useFetch', () => async (url: string) => ({
 vi.stubGlobal('$fetch', async (url: string, options: any = {}) => {
   if (url === '/api/profile' && options.method === 'PATCH') {
     patched.push(options.body)
-    stored.weight = Math.round(options.body.weight * LB * 100) / 100
+    if (options.body.weight) stored.weight = Math.round(options.body.weight * LB * 100) / 100
     return { success: true, profile: { ...stored } }
   }
   return { profile: { ...stored } }
@@ -62,7 +63,8 @@ describe('pounds weight across Basic Settings save and remount', () => {
 
     for (let cycle = 0; cycle < 3; cycle++) {
       // A fresh form is what returning to the Basic tab mounts.
-      const form = await mountForm({ ...pageProfile() })
+      // The useFetch stub is not reactive, so the page does not learn the unit until a save.
+      const form = await mountForm({ ...pageProfile(), weightUnits: 'Pounds' })
       const vm = form.vm as any
       if (cycle === 0) vm.localProfile.weight = 154
       expect(vm.localProfile.weight).toBe(154)
@@ -73,7 +75,8 @@ describe('pounds weight across Basic Settings save and remount', () => {
       await vi.waitFor(() => expect(patched).toHaveLength(cycle + 1))
       await flushPromises()
 
-      expect(patched[cycle].weight).toBe(154)
+      // Only the edit is sent; an untouched weight is left alone.
+      expect(patched[cycle]).toEqual(cycle === 0 ? { weight: 154, weightUnits: 'Pounds' } : {})
       expect(pageProfile().weight).toBe(69.85)
     }
   }, 120_000)

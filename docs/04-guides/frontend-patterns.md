@@ -72,6 +72,16 @@ Change a value there, not in a page.
 - To change a colour, edit `shared/colors/tokens.json` and run `pnpm colors`. `tests/unit/app/utils/color-tokens.test.ts` checks contrast, the distance between neighbouring zones (also for colour-blind readers) and that `tokens.css` is up to date. The mobile app has a copy of the file (`src/theme/tokens.json` in watts-mobile): change both.
 - Never write a fixed palette step (`text-gray-500`, `bg-blue-100`) or a hex or rgba value in a page or component.
 
+### The answer first
+
+A screen that people open with a question starts with the answer to it, as a short sentence in `text-2xl font-semibold` (`sm:text-3xl` for the one of the page). What it rests on follows, and everything else comes below or behind a click.
+
+- **Today** answers "what do I do, and am I ready for it?" in one card: the coach's decision or the workout on the left, the readiness (`ReadinessPanel`) with the check-in on the right. Food and the next days follow.
+- **A workout** answers "how did it go against the plan?" (`WorkoutVerdict`): the result in words, then at most four numbers, then what the coach says and what to do next time. `planResult()` in `app/utils/plan-vs-done.ts` gives the result before the coach has compared it; use it wherever a plan and its workout meet.
+- **A number with something to compare it to** shows that below it, small and muted: `planned 1:15:00`, `target 257 W`, `usual 71`. Not in a second table, and without a colour, because more is not always better.
+- **Only judge what is current.** A reading from another day is shown with its date and gets no verdict.
+- A number stands once per screen. What the first card shows is left out further down.
+
 ## Public Pages
 
 Signed-out pages use the colours, surfaces, icons and wording rules of the member area, in light and dark mode, with larger type. `tests/unit/app/public-pages.test.ts` fails when a template leaves the sizes below.
@@ -164,6 +174,16 @@ Every dialog has the same frame, drawn by Nuxt UI. `tests/unit/app/member-area-s
 - Views of the same content: `<UTabs :content="false">`. Not a row of buttons, and not a solid button for the chosen one.
 - One value out of two to four: `URadioGroup` or tabs; out of more: `USelect`. On or off, effective at once: `USwitch`. On or off, saved with a form: `UCheckbox`.
 - Every option has a label in the reader's language. Stored values such as `BASE` or `fit_file` never reach the page.
+
+## Calendars and Lists
+
+- A calendar shows the sessions. A day has the sport, duration, title and load of each workout, and its race or goal. Everything else about the day (recovery, nutrition, personal bests, notes, zones) is one click away in the opened day, `CalendarDayPanel`. An athlete can switch some of it on for the month in the calendar settings; a new extra is off by default (`app/utils/calendar-settings.ts`).
+- Done is a filled sport icon on a quiet surface with a check, planned a light icon in an outline. Missed and skipped are written out. No legend: an entry that needs one is not clear enough.
+- Texts of an entry (duration, distance, load, status) come from `useCalendarActivity()`, in that order, on every screen size.
+- A result stands next to what was planned: "1.2 / 8.3 h", or "Shorter than planned" with "planned 1h 15m" in muted text. Before anything is done, the plan is the number, not a zero. A week without training shows no numbers.
+- A panel that opens a dialog stands before that dialog in the template, or the dialog opens underneath it.
+- What can be dragged can also be done from a menu or a dialog.
+- One list per kind of thing. Mine, favorites, public and past are tabs of that list, kept in the address (`?view=past`), not pages of their own. A card has the name, one line of facts and one button for the usual next step; everything else is in its menu.
 
 ## Icons
 

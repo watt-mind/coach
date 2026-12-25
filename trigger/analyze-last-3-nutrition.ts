@@ -236,7 +236,7 @@ export const analyzeLast3NutritionTask = task({
 
     try {
       const timezone = await getUserTimezone(userId)
-      const startDate = getStartOfDaysAgoUTC(timezone, 3)
+      const startDate = getStartOfDaysAgoUTC(timezone, 2)
 
       // Fetch last 3 days of nutrition data
       // Planning rows of future days and days without intake must not take up the limit

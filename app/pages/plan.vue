@@ -215,7 +215,7 @@
     {
       label: t.value('page_my_plans'),
       icon: 'i-ph-bookmark-simple-bold',
-      onSelect: () => void navigateTo('/plans')
+      onSelect: () => void navigateTo('/library/plans')
     },
     { label: t.value('page_new_plan'), icon: 'i-ph-plus-bold', onSelect: startNewPlan }
   ])

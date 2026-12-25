@@ -1,8 +1,8 @@
 import { prisma } from '../db'
 import { workoutStreamRepository } from '../repositories/workoutStreamRepository'
-import { getZoneIndex } from '../training-metrics'
+import { calculateZoneSeconds } from '../training-metrics'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
-import { calculateNormalizedPower } from '../power-metrics'
+import { calculateNormalizedPower, resampleToSeconds } from '../power-metrics'
 
 interface SegmentRange {
   start: number
@@ -75,6 +75,17 @@ export function calculateSegmentMetricsFromStreams(
   const safeEndIdx = Math.max(safeStartIdx, Math.min(endIdx, Math.max(0, time.length - 1)))
 
   const segmentWatts = sliceValid(watts, safeStartIdx, safeEndIdx)
+  // Normalized power works on seconds, so each reading keeps the time it was taken.
+  const timedWatts = watts
+    .slice(safeStartIdx, safeEndIdx + 1)
+    .map((value, i) => ({ value, time: time[safeStartIdx + i] }))
+    .filter((sample) => isFiniteNumber(sample.value) && isFiniteNumber(sample.time))
+  const secondWatts = timedWatts.length
+    ? resampleToSeconds(
+        timedWatts.map((sample) => sample.value),
+        timedWatts.map((sample) => sample.time!)
+      )
+    : segmentWatts
   // 0 means the sensor sent no reading
   const segmentHr = sliceValid(heartrate, safeStartIdx, safeEndIdx).filter((hr) => hr > 0)
   const segmentCadence = sliceValid(cadence, safeStartIdx, safeEndIdx)
@@ -116,7 +127,7 @@ export function calculateSegmentMetricsFromStreams(
     averageWatts: average(segmentWatts),
     maxWatts: max(segmentWatts),
     normalizedPower:
-      segmentWatts.length > 0 ? Math.round(calculateNormalizedPower(segmentWatts)) : null,
+      secondWatts.length > 0 ? Math.round(calculateNormalizedPower(secondWatts)) : null,
     averageHr: average(segmentHr),
     maxHr: max(segmentHr),
     averageCadence: average(segmentCadence),
@@ -206,9 +217,6 @@ export async function calculateSegmentSummary(
     endIdx
   )
 
-  const segmentWatts = watts?.slice(startIdx, endIdx + 1).filter((v) => v !== null) || []
-  const segmentHr = heartrate?.slice(startIdx, endIdx + 1).filter((v) => v !== null && v > 0) || []
-
   // Zone Distribution for Segment
   const sportSettings = await sportSettingsRepository.getForActivityType(
     userId,
@@ -217,40 +225,32 @@ export async function calculateSegmentSummary(
   const hrZones = (sportSettings?.hrZones as any[]) || []
   const powerZones = (sportSettings?.powerZones as any[]) || []
 
-  const zoneResult: any = {}
-  if (hrZones.length > 0 && segmentHr.length > 0) {
-    const counts = new Array(hrZones.length).fill(0)
-    segmentHr.forEach((hr) => {
-      const idx = getZoneIndex(hr, hrZones)
-      if (idx >= 0) counts[idx]++
-    })
-    zoneResult.hr = {
-      type: 'hr',
-      totalTime: segmentHr.length,
-      zones: hrZones.map((z, i) => ({
-        name: z.name,
-        timeSeconds: counts[i],
-        percentage: (counts[i] / segmentHr.length) * 100
+  const segmentTime = time?.slice(startIdx, endIdx + 1)
+  const distribute = (
+    type: 'hr' | 'power',
+    stream: number[] | undefined,
+    zones: any[],
+    isReading?: (value: number) => boolean
+  ) => {
+    const values = stream?.slice(startIdx, endIdx + 1) || []
+    if (zones.length === 0) return
+    const seconds = calculateZoneSeconds(segmentTime, values, zones, isReading)
+    const totalTime = seconds.reduce((sum, value) => sum + value, 0)
+    if (totalTime <= 0) return
+    zoneResult[type] = {
+      type,
+      totalTime,
+      zones: zones.map((zone, i) => ({
+        name: zone.name,
+        timeSeconds: seconds[i],
+        percentage: (seconds[i]! / totalTime) * 100
       }))
     }
   }
 
-  if (powerZones.length > 0 && segmentWatts.length > 0) {
-    const counts = new Array(powerZones.length).fill(0)
-    segmentWatts.forEach((w) => {
-      const idx = getZoneIndex(w, powerZones)
-      if (idx >= 0) counts[idx]++
-    })
-    zoneResult.power = {
-      type: 'power',
-      totalTime: segmentWatts.length,
-      zones: powerZones.map((z, i) => ({
-        name: z.name,
-        timeSeconds: counts[i],
-        percentage: (counts[i] / segmentWatts.length) * 100
-      }))
-    }
-  }
+  const zoneResult: any = {}
+  distribute('hr', heartrate, hrZones, (hr) => hr > 0)
+  distribute('power', watts, powerZones)
 
   return {
     ...metrics,

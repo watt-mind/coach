@@ -123,9 +123,13 @@ const toLoggedInstant = (value: string, day: string, dateUtc: Date, timezone: st
     : toInstant(formatUserTime(parsed, timezone, 'HH:mm:ss'), dateUtc, timezone)
 }
 
-/** A bare date says nothing about the time. */
-const withoutBareDate = (value?: string) =>
-  value && /^\d{4}-\d{2}-\d{2}$/.test(value.trim()) ? undefined : value
+/** The time the model passed, if it is one: a bare date or words such as "noon" are not. */
+const passedTime = (value: string | undefined, day: Date, timezone: string) =>
+  value &&
+  /^(\d{4}-\d{2}-\d{2}[T ])?\d{1,2}:\d{2}/.test(value.trim()) &&
+  parseDateTimeInTimezone(value, timezone, day)
+    ? value
+    : undefined
 
 const UNKNOWN_NUTRITION_MESSAGE =
   'No energy or macro data for this item. Its nutrition is unknown, not zero: do not log it with zero values. Ask the user for the label values, or estimate them and say so.'
@@ -238,7 +242,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
   log_nutrition_meal: tool({
     description:
-      'Log food and drink items to a specific meal (breakfast, lunch, dinner, snacks, or custom slots like "Sport"). Call this when the user says "I ate X", "Add X to my lunch", or when logging beverages consumed with a meal. If the user references a relative day like "yesterday" or "last night", first call `resolve_temporal_reference` and pass its `resolved_date` here. If the user says a meal is the same as a past meal or date (for example, "same as yesterday" or "same as 2026-03-01"), first call `get_nutrition_log` for that historical date and reuse the actual logged meal data instead of estimating from memory. If the portion differs, scale the retrieved calories and macros proportionally to the new amount. For "instant" or "just now" logging, you MUST first call `get_current_time` to get the current time, and pass the local time (HH:mm) as `logged_at`. The AI should estimate macros for the items only when no historical reference or exact nutrition data is available. Water and zero-calorie drinks MUST be logged with 0 calories and 0 macros.',
+      'Log food and drink items to a specific meal (breakfast, lunch, dinner, snacks, or custom slots like "Sport"). Call this when the user says "I ate X", "Add X to my lunch", or when logging beverages consumed with a meal. If the user references a relative day like "yesterday" or "last night", first call `resolve_temporal_reference` and pass its `resolved_date` here. If the user says a meal is the same as a past meal or date (for example, "same as yesterday" or "same as 2026-03-01"), first call `get_nutrition_log` for that historical date and reuse the actual logged meal data instead of estimating from memory. If the portion differs, scale the retrieved calories and macros proportionally to the new amount. If the user names a time ("at 09:15", "around noon"), you MUST pass it as `logged_at` in 24-hour HH:mm ("12:00" for "around noon"); without it the current time is saved for today, and the scheduled time of the meal for other days. For "instant" or "just now" logging, you MUST first call `get_current_time` to get the current time, and pass the local time (HH:mm) as `logged_at`. The AI should estimate macros for the items only when no historical reference or exact nutrition data is available. Water and zero-calorie drinks MUST be logged with 0 calories and 0 macros.',
     inputSchema: z.object({
       date: z.string().describe('Date in ISO format (YYYY-MM-DD)'),
       meal_type: z
@@ -268,7 +272,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
             .string()
             .optional()
             .describe(
-              'ISO timestamp or time string (e.g. "08:30") when the item was consumed. For "instant" or "just now" logging, obtain the current time using get_current_time and pass it here in HH:mm format.'
+              'Local time (e.g. "08:30") or ISO timestamp when the item was consumed. Required whenever the user names a time: pass that time in 24-hour HH:mm ("12:00" for "around noon"). For "instant" or "just now" logging, obtain the current time using get_current_time and pass it here in HH:mm format.'
             )
         })
       )
@@ -294,7 +298,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
       // Add IDs to items and normalize logged_at
       const itemsWithIds = items.map((item) => {
-        let normalizedLoggedAt = withoutBareDate(item.logged_at)
+        let normalizedLoggedAt = passedTime(item.logged_at, dateUtc, timezone)
 
         // If no time is provided:
         // 1. If today, default to current local time (High fidelity)
@@ -358,6 +362,18 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           carbs: Math.round(updatedNutrition.carbs || 0),
           fat: Math.round(updatedNutrition.fat || 0)
         },
+        logged_times: itemsWithIds.map(({ id, name, logged_at }, index) => ({
+          item_id: id,
+          name,
+          // A scheduled time from the settings may be unreadable, and the meal is saved by now.
+          local_time: Number.isNaN(Date.parse(logged_at))
+            ? logged_at
+            : formatUserTime(new Date(logged_at), timezone),
+          assumed: !passedTime(items[index]?.logged_at, dateUtc, timezone)
+        })),
+        ...(items.some((item) => !passedTime(item.logged_at, dateUtc, timezone)) && {
+          time_note: `No readable time was passed for the items marked assumed. If the user named one, correct it now with patch_nutrition_items (meal_type "${targetMealType}", HH:mm); otherwise mention the saved time.`
+        }),
         current_meal_items: (updatedNutrition as any)[targetMealType]
       }
     }
@@ -376,7 +392,9 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       logged_at: z
         .string()
         .optional()
-        .describe('ISO timestamp or time string (HH:mm) when the fluid was consumed')
+        .describe(
+          'Local 24-hour time (HH:mm, "12:00" for "around noon") or ISO timestamp when the fluid was consumed. Required whenever the user names a time; without it the current time is saved.'
+        )
     }),
     // SET removes the drinks logged so far.
     needsApproval: async (input) => input?.mode === 'SET' && aiSettings.aiRequireToolApproval,
@@ -396,7 +414,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       }
 
       const normalizedLoggedAt = toLoggedInstant(
-        withoutBareDate(logged_at) || formatUserTime(new Date(), timezone),
+        passedTime(logged_at, dateUtc, timezone) || formatUserTime(new Date(), timezone),
         date,
         dateUtc,
         timezone
@@ -482,6 +500,10 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           mode === 'SET'
             ? `Set total hydration to ${volume}ml for ${date}.`
             : `Logged ${volume}ml hydration for ${date}.`,
+        logged_time: {
+          local_time: formatUserTime(loggedAtDate, timezone),
+          assumed: !passedTime(logged_at, dateUtc, timezone)
+        },
         total_water_ml: nutrition.waterMl || 0,
         intra_workout: intraStatus
       }
@@ -738,6 +760,15 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       if ('error' in parsedDate) return parsedDate.error
 
       const dateUtc = parsedDate.date
+      const unreadable = updates.find(
+        ({ logged_at }) => logged_at && !passedTime(logged_at, dateUtc, timezone)
+      )
+      if (unreadable) {
+        return {
+          error: `"${unreadable.logged_at}" is not a time. Nothing was saved. Use 24-hour HH:mm.`
+        }
+      }
+
       let updatedCount = 0
       let separatedMessage = ''
 

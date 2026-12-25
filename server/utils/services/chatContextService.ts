@@ -816,7 +816,7 @@ export async function buildAthleteContext(
   const nutritionLoggingInstruction = includeDomainToolInstructions
     ? `## Nutrition Logging Accuracy & Efficiency (CRITICAL)
 
-1.  **Pass Local Time**: When logging food "now", "just now", or for the current moment, you MUST pass the exact local time (HH:mm) into the \`logged_at\` parameter of \`log_nutrition_meal\`. First call \`get_current_time\` to obtain it. Never omit the time for "today" logs.
+1.  **Pass Local Time**: When the user names a time ("at 09:15", "around noon"), you MUST pass that time as \`logged_at\` in 24-hour HH:mm ("09:15", "12:00"), never the current one. When logging food "now", "just now", or for the current moment, you MUST pass the exact local time (HH:mm) into the \`logged_at\` parameter of \`log_nutrition_meal\`. First call \`get_current_time\` to obtain it. Never omit the time for "today" logs.
 2.  **Non-Destructive Edits**: When the user wants to correct a mistake (e.g. "I actually ate that at 12:30", "it was 500 calories, not 400"), use the \`patch_nutrition_items\` tool. Do NOT delete and recreate the meal. You MUST provide the \`item_id\` for each update.`
     : ''
 

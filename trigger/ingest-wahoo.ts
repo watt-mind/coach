@@ -9,6 +9,7 @@ import {
 } from '../server/utils/integration-sync-status'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
+import { buildWahooSummaryUpdate, restoreWahooIdentity } from '../server/utils/wahoo-identity'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
 import type { IngestionResult } from './types'
 import crypto from 'crypto'
@@ -212,6 +213,7 @@ export const ingestWahooTask = task({
               {
                 userId,
                 fitFileId: fitFile.id,
+                activityName: workout.workout_summary.name || workout.name || undefined,
                 source: 'wahoo',
                 externalId: String(workout.id),
                 rawJson: workout
@@ -235,13 +237,14 @@ export const ingestWahooTask = task({
 
         // Fallback: process with summary only (no FIT file or download failed)
         const normalized = normalizeWahooWorkout(workout, userId)
+        await restoreWahooIdentity(userId, normalized.externalId)
 
         const { isNew, record: upsertedWorkout } = await workoutRepository.upsert(
           userId,
           'wahoo',
           normalized.externalId,
           normalized as any,
-          normalized as any
+          (await buildWahooSummaryUpdate(userId, normalized)) as any
         )
 
         if (isNew) {

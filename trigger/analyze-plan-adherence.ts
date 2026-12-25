@@ -173,6 +173,7 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
       - Cadence Assessable: ${adherenceFacts.cadenceAssessable ? 'Yes' : 'No'}
       - Structure Matched: ${adherenceFacts.structureMatched ? 'Yes' : 'No'}
       - Execution Classification: ${adherenceFacts.executionClassification}
+      - Note: ${adherenceFacts.adherenceReason ?? 'None'}
       ${zoneDefinitions}
       USER CONTEXT:
 ${formatAthleteIdentity(workout.user)}
@@ -221,6 +222,10 @@ export const analyzePlanAdherenceTask = task({
     ])
 
     if (!workoutRecord || !plan) throw new AbortTaskRunError('Workout or Plan not found')
+    if (workoutRecord.plannedWorkoutId !== plannedWorkoutId) {
+      logger.log('Activity no longer belongs to the plan', { workoutId, plannedWorkoutId })
+      return SUPERSEDED_RUN_RESULT
+    }
 
     const workout = await attachStreamToWorkout(workoutRecord)
 
@@ -232,7 +237,11 @@ export const analyzePlanAdherenceTask = task({
 
     const owned = isRetryAttempt(context)
       ? await prisma.planAdherence.updateMany({
-          where: { workoutId, analysisStatus: { in: getOwnedAnalysisStatuses(context) } },
+          where: {
+            workoutId,
+            plannedWorkoutId,
+            analysisStatus: { in: getOwnedAnalysisStatuses(context) }
+          },
           data: { analysisStatus: 'PROCESSING' }
         })
       : { count: 0 }
@@ -245,6 +254,11 @@ export const analyzePlanAdherenceTask = task({
         logger.log('Plan adherence analysis was taken over by a newer run', { workoutId })
         return SUPERSEDED_RUN_RESULT
       }
+
+      // Results for an earlier plan must not show up as this one's
+      await prisma.planAdherence.deleteMany({
+        where: { workoutId, plannedWorkoutId: { not: plannedWorkoutId } }
+      })
 
       // Create/Update initial adherence record
       await prisma.planAdherence.upsert({
@@ -277,8 +291,8 @@ export const analyzePlanAdherenceTask = task({
             userId: workout.userId,
             workoutId
           })
-          await prisma.planAdherence.update({
-            where: { workoutId },
+          await prisma.planAdherence.updateMany({
+            where: { workoutId, plannedWorkoutId },
             data: {
               analysisStatus: 'QUOTA_EXCEEDED',
               summary: 'Workout analysis quota exceeded.'
@@ -306,8 +320,14 @@ export const analyzePlanAdherenceTask = task({
       )
 
       // Save results
+      // Only while the activity still belongs to the analyzed plan
       const saved = await prisma.planAdherence.updateMany({
-        where: { workoutId, analysisStatus: { in: ANALYSIS_RESULT_STATUSES } },
+        where: {
+          workoutId,
+          plannedWorkoutId,
+          workout: { plannedWorkoutId },
+          analysisStatus: { in: ANALYSIS_RESULT_STATUSES }
+        },
         data: {
           overallScore: analysis.overallScore,
           intensityScore: analysis.intensityScore,
@@ -323,6 +343,16 @@ export const analyzePlanAdherenceTask = task({
         }
       })
       if (saved.count === 0) {
+        // Moved to another plan while the model answered: an unfinished record is of no use
+        await prisma.planAdherence.deleteMany({
+          where: {
+            workoutId,
+            plannedWorkoutId,
+            workout: {
+              OR: [{ plannedWorkoutId: null }, { plannedWorkoutId: { not: plannedWorkoutId } }]
+            }
+          }
+        })
         logger.log('Plan adherence analysis was taken over by a newer run', { workoutId })
         return SUPERSEDED_RUN_RESULT
       }
@@ -348,7 +378,11 @@ export const analyzePlanAdherenceTask = task({
 
       const analysisStatus = getFailedAttemptStatus(error, context)
       await prisma.planAdherence.updateMany({
-        where: { workoutId, analysisStatus: { in: getOwnedAnalysisStatuses(context) } },
+        where: {
+          workoutId,
+          plannedWorkoutId,
+          analysisStatus: { in: getOwnedAnalysisStatuses(context) }
+        },
         data: {
           analysisStatus,
           ...(analysisStatus === 'FAILED' ? { summary: 'Analysis failed: ' + error.message } : {})

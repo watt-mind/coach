@@ -41,7 +41,7 @@ vi.mock('../../../../server/utils/db', () => {
     workout: {
       findUnique: vi.fn(async ({ where }) => find(where)[0] ?? null),
       findFirst: vi.fn(
-        async ({ where, orderBy }) => find(where, orderBy?.[0]?.date === 'desc')[0] ?? null
+        async ({ where, orderBy }) => find(where, [orderBy].flat()[0]?.date === 'desc')[0] ?? null
       ),
       findMany: vi.fn(async ({ where }) => find(where)),
       update: vi.fn(async ({ where, data }) =>
@@ -51,7 +51,7 @@ vi.mock('../../../../server/utils/db', () => {
         )
       )
     },
-    wellness: { findMany: vi.fn(async () => []) },
+    wellness: { findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) },
     user: { findUnique: vi.fn(async () => ({ timezone: 'UTC' })) },
     $queryRaw: vi.fn(async (_sql: TemplateStringsArray, ids: string[]) =>
       db.workouts

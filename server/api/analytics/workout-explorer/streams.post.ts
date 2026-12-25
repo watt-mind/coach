@@ -232,14 +232,12 @@ export default defineEventHandler(async (event) => {
   }
 
   // 3. Resolve Alignment Axis
-  let axis: number[] = []
-  if (analysis.alignment === 'elapsed_time') {
-    axis = rawStreams.time
-  } else if (analysis.alignment === 'distance') {
-    axis = rawStreams.distance
-  } else {
-    axis = values.map((_, i) => (i / (values.length - 1)) * 100)
+  const axisFor = (alignment: typeof analysis.alignment) => {
+    if (alignment === 'elapsed_time') return rawStreams.time
+    if (alignment === 'distance') return rawStreams.distance
+    return values.map((_, i) => (i / (values.length - 1)) * 100)
   }
+  const axis = axisFor(analysis.alignment)
 
   interface Point {
     x: number
@@ -258,8 +256,11 @@ export default defineEventHandler(async (event) => {
     }
     return point
   })
-  const filteredPrimaryPoints = analysis.range
-    ? fullPrimaryPoints.filter((p) => p.x >= analysis.range!.start && p.x <= analysis.range!.end)
+  // A range keeps its own unit, which may differ from the chart's axis.
+  const { range } = analysis
+  const rangeAxis = range ? axisFor(range.alignment) : []
+  const filteredPrimaryPoints = range
+    ? fullPrimaryPoints.filter((_, i) => rangeAxis[i]! >= range.start && rangeAxis[i]! <= range.end)
     : fullPrimaryPoints
   const sampledPrimaryPoints = lttb(
     filteredPrimaryPoints,
