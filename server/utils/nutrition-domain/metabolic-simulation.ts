@@ -104,6 +104,23 @@ const MIN_TOTAL_SHARE_OF_OPEN_MEALS = 1 / 3
 
 const MEAL_COLUMNS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 
+/**
+ * Whether a nutrition day record holds real logged intake: either itemized meals or stored
+ * day-level totals above rounding noise (e.g. synced from Apple Health or manual totals).
+ */
+export function hasLoggedNutritionData(dayNutrition: any): boolean {
+  if (!dayNutrition) return false
+  if (
+    MEAL_COLUMNS.some((meal) => Array.isArray(dayNutrition[meal]) && dayNutrition[meal].length > 0)
+  ) {
+    return true
+  }
+  return (
+    (Number(dayNutrition.calories) || 0) >= MIN_UNITEMIZED_KCAL ||
+    (Number(dayNutrition.carbs) || 0) >= MIN_UNITEMIZED_CARBS_G
+  )
+}
+
 /** What the stored day total of a nutrient holds beyond the logged items, e.g. after an upload. */
 function unitemizedAmount(nutritionRecord: any, field: 'calories' | 'carbs' | 'protein' | 'fat') {
   const itemized = MEAL_COLUMNS.flatMap((meal) =>
@@ -339,6 +356,28 @@ export function getConfiguredMealTime(mealType: string, settings: any): string |
   )
 }
 
+export function classifyGlycogenPercentage(percentage: number): {
+  state: number
+  advice: string
+} {
+  if (percentage > 70) {
+    return {
+      advice: 'Energy levels high. Ready for intensity.',
+      state: 1
+    }
+  }
+  if (percentage > 35) {
+    return {
+      advice: 'Moderate depletion. Focus on replenishment.',
+      state: 2
+    }
+  }
+  return {
+    advice: 'Low fuel. Prioritize carbohydrate intake soon to support your next effort.',
+    state: 3
+  }
+}
+
 export function calculateGlycogenState(
   nutritionRecord: any,
   workouts: any[],
@@ -449,20 +488,7 @@ export function calculateGlycogenState(
   currentGrams = Math.max(0, Math.min(C_cap, currentGrams))
 
   const percentage = Math.round((currentGrams / C_cap) * 100)
-
-  let advice: string
-  let state: number
-
-  if (percentage > 70) {
-    advice = 'Energy levels high. Ready for intensity.'
-    state = 1
-  } else if (percentage > 35) {
-    advice = 'Moderate depletion. Focus on replenishment.'
-    state = 2
-  } else {
-    advice = 'Low fuel. Prioritize carbohydrate intake soon to support your next effort.'
-    state = 3
-  }
+  const { advice, state } = classifyGlycogenPercentage(percentage)
 
   return {
     percentage,

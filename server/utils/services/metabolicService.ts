@@ -33,8 +33,10 @@ import {
 import {
   simulateEnergyDay,
   calculateGlycogenState,
+  classifyGlycogenPercentage,
   buildDayFuelingPlan,
   carryForwardGlycogen,
+  hasLoggedNutritionData,
   estimateDailyCarbTargetGrams,
   selectRelevantWorkouts,
   ABSORPTION_PROFILES,
@@ -42,6 +44,7 @@ import {
   getProfileForItem,
   getDateKey
 } from '../nutrition-domain'
+import { dietaryConstraintValues } from '../nutrition/dietary-constraints'
 import type { DayCarryOver } from '../nutrition-domain/types'
 import { DEFAULT_WORKOUT_START_HOUR, getWorkoutDate } from '../nutrition-domain/workout'
 import {
@@ -120,6 +123,7 @@ const METABOLIC_WORKOUT_SELECT = {
   tss: true,
   calories: true,
   kilojoules: true,
+  avgTemp: true,
   plannedWorkoutId: true,
   plannedWorkout: {
     select: {
@@ -140,6 +144,7 @@ const METABOLIC_COMPLETED_WORKOUT_SELECT = {
   tss: true,
   calories: true,
   kilojoules: true,
+  avgTemp: true,
   plannedWorkoutId: true
 } as const
 
@@ -563,13 +568,17 @@ export const metabolicService = {
       startingGlycogen
     )
 
+    const { state, advice } = classifyGlycogenPercentage(percentage)
+
     return {
       points,
       dayNutrition,
       journeyEvents,
       liveStatus: {
         ...summary,
-        percentage // Force match with chart point
+        percentage, // Force match with chart point
+        state,
+        advice
       }
     }
   },
@@ -1550,13 +1559,7 @@ export const metabolicService = {
         })
       })
 
-      const hasLogs = !!(
-        dayNutrition &&
-        ((Array.isArray(dayNutrition.breakfast) && dayNutrition.breakfast.length > 0) ||
-          (Array.isArray(dayNutrition.lunch) && dayNutrition.lunch.length > 0) ||
-          (Array.isArray(dayNutrition.dinner) && dayNutrition.dinner.length > 0) ||
-          (Array.isArray(dayNutrition.snacks) && dayNutrition.snacks.length > 0))
-      )
+      const hasLogs = hasLoggedNutritionData(dayNutrition)
       const isOpenDay = dataType !== 'historical'
       const day = simulateEnergyDay(
         await this.buildSimulationRecord(
@@ -1685,7 +1688,8 @@ export const metabolicService = {
       nonExerciseBaseCalories: settings.nonExerciseBaseCalories ?? undefined,
       targetAdjustmentPercent: settings.targetAdjustmentPercent ?? 0,
       baseProteinPerKg: settings.baseProteinPerKg,
-      baseFatPerKg: settings.baseFatPerKg
+      baseFatPerKg: settings.baseFatPerKg,
+      dietaryConstraints: dietaryConstraintValues(settings)
     }
   },
 
@@ -1719,6 +1723,7 @@ export const metabolicService = {
         intensity: completed.intensity || 0.6,
         calories: completed.calories,
         kilojoules: completed.kilojoules,
+        avgTemp: completed.avgTemp,
         strategyOverride: completed.plannedWorkout?.fuelingStrategy || undefined
       })
     }
@@ -2462,13 +2467,7 @@ export const metabolicService = {
       // Simulate the day to get the STARTING state for the next day
       const dayNutrition = nutritionMap.get(dateKey)
       const dayWorkouts = workoutsByDate.get(dateKey) || []
-      const hasLogs = !!(
-        dayNutrition &&
-        ((Array.isArray(dayNutrition.breakfast) && dayNutrition.breakfast.length > 0) ||
-          (Array.isArray(dayNutrition.lunch) && dayNutrition.lunch.length > 0) ||
-          (Array.isArray(dayNutrition.dinner) && dayNutrition.dinner.length > 0) ||
-          (Array.isArray(dayNutrition.snacks) && dayNutrition.snacks.length > 0))
-      )
+      const hasLogs = hasLoggedNutritionData(dayNutrition)
       const isOpenDay = dateKey >= todayKey
 
       const day = simulateEnergyDay(

@@ -28,6 +28,8 @@ import {
 // finalizeDay/getDailyTimeline unification tests instead of asserting against mocked stand-ins.
 import {
   calculateEnergyTimeline as realCalculateEnergyTimeline,
+  classifyGlycogenPercentage as realClassifyGlycogenPercentage,
+  hasLoggedNutritionData as realHasLoggedNutritionData,
   simulateEnergyDay as realSimulateEnergyDay
 } from '../../../../../server/utils/nutrition-domain/metabolic-simulation'
 import {
@@ -48,7 +50,8 @@ vi.mock('../../../../../server/utils/db', () => ({
       findMany: vi.fn()
     },
     nutritionPlan: {
-      findFirst: vi.fn()
+      findFirst: vi.fn(),
+      findMany: vi.fn()
     }
   }
 }))
@@ -105,19 +108,26 @@ vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
   formatUserTime: vi.fn().mockReturnValue('10:00')
 }))
 
-vi.mock('../../../../../server/utils/nutrition-domain', () => ({
-  simulateEnergyDay: vi.fn(),
-  estimateDailyCarbTargetGrams: vi.fn(),
-  calculateGlycogenState: vi.fn(),
-  calculateFuelingStrategy: vi.fn(),
-  calculateDailyCalorieBreakdown: vi.fn(),
-  calculateMacroTargetCalories: vi.fn(),
-  buildDayFuelingPlan: vi.fn(),
-  selectRelevantWorkouts: vi.fn(),
-  getProfileForItem: vi.fn(),
-  getAbsorbedInInterval: vi.fn().mockReturnValue(0),
-  ABSORPTION_PROFILES: {}
-}))
+vi.mock('../../../../../server/utils/nutrition-domain', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../../../../../server/utils/nutrition-domain')>()
+  return {
+    simulateEnergyDay: vi.fn(),
+    estimateDailyCarbTargetGrams: vi.fn(),
+    calculateGlycogenState: vi.fn(),
+    classifyGlycogenPercentage: actual.classifyGlycogenPercentage,
+    hasLoggedNutritionData: actual.hasLoggedNutritionData,
+    carryForwardGlycogen: actual.carryForwardGlycogen,
+    calculateFuelingStrategy: vi.fn(),
+    calculateDailyCalorieBreakdown: vi.fn(),
+    calculateMacroTargetCalories: vi.fn(),
+    buildDayFuelingPlan: vi.fn(),
+    selectRelevantWorkouts: vi.fn(),
+    getProfileForItem: vi.fn(),
+    getAbsorbedInInterval: vi.fn().mockReturnValue(0),
+    ABSORPTION_PROFILES: {}
+  }
+})
 
 describe('metabolicService smoke coverage', () => {
   const userId = 'user-123'
@@ -604,6 +614,7 @@ describe('metabolicService smoke coverage', () => {
 
     beforeEach(() => {
       vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue(null as any)
+      vi.mocked(prisma.nutritionPlan.findMany).mockResolvedValue([] as any)
       vi.mocked(prisma.user.findUnique).mockResolvedValue({
         weight: 70,
         weightSourceMode: 'MANUAL'
@@ -622,6 +633,7 @@ describe('metabolicService smoke coverage', () => {
     })
     afterEach(() => {
       vi.useRealTimers()
+      vi.restoreAllMocks()
     })
 
     it('documents the pre-fix double-count regression that zeroed out carryOverDebt', () => {
@@ -666,27 +678,44 @@ describe('metabolicService smoke coverage', () => {
       const todaysWindows = [makeWindow(60, '3'), makeWindow(60, '3'), makeWindow(60, '3')]
       const eventDaysWindows = [makeWindow(140, '4'), makeWindow(140, '4'), makeWindow(140, '4')]
 
-      vi.spyOn(metabolicService, 'calculateFuelingPlanForDate').mockImplementation(
-        async (_userId: string, date: Date) => {
-          const isEventDay = date.getUTCDate() === 14
-          return {
-            success: true,
-            skipped: false,
-            plan: {
-              windows: isEventDay ? eventDaysWindows : todaysWindows,
-              dailyTotals: {
-                carbs: isEventDay ? 420 : 180,
-                // The event day needs 900g, more than windows.length * MEAL_CAP (420)
-                unplacedCarbs: isEventDay ? 480 : 0,
-                protein: 100,
-                fat: 50
+      const rangeSpy = vi
+        .spyOn(metabolicService, 'calculateFuelingPlansForRange')
+        .mockResolvedValue(
+          new Map([
+            [
+              '2026-02-13',
+              {
+                success: true,
+                skipped: false,
+                plan: {
+                  windows: todaysWindows,
+                  dailyTotals: { carbs: 180, unplacedCarbs: 0, protein: 100, fat: 50 }
+                }
               }
-            }
-          } as any
-        }
-      )
+            ],
+            [
+              '2026-02-14',
+              {
+                success: true,
+                skipped: false,
+                plan: {
+                  windows: eventDaysWindows,
+                  dailyTotals: {
+                    carbs: 420,
+                    // The event day needs 900g, more than windows.length * MEAL_CAP (420)
+                    unplacedCarbs: 480,
+                    protein: 100,
+                    fat: 50
+                  }
+                }
+              }
+            ]
+          ]) as any
+        )
 
       const result = await metabolicService.getUpcomingFuelingWindows(userId, 2)
+      expect(rangeSpy).toHaveBeenCalledTimes(1)
+      expect(prisma.nutritionPlan.findMany).toHaveBeenCalledTimes(1)
 
       const todayWindows = result.filter((w: any) => w.dateKey === '2026-02-13')
       const eventWindows = result.filter((w: any) => w.dateKey === '2026-02-14')
@@ -713,17 +742,26 @@ describe('metabolicService smoke coverage', () => {
       const trainLow = { ...makeWindow(10, '3'), ...at, windowKey: 'low', maxCarbs: 10 }
       const open = { ...makeWindow(60, '3'), ...at, windowKey: 'open', targetKcal: 410 }
 
-      vi.spyOn(metabolicService, 'calculateFuelingPlanForDate').mockImplementation((async (
-        _userId: string,
-        date: Date
-      ) => ({
-        success: true,
-        skipped: false,
-        plan:
-          date.getUTCDate() === 14
-            ? { windows: [makeWindow(140, '4')], dailyTotals: { unplacedCarbs: 200 } }
-            : { windows: [over, trainLow, open], dailyTotals: { unplacedCarbs: 0 } }
-      })) as any)
+      vi.spyOn(metabolicService, 'calculateFuelingPlansForRange').mockResolvedValue(
+        new Map([
+          [
+            '2026-02-13',
+            {
+              success: true,
+              skipped: false,
+              plan: { windows: [over, trainLow, open], dailyTotals: { unplacedCarbs: 0 } }
+            }
+          ],
+          [
+            '2026-02-14',
+            {
+              success: true,
+              skipped: false,
+              plan: { windows: [makeWindow(140, '4')], dailyTotals: { unplacedCarbs: 200 } }
+            }
+          ]
+        ]) as any
+      )
 
       const result = await metabolicService.getUpcomingFuelingWindows(userId, 2)
       const find = (key: string) => result.find((w: any) => w.windowKey === key)
@@ -736,14 +774,32 @@ describe('metabolicService smoke coverage', () => {
     it('does not back-distribute when the day has no overflow', async () => {
       // Return fresh window objects per call - Pass 2 mutates windows in place, and reusing the
       // same object references across days would let one day's mutation leak into the other's.
-      vi.spyOn(metabolicService, 'calculateFuelingPlanForDate').mockImplementation((async () => ({
-        success: true,
-        skipped: false,
-        plan: {
-          windows: [makeWindow(50, '3'), makeWindow(50, '3'), makeWindow(50, '3')],
-          dailyTotals: { carbs: 150, protein: 100, fat: 50 }
-        }
-      })) as any)
+      vi.spyOn(metabolicService, 'calculateFuelingPlansForRange').mockResolvedValue(
+        new Map([
+          [
+            '2026-02-13',
+            {
+              success: true,
+              skipped: false,
+              plan: {
+                windows: [makeWindow(50, '3'), makeWindow(50, '3'), makeWindow(50, '3')],
+                dailyTotals: { carbs: 150, protein: 100, fat: 50 }
+              }
+            }
+          ],
+          [
+            '2026-02-14',
+            {
+              success: true,
+              skipped: false,
+              plan: {
+                windows: [makeWindow(50, '4'), makeWindow(50, '4'), makeWindow(50, '4')],
+                dailyTotals: { carbs: 150, protein: 100, fat: 50 }
+              }
+            }
+          ]
+        ]) as any
+      )
 
       const result = await metabolicService.getUpcomingFuelingWindows(userId, 2)
 
@@ -1352,6 +1408,8 @@ describe('saved meals on recalculated days (CW-1277)', () => {
   it('marks them on the new windows before saving, for one day and for a range', async () => {
     const meal = { id: 'm1', windowType: 'PRE_WORKOUT#1', status: 'PLANNED', mealJson: { a: 1 } }
     vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({ meals: [meal] } as any)
+    vi.mocked(prisma.nutritionPlan.findMany).mockResolvedValue([{ meals: [meal] }] as any)
+    vi.mocked(prisma.athleteJourneyEvent.findMany).mockResolvedValue([] as any)
     ;(prisma as any).plannedWorkout = { findMany: vi.fn().mockResolvedValue([]) }
     ;(prisma as any).workout = { findMany: vi.fn().mockResolvedValue([]) }
     ;(nutritionRepository as any).getForUser = vi.fn().mockResolvedValue([])
