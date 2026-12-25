@@ -58,7 +58,7 @@
                   <span class="flex flex-wrap items-center gap-x-2">
                     <span
                       class="break-words font-semibold text-highlighted transition-colors group-hover:text-primary"
-                      :class="decision ? 'text-lg' : 'text-2xl leading-8 sm:text-3xl sm:leading-9'"
+                      :class="decision ? 'text-lg' : 'text-xl leading-7 sm:text-3xl sm:leading-9'"
                       >{{ workout.title }}</span
                     >
                     <UBadge

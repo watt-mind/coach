@@ -318,7 +318,9 @@
                       color="neutral"
                       variant="outline"
                       :label="
-                        canEditPlan(plan) ? tl('plans_architect') : tl('plans_add_to_library')
+                        canEditPlan(plan)
+                          ? tl('overview_edit_structure')
+                          : tl('plans_add_to_library')
                       "
                       icon="i-ph-note-pencil-bold"
                       :loading="importingPlanIds.includes(plan.id)"

@@ -543,7 +543,7 @@
   "architect_create": "Maken",
   "architect_category": "Categorie",
   "architect_discipline_mix": "Sportmix",
-  "architect_drag_items_from": "Sleep items uit {folder}",
+  "architect_drag_items_from": "Sleep een training naar een dag",
   "architect_expand": "Uitklappen",
   "architect_expand_drawer": "Paneel uitklappen",
   "architect_edit": "Bewerken",
@@ -708,5 +708,6 @@
   "architect_default_phase": "Nieuwe fase",
   "architect_time": "Tijd",
   "architect_summary": "Samenvatting",
-  "architect_open": "Openen"
+  "architect_open": "Openen",
+  "dashboard_keep_plan": "Schema behouden"
 }

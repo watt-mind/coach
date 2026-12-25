@@ -866,5 +866,9 @@
   "profile_status_none": "Profiel nog niet gemaakt",
   "profile_status_new_workouts": "Nieuwe trainingen sinds de laatste update. Werk je profiel bij.",
   "profile_status_days_old": "{count, plural, one {Je profiel is # dag oud. We raden aan het bij te werken.} other {Je profiel is # dagen oud. We raden aan het bij te werken.}}",
-  "profile_status_current": "Profiel is actueel"
+  "profile_status_current": "Profiel is actueel",
+  "checkin_loading_recovery": "Je herstel wordt bekeken…",
+  "checkin_loading_training": "Je recente trainingen worden bekeken…",
+  "checkin_loading_events": "Je volgende evenementen worden bekeken…",
+  "checkin_loading_questions": "Je vragen worden voorbereid…"
 }

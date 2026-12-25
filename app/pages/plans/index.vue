@@ -15,10 +15,7 @@
 
         <!-- Templates Section -->
         <div>
-          <h2
-            class="text-lg font-semibold text-highlighted mb-4 flex items-center gap-2 px-1 sm:px-0"
-          >
-            <UIcon name="i-ph-bookmark-simple-bold" class="w-5 h-5 text-muted" />
+          <h2 class="text-lg font-semibold text-highlighted mb-4 px-1 sm:px-0">
             {{ t('index_templates') }}
           </h2>
           <div v-if="templates.length === 0" class="text-muted text-sm px-1 sm:px-0">
@@ -40,7 +37,7 @@
               <template #header>
                 <div class="flex justify-between items-start gap-2">
                   <div class="flex-1 min-w-0">
-                    <button type="button" class="block w-full truncate text-left font-semibold">
+                    <button type="button" class="line-clamp-2 w-full text-left font-semibold">
                       {{ plan.name || t('index_untitled_template') }}
                     </button>
                     <div v-if="plan.goal?.title" class="text-xs text-muted mt-1 truncate">
@@ -108,7 +105,6 @@
         <div>
           <div class="flex items-center justify-between mb-4 px-1 sm:px-0">
             <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-              <UIcon name="i-ph-clock-bold" class="w-5 h-5 text-muted" />
               {{ t('index_history') }}
             </h2>
             <div v-if="history.length > 3 && !showAllHistory" class="text-sm text-muted">

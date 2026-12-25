@@ -543,7 +543,7 @@
   "architect_create": "Create",
   "architect_category": "Category",
   "architect_discipline_mix": "Discipline mix",
-  "architect_drag_items_from": "Drag items from {folder}",
+  "architect_drag_items_from": "Drag a workout onto a day",
   "architect_expand": "Expand",
   "architect_expand_drawer": "Expand drawer",
   "architect_edit": "Edit",
@@ -708,5 +708,6 @@
   "architect_default_phase": "New Phase",
   "architect_time": "Time",
   "architect_summary": "Summary",
-  "architect_open": "Open"
+  "architect_open": "Open",
+  "dashboard_keep_plan": "Keep plan"
 }

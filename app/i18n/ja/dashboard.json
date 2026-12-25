@@ -866,5 +866,9 @@
   "training_recommendation_coach_says": "コーチからのアドバイス",
   "today_more": "トレーニングの詳細を見る",
   "next_up_header": "次の予定",
-  "next_up_open_plan": "プランを開く"
+  "next_up_open_plan": "プランを開く",
+  "checkin_loading_recovery": "回復の状態を確認しています…",
+  "checkin_loading_training": "最近のトレーニングを確認しています…",
+  "checkin_loading_events": "今後のイベントを確認しています…",
+  "checkin_loading_questions": "質問を準備しています…"
 }

@@ -464,6 +464,8 @@
   "validation_required": "Vul dit veld in.",
   "validation_phone": "Voer een geldig telefoonnummer in.",
   "validation_review_fields": "Controleer de gemarkeerde velden.",
+  "enum_athlete": "Atleet",
+  "enum_coach": "Coach",
   "enum_pending": "In afwachting",
   "enum_processing": "Wordt verwerkt",
   "enum_completed": "Voltooid",

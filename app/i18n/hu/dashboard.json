@@ -866,5 +866,9 @@
   "training_recommendation_coach_says": "Az edződ szerint",
   "today_more": "Több az edzésedről",
   "next_up_header": "Következik",
-  "next_up_open_plan": "Terv megnyitása"
+  "next_up_open_plan": "Terv megnyitása",
+  "checkin_loading_recovery": "A regenerációd ellenőrzése…",
+  "checkin_loading_training": "A legutóbbi edzéseid áttekintése…",
+  "checkin_loading_events": "A következő eseményeid áttekintése…",
+  "checkin_loading_questions": "A kérdéseid előkészítése…"
 }

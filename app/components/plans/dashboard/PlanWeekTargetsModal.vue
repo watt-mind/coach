@@ -45,6 +45,21 @@
         />
       </div>
     </template>
+    <template #footer>
+      <div class="flex w-full justify-end">
+        <UButton
+          color="neutral"
+          variant="outline"
+          @click="
+            () => {
+              open = false
+            }
+          "
+        >
+          {{ t('dashboard_done') }}
+        </UButton>
+      </div>
+    </template>
   </UModal>
 </template>
 

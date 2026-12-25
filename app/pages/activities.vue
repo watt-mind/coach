@@ -648,7 +648,7 @@
                           "
                         >
                           <UIcon :name="markerIcon(marker)!" class="size-4 shrink-0 text-muted" />
-                          <span class="truncate">{{ marker.title }}</span>
+                          <span class="truncate">{{ milestoneTitle(marker) }}</span>
                         </button>
                         <details
                           v-if="dayBests(day).length > 1"
@@ -673,7 +673,7 @@
                               }
                             "
                           >
-                            {{ best.title }}
+                            {{ milestoneTitle(best) }}
                           </button>
                         </details>
 
@@ -1249,6 +1249,7 @@
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('activities')
+  const { milestoneTitle } = useMilestoneText()
   const { t: tl } = useTranslate('legend')
   const { distanceUnit } = useDistanceUnits()
   const { formatLocalizedDate } = useLocalizedDate()
