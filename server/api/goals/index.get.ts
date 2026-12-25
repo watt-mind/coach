@@ -1,5 +1,5 @@
 import { requireAuth } from '../../utils/auth-guard'
-import { resolveGoalCurrentValue } from '../../utils/goal-current-value'
+import { resolveGoalCurrentValue } from '../../../shared/goal-current-value'
 import { bodyMetricResolver } from '../../utils/services/bodyMetricResolver'
 
 defineRouteMeta({
@@ -71,18 +71,19 @@ export default defineEventHandler(async (event) => {
       weightUnits: user.weightUnits
     })
 
+    const liveValues = { weight: effectiveWeight.value, ftp: user.ftp }
+
     // Dynamic update for Body Composition and FTP goals to ensure fresh UI
     const goals = user.goals.map((goal) => ({
       ...goal,
-      currentValue: resolveGoalCurrentValue(goal, {
-        weight: effectiveWeight.value,
-        ftp: user.ftp
-      })
+      currentValue: resolveGoalCurrentValue(goal, liveValues)
     }))
 
     return {
       success: true,
-      goals
+      goals,
+      // For the goal form. An app allowed to read goals may not be allowed to read the weight.
+      ...(event.context?.authType === 'session' ? { liveValues } : {})
     }
   } catch (error) {
     console.error('Error fetching goals:', error)

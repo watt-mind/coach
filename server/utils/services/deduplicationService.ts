@@ -7,6 +7,7 @@ import {
   resetPlanWithoutActivities
 } from '../planned-workout-linking'
 import { isEstimatedTSS, normalizeTSS } from '../normalize-tss'
+import { readWorkoutEnergy } from '../../../shared/workout-energy'
 import { pbDetectionService } from './pbDetectionService'
 
 export interface DuplicateGroup {
@@ -1230,9 +1231,10 @@ export const deduplicationService = {
       group.workouts.filter((w) => isDonor(w.id) && isCutShort(w, bestWorkout)).map((w) => w.id)
     )
     const isStreamDonor = (id: string) => isDonor(id) && !cutShortIds.has(id)
-    const duplicatesList = group.workouts.filter(
-      (w) => w.id !== group.bestWorkoutId && isDonor(w.id)
-    )
+    // The winner has another source, so old WHOOP energy has to be converted before it is copied.
+    const duplicatesList = group.workouts
+      .filter((w) => w.id !== group.bestWorkoutId && isDonor(w.id))
+      .map((w) => ({ ...w, ...readWorkoutEnergy(w) }))
 
     const calculatedTss = duplicatesList.find(
       (w) => w.tss > 0 && !isEstimatedTSS(w) && !cutShortIds.has(w.id)
@@ -1245,12 +1247,21 @@ export const deduplicationService = {
       updates.tss = calculatedTss
     }
 
+    // An old WHOOP winner is converted too: with a copied value beside it, its energy burned could
+    // no longer be told from mechanical work.
+    const ownEnergy = readWorkoutEnergy(bestWorkout)
+    const isOwnEnergyConverted =
+      ownEnergy.calories !== (bestWorkout.calories ?? null) &&
+      !bestWorkout.manuallyEditedFields?.includes('calories')
+    if (isOwnEnergyConverted) Object.assign(updates, ownEnergy)
+
     for (const field of MERGED_VALUE_FIELDS) {
-      if (field in updates) continue
+      if (updates[field]) continue
       // A value the athlete cleared stays empty.
       if (bestWorkout.manuallyEditedFields?.includes(field)) continue
       // If best workout is missing this field (null, undefined, or 0 for numbers)
       if (
+        (field === 'kilojoules' && isOwnEnergyConverted) ||
         bestWorkout[field] === null ||
         bestWorkout[field] === undefined ||
         bestWorkout[field] === 0 ||
@@ -1351,15 +1362,7 @@ export const deduplicationService = {
           })
 
           // 2. Update planned workout status if linked
-          if (plannedWorkoutToUpdateId) {
-            await tx.plannedWorkout.update({
-              where: { id: plannedWorkoutToUpdateId },
-              data: {
-                completed: true,
-                completionStatus: 'COMPLETED'
-              }
-            })
-          }
+          await completeLinkedPlan(tx, plannedWorkoutToUpdateId)
 
           // 3. Stream Transfer Logic
           // Check if bestWorkout already has streams in DB to avoid collision

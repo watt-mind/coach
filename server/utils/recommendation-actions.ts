@@ -6,7 +6,10 @@ import {
   autoUploadPlannedWorkoutToIntervalsIfEnabled
 } from './intervals-sync'
 import { isIntervalsEventId } from './intervals'
-import { buildStructureClearFields } from './planned-workout-structure-sync'
+import {
+  buildStructureClearFields,
+  buildStructurePublishFields
+} from './planned-workout-structure-sync'
 import { supersedeActiveStructureGenerationRuns } from './structure-generation-run'
 import {
   OPEN_PLANNED_WORKOUT_WHERE,
@@ -20,6 +23,39 @@ import { athleteMetricsService, ThresholdConflictError } from './athleteMetricsS
 import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 
 class WorkoutChangedError extends Error {}
+class RecommendationChangedError extends Error {}
+
+/** Saves how publishing an accepted workout went, unless the workout was edited meanwhile. */
+async function savePublication(
+  workout: PlannedWorkout,
+  result: { synced: boolean; error?: string }
+) {
+  if (!result.synced && !result.error) return
+  await prisma.plannedWorkout.updateMany({
+    where: {
+      id: workout.id,
+      userId: workout.userId,
+      structureRevision: workout.structureRevision,
+      // Edits of these fields do not raise the revision. `updatedAt` also changes when the
+      // publication itself saves a new event id.
+      date: workout.date,
+      startTime: workout.startTime,
+      title: workout.title,
+      description: workout.description,
+      type: workout.type,
+      durationSec: workout.durationSec,
+      tss: workout.tss
+    },
+    data: result.synced
+      ? {
+          ...buildStructurePublishFields(workout.structuredWorkout),
+          syncStatus: 'SYNCED',
+          lastSyncedAt: new Date(),
+          syncError: null
+        }
+      : { syncError: result.error }
+  })
+}
 
 export async function acceptActivityRecommendation(userId: string, recommendationId: string) {
   const recommendation = await prisma.activityRecommendation.findUnique({
@@ -174,13 +210,15 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   }
   if (!updatedWorkout) return { error: 'Recommendation already accepted' }
   const targetPlannedWorkoutId = updatedWorkout.id
+  const acceptedWorkout = updatedWorkout
 
   const requiresStructure = updatedWorkout.type !== 'Rest'
   const isLocal =
     updatedWorkout.syncStatus === 'LOCAL_ONLY' || !isIntervalsEventId(updatedWorkout.externalId)
 
+  let publication: { synced: boolean; error?: string } | undefined
   if (requiresStructure && isLocal) {
-    await autoUploadPlannedWorkoutToIntervalsIfEnabled({
+    publication = await autoUploadPlannedWorkoutToIntervalsIfEnabled({
       id: updatedWorkout.id,
       userId,
       externalId: updatedWorkout.externalId,
@@ -222,7 +260,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   }
   if (structureGeneration !== 'queued' && !isLocal) {
     // Without pending steps nothing else would bring the change to Intervals.
-    await syncPlannedWorkoutToIntervals(
+    publication = await syncPlannedWorkoutToIntervals(
       'UPDATE',
       {
         id: updatedWorkout.id,
@@ -237,6 +275,9 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
       },
       userId
     )
+  }
+  if (structureGeneration !== 'queued' && publication) {
+    await savePublication(acceptedWorkout, publication)
   }
 
   await refreshStoredFuelingPlans(
@@ -293,14 +334,30 @@ export async function dismissRecommendation(
   }
 }
 
-/** Marks a recommendation as done and applies its detected threshold, both or neither. */
-export async function completeProfileRecommendation(userId: string, recommendationId: string) {
+/**
+ * Marks a recommendation as done and applies its detected threshold, both or neither.
+ * `displayedGeneratedAt` is the `generatedAt` of the version the athlete saw: every rewrite of a
+ * recommendation renews it. Clients that do not send it complete the current version.
+ */
+export async function completeProfileRecommendation(
+  userId: string,
+  recommendationId: string,
+  displayedGeneratedAt?: string
+) {
   try {
     const found = await prisma.$transaction(async (tx) => {
       // The locks keep a detection or a change by the athlete from coming between check and write.
       await tx.$queryRaw`SELECT "id" FROM "Recommendation" WHERE "id" = ${recommendationId} AND "userId" = ${userId} FOR UPDATE`
       const rec = await tx.recommendation.findUnique({ where: { id: recommendationId, userId } })
       if (!rec) return false
+      if (
+        displayedGeneratedAt !== undefined &&
+        new Date(displayedGeneratedAt).getTime() !== rec.generatedAt.getTime()
+      ) {
+        throw new RecommendationChangedError(
+          'This recommendation was updated after you opened it. Check the new version before you complete it.'
+        )
+      }
 
       await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
       await tx.$queryRaw`SELECT "id" FROM "SportSettings" WHERE "userId" = ${userId} ORDER BY "id" FOR UPDATE`
@@ -316,7 +373,12 @@ export async function completeProfileRecommendation(userId: string, recommendati
     })
     if (!found) return { error: 'Recommendation not found', code: 'not_found' }
   } catch (error) {
-    if (!(error instanceof ThresholdConflictError)) throw error
+    if (
+      !(error instanceof ThresholdConflictError) &&
+      !(error instanceof RecommendationChangedError)
+    ) {
+      throw error
+    }
     return { error: error.message, code: 'conflict' }
   }
 

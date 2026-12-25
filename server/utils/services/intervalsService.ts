@@ -61,6 +61,7 @@ import { enqueueIntervalsStreamSync } from '../intervals-stream-queue'
 import { roundToTwoDecimals } from '../number'
 import { summarizePowerFromWatts } from '../power-metrics'
 import { bodyMeasurementService } from './bodyMeasurementService'
+import { discardAdherenceIfRemeasured } from '../outdated-adherence'
 import { keepManualEdits } from '../workout-edits'
 import { mergeWorkoutTags } from '../workout-tags'
 import { createZoneProfileSnapshot } from '../../../shared/structured-workout-contract'
@@ -1878,7 +1879,11 @@ export const IntervalsService = {
             }
 
             if (Object.keys(deltaData).length > 0) {
-              await workoutRepository.update(existing.id, keepManualEdits(deltaData, existing))
+              const updated = await workoutRepository.update(
+                existing.id,
+                keepManualEdits(deltaData, existing)
+              )
+              await discardAdherenceIfRemeasured(existing, updated)
               await updateWorkoutLoad(userId, existing.id, {
                 from: existing.date,
                 to: deltaData.date

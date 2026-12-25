@@ -165,6 +165,7 @@
   "recommendation_accepted": "该建议已被采纳。",
   "recommendation_no_changes": "没有建议的修改。",
   "recommendation_threshold_changed": "该阈值在建议生成后已更改，因此保留了你当前的数值。",
+  "recommendation_updated": "该建议在你打开后已更新。请先查看新版本，再标记完成。",
   "recommendation_profile_gone": "该建议对应的运动档案已不存在，因此未做任何更改。",
   "recommendation_sport_missing": "该建议没有指明运动类型，因此无法创建训练。",
   "metric_key_taken": "此范围内已存在使用该键的指标。",

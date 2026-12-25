@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveGoalCurrentValue } from '../../../../server/utils/goal-current-value'
+import { resolveGoalCurrentValue } from '../../../../shared/goal-current-value'
 
 const profile = { weight: 75, ftp: 250 }
 const resolve = (goal: Record<string, unknown>) =>

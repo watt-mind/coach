@@ -1026,6 +1026,7 @@
           <div v-if="showWizard">
             <EventGoalWizard
               :goal="editingGoal"
+              :live-values="data?.liveValues"
               :prefill="suggestedEventGoal"
               @close="closeWizard"
               @created="onGoalCreated"

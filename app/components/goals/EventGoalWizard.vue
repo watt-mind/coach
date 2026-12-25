@@ -353,13 +353,33 @@
                     {{ t('wizard_current_value') }}
                   </div>
                 </template>
+                <UInput
+                  v-if="liveCurrentValue"
+                  :model-value="liveCurrentValue.text"
+                  :aria-label="t('wizard_current_value')"
+                  readonly
+                  size="xl"
+                  class="w-full"
+                />
                 <UInputNumber
+                  v-else
                   v-model="performanceValue"
                   :aria-label="t('wizard_current_value')"
                   size="xl"
                   placeholder="250"
                   class="w-full"
                 />
+                <template v-if="liveCurrentValue" #help>
+                  <UButton
+                    :to="liveCurrentValue.settingsPath"
+                    variant="link"
+                    color="neutral"
+                    size="sm"
+                    class="p-0"
+                  >
+                    {{ t(liveCurrentValue.hintKey) }}
+                  </UButton>
+                </template>
               </UFormField>
               <UFormField>
                 <template #label>
@@ -533,12 +553,15 @@
   import { useTranslate } from '@tolgee/vue'
   import { eventLastDay } from '#shared/event-dates'
   import { eventTypeLabel } from '~/utils/event-labels'
+  import { getGoalLiveMetric } from '../../../shared/goal-current-value'
   import { sportForRaceType } from '../../../shared/race-types'
 
   const { distanceUnit, elevationUnit, eventDistanceValue, elevationValue } = useDistanceUnits()
   const props = defineProps<{
     goal?: any
     hideApproach?: boolean
+    /** The profile's values that some goals follow, as /api/goals returns them */
+    liveValues?: { weight?: number | null; ftp?: number | null } | null
     /** A suggested event goal, still in need of its event */
     prefill?: {
       title: string
@@ -621,6 +644,26 @@
       if (isEditMode.value) form.currentValue = value ?? null
       else form.startValue = value
     }
+  })
+
+  /** Set when the current value follows the profile, so that a value typed here would not show. */
+  const liveCurrentValue = computed(() => {
+    const metric = getGoalLiveMetric({ ...form, type: selectedType.value })
+    const value = metric && props.liveValues?.[metric]
+    if (!value) return null
+    return metric === 'ftp'
+      ? {
+          value,
+          text: `${formatNumber(value)} W`,
+          hintKey: 'wizard_current_from_ftp',
+          settingsPath: '/profile/settings?tab=sports'
+        }
+      : {
+          value,
+          text: `${formatNumber(value, 1, { trimZeros: true })} kg`,
+          hintKey: 'wizard_current_from_weight',
+          settingsPath: '/profile/settings?tab=basic'
+        }
   })
 
   // The race type is only saved when the user picks one, so other edits leave it alone.
@@ -885,7 +928,10 @@
       title: form.title,
       description: form.description,
       priority: form.priority,
-      startValue: form.startValue,
+      startValue:
+        !isEditMode.value && selectedType.value === 'PERFORMANCE' && liveCurrentValue.value
+          ? liveCurrentValue.value.value
+          : form.startValue,
       targetValue: form.targetValue,
       type: selectedType.value,
       aiContext,
@@ -904,7 +950,7 @@
     }
 
     // Only send the current value when it was changed, not the one the goal was opened with.
-    if (isEditMode.value && form.currentValue !== initialCurrentValue) {
+    if (isEditMode.value && !liveCurrentValue.value && form.currentValue !== initialCurrentValue) {
       payload.currentValue = form.currentValue
     }
 

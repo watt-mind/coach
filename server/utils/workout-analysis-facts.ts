@@ -5,6 +5,12 @@ import {
 } from './performance-metrics'
 import { getStressScore, getStressScoreUnit } from '../../shared/training-load'
 import { readWorkoutEnergy } from '../../shared/workout-energy'
+import {
+  formatCadenceWithUnit,
+  getWorkoutFamily,
+  isRunningCadenceFamily,
+  toCanonicalCadence
+} from '../../shared/cadence'
 import { toIntensityFactorFromTarget } from './structured-workout-persistence'
 import {
   detectIntervals,
@@ -271,6 +277,13 @@ function round(value: number | null | undefined, decimals = 1): number | null {
   return Math.round(value * factor) / factor
 }
 
+export {
+  formatCadenceWithUnit,
+  isRunningCadenceFamily,
+  resolveCadenceUnit,
+  toCanonicalCadence
+} from '../../shared/cadence'
+
 /**
  * A gap becomes 0, as in stored streams (`sanitizeIntStreamArray`). Leaving it out would
  * move every later sample away from its time and from the interval it belongs to.
@@ -290,27 +303,6 @@ function asNumberArray(value: unknown): number[] {
   return samples.map((sample) => (Number.isFinite(sample) ? sample : 0))
 }
 
-function getWorkoutFamily(workoutType: string | null | undefined) {
-  const lower = String(workoutType || '').toLowerCase()
-  if (
-    ['ride', 'virtualride', 'ebike', 'bike', 'cycling', 'cycle', 'gravel', 'mtb'].some((token) =>
-      lower.includes(token)
-    )
-  ) {
-    return 'ride'
-  }
-  if (['run', 'trailrun', 'virtualrun', 'treadmill'].some((token) => lower.includes(token))) {
-    return 'run'
-  }
-  if (['gym', 'weighttraining', 'strength', 'crossfit'].some((token) => lower.includes(token))) {
-    return 'strength'
-  }
-  if (['swim', 'ski', 'snowboard', 'row'].some((token) => lower.includes(token))) {
-    return 'nonimpact_cardio'
-  }
-  return 'other'
-}
-
 /** Whether a faster lap is a harder one. On a ride, a slow lap is often a climb. */
 export function speedShowsEffort(workoutType: string | null | undefined): boolean {
   return (
@@ -321,95 +313,8 @@ export function speedShowsEffort(workoutType: string | null | undefined): boolea
   )
 }
 
-/* -------------------------------------------------------------------------- */
-/* Cadence convention (CW-387)                                                 */
-/* -------------------------------------------------------------------------- */
-
-/**
- * The canonical cadence convention for every AI prompt in this codebase:
- *
- * - running-family workouts are expressed in **steps per minute (`spm`)**;
- * - everything else (cycling and friends) is expressed in **revolutions per
- *   minute (`rpm`)** and is never scaled.
- *
- * Only the helpers below implement that convention, and `formatCadenceWithUnit`
- * is the only thing that ever prints a unit — so a value and its label cannot
- * drift apart the way they did before CW-387 (session line said `spm`, the
- * Interval Breakdown said `rpm` for the same doubled number, and the facts
- * interval rows said `rpm` for the *undoubled* number).
- */
-export function isRunningCadenceFamily(workoutType: string | null | undefined): boolean {
-  return getWorkoutFamily(workoutType) === 'run'
-}
-
-/**
- * Convert a stored cadence value into the canonical convention.
- *
- * Running exports arrive in two different shapes depending on the sync writer:
- *
- * - `server/utils/services/garminService.ts` reads Garmin's
- *   `averageRunCadenceInStepsPerMinute`, which is already both feet (~166);
- * - `strava.ts`, `intervals.ts`, `wahoo.ts` and `fit.ts` store the provider's
- *   `average_cadence` verbatim, and for runs those providers report *one leg*
- *   (~83).
- *
- * There is no provenance flag on the workout row that distinguishes the two, so
- * the magnitude heuristic below is what disambiguates them: a one-legged run
- * cadence lives in ~60-100, an already-doubled one in ~140-200. See the
- * threshold note on {@link CANONICAL_RUN_CADENCE_THRESHOLD}.
- *
- * Applying this twice is not harmful for realistic running cadences (the second
- * pass sees a value >= the threshold and leaves it alone), but callers should
- * still normalise exactly once, at the point where the workout row is turned
- * into prompt data.
- */
-export function toCanonicalCadence(
-  cadence: number | null | undefined,
-  isRunningFamily: boolean
-): number | null | undefined {
-  if (!cadence) return cadence
-  return isRunningFamily && cadence < CANONICAL_RUN_CADENCE_THRESHOLD ? cadence * 2 : cadence
-}
-
-/**
- * Below this, a running cadence is read as one-legged and doubled.
- *
- * Safety review (CW-387): the value has to sit above the fastest realistic
- * one-legged cadence (~110, i.e. a 220 spm sprint) and below the slowest
- * already-doubled running cadence a provider will emit. Steady running is
- * 150-190 spm and even a very slow shuffle is ~140 spm, so 120 clears both
- * sides for *running*. The residual (accepted) risk is a Garmin-sourced "Run"
- * that is mostly walking: walking is ~100-120 spm, so such a session can be
- * reported below the threshold in real spm and would then be doubled. That is
- * rare, only affects sessions whose primary activity is not running, and the
- * alternative -- trusting per-source provenance -- is not reliable either,
- * because Intervals.icu re-syncs Garmin activities and does not document which
- * convention it forwards. Revisit if a provenance flag ever lands on the
- * workout row.
- */
-const CANONICAL_RUN_CADENCE_THRESHOLD = 120
 /** Smoothing window for finding intervals in a power stream. */
 export const POWER_SMOOTHING_SAMPLES = 30
-
-/** `spm` for running-family workouts, `rpm` for everything else. */
-export function resolveCadenceUnit(workoutType: string | null | undefined): 'spm' | 'rpm' {
-  return isRunningCadenceFamily(workoutType) ? 'spm' : 'rpm'
-}
-
-/**
- * Render an already-canonical cadence together with the unit its workout family
- * uses. Always pair a value with its label through this helper rather than
- * concatenating a literal `rpm`/`spm`.
- */
-export function formatCadenceWithUnit(
-  canonicalCadence: number | null | undefined,
-  workoutType: string | null | undefined,
-  separator = ' '
-): string {
-  if (canonicalCadence === null || canonicalCadence === undefined) return 'N/A'
-  if (!Number.isFinite(canonicalCadence)) return 'N/A'
-  return `${Math.round(canonicalCadence)}${separator}${resolveCadenceUnit(workoutType)}`
-}
 
 function inferImpactProfile(
   family: ReturnType<typeof getWorkoutFamily>

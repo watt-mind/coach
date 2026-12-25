@@ -2,6 +2,7 @@ import './init'
 import { createHash } from 'node:crypto'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
+import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../server/utils/outdated-adherence'
 import { keepManualEdits } from '../server/utils/workout-edits'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
 import {
@@ -153,10 +154,10 @@ export const ingestLiftosaurTask = task({
               where: {
                 userId_source_externalId: { userId, source: 'liftosaur', externalId }
               },
-              select: { id: true, manuallyEditedFields: true }
+              select: { id: true, manuallyEditedFields: true, ...MEASURED_SELECT }
             })
 
-            await prisma.$transaction(async (tx) => {
+            const saved = await prisma.$transaction(async (tx) => {
               const workout = await tx.workout.upsert({
                 where: {
                   userId_source_externalId: { userId, source: 'liftosaur', externalId }
@@ -255,7 +256,9 @@ export const ingestLiftosaurTask = task({
                   })
                 }
               }
+              return workout
             })
+            await discardAdherenceIfRemeasured(existing, saved)
 
             if (!existing) newWorkouts++
             if (parsed.warnings.length > 0) {

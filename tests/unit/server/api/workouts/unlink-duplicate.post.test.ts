@@ -37,6 +37,9 @@ vi.mock('../../../../../server/utils/db', () => {
     plannedWorkout: {
       update: async ({ where, data }: any) => {
         db.plans[where.id] = data.completionStatus
+      },
+      updateMany: async ({ where, data }: any) => {
+        db.plans[where.id] = data.completionStatus
       }
     },
     workout: {

@@ -165,6 +165,7 @@
   "recommendation_accepted": "Az ajánlást már elfogadtad.",
   "recommendation_no_changes": "Nincs javasolt módosítás.",
   "recommendation_threshold_changed": "Ez a küszöbérték az ajánlás létrejötte óta megváltozott, ezért a jelenlegi értéked maradt meg.",
+  "recommendation_updated": "Ez az ajánlás frissült, miután megnyitottad. Nézd meg az új változatot, mielőtt késznek jelölöd.",
   "recommendation_profile_gone": "Az ajánláshoz tartozó sportprofil már nem létezik, ezért semmi sem változott.",
   "recommendation_sport_missing": "Az ajánlás nem ad meg sportágat, ezért nem sikerült edzést létrehozni.",
   "metric_key_taken": "Ezzel a kulccsal már van mérőszám ebben a körben.",

@@ -84,7 +84,7 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {
     upsert: vi.fn(),
     getByExternalId: vi.fn(),
-    update: vi.fn()
+    update: vi.fn(async (id: string, data: object) => ({ id, ...data }))
   }
 }))
 

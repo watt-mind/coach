@@ -165,6 +165,7 @@
   "recommendation_accepted": "このおすすめはすでに適用されています。",
   "recommendation_no_changes": "提案された変更はありません。",
   "recommendation_threshold_changed": "このおすすめの作成後に閾値が変更されたため、現在の値をそのまま残しました。",
+  "recommendation_updated": "このおすすめは、開いた後に更新されました。完了にする前に新しい内容を確認してください。",
   "recommendation_profile_gone": "このおすすめのスポーツプロフィールはもう存在しないため、何も変更していません。",
   "recommendation_sport_missing": "このおすすめにはスポーツの指定がないため、ワークアウトを作成できませんでした。",
   "metric_key_taken": "このキーの指標はすでにあります。",

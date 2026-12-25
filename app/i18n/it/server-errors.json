@@ -165,6 +165,7 @@
   "recommendation_accepted": "Il consiglio è già stato accettato.",
   "recommendation_no_changes": "Nessuna modifica suggerita.",
   "recommendation_threshold_changed": "Questa soglia è cambiata da quando è stato creato il consiglio, quindi è stato mantenuto il tuo valore attuale.",
+  "recommendation_updated": "Questo consiglio è stato aggiornato dopo che lo hai aperto. Controlla la nuova versione prima di segnarlo come completato.",
   "recommendation_profile_gone": "Il profilo sportivo di questo consiglio non esiste più, quindi non è stato modificato nulla.",
   "recommendation_sport_missing": "Questo consiglio non indica uno sport, quindi non è stato possibile creare l’allenamento.",
   "metric_key_taken": "Esiste già una metrica con questa chiave in questo ambito.",

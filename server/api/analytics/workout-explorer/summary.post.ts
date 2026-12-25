@@ -6,6 +6,8 @@ import { prisma } from '../../../utils/db'
 import { attachStreamToWorkout } from '../../../utils/repositories/workoutStreamRepository'
 import { calculateSegmentSummary, findRangeIndices } from '../../../utils/analytics/segment-summary'
 import { MMP_DURATIONS } from '../../../utils/analytics/virtual-streams'
+import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
+import { toCanonicalCadence, isRunningCadenceFamily } from '../../../../shared/cadence'
 import { calculateBestPowers } from '../../../utils/analytics/best-power'
 import {
   calculateAerobicDecoupling,
@@ -90,7 +92,7 @@ export default defineEventHandler(async (event) => {
   // Zones and FTP are the workout owner's, not those of the coach viewing it.
   const owner = await prisma.workout.findUnique({
     where: { id: workoutId },
-    select: { userId: true }
+    select: { userId: true, type: true }
   })
   if (!owner) {
     throw createError({ statusCode: 404, statusMessage: 'Workout not found' })
@@ -187,8 +189,7 @@ export default defineEventHandler(async (event) => {
 
     let alignmentStream: number[]
     if (range?.alignment === 'percent_complete') {
-      const maxTime = time[time.length - 1] || 1
-      alignmentStream = time.map((t) => (t / maxTime) * 100)
+      alignmentStream = percentCompleteAxis(time)
     } else {
       alignmentStream = range?.alignment === 'distance' ? distance : time
     }
@@ -490,7 +491,15 @@ export default defineEventHandler(async (event) => {
     datasets: metricFields.map((field) => ({
       label: workoutExplorerMetricLabels[field] || field,
       type: visualType || 'bar',
-      data: [normalizeWorkoutMetricValue(field, (workout as any)[field])]
+      data: [
+        normalizeWorkoutMetricValue(
+          field,
+          // A segment comes with its cadence already converted
+          field === 'averageCadence' && !range
+            ? toCanonicalCadence((workout as any)[field], isRunningCadenceFamily(owner.type))
+            : (workout as any)[field]
+        )
+      ]
     })),
     annotations: []
   }

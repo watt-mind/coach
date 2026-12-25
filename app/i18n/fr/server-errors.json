@@ -165,6 +165,7 @@
   "recommendation_accepted": "La recommandation a déjà été acceptée.",
   "recommendation_no_changes": "Aucune modification proposée.",
   "recommendation_threshold_changed": "Ce seuil a changé depuis la création de la recommandation, votre valeur actuelle a donc été conservée.",
+  "recommendation_updated": "Cette recommandation a été mise à jour après que vous l’avez ouverte. Vérifiez la nouvelle version avant de la marquer comme terminée.",
   "recommendation_profile_gone": "Le profil sportif de cette recommandation n’existe plus, rien n’a donc été modifié.",
   "recommendation_sport_missing": "Cette recommandation n’indique pas de sport, la séance n’a donc pas pu être créée.",
   "metric_key_taken": "Une métrique avec cette clé existe déjà ici.",

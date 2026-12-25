@@ -438,7 +438,8 @@ describe('deduplicationService.findProposedLink', () => {
       where: {
         userId: 'user-1',
         date: new Date('2026-03-29T00:00:00Z'),
-        completed: false
+        completed: false,
+        completionStatus: { not: 'SKIPPED' }
       },
       select: {
         id: true,
@@ -506,7 +507,10 @@ function createTransactionDouble(liveWorkoutIds: string[]) {
   })
 
   const tx = {
-    plannedWorkout: { update: vi.fn(async () => ({})) },
+    plannedWorkout: {
+      update: vi.fn(async () => ({})),
+      updateMany: vi.fn(async () => ({ count: 1 }))
+    },
     workoutStream: {
       // Null either way in these fixtures: the primary has no stream of its own,
       // and when the primary is deleted its stream row cascades away with it
@@ -626,6 +630,55 @@ describe('deduplicationService.mergeDuplicateGroup with two planned workouts', (
     )
 
     expect(update.mock.calls.map(([args]) => args.where.id)).toEqual(expected)
+  })
+})
+
+describe('deduplicationService.mergeDuplicateGroup energy', () => {
+  async function merge(winner: object, copy: Record<string, unknown>) {
+    const { workoutUpdate } = installTransactionDouble({ liveWorkoutIds: ['best', 'copy'] })
+    const group = buildGroup('best', 'copy', copy)
+    Object.assign(group.workouts[0]!, winner)
+    await deduplicationService.mergeDuplicateGroup(group)
+    return (workoutUpdate.mock.calls[0]![0] as any).data
+  }
+  const oldWhoop = { source: 'whoop', kilojoules: 2092, calories: null }
+
+  it('copies the calories of an old WHOOP workout, not its energy as mechanical work', async () => {
+    const data = await merge({ source: 'intervals' }, oldWhoop)
+    expect(data.calories).toBe(500)
+    expect(data).not.toHaveProperty('kilojoules')
+  })
+
+  it('copies the mechanical work of another source as it is', async () => {
+    const data = await merge({ source: 'intervals' }, { kilojoules: 480 })
+    expect(data.kilojoules).toBe(480)
+    expect(data).not.toHaveProperty('calories')
+  })
+
+  it.each([
+    ['without energy', {}, { calories: 500, kilojoules: null }],
+    ['with energy', { kilojoules: 480, calories: 510 }, { calories: 500, kilojoules: 480 }]
+  ])('converts an old WHOOP winner before a copy %s fills it', async (_name, copy, expected) => {
+    expect(await merge(oldWhoop, copy)).toMatchObject(expected)
+  })
+})
+
+describe('deduplicationService.mergeDuplicateGroup with a skipped plan', () => {
+  it('does not complete the plan of a copy', async () => {
+    const { tx } = installTransactionDouble({ liveWorkoutIds: ['best', 'copy'] })
+    vi.mocked(prisma.workout.findMany).mockImplementation((async ({ where }: any) =>
+      where.autoLinkDisabledAt
+        ? []
+        : [{ id: 'copy', plannedWorkoutId: 'plan', streams: null }]) as any)
+    const group = buildGroup('best', 'copy', { plannedWorkoutId: 'plan' })
+    group.workouts[0]!.plannedWorkoutId = null as any
+
+    await deduplicationService.mergeDuplicateGroup(group)
+
+    expect(tx.plannedWorkout.update).not.toHaveBeenCalled()
+    expect(tx.plannedWorkout.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'plan', completionStatus: { not: 'SKIPPED' } } })
+    )
   })
 })
 
