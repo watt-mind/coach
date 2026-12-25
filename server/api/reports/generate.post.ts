@@ -133,7 +133,8 @@ export default defineEventHandler(async (event) => {
     reportConfig = customConfig
     if (customConfig.timeframeType === 'days') {
       const days = customConfig.days || 7
-      dateRangeStart = getStartOfDaysAgoUTC(timezone, days)
+      // Today is one of the days.
+      dateRangeStart = getStartOfDaysAgoUTC(timezone, days - 1)
     } else if (customConfig.timeframeType === 'ytd') {
       dateRangeStart = getStartOfYearUTC(timezone)
     } else if (customConfig.timeframeType === 'count') {
@@ -146,7 +147,7 @@ export default defineEventHandler(async (event) => {
       dateRangeStart = getStartOfLocalDateUTC(timezone, startDate)
       dateRangeEnd = getEndOfLocalDateUTC(timezone, endDate)
     } else {
-      dateRangeStart = getStartOfDaysAgoUTC(timezone, 7)
+      dateRangeStart = getStartOfDaysAgoUTC(timezone, 6)
     }
   } else if (reportType === 'LAST_3_WORKOUTS') {
     dateRangeStart = getStartOfDaysAgoUTC(timezone, 30)
@@ -155,7 +156,7 @@ export default defineEventHandler(async (event) => {
   } else if (reportType === 'LAST_7_NUTRITION') {
     dateRangeStart = getStartOfDaysAgoUTC(timezone, 7)
   } else {
-    dateRangeStart = getStartOfDaysAgoUTC(timezone, 7)
+    dateRangeStart = getStartOfDaysAgoUTC(timezone, 6)
   }
 
   // Create report record
