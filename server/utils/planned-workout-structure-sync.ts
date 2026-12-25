@@ -248,7 +248,8 @@ export function publishedVersionWhere(
  * it to tell what the athlete changed in Intervals.icu afterwards.
  */
 export function buildPublishedEventFields(event: any, publishedAt: Date) {
-  if (!event?.id || !event.updated || !event.start_date_local) return {}
+  // Without the text, what Intervals.icu has afterwards would look like a change.
+  if (!event?.id || !event.start_date_local || event.description === undefined) return {}
   return { rawJson: event, lastRemoteStructureSeenAt: publishedAt, remoteStructureHash: null }
 }
 

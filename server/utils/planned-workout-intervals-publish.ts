@@ -13,6 +13,7 @@ import {
 import { PublishLockBusyError, withPlannedWorkoutPublishLock } from './planned-workout-publish-lock'
 import { plannedWorkoutPublishRepository } from './repositories/plannedWorkoutPublishRepository'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
+import { savePublishedEvent } from './canonical-planned-workout-write'
 import { requeuePendingPublication } from './planned-workout-manual-structure-edit'
 import {
   buildPublishedEventFields,
@@ -128,11 +129,15 @@ async function markIntervalsPublishSuccess(
 
   let isLatest = true
   if (typeof structureRevision === 'number') {
-    const marked = await prisma.plannedWorkout.updateMany({
-      where: { id: workoutId, userId, structureRevision, syncConflict: false },
-      data
-    })
-    isLatest = marked.count > 0
+    const mark = async () => {
+      const { count } = await prisma.plannedWorkout.updateMany({
+        where: { id: workoutId, userId, structureRevision, syncConflict: false },
+        data
+      })
+      return count > 0
+    }
+    isLatest =
+      (await mark()) || ((await savePublishedEvent(workoutId, event, syncedAt)) && (await mark()))
     if (!isLatest) {
       await prisma.plannedWorkout.updateMany({
         where: { id: workoutId, userId, syncStatus: 'LOCAL_ONLY' },

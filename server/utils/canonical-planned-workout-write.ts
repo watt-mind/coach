@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client'
 import { createError } from 'h3'
 import { prisma } from './db'
 import {
+  buildPublishedEventFields,
   buildRemoteStructureMergeFields,
   buildStructureEditFields,
   buildStructurePublishFields,
@@ -13,6 +14,7 @@ import {
   getPendingSyncStatus
 } from './structured-workout-persistence'
 import { cleanIntervalsDescription, normalizeIntervalsSportType } from './intervals'
+import { buildIntervalsSyncPayload } from './planned-workout-sync-payload'
 import { markHandSetLoad } from './template-load'
 import { resolveWorkoutTargeting } from '../../trigger/utils/workout-targeting'
 import {
@@ -213,10 +215,13 @@ const COLUMNS_OF_VALUE: Record<EventValue, string[]> = {
   intensity: ['workIntensity']
 }
 
+const comparable = (value: unknown) =>
+  typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() || null : (value ?? null)
+
 /** Whether a value is as the last import saw it. One that the answer leaves out proves no change. */
 function isSameValue(previous: RemoteEvent, event: RemoteEvent, value: EventValue) {
   const read = EVENT_VALUES[value]
-  return read(event) === undefined || (read(previous) ?? null) === (read(event) ?? null)
+  return read(event) === undefined || comparable(read(previous)) === comparable(read(event))
 }
 
 /** When an event last changed, in milliseconds. NaN when the answer does not say it exactly. */
@@ -236,6 +241,28 @@ function isPublished(existing: any) {
   )
 }
 
+/** Whether the event seen last includes the last publication, so that a difference is news. */
+function hasCurrentEvent(existing: any) {
+  return (
+    Boolean(existing.rawJson?.id) &&
+    !(existing.lastSyncedAt && existing.lastSyncedAt > (existing.lastRemoteStructureSeenAt ?? 0))
+  )
+}
+
+/** How far the clock of Intervals.icu may be from ours. */
+const CLOCK_TOLERANCE_MS = 60_000
+
+/**
+ * Whether an event is certainly newer than what was published. Its own times tell that best; ours
+ * can only be compared with a margin, and an answer may have no time that can be read.
+ */
+function isNewerEvent(existing: any, event: RemoteEvent) {
+  const seenAt = hasCurrentEvent(existing) ? changedAt(existing.rawJson) : NaN
+  return Number.isNaN(seenAt)
+    ? changedAt(event) > existing.lastSyncedAt.getTime() + CLOCK_TOLERANCE_MS
+    : changedAt(event) >= seenAt
+}
+
 /**
  * What an import saves for an event without news: an answer older than the event seen last, or a
  * publication that comes back unchanged, whose parsed text holds less than the steps here. Null for
@@ -245,16 +272,31 @@ function keepPublished(existing: any, normalized: Record<string, any>, seenAt: D
   const event: RemoteEvent = normalized.rawJson
   if (existing.externalId !== normalized.externalId) return null
   const isSameId = String(existing.rawJson?.id) === String(event?.id)
-  if (isSameId && changedAt(event) < changedAt(existing.rawJson)) {
-    return { externalId: normalized.externalId }
-  }
+  const changed = changedAt(event)
+  const previouslyChanged = changedAt(existing.rawJson)
+  const isComparable = isSameId && hasCurrentEvent(existing)
+  const isOutdated =
+    isSameId && !Number.isNaN(previouslyChanged)
+      ? changed < previouslyChanged
+      : isPublished(existing) &&
+        isComparable &&
+        changed < existing.lastSyncedAt.getTime() - CLOCK_TOLERANCE_MS
+  if (isOutdated) return { externalId: normalized.externalId }
 
+  if (!isPublished(existing)) return null
+  const publishedAt = existing.lastSyncedAt.getTime()
+  // Where the times leave a doubt, the event has to look like the workout here.
+  const isOwnVersion =
+    changed <= publishedAt ||
+    (!(changed > publishedAt + CLOCK_TOLERANCE_MS) &&
+      normalized.title === existing.title &&
+      normalized.durationSec === existing.durationSec)
   const isUnchangedPublication =
-    isPublished(existing) &&
-    changedAt(event) <= existing.lastSyncedAt.getTime() &&
-    (!isSameId ||
-      changedAt(event) !== changedAt(existing.rawJson) ||
-      isSameEvent(existing.rawJson, event))
+    isOwnVersion &&
+    (!isComparable ||
+      (changed === previouslyChanged &&
+        isSameEvent(existing.rawJson, event) &&
+        !existing.rawJson[STEPS_MISSING]))
   if (!isUnchangedPublication) return null
   // Intervals.icu can read steps from the text of a workout that has none here.
   if (
@@ -269,6 +311,7 @@ function keepPublished(existing: any, normalized: Record<string, any>, seenAt: D
   // the athlete nothing to choose; any other conflict stays open.
   const isOwnConflict =
     existing.syncConflict &&
+    !Number.isNaN(changed) &&
     existing.remoteStructureHash &&
     existing.remoteStructureHash === computeStructuredWorkoutHash(normalized.structuredWorkout)
   if (existing.syncConflict && !isOwnConflict) return seen
@@ -280,6 +323,66 @@ function keepPublished(existing: any, normalized: Record<string, any>, seenAt: D
     ...((existing.modifiedLocally || isOwnConflict) &&
       buildStructurePublishFields(existing.structuredWorkout, existing.lastSyncedAt))
   }
+}
+
+/** Marks a saved event whose new text came without the steps that Intervals.icu read from it. */
+const STEPS_MISSING = 'coachWattsStepsMissing'
+
+/** The event to compare the next one with. An answer may leave out what has not changed. */
+function eventToSave(existing: any, event: RemoteEvent) {
+  const previous: RemoteEvent = existing.rawJson
+  if (!event || !previous?.id || String(previous.id) !== String(event.id)) return event
+  const saved: Record<string, any> = { ...event }
+  for (const key of [
+    'start_date_local',
+    'name',
+    'type',
+    'category',
+    'description',
+    'updated'
+  ] as const) {
+    if (saved[key] === undefined && previous[key] !== undefined) saved[key] = previous[key]
+  }
+  const duration = EVENT_VALUES.duration(previous)
+  if (EVENT_VALUES.duration(event) === undefined && duration !== undefined) {
+    saved.moving_time = duration
+  }
+  if (
+    event.workout_doc === undefined &&
+    (previous[STEPS_MISSING] || !isSameValue(previous, event, 'description'))
+  ) {
+    saved[STEPS_MISSING] = true
+  }
+  return saved
+}
+
+/**
+ * Saves the event of a publication that could not be marked, because the workout changed meanwhile.
+ * Without it, an import would take our own publication for a change in Intervals.icu. Returns
+ * whether it was an import of this very event that changed the workout; a conflict that it found is
+ * none.
+ */
+export async function savePublishedEvent(workoutId: string, event: any, publishedAt: Date) {
+  const fields = buildPublishedEventFields(event, publishedAt)
+  if (!('rawJson' in fields)) return false
+  const workout = await prisma.plannedWorkout.findUnique({
+    where: { id: workoutId },
+    select: { syncConflict: true, rawJson: true }
+  })
+  if (!workout) return false
+  const saved = workout.rawJson as RemoteEvent
+  const isSameId = String(saved?.id) === String(event.id)
+  if (isSameId && changedAt(saved) > changedAt(event)) return false
+  const isImported = isSameId && changedAt(saved) === changedAt(event) && isSameEvent(saved, event)
+  if (workout.syncConflict && !isImported) return false
+  await prisma.plannedWorkout.updateMany({
+    where: { id: workoutId },
+    data: {
+      ...fields,
+      ...(isImported && { syncConflict: false, pendingRemoteStructuredWorkout: Prisma.DbNull })
+    }
+  })
+  return isImported
 }
 
 /** Whether an event is as the last import saw it. Its steps follow from its description. */
@@ -304,9 +407,7 @@ function withoutKnownValues(existing: any, normalized: Record<string, any>) {
 
   const previous: RemoteEvent = existing.rawJson
   // A publication after the last import changed the event too, so a difference proves nothing.
-  const isComparable =
-    Boolean(previous?.id) &&
-    !(existing.lastSyncedAt && existing.lastSyncedAt > (existing.lastRemoteStructureSeenAt ?? 0))
+  const isComparable = hasCurrentEvent(existing)
   if (!isComparable && !isUnpublished) return normalized
   const isKnown = (value: EventValue) =>
     !isComparable || isSameValue(previous, normalized.rawJson, value)
@@ -317,7 +418,8 @@ function withoutKnownValues(existing: any, normalized: Record<string, any>) {
       COLUMNS_OF_VALUE[value].forEach((column) => Reflect.deleteProperty(changes, column))
   }
   // The steps come from the text. The ones here hold more than what Intervals.icu reads from it.
-  if (isKnown('description') && (hasPublishedSteps || isKnown('duration'))) {
+  const areStepsNew = previous?.[STEPS_MISSING] && normalized.rawJson?.workout_doc !== undefined
+  if (!areStepsNew && isKnown('description') && (hasPublishedSteps || isKnown('duration'))) {
     delete changes.structuredWorkout
   }
   return changes
@@ -420,13 +522,22 @@ function acceptedImportFields(
   }
 }
 
-/** Merge remote import payloads with local conflict rules and canonical accepted writes. */
-export function buildIntervalsImportPersistenceFields(options: {
+type ImportOptions = {
   existingRecord: any | null | undefined
   normalizedPlanned: Record<string, any>
   sportSettings: any
   seenAt: Date
-}) {
+}
+
+/** Merge remote import payloads with local conflict rules and canonical accepted writes. */
+export function buildIntervalsImportPersistenceFields(options: ImportOptions) {
+  const fields: Record<string, any> = buildImportFields(options)
+  return options.existingRecord && fields.rawJson
+    ? { ...fields, rawJson: eventToSave(options.existingRecord, fields.rawJson) }
+    : fields
+}
+
+function buildImportFields(options: ImportOptions): Record<string, any> {
   const { sportSettings, seenAt } = options
   let { existingRecord, normalizedPlanned } = options
 
@@ -449,7 +560,22 @@ export function buildIntervalsImportPersistenceFields(options: {
     const remoteHasSteps = hasStructuredWorkoutContent(newStruct)
     if (remoteHasSteps || (newStruct && existingRecord.modifiedLocally)) {
       const remoteMerge = buildRemoteStructureMergeFields(existingRecord, newStruct, seenAt)
-      if (remoteMerge.decision.accept) {
+      const isDoubtful =
+        remoteMerge.decision.accept &&
+        isPublished(existingRecord) &&
+        hasStructuredWorkoutContent(existingRecord.structuredWorkout) &&
+        !isNewerEvent(existingRecord, normalizedPlanned.rawJson)
+      if (isDoubtful) {
+        // Published steps go only for a change that is certainly later. Else the athlete decides.
+        delete updateData.structuredWorkout
+        keepNumbers(updateData, existingRecord, false)
+        Object.assign(updateData, {
+          lastRemoteStructureSeenAt: seenAt,
+          remoteStructureHash: computeStructuredWorkoutHash(newStruct),
+          syncConflict: true,
+          pendingRemoteStructuredWorkout: newStruct
+        })
+      } else if (remoteMerge.decision.accept) {
         const accepted = acceptedImportFields(
           {
             structure: newStruct,
@@ -516,6 +642,49 @@ export function buildIntervalsImportPersistenceFields(options: {
   return createData
 }
 
+/**
+ * Whether an event has the text that publishing the workout sends. A publication that was
+ * interrupted, or is still on its way, has not saved its event yet.
+ */
+async function isOwnPublication(client: DbClient, workoutId: string, event: RemoteEvent) {
+  try {
+    const workout = await client.plannedWorkout.findUnique({ where: { id: workoutId } })
+    if (!workout || !event?.description) return false
+    const payload = await buildIntervalsSyncPayload(workout.userId, workout)
+    const text = (value: string) => comparable(value.replaceAll('[CoachWatts]', ''))
+    return (
+      comparable(event.name) === comparable(workout.title) &&
+      String(event.start_date_local).slice(0, 10) === workout.date.toISOString().slice(0, 10) &&
+      text(event.description) === text(payload.workout_doc || payload.description)
+    )
+  } catch (error) {
+    console.error(`Failed to compare workout ${workoutId} with its Intervals.icu event:`, error)
+    return false
+  }
+}
+
+/** The fields to update a stored workout with. Our own publication is no conflict. */
+async function buildImportUpdate(client: DbClient, options: ImportOptions) {
+  const { existingRecord, normalizedPlanned, seenAt } = options
+  const fields: Record<string, any> = buildIntervalsImportPersistenceFields(options)
+  const isNewConflict = fields.syncConflict === true && !existingRecord?.syncConflict
+  const replacesPublished = Boolean(
+    existingRecord && fields.structuredWorkout && isPublished(existingRecord)
+  )
+  if (
+    !(isNewConflict || replacesPublished) ||
+    !(await isOwnPublication(client, existingRecord.id, normalizedPlanned.rawJson))
+  ) {
+    return fields
+  }
+  return {
+    externalId: normalizedPlanned.externalId,
+    rawJson: fields.rawJson,
+    lastRemoteStructureSeenAt: seenAt,
+    remoteStructureHash: null
+  }
+}
+
 /** Upsert Intervals planned workouts; avoids duplicate (userId, externalId) races. */
 export async function persistIntervalsPlannedWorkoutImport(
   client: DbClient,
@@ -530,10 +699,27 @@ export async function persistIntervalsPlannedWorkoutImport(
   const { userId, existingRecord, normalizedPlanned, sportSettings, seenAt } = options
   const externalId = normalizedPlanned.externalId
 
+  if (existingRecord?.updatedAt) {
+    // A bulk import reads the workouts before it starts, so this one may have been edited,
+    // published or deleted meanwhile.
+    const { count } = await client.plannedWorkout.updateMany({
+      where: { id: existingRecord.id, updatedAt: existingRecord.updatedAt },
+      data: await buildImportUpdate(client, options)
+    })
+    if (count > 0) return
+    const latest = await client.plannedWorkout.findUnique({ where: { id: existingRecord.id } })
+    if (!latest) return
+    await client.plannedWorkout.updateMany({
+      where: { id: latest.id },
+      data: await buildImportUpdate(client, { ...options, existingRecord: latest })
+    })
+    return
+  }
+
   if (existingRecord && existingRecord.externalId !== externalId) {
     await client.plannedWorkout.update({
       where: { id: existingRecord.id },
-      data: buildIntervalsImportPersistenceFields({
+      data: await buildImportUpdate(client, {
         existingRecord,
         normalizedPlanned,
         sportSettings,
@@ -559,7 +745,7 @@ export async function persistIntervalsPlannedWorkoutImport(
   await client.plannedWorkout.upsert({
     where: { userId_externalId: { userId, externalId } },
     create: createData,
-    update: buildIntervalsImportPersistenceFields({
+    update: await buildImportUpdate(client, {
       existingRecord: recordForUpdate,
       normalizedPlanned,
       sportSettings,

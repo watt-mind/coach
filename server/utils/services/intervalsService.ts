@@ -140,7 +140,8 @@ const IMPORTED_PLAN_SELECT = {
   syncStatus: true,
   lastSyncedAt: true,
   completed: true,
-  rawJson: true
+  rawJson: true,
+  updatedAt: true
 } satisfies Prisma.PlannedWorkoutSelect
 
 /**
