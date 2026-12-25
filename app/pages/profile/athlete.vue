@@ -83,8 +83,11 @@
           <div class="mb-6">
             <div class="flex items-center justify-between mb-4">
               <div>
-                <h2 class="text-lg font-semibold text-highlighted">
-                  {{ profile.analysisJson?.title || t('athlete_title') }}
+                <h2
+                  v-if="profile.analysisJson?.title"
+                  class="text-lg font-semibold text-highlighted"
+                >
+                  {{ profile.analysisJson.title }}
                 </h2>
                 <p class="text-toned mt-2">
                   {{ t('athlete_generated', { date: formatDate(profile.createdAt) }) }}

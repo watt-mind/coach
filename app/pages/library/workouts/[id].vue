@@ -268,7 +268,6 @@
   })
 
   const route = useRoute()
-  const router = useRouter()
   const toast = useToast()
 
   const loading = ref(true)
@@ -336,7 +335,7 @@
   }
 
   function goBack() {
-    router.back()
+    void goBackOr('/library/workouts')
   }
 
   function formatDuration(seconds: number | null | undefined) {

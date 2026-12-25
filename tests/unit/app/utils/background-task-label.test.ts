@@ -8,6 +8,7 @@ import {
 describe('background task labels', () => {
   it.each([
     ['ingest-strava-streams', 'task_name_sync_service', 'Strava'],
+    ['poll-ultrahuman', 'task_name_sync_service', 'Ultrahuman'],
     ['garmin-backfill', 'task_name_sync_service', 'Garmin'],
     ['ingest-all', 'task_name_sync', undefined],
     ['analyze-last-3-workouts', 'task_name_workout_analysis', undefined],

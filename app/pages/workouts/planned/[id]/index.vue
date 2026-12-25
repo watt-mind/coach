@@ -2975,7 +2975,7 @@
   }
 
   function goBack() {
-    router.back()
+    void goBackOr('/activities')
   }
 
   function navigateToNeighbor(direction: 'previous' | 'next') {
