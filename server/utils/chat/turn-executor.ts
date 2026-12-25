@@ -70,7 +70,7 @@ function createAbortError(message: string) {
   return error
 }
 
-const DRAFT_PERSIST_INTERVAL_MS = 250
+const DRAFT_PERSIST_INTERVAL_MS = 1000
 /** Coalesce streaming text deltas for at most 50 ms to reduce WebSocket/Redis chatter. */
 export const TEXT_DELTA_COALESCE_MS = 50
 const TERMINAL_PERSIST_STATUSES = new Set<string>([
@@ -1296,6 +1296,9 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       let assistantText = ''
       let persistedText = draft.content || ' '
       let lastPersistAt = 0
+      let draftMetadataSynced = false
+      let lastPersistedToolCallCount = 0
+      let lastPersistedToolResultCount = 0
       let pendingTextDelta = ''
       let pendingTextDeltaStatus: string = CHAT_TURN_STATUS.STREAMING
       let firstDeltaSent = false
@@ -1749,6 +1752,27 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         const now = Date.now()
         if (!force && now - lastPersistAt < DRAFT_PERSIST_INTERVAL_MS) return
 
+        const isPeriodicStreamingTextCheckpoint =
+          !force &&
+          status === CHAT_TURN_STATUS.STREAMING &&
+          draftMetadataSynced &&
+          Object.keys(extraMetadata).length === 0 &&
+          currentTurnToolCalls.size === lastPersistedToolCallCount &&
+          allToolResults.length === lastPersistedToolResultCount
+
+        if (isPeriodicStreamingTextCheckpoint) {
+          persistedText = assistantText || ' '
+          lastPersistAt = now
+          const lease = await chatTurnService.heartbeat(activeTurn.id, status as any, ownedRunId)
+          if (lease.count === 0) {
+            throw createAbortError('Turn ownership changed while persisting the response.')
+          }
+          return await chatTurnService.updateAssistantDraft({
+            messageId: draft.id,
+            content: persistedText
+          })
+        }
+
         // Flush any buffered delta before saving and broadcasting the full draft so clients that
         // append deltas blindly never receive a buffered piece again after the draft upsert.
         await flushPendingTextDelta()
@@ -1811,6 +1835,10 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
             ...extraMetadata
           } as any
         })
+
+        draftMetadataSynced = true
+        lastPersistedToolCallCount = currentTurnToolCalls.size
+        lastPersistedToolResultCount = allToolResults.length
 
         if (isTerminalStatus) {
           const statusHeartbeat = await chatTurnService.heartbeat(
