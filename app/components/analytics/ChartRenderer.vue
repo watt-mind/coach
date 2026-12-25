@@ -101,6 +101,8 @@
         : localizeChartValue(0, unit, distanceUnits.value).unit
   const isZoomLoaded = ref(false)
   const chartRef = ref<any>(null)
+  /** The zoom plugin reports a reset like a zoom by the athlete, who then would have picked a range. */
+  let isResettingZoom = false
 
   const breakpoints = useBreakpoints({
     mobile: 0,
@@ -323,6 +325,8 @@
                 mode: 'x' as const,
                 onZoomComplete: ({ chart }: any) => {
                   const x = chart.scales.x
+                  // Bars have positions on this axis, not a part of the workout.
+                  if (isResettingZoom || x.type === 'category') return
                   triggerZoom({
                     startX: x.min,
                     endX: x.max,
@@ -450,7 +454,12 @@
     () => {
       const chart = chartRef.value?.chart
       if (chart && typeof chart.resetZoom === 'function') {
-        chart.resetZoom('none')
+        isResettingZoom = true
+        try {
+          chart.resetZoom('none')
+        } finally {
+          isResettingZoom = false
+        }
       }
     },
     { deep: false }
