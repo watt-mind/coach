@@ -103,7 +103,7 @@ vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     integration: { findUnique: vi.fn(), update: vi.fn() },
-    workout: { findFirst: vi.fn() },
+    workout: { findFirst: vi.fn(), findUnique: vi.fn() },
     fitFile: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() }
   }
 }))

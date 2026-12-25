@@ -1,4 +1,7 @@
+import { Prisma } from '@prisma/client'
 import { prisma } from '../db'
+import { getWellnessAnalysisInputs } from '../wellness'
+import { athleteEditedFields, valueWithoutSource } from '../wellness-edits'
 import {
   fetchWhoopWorkout,
   fetchWhoopRecoveryBySleepId,
@@ -17,6 +20,19 @@ import { triggerReadinessCheckIfNeeded } from './wellness-analysis'
 import { resetPlanWithoutActivities } from '../planned-workout-linking'
 import { promoteBestDuplicate } from '../duplicate-promotion'
 import { pbDetectionService } from './pbDetectionService'
+
+/** The wellness fields that normalizeWhoopRecovery fills. */
+const WHOOP_WELLNESS_FIELDS = [
+  'hrv',
+  'restingHr',
+  'sleepSecs',
+  'sleepHours',
+  'sleepScore',
+  'recoveryScore',
+  'spO2',
+  'respiration',
+  'skinTemp'
+] as const
 
 export const WhoopService = {
   /**
@@ -173,6 +189,71 @@ export const WhoopService = {
   },
 
   /**
+   * Remove the values of a deleted recovery and its sleep. What the athlete entered and what
+   * another device recorded for the day stays.
+   */
+  async deleteRecovery(userId: string, sleepId: string) {
+    const deleted = await prisma.$transaction(async (tx) => {
+      const rows = await tx.wellness.findMany({
+        where: { userId, rawJson: { path: ['recovery', 'sleep_id'], equals: sleepId } }
+      })
+
+      for (const row of rows) {
+        // Another provider can have stored its own `sleep` since.
+        const { recovery, sleep, ...otherRaw } = row.rawJson as Record<string, any>
+        if (sleep && sleep.id !== sleepId) otherRaw.sleep = sleep
+        const history = Array.isArray(row.history) ? row.history : []
+        const edited = athleteEditedFields(history)
+        // An old import kept no history: only the values that WHOOP sent are certainly its own.
+        const imported: Record<string, unknown> =
+          history.length > 0 ? {} : (normalizeWhoopRecovery(recovery, userId, sleep) ?? {})
+
+        const changes: Record<string, { old: unknown; new: unknown }> = {}
+        for (const field of WHOOP_WELLNESS_FIELDS) {
+          const current = row[field]
+          if (current === null || edited.has(field)) continue
+          const value =
+            history.length > 0
+              ? valueWithoutSource(history, field, current, 'whoop')
+              : imported[field] === current
+                ? null
+                : current
+          if (value !== current) changes[field] = { old: current, new: value }
+        }
+
+        const update: Prisma.WellnessUpdateInput = {
+          ...(Object.fromEntries(
+            Object.entries(changes).map(([field, { new: value }]) => [field, value])
+          ) as Prisma.WellnessUpdateInput),
+          rawJson: otherRaw
+        }
+        const isAnalysisOutdated =
+          getWellnessAnalysisInputs(row) !== getWellnessAnalysisInputs({ ...row, ...update })
+
+        await tx.wellness.update({
+          where: { id: row.id },
+          data: {
+            ...update,
+            ...(Object.keys(changes).length > 0 && {
+              history: [
+                ...history,
+                { timestamp: new Date().toISOString(), source: 'whoop', changes }
+              ] as Prisma.InputJsonArray
+            }),
+            ...(isAnalysisOutdated && {
+              aiAnalysisJson: Prisma.DbNull,
+              aiAnalysisStatus: 'NOT_STARTED',
+              aiAnalyzedAt: null
+            })
+          }
+        })
+      }
+      return rows.length
+    })
+    console.log(`[WhoopService] Removed the recovery of sleep ${sleepId} from ${deleted} day(s)`)
+  },
+
+  /**
    * Process a single webhook event.
    */
   async processWebhookEvent(userId: string, type: string, payload: any) {
@@ -216,12 +297,8 @@ export const WhoopService = {
 
       case 'recovery.deleted':
       case 'sleep.deleted':
-        // TODO: Handle deletion of wellness data?
-        // It's tricky because Wellness row might contain other manual data.
-        // For now, we log it.
-        console.log(
-          `[WhoopService] Deletion event ${type} for ${resourceId} - not fully implemented`
-        )
+        // Both carry the sleep UUID, and WHOOP deletes a recovery together with its sleep.
+        await WhoopService.deleteRecovery(userId, resourceId)
         break
 
       default:

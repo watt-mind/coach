@@ -13,6 +13,8 @@ import {
   extractFitExtrasMeta,
   splitFitSessions
 } from '../server/utils/fit'
+import { normalizeWahooSport } from '../server/utils/activity-mapping'
+import { restoreWahooIdentity } from '../server/utils/wahoo-identity'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
 import { triggerWorkoutDeduplicationIfEnabled } from '../server/utils/trigger-workout-deduplication'
 import { createUserNotification } from '../server/utils/notifications'
@@ -69,7 +71,8 @@ export async function runIngestFitFile(payload: {
     activityName,
     rawJson,
     oauthAppId,
-    externalId: providedExternalId
+    externalId: providedExternalId,
+    source
   } = payload
 
   logger.log('Starting FIT file ingestion', {
@@ -139,6 +142,13 @@ export async function runIngestFitFile(payload: {
       }
       if (oauthAppId) {
         workoutData.oauthAppId = oauthAppId
+      }
+      if (source === 'wahoo') {
+        workoutData.source = source
+        const wahooType = normalizeWahooSport(rawJson?.workout_type_id)
+        // Wahoo names the sport more precisely, but only for the workout as a whole.
+        if (parts.length === 1 && wahooType !== 'Other') workoutData.type = wahooType
+        await restoreWahooIdentity(userId, workoutData.externalId)
       }
 
       // Extract streams

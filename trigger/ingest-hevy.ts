@@ -130,18 +130,6 @@ export const ingestHevyTask = task({
           // Normalize and Upsert Workout
           const normalized = normalizeHevyWorkout(hevyWorkout, userId)
 
-          // Calculate total volume (tonnage)
-          let totalVolume = 0
-          hevyWorkout.exercises.forEach((ex) => {
-            ex.sets.forEach((set) => {
-              if (set.weight_kg && set.reps) {
-                totalVolume += set.weight_kg * set.reps
-              }
-            })
-          })
-
-          // Add notes to description if present in exercises? No, keep separate.
-
           const workout = await prisma.workout.upsert({
             where: {
               userId_source_externalId: {
@@ -150,16 +138,8 @@ export const ingestHevyTask = task({
                 externalId: normalized.externalId
               }
             },
-            update: keepManualEdits(
-              {
-                ...normalized,
-                // Update stats that might change
-                kilojoules: Math.round(totalVolume / 100) // Rough proxy or just store somewhere else?
-                // Using kilojoules for Volume (load) is confusing but common hack if field missing.
-                // Better to maybe put in notes or rawJson for now.
-              },
-              existingWorkout
-            ),
+            // Also clears `kilojoules`, which earlier syncs filled with the lifted weight.
+            update: keepManualEdits(normalized, existingWorkout),
             create: normalized
           })
 

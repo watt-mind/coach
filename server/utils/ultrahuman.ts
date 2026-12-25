@@ -1,5 +1,10 @@
 import type { Integration } from '@prisma/client'
 import { IntegrationAuthError, IntegrationProviderError } from './integration-errors'
+import {
+  ensureCurrentToken,
+  refreshRotatingToken,
+  TOKEN_REQUEST_TIMEOUT_MS
+} from './integration-token-refresh'
 import { excerptUpstreamBody } from './upstream-error'
 
 export interface UltrahumanSettings {
@@ -20,15 +25,6 @@ interface UltrahumanTokenResponse {
  * Refreshes an expired Ultrahuman access token using the refresh token
  */
 export async function refreshUltrahumanToken(integration: Integration): Promise<Integration> {
-  if (!integration.refreshToken) {
-    throw new IntegrationAuthError({
-      provider: 'ultrahuman',
-      integrationId: integration.id,
-      code: 'AUTH_MISSING',
-      message: 'No refresh token available for Ultrahuman integration'
-    })
-  }
-
   const clientId = process.env.ULTRAHUMAN_CLIENT_ID
   const clientSecret = process.env.ULTRAHUMAN_CLIENT_SECRET
 
@@ -36,80 +32,80 @@ export async function refreshUltrahumanToken(integration: Integration): Promise<
     throw new Error('Ultrahuman credentials not configured')
   }
 
-  console.log('Refreshing Ultrahuman token for integration:', integration.id)
-
-  let response: Response
-  try {
-    response = await fetch('https://partner.ultrahuman.com/api/partners/oauth/token', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded'
-      },
-      body: new URLSearchParams({
-        grant_type: 'refresh_token',
-        refresh_token: integration.refreshToken,
-        client_id: clientId,
-        client_secret: clientSecret
-      }).toString()
-    })
-  } catch {
-    throw new IntegrationProviderError({
-      provider: 'ultrahuman',
-      integrationId: integration.id,
-      message: 'Ultrahuman token refresh unavailable: network error'
-    })
-  }
-
-  if (!response.ok) {
-    // A connection dropped mid-body must not hide the status
-    const errorText = await response.text().catch(() => '')
-    console.error('Ultrahuman token refresh failed:', excerptUpstreamBody(errorText))
-
-    if (response.status === 400 || response.status === 401) {
-      const { prisma: db } = await import('./db')
-      await db.integration.update({
-        where: { id: integration.id },
-        data: {
-          syncStatus: 'FAILED',
-          errorMessage: `Refresh token revoked or invalid: ${errorText}`
-        }
-      })
-
+  return refreshRotatingToken(integration, async ({ id: integrationId, refreshToken }) => {
+    if (!refreshToken) {
       throw new IntegrationAuthError({
         provider: 'ultrahuman',
-        integrationId: integration.id,
-        statusCode: response.status,
-        message: `Ultrahuman authorization expired or was revoked. Please reconnect Ultrahuman.`
+        integrationId,
+        code: 'AUTH_MISSING',
+        message: 'No refresh token available for Ultrahuman integration'
       })
     }
 
-    if (response.status >= 500) {
+    console.log('Refreshing Ultrahuman token for integration:', integrationId)
+
+    let response: Response
+    try {
+      response = await fetch('https://partner.ultrahuman.com/api/partners/oauth/token', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: new URLSearchParams({
+          grant_type: 'refresh_token',
+          refresh_token: refreshToken,
+          client_id: clientId,
+          client_secret: clientSecret
+        }).toString(),
+        signal: AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS)
+      })
+    } catch {
       throw new IntegrationProviderError({
         provider: 'ultrahuman',
-        integrationId: integration.id,
-        statusCode: response.status,
-        message: `Ultrahuman token refresh unavailable: ${response.status} ${response.statusText}`
+        integrationId,
+        message: 'Ultrahuman token refresh unavailable: network error'
       })
     }
 
-    throw new Error(`Failed to refresh Ultrahuman token: ${response.status} ${response.statusText}`)
-  }
+    if (!response.ok) {
+      // A connection dropped mid-body must not hide the status
+      const errorText = await response.text().catch(() => '')
+      console.error('Ultrahuman token refresh failed:', excerptUpstreamBody(errorText))
 
-  const tokenData: UltrahumanTokenResponse = await response.json()
-  const expiresAt = new Date(Date.now() + tokenData.expires_in * 1000)
-  const { prisma } = await import('./db')
+      if (response.status === 400 || response.status === 401) {
+        throw ultrahumanAuthRevoked(integrationId, response.status)
+      }
 
-  // Update the integration in the database
-  const updatedIntegration = await prisma.integration.update({
-    where: { id: integration.id },
-    data: {
+      if (response.status >= 500) {
+        throw new IntegrationProviderError({
+          provider: 'ultrahuman',
+          integrationId,
+          statusCode: response.status,
+          message: `Ultrahuman token refresh unavailable: ${response.status} ${response.statusText}`
+        })
+      }
+
+      throw new Error(
+        `Failed to refresh Ultrahuman token: ${response.status} ${response.statusText}`
+      )
+    }
+
+    const tokenData: UltrahumanTokenResponse = await response.json()
+    return {
       accessToken: tokenData.access_token,
       refreshToken: tokenData.refresh_token,
-      expiresAt
+      expiresAt: new Date(Date.now() + tokenData.expires_in * 1000)
     }
   })
+}
 
-  return updatedIntegration
+function ultrahumanAuthRevoked(integrationId: string, statusCode: number) {
+  return new IntegrationAuthError({
+    provider: 'ultrahuman',
+    integrationId,
+    statusCode,
+    message: 'Ultrahuman authorization expired or was revoked. Please reconnect Ultrahuman.'
+  })
 }
 
 /**
@@ -129,11 +125,7 @@ function isTokenExpired(integration: Integration): boolean {
  * Ensures the integration has a valid access token, refreshing if necessary
  */
 async function ensureValidToken(integration: Integration): Promise<Integration> {
-  if (isTokenExpired(integration)) {
-    console.log('Ultrahuman token expired or expiring soon, refreshing...')
-    return await refreshUltrahumanToken(integration)
-  }
-  return integration
+  return ensureCurrentToken(integration, isTokenExpired, refreshUltrahumanToken)
 }
 
 // --- Data Fetching ---
@@ -157,20 +149,23 @@ function ultrahumanApiError(response: Response, integrationId: string) {
 export async function fetchUltrahumanDaily(integration: Integration, date: Date) {
   const validIntegration = await ensureValidToken(integration)
   const dateStr = date.toISOString().split('T')[0]
-
-  const response = await fetch(
-    `https://partner.ultrahuman.com/api/partners/v1/user_data/metrics?date=${dateStr}`,
-    {
+  const request = ({ accessToken }: Integration) =>
+    fetch(`https://partner.ultrahuman.com/api/partners/v1/user_data/metrics?date=${dateStr}`, {
       headers: {
-        Authorization: `Bearer ${validIntegration.accessToken}`
+        Authorization: `Bearer ${accessToken}`
       }
-    }
-  )
+    })
+  const isDenied = ({ status }: Response) => status === 401 || status === 403
+
+  let response = await request(validIntegration)
+  // The access token can be invalid before it expires.
+  if (isDenied(response)) {
+    response = await request(await refreshUltrahumanToken(validIntegration))
+  }
 
   if (!response.ok) {
-    if (response.status === 401 || response.status === 403) {
-      console.warn(`[Ultrahuman] Unauthorized access to daily data.`)
-      return null
+    if (isDenied(response)) {
+      throw ultrahumanAuthRevoked(integration.id, response.status)
     }
     if (response.status === 404) {
       return null // No data for this date

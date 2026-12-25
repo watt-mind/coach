@@ -79,6 +79,11 @@ async function retryTransactionStart<T>(run: () => Promise<T>): Promise<T> {
 
 const FIT_SESSION_SUFFIX = /_session_\d+$/
 
+/** Whether the workout can be a session of a FIT file; Wahoo sends its workouts as FIT files. */
+function isFromFitFile(workout: any): boolean {
+  return workout.source === 'fit_file' || workout.source === 'wahoo'
+}
+
 function fitFileId(workout: any): string {
   return String(workout.externalId || '').replace(FIT_SESSION_SUFFIX, '')
 }
@@ -88,7 +93,7 @@ function fitFileId(workout: any): string {
  * the Garmin activity that Garmin sends next to its parts.
  */
 function splitActivityId(workout: any): string {
-  if (workout.source === 'fit_file') return fitFileId(workout)
+  if (isFromFitFile(workout)) return fitFileId(workout)
   const parentId = workout.source === 'garmin' && workout.rawJson?.parentSummaryId
   return parentId ? `garmin:${parentId}` : ''
 }
@@ -111,7 +116,7 @@ function areGarminWholeAndPart(w1: any, w2: any): boolean {
 
 /** Sessions of one FIT file, which no version merged with each other. */
 function isSameFitFile(w1: any, w2: any): boolean {
-  return w1.source === 'fit_file' && areSameActivityParts(w1, w2)
+  return isFromFitFile(w1) && areSameActivityParts(w1, w2)
 }
 
 /** The multisport activities that at least one of the workouts is a part of. */

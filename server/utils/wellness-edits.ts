@@ -32,6 +32,27 @@ export function athleteEditedFields(history: unknown): Set<string> {
 }
 
 /**
+ * The value a field has without the writes of one source: what another source stored before them,
+ * or null. A value that another source wrote last is returned as it is.
+ */
+export function valueWithoutSource(
+  history: unknown,
+  field: string,
+  current: unknown,
+  source: string
+): unknown {
+  let value = current
+  for (const entry of (Array.isArray(history) ? history : []).toReversed()) {
+    const isCreation = entry?.changes === 'created'
+    const change = isCreation ? undefined : entry?.changes?.[field]
+    if (!isCreation && !change) continue
+    if (entry.source !== source) return value
+    value = change?.old ?? null
+  }
+  return value
+}
+
+/**
  * Whether the sleep of a wellness record that has one was last recorded by another source.
  * Corrections by the athlete don't count: the import keeps those fields on its own.
  */
