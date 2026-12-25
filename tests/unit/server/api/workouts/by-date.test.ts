@@ -52,11 +52,24 @@ describe('GET /api/workouts/by-date', () => {
 
     await handler({ query: { date: '2026-03-15' } } as any)
 
-    expect(workoutRepositoryMock.getForUser).toHaveBeenCalledWith('user-1', {
-      startDate: new Date('2026-03-15T07:00:00.000Z'),
-      endDate: new Date('2026-03-16T06:59:59.999Z'),
-      orderBy: { date: 'asc' }
-    })
+    expect(workoutRepositoryMock.getForUser).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({
+        startDate: new Date('2026-03-15T07:00:00.000Z'),
+        endDate: new Date('2026-03-16T06:59:59.999Z'),
+        orderBy: { date: 'asc' },
+        select: expect.objectContaining({
+          id: true,
+          title: true,
+          date: true,
+          type: true,
+          durationSec: true,
+          distanceMeters: true,
+          plannedWorkoutId: true,
+          tss: true
+        })
+      })
+    )
   })
 
   it('keeps the requested calendar day correct for Tokyo', async () => {
@@ -65,10 +78,18 @@ describe('GET /api/workouts/by-date', () => {
 
     await handler({ query: { date: '2026-03-15' } } as any)
 
-    expect(workoutRepositoryMock.getForUser).toHaveBeenCalledWith('user-1', {
-      startDate: new Date('2026-03-14T15:00:00.000Z'),
-      endDate: new Date('2026-03-15T14:59:59.999Z'),
-      orderBy: { date: 'asc' }
-    })
+    expect(workoutRepositoryMock.getForUser).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({
+        startDate: new Date('2026-03-14T15:00:00.000Z'),
+        endDate: new Date('2026-03-15T14:59:59.999Z'),
+        orderBy: { date: 'asc' },
+        select: expect.objectContaining({
+          id: true,
+          plannedWorkoutId: true,
+          tss: true
+        })
+      })
+    )
   })
 })

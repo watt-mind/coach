@@ -1,6 +1,9 @@
 <template>
   <div class="workout-chart-container">
-    <div v-if="normalizedSteps.length === 0" class="rounded-xl border border-default bg-muted p-5">
+    <div
+      v-if="normalizedSteps.length === 0 && activeStepsTab !== 'edit'"
+      class="rounded-xl border border-default bg-muted p-5"
+    >
       <div class="text-sm font-semibold text-highlighted">{{ t('chart_no_steps_title') }}</div>
       <p class="mt-2 text-sm text-muted">
         {{ structureDescription || t('chart_no_steps_desc') }}
@@ -212,9 +215,9 @@
                         'text-default': getStepCadenceMeta(step).inferred
                       }"
                     >
-                      <template v-if="!getStepCadenceMeta(step).inferred"
-                        >{{ Math.round(getStepCadenceMeta(step).value) }} rpm</template
-                      >
+                      <template v-if="!getStepCadenceMeta(step).inferred">{{
+                        formatStepCadence(step)
+                      }}</template>
                     </span>
                   </div>
 
@@ -255,9 +258,7 @@
                   'text-default': getStepCadenceMeta(step).inferred
                 }"
               >
-                <span v-if="!getStepCadenceMeta(step).inferred"
-                  >{{ Math.round(getStepCadenceMeta(step).value) }} rpm</span
-                >
+                <span v-if="!getStepCadenceMeta(step).inferred">{{ formatStepCadence(step) }}</span>
               </div>
               <div class="text-right text-sm font-semibold tabular-nums whitespace-nowrap">
                 {{ formatPowerTarget(step) }}
@@ -281,6 +282,7 @@
             :user-ftp="userFtp"
             :sport-settings="sportSettings"
             :preference="chartPreference"
+            :workout-type="workout?.type"
             :saving="saving"
             @update:steps="handleStepsUpdate"
             @save="$emit('save', $event)"
@@ -366,6 +368,11 @@
 </template>
 
 <script setup lang="ts">
+  import {
+    formatCadenceWithUnit,
+    isRunningCadenceFamily,
+    toCanonicalCadence
+  } from '#shared/cadence'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
@@ -384,6 +391,7 @@
     type TargetMetric
   } from '~/utils/workout-target-share'
   import { getStepRepeats } from '~/utils/workout-analytics'
+  import { estimateDistanceStepSeconds } from '#shared/planned-step-distance'
   import { moveTargetTop, targetTop } from '~/utils/workout-step-draft'
   import { stepTypeRepeatsName } from '~/utils/step-type-label'
   import WorkoutStepsEditor from './planned/WorkoutStepsEditor.vue'
@@ -863,6 +871,14 @@
     return targetMidpoint(getStepTarget(step))
   }
 
+  function formatStepCadence(step: any): string {
+    const type = props.workout?.type
+    return formatCadenceWithUnit(
+      toCanonicalCadence(getStepCadenceMeta(step).value, isRunningCadenceFamily(type)),
+      type
+    )
+  }
+
   function getStepCadenceMeta(step: any): { value: number; inferred: boolean } {
     const cadenceRangeStart = Number(step?.cadenceRange?.start)
     const cadenceRangeEnd = Number(step?.cadenceRange?.end)
@@ -934,6 +950,12 @@
         power: normalizeStepTarget(step, 'power'),
         heartRate: normalizeStepTarget(step, 'heartRate'),
         pace: normalizeStepTarget(step, 'pace')
+      }
+      if (!(Number(flat.durationSeconds || flat.duration) > 0) && Number(flat.distance) > 0) {
+        flat.durationSeconds = estimateDistanceStepSeconds(step, {
+          refs: chartTargetRefs.value,
+          workoutType: props.workout?.type
+        })
       }
       for (let i = 0; i < reps; i++) flattened.push(flat)
     })

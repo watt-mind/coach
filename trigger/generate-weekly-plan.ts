@@ -594,7 +594,8 @@ CONTEXT FROM MASTER PLAN:
           primaryGoal.aiContext.split('Phase Preference:')[1]?.split('.')[0]?.trim() ?? ''
       }
 
-      if (preferredPhase) {
+      // The goal wizards stored BASE without asking, so it says nothing about the athlete.
+      if (preferredPhase && preferredPhase !== 'BASE') {
         phaseInstruction = `\nUSER SPECIFIED PHASE: ${preferredPhase}. Focus the training plan strictly on this phase's objectives.`
       } else if (weeksToGoal > 12) {
         phaseInstruction = `\nRECOMMENDED PHASE: BASE. Focus on building aerobic foundation and muscular endurance.`
@@ -703,7 +704,8 @@ ${activeGoals
     if (daysToEvent !== null)
       goalInfo += `\n  Event: ${g.eventType || 'race'} on ${formatStoredDay(g.eventDate!, timezone)} (${daysToEvent} days)`
     goalInfo += describeMultiDayGoalEvents(g, '\n  ')
-    if (g.aiContext) goalInfo += `\n  Context: ${g.aiContext}`
+    const goalContext = g.aiContext?.replace(/ ?Phase Preference: BASE\./, '')
+    if (goalContext) goalInfo += `\n  Context: ${goalContext}`
 
     return goalInfo
   })

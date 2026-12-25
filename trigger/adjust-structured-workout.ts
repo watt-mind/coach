@@ -1,3 +1,4 @@
+import { plannedStepReps } from '../shared/planned-step-traversal'
 import { Prisma } from '@prisma/client'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
@@ -1392,7 +1393,7 @@ OUTPUT JSON matching the schema.`
           }
         }
 
-        const reps = step.reps || 1
+        const reps = plannedStepReps(step)
         distance += stepDistance * reps
         duration += stepDuration * reps
         tss += stepTSS * reps

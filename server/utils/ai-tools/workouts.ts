@@ -22,6 +22,7 @@ import { editWorkout } from '../services/workoutEditService'
 import { enqueueWorkoutAnalysis } from '../workout-analysis-enqueue'
 import { isAnalysisInProgress, isAnalysisOutdated } from '../../../shared/analysis-status'
 import {
+  getSessionRpe,
   getStressScore,
   getStressScoreFields,
   WORKOUT_LOAD_SELECT
@@ -679,16 +680,6 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
       try {
         const extra: Record<string, any> = {}
         if (rpe !== undefined) extra.rpe = rpe
-        // Session-RPE load is derived from both values, so either edit recomputes it
-        if (rpe !== undefined || duration_seconds !== undefined) {
-          const effort = rpe ?? workout.rpe
-          const durationSec = duration_seconds ?? workout.durationSec
-          if (!(Number(durationSec) > 0)) {
-            extra.sessionRpe = null
-          } else if (effort) {
-            extra.sessionRpe = Math.round(effort * (durationSec / 60))
-          }
-        }
         if (feel !== undefined) extra.feel = feel
 
         const parsedDate = date === undefined ? undefined : parseWorkoutInstant(date, timezone)
@@ -849,7 +840,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
           distanceMeters: distance_meters ?? null,
           tss: tss ?? null,
           rpe: rpe ?? null,
-          sessionRpe: rpe ? Math.round(rpe * (duration_seconds / 60)) : null,
+          sessionRpe: getSessionRpe(rpe, duration_seconds),
           plannedWorkoutId: planned_workout_id || null
         })
 

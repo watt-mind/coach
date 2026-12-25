@@ -23,7 +23,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     },
     syncQueue: { findMany: vi.fn(async () => []) },
     calendarNote: { findMany: vi.fn() },
-    event: { findMany: vi.fn(), deleteMany: vi.fn() },
+    event: { findMany: vi.fn(), deleteMany: vi.fn(), findFirst: vi.fn() },
     user: { findUnique: vi.fn(), update: vi.fn() },
     workout: {
       findUnique: vi.fn(),

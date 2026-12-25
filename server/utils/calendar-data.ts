@@ -46,7 +46,8 @@ export async function getCalendarDataForUser(
       weight: true,
       weightSourceMode: true,
       ftp: true,
-      nutritionTrackingEnabled: true
+      nutritionTrackingEnabled: true,
+      dashboardSettings: true
     }
   })
   const timezone = user?.timezone ?? 'UTC'
@@ -64,215 +65,6 @@ export async function getCalendarDataForUser(
   const rangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(calendarStart, 'yyyy-MM-dd'))
   const rangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(calendarEnd, 'yyyy-MM-dd'))
 
-  const nutritionByDate = new Map<string, any>()
-  if (nutritionEnabled) {
-    const nutrition = await nutritionRepository.getForUser(userId, {
-      startDate: calendarStart,
-      endDate: calendarEnd,
-      orderBy: { date: 'asc' },
-      select: {
-        id: true,
-        date: true,
-        calories: true,
-        protein: true,
-        carbs: true,
-        fat: true,
-        caloriesGoal: true,
-        proteinGoal: true,
-        carbsGoal: true,
-        fatGoal: true,
-        fuelingPlan: true,
-        overallScore: true,
-        isManualLock: true,
-        endingGlycogenPercentage: true,
-        endingFluidDeficit: true,
-        breakfast: true,
-        lunch: true,
-        dinner: true,
-        snacks: true
-      }
-    })
-
-    const metabolicStates = await metabolicService.getMetabolicStatesForRange(
-      userId,
-      calendarStart,
-      calendarEnd
-    )
-
-    for (const n of nutrition) {
-      if (!n) continue
-      const dateKey = n.date.toISOString().split('T')[0] as string
-      const state = metabolicStates.get(dateKey) || { startingGlycogen: 85, startingFluid: 0 }
-      const fuelingPlan = getJsonObject(n.fuelingPlan)
-
-      nutritionByDate.set(dateKey, {
-        ...applyCanonicalNutritionTargets({
-          ...n,
-          fuelingPlan: fuelingPlan as {
-            dailyTotals?: {
-              calories?: number | null
-              carbs?: number | null
-              protein?: number | null
-              fat?: number | null
-            } | null
-          } | null
-        }),
-        startingGlycogen: state.startingGlycogen,
-        startingFluid: state.startingFluid
-      })
-    }
-  }
-
-  const wellness = await wellnessRepository.getForUser(userId, {
-    startDate: calendarStart,
-    endDate: calendarEnd,
-    orderBy: { date: 'asc' }
-  })
-
-  const dailyMetrics = await prisma.dailyMetric.findMany({
-    where: {
-      userId,
-      date: {
-        gte: calendarStart,
-        lte: calendarEnd
-      }
-    },
-    orderBy: { date: 'asc' }
-  })
-
-  const wellnessByDate = new Map<string, any>()
-  for (const d of dailyMetrics) {
-    const dateKey = d.date.toISOString().split('T')[0] ?? ''
-    wellnessByDate.set(dateKey, {
-      hrv: d.hrv,
-      restingHr: d.restingHr,
-      sleepScore: d.sleepScore,
-      hoursSlept: d.hoursSlept,
-      recoveryScore: d.recoveryScore,
-      weight: null
-    })
-  }
-  for (const w of wellness) {
-    const dateKey = w.date.toISOString().split('T')[0] ?? ''
-    const existing = wellnessByDate.get(dateKey) || {}
-    wellnessByDate.set(dateKey, {
-      hrv: w.hrv ?? existing.hrv,
-      restingHr: w.restingHr ?? existing.restingHr,
-      sleepScore: w.sleepQuality ?? w.sleepScore ?? existing.sleepScore,
-      hoursSlept: w.sleepHours ?? existing.hoursSlept,
-      recoveryScore: w.recoveryScore ?? existing.recoveryScore,
-      weight: w.weight ?? existing.weight
-    })
-  }
-
-  const workouts = await workoutRepository.getForUser(userId, {
-    startDate: rangeStart,
-    endDate: rangeEnd,
-    orderBy: { date: 'asc' },
-    include: {
-      plannedWorkout: true
-    }
-  })
-
-  // CW-379: `streams: { select: { id: true } }` used to ride along on the query
-  // above purely to drive the `hasStreams` flag below, but it only ever saw the
-  // legacy V1 table -- so the calendar showed no stream indicator at all for
-  // athletes whose series live in WorkoutStreamV2. The repository's presence
-  // probe evaluates "has usable stream data" over both tables in SQL: Postgres
-  // still reads the series to answer it, but only a boolean crosses the wire.
-  const workoutsWithStreams = await workoutStreamRepository.findManyByWorkoutIds(
-    workouts.map((w) => w.id),
-    { fields: [] }
-  )
-
-  const plannedWorkouts = await prisma.plannedWorkout.findMany({
-    where: {
-      userId,
-      // Calendar days, unlike the instants of completed workouts.
-      date: {
-        gte: calendarStart,
-        lte: calendarEnd
-      }
-    },
-    orderBy: { date: 'asc' }
-  })
-
-  if (nutritionEnabled) {
-    const nutritionSettings = await getUserNutritionSettings(userId)
-    const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(userId, {
-      weight: user?.weight,
-      weightSourceMode: user?.weightSourceMode
-    })
-    const profile = {
-      weight: effectiveWeight.value || 75,
-      ftp: user?.ftp || 0,
-      currentCarbMax: nutritionSettings.currentCarbMax,
-      sodiumTarget: nutritionSettings.sodiumTarget,
-      sweatRate: nutritionSettings.sweatRate ?? undefined,
-      preWorkoutWindow: nutritionSettings.preWorkoutWindow,
-      postWorkoutWindow: nutritionSettings.postWorkoutWindow,
-      fuelingSensitivity: nutritionSettings.fuelingSensitivity,
-      fuelState1Trigger: nutritionSettings.fuelState1Trigger,
-      fuelState1Min: nutritionSettings.fuelState1Min,
-      fuelState1Max: nutritionSettings.fuelState1Max,
-      fuelState2Trigger: nutritionSettings.fuelState2Trigger,
-      fuelState2Min: nutritionSettings.fuelState2Min,
-      fuelState2Max: nutritionSettings.fuelState2Max,
-      fuelState3Min: nutritionSettings.fuelState3Min,
-      fuelState3Max: nutritionSettings.fuelState3Max,
-      bmr: nutritionSettings.bmr ?? 1600,
-      activityLevel: nutritionSettings.activityLevel || 'ACTIVE',
-      baseCaloriesMode: (nutritionSettings.baseCaloriesMode === 'MANUAL_NON_EXERCISE'
-        ? 'MANUAL_NON_EXERCISE'
-        : 'AUTO') as 'AUTO' | 'MANUAL_NON_EXERCISE',
-      nonExerciseBaseCalories: nutritionSettings.nonExerciseBaseCalories ?? undefined,
-      targetAdjustmentPercent: nutritionSettings.targetAdjustmentPercent ?? 0,
-      baseProteinPerKg: nutritionSettings.baseProteinPerKg,
-      baseFatPerKg: nutritionSettings.baseFatPerKg
-    }
-
-    const plannedByDate = new Map<string, any[]>()
-    for (const p of plannedWorkouts) {
-      const dateKey = p.date.toISOString().split('T')[0] ?? ''
-      if (!plannedByDate.has(dateKey)) plannedByDate.set(dateKey, [])
-      plannedByDate.get(dateKey)!.push(p)
-    }
-
-    for (const [dateKey, dayWorkouts] of plannedByDate.entries()) {
-      const existing = nutritionByDate.get(dateKey)
-      if (!existing || (!existing.fuelingPlan && !existing.isManualLock)) {
-        if (dayWorkouts.length > 0) {
-          const date = new Date(`${dateKey}T00:00:00Z`)
-          const planResult = await metabolicService.calculateFuelingPlanForDate(userId, date, {
-            persist: false
-          })
-          const estimate = planResult.plan as any
-
-          nutritionByDate.set(dateKey, {
-            calories: existing?.calories ?? 0,
-            protein: existing?.protein ?? 0,
-            carbs: existing?.carbs ?? 0,
-            fat: existing?.fat ?? 0,
-            caloriesGoal: estimate.dailyTotals.calories,
-            proteinGoal: estimate.dailyTotals.protein,
-            carbsGoal: estimate.dailyTotals.carbs,
-            fatGoal: estimate.dailyTotals.fat,
-            fuelingPlan: estimate,
-            isEstimate: !existing,
-            isEstimateGoal: !!existing,
-            overallScore: existing?.overallScore
-          })
-        }
-      }
-    }
-  }
-
-  const calendarNotes = await calendarNoteRepository.getForUser(userId, {
-    startDate: rangeStart,
-    endDate: rangeEnd,
-    orderBy: { startDate: 'asc' }
-  })
-
   // Goal dates are stored as UTC midnight or as a local time, so fetch both kinds of day.
   const goalWindow = {
     gte: rangeStart < calendarStart ? rangeStart : calendarStart,
@@ -281,7 +73,161 @@ export async function getCalendarDataForUser(
   const firstDay = formatDateUTC(calendarStart)
   const lastDay = formatDateUTC(calendarEnd)
 
-  const [goals, metricHistory, personalBests] = await Promise.all([
+  const [
+    nutrition,
+    wellness,
+    dailyMetrics,
+    workouts,
+    plannedWorkouts,
+    calendarNotes,
+    goals,
+    metricHistory,
+    personalBests,
+    nutritionSettings,
+    effectiveWeight
+  ] = await Promise.all([
+    nutritionEnabled
+      ? nutritionRepository.getForUser(userId, {
+          startDate: calendarStart,
+          endDate: calendarEnd,
+          orderBy: { date: 'asc' },
+          select: {
+            id: true,
+            date: true,
+            calories: true,
+            protein: true,
+            carbs: true,
+            fat: true,
+            caloriesGoal: true,
+            proteinGoal: true,
+            carbsGoal: true,
+            fatGoal: true,
+            fuelingPlan: true,
+            overallScore: true,
+            isManualLock: true,
+            endingGlycogenPercentage: true,
+            endingFluidDeficit: true,
+            waterMl: true,
+            hydrationResetAt: true,
+            breakfast: true,
+            lunch: true,
+            dinner: true,
+            snacks: true
+          }
+        })
+      : Promise.resolve([]),
+    wellnessRepository.getForUser(userId, {
+      startDate: calendarStart,
+      endDate: calendarEnd,
+      orderBy: { date: 'asc' },
+      select: {
+        date: true,
+        hrv: true,
+        restingHr: true,
+        sleepQuality: true,
+        sleepScore: true,
+        sleepHours: true,
+        recoveryScore: true,
+        weight: true
+      }
+    }),
+    prisma.dailyMetric.findMany({
+      where: {
+        userId,
+        date: {
+          gte: calendarStart,
+          lte: calendarEnd
+        }
+      },
+      orderBy: { date: 'asc' },
+      select: {
+        date: true,
+        hrv: true,
+        restingHr: true,
+        sleepScore: true,
+        hoursSlept: true,
+        recoveryScore: true
+      }
+    }),
+    workoutRepository.getForUser(userId, {
+      startDate: rangeStart,
+      endDate: rangeEnd,
+      orderBy: { date: 'asc' },
+      select: {
+        id: true,
+        title: true,
+        date: true,
+        type: true,
+        source: true,
+        durationSec: true,
+        distanceMeters: true,
+        tss: true,
+        trainingLoad: true,
+        hrLoad: true,
+        trimp: true,
+        intensity: true,
+        averageHr: true,
+        averageWatts: true,
+        normalizedPower: true,
+        weightedAvgWatts: true,
+        kilojoules: true,
+        ctl: true,
+        atl: true,
+        rpe: true,
+        sessionRpe: true,
+        feel: true,
+        calories: true,
+        avgTemp: true,
+        elapsedTimeSec: true,
+        deviceName: true,
+        commute: true,
+        isPrivate: true,
+        gearId: true,
+        plannedWorkoutId: true,
+        plannedWorkout: {
+          select: {
+            id: true,
+            title: true,
+            durationSec: true,
+            tss: true,
+            type: true,
+            fuelingStrategy: true,
+            startTime: true
+          }
+        }
+      }
+    }),
+    prisma.plannedWorkout.findMany({
+      where: {
+        userId,
+        // Calendar days, unlike the instants of completed workouts.
+        date: {
+          gte: calendarStart,
+          lte: calendarEnd
+        }
+      },
+      orderBy: { date: 'asc' },
+      select: {
+        id: true,
+        title: true,
+        date: true,
+        startTime: true,
+        type: true,
+        completed: true,
+        completionStatus: true,
+        durationSec: true,
+        distanceMeters: true,
+        tss: true,
+        workIntensity: true,
+        fuelingStrategy: true,
+        structuredWorkout: true
+      }
+    }),
+    calendarNoteRepository.getForUser(userId, {
+      startDate: rangeStart,
+      endDate: rangeEnd,
+      orderBy: { startDate: 'asc' }
+    }),
     includeGoals
       ? prisma.goal.findMany({
           where: {
@@ -315,8 +261,145 @@ export async function getCalendarDataForUser(
           where: { userId, date: { gte: rangeStart, lte: rangeEnd } },
           orderBy: { date: 'asc' }
         })
-      : Promise.resolve([])
+      : Promise.resolve([]),
+    nutritionEnabled ? getUserNutritionSettings(userId) : Promise.resolve(null),
+    nutritionEnabled
+      ? bodyMetricResolver.resolveEffectiveWeight(userId, {
+          weight: user?.weight,
+          weightSourceMode: user?.weightSourceMode,
+          dashboardSettings: user?.dashboardSettings
+        })
+      : Promise.resolve(null)
   ])
+
+  // Determine which planned-workout dates need an estimated fueling plan before running
+  // the second parallel wave (stream presence, metabolic states, and batched fueling plans).
+  const nutritionByDate = new Map<string, any>()
+  const existingNutritionByKey = new Map<string, any>()
+  for (const n of nutrition) {
+    if (!n) continue
+    existingNutritionByKey.set(n.date.toISOString().split('T')[0] as string, n)
+  }
+
+  const missingPlanDateKeys: string[] = []
+  if (nutritionEnabled) {
+    const seenPlannedDates = new Set<string>()
+    for (const p of plannedWorkouts) {
+      const dateKey = p.date.toISOString().split('T')[0] ?? ''
+      if (!dateKey || seenPlannedDates.has(dateKey)) continue
+      seenPlannedDates.add(dateKey)
+      const existing = existingNutritionByKey.get(dateKey)
+      if (!existing || (!existing.fuelingPlan && !existing.isManualLock)) {
+        missingPlanDateKeys.push(dateKey)
+      }
+    }
+    missingPlanDateKeys.sort()
+  }
+
+  const missingRangeStart =
+    missingPlanDateKeys.length > 0 ? new Date(`${missingPlanDateKeys[0]}T00:00:00Z`) : null
+  const missingRangeEnd =
+    missingPlanDateKeys.length > 0
+      ? new Date(`${missingPlanDateKeys[missingPlanDateKeys.length - 1]}T00:00:00Z`)
+      : null
+
+  // CW-379: evaluate "has usable stream data" across both stream tables in SQL.
+  const [workoutsWithStreams, metabolicStates, estimatedPlansByDate] = await Promise.all([
+    workoutStreamRepository.findManyByWorkoutIds(
+      workouts.map((w) => w.id),
+      { fields: [] }
+    ),
+    nutritionEnabled
+      ? metabolicService.getMetabolicStatesForRange(userId, calendarStart, calendarEnd, {
+          timezone,
+          settings: nutritionSettings,
+          user,
+          weightKg: effectiveWeight?.value || 75,
+          nutrition,
+          workouts,
+          plannedWorkouts
+        })
+      : Promise.resolve(new Map<string, { startingGlycogen: number; startingFluid: number }>()),
+    nutritionEnabled && missingRangeStart && missingRangeEnd
+      ? metabolicService.calculateFuelingPlansForRange(userId, missingRangeStart, missingRangeEnd, {
+          persist: false
+        })
+      : Promise.resolve(
+          new Map<string, { success: boolean; skipped: boolean; reason?: string; plan: any }>()
+        )
+  ])
+
+  if (nutritionEnabled) {
+    for (const n of nutrition) {
+      if (!n) continue
+      const dateKey = n.date.toISOString().split('T')[0] as string
+      const state = metabolicStates.get(dateKey) || { startingGlycogen: 85, startingFluid: 0 }
+      const fuelingPlan = getJsonObject(n.fuelingPlan)
+
+      nutritionByDate.set(dateKey, {
+        ...applyCanonicalNutritionTargets({
+          ...n,
+          fuelingPlan: fuelingPlan as {
+            dailyTotals?: {
+              calories?: number | null
+              carbs?: number | null
+              protein?: number | null
+              fat?: number | null
+            } | null
+          } | null
+        }),
+        startingGlycogen: state.startingGlycogen,
+        startingFluid: state.startingFluid
+      })
+    }
+
+    for (const dateKey of missingPlanDateKeys) {
+      const existing = nutritionByDate.get(dateKey)
+      const planResult = estimatedPlansByDate.get(dateKey)
+      const estimate = planResult?.plan as any
+      if (!estimate) continue
+
+      nutritionByDate.set(dateKey, {
+        calories: existing?.calories ?? 0,
+        protein: existing?.protein ?? 0,
+        carbs: existing?.carbs ?? 0,
+        fat: existing?.fat ?? 0,
+        caloriesGoal: estimate.dailyTotals.calories,
+        proteinGoal: estimate.dailyTotals.protein,
+        carbsGoal: estimate.dailyTotals.carbs,
+        fatGoal: estimate.dailyTotals.fat,
+        fuelingPlan: estimate,
+        isEstimate: !existing,
+        isEstimateGoal: !!existing,
+        overallScore: existing?.overallScore
+      })
+    }
+  }
+
+  const wellnessByDate = new Map<string, any>()
+  for (const d of dailyMetrics) {
+    const dateKey = d.date.toISOString().split('T')[0] ?? ''
+    wellnessByDate.set(dateKey, {
+      hrv: d.hrv,
+      restingHr: d.restingHr,
+      sleepScore: d.sleepScore,
+      hoursSlept: d.hoursSlept,
+      recoveryScore: d.recoveryScore,
+      weight: null
+    })
+  }
+  for (const w of wellness) {
+    const dateKey = w.date.toISOString().split('T')[0] ?? ''
+    const existing = wellnessByDate.get(dateKey) || {}
+    wellnessByDate.set(dateKey, {
+      hrv: w.hrv ?? existing.hrv,
+      restingHr: w.restingHr ?? existing.restingHr,
+      sleepScore: w.sleepQuality ?? w.sleepScore ?? existing.sleepScore,
+      hoursSlept: w.sleepHours ?? existing.hoursSlept,
+      recoveryScore: w.recoveryScore ?? existing.recoveryScore,
+      weight: w.weight ?? existing.weight
+    })
+  }
 
   const completedPlannedIds = new Set(workouts.map((w) => w.plannedWorkoutId).filter(Boolean))
   const activitiesByDate = new Map<string, any[]>()

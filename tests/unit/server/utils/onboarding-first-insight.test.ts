@@ -62,6 +62,14 @@ describe('first coaching insight', () => {
       expect(result.hasFirstInsight).toBe(status === 'COMPLETED')
     }
   )
+
+  it('counts a workout recorded by two apps once', async () => {
+    const count = vi.spyOn(workoutRepository, 'count')
+
+    await resolveOnboardingStatus('user-1')
+
+    expect(count.mock.calls[0]![1]?.includeDuplicates).toBeFalsy()
+  })
 })
 
 describe('setup of a new athlete', () => {

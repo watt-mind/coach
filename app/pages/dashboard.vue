@@ -580,7 +580,8 @@
     try {
       await Promise.all([
         integrationStore.fetchStatus(),
-        userStore.fetchProfile(),
+        // A profile cached before this visit misses what was added or deleted since.
+        userStore.fetchProfile(Boolean(userStore.profile)),
         refreshOnboardingStatus()
       ])
       await loadDashboardWidgets()

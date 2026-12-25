@@ -2,6 +2,7 @@ import { movedEventEnd } from '../../../shared/event-dates'
 import { prisma } from '../../utils/db'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
 import { eventRepository } from '../../utils/repositories/eventRepository'
+import { keepGoalDeadlines } from '../../utils/goal-deadlines'
 import { requireAuth } from '../../utils/auth-guard'
 import { getUserTimezone, toStoredDay } from '../../utils/date'
 
@@ -159,44 +160,26 @@ export default defineEventHandler(async (event) => {
     const { externalId, source, title, date, ...details } = eventData
     if (externalId && source) {
       const where = { userId_source_externalId: { userId, source, externalId } }
-      const eventRecord = await prisma.event.upsert({
-        where,
-        update: {
-          title,
-          date: new Date(date),
-          endDate: await eventRepository.endAfterMove(where, new Date(date)),
-          type: details.type,
-          subType: details.subType,
-          distance: details.distance,
-          elevation: details.elevation,
-          expectedDuration: details.expectedDuration,
-          terrain: details.terrain
-        },
-        create: {
-          userId,
-          externalId,
-          source,
-          title,
-          date: new Date(date),
-          type: details.type,
-          subType: details.subType,
-          distance: details.distance,
-          elevation: details.elevation,
-          expectedDuration: details.expectedDuration,
-          terrain: details.terrain
-        }
-      })
-      data.events = { connect: { id: eventRecord.id } }
-    } else if (title && date) {
-      // Determine which event to update
-      const existingEvent = existingGoal.events[0]
-      if (existingEvent) {
-        await prisma.event.update({
-          where: { id: existingEvent.id },
-          data: {
+      const eventRecord = await keepGoalDeadlines(userId, { source, externalId }, async () =>
+        prisma.event.upsert({
+          where,
+          update: {
             title,
             date: new Date(date),
-            endDate: movedEventEnd(existingEvent, new Date(date)),
+            endDate: await eventRepository.endAfterMove(where, new Date(date)),
+            type: details.type,
+            subType: details.subType,
+            distance: details.distance,
+            elevation: details.elevation,
+            expectedDuration: details.expectedDuration,
+            terrain: details.terrain
+          },
+          create: {
+            userId,
+            externalId,
+            source,
+            title,
+            date: new Date(date),
             type: details.type,
             subType: details.subType,
             distance: details.distance,
@@ -205,6 +188,28 @@ export default defineEventHandler(async (event) => {
             terrain: details.terrain
           }
         })
+      )
+      data.events = { connect: { id: eventRecord.id } }
+    } else if (title && date) {
+      // Determine which event to update
+      const existingEvent = existingGoal.events[0]
+      if (existingEvent) {
+        await keepGoalDeadlines(userId, { id: existingEvent.id }, () =>
+          prisma.event.update({
+            where: { id: existingEvent.id },
+            data: {
+              title,
+              date: new Date(date),
+              endDate: movedEventEnd(existingEvent, new Date(date)),
+              type: details.type,
+              subType: details.subType,
+              distance: details.distance,
+              elevation: details.elevation,
+              expectedDuration: details.expectedDuration,
+              terrain: details.terrain
+            }
+          })
+        )
       } else {
         const eventRecord = await prisma.event.create({
           data: {

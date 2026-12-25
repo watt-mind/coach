@@ -136,6 +136,25 @@ afterAll(() => {
   vi.unstubAllGlobals()
 })
 
+describe('GET /api/profile/email-preferences', () => {
+  it.each([
+    ['off when it is only the old default', '2026-06-01T10:00:00.004Z', false],
+    ['on when the athlete saved it', '2026-06-01T10:05:00Z', true]
+  ])('shows the daily email as %s (CW-1346)', async (_name, consentUpdatedAt, dailyCoach) => {
+    const row = {
+      userId: 'user-1',
+      channel: 'EMAIL',
+      dailyCoach: true,
+      createdAt: new Date('2026-06-01T10:00:00Z'),
+      consentUpdatedAt: new Date(consentUpdatedAt)
+    }
+    db.preferences = [row]
+
+    expect(await load({})).toMatchObject({ dailyCoach })
+    expect(db.preferences).toEqual([row])
+  })
+})
+
 describe('PUT /api/profile/email-preferences resubscribe', () => {
   it('lets optional email queue again, over repeated cycles', async () => {
     for (let cycle = 0; cycle < 3; cycle++) {

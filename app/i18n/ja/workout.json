@@ -157,7 +157,7 @@
   "charts_scores_30d": "ワークアウトスコア（30日）",
   "charts_volume_8w": "週間ボリューム（8週）",
   "chart_strength_block": "筋トレブロック",
-  "chart_step_inferred": "{step} @ {cadence} rpm（推定）",
+  "chart_step_inferred": "{step} @ {cadence}（推定）",
   "chart_steps_title": "ワークアウトのステップ",
   "chart_settings_title": "{title}の設定",
   "chart_settings_type": "チャートの種類",

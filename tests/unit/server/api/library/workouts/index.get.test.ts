@@ -44,9 +44,18 @@ describe('GET /api/library/workouts', () => {
 
     expect(prisma.workoutTemplate.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { userId: { in: ['athlete-1'] } }
+        where: { userId: { in: ['athlete-1'] } },
+        select: expect.objectContaining({
+          id: true,
+          title: true,
+          structuredWorkout: true,
+          folder: { select: { id: true, name: true, parentId: true } }
+        })
       })
     )
+    const selectArg = vi.mocked(prisma.workoutTemplate.findMany).mock.calls[0]?.[0]?.select as any
+    expect(selectArg.isPublic).toBeUndefined()
+    expect(selectArg.lastUsedAt).toBeUndefined()
     expect(result[0]).toMatchObject({
       id: 'tpl-1',
       ownerScope: 'athlete',

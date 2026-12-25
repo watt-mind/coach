@@ -146,7 +146,8 @@ async function saveAnalysisOutcome(
 export async function analyzeWellness(
   wellnessId: string,
   userId: string,
-  context?: TaskAttemptContext
+  context?: TaskAttemptContext,
+  counted = true
 ) {
   // Fetch the wellness record
   const wellness = await prisma.wellness.findUnique({
@@ -425,7 +426,8 @@ ${formatAthleteIdentity(aiSettings)}
         userId,
         operation: 'wellness_analysis',
         entityType: 'Wellness',
-        entityId: wellnessId
+        entityId: wellnessId,
+        counted
       }
     )
 

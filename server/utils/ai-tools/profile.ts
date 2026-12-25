@@ -8,8 +8,18 @@ import { getStartOfDaysAgoUTC, getEndOfDayUTC } from '../../utils/date'
 import { LBS_TO_KG } from '../number'
 import { formatPromptHeight, formatPromptWeight } from '../ai-prompt-format'
 import { profileUpdateService } from '../services/profileUpdateService'
-import { movePaceZones, resolveZonesForUpdate } from '../sport-zone-update'
+import { findUnmovedZones, movePaceZones, resolveZonesForUpdate } from '../sport-zone-update'
 import type { AiSettings } from '../ai-user-settings'
+
+/** Tells the coach which zones did not follow a new threshold. */
+function unmovedZonesNote(before: any, after: any) {
+  const zones = findUnmovedZones(before, after)
+  if (zones.length === 0) return {}
+  return {
+    zones_not_moved: zones,
+    warning: `The ${zones.join(' and ')} zones did NOT follow the new threshold: they are custom, so they still have their old bounds. Tell the athlete, and that they can recalculate them in Settings under Sports.`
+  }
+}
 
 export const profileTools = (userId: string, timezone: string, aiSettings: AiSettings) => ({
   get_user_profile: tool({
@@ -87,6 +97,8 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
           report_id: report.id
         }
       } catch (e: any) {
+        // Nothing will ever finish this report.
+        await prisma.report.update({ where: { id: report.id }, data: { status: 'FAILED' } })
         return { error: `Failed to trigger profile update: ${e.message}` }
       }
     }
@@ -166,11 +178,15 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
           }
         }
 
+        const changesThreshold = [payload.ftp, payload.lthr, payload.maxHr].some((v) => v != null)
+        const before = changesThreshold ? await sportSettingsRepository.getDefault(userId) : null
         await profileUpdateService.updateProfile(userId, payload)
+        const after = before ? await sportSettingsRepository.getDefault(userId) : null
         return {
           success: true,
           message: 'Profile updated successfully.',
-          updated_fields: Object.keys(payload)
+          updated_fields: Object.keys(payload),
+          ...unmovedZonesNote(before, after)
         }
       } catch (e: any) {
         return { error: `Failed to update profile: ${e.message}` }
@@ -203,7 +219,7 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
 
   update_sport_settings: tool({
     description:
-      'Update or create a sport-specific profile. Use this to change FTP, heart rate thresholds, or threshold pace for a specific sport like Cycling or Running. Calculated zones follow the thresholds.',
+      'Update or create a sport-specific profile. Use this to change FTP, heart rate thresholds, or threshold pace for a specific sport like Cycling or Running. Calculated zones follow the thresholds; `zones_not_moved` in the result names the zones that did not.',
     inputSchema: z.object({
       id: z.string().optional().describe('Profile ID if updating existing, omit for new'),
       name: z.string().optional().describe('Name of the profile (e.g. Cycling, Running)'),
@@ -220,6 +236,9 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
         const existing = data.id
           ? (await sportSettingsRepository.getByUserId(userId)).find((s: any) => s.id === data.id)
           : undefined
+        if (data.id && !existing) {
+          return { error: 'No sport profile has this ID. Get the IDs with get_sport_settings.' }
+        }
 
         const newPace =
           data.thresholdPace &&
@@ -257,7 +276,8 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
             name: updated.name,
             ftp: updated.ftp,
             max_hr: updated.maxHr
-          }
+          },
+          ...unmovedZonesNote(existing, updated)
         }
       } catch (e: any) {
         return { error: `Failed to update sport settings: ${e.message}` }

@@ -195,6 +195,32 @@ const unplannedRecommendationSchema = {
   }
 }
 
+const READY_TITLE = "Today's recommendation is ready"
+
+/** Whether the athlete was already told about advice for this day. `today` is a stored day. */
+async function wasNotifiedToday(
+  userId: string,
+  today: Date,
+  timezone: string,
+  recommendationId: string
+) {
+  // A run that ended after midnight notified on this day about the advice of the day before.
+  const earlier = await prisma.activityRecommendation.findFirst({
+    where: { userId, date: today, status: 'COMPLETED', id: { not: recommendationId } },
+    select: { id: true }
+  })
+  if (!earlier) return false
+  const notification = await prisma.userNotification.findFirst({
+    where: {
+      userId,
+      title: READY_TITLE,
+      createdAt: { gte: getStartOfLocalDateUTC(timezone, formatDateUTC(today)) }
+    },
+    select: { id: true }
+  })
+  return !!notification
+}
+
 export async function runRecommendTodayActivity(
   payload: {
     userId: string
@@ -204,6 +230,8 @@ export async function runRecommendTodayActivity(
     source?: 'AUTOMATIC' | 'MANUAL'
     /** For the daily email of this day (yyyy-MM-dd): starts only that day, is sent when it ends. */
     emailForDay?: string
+    /** Started by a sync to replace advice of today. */
+    isRenewal?: boolean
   },
   context?: TaskAttemptContext
 ) {
@@ -213,7 +241,8 @@ export async function runRecommendTodayActivity(
     recommendationId,
     userFeedback,
     source = 'MANUAL',
-    emailForDay
+    emailForDay,
+    isRenewal
   } = payload
 
   logger.log("Starting today's activity recommendation", { userId, payloadDate, source })
@@ -225,6 +254,8 @@ export async function runRecommendTodayActivity(
     }
 
     const aiSettings = await getUserAiSettings(userId)
+    // The athlete did not ask for a renewal, so it leaves the allowance for their own requests alone.
+    const counted = !isRenewal
 
     // Check Quota
     try {
@@ -521,7 +552,7 @@ export async function runRecommendTodayActivity(
       })
       try {
         await checkQuota(userId, 'wellness_analysis')
-        const result = await analyzeWellness(todayMetric.id, userId)
+        const result = await analyzeWellness(todayMetric.id, userId, undefined, counted)
         if (result.success && result.analysis) {
           enrichedTodayMetric = {
             ...todayMetric,
@@ -1095,6 +1126,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       {
         userId,
         operation: 'activity_recommendation',
+        counted,
         entityType: 'ActivityRecommendation',
         entityId: recommendationId
       }
@@ -1168,23 +1200,25 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
 
     // Inbox + Expo push for AUTOMATIC daily recommendations (companion app)
     if (source === 'AUTOMATIC') {
-      const pushTitle = "Today's recommendation is ready"
+      const pushTitle = READY_TITLE
       const pushBody = `Coach Watts suggests: ${decisionLabel}`
       try {
-        const notification = await createUserNotification(userId, {
-          title: pushTitle,
-          message: pushBody,
-          icon: 'i-lucide-zap',
-          link: '/today'
-        })
-        await sendExpoPushToUser(userId, {
-          title: pushTitle,
-          body: pushBody,
-          type: 'RECOMMENDATION_READY',
-          path: '/today',
-          notificationId: notification.id,
-          extra: { recommendationId: recommendation.id }
-        })
+        if (!(await wasNotifiedToday(userId, today, userTimezone, recommendation.id))) {
+          const notification = await createUserNotification(userId, {
+            title: pushTitle,
+            message: pushBody,
+            icon: 'i-lucide-zap',
+            link: '/today'
+          })
+          await sendExpoPushToUser(userId, {
+            title: pushTitle,
+            body: pushBody,
+            type: 'RECOMMENDATION_READY',
+            path: '/today',
+            notificationId: notification.id,
+            extra: { recommendationId: recommendation.id }
+          })
+        }
       } catch (pushError) {
         logger.warn('Failed to notify mobile about recommendation', {
           recommendationId: recommendation.id,
@@ -1256,6 +1290,7 @@ export const recommendTodayActivityTask = task({
       userFeedback?: string
       source?: 'AUTOMATIC' | 'MANUAL'
       emailForDay?: string
+      isRenewal?: boolean
     },
     context
   ) => {

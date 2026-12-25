@@ -115,6 +115,7 @@ export interface FuelingProfile {
   goalProfile?: string
   baseProteinPerKg?: number
   baseFatPerKg?: number
+  dietaryConstraints?: string[]
 }
 
 export interface CalorieBreakdown {

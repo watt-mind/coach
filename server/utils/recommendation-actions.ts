@@ -334,6 +334,7 @@ export async function completeProfileRecommendation(
   recommendationId: string,
   displayedGeneratedAt?: string
 ) {
+  let ftpApplied = false
   try {
     const found = await prisma.$transaction(async (tx) => {
       // The locks keep a detection or a change by the athlete from coming between check and write.
@@ -351,7 +352,8 @@ export async function completeProfileRecommendation(
 
       await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
       await tx.$queryRaw`SELECT "id" FROM "SportSettings" WHERE "userId" = ${userId} ORDER BY "id" FOR UPDATE`
-      await athleteMetricsService.applyThresholdRecommendation(rec, tx)
+      const applied = await athleteMetricsService.applyThresholdRecommendation(rec, tx)
+      ftpApplied = applied && rec.metric === 'FTP' && rec.status !== 'COMPLETED'
 
       if (rec.status !== 'COMPLETED') {
         await tx.recommendation.update({
@@ -371,6 +373,9 @@ export async function completeProfileRecommendation(
     }
     return { error: error.message, code: 'conflict' }
   }
+
+  // After the commit, because the plans are calculated from the stored FTP.
+  if (ftpApplied) await athleteMetricsService.updateFuelingPlans(userId, true)
 
   return {
     success: true,

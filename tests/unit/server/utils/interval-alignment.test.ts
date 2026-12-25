@@ -889,4 +889,33 @@ describe('steady blocks, long series of skipped reps and stopped sets (CW-1329)'
     // The last one has no pause after it
     expect(rests.slice(0, 4).map((interval) => interval.duration)).toEqual(Array(4).fill(179))
   })
+
+  it('labels a session by the intervals that missed the target', () => {
+    const labelOf = (watts: number[]) =>
+      analyze(
+        ride([
+          [900, 150],
+          ...watts.flatMap((value): Array<[number, number]> => [
+            [240, value],
+            [240, 150]
+          ]),
+          [900, 150]
+        ]),
+        [step(900, 50), repeat(watts.length, step(240, 100), step(240, 50)), step(900, 50)]
+      ).adherence
+    // Far below once, and too hard in most of the others
+    const hard = labelOf([246, 345, 345, 345, 345, 345, 345, 300, 300, 300])
+    expect(hard.targetUndershootPct).toBeGreaterThanOrEqual(8)
+    expect(hard.executionClassification).toBe('intensity_inflated')
+    const easy = labelOf([390, 252, 252, 252, 252, 252, 252, 252, 300, 300])
+    expect(easy.targetOvershootPct).toBeGreaterThanOrEqual(8)
+    expect(easy.executionClassification).toBe('intensity_reduced')
+    // One extreme interval, and one miss among many that were only just good enough
+    for (const watts of [
+      [264, 261, 261, 261, 457],
+      [276, 273, 273, 273, 272, 341]
+    ]) {
+      expect(labelOf(watts).executionClassification).toBe('intensity_reduced')
+    }
+  })
 })

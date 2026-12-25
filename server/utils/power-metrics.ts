@@ -70,16 +70,47 @@ export type PowerReadings = {
 /** Longer without any power, a ride is taken for one whose meter was off, not for a descent. */
 export const MAX_COASTING_SEC = 10 * 60
 
+/** Nobody holds exactly the same cadence for longer; a sensor that sticks does. */
+const MAX_STEADY_CADENCE_SEC = 60
+
+/** For each sample, whether the cadence shows that the athlete pedals. */
+function findPedalling(cadence: any[], seconds: number[]): boolean[] {
+  const pedalling: boolean[] = []
+  for (let start = 0; start < cadence.length;) {
+    let end = start
+    let steadySec = 0
+    while (end < cadence.length && cadence[end] === cadence[start]) steadySec += seconds[end++]!
+    const isPedalling = cadence[start] > 0 && steadySec <= MAX_STEADY_CADENCE_SEC
+    while (start < end) pedalling[start++] = isPedalling
+  }
+  return pedalling
+}
+
 /**
  * Whether the power stream tells the load of the whole workout, or the power meter was off for so
  * much of the moving time that another source has to.
  */
 export function coversWorkoutWithPower(
-  streams: { watts?: unknown; time?: unknown; extrasMeta?: unknown } | null | undefined,
+  streams:
+    { watts?: unknown; time?: unknown; cadence?: unknown; extrasMeta?: unknown } | null | undefined,
   durationSec?: number | null
 ): boolean {
   const watts = streams?.watts
   if (!Array.isArray(watts) || watts.length === 0) return false
+
+  const time = streams?.time
+  const isTimed = Array.isArray(time) && time.length === watts.length
+  const seconds = isTimed ? sampleSeconds(time) : watts.map(() => 1)
+  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
+  const streamSec = (isTimed && durationSec) || sum(seconds)
+
+  // Nobody pedals for long without power, so these zeros are missing readings. Short ones are
+  // normal: cadence sensors lag behind.
+  const cadence = streams?.cadence
+  const pedalling =
+    Array.isArray(cadence) && cadence.length === watts.length ? findPedalling(cadence, seconds) : []
+  const isMissing = (i: number) => !!pedalling[i] && !(Number(watts[i]) > 0)
+  if (sum(seconds.filter((_, i) => isMissing(i))) > streamSec / 4) return false
 
   const readings = (streams?.extrasMeta as { powerReadings?: PowerReadings } | null | undefined)
     ?.powerReadings
@@ -95,23 +126,26 @@ export function coversWorkoutWithPower(
 
   // Other streams don't tell a missing reading from coasting. But descents have short stretches of
   // pedalling, and a meter that is off has none.
-  const time = streams?.time
-  const isTimed = Array.isArray(time) && time.length === watts.length
-  const seconds = isTimed ? sampleSeconds(time) : watts.map(() => 1)
-  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
   let measuredSec = 0
-  let coastedSec = 0
+  let silentSec = 0
+  let missingSec = 0
+  const endSilence = () => {
+    if (silentSec < MAX_COASTING_SEC) measuredSec += silentSec - missingSec
+    silentSec = 0
+    missingSec = 0
+  }
   watts.forEach((value, i) => {
     if (!(Number(value) > 0)) {
-      coastedSec += seconds[i]!
+      silentSec += seconds[i]!
+      if (isMissing(i)) missingSec += seconds[i]!
       return
     }
-    measuredSec += seconds[i]! + (coastedSec < MAX_COASTING_SEC ? coastedSec : 0)
-    coastedSec = 0
+    endSilence()
+    measuredSec += seconds[i]!
   })
   // A last stretch of coasting counts too, but not when nothing was measured at all.
-  if (measuredSec > 0 && coastedSec < MAX_COASTING_SEC) measuredSec += coastedSec
-  return measuredSec > 0 && measuredSec >= ((isTimed && durationSec) || sum(seconds)) / 2
+  if (measuredSec > 0) endSilence()
+  return measuredSec > 0 && measuredSec >= streamSec / 2
 }
 
 export function calculateNormalizedPower(wattsArray: number[]): number {
@@ -152,4 +186,18 @@ export function summarizePowerFromWatts(watts: unknown): PowerSummaryMetrics | n
     maxWatts,
     normalizedPower
   }
+}
+
+/** An hour at threshold is 100. This much, 1.7 times the threshold power, nobody holds for long. */
+const MAX_POWER_TSS_PER_HOUR = 300
+/** Less than this is always possible, because a short workout can be all-out. */
+const POWER_TSS_ALWAYS_POSSIBLE = 100
+
+/**
+ * Whether a load from power is more than anyone can reach in that time, so that the threshold power
+ * must be wrong, such as one of 50 W.
+ */
+export function isImplausiblePowerTSS(tss: number, durationSeconds: number): boolean {
+  const limit = (durationSeconds / 3600) * MAX_POWER_TSS_PER_HOUR
+  return tss > Math.max(POWER_TSS_ALWAYS_POSSIBLE, limit)
 }
