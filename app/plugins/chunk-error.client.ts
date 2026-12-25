@@ -33,24 +33,8 @@ export default defineNuxtPlugin((nuxtApp) => {
     window.location.href = url.toString()
   }
 
-  // Hook into Nuxt's chunk error handling
+  // Hook into Nuxt's chunk error handling (generic script errors are handled by the inline head script)
   nuxtApp.hook('app:chunkError', ({ error }) => {
     handleReload(error)
   })
-
-  // Fallback for generic module script errors not caught by Nuxt
-  window.addEventListener(
-    'error',
-    (event) => {
-      const errorText = event.message || ''
-      if (
-        errorText.includes('Importing a module script failed') ||
-        errorText.includes('Failed to fetch dynamically imported module') ||
-        errorText.includes('loading chunk')
-      ) {
-        handleReload(event.error || errorText)
-      }
-    },
-    true
-  )
 })
