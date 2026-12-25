@@ -97,8 +97,6 @@
   "user_count": "{count, plural, one {# gebruiker} other {# gebruikers}}",
   "view_logs": "Recente logboeken bekijken",
   "visibility": "Zichtbaarheid",
-  "visibility_admin_help": "Openbare apps staan in de openbare lijst met OAuth-applicaties.",
-  "visibility_locked_help": "Alleen beheerders kunnen wijzigen of een app openbaar is.",
   "webhook_confirm_desc": "Bevestig het (opnieuw) genereren van het ondertekeningsgeheim.",
   "webhook_failed": "Webhookgeheim genereren mislukt",
   "webhook_generated": "Webhookgeheim gegenereerd",

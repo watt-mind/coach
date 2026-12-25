@@ -71,6 +71,7 @@
             ref="cancelButton"
             color="neutral"
             variant="outline"
+            class="shrink-0"
             :label="t('act_as_confirm_cancel')"
             @click="
               () => {
@@ -80,6 +81,7 @@
           />
           <UButton
             color="primary"
+            class="min-w-0"
             :label="t('act_as_confirm_submit', { name: pendingName })"
             @click="
               () => {

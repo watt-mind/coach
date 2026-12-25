@@ -1,12 +1,8 @@
 <template>
-  <UCard>
-    <template #header>
-      <div class="flex items-center gap-2">
-        <UIcon name="i-ph-chart-pie-slice-bold" class="w-5 h-5 text-primary" />
-        <h2 class="text-lg font-semibold text-highlighted">{{ t('usage_analytics_title') }}</h2>
-      </div>
-    </template>
-
+  <UiFold
+    :title="t('usage_analytics_title')"
+    :summary="data ? t('usage_requests_count', { count: data.summary?.totalCalls ?? 0 }) : ''"
+  >
     <div ref="chartContainer" class="space-y-6 relative">
       <!-- Loading State -->
       <div v-if="loading" class="flex items-center justify-center py-12">
@@ -122,7 +118,7 @@
         ></div>
       </div>
     </div>
-  </UCard>
+  </UiFold>
 </template>
 
 <script setup lang="ts">

@@ -134,7 +134,7 @@
   "card_priority_other": "{priority} priority",
   "card_due": "Due {date}",
   "card_event_date": "Event: {date}",
-  "card_target_weight": "Target: {value}kg",
+  "card_progress": "Now {current}, target {target}",
   "card_days_left": "{count}d left",
   "card_done": "Done",
   "card_days_until_event": "{count, plural, one {# day until event} other {# days until event}}",

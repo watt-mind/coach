@@ -41,10 +41,10 @@
         <div class="flex min-w-0 items-center gap-3">
           <UIcon name="i-ph-stack-bold" class="size-5 shrink-0 text-muted" />
           <div class="min-w-0">
-            <div class="text-xs font-semibold text-primary">
+            <div class="text-sm font-semibold text-highlighted">
               {{ t('architect_workouts_drawer') }}
             </div>
-            <div class="truncate text-sm font-semibold text-highlighted">
+            <div class="truncate text-xs text-muted">
               {{ t('architect_drag_items_from', { folder: selectedFolderLabel.toLowerCase() }) }}
             </div>
           </div>
@@ -195,7 +195,7 @@
                 size="xs"
                 :aria-pressed="librarySource === option.value"
                 :color="librarySource === option.value ? 'primary' : 'neutral'"
-                :variant="librarySource === option.value ? 'solid' : 'ghost'"
+                :variant="librarySource === option.value ? 'soft' : 'ghost'"
                 class="h-8 shrink-0 justify-start rounded-xl px-3"
                 @click="
                   () => {
@@ -211,7 +211,7 @@
               size="xs"
               :aria-pressed="selectedScope === 'all'"
               :color="selectedScope === 'all' ? 'primary' : 'neutral'"
-              :variant="selectedScope === 'all' ? 'solid' : 'ghost'"
+              :variant="selectedScope === 'all' ? 'soft' : 'ghost'"
               icon="i-ph-squares-four-bold"
               class="h-8 shrink-0 justify-start rounded-xl px-3"
               :disabled="librarySource === 'all'"
@@ -249,7 +249,7 @@
                   size="xs"
                   :aria-pressed="selectedType === 'all'"
                   :color="selectedType === 'all' ? 'primary' : 'neutral'"
-                  :variant="selectedType === 'all' ? 'solid' : 'ghost'"
+                  :variant="selectedType === 'all' ? 'soft' : 'ghost'"
                   icon="i-ph-squares-four-bold"
                   class="h-8 shrink-0 rounded-xl px-2.5"
                   @click="
@@ -265,7 +265,7 @@
                   size="xs"
                   :aria-pressed="selectedType === type.value"
                   :color="selectedType === type.value ? 'primary' : 'neutral'"
-                  :variant="selectedType === type.value ? 'solid' : 'ghost'"
+                  :variant="selectedType === type.value ? 'soft' : 'ghost'"
                   :icon="type.icon"
                   class="h-8 shrink-0 rounded-xl px-2.5"
                   @click="
@@ -284,7 +284,7 @@
                 size="xs"
                 :aria-pressed="selectedDuration === range.value"
                 :color="selectedDuration === range.value ? 'primary' : 'neutral'"
-                :variant="selectedDuration === range.value ? 'solid' : 'ghost'"
+                :variant="selectedDuration === range.value ? 'soft' : 'ghost'"
                 class="h-8 shrink-0 rounded-xl px-3 text-xs font-semibold"
                 @click="
                   () => {
@@ -400,7 +400,7 @@
                   size="xs"
                   :aria-pressed="selectedType === 'all'"
                   :color="selectedType === 'all' ? 'primary' : 'neutral'"
-                  :variant="selectedType === 'all' ? 'solid' : 'ghost'"
+                  :variant="selectedType === 'all' ? 'soft' : 'ghost'"
                   icon="i-ph-squares-four-bold"
                   class="h-9 shrink-0 rounded-xl px-2.5"
                   @click="
@@ -416,7 +416,7 @@
                   size="xs"
                   :aria-pressed="selectedType === type.value"
                   :color="selectedType === type.value ? 'primary' : 'neutral'"
-                  :variant="selectedType === type.value ? 'solid' : 'ghost'"
+                  :variant="selectedType === type.value ? 'soft' : 'ghost'"
                   :icon="type.icon"
                   class="h-9 shrink-0 rounded-xl px-2.5"
                   @click="
@@ -435,7 +435,7 @@
                 size="xs"
                 :aria-pressed="selectedDuration === range.value"
                 :color="selectedDuration === range.value ? 'primary' : 'neutral'"
-                :variant="selectedDuration === range.value ? 'solid' : 'ghost'"
+                :variant="selectedDuration === range.value ? 'soft' : 'ghost'"
                 class="h-9 shrink-0 rounded-xl px-3 text-xs font-semibold"
                 @click="
                   () => {
@@ -494,7 +494,7 @@
                     {{ template.title }}
                   </div>
                   <div class="mt-1 text-xs font-medium text-muted">
-                    {{ displayTemplateLabel(template) }}
+                    {{ activityTypeLabel(getTemplateLabel(template)) }}
                   </div>
                   <div
                     v-if="librarySource === 'all' && template.ownerScope"
@@ -661,6 +661,7 @@
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('plans')
+  const { activityTypeLabel } = useEnumLabel()
 
   defineOptions({
     inheritAttrs: false
@@ -822,23 +823,6 @@
 
   function getTemplateLabel(template: any) {
     return isNoteTemplate(template) ? 'Note' : template?.type || template?.category || 'Workout'
-  }
-
-  // Translated form of getTemplateLabel, for display only
-  function displayTemplateLabel(template: any) {
-    const label = getTemplateLabel(template)
-    const keys: Record<string, string> = {
-      Note: 'architect_note',
-      Ride: 'activity_ride',
-      Run: 'activity_run',
-      Swim: 'activity_swim',
-      Gym: 'activity_gym',
-      WeightTraining: 'activity_weight_training',
-      Workout: 'activity_workout',
-      Recovery: 'dashboard_recovery'
-    }
-    const key = keys[label]
-    return key ? t.value(key) : label
   }
 
   function scheduleMenuItems(template: any) {

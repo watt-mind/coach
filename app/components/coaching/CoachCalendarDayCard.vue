@@ -1,8 +1,11 @@
 <template>
   <div
-    class="min-h-[132px] rounded-xl border border-default bg-default p-3 transition"
+    class="rounded-xl border border-default bg-default p-3 transition"
     :class="[
-      compact ? 'min-h-[100px] p-2.5' : '',
+      compact ? 'sm:min-h-[100px] sm:p-2.5' : 'sm:min-h-[132px]',
+      !activities.length && !hasSummary
+        ? 'max-sm:flex max-sm:items-center max-sm:justify-between'
+        : '',
       isToday ? 'ring-2 ring-primary/50' : '',
       isDragTarget ? 'ring-2 ring-primary ring-inset' : ''
     ]"
@@ -10,11 +13,11 @@
     @drop.prevent="$emit('drop', $event)"
   >
     <div class="flex items-start justify-between gap-2">
-      <div>
+      <div class="max-sm:flex max-sm:items-baseline max-sm:gap-2">
         <div class="text-xs font-medium text-muted">
           {{ formatLocalizedDate(date, { weekday: compact ? 'short' : 'long', timeZone: 'UTC' }) }}
         </div>
-        <div class="text-lg font-semibold text-highlighted">
+        <div class="text-sm font-semibold text-highlighted sm:text-lg">
           {{
             compact
               ? formatDateUTC(date, 'd')
@@ -33,18 +36,17 @@
       </UBadge>
     </div>
 
-    <div
-      v-if="readinessScore != null || daySummary"
-      class="mt-2 flex items-center gap-2 text-xs font-medium text-muted"
-    >
+    <div v-if="hasSummary" class="mt-2 flex items-center gap-2 text-xs font-medium text-muted">
       <span v-if="readinessScore != null">{{
         t('calendar_day_ready', { level: readinessLabel })
       }}</span>
-      <span v-if="daySummary" class="opacity-50">•</span>
-      <span v-if="daySummary">{{ daySummary.plannedCount }}/{{ daySummary.completedCount }}</span>
+      <span v-if="readinessScore != null && daySummary?.plannedCount" aria-hidden="true">•</span>
+      <span v-if="daySummary?.plannedCount"
+        >{{ daySummary.completedCount }}/{{ daySummary.plannedCount }}</span
+      >
     </div>
 
-    <div class="mt-3 space-y-2">
+    <div class="space-y-2" :class="activities.length ? 'mt-3' : 'sm:mt-3'">
       <div
         v-for="activity in visibleActivities"
         :key="activity.id"
@@ -103,13 +105,13 @@
           />
           <div class="min-w-0 flex-1">
             <!-- Not a <button>: Firefox doesn't start a drag on one. -->
-            <div v-press class="max-w-full truncate font-semibold">
+            <div v-press class="line-clamp-2 break-words font-semibold">
               {{ activity.title }}
             </div>
-            <div class="mt-0.5 flex items-center gap-1 text-2xs text-muted">
+            <div class="mt-0.5 flex flex-wrap items-center gap-x-1 text-2xs text-muted">
               <span>{{ activityTypeLabel(activity.type) || t('preview_workout_fallback') }}</span>
               <span v-if="activity.tss || activity.plannedTss" class="opacity-50">•</span>
-              <span v-if="activity.tss || activity.plannedTss"
+              <span v-if="activity.tss || activity.plannedTss" class="whitespace-nowrap"
                 >{{ Math.round(activity.tss || activity.plannedTss || 0) }} TSS</span
               >
             </div>
@@ -147,11 +149,9 @@
         {{ t('calendar_day_more', { count: hiddenCount }) }}
       </div>
 
-      <div
-        v-if="!visibleActivities.length"
-        class="rounded-xl border border-dashed border-default px-2 py-3 text-center text-xs font-semibold text-dimmed"
-      >
-        {{ t('calendar_day_empty') }}
+      <div v-if="!visibleActivities.length" class="text-center text-xs text-muted sm:py-3">
+        <span aria-hidden="true">–</span>
+        <span class="sr-only">{{ t('calendar_day_empty') }}</span>
       </div>
     </div>
   </div>
@@ -192,6 +192,9 @@
   const visibleActivities = computed(() => props.activities.slice(0, props.compact ? 3 : 6))
   const hiddenCount = computed(() =>
     Math.max(0, props.activities.length - visibleActivities.value.length)
+  )
+  const hasSummary = computed(
+    () => props.readinessScore != null || Boolean(props.daySummary?.plannedCount)
   )
   const readinessLabel = computed(() => {
     const score = props.readinessScore

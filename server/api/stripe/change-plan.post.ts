@@ -8,13 +8,15 @@ import { isLifetimeSubscriber, stripeBillingResetData } from '../../utils/lifeti
 import { isUnknownToStripe, keepOldStripePlan } from '../../utils/old-stripe-plan'
 import { assertNoActiveStoreSubscription } from '../../utils/provider-subscriptions'
 import { resolveSubscriptionTier } from '../../utils/subscription-tier'
+import { resolveStripePlanTier } from '../../utils/stripe-plan-tier'
 import { assertPublishedStripePrice } from '../../utils/stripe-price-catalog'
 
 const changePlanSchema = z.object({
   priceId: z.string(),
-  // Client hint only — proration is decided from tier ranks below so same-tier
-  // interval switches cannot be mis-labeled as immediate-charge upgrades.
-  direction: z.enum(['upgrade', 'downgrade']).optional().default('upgrade')
+  // Client hint only: the proration is decided below, from the two prices.
+  direction: z.enum(['upgrade', 'downgrade']).optional().default('upgrade'),
+  // The athlete confirmed a text that says the change is charged now.
+  chargeNowConfirmed: z.boolean().optional().default(false)
 })
 
 const TIER_RANK: Record<SubscriptionTier, number> = {
@@ -24,14 +26,18 @@ const TIER_RANK: Record<SubscriptionTier, number> = {
 }
 
 /**
- * True tier upgrades invoice the prorated difference immediately.
- * Same-tier interval switches and downgrades credit/debit the next invoice.
+ * A higher tier, or a switch to yearly billing, is charged now. Without an invoice, Stripe can
+ * leave the first yearly price for the next one, a year later. Other changes credit or debit the
+ * next invoice. The texts in `planChangeNotice` (app/utils/pricing.ts) say the same.
  */
-function prorationBehaviorForTiers(
-  currentTier: SubscriptionTier,
-  targetTier: SubscriptionTier
+function prorationBehavior(
+  current: { tier: SubscriptionTier; isAnnual: boolean },
+  target: { tier: SubscriptionTier; isAnnual: boolean }
 ): 'always_invoice' | 'create_prorations' {
-  return TIER_RANK[targetTier] > TIER_RANK[currentTier] ? 'always_invoice' : 'create_prorations'
+  const isUpgrade = TIER_RANK[target.tier] > TIER_RANK[current.tier]
+  return isUpgrade || (target.isAnnual && !current.isAnnual)
+    ? 'always_invoice'
+    : 'create_prorations'
 }
 
 export default defineEventHandler(async (event) => {
@@ -52,9 +58,9 @@ export default defineEventHandler(async (event) => {
 
   // Validate request body
   const body = await readBody(event)
-  const { priceId } = changePlanSchema.parse(body)
+  const { priceId, chargeNowConfirmed } = changePlanSchema.parse(body)
   const config = useRuntimeConfig()
-  assertPublishedStripePrice(priceId, config.public)
+  const targetPrice = assertPublishedStripePrice(priceId, config.public)
 
   // Get user with Stripe subscription ID
   const user = await prisma.user.findUnique({
@@ -132,15 +138,31 @@ export default defineEventHandler(async (event) => {
     return { status: 'renewal_required' }
   }
 
-  const currentTier = await resolveSubscriptionTier(subscriptionItem, config, stripe)
+  const currentTier = await resolveStripePlanTier(stripe, subscription, config)
+  if (!currentTier) {
+    throw createError({
+      statusCode: 409,
+      message: 'This subscription cannot be changed here. Please contact support.'
+    })
+  }
   const targetItem = { price: { id: priceId } } as Stripe.SubscriptionItem
   const targetTier = await resolveSubscriptionTier(targetItem, config, stripe)
-  const proration_behavior = prorationBehaviorForTiers(currentTier, targetTier)
+  const proration_behavior = prorationBehavior(
+    { tier: currentTier, isAnnual: subscriptionItem.price?.recurring?.interval === 'year' },
+    { tier: targetTier, isAnnual: targetPrice.interval === 'annual' }
+  )
+
+  // A page opened before a release can still show an older text about the charge.
+  if (proration_behavior === 'always_invoice' && !chargeNowConfirmed) {
+    throw createError({
+      statusCode: 409,
+      message:
+        'This change is charged now, which the open page did not say. Nothing was charged and your plan is unchanged. Reload the page and confirm the change again.',
+      data: { code: 'CHARGE_NOT_CONFIRMED' }
+    })
+  }
 
   // 2. Update the subscription in Stripe
-  // Upgrades (higher tier): `always_invoice` charges the difference now.
-  // Downgrades and same-tier interval switches: `create_prorations` on next invoice.
-  //
   // `pending_if_incomplete` keeps the old price until the invoice is paid. `default_incomplete`
   // would apply the new price at once and leave the subscription past due. Stripe accepts only
   // some parameters together with it, so check its reference before adding one here.

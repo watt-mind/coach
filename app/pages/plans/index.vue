@@ -242,7 +242,17 @@
     :loading="loadingPlanDetail"
   >
     <template #footer-actions>
-      <div class="flex justify-between items-center w-full">
+      <div class="flex w-full justify-end gap-2">
+        <UButton
+          :label="t('page_close')"
+          color="neutral"
+          variant="outline"
+          @click="
+            () => {
+              isPlanDetailOpen = false
+            }
+          "
+        />
         <UButton
           v-if="selectedPlanDetail?.isTemplate"
           :label="t('index_use_template')"
@@ -251,16 +261,6 @@
           @click="
             () => {
               void useTemplateFromDetail()
-            }
-          "
-        />
-        <UButton
-          :label="t('page_close')"
-          color="neutral"
-          variant="outline"
-          @click="
-            () => {
-              isPlanDetailOpen = false
             }
           "
         />

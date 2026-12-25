@@ -96,7 +96,7 @@
             <!-- Legend (Calendar Only) -->
             <div
               v-if="viewMode === 'calendar'"
-              class="hidden md:flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-muted"
+              class="hidden lg:flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-muted"
             >
               <div class="flex items-center gap-1.5">
                 <div class="w-2 h-2 rounded-full bg-success" />
@@ -209,7 +209,7 @@
                 color="neutral"
                 :variant="viewMode === 'calendar' ? 'soft' : 'ghost'"
                 size="sm"
-                class="size-11 min-h-11 min-w-11 rounded-lg"
+                class="size-11 min-h-11 min-w-11 justify-center rounded-lg"
                 :aria-label="t('controls_view_calendar')"
                 @click="
                   () => {
@@ -222,7 +222,7 @@
                 color="neutral"
                 :variant="viewMode === 'list' ? 'soft' : 'ghost'"
                 size="sm"
-                class="size-11 min-h-11 min-w-11 rounded-lg"
+                class="size-11 min-h-11 min-w-11 justify-center rounded-lg"
                 :aria-label="t('controls_view_list')"
                 @click="
                   () => {
@@ -251,7 +251,7 @@
                 icon="i-ph-caret-left-bold"
                 variant="ghost"
                 size="sm"
-                class="size-11 min-h-11 min-w-11 rounded-lg"
+                class="size-11 min-h-11 min-w-11 justify-center rounded-lg"
                 :aria-label="t('controls_previous_month')"
                 @click="
                   () => {
@@ -268,7 +268,7 @@
                 icon="i-ph-caret-right-bold"
                 variant="ghost"
                 size="sm"
-                class="size-11 min-h-11 min-w-11 rounded-lg"
+                class="size-11 min-h-11 min-w-11 justify-center rounded-lg"
                 :aria-label="t('controls_next_month')"
                 @click="
                   () => {
@@ -348,7 +348,7 @@
                     <div class="mt-2 text-2xs space-y-0.5">
                       <!-- Header -->
                       <div
-                        class="grid grid-cols-[40px_1fr_1fr] gap-x-0.5 font-semibold text-muted text-right mb-1"
+                        class="grid grid-cols-[auto_1fr_1fr] gap-x-2 font-semibold text-muted text-right mb-1"
                       >
                         <span />
                         <span>{{ t('page_summary_plan') }}</span>
@@ -357,7 +357,7 @@
 
                       <!-- Time -->
                       <div
-                        class="grid grid-cols-[40px_1fr_1fr] gap-x-0.5 items-center whitespace-nowrap"
+                        class="grid grid-cols-[auto_1fr_1fr] gap-x-2 items-center whitespace-nowrap"
                       >
                         <span class="text-muted">{{ t('page_summary_time') }}</span>
                         <span class="font-semibold text-muted text-right">{{
@@ -370,30 +370,28 @@
 
                       <!-- Distance -->
                       <div
-                        class="grid grid-cols-[40px_1fr_1fr] gap-x-0.5 items-center whitespace-nowrap"
+                        class="grid grid-cols-[auto_1fr_1fr] gap-x-2 items-center whitespace-nowrap"
                       >
-                        <span class="text-muted">{{ t('page_summary_distance') }}</span>
+                        <span class="text-muted">{{ distanceUnit }}</span>
                         <span class="font-semibold text-muted text-right">{{
                           formatWeekDistance(summary.distance + summary.plannedDistance).split(
                             ' '
                           )[0]
                         }}</span>
                         <span class="font-semibold text-right">{{
-                          formatWeekDistance(summary.distance)
+                          formatWeekDistance(summary.distance).split(' ')[0]
                         }}</span>
                       </div>
 
                       <!-- TSS -->
                       <div
-                        class="grid grid-cols-[40px_1fr_1fr] gap-x-0.5 items-center whitespace-nowrap"
+                        class="grid grid-cols-[auto_1fr_1fr] gap-x-2 items-center whitespace-nowrap"
                       >
-                        <span class="text-muted">TSS:</span>
+                        <span class="text-muted">TSS</span>
                         <span class="font-semibold text-muted text-right">{{
                           Math.round(summary.tss + summary.plannedTss)
                         }}</span>
-                        <span class="font-semibold text-success text-right">{{
-                          Math.round(summary.tss)
-                        }}</span>
+                        <span class="font-semibold text-right">{{ Math.round(summary.tss) }}</span>
                       </div>
 
                       <!-- Training Stress Trends -->
@@ -1129,13 +1127,12 @@
     :ui="{ content: 'sm:max-w-4xl' }"
   >
     <template #body>
-      <div class="p-3 sm:p-6">
-        <WorkoutMatcher
-          :completed-workouts="unlinkedCompletedWorkouts"
-          :planned-workouts="unlinkedPlannedWorkouts"
-          @matched="onWorkoutsMatched"
-        />
-      </div>
+      <WorkoutMatcher
+        :completed-workouts="unlinkedCompletedWorkouts"
+        :planned-workouts="unlinkedPlannedWorkouts"
+        @matched="onWorkoutsMatched"
+        @cancel="showMatcherModal = false"
+      />
     </template>
   </UModal>
 
@@ -1253,6 +1250,7 @@
 
   const { t } = useTranslate('activities')
   const { t: tl } = useTranslate('legend')
+  const { distanceUnit } = useDistanceUnits()
   const { formatLocalizedDate } = useLocalizedDate()
 
   definePageMeta({

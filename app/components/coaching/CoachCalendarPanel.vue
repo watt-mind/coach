@@ -32,6 +32,7 @@
         </div>
 
         <UBadge
+          v-if="showDateLabel"
           color="neutral"
           variant="soft"
           class="hidden shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold sm:inline-flex"
@@ -60,52 +61,52 @@
     </div>
 
     <div v-else class="flex-1 overflow-auto p-4">
-      <div v-if="viewMode === 'week-board'" class="min-w-[920px] space-y-3">
-        <div class="grid grid-cols-7 gap-3">
-          <div v-for="day in weekDays" :key="day.date.toISOString()" class="min-w-0">
-            <CoachCalendarDayCard
-              :athlete-id="athlete.id"
-              :date="day.date"
-              :activities="day.activities"
-              :readiness-score="day.readinessScore"
-              :day-summary="day.daySummary"
-              :is-today="day.isToday"
-              :is-drag-target="dragTargetDateKey === day.key"
-              :copy-targets="copyTargets"
-              @activity-click="$emit('activity-click', athlete.id, $event)"
-              @compare-activity="$emit('compare-activity', athlete.id, $event)"
-              @copy-activity="(target, activity) => copyToAthlete(target, activity, day.date)"
-              @dragover="dragTargetDateKey = day.key"
-              @drop="onDrop(day.date, $event)"
-            />
-          </div>
+      <!-- Phones list the days; wider screens show columns that keep their width and scroll. -->
+      <div
+        v-if="viewMode === 'week-board'"
+        class="grid grid-cols-1 gap-2 sm:min-w-[67.5rem] sm:grid-cols-7 sm:gap-3"
+      >
+        <div v-for="day in weekDays" :key="day.date.toISOString()" class="min-w-0">
+          <CoachCalendarDayCard
+            :athlete-id="athlete.id"
+            :date="day.date"
+            :activities="day.activities"
+            :readiness-score="day.readinessScore"
+            :day-summary="day.daySummary"
+            :is-today="day.isToday"
+            :is-drag-target="dragTargetDateKey === day.key"
+            :copy-targets="copyTargets"
+            @activity-click="$emit('activity-click', athlete.id, $event)"
+            @compare-activity="$emit('compare-activity', athlete.id, $event)"
+            @copy-activity="(target, activity) => copyToAthlete(target, activity, day.date)"
+            @dragover="dragTargetDateKey = day.key"
+            @drop="onDrop(day.date, $event)"
+          />
         </div>
       </div>
 
-      <div v-else class="min-w-[920px]">
-        <div class="grid grid-cols-7 gap-3">
-          <div
-            v-for="cell in monthDays"
-            :key="cell.key"
-            :class="cell.isCurrentMonth ? '' : 'opacity-45'"
-          >
-            <CoachCalendarDayCard
-              :athlete-id="athlete.id"
-              :date="cell.date"
-              :activities="cell.activities"
-              :readiness-score="cell.readinessScore"
-              :day-summary="cell.daySummary"
-              :compact="true"
-              :is-today="cell.isToday"
-              :is-drag-target="dragTargetDateKey === cell.key"
-              :copy-targets="copyTargets"
-              @activity-click="$emit('activity-click', athlete.id, $event)"
-              @compare-activity="$emit('compare-activity', athlete.id, $event)"
-              @copy-activity="(target, activity) => copyToAthlete(target, activity, cell.date)"
-              @dragover="dragTargetDateKey = cell.key"
-              @drop="onDrop(cell.date, $event)"
-            />
-          </div>
+      <div v-else class="grid grid-cols-1 gap-2 sm:min-w-[67.5rem] sm:grid-cols-7 sm:gap-3">
+        <div
+          v-for="cell in monthDays"
+          :key="cell.key"
+          :class="cell.isCurrentMonth ? '' : 'opacity-45 max-sm:hidden'"
+        >
+          <CoachCalendarDayCard
+            :athlete-id="athlete.id"
+            :date="cell.date"
+            :activities="cell.activities"
+            :readiness-score="cell.readinessScore"
+            :day-summary="cell.daySummary"
+            :compact="true"
+            :is-today="cell.isToday"
+            :is-drag-target="dragTargetDateKey === cell.key"
+            :copy-targets="copyTargets"
+            @activity-click="$emit('activity-click', athlete.id, $event)"
+            @compare-activity="$emit('compare-activity', athlete.id, $event)"
+            @copy-activity="(target, activity) => copyToAthlete(target, activity, cell.date)"
+            @dragover="dragTargetDateKey = cell.key"
+            @drop="onDrop(cell.date, $event)"
+          />
         </div>
       </div>
     </div>
@@ -122,6 +123,8 @@
     athleteOptions: Array<{ label: string; value: string; avatar?: { src: string; alt: string } }>
     selectedAthleteId: string | null
     placeholder?: string
+    /** Only where the panel's period can differ from the toolbar's. */
+    showDateLabel?: boolean
     viewMode: 'week-board' | 'month-grid'
     currentDate: Date
     data: {

@@ -72,11 +72,13 @@
                 icon="i-ph-package-bold"
               />
               <div class="min-w-0">
-                <h2 class="text-base font-semibold text-highlighted truncate">{{ app.name }}</h2>
+                <h2 class="text-base font-semibold text-highlighted line-clamp-2 break-words">
+                  {{ app.name }}
+                </h2>
                 <p class="text-xs text-muted truncate font-mono">{{ app.clientId }}</p>
               </div>
             </div>
-            <p class="text-sm text-toned mt-4 line-clamp-2 min-h-[3rem]">
+            <p class="text-sm text-toned mt-4 line-clamp-2 break-words">
               {{ app.description || t('no_description') }}
             </p>
             <template #footer>

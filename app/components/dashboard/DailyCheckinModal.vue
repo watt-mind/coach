@@ -244,7 +244,7 @@
                 {{
                   tr(
                     'daily_checkin_recent_desc',
-                    'Your last submitted check-ins stay visible here so they are not write-only.'
+                    'The check-ins you sent last stay here, so you can read them again.'
                   )
                 }}
               </p>

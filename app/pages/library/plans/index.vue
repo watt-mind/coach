@@ -36,7 +36,7 @@
                 size="xs"
                 :aria-pressed="librarySource === option.value"
                 :color="librarySource === option.value ? 'primary' : 'neutral'"
-                :variant="librarySource === option.value ? 'solid' : 'ghost'"
+                :variant="librarySource === option.value ? 'soft' : 'ghost'"
                 class="shrink-0 rounded-xl px-3"
                 @click="
                   () => {
@@ -712,9 +712,7 @@
     return `${selectedLibrarySourceLabel.value} • ${selectedFolderLabel.value}`
   })
   const contextButtonLabel = computed(() =>
-    selectedTab.value === 'my'
-      ? `${selectedTabLabel.value} • ${selectedFolderContextLabel.value}`
-      : selectedTabLabel.value
+    selectedTab.value === 'my' ? selectedFolderContextLabel.value : selectedTabLabel.value
   )
 
   const isFolderModalOpen = ref(false)

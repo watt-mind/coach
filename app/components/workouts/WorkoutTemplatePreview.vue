@@ -16,104 +16,58 @@
       <USkeleton class="h-64 w-full rounded-xl" />
     </div>
 
-    <!-- Unified Template Header (Architect Style) -->
-    <section v-else-if="template" class="rounded-xl border border-default bg-default p-5 sm:p-6">
-      <!-- Top Row: Title & Stats -->
-      <div
-        class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between pb-6 border-b border-default"
+    <!-- Name, sport and numbers -->
+    <section
+      v-else-if="template"
+      :class="pageTitle && 'rounded-xl border border-default bg-default p-4 sm:p-6'"
+    >
+      <h1
+        v-if="pageTitle"
+        class="text-2xl font-semibold tracking-tight text-highlighted break-words"
       >
-        <div class="min-w-0 space-y-2">
-          <component
-            :is="pageTitle ? 'h1' : 'h2'"
-            class="text-lg font-semibold text-highlighted truncate"
-          >
-            {{ template.title }}
-          </component>
-          <div class="flex flex-wrap items-center gap-3">
-            <div
-              class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-primary/10 text-primary border border-primary/20"
-            >
-              <UIcon :name="getWorkoutIcon(template.type)" class="w-3.5 h-3.5" />
-              <span class="font-semibold capitalize text-xs">{{ template.type }}</span>
-            </div>
-            <UBadge
-              v-if="template.category"
-              color="neutral"
-              variant="soft"
-              size="sm"
-              class="font-semibold capitalize text-xs"
-            >
-              {{ template.category }}
-            </UBadge>
-          </div>
+        {{ template.title }}
+      </h1>
+      <p class="flex flex-wrap items-center gap-x-2 text-sm text-muted">
+        <UIcon :name="getWorkoutIcon(template.type)" class="size-4 shrink-0" />
+        <span>{{ activityTypeLabel(template.type) }}</span>
+        <template v-if="template.category">
+          <span aria-hidden="true">·</span>
+          <span>{{ enumLabel(template.category) }}</span>
+        </template>
+        <template v-if="template.usageCount">
+          <span aria-hidden="true">·</span>
+          <span>{{ t('preview_used', { count: template.usageCount }) }}</span>
+        </template>
+      </p>
+
+      <p
+        v-if="template.description"
+        class="mt-3 max-w-prose text-base break-words whitespace-pre-wrap"
+      >
+        {{ template.description }}
+      </p>
+
+      <dl class="mt-4 flex flex-wrap gap-x-10 gap-y-3 border-t border-default pt-4">
+        <div>
+          <dt class="text-sm text-muted">{{ t('preview_duration') }}</dt>
+          <dd class="text-2xl font-semibold tabular-nums text-highlighted">
+            {{ formatDuration(template.durationSec) }}
+          </dd>
         </div>
-
-        <div class="flex shrink-0 flex-wrap items-center gap-6 mt-1">
-          <!-- KPI Metrics (Architect Style) -->
-          <div class="flex items-center gap-6">
-            <!-- Duration -->
-            <div class="flex items-center gap-6">
-              <div>
-                <div class="text-xs font-medium text-muted">
-                  {{ t('preview_duration') }}
-                </div>
-                <div class="text-base font-semibold text-highlighted leading-none mt-1">
-                  {{ formatDuration(template.durationSec) }}
-                </div>
-              </div>
-            </div>
-
-            <div class="h-6 w-px bg-default" />
-
-            <!-- Stress -->
-            <div v-if="template.tss" class="flex items-center gap-6">
-              <div>
-                <div class="text-xs font-medium text-muted">
-                  {{ t('preview_stress') }}
-                </div>
-                <div class="text-base font-semibold text-highlighted leading-none mt-1">
-                  {{ Math.round(template.tss) }}
-                  <span class="text-2xs text-muted ml-0.5">TSS</span>
-                </div>
-              </div>
-            </div>
-
-            <div v-if="template.tss" class="h-6 w-px bg-default" />
-
-            <!-- Usage -->
-            <div class="flex items-center gap-6">
-              <div>
-                <div class="text-xs font-medium text-muted">
-                  {{ t('preview_usage') }}
-                </div>
-                <div class="text-base font-semibold text-highlighted leading-none mt-1">
-                  {{ template.usageCount || 0 }}
-                  <span class="text-2xs text-muted ml-0.5">{{
-                    t('preview_times', { count: template.usageCount || 0 })
-                  }}</span>
-                </div>
-              </div>
-            </div>
-          </div>
+        <div v-if="template.tss">
+          <dt class="text-sm text-muted">{{ t('preview_stress') }}</dt>
+          <dd class="flex items-baseline gap-1">
+            <span class="text-2xl font-semibold tabular-nums text-highlighted">{{
+              Math.round(template.tss)
+            }}</span>
+            <span class="text-sm text-muted">TSS</span>
+          </dd>
         </div>
-      </div>
-
-      <!-- Bottom Row: Description -->
-      <div v-if="template.description" class="mt-6">
-        <p class="text-sm text-muted leading-relaxed max-w-4xl">
-          {{ template.description }}
-        </p>
-      </div>
+      </dl>
     </section>
 
-    <!-- Execution Plan (Full Width) -->
-    <div v-if="template" class="space-y-4">
-      <div class="flex items-center justify-between px-1">
-        <component :is="sectionTag" class="text-base font-semibold text-highlighted">
-          {{ t('preview_execution_plan') }}
-        </component>
-      </div>
-
+    <!-- Structure -->
+    <div v-if="template">
       <component
         :is="getWorkoutComponent(template.type)"
         v-if="template.structuredWorkout"
@@ -123,7 +77,6 @@
         :generating="generating"
         :allow-edit="allowEdit"
         is-blueprint
-        class="border-none"
         @save="$emit('save', $event)"
         @regenerate="$emit('regenerate')"
         @view="$emit('view')"
@@ -153,6 +106,7 @@
   import StrengthView from '~/components/workouts/planned/StrengthView.vue'
 
   const { t } = useTranslate('workout')
+  const { enumLabel, activityTypeLabel } = useEnumLabel()
 
   const props = defineProps<{
     template: any

@@ -1,40 +1,27 @@
 <template>
-  <UCard>
-    <template v-if="!hideTitle" #header>
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <UIcon name="i-ph-clock-bold" class="w-5 h-5 text-primary" />
-          <h2 class="text-lg font-semibold text-highlighted">{{ t('usage_history_header') }}</h2>
-        </div>
-        <UButton
-          size="sm"
-          variant="ghost"
-          class="ml-auto"
-          :loading="refreshing"
-          @click="
-            () => {
-              void refresh()
-            }
-          "
-        >
-          <UIcon name="i-ph-arrows-clockwise-bold" />
-          {{ t('usage_refresh') }}
-        </UButton>
-      </div>
-    </template>
-
+  <component
+    :is="hideTitle ? UCard : UiFold"
+    v-bind="
+      hideTitle
+        ? {}
+        : {
+            title: t('usage_history_header'),
+            summary: data ? t('usage_requests_count', { count: data.pagination?.total ?? 0 }) : ''
+          }
+    "
+  >
     <div class="flex flex-col flex-1 w-full">
       <!-- Filters -->
-      <div class="flex items-center gap-2 px-4 py-3.5 border-b border-accented">
+      <div class="flex items-center gap-2 pb-3 border-b border-default">
         <UInput
           v-model="globalFilter"
           :aria-label="t('usage_filter_placeholder')"
-          class="max-w-sm min-w-[12ch]"
+          class="min-w-0 flex-1 sm:max-w-sm"
           :placeholder="t('usage_filter_placeholder')"
           icon="i-ph-magnifying-glass-bold"
         />
         <UButton
-          v-if="hideTitle"
+          :aria-label="t('usage_refresh')"
           size="sm"
           variant="ghost"
           class="ml-auto"
@@ -46,7 +33,7 @@
           "
         >
           <UIcon name="i-ph-arrows-clockwise-bold" />
-          {{ t('usage_refresh') }}
+          <span class="hidden sm:inline">{{ t('usage_refresh') }}</span>
         </UButton>
       </div>
 
@@ -67,7 +54,7 @@
       <!-- Pagination -->
       <div
         v-if="data?.items && data.items.length > 0"
-        class="flex items-center justify-between px-4 py-3.5 border-t border-accented text-sm"
+        class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-default text-sm"
       >
         <div class="text-muted">
           {{
@@ -110,7 +97,7 @@
         </div>
       </div>
     </div>
-  </UCard>
+  </component>
 </template>
 
 <script setup lang="ts">
@@ -123,9 +110,12 @@
 
   const { t } = useTranslate('settings')
   const { operationName } = useOperationName()
+  const { enumLabel } = useEnumLabel()
   const { formatDateTime } = useFormat()
 
   const UBadge = resolveComponent('UBadge')
+  const UCard = resolveComponent('UCard')
+  const UiFold = resolveComponent('UiFold')
   const UButton = resolveComponent('UButton')
   const UIcon = resolveComponent('UIcon')
 
@@ -175,9 +165,16 @@
 
   const loading = computed(() => status.value === 'pending')
 
+  // A phone keeps operation (with the time below), status and the details button.
+  const hiddenBelow = (breakpoint: 'sm' | 'md') => {
+    const classes = breakpoint === 'sm' ? 'hidden sm:table-cell' : 'hidden md:table-cell'
+    return { class: { th: classes, td: classes } }
+  }
+
   const columns: TableColumn<UsageItem>[] = [
     {
       accessorKey: 'createdAt',
+      meta: hiddenBelow('sm'),
       header: ({ column }) => {
         const isSorted = column.getIsSorted()
         return h(UButton, {
@@ -199,6 +196,7 @@
     },
     {
       accessorKey: 'operation',
+      meta: { class: { td: 'whitespace-normal break-words' } },
       header: t.value('usage_col_operation'),
       cell: ({ row }) => {
         const item = row.original
@@ -207,13 +205,17 @@
           { class: 'space-y-1' },
           [
             h('div', { class: 'font-medium' }, operationName(item.operation)),
-            item.entityType ? h('div', { class: 'text-xs text-muted' }, item.entityType) : null
+            h('div', { class: 'text-xs text-muted sm:hidden' }, formatDateTime(item.createdAt)),
+            item.entityType
+              ? h('div', { class: 'text-xs text-muted' }, enumLabel(item.entityType))
+              : null
           ].filter(Boolean)
         )
       }
     },
     {
       accessorKey: 'model',
+      meta: hiddenBelow('md'),
       header: t.value('usage_col_model'),
       cell: ({ row }) => {
         const model = row.getValue('model') as string | null
@@ -232,6 +234,7 @@
     },
     {
       accessorKey: 'tokens',
+      meta: hiddenBelow('md'),
       header: ({ column }) => {
         const isSorted = column.getIsSorted()
         return h(
@@ -257,6 +260,7 @@
     },
     {
       accessorKey: 'duration',
+      meta: hiddenBelow('md'),
       header: ({ column }) => {
         const isSorted = column.getIsSorted()
         return h(
@@ -307,7 +311,7 @@
     },
     {
       id: 'actions',
-      header: () => h('div', { class: 'text-center' }, t.value('usage_col_actions')),
+      header: () => h('span', { class: 'sr-only' }, t.value('usage_col_actions')),
       cell: ({ row }) => {
         return h(
           'div',

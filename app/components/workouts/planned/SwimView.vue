@@ -8,9 +8,10 @@
     ]"
   >
     <div class="flex justify-between items-center mb-4">
-      <h3 class="text-base font-semibold text-highlighted">{{ t('view_swim_session') }}</h3>
+      <h2 class="text-base font-semibold text-highlighted">{{ t('view_swim_session') }}</h2>
       <WorkoutStructureActions
         :editing="activeTab === 'edit'"
+        :can-edit="allowEdit"
         :generating="generating"
         @view="$emit('view')"
         @adjust="$emit('adjust')"
@@ -20,18 +21,6 @@
     </div>
 
     <div class="space-y-4">
-      <div v-if="allowEdit" class="flex justify-end mb-2">
-        <UTabs
-          v-model="activeTab"
-          :items="[
-            { label: t('view_tab_steps'), value: 'view', icon: 'i-ph-list-bullets-bold' },
-            { label: t('view_edit'), value: 'edit', icon: 'i-ph-note-pencil-bold' }
-          ]"
-          size="xs"
-          :ui="{ list: 'w-auto' }"
-        />
-      </div>
-
       <div v-if="activeTab === 'view' && workout.structuredWorkout?.steps" class="space-y-4">
         <div
           v-for="(step, index) in workout.structuredWorkout.steps"
@@ -46,7 +35,7 @@
           <div class="flex-1">
             <div class="font-medium">{{ step.name || step.type }}</div>
             <div class="text-sm text-muted">
-              <span v-if="step.distance">{{ step.distance }}m</span>
+              <span v-if="step.distance">{{ step.distance }} m</span>
               <span v-else-if="step.durationSeconds || step.duration">{{
                 formatDuration(step.durationSeconds || step.duration)
               }}</span>

@@ -7,9 +7,14 @@ import {
   isLifetimeSubscriber,
   revokeLifetimeSubscription
 } from '../../../../../server/utils/lifetime-subscription'
+import { stripe } from '../../../../../server/utils/stripe'
 import { logAction } from '../../../../../server/utils/audit'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+
+const config = vi.hoisted(() => ({ stripeSecretKey: 'sk_test' }))
+vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => config }))
+vi.mock('../../../../../server/utils/stripe', () => ({ stripe: { id: 'client' } }))
 
 vi.mock('h3', () => ({
   defineEventHandler: (fn: any) => fn,
@@ -53,6 +58,7 @@ const getHandler = async () => {
 describe('POST /api/admin/users/[id]/lifetime-subscription', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    config.stripeSecretKey = 'sk_test'
   })
 
   it('rejects non-admin users', async () => {
@@ -93,7 +99,7 @@ describe('POST /api/admin/users/[id]/lifetime-subscription', () => {
       body: { action: 'grant', tier: 'PRO' }
     } as any)
 
-    expect(grantLifetimeSubscription).toHaveBeenCalledWith('user-1', 'PRO')
+    expect(grantLifetimeSubscription).toHaveBeenCalledWith('user-1', 'PRO', stripe)
     expect(logAction).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: 'user-1',
@@ -102,6 +108,13 @@ describe('POST /api/admin/users/[id]/lifetime-subscription', () => {
     )
     expect(result.success).toBe(true)
     expect(result.user.subscriptionStatus).toBe('CONTRIBUTOR')
+
+    config.stripeSecretKey = ''
+    await handler({
+      context: { params: { id: 'user-1' } },
+      body: { action: 'grant', tier: 'PRO' }
+    } as any)
+    expect(grantLifetimeSubscription).toHaveBeenLastCalledWith('user-1', 'PRO', undefined)
   })
 
   it('revokes lifetime access', async () => {

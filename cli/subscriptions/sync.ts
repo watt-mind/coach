@@ -5,7 +5,7 @@ import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import Stripe from 'stripe'
-import { resolveSubscriptionTier } from '../../server/utils/subscription-tier'
+import { readStripePlans } from '../../server/utils/stripe-plan-tier'
 import { applyRefundHold, readPaidStripeSubscriptions } from '../../server/utils/stripe-refunds'
 import {
   isUnknownToStripe,
@@ -16,6 +16,7 @@ import {
 import { isProviderSubscriptionEntitled } from '../../shared/provider-subscriptions'
 import {
   endedStripeSubscriptionIds,
+  endStripeSubscriptions,
   findCurrentStripeSubscription,
   previewStripeSubscription,
   recordStripeSubscription,
@@ -69,7 +70,9 @@ const syncCommand = new Command('sync')
       stripeProMonthlyPriceId: envPrice('PRO_MONTHLY_PRICE_ID'),
       stripeProAnnualPriceId: envPrice('PRO_ANNUAL_PRICE_ID'),
       stripeProMonthlyEurPriceId: envPrice('PRO_MONTHLY_EUR_PRICE_ID'),
-      stripeProAnnualEurPriceId: envPrice('PRO_ANNUAL_EUR_PRICE_ID')
+      stripeProAnnualEurPriceId: envPrice('PRO_ANNUAL_EUR_PRICE_ID'),
+      subscriptionSupporterProductIds: process.env.SUBSCRIPTION_SUPPORTER_PRODUCT_IDS,
+      subscriptionProProductIds: process.env.SUBSCRIPTION_PRO_PRODUCT_IDS
     }
 
     const stripe = new Stripe(stripeSecretKey, {
@@ -160,20 +163,36 @@ const syncCommand = new Command('sync')
           }
           knownCustomerCount++
 
-          const current = findCurrentStripeSubscription(subscriptions.data)
+          const { plans, hasUnknownLive } = await readStripePlans(
+            stripe,
+            subscriptions.data,
+            tierConfig
+          )
+          const current = findCurrentStripeSubscription(plans.map((plan) => plan.subscription))
+          const endedIds = endedStripeSubscriptionIds(subscriptions.data)
+          if (!current && hasUnknownLive) {
+            console.log(
+              chalk.yellow('paid for an unknown product; only ended subscriptions are closed')
+            )
+            if (fix && endedIds.length > 0) {
+              const knownIds = subscriptions.data.map((item) => item.id)
+              await keepOldStripePlan(stripe, u.id, { knownIds })
+              await endStripeSubscriptions(u.id, endedIds, syncedAt)
+            }
+            continue
+          }
           const { state, paymentSettled } = current
             ? await applyRefundHold(
                 stripe,
                 toStripeProviderState(
                   current,
-                  await resolveSubscriptionTier(current.items.data[0], tierConfig, stripe)
+                  plans.find((plan) => plan.subscription.id === current.id)!.tier
                 )
               )
             : { state: null, paymentSettled: false }
           const others = current
             ? await readPaidStripeSubscriptions(stripe, subscriptions.data, current.id, tierConfig)
             : []
-          const endedIds = endedStripeSubscriptionIds(subscriptions.data)
 
           if (others.length === 0 && !(state && isProviderSubscriptionEntitled(state))) {
             const knownIds = subscriptions.data.map((item) => item.id)

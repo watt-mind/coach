@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-3">
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-2">
       <h4 class="text-sm font-medium text-default flex items-center gap-2">
         <UIcon :name="icon" class="w-4 h-4" :class="iconColor" />
         {{ title }}
