@@ -325,8 +325,9 @@
                 mode: 'x' as const,
                 onZoomComplete: ({ chart }: any) => {
                   const x = chart.scales.x
-                  // Bars have positions on this axis, not a part of the workout.
-                  if (isResettingZoom || x.type === 'category') return
+                  // Only a stream has the position in the workout on this axis; others have zones,
+                  // laps or the length of an effort there.
+                  if (isResettingZoom || props.config.analysis?.mode !== 'stream') return
                   triggerZoom({
                     startX: x.min,
                     endX: x.max,

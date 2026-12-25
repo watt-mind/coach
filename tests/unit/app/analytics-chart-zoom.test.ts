@@ -34,21 +34,18 @@ vi.mock('~/composables/useDistanceUnits', () => ({
 }))
 vi.mock('chartjs-plugin-zoom', () => ({ default: { id: 'zoom' } }))
 
-const zoomOf = (type: string) => ({
-  chart: { scales: { x: { type, min: 60, max: 120 } } }
-})
+const zoomed = { chart: { scales: { x: { min: 60, max: 120 } } } }
 
 it('picks a range of the workout only when the athlete zooms', async () => {
   const picked = vi.fn()
   const { off } = useAnalyticsBus().onZoom(picked)
-  const zoomComplete = (type: string) =>
-    chart.options.plugins.zoom.zoom.onZoomComplete(zoomOf(type))
-  chart.resetZoom = vi.fn(() => zoomComplete('linear'))
+  const zoomComplete = () => chart.options.plugins.zoom.zoom.onZoomComplete(zoomed)
+  chart.resetZoom = vi.fn(zoomComplete)
   const data = () => ({ labels: [], datasets: [{ label: 'Power', data: [] }] })
   const wrapper = mount(ChartRenderer, {
     props: {
       data: data(),
-      config: { analysis: { workoutId: 'w1' } },
+      config: { analysis: { workoutId: 'w1', mode: 'stream' } },
       axisUnits: { x: '', y: 'W', y1: '' },
       visualType: 'line'
     }
@@ -60,10 +57,12 @@ it('picks a range of the workout only when the athlete zooms', async () => {
   expect(chart.resetZoom).toHaveBeenCalledTimes(1)
   expect(picked).not.toHaveBeenCalled()
 
-  zoomComplete('category')
-  expect(picked).not.toHaveBeenCalled()
+  zoomComplete()
+  expect(picked).toHaveBeenCalledExactlyOnceWith({ startX: 60, endX: 120, workoutId: 'w1' })
 
-  zoomComplete('linear')
-  expect(picked).toHaveBeenCalledWith({ startX: 60, endX: 120, workoutId: 'w1' })
+  // Peak power has the length of an effort on this axis.
+  await wrapper.setProps({ config: { analysis: { workoutId: 'w1', mode: 'summary' } } })
+  zoomComplete()
+  expect(picked).toHaveBeenCalledTimes(1)
   off()
 })
