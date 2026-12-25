@@ -3,14 +3,18 @@ import type { Prisma } from '@prisma/client'
 import { getStressScore, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
 import { prisma } from './db'
 import { OPEN_PLANNED_WORKOUT_WHERE } from './recommendation-guardrails'
+import { auditLogRepository } from './repositories/auditLogRepository'
 import { getCanonicalWellnessStress } from './wellness'
+import { athleteEditedFields } from './wellness-edits'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/** Logged for each recommendation that a sync or the daily email job starts. */
+/** Logged for each recommendation that is started today, whoever starts it. */
 export const AUTO_RUN_ACTION = 'AUTO_ANALYZE_READINESS'
 /** Marks the runs of the daily email job. */
 export const AUDIT_SOURCE = 'daily-recommendation-email'
+/** Marks the runs that a sync started. */
+export const SYNC_SOURCE = 'ingest-all'
 
 /** Rounds to whole steps, so that a small change of a value is not new data. */
 const inSteps = (value: number | null, step: number) =>
@@ -48,7 +52,15 @@ function wellnessInputs({
   ...day
 }: Prisma.WellnessGetPayload<{ select: typeof WELLNESS_SELECT }>) {
   // Garmin's scores follow what the day used up so far. The raw data can be that of another source.
-  const runsDown = ((history ?? []) as any[]).some((entry) => entry?.source === 'garmin')
+  const isWrittenBy = (source: string) =>
+    ((history ?? []) as any[]).some((entry) => entry?.source === source)
+  const runsDown = isWrittenBy('garmin')
+  // Not simply the last source: a scale that adds a weight would hide what Intervals.icu reported.
+  const stressSource = athleteEditedFields(history).has('stress')
+    ? 'manual'
+    : isWrittenBy('intervals')
+      ? 'intervals'
+      : lastSource
   return {
     ...day,
     hrv: inSteps(day.hrv, 1),
@@ -57,7 +69,7 @@ function wellnessInputs({
     sleepHours: inSteps(sleepHours ?? (sleepSecs === null ? null : sleepSecs / 3600), 0.25),
     recoveryScore: runsDown ? null : inSteps(day.recoveryScore, 5),
     readiness: runsDown ? null : inSteps(day.readiness, 5),
-    stress: getCanonicalWellnessStress({ stress: day.stress, lastSource, rawJson })
+    stress: getCanonicalWellnessStress({ stress: day.stress, lastSource: stressSource, rawJson })
   }
 }
 
@@ -67,7 +79,8 @@ const CARBS_STEP = 60
 /**
  * Tells whether new data arrived since a recommendation was started. A sync writes the same rows
  * again, so neither its counts nor `updatedAt` tell that. Every difference can cost an AI call, so
- * only what changes the advice belongs here. `today` is a stored day.
+ * only what changes the advice belongs here. `today` is a stored day. The part after the colon is
+ * about the plan, which the athlete changes by accepting the advice.
  */
 export async function recommendationInputs(userId: string, today: Date): Promise<string> {
   const date = { gte: new Date(today.getTime() - 7 * DAY_MS) }
@@ -153,7 +166,7 @@ export async function recommendationInputs(userId: string, today: Date): Promise
   const isFueling =
     user?.nutritionTrackingEnabled !== false &&
     planned.some((workout) => workout.date.getTime() === today.getTime())
-  const inputs = [
+  const athlete = [
     wellness.map(wellnessInputs),
     workouts.map(({ date, type, durationSec, rpe, sessionRpe, feel, ...load }) => ({
       day: date.toISOString().slice(0, 10),
@@ -164,39 +177,73 @@ export async function recommendationInputs(userId: string, today: Date): Promise
       feel,
       load: inSteps(getStressScore(load), 5)
     })),
-    planned,
     notes,
-    checkins,
-    isFueling ? Math.floor((nutrition?.carbs ?? 0) / CARBS_STEP) : null
+    checkins
   ]
-  return createHash('sha256').update(JSON.stringify(inputs)).digest('hex')
+  const plan = [planned, isFueling ? Math.floor((nutrition?.carbs ?? 0) / CARBS_STEP) : null]
+  return [athlete, plan]
+    .map((part) => createHash('sha256').update(JSON.stringify(part)).digest('hex'))
+    .join(':')
 }
 
 /**
- * The last recommendation that a sync or the daily email job started today, and whether it was made
- * from the data that is still the latest.
+ * Notes what a recommendation that the athlete asks for is made from, so that a sync does not replace
+ * it without new data. Call it before the recommendation is stored.
  */
-export async function findAutomaticRecommendation(userId: string, today: Date) {
+export async function logManualRecommendation(userId: string, today: Date) {
+  try {
+    await auditLogRepository.log({
+      userId,
+      action: AUTO_RUN_ACTION,
+      resourceType: 'ActivityRecommendation',
+      metadata: {
+        day: today.toISOString().slice(0, 10),
+        source: 'manual',
+        inputs: await recommendationInputs(userId, today)
+      }
+    })
+  } catch (error) {
+    console.error('Failed to log the inputs of a recommendation:', error)
+  }
+}
+
+/**
+ * The last recommendation that was started today, whether it was made from the data that is still the
+ * latest, and how often a sync renewed the first one.
+ */
+export async function findTodaysRecommendationRun(userId: string, today: Date) {
   const inputs = await recommendationInputs(userId, today)
-  const run = await prisma.auditLog.findFirst({
+  const runs = await prisma.auditLog.findMany({
     where: {
       userId,
       action: AUTO_RUN_ACTION,
       metadata: { path: ['day'], equals: today.toISOString().slice(0, 10) }
     },
-    orderBy: { createdAt: 'desc' },
+    orderBy: { createdAt: 'asc' },
     select: { id: true, createdAt: true, metadata: true }
   })
-  if (!run) return { inputs, lastRunId: null, isCurrent: false }
+  const run = runs.at(-1)
+  if (!run) return { inputs, lastRunId: null, isCurrent: false, syncRenewals: 0 }
 
-  const metadata = run.metadata as { source?: string; inputs?: string }
-  let isCurrent = metadata.inputs === inputs
-  // A sync makes up for a failed run of the email job, but does not repeat its own with the same data.
-  if (isCurrent && metadata.source === AUDIT_SOURCE) {
-    isCurrent = !!(await prisma.activityRecommendation.findFirst({
-      where: { userId, date: today, status: 'COMPLETED', createdAt: { gte: run.createdAt } },
+  const syncRenewals = runs
+    .slice(1)
+    .filter(({ metadata }) => (metadata as { source?: string }).source === SYNC_SOURCE).length
+  const ofToday = { userId, date: today, status: 'COMPLETED' }
+  const lastInputs = (run.metadata as { inputs?: string }).inputs
+  const hasSameData =
+    lastInputs === inputs ||
+    // Accepting the advice changes the plan, which is no reason for other advice.
+    (lastInputs?.split(':')[0] === inputs.split(':')[0] &&
+      !!(await prisma.activityRecommendation.findFirst({
+        where: { ...ofToday, userAccepted: true },
+        select: { id: true }
+      })))
+  // Without a result the run failed or was lost, so a sync makes up for it.
+  const isCurrent =
+    hasSameData &&
+    !!(await prisma.activityRecommendation.findFirst({
+      where: { ...ofToday, createdAt: { gte: run.createdAt } },
       select: { id: true }
     }))
-  }
-  return { inputs, lastRunId: run.id, isCurrent }
+  return { inputs, lastRunId: run.id, isCurrent, syncRenewals }
 }

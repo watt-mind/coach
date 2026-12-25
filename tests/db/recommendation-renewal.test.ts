@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../server/utils/db'
+import { logManualRecommendation } from '../../server/utils/recommendation-inputs'
 import { renewRecommendationAfterSync } from '../../server/utils/recommendation-renewal'
 import { dispatchTask, isTaskRunningForUser } from '../../server/utils/task-dispatcher'
 
@@ -12,10 +13,29 @@ const userId = 'recommendation-renewal'
 const today = new Date('2026-11-09T00:00:00Z')
 const day = { where: { userId_date: { userId, date: today } } }
 
-const sync = (hasNewWellness = true) => {
+/** What a run stores when it succeeds. */
+const advise = (data: { userAccepted?: boolean } = {}) =>
+  prisma.activityRecommendation.create({
+    data: {
+      userId,
+      date: today,
+      recommendation: 'rest',
+      confidence: 1,
+      reasoning: 'Tired',
+      status: 'COMPLETED',
+      ...data
+    }
+  })
+const start = (hasNewWellness: boolean) => {
   vi.setSystemTime(Date.now() + 60_000)
   return renewRecommendationAfterSync(userId, 'UTC', hasNewWellness)
 }
+const sync = async (hasNewWellness = true) => {
+  const renewal = await start(hasNewWellness)
+  if (renewal === 'started') await advise()
+  return renewal
+}
+const setHrv = (hrv: number) => prisma.wellness.update({ ...day, data: { hrv } })
 const jobIds = () => vi.mocked(dispatchTask).mock.calls.map(([, , options]) => options?.id)
 
 const clean = async () => {
@@ -150,5 +170,93 @@ describe("renewing today's recommendation after a sync (CW-1349)", () => {
     await sync()
     await prisma.wellness.update({ ...day, data: { recoveryScore: 35, readiness: 20 } })
     expect(await sync()).toBe('current')
+  })
+
+  it('makes up for a run that failed or was lost', async () => {
+    expect(await start(true)).toBe('started')
+    expect(await sync(false)).toBe('started')
+    expect(await sync()).toBe('current')
+    expect(new Set(jobIds()).size).toBe(2)
+  })
+
+  it('renews at most three times a day, also when the runs fail', async () => {
+    const renewals: string[] = []
+    for (const hrv of [40, 50, 60, 70, 80]) {
+      await setHrv(hrv)
+      renewals.push(await start(true))
+    }
+    expect(renewals).toEqual(['started', 'started', 'started', 'started', 'limit-reached'])
+    expect(vi.mocked(dispatchTask).mock.calls.map(([, payload]) => payload.isRenewal)).toEqual([
+      false,
+      true,
+      true,
+      true
+    ])
+
+    vi.setSystemTime(new Date('2026-11-10T06:00:00Z'))
+    expect(await sync()).toBe('started')
+  })
+
+  it('counts neither manual requests nor the run of the daily email', async () => {
+    await prisma.auditLog.create({
+      data: {
+        userId,
+        action: 'AUTO_ANALYZE_READINESS',
+        metadata: { day: '2026-11-09', source: 'daily-recommendation-email', inputs: 'old' }
+      }
+    })
+    for (const hrv of [40, 50, 60]) {
+      await setHrv(hrv)
+      await logManualRecommendation(userId, today)
+      await setHrv(hrv + 5)
+      expect(await sync()).toBe('started')
+    }
+    await setHrv(90)
+    expect(await sync()).toBe('limit-reached')
+  })
+
+  it('keeps the advice that the athlete asked for until there is new data', async () => {
+    await sync()
+    await setHrv(45)
+    await logManualRecommendation(userId, today)
+    await advise()
+    expect(await sync()).toBe('current')
+    await setHrv(55)
+    expect(await sync()).toBe('started')
+  })
+
+  it('does not take the accepted advice for new data', async () => {
+    await start(true)
+    const accepted = await advise({ userAccepted: true })
+    await prisma.plannedWorkout.updateMany({
+      where: { userId },
+      data: { title: 'Easy ride', type: 'Ride', durationSec: 2700, tss: 25 }
+    })
+    expect(await sync()).toBe('current')
+
+    await prisma.activityRecommendation.update({
+      where: { id: accepted.id },
+      data: { userAccepted: false }
+    })
+    expect(await sync()).toBe('started')
+  })
+
+  it('does not lose the reported stress to a scale that adds a weight', async () => {
+    const history = [{ source: 'intervals', changes: 'created' }]
+    await prisma.wellness.update({
+      ...day,
+      data: { stress: 7, rawJson: { stress: 3 }, lastSource: 'intervals', history }
+    })
+    await sync()
+    await prisma.wellness.update({ ...day, data: { weight: 71, lastSource: 'withings' } })
+    expect(await sync()).toBe('current')
+
+    // What the athlete enters here counts.
+    const entry = { source: 'manual', changes: { stress: { old: 7, new: 9 } } }
+    await prisma.wellness.update({
+      ...day,
+      data: { stress: 9, lastSource: 'manual', history: [...history, entry] }
+    })
+    expect(await sync()).toBe('started')
   })
 })

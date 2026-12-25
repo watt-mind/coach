@@ -40,7 +40,7 @@ vi.mock('../../../server/utils/repositories/auditLogRepository', () => ({
   auditLogRepository: { log: vi.fn() }
 }))
 vi.mock('../../../server/utils/recommendation-inputs', () => ({
-  findAutomaticRecommendation: h.findRecommendation
+  findTodaysRecommendationRun: h.findRecommendation
 }))
 vi.mock('../../../server/utils/task-dispatcher', () => ({
   dispatchTask: vi.fn(),

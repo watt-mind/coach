@@ -4,6 +4,7 @@ import { getUserTimezone, getUserLocalDate } from '../../utils/date'
 import { dispatchTask } from '../../utils/task-dispatcher'
 import { activityRecommendationRepository } from '../../utils/repositories/activityRecommendationRepository'
 import { checkQuota } from '../../utils/quotas/engine'
+import { logManualRecommendation } from '../../utils/recommendation-inputs'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
 
 defineRouteMeta({
@@ -57,6 +58,8 @@ export default defineEventHandler(async (event) => {
 
     const body = await readBody(event)
     const userFeedback = body?.userFeedback
+
+    await logManualRecommendation(userId, today)
 
     // Create a PENDING recommendation record immediately
     const recommendation = await activityRecommendationRepository.createProcessingPlaceholder(
