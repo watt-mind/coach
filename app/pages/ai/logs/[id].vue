@@ -179,7 +179,7 @@
             <UButton
               @click="
                 () => {
-                  void $router.back()
+                  void goBackOr('/ai/logs')
                 }
               "
               >{{ t('ai_logs_go_back') }}</UButton

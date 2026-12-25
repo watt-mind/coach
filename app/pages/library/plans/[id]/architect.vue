@@ -10,7 +10,7 @@
           <ClientOnly>
             <span class="max-lg:sr-only">{{ draftPlan?.name || t('architect_title') }}</span>
             <template #fallback>
-              <span>{{ t('architect_title') }}</span>
+              <span class="max-lg:sr-only">{{ t('architect_title') }}</span>
             </template>
           </ClientOnly>
         </template>
@@ -206,7 +206,7 @@
 
               <!-- Table / Board View Switcher Area -->
               <section v-if="viewMode === 'table'" class="space-y-6">
-                <div class="grid gap-4 2xl:grid-cols-[minmax(860px,1fr)_320px]">
+                <div class="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_320px]">
                   <PlanArchitectBlockTable
                     :block-analytics="blockAnalytics"
                     :week-analytics="weekAnalytics"

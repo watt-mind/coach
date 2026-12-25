@@ -608,7 +608,6 @@
   const { formatLocalizedDate } = useLocalizedDate()
 
   const route = useRoute()
-  const router = useRouter()
   const userStore = useUserStore()
   const workoutId = route.params.id as string
 

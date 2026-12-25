@@ -5,12 +5,12 @@
       icon="i-ph-arrow-left-bold"
       color="neutral"
       variant="ghost"
-      :to="history ? undefined : to"
+      :to="history || cameFromTarget ? undefined : to"
       :aria-label="name"
       :title="iconOnly ? name : undefined"
       @click="
         () => {
-          if (history) void goBack()
+          if (history || cameFromTarget) void goBackOr(to)
         }
       "
     >
@@ -35,10 +35,12 @@
   }>()
 
   const { t } = useTranslate('common')
-  const router = useRouter()
 
   const name = computed(() => props.label || t.value('a11y_back'))
 
-  const goBack = () =>
-    window.history.state?.back ? router.back() : navigateTo(props.to, { replace: true })
+  // Going back instead of forward keeps the way back of the target page itself intact.
+  const cameFromTarget = ref(false)
+  onMounted(() => {
+    cameFromTarget.value = window.history.state?.back === props.to
+  })
 </script>

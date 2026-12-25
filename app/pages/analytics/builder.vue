@@ -206,7 +206,7 @@
               class="hidden sm:inline-flex"
               @click="
                 () => {
-                  void router.back()
+                  void goBackOr('/analytics/browse')
                 }
               "
             />

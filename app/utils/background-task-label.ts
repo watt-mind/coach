@@ -31,7 +31,7 @@ const SERVICE_NAMES: Record<string, string> = {
 }
 
 export function backgroundTaskLabel(taskId: string): { key: string; service?: string } {
-  const service = taskId.match(/^(?:ingest-([a-z]+)|([a-z]+)-backfill)/)
+  const service = taskId.match(/^(?:(?:ingest|poll)-([a-z]+)|([a-z]+)-backfill)/)
   const name = SERVICE_NAMES[service?.[1] ?? service?.[2] ?? '']
   if (name) return { key: 'task_name_sync_service', service: name }
   if (/^ingest|sync/.test(taskId)) return { key: 'task_name_sync' }

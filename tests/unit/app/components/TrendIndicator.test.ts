@@ -11,6 +11,8 @@ describe('TrendIndicator', () => {
       props: { current: 47, previous: 50, type: 'lower-is-better' }
     })
     expect(wrapper.text()).toBe('Better')
+    await wrapper.setProps({ current: 53 })
+    expect(wrapper.text()).toBe('Worse')
   })
 
   it.each([

@@ -50,7 +50,7 @@ export function useTrend() {
         label = 'better'
       } else if (type === 'lower-is-better') {
         color = 'text-error'
-        label = 'higher'
+        label = 'worse'
       } else {
         color = 'text-info'
         label = 'higher'
