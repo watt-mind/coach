@@ -214,8 +214,14 @@ describe('interval sessions with more than their main set (CW-1298)', () => {
   ]
 
   it('does not count intervals that were cut short or skipped', () => {
-    const short = ride([[900, 150], ...times(4, [330, 300], [570, 150]), [900, 150]])
-    expect(analyze(short, tens(300)).adherence.workIntervalHitRate).toBe(0)
+    for (const seconds of [330, 420]) {
+      const short = ride([
+        [900, 150],
+        ...times(4, [seconds, 300], [900 - seconds, 150]),
+        [900, 150]
+      ])
+      expect(analyze(short, tens(300)).adherence.workIntervalHitRate).toBe(0)
+    }
     const skipped = ride([[900, 150], ...times(3, [600, 300], [60, 150]), [1560, 150]])
     expect(analyze(skipped, tens(60)).adherence.workIntervalHitRate).toBe(75)
   })

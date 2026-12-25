@@ -1592,7 +1592,7 @@ const ALIGN_EASY_COST = 0.1
 const ALIGN_EASY_MAX_COST = 20
 const ALIGN_EDGE_COST = 0.02
 /** An interval keeps this share of its length, so that one that was cut short is not a full one. */
-const ALIGN_MIN_WORK_SHARE = 0.9
+const ALIGN_MIN_WORK_SHARE = 0.95
 
 /**
  * Place the steps one by one where the recording shows them (CW-1298).
