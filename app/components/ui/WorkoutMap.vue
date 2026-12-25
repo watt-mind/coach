@@ -200,6 +200,14 @@
 
 <script setup lang="ts">
   import { chartColors } from '~/utils/chart-colors'
+  import {
+    LCircleMarker,
+    LMap,
+    LMarker,
+    LPolyline,
+    LTileLayer,
+    LTooltip
+  } from '~/utils/leaflet-components'
   import { useTranslate } from '@tolgee/vue'
   import { ref, computed, onMounted, watch } from 'vue'
 

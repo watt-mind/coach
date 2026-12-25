@@ -86,6 +86,7 @@
 
 <script setup lang="ts">
   import { chartColors } from '~/utils/chart-colors'
+  import { LCircleMarker, LMap, LPolyline, LTileLayer } from '~/utils/leaflet-components'
   import { useTranslate } from '@tolgee/vue'
   import { shallowRef } from 'vue'
   import { useAnalyticsBus } from '~/composables/useAnalyticsBus'
