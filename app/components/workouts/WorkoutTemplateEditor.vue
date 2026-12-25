@@ -41,7 +41,7 @@
 
     <div class="space-y-4">
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-semibold text-primary">
+        <h3 class="text-base font-semibold text-highlighted">
           {{ t('template_structure') }}
         </h3>
         <UButton

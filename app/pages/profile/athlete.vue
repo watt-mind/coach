@@ -43,7 +43,7 @@
               <span class="hidden sm:inline">{{ t('athlete_share') }}</span>
             </UButton>
 
-            <UPopover>
+            <UPopover v-if="profile || isViewingHistorical">
               <UButton
                 :aria-label="selectedDateLabel"
                 color="neutral"
@@ -616,6 +616,7 @@
           v-else
           icon="i-ph-user-bold"
           :title="isViewingHistorical ? t('athlete_not_found_date') : t('athlete_not_found')"
+          :description="isViewingHistorical ? undefined : t('athlete_empty_desc')"
         >
           <UButton
             v-if="isViewingHistorical"

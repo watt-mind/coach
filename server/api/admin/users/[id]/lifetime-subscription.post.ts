@@ -2,6 +2,7 @@ import { createError, getRouterParam, readBody } from 'h3'
 import { z } from 'zod/v3'
 import { getServerSession } from '../../../../utils/session'
 import { prisma } from '../../../../utils/db'
+import { stripe } from '../../../../utils/stripe'
 import { logAction } from '../../../../utils/audit'
 import {
   grantLifetimeSubscription,
@@ -61,7 +62,11 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    const updatedUser = await grantLifetimeSubscription(userId, body.tier ?? 'PRO')
+    const updatedUser = await grantLifetimeSubscription(
+      userId,
+      body.tier ?? 'PRO',
+      useRuntimeConfig().stripeSecretKey ? stripe : undefined
+    )
 
     await logAction({
       userId,

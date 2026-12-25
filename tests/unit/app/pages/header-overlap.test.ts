@@ -19,7 +19,7 @@ describe('headers with the sidebar open (CW-1125)', () => {
     const page = read('app/pages/activities.vue')
     const library = page.slice(page.indexOf('icon="i-ph-stack-bold"'))
 
-    expect(page).toContain('class="hidden md:flex flex-wrap items-center')
+    expect(page).toContain('class="hidden lg:flex flex-wrap items-center')
     expect(library.slice(0, library.indexOf('</UButton>'))).not.toContain('size-11')
   })
 })

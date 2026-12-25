@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import type { Prisma, ProviderSubscriptionStatus, SubscriptionEnvironment } from '@prisma/client'
+import type {
+  Prisma,
+  ProviderSubscription,
+  ProviderSubscriptionStatus,
+  SubscriptionEnvironment
+} from '@prisma/client'
 import { prisma } from '../../utils/db'
 import { isUniqueConstraintError } from '../../utils/invite-code'
 import { auditLogRepository } from '../../utils/repositories/auditLogRepository'
@@ -11,7 +16,8 @@ import {
   providerFromRevenueCatStore,
   providerSubscriptionExternalId,
   recordRevenueCatSubscription,
-  resolveProviderProductTier
+  resolveProviderProductTier,
+  revenueCatAccessEnd
 } from '../../utils/provider-subscriptions'
 import { reconcileRevenueCatSubscriber } from '../../utils/revenuecat'
 
@@ -32,17 +38,21 @@ type RevenueCatEvent = {
   transaction_id?: string
   original_transaction_id?: string
   expiration_at_ms?: number | null
+  grace_period_expiration_at_ms?: number | null
   auto_resume_at_ms?: number | null
   cancel_reason?: string | null
 }
 
+const toDate = (time?: number | null) => (time ? new Date(time) : null)
+
 function eventStatus(event: RevenueCatEvent): ProviderSubscriptionStatus {
-  if (event.type === 'BILLING_ISSUE') return 'BILLING_RETRY'
   if (event.type === 'SUBSCRIPTION_PAUSED') return 'PAUSED'
   if (event.type === 'EXPIRATION') return 'EXPIRED'
   if (event.type === 'CANCELLATION' && event.cancel_reason === 'CUSTOMER_SUPPORT') return 'REVOKED'
   return normalizeRevenueCatStatus({
     type: event.type,
+    billingIssue: event.type === 'BILLING_ISSUE',
+    gracePeriodEnd: toDate(event.grace_period_expiration_at_ms),
     unsubscribeDetected: event.type === 'CANCELLATION'
   })
 }
@@ -64,6 +74,27 @@ async function findTransferAccounts(event: RevenueCatEvent) {
   return ids.filter((id) => known.has(id))
 }
 
+/**
+ * Store the plan RevenueCat shows now. Fails when it does not list the product, so that the event
+ * is delivered again instead of leaving a paid plan ended.
+ */
+async function reconcileStoreRow(
+  { provider, externalId }: Pick<ProviderSubscription, 'provider' | 'externalId'>,
+  userId: string,
+  staleSince: Date | null
+) {
+  await reconcileRevenueCatSubscriber(userId, undefined, { keepMissing: true })
+  const row = await prisma.providerSubscription.findUnique({
+    where: { provider_externalId: { provider, externalId } }
+  })
+  if (row?.lastEventAt && (!staleSince || row.lastEventAt > staleSince)) return row
+  throw createError({ statusCode: 503, message: 'RevenueCat did not confirm the current plan' })
+}
+
+/** A worker that has not finished an event after this time was interrupted. */
+const CLAIM_LEASE_MS = 2 * 60_000
+
+/** `null` when the event was handled before. */
 async function claimLifecycleEvent(input: {
   externalEventId: string
   eventType: string
@@ -82,9 +113,25 @@ async function claimLifecycleEvent(input: {
       }
     })
   } catch (error) {
-    if (isUniqueConstraintError(error)) return null
-    throw error
+    if (!isUniqueConstraintError(error)) throw error
   }
+
+  const claim = await prisma.subscriptionLifecycleEvent.findUnique({
+    where: { externalEventId: input.externalEventId }
+  })
+  // The user is stored last.
+  if (claim && (claim.userId || claim.eventType === 'TEST')) return null
+  const { count } = await prisma.subscriptionLifecycleEvent.updateMany({
+    where: {
+      externalEventId: input.externalEventId,
+      userId: null,
+      createdAt: { lt: new Date(Date.now() - CLAIM_LEASE_MS) }
+    },
+    data: { createdAt: new Date() }
+  })
+  if (claim && count > 0) return claim
+  // Not a success, so that RevenueCat delivers it again.
+  throw createError({ statusCode: 409, message: 'RevenueCat event is still being processed' })
 }
 
 async function releaseLifecycleClaim(claimId: string) {
@@ -171,6 +218,22 @@ export default defineEventHandler(async (h3Event) => {
       }
     }
 
+    // Only informs: it names the old plan and its end, in no fixed order with the purchase or
+    // renewal event that reports the new plan.
+    if (event.type === 'PRODUCT_CHANGE' && provider && user) {
+      await prisma.subscriptionLifecycleEvent.update({
+        where: { id: claim.id },
+        data: { userId: user.id, provider }
+      })
+      await auditLogRepository.log({
+        userId: user.id,
+        action: 'REVENUECAT_WEBHOOK_PRODUCT_CHANGE',
+        resourceType: 'SUBSCRIPTION',
+        metadata: { eventId: event.id, provider, environment }
+      })
+      return { received: true }
+    }
+
     if (!provider || !user || !event.product_id) {
       await rejectWebhook('REVENUECAT_WEBHOOK_REJECTED', {
         reason: !provider ? 'unknown_store' : !user ? 'unknown_user' : 'missing_product',
@@ -222,7 +285,10 @@ export default defineEventHandler(async (h3Event) => {
         tier,
         status,
         rawStatus: event.type,
-        entitlementEnd: event.expiration_at_ms ? new Date(event.expiration_at_ms) : null,
+        entitlementEnd: revenueCatAccessEnd(
+          toDate(event.expiration_at_ms),
+          toDate(event.grace_period_expiration_at_ms)
+        ),
         autoRenew: !['CANCELLATION', 'EXPIRATION', 'SUBSCRIPTION_PAUSED'].includes(event.type),
         environment,
         lastEventId: event.id,
@@ -234,6 +300,13 @@ export default defineEventHandler(async (h3Event) => {
       },
       stripeId
     )
+    if (result.unclear && result.subscription) {
+      result.subscription = await reconcileStoreRow(
+        { provider, externalId },
+        user.id,
+        result.subscription.lastEventAt
+      )
+    }
     await prisma.subscriptionLifecycleEvent.update({
       where: { id: claim.id },
       data: {
@@ -244,11 +317,20 @@ export default defineEventHandler(async (h3Event) => {
     })
     await auditLogRepository.log({
       userId: user.id,
-      action: result.stale ? 'REVENUECAT_WEBHOOK_STALE' : `REVENUECAT_WEBHOOK_${event.type}`,
+      action:
+        result.stale && !result.unclear
+          ? 'REVENUECAT_WEBHOOK_STALE'
+          : `REVENUECAT_WEBHOOK_${event.type}`,
       resourceType: 'SUBSCRIPTION',
       resourceId: result.subscription?.id,
-      metadata: { eventId: event.id, provider, environment }
+      metadata: {
+        eventId: event.id,
+        provider,
+        environment,
+        ...(result.unclear ? { reconciled: true } : {})
+      }
     })
+    if (result.unclear) return { received: true, reconciled: true }
     return { received: true, stale: result.stale }
   } catch (error) {
     await releaseLifecycleClaim(claim.id)

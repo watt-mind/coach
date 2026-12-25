@@ -20,7 +20,17 @@
 
   const { data, pending: loading, refresh } = await useFetch('/api/goals')
 
-  const goals = computed(() => data.value?.goals || [])
+  const PRIORITY_RANK: Record<string, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 }
+  const goalDay = (goal: any) => goal.eventDate || goal.targetDate || '9999'
+
+  // Highest priority first, then the nearest date.
+  const goals = computed(() =>
+    [...(data.value?.goals || [])].sort(
+      (a: any, b: any) =>
+        (PRIORITY_RANK[a.priority] ?? 1) - (PRIORITY_RANK[b.priority] ?? 1) ||
+        String(goalDay(a)).localeCompare(String(goalDay(b)))
+    )
+  )
   const activeGoals = computed(() => goals.value.filter((g: any) => g.status === 'ACTIVE'))
   const editingGoal = computed(() => goals.value.find((g: any) => g.id === editingGoalId.value))
 

@@ -560,7 +560,6 @@
   "tip_fat_high": "Les lipides sont déjà élevés aujourd'hui. Allégez les prochains repas pour mieux digérer et garder de la souplesse sur les glucides.",
   "tip_fat_quality": "Choisissez de bonnes graisses (huile d'olive, noix, avocat) et évitez le gras autour de la séance.",
   "tip_default": "Ces objectifs sont dynamiques : ils s'ajustent quand votre plan ou l'intensité changent.",
-  "prep_title": "Préparation nutrition et ravitaillement",
   "prep_default_note": "Un ravitaillement pour garder votre énergie",
   "why_fuel_state": "Pourquoi l'état énergétique {state} ?",
   "gut_session": "Séance d'entraînement digestif",
@@ -694,5 +693,7 @@
   "fueling_suggestion_moderate": "Un ravitaillement modéré suffit. Essayez 1 bol de flocons d’avoine au miel.",
   "fueling_suggestion_moderate_generic": "Un ravitaillement modéré suffit. Privilégiez un repas riche en glucides.",
   "fueling_suggestion_light": "Un petit apport suffit : un fruit ou 1 gel énergétique.",
-  "fueling_suggestion_light_generic": "Un petit apport suffit : une petite collation glucidique."
+  "fueling_suggestion_light_generic": "Un petit apport suffit : une petite collation glucidique.",
+  "prep_carbs": "{grams} g de glucides",
+  "prep_protein": "{grams} g de protéines"
 }

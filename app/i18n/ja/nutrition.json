@@ -560,7 +560,6 @@
   "tip_fat_high": "今日の脂質はすでに多めです。消化と炭水化物のタイミングのため、以降は低脂質にしましょう。",
   "tip_fat_quality": "良質な脂質（オリーブオイル、ナッツ、アボカド）を選び、トレーニング前後は多量の脂質を避けましょう。",
   "tip_default": "目標は動的で、トレーニングプランや強度の変化に応じて自動調整されます。",
-  "prep_title": "栄養・補給の準備",
   "prep_default_note": "エネルギーを保つための補給",
   "why_fuel_state": "なぜ補給状態{state}？",
   "gut_session": "胃腸トレーニングセッション",
@@ -694,5 +693,7 @@
   "fueling_suggestion_moderate": "適度な補給が必要です。はちみつ入りオートミール1杯がおすすめです。",
   "fueling_suggestion_moderate_generic": "適度な補給が必要です。炭水化物中心の食事を目安に。",
   "fueling_suggestion_light": "軽めで十分です。果物1つ、またはエナジージェル1個。",
-  "fueling_suggestion_light_generic": "軽めで十分です。炭水化物の軽い補食を。"
+  "fueling_suggestion_light_generic": "軽めで十分です。炭水化物の軽い補食を。",
+  "prep_carbs": "炭水化物 {grams} g",
+  "prep_protein": "たんぱく質 {grams} g"
 }

@@ -24,7 +24,7 @@
 <template>
   <div
     v-if="comparisonStore.count > 0"
-    class="fixed bottom-[calc(1.25rem+var(--tab-bar,0px))] right-5 z-40 sm:right-16 flex items-center gap-2 rounded-xl border border-default bg-default p-2 shadow-2xl backdrop-blur"
+    class="fixed bottom-[calc(1.25rem+var(--tab-bar,0px))] right-5 z-40 sm:right-16 flex items-center gap-2 rounded-xl border border-default bg-default p-2 shadow-lg"
   >
     <div class="hidden min-w-0 px-2 sm:block">
       <div class="text-xs font-medium text-muted">
@@ -48,7 +48,11 @@
       "
     />
 
-    <UModal v-model:open="isOpen" :title="t('compare_modal_title')">
+    <UModal
+      v-model:open="isOpen"
+      :title="t('compare_modal_title')"
+      :description="t('compare_choose_desc')"
+    >
       <UButton
         color="primary"
         :variant="canCompare ? 'solid' : 'outline'"
@@ -66,15 +70,6 @@
 
       <template #body>
         <div class="space-y-4">
-          <div class="space-y-1">
-            <div class="text-sm font-semibold text-highlighted">
-              {{ t('compare_choose') }}
-            </div>
-            <p class="text-sm text-muted">
-              {{ t('compare_choose_desc') }}
-            </p>
-          </div>
-
           <div class="space-y-2">
             <button
               class="flex w-full items-start gap-3 rounded-xl border border-default bg-default p-3 text-left transition hover:border-primary/50"
@@ -128,7 +123,7 @@
             </button>
           </div>
 
-          <div class="rounded-xl border border-default bg-muted p-3">
+          <div class="rounded-lg bg-muted p-3">
             <div class="text-xs font-medium text-muted">
               {{ t('compare_selected') }}
             </div>

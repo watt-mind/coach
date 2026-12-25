@@ -76,7 +76,6 @@
   "pmc_form_tip": "La plage de forme « optimale » en compétition se situe généralement entre +5 et +25. Un TSB très négatif (sous -20) indique une grande fatigue et un besoin de récupération.",
   "pmc_load_error": "Impossible de charger les indicateurs de performance",
   "pmc_modal_tip": "Conseil",
-  "pmc_modal_description": "Explication scientifique des indicateurs de charge et de leur effet sur votre condition, votre fatigue et votre forme.",
   "pmc_modal_formula": "Méthode de calcul",
   "pmc_per_session": "Par séance",
   "pmc_recovery_context": "Notes de récupération : {events}",
@@ -87,7 +86,7 @@
   "profile_header": "Profil de l'athlète",
   "profile_nutrition_title": "Respect nutritionnel",
   "profile_recovery_title": "Capacité de récupération",
-  "profile_sync": "Synchronisation : {date}",
+  "profile_sync": "Mis à jour : {date}",
   "toast_generation_started_desc": "L'IA génère des analyses pour tous les indicateurs. Cela peut prendre quelques minutes.",
   "toast_generation_started_title": "Génération d'analyses lancée",
   "toast_generation_failed_title": "Échec de la génération",
@@ -193,7 +192,7 @@
   "highlights_training_load": "Charge d'entraînement (TSS)",
   "highlights_points": "points",
   "highlights_load_ratio": "Ratio de charge (ACWR)",
-  "highlights_load_ratio_help": "Ratio de charge aiguë/chronique. 0,8-1,3 est optimal. >1,5 indique un risque élevé de blessure.",
+  "highlights_load_ratio_help": "Charge des 7 derniers jours comparée à votre moyenne sur 6 semaines. De 0,8 à 1,3, c’est une bonne plage ; au-dessus de 1,5, le risque de blessure augmente. Nécessite au moins 4 semaines de séances.",
   "highlights_no_data": "Aucune donnée",
   "highlights_optimal": "Optimal",
   "highlights_high_risk": "Risque élevé",
@@ -203,8 +202,6 @@
   "bests_summary_running": "Course à pied",
   "bests_summary_cycling": "Cyclisme",
   "bests_summary_swimming": "Natation",
-  "bests_summary_peak": "Pic {value}",
-  "bests_summary_max_climb": "Plus grosse ascension",
   "chart_empty": "Pas encore de données",
   "chart_power": "Puissance",
   "chart_heart_rate": "Fréquence cardiaque",
@@ -232,5 +229,6 @@
   "scope_sports": "Sports",
   "scope_tags": "Étiquettes",
   "generation_failed": "Échec de la génération",
-  "zones_empty": "Aucune donnée d’entraînement pour cette période."
+  "zones_empty": "Aucune donnée d’entraînement pour cette période.",
+  "highlights_too_little_data": "Pas assez de données"
 }

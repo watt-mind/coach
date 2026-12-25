@@ -6,7 +6,7 @@ import { auditLogRepository } from '../../utils/repositories/auditLogRepository'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['profile:write'])
-  await reconcileRevenueCatSubscriber(user.id)
+  await reconcileRevenueCatSubscriber(user.id, undefined, { keepMissing: true })
   await auditLogRepository.log({
     userId: user.id,
     action: 'SUBSCRIPTION_FOREGROUND_RECONCILED',

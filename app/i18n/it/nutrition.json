@@ -560,7 +560,6 @@
   "tip_fat_high": "I grassi di oggi sono già alti. Tieni i prossimi pasti più leggeri per digerire meglio e restare flessibile sui carboidrati.",
   "tip_fat_quality": "Usa grassi di qualità (olio d'oliva, frutta secca, avocado) e tienili lontani dalle finestre di allenamento.",
   "tip_default": "Questi target sono dinamici: si adattano quando cambiano piano o intensità.",
-  "prep_title": "Preparazione nutrizionale",
   "prep_default_note": "Alimentazione per mantenere alta l'energia",
   "why_fuel_state": "Perché lo stato energetico {state}?",
   "gut_session": "Sessione di allenamento intestinale",
@@ -694,5 +693,7 @@
   "fueling_suggestion_moderate": "Serve un apporto moderato. Prova 1 ciotola di porridge con miele.",
   "fueling_suggestion_moderate_generic": "Serve un apporto moderato. Scegli un pasto ricco di carboidrati.",
   "fueling_suggestion_light": "Basta poco: un frutto o 1 gel energetico.",
-  "fueling_suggestion_light_generic": "Basta poco: un piccolo spuntino con carboidrati."
+  "fueling_suggestion_light_generic": "Basta poco: un piccolo spuntino con carboidrati.",
+  "prep_carbs": "{grams} g di carboidrati",
+  "prep_protein": "{grams} g di proteine"
 }

@@ -27,6 +27,12 @@
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('dashboard')
-  const { activeRunCount } = useUserRunsState()
+  const { activeRunCount: liveRunCount } = useUserRunsState()
+  // The server knows no runs, and the count can arrive before this button is hydrated.
+  const mounted = ref(false)
+  onMounted(() => {
+    mounted.value = true
+  })
+  const activeRunCount = computed(() => (mounted.value ? liveRunCount.value : 0))
   const { toggle } = useTriggerMonitor()
 </script>

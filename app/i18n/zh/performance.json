@@ -76,7 +76,6 @@
   "pmc_form_tip": "比赛的“最佳”状态区间通常为 +5 至 +25。TSB 为很大的负值（低于-20）表示疲劳高、需要恢复。",
   "pmc_load_error": "无法加载表现指标",
   "pmc_modal_tip": "提示",
-  "pmc_modal_description": "科学解读训练负荷指标及其对体能、疲劳和状态的影响。",
   "pmc_modal_formula": "计算方法",
   "pmc_per_session": "每次训练",
   "pmc_recovery_context": "恢复记录：{events}",
@@ -87,7 +86,7 @@
   "profile_header": "运动员档案",
   "profile_nutrition_title": "营养执行度",
   "profile_recovery_title": "恢复能力",
-  "profile_sync": "同步：{date}",
+  "profile_sync": "更新于 {date}",
   "toast_generation_started_desc": "AI 正在为所有指标生成洞察，可能需要几分钟。",
   "toast_generation_started_title": "洞察生成已启动",
   "toast_generation_failed_title": "生成失败",
@@ -193,7 +192,7 @@
   "highlights_training_load": "训练负荷 (TSS)",
   "highlights_points": "分",
   "highlights_load_ratio": "负荷比 (ACWR)",
-  "highlights_load_ratio_help": "急性与慢性负荷比。0.8-1.3 为最佳，超过 1.5 表示受伤风险高。",
+  "highlights_load_ratio_help": "最近 7 天的负荷与你 6 周平均值的比较。0.8 到 1.3 为良好范围；超过 1.5 受伤风险上升。至少需要 4 周的训练数据。",
   "highlights_no_data": "无数据",
   "highlights_optimal": "最佳",
   "highlights_high_risk": "高风险",
@@ -203,8 +202,6 @@
   "bests_summary_running": "跑步",
   "bests_summary_cycling": "骑行",
   "bests_summary_swimming": "游泳",
-  "bests_summary_peak": "峰值 {value}",
-  "bests_summary_max_climb": "最大爬升",
   "chart_empty": "暂无数据",
   "chart_power": "功率",
   "chart_heart_rate": "心率",
@@ -232,5 +229,6 @@
   "scope_sports": "运动类型",
   "scope_tags": "标签",
   "generation_failed": "生成失败",
-  "zones_empty": "该时间段没有训练数据。"
+  "zones_empty": "该时间段没有训练数据。",
+  "highlights_too_little_data": "数据不足"
 }

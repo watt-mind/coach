@@ -76,7 +76,6 @@
   "pmc_form_tip": "Versenyhez az „optimális” formatartomány általában +5 és +25 között van. Az erősen negatív TSB (-20 alatt) nagy fáradtságot és regenerációs igényt jelez.",
   "pmc_load_error": "Nem sikerült betölteni a teljesítménymutatókat",
   "pmc_modal_tip": "Tipp",
-  "pmc_modal_description": "A terhelési mutatók tudományos magyarázata és hatásuk a fittségedre, fáradtságodra és formádra.",
   "pmc_modal_formula": "Számítási mód",
   "pmc_per_session": "Edzésenként",
   "pmc_recovery_context": "Regenerációs jegyzetek: {events}",
@@ -87,7 +86,7 @@
   "profile_header": "Sportolói profil",
   "profile_nutrition_title": "Táplálkozási terv követése",
   "profile_recovery_title": "Regenerációs képesség",
-  "profile_sync": "Szinkronizálás: {date}",
+  "profile_sync": "Frissítve: {date}",
   "toast_generation_started_desc": "Az AI elemzéseket készít minden mutatóhoz. Ez néhány percig is eltarthat.",
   "toast_generation_started_title": "Az elemzések generálása elindult",
   "toast_generation_failed_title": "A generálás sikertelen",
@@ -193,7 +192,7 @@
   "highlights_training_load": "Edzésterhelés (TSS)",
   "highlights_points": "pont",
   "highlights_load_ratio": "Terhelési arány (ACWR)",
-  "highlights_load_ratio_help": "Az akut és a krónikus terhelés aránya. A 0,8–1,3 optimális. 1,5 felett nagy a sérülésveszély.",
+  "highlights_load_ratio_help": "Az elmúlt 7 nap terhelése a 6 hetes átlagodhoz képest. A 0,8 és 1,3 közötti érték jó; 1,5 felett nő a sérülés kockázata. Legalább 4 hétnyi edzés kell hozzá.",
   "highlights_no_data": "Nincs adat",
   "highlights_optimal": "Optimális",
   "highlights_high_risk": "Nagy kockázat",
@@ -203,8 +202,6 @@
   "bests_summary_running": "Futás",
   "bests_summary_cycling": "Kerékpározás",
   "bests_summary_swimming": "Úszás",
-  "bests_summary_peak": "Csúcs: {value}",
-  "bests_summary_max_climb": "Legnagyobb mászás",
   "chart_empty": "Még nincs adat",
   "chart_power": "Teljesítmény",
   "chart_heart_rate": "Pulzus",
@@ -232,5 +229,6 @@
   "scope_sports": "Sportágak",
   "scope_tags": "Címkék",
   "generation_failed": "A generálás sikertelen",
-  "zones_empty": "Ebben az időszakban nincsenek edzésadatok."
+  "zones_empty": "Ebben az időszakban nincsenek edzésadatok.",
+  "highlights_too_little_data": "Kevés az adat"
 }

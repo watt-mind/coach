@@ -1149,7 +1149,7 @@
     responsive: true,
     maintainAspectRatio: false,
     layout: {
-      padding: { top: 10 }
+      padding: { top: 18 }
     },
     plugins: {
       legend: { display: false },

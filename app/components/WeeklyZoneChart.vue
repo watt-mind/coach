@@ -21,24 +21,17 @@
     </div>
 
     <div v-else class="space-y-4">
-      <div class="flex items-center gap-2">
-        <UButton
-          v-for="type in ['power', 'hr'] as const"
-          :key="type"
-          size="xs"
-          color="neutral"
-          :variant="selectedType === type ? 'outline' : 'ghost'"
-          :aria-pressed="selectedType === type"
-          class="font-semibold capitalize text-xs px-3"
-          @click="
-            () => {
-              chosenType = type
-            }
-          "
-        >
-          {{ t(type === 'power' ? 'chart_power' : 'chart_heart_rate') }}
-        </UButton>
-      </div>
+      <UTabs
+        :model-value="selectedType"
+        :items="[
+          { label: t('chart_power'), value: 'power' },
+          { label: t('chart_heart_rate'), value: 'hr' }
+        ]"
+        :content="false"
+        size="sm"
+        class="w-fit"
+        @update:model-value="(value) => (chosenType = value as 'power' | 'hr')"
+      />
 
       <p v-if="!hasData[selectedType]" class="h-52 content-center sm:h-64 text-center text-muted">
         {{ t(noDataKey) }}
@@ -212,7 +205,7 @@
           displayColors: true,
           boxPadding: 4,
           callbacks: {
-            label: (context: any) => ` ${context.dataset.label}: ${context.parsed.y.toFixed(1)}h`
+            label: (context: any) => ` ${context.dataset.label}: ${context.parsed.y.toFixed(1)} h`
           }
         }
       },
@@ -237,7 +230,7 @@
           },
           ticks: {
             font: { size: 12, weight: 500 },
-            callback: (value: any) => value + 'h'
+            callback: (value: any) => `${value} h`
           },
           border: { display: false }
         }

@@ -15,7 +15,7 @@
     { label: t.value('single'), value: 'single', icon: 'i-ph-user-bold' },
     { label: t.value('compare'), value: 'compare', icon: 'i-ph-users-bold' }
   ])
-  const { presetText, categoryText } = usePresetText()
+  const { presetText, categoryText, chartTypeText } = usePresetText()
   const props = defineProps<{
     leftRailTab: 'roster' | 'library'
     athleteSearch: string
@@ -128,7 +128,7 @@
         <div class="flex items-center gap-3">
           <UAvatar icon="i-ph-user-bold" size="md" />
           <div class="min-w-0 flex-1">
-            <div class="truncate font-semibold text-highlighted">{{ t('my_personal_data') }}</div>
+            <div class="truncate font-semibold text-highlighted">{{ t('my_data') }}</div>
             <div class="text-xs text-muted">{{ t('selector_self_hint') }}</div>
           </div>
         </div>
@@ -185,6 +185,7 @@
           :placeholder="t('search_charts')"
           :aria-label="t('search_charts')"
           size="sm"
+          class="w-full"
           @update:model-value="emit('update:widgetSearch', $event)"
         />
       </div>
@@ -229,7 +230,7 @@
     >
       <div v-for="group in groupedSystemWidgets" :key="group.value" class="space-y-2">
         <div class="flex items-center justify-between px-1">
-          <div class="text-xs font-medium capitalize text-muted">
+          <div class="text-xs font-medium text-muted">
             {{ categoryText(group) }}
           </div>
           <div class="text-xs font-medium text-muted">
@@ -259,12 +260,11 @@
                 {{ presetText(widget.description) }}
               </p>
               <div class="flex flex-wrap gap-1 pt-1">
-                <UBadge v-if="widget.flagship" color="warning" variant="soft" size="xs">
-                  {{ t('flagship') }}
-                </UBadge>
                 <UBadge color="primary" variant="soft" size="xs">{{ categoryText(group) }}</UBadge>
-                <UBadge color="neutral" variant="outline" size="xs">{{ widget.visualType }}</UBadge>
                 <UBadge color="neutral" variant="outline" size="xs">{{
+                  chartTypeText(widget.visualType)
+                }}</UBadge>
+                <UBadge v-if="hasAthletes" color="neutral" variant="outline" size="xs">{{
                   audienceLabel(widget)
                 }}</UBadge>
               </div>

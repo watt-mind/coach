@@ -16,6 +16,27 @@ function unknownCustomerError() {
   })
 }
 
+function lifetimeError() {
+  return createError({
+    statusCode: 409,
+    message: 'Lifetime access is managed by Coach Watts, not the Stripe billing portal.'
+  })
+}
+
+/** Whether a lifetime subscriber also pays for a Stripe plan, which only the portal can end. */
+async function hasStripePlan(userId: string) {
+  const row = await prisma.providerSubscription.findFirst({
+    where: {
+      userId,
+      provider: 'STRIPE',
+      externalId: { startsWith: 'sub_' },
+      status: { not: 'EXPIRED' }
+    },
+    select: { id: true }
+  })
+  return Boolean(row)
+}
+
 function oldAccountError() {
   return createError({
     statusCode: 409,
@@ -57,6 +78,7 @@ export default defineEventHandler(async (event) => {
       email: true,
       name: true,
       stripeCustomerId: true,
+      stripeSubscriptionId: true,
       subscriptionStatus: true
     }
   })
@@ -68,18 +90,20 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  if (isLifetimeSubscriber(user)) {
-    throw createError({
-      statusCode: 409,
-      message: 'Lifetime access is managed by Coach Watts, not the Stripe billing portal.'
-    })
-  }
+  const isLifetime = isLifetimeSubscriber(user)
+  const lifetimeCustomerId =
+    isLifetime && (user.stripeSubscriptionId || (await hasStripePlan(userId)))
+      ? user.stripeCustomerId
+      : null
+  if (isLifetime && !lifetimeCustomerId) throw lifetimeError()
 
   let customerId: string
   let source: string
 
   try {
-    ;({ customerId, source } = await ensureStripeCustomerForUser(user, { createIfMissing: false }))
+    ;({ customerId, source } = lifetimeCustomerId
+      ? { customerId: lifetimeCustomerId, source: 'existing' }
+      : await ensureStripeCustomerForUser(user, { createIfMissing: false }))
   } catch (error: any) {
     if (error?.data?.oldStripePlan === 'kept') throw oldAccountError()
     if (error?.data?.oldStripePlan) throw unknownCustomerError()
@@ -113,6 +137,7 @@ export default defineEventHandler(async (event) => {
     })
   } catch (error: any) {
     if (!isUnknownToStripe(error)) throw error
+    if (isLifetime) throw lifetimeError()
     // The customer was found just above. The next visit decides what its absence means.
     throw unknownCustomerError()
   }

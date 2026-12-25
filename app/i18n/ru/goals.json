@@ -15,7 +15,7 @@
   "card_event_date": "Старт: {date}",
   "card_event_completed": "Старт позади!",
   "card_edit": "Изменить цель",
-  "card_target_weight": "Цель: {value} кг",
+  "card_progress": "Сейчас {current}, цель {target}",
   "description": "Подиум, целевая мощность или снижение веса — Coach Watts поможет не сбиться с пути с персональным адаптивным коучингом.",
   "event_badge": "Срок: 12 окт.",
   "event_example": "Gran Fondo New York",
