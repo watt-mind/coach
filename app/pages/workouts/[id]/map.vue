@@ -483,14 +483,7 @@
               >
                 <client-only>
                   <StreamChart
-                    :datasets="
-                      selectedStreams.map((key) => ({
-                        label: getStreamMetadata(key).label,
-                        data: displayStreams[key],
-                        color: getStreamMetadata(key).color,
-                        unit: getStreamMetadata(key).unit
-                      }))
-                    "
+                    :datasets="unifiedChartDatasets"
                     :labels="zoomedStreams.time"
                     :height-class="'h-full'"
                     :highlight-index="zoomedHoverIndex"
@@ -656,6 +649,17 @@
   const selectedStreamObjects = ref<{ label: string; value: string }[]>([])
   const selectedStreamValues = ref<string[]>([])
   const selectedStreams = computed(() => selectedStreamObjects.value.map((s) => s.value))
+  const unifiedChartDatasets = computed(() =>
+    selectedStreams.value.map((key) => {
+      const meta = getStreamMetadata(key)
+      return {
+        label: meta.label,
+        data: displayStreams.value[key],
+        color: meta.color,
+        unit: meta.unit
+      }
+    })
+  )
   const summaryPolylineCoordinates = computed<[number, number][]>(() => {
     const polyline = workout.value?.summaryPolyline
     if (!polyline) return []
