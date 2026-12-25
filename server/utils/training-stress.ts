@@ -410,7 +410,7 @@ export async function calculatePMCForDateRange(
 }
 
 /**
- * Replace the stored loads of wellness records or workouts by the values that the fitness chart shows for their days.
+ * Replace the loads of wellness records by the values that the fitness chart shows for their days.
  */
 export async function correctWellnessLoads<
   T extends { date: Date; ctl: number | null; atl: number | null }
@@ -428,6 +428,24 @@ export async function correctWellnessLoads<
       ? entry
       : { ...entry, ...byDay.get(getUserLocalDate('UTC', entry.date).getTime()) }
   )
+}
+
+/** The same for workouts, whose dates are instants of the athlete's local days. */
+export async function correctWorkoutLoads<
+  T extends { date: Date; ctl: number | null; atl: number | null }
+>(userId: string, workouts: T[], prismaClient?: any): Promise<T[]> {
+  if (!workouts.some(({ ctl, atl }) => ctl != null && atl != null)) return workouts
+
+  const prisma = prismaClient || (await import('./db')).prisma
+  const timezone = await getLoadTimezone(userId, prisma)
+  const corrected = await correctWellnessLoads(
+    userId,
+    workouts.map(({ date, ctl, atl }) => ({ date: getUserLocalDate(timezone, date), ctl, atl }))
+  )
+  return workouts.map((workout, index) => {
+    const { ctl, atl } = corrected[index]!
+    return { ...workout, ctl, atl }
+  })
 }
 
 /** Show the summary's values on its day, also where it left out what is still planned for today. */

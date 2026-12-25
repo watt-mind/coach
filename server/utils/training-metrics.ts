@@ -1,7 +1,7 @@
 import { getStressScore } from '../../shared/training-load'
 import { prisma } from './db'
 import { formatUserDate, formatDateUTC } from './date'
-import { correctWellnessLoads, getCurrentFitnessSummary } from './training-stress'
+import { correctWorkoutLoads, getCurrentFitnessSummary } from './training-stress'
 import { sampleCoverageSeconds } from './interval-detection'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
@@ -592,7 +592,7 @@ export async function generateTrainingContext(
   // Determine trend
   let trend: 'increasing' | 'stable' | 'decreasing' | 'unknown' = 'unknown'
   if (workouts.length >= 2) {
-    const [oldest] = await correctWellnessLoads(userId, workouts.slice(-1))
+    const [oldest] = await correctWorkoutLoads(userId, workouts.slice(-1))
     const oldCTL = oldest!.ctl
     if (currentCTL !== null && oldCTL !== null) {
       const diff = currentCTL - oldCTL

@@ -536,7 +536,11 @@ function createTransactionDouble(liveWorkoutIds: string[]) {
         return { count: 1 }
       })
     },
-    workout: { update: workoutUpdate, findUnique: vi.fn(async (_args: any) => null as any) }
+    workout: {
+      findMany: vi.fn(async () => [] as any[]),
+      update: workoutUpdate,
+      findUnique: vi.fn(async (_args: any) => null as any)
+    }
   }
 
   return { live, tx, workoutUpdate }

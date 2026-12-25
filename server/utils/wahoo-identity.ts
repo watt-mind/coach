@@ -25,6 +25,7 @@ export async function restoreWahooIdentity(userId: string, externalId: string) {
 
 /** Values of the whole activity, which a multisport file splits between its sessions. */
 const SESSION_TOTALS = [
+  'type',
   'durationSec',
   'elapsedTimeSec',
   'distanceMeters',
@@ -34,6 +35,7 @@ const SESSION_TOTALS = [
   'tss',
   'averageWatts',
   'normalizedPower',
+  'weightedAvgWatts',
   'averageHr',
   'averageCadence',
   'averageSpeed'

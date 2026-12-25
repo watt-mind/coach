@@ -49,6 +49,7 @@ import { calculateZoneSeconds, DEFAULT_HR_ZONES, DEFAULT_POWER_ZONES } from '../
 import { triggerReadinessCheckIfNeeded } from './wellness-analysis'
 import { deduplicationService } from './deduplicationService'
 import {
+  completeLinkedPlan,
   linkWorkoutToPairedPlannedWorkout,
   resetPlanWithoutActivities
 } from '../planned-workout-linking'
@@ -1600,6 +1601,10 @@ export const IntervalsService = {
               plannedWorkoutId: newPrimary.plannedWorkoutId || workoutToDelete.plannedWorkoutId
             }
           })
+          await completeLinkedPlan(
+            tx,
+            newPrimary.plannedWorkoutId || workoutToDelete.plannedWorkoutId
+          )
 
           // 2. Update all OTHER duplicates to point to the new primary
           if (remainingDuplicates.length > 0) {

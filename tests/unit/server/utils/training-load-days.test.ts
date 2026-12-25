@@ -5,6 +5,7 @@ import {
   applySummaryDay,
   calculatePMCForDateRange,
   correctWellnessLoads,
+  correctWorkoutLoads,
   getCurrentFitnessSummary,
   getInitialPMCValues,
   startOfLoadDay
@@ -115,6 +116,19 @@ describe('training load of the current day', () => {
     vi.useFakeTimers({ now: new Date('2026-12-24T20:00:00.000Z') })
   })
   afterEach(() => vi.useRealTimers())
+
+  it("corrects a workout by the athlete's day, not the UTC day", async () => {
+    db.timezone = 'America/Los_Angeles'
+    // The evening of December 20 and of December 22 in Los Angeles.
+    workout('2026-12-21T02:00:00.000Z', 60, { ctl: 47.8, atl: 53.8 })
+    workout('2026-12-23T02:00:00.000Z', 60, { ctl: 48, atl: 55 })
+
+    const [alone] = await correctWorkoutLoads('user-1', db.workouts.slice(0, 1))
+    expect(alone).toMatchObject({ id: 'w0', ctl: 47.8, atl: 53.8 })
+    const both = await correctWorkoutLoads('user-1', db.workouts)
+    expect(both[0]).toMatchObject({ ctl: 47.8, atl: 53.8 })
+    expect(both[1]!.ctl).toBeGreaterThan(47)
+  })
 
   it.each([true, false])('decays over seven rest days (adjusted: %s)', async (adjusted) => {
     wellness('2026-12-17', 50, 80)

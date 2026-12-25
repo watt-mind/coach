@@ -291,7 +291,7 @@ export const athleteMetricsService = {
       await this.resolveThresholdRecommendations(
         userId,
         changed,
-        previous?.isDefault ? undefined : (previous ?? { name: setting.name })
+        previous ?? { name: setting.name }
       )
       if (previous?.isDefault && changed.ftp) defaultFtp = changed.ftp
     }
@@ -304,7 +304,8 @@ export const athleteMetricsService = {
 
   /**
    * Mark active threshold recommendations as completed if the user has updated their metrics.
-   * With a sport profile, only its own ones; without, those that set the general values.
+   * With a sport profile, only its own ones; without or with the default one, those that set the
+   * general values.
    */
   async resolveThresholdRecommendations(
     userId: string,
@@ -314,7 +315,7 @@ export const athleteMetricsService = {
       maxHr?: number | null
       thresholdPace?: number | null
     },
-    profile?: { id?: string; name?: string | null }
+    profile?: { id?: string; name?: string | null; isDefault?: boolean }
   ) {
     const metricsToResolve = []
     if (metrics.ftp !== undefined) metricsToResolve.push('FTP')
@@ -343,11 +344,16 @@ export const athleteMetricsService = {
           sportName?: string | null
           sportProfileId?: string | null
         } | null
-        const matches = !profile
+        const sportName = target?.sportName?.trim()
+        // There is no general pace, so a pace always belongs to one profile.
+        const isGeneral = !profile || (profile.isDefault && metric !== 'THRESHOLD_PACE')
+        const matches = isGeneral
           ? !(await findThresholdTarget(userId, metric, target?.workoutId)).isOwnThreshold
           : target?.sportProfileId && profile.id
             ? target.sportProfileId === profile.id
-            : !!target?.sportName?.trim() && target.sportName.trim() === profile.name?.trim()
+            : sportName
+              ? sportName === profile.name?.trim()
+              : profile.isDefault === true
         if (matches) ids.push(id)
       }
       if (ids.length === 0) return

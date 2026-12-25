@@ -15,7 +15,7 @@ import {
   calculateAge
 } from './date'
 import { buildWorkoutSummary, buildMetricsSummary } from './gemini'
-import { correctWellnessLoads } from './training-stress'
+import { correctWorkoutLoads } from './training-stress'
 import { formatPromptDistance } from './ai-prompt-format'
 import { withLapPaceUnits } from './pacing'
 
@@ -127,7 +127,7 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
           if (!startDate) covered.push(...data.map((w: any) => w.date))
           context[key] = data
           context[`${key}_summary`] = buildWorkoutSummary(
-            await correctWellnessLoads(userId, data),
+            await correctWorkoutLoads(userId, data),
             timezone,
             context.user?.distanceUnits
           )

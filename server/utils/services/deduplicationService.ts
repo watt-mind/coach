@@ -1,6 +1,7 @@
 import { prisma } from '../db'
 import { logger } from '@trigger.dev/sdk/v3'
 import {
+  completeLinkedPlan,
   findMatchingPlannedWorkoutForWorkout,
   resetPlanWithoutActivities
 } from '../planned-workout-linking'
@@ -1335,6 +1336,13 @@ export const deduplicationService = {
               where: { id: { in: group.toShow }, duplicateOf: { in: group.wholeCopyIds } },
               data: { isDuplicate: false, duplicateOf: null }
             })
+            const shown = await tx.workout.findMany({
+              where: { id: { in: group.toShow }, isDuplicate: false },
+              select: { plannedWorkoutId: true }
+            })
+            for (const { plannedWorkoutId } of shown) {
+              await completeLinkedPlan(tx, plannedWorkoutId)
+            }
           }
 
           // 8. A plan that only a copy hidden here had completed is planned again

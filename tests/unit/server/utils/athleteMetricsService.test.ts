@@ -494,6 +494,18 @@ describe('athleteMetricsService.applySportThresholdChanges', () => {
     expect(updateGoalMock).not.toHaveBeenCalled()
   })
 
+  it('leaves the pace of another sport open when the Default pace changes', async () => {
+    findManyRecommendationMock.mockResolvedValue([
+      { id: 'rec-default', metric: 'THRESHOLD_PACE', history: { sportName: 'Default' } },
+      { id: 'rec-run', metric: 'THRESHOLD_PACE', history: { sportName: 'Run' } }
+    ])
+    await athleteMetricsService.applySportThresholdChanges('user-1', stored, [
+      { ...stored[0], thresholdPace: 4 }
+    ])
+
+    expect(updateManyMock.mock.calls[0]![0].where.id).toEqual({ in: ['rec-default'] })
+  })
+
   it('moves goal progress with the FTP of the Default profile', async () => {
     await athleteMetricsService.applySportThresholdChanges('user-1', stored, [
       { ...stored[0], ftp: 250 }
