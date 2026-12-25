@@ -128,4 +128,20 @@ describe('chat turn execution history', () => {
       chatTurnService.resolveExecutionRequest(queuedTurn(savedRequest))
     ).resolves.toBeNull()
   })
+
+  it('bounds the room history query to the recent tail and restores chronological order', async () => {
+    const descendingRoom = [...buildRoom('COMPLETED', 'RECEIVED', 'QUEUED')].reverse()
+    mocks.findMany.mockResolvedValue(descendingRoom)
+
+    const request: any = await chatTurnService.resolveExecutionRequest(queuedTurn(savedRequest))
+
+    expect(mocks.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { roomId: 'room-1' },
+        orderBy: { createdAt: 'desc' },
+        take: 100
+      })
+    )
+    expect(ids(request)).toEqual(['legacy', 'user-a', 'answer-a', 'tool-a', 'user-b'])
+  })
 })

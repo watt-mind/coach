@@ -663,29 +663,61 @@ class ChatTurnService {
     limit = 25,
     client: Prisma.TransactionClient = prisma
   ) {
-    const roomMessages = await client.chatMessage.findMany({
-      where: { roomId },
-      orderBy: { createdAt: 'asc' },
-      select: {
-        id: true,
-        createdAt: true,
-        senderId: true,
-        content: true,
-        files: true,
-        turnId: true,
-        metadata: true,
-        turn: {
-          select: {
-            id: true,
-            userMessageId: true,
-            status: true,
-            failureReason: true,
-            startedAt: true,
-            finishedAt: true
-          }
+    const tailTake = Math.max(limit * 4, 100)
+    const select = {
+      id: true,
+      createdAt: true,
+      senderId: true,
+      content: true,
+      files: true,
+      turnId: true,
+      metadata: true,
+      turn: {
+        select: {
+          id: true,
+          userMessageId: true,
+          status: true,
+          failureReason: true,
+          startedAt: true,
+          finishedAt: true
         }
       }
+    } as const
+
+    let rawMessages = await client.chatMessage.findMany({
+      where: { roomId },
+      orderBy: { createdAt: 'desc' },
+      take: tailTake,
+      select
     })
+
+    if (
+      rawMessages.length === tailTake &&
+      !rawMessages.some((message) => message.id === lastMessageId) &&
+      typeof client.chatMessage.findUnique === 'function'
+    ) {
+      const trigger = await client.chatMessage.findUnique({
+        where: { id: lastMessageId },
+        select: { createdAt: true }
+      })
+      if (trigger) {
+        const upToTrigger = await client.chatMessage.findMany({
+          where: { roomId, createdAt: { lte: trigger.createdAt } },
+          orderBy: { createdAt: 'desc' },
+          take: tailTake,
+          select
+        })
+        const byId = new Map<string, (typeof rawMessages)[number]>()
+        for (const msg of [...upToTrigger, ...rawMessages]) {
+          byId.set(msg.id, msg)
+        }
+        rawMessages = Array.from(byId.values())
+      }
+    }
+
+    const roomMessages = [...rawMessages].sort(
+      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    )
 
     // A turn's answer belongs right after its own question, even when it was saved after later
     // questions were already queued.
