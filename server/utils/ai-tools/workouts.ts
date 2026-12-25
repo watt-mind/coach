@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../db'
@@ -826,9 +827,19 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
       }
 
       try {
+        if (planned_workout_id) {
+          const planned = await prisma.plannedWorkout.findFirst({
+            where: { id: planned_workout_id, userId },
+            select: { id: true }
+          })
+          if (!planned) {
+            return { error: 'Planned workout not found.' }
+          }
+        }
+
         const workout = await workoutRepository.create({
           userId,
-          externalId: `manual-${Date.now()}`,
+          externalId: `manual-${randomUUID()}`,
           source: 'manual',
           title,
           description: description || null,
