@@ -387,10 +387,22 @@
     { label: t.value('period_all_time'), value: 3650 }
   ])
 
-  // Period-aware fetching for additional metrics
-  const { data: ftpData, pending: loadingFTP } = (await (useFetch as any)(
-    '/api/performance/ftp-evolution',
-    {
+  const {
+    items: recoveryContextItems,
+    activeToday: activeRecoveryItems,
+    refresh: refreshRecoveryContext
+  } = useRecoveryContext(selectedPeriod)
+  const trainingLoadDisplayMode = computed(
+    () => userStore.user?.dashboardSettings?.trainingLoad?.displayMode || 'adjusted'
+  )
+
+  // Period-aware fetching for additional metrics (run in parallel)
+  const [
+    { data: ftpData, pending: loadingFTP },
+    { data: goalsData },
+    { data: pmcData, pending: loadingPMC }
+  ] = (await Promise.all([
+    (useFetch as any)('/api/performance/ftp-evolution', {
       query: computed(() => ({
         months:
           selectedPeriod.value === 'YTD'
@@ -401,25 +413,15 @@
                   : selectedPeriod.value) / 30
               )
       }))
-    }
-  )) as any
-
-  const { data: goalsData } = (await (useFetch as any)('/api/goals')) as any
-  const {
-    items: recoveryContextItems,
-    activeToday: activeRecoveryItems,
-    refresh: refreshRecoveryContext
-  } = useRecoveryContext(selectedPeriod)
-  const trainingLoadDisplayMode = computed(
-    () => userStore.user?.dashboardSettings?.trainingLoad?.displayMode || 'adjusted'
-  )
-
-  const { data: pmcData, pending: loadingPMC } = (await (useFetch as any)('/api/performance/pmc', {
-    query: computed(() => ({
-      days: selectedPeriod.value,
-      displayMode: trainingLoadDisplayMode.value
-    }))
-  })) as any
+    }),
+    (useFetch as any)('/api/goals'),
+    (useFetch as any)('/api/performance/pmc', {
+      query: computed(() => ({
+        days: selectedPeriod.value,
+        displayMode: trainingLoadDisplayMode.value
+      }))
+    })
+  ])) as any
 
   // Trend Calculations
   const ctlChange = computed(() => {

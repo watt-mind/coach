@@ -664,6 +664,7 @@
   const filterAnalysis = ref<string | undefined>(undefined)
   const filterSource = ref<string | undefined>(undefined)
   const selectedWorkoutTags = ref<string[]>([])
+  const selectedPeriod = ref<string | number>(30)
 
   // Filter options
   const activityTypeOptions = computed(() => [
@@ -692,10 +693,18 @@
 
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
-  const { data: workoutTagsData } = (await useAsyncData<Array<{ value: string; count: number }>>(
-    'workouts-tags',
-    () => requestFetch('/api/workouts/tags')
-  )) as any
+  const [{ data: workoutTagsData }, { data: workoutTrendsData, pending: workoutTrendsLoading }] =
+    (await Promise.all([
+      useAsyncData<Array<{ value: string; count: number }>>('workouts-tags', () =>
+        requestFetch('/api/workouts/tags')
+      ),
+      useFetch('/api/scores/workout-trends', {
+        query: computed(() => ({
+          days: selectedPeriod.value,
+          tags: selectedWorkoutTags.value.join(',') || undefined
+        }))
+      })
+    ])) as any
 
   const tagOptions = computed(() =>
     (workoutTagsData.value || []).map((tag: any) => ({
@@ -1044,18 +1053,6 @@
 
   // Score trends and insights functionality
   const generatingExplanations = ref(false)
-  const selectedPeriod = ref<string | number>(30)
-
-  // Fetch workout trends data
-  const { data: workoutTrendsData, pending: workoutTrendsLoading } = await useFetch(
-    '/api/scores/workout-trends',
-    {
-      query: computed(() => ({
-        days: selectedPeriod.value,
-        tags: selectedWorkoutTags.value.join(',') || undefined
-      }))
-    }
-  )
 
   // Modal state
   const showModal = ref(false)

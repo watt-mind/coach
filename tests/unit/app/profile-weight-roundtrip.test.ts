@@ -16,7 +16,7 @@ mockNuxtImport('useAuth', () => () => ({
   getSession: vi.fn(async () => null),
   signIn: vi.fn(),
   status: { value: 'authenticated' },
-  data: { value: { user: {} } }
+  data: { value: { user: { timezone: 'UTC' } } }
 }))
 mockNuxtImport('useFormat', () => () => ({ formatDateUTC: vi.fn(() => '') }))
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
