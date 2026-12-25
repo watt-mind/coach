@@ -516,5 +516,6 @@
   "plans_empty_favorites": "Contrassegna un piano con la stella per trovarlo qui.",
   "plans_empty_team": "Qui compaiono i piani che un coach condivide con la tua squadra.",
   "plans_empty_public": "Al momento non ci sono piani pubblici disponibili.",
-  "plans_empty_past": "Qui compaiono i piani che completi o interrompi."
+  "plans_empty_past": "Qui compaiono i piani che completi o interrompi.",
+  "plans_load_failed": "Impossibile caricare i piani di allenamento."
 }

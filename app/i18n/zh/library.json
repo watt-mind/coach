@@ -516,5 +516,6 @@
   "plans_empty_favorites": "给计划加上星标后，会显示在这里。",
   "plans_empty_team": "教练与团队共享的计划会显示在这里。",
   "plans_empty_public": "目前没有公开计划。",
-  "plans_empty_past": "你完成或停止的计划会显示在这里。"
+  "plans_empty_past": "你完成或停止的计划会显示在这里。",
+  "plans_load_failed": "无法加载训练计划。"
 }

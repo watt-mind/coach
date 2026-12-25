@@ -902,8 +902,8 @@
 
   const emit = defineEmits<{
     'update:modelValue': [value: boolean]
-    completed: []
-    deleted: []
+    completed: [plannedWorkoutId: string]
+    deleted: [plannedWorkoutId: string]
     'save-to-library': [plannedWorkout: any]
   }>()
 
@@ -955,14 +955,12 @@
       if (!props.plannedWorkout || val === props.plannedWorkout.fuelingStrategy) return
 
       updatingStrategy.value = true
+      const id = props.plannedWorkout.id
       try {
-        await $fetch<any, string & {}>(
-          `${plannedWorkoutEndpointBase.value}/${props.plannedWorkout.id}`,
-          {
-            method: 'PATCH',
-            body: { fuelingStrategy: val }
-          }
-        )
+        await $fetch<any, string & {}>(`${plannedWorkoutEndpointBase.value}/${id}`, {
+          method: 'PATCH',
+          body: { fuelingStrategy: val }
+        })
 
         toast.add({
           title: t.value('detail_toast_strategy_updated'),
@@ -970,7 +968,7 @@
           color: 'success'
         })
 
-        emit('completed') // Trigger refresh
+        emit('completed', id) // Trigger refresh
       } catch (error: any) {
         toast.add({
           title: t.value('detail_toast_update_failed'),
@@ -1038,22 +1036,18 @@
     if (!props.plannedWorkout) return
 
     generating.value = true
+    const id = props.plannedWorkout.id
     try {
-      await $fetch<any, string & {}>(
-        `/api/workouts/planned/${props.plannedWorkout.id}/generate-structure`,
-        {
-          method: 'POST'
-        }
-      )
+      await $fetch<any, string & {}>(`/api/workouts/planned/${id}/generate-structure`, {
+        method: 'POST'
+      })
 
       // Refresh planned workout data
-      const updated = await $fetch<any, string & {}>(
-        `/api/planned-workouts/${props.plannedWorkout.id}`
-      )
+      const updated = await $fetch<any, string & {}>(`/api/planned-workouts/${id}`)
       if (updated) {
         // We can't directly mutate props, so we might need a local copy or emit an event
         // For now, let's just refresh the parent
-        emit('completed') // Using this to trigger refresh in parent
+        emit('completed', id) // Using this to trigger refresh in parent
       }
     } catch (error: any) {
       console.error('Error generating workout structure:', error)
@@ -1092,19 +1086,29 @@
     }
   })
 
+  function resetDialogs() {
+    showWorkoutSelector.value = false
+    selectedWorkoutId.value = null
+    availableWorkouts.value = []
+    showManualEntry.value = false
+    showDeleteConfirm.value = false
+    showMarkCompleteConfirm.value = false
+    showTimeModal.value = false
+    resetManualWorkout()
+  }
+
   // Reset state when modal closes
   watch(isOpen, (open) => {
-    if (!open) {
-      showWorkoutSelector.value = false
-      selectedWorkoutId.value = null
-      availableWorkouts.value = []
-      showManualEntry.value = false
-      showDeleteConfirm.value = false
-      showMarkCompleteConfirm.value = false
-      showTimeModal.value = false
-      resetManualWorkout()
-    }
+    if (!open) resetDialogs()
   })
+
+  // A confirmation or form belongs to the workout it was opened for
+  watch(() => props.plannedWorkout?.id, resetDialogs)
+
+  /** Closes the modal unless it shows another workout by now. */
+  function closeModalFor(plannedWorkoutId: string) {
+    if (props.plannedWorkout?.id === plannedWorkoutId) closeModal()
+  }
 
   function resetManualWorkout() {
     manualWorkout.value = {
@@ -1146,16 +1150,17 @@
     if (!selectedWorkoutId.value || !props.plannedWorkout) return
 
     loading.value = true
+    const id = props.plannedWorkout.id
     try {
-      await $fetch<any, string & {}>(`/api/planned-workouts/${props.plannedWorkout.id}/complete`, {
+      await $fetch<any, string & {}>(`/api/planned-workouts/${id}/complete`, {
         method: 'POST',
         body: {
           workoutId: selectedWorkoutId.value
         }
       })
 
-      emit('completed')
-      closeModal()
+      emit('completed', id)
+      closeModalFor(id)
     } catch (error: any) {
       console.error('Error marking complete:', error)
       toast.add({
@@ -1177,14 +1182,15 @@
     if (!props.plannedWorkout) return
 
     loading.value = true
+    const id = props.plannedWorkout.id
     try {
-      await $fetch<any, string & {}>(`/api/planned-workouts/${props.plannedWorkout.id}/complete`, {
+      await $fetch<any, string & {}>(`/api/planned-workouts/${id}/complete`, {
         method: 'POST',
         body: {} // No workoutId
       })
 
-      emit('completed')
-      closeModal()
+      emit('completed', id)
+      closeModalFor(id)
     } catch (error: any) {
       console.error('Error marking complete:', error)
       toast.add({
@@ -1202,6 +1208,7 @@
     if (!isManualWorkoutValid.value || !props.plannedWorkout) return
 
     loading.value = true
+    const id = props.plannedWorkout.id
     try {
       const durationSec = parseInt(manualWorkout.value.durationMinutes) * 60
       const distanceMeters = manualWorkout.value.distanceKm
@@ -1220,12 +1227,12 @@
           tss: String(manualWorkout.value.tss ?? '') ? Number(manualWorkout.value.tss) : null,
           rpe: manualWorkout.value.rpe ? parseInt(manualWorkout.value.rpe) : null,
           description: manualWorkout.value.description || null,
-          plannedWorkoutId: props.plannedWorkout.id
+          plannedWorkoutId: id
         }
       })
 
-      emit('completed')
-      closeModal()
+      emit('completed', id)
+      closeModalFor(id)
     } catch (error: any) {
       console.error('Error creating manual workout:', error)
       toast.add({
@@ -1247,13 +1254,11 @@
     if (!props.plannedWorkout) return
 
     loading.value = true
+    const id = props.plannedWorkout.id
     try {
-      const response = await $fetch<any, string & {}>(
-        `${plannedWorkoutEndpointBase.value}/${props.plannedWorkout.id}`,
-        {
-          method: 'DELETE'
-        }
-      )
+      const response = await $fetch<any, string & {}>(`${plannedWorkoutEndpointBase.value}/${id}`, {
+        method: 'DELETE'
+      })
 
       if (response?.syncStatus === 'pending') {
         toast.add({
@@ -1262,8 +1267,8 @@
           color: 'warning'
         })
       }
-      emit('deleted')
-      closeModal()
+      emit('deleted', id)
+      closeModalFor(id)
     } catch (error: any) {
       console.error('Error deleting planned workout:', error)
       toast.add({
@@ -1292,26 +1297,24 @@
   async function submitTime() {
     if (!props.plannedWorkout?.id) return
     updatingTime.value = true
+    const id = props.plannedWorkout.id
     try {
-      await $fetch<any, string & {}>(
-        `${plannedWorkoutEndpointBase.value}/${props.plannedWorkout.id}`,
-        {
-          method: 'PATCH',
-          body: { date: timeForm.date, startTime: timeForm.startTime }
-        }
-      )
+      await $fetch<any, string & {}>(`${plannedWorkoutEndpointBase.value}/${id}`, {
+        method: 'PATCH',
+        body: { date: timeForm.date, startTime: timeForm.startTime }
+      })
 
       // Update local state (since plannedWorkout is a prop, we need to notify parent or have a local copy)
       // The parent activities.vue refreshes on 'completed' emit, but that's a bit heavy.
       // However, PlannedWorkoutModal uses the prop directly.
-      // Many other actions here call emit('completed') to trigger a parent refresh.
+      // Many other actions here call emit('completed', id) to trigger a parent refresh.
       toast.add({
         title: t.value('detail_toast_schedule_updated'),
         description: t.value('detail_toast_schedule_updated_desc'),
         color: 'success'
       })
       showTimeModal.value = false
-      emit('completed') // Refresh parent data
+      emit('completed', id) // Refresh parent data
     } catch (error: any) {
       toast.add({
         title: t.value('detail_toast_update_failed'),

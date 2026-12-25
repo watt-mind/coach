@@ -569,6 +569,7 @@
 </template>
 
 <script setup lang="ts">
+  import { hasExplanationPeriod } from '~/utils/score-explanations'
   import { knownIntake } from '~~/shared/nutrition-intake'
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
@@ -973,6 +974,9 @@
     }
   }
 
+  // The modal is shared: only the score opened last may fill it
+  let latestModalRequest = 0
+
   // Handle nutrition aggregate score click - fetch from database or trigger generation
   async function openNutritionModal(metric: string, score: number | null, color?: string) {
     if (!score || !nutritionTrendsData.value) return
@@ -987,6 +991,14 @@
     showModal.value = true
     loadingExplanation.value = true
     let isGenerating = false
+    const request = ++latestModalRequest
+    const period = selectedPeriod.value
+
+    if (!hasExplanationPeriod(period)) {
+      modalData.value.explanation = t.value('explanation_period_unavailable')
+      loadingExplanation.value = false
+      return
+    }
 
     const cacheKey = `${selectedPeriod.value}-${metric}`
 
@@ -1008,6 +1020,8 @@
         }
       })
 
+      if (request !== latestModalRequest) return
+
       if (response.cached && response.analysis) {
         // Explanation was found in database
         nutritionExplanations.value[cacheKey] = response.analysis
@@ -1022,8 +1036,9 @@
         setTimeout(async () => {
           try {
             const retryResponse: any = await $fetch<any, string & {}>('/api/scores/explanation', {
-              query: { type: 'nutrition', period: selectedPeriod.value, metric }
+              query: { type: 'nutrition', period, metric }
             })
+            if (request !== latestModalRequest) return
 
             if (retryResponse.cached && retryResponse.analysis) {
               nutritionExplanations.value[cacheKey] = retryResponse.analysis
@@ -1040,10 +1055,11 @@
         modalData.value.explanation = response.message || t.value('no_insights')
       }
     } catch (error) {
+      if (request !== latestModalRequest) return
       console.error('Error fetching nutrition explanation:', error)
       modalData.value.explanation = t.value('explanation_failed')
     } finally {
-      if (!isGenerating) {
+      if (!isGenerating && request === latestModalRequest) {
         loadingExplanation.value = false
       }
     }
@@ -1228,7 +1244,7 @@
     const recommendations: any[] = []
     const metrics = ['overall', 'macroBalance', 'quality', 'adherence', 'hydration']
 
-    for (const metric of metrics) {
+    for (const metric of hasExplanationPeriod(selectedPeriod.value) ? metrics : []) {
       try {
         const response: any = await $fetch<any, string & {}>('/api/scores/explanation', {
           query: {

@@ -694,5 +694,6 @@
   "fueling_suggestion_light": "Basta poco: un frutto o 1 gel energetico.",
   "fueling_suggestion_light_generic": "Basta poco: un piccolo spuntino con carboidrati.",
   "prep_carbs": "{grams} g di carboidrati",
-  "prep_protein": "{grams} g di proteine"
+  "prep_protein": "{grams} g di proteine",
+  "explanation_period_unavailable": "Le analisi IA dettagliate sono disponibili per gli ultimi 7, 14, 30 o 90 giorni."
 }

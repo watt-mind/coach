@@ -1371,5 +1371,6 @@
   "result_harder": "Keményebb a tervezettnél",
   "result_planned": "tervezett: {value}",
   "result_target": "cél: {value}",
-  "result_intervals": "{count, plural, other {# intervallum}}"
+  "result_intervals": "{count, plural, other {# intervallum}}",
+  "index_period_unavailable": "Részletes AI-elemzés az elmúlt 7, 14, 30 vagy 90 napra érhető el."
 }

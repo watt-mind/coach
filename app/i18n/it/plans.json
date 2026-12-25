@@ -692,5 +692,6 @@
   "architect_time": "Tempo",
   "architect_summary": "Riepilogo",
   "architect_open": "Apri",
-  "dashboard_keep_plan": "Mantieni il piano"
+  "dashboard_keep_plan": "Mantieni il piano",
+  "page_load_failed": "Impossibile caricare il tuo piano di allenamento."
 }

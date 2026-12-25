@@ -1234,24 +1234,32 @@
     }
   }
 
+  let latestActivityRequest = 0
+
   async function onActivityClick(athleteId: string, activity: any) {
+    const request = ++latestActivityRequest
     try {
       if (activity.source === 'planned') {
-        selectedPlannedWorkoutAthleteId.value = athleteId
-        selectedPlannedWorkout.value = await $fetch<any, string & {}>(
+        const plannedWorkout = await $fetch<any, string & {}>(
           `/api/coaching/athletes/${athleteId}/planned-workouts/${activity.id}`
         )
+        if (request !== latestActivityRequest) return
+        selectedPlannedWorkoutAthleteId.value = athleteId
+        selectedPlannedWorkout.value = plannedWorkout
         showPlannedWorkoutModal.value = true
         return
       }
 
       if (activity.source === 'completed') {
-        selectedWorkout.value = await $fetch<any, string & {}>(
+        const workout = await $fetch<any, string & {}>(
           `/api/coaching/athletes/${athleteId}/workouts/${activity.id}`
         )
+        if (request !== latestActivityRequest) return
+        selectedWorkout.value = workout
         showWorkoutPreviewModal.value = true
       }
     } catch (error: any) {
+      if (request !== latestActivityRequest) return
       console.error('Failed to load calendar activity:', error)
       toast.add({
         title: tr('calendar_failed_load_activity', 'Failed to load activity'),
@@ -1266,8 +1274,10 @@
     }
   }
 
-  function handlePlannedWorkoutDeleted() {
-    showPlannedWorkoutModal.value = false
+  function handlePlannedWorkoutDeleted(plannedWorkoutId: string) {
+    if (selectedPlannedWorkout.value?.id === plannedWorkoutId) {
+      showPlannedWorkoutModal.value = false
+    }
     void refreshAffectedPanel(selectedPlannedWorkoutAthleteId.value)
   }
 

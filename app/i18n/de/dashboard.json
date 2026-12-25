@@ -894,5 +894,6 @@
   "today_ready_unknown": "Noch keine Werte von heute",
   "today_also": "Außerdem heute",
   "today_see_result": "Ergebnis ansehen",
-  "today_skipped": "Übersprungen"
+  "today_skipped": "Übersprungen",
+  "today_workout_load_failed": "Das heutige Training konnte nicht geladen werden."
 }

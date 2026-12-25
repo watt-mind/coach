@@ -894,5 +894,6 @@
   "today_ready_unknown": "今日の測定値はまだありません",
   "today_also": "今日のほかの予定",
   "today_see_result": "結果を見る",
-  "today_skipped": "スキップ"
+  "today_skipped": "スキップ",
+  "today_workout_load_failed": "今日のワークアウトを読み込めませんでした。"
 }

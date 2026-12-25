@@ -1,0 +1,228 @@
+// @vitest-environment nuxt
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
+import { computed } from 'vue'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import ActivitiesPage from '../../../../app/pages/activities.vue'
+import PerformancePage from '../../../../app/pages/performance/index.vue'
+import PlanPage from '../../../../app/pages/plan.vue'
+import PlanLibraryPage from '../../../../app/pages/library/plans/index.vue'
+import WorkoutPage from '../../../../app/pages/workouts/[id]/index.vue'
+
+mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
+
+vi.mock('@tolgee/vue', () => ({
+  useTranslate: () => {
+    const translate = (key: string) => key
+    return { t: computed(() => translate) }
+  },
+  useTolgee: () => computed(() => ({ getLanguage: () => 'en' }))
+}))
+
+/** A request whose answer the test hands out later. */
+function deferred() {
+  let resolve!: (value: unknown) => void
+  const promise = new Promise((done) => (resolve = done))
+  return { promise, resolve }
+}
+
+const mount = async (page: any, route = '/') => {
+  const wrapper = await mountSuspended(page, {
+    shallow: true,
+    route,
+    global: { stubs: { PlanDashboard: true } }
+  })
+  await flushPromises()
+  return wrapper.vm as any
+}
+
+// Pages share fetched data by key, so none may stay mounted for the next test
+enableAutoUnmount(afterEach)
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('quick view on the calendar (CW-1343)', () => {
+  it('opens the workout clicked last, however late an earlier one answers', async () => {
+    const answers: Record<string, ReturnType<typeof deferred>> = { a: deferred(), b: deferred() }
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn((url: string) => answers[url.split('/').pop()!]?.promise ?? Promise.resolve([]))
+    )
+    const page = await mount(ActivitiesPage)
+
+    void page.openActivity({ id: 'a', source: 'completed' })
+    void page.openActivity({ id: 'b', source: 'completed' })
+    answers.b!.resolve({ id: 'b' })
+    await flushPromises()
+    answers.a!.resolve({ id: 'a' })
+    await flushPromises()
+
+    expect(page.selectedWorkout.id).toBe('b')
+  })
+})
+
+describe('score explanations on the performance page (CW-1343)', () => {
+  const openPage = async (fetchMock: any) => {
+    vi.stubGlobal('$fetch', fetchMock)
+    const page = await mount(PerformancePage)
+    page.workoutData = { summary: { avgEffort: 7, avgPacing: 9 } }
+    page.period = 30
+    return page
+  }
+  const explanationCalls = (fetchMock: any) =>
+    fetchMock.mock.calls.filter(([url]: [string]) => url === '/api/scores/explanation')
+
+  it('keeps the score opened last when an earlier one answers late', async () => {
+    const answers: Record<string, ReturnType<typeof deferred>> = {
+      effort: deferred(),
+      pacing: deferred()
+    }
+    const page = await openPage(
+      vi.fn((url: string, options?: any) =>
+        url === '/api/scores/explanation'
+          ? answers[options.query.metric]!.promise
+          : Promise.resolve([])
+      )
+    )
+
+    void page.openWorkoutModal('workout_effort_full', 7)
+    void page.openWorkoutModal('workout_pacing_full', 9)
+    answers.pacing!.resolve({ cached: true, analysis: { of: 'pacing' } })
+    await flushPromises()
+    answers.effort!.resolve({ cached: true, analysis: { of: 'effort' } })
+    await flushPromises()
+
+    expect(page.modalData.analysisData).toEqual({ of: 'pacing' })
+    expect(page.loadingExplanation).toBe(false)
+  })
+
+  it('asks only for the selections the generator writes', async () => {
+    const fetchMock = vi.fn(() => Promise.resolve([]))
+    const page = await openPage(fetchMock)
+
+    page.scope = 'Run'
+    await page.openWorkoutModal('workout_effort_full', 7)
+    page.scope = 'all'
+    page.period = 'YTD'
+    await page.openWorkoutModal('workout_effort_full', 7)
+
+    expect(explanationCalls(fetchMock)).toHaveLength(0)
+    expect(page.modalData.explanation).toBe('insights_unavailable_selection')
+  })
+})
+
+describe('saving tags on a completed workout (CW-1343)', () => {
+  it('keeps the streams that are loaded', async () => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn((_url: string, options?: any) =>
+        Promise.resolve(
+          options?.method === 'PATCH'
+            ? { success: true, workout: { id: 'w1', tags: ['hills'] } }
+            : { id: 'w1', tags: [], streams: { latlng: [[1, 2]] } }
+        )
+      )
+    )
+    const page = await mount(WorkoutPage, '/workouts/w1')
+    page.localTagDraft = ['hills']
+
+    await page.saveLocalTags()
+
+    expect(page.workout.tags).toEqual(['hills'])
+    expect(page.workout.streams).toEqual({ latlng: [[1, 2]] })
+  })
+})
+
+const withBody = {
+  UDashboardPanel: { template: '<div><slot name="body" /></div>' }
+}
+
+const render = async (page: any) => {
+  clearNuxtData()
+  const wrapper = await mountSuspended(page, { global: { stubs: withBody } })
+  await flushPromises()
+  return wrapper
+}
+
+describe('plan pages that cannot load (CW-1343)', () => {
+  it('does not offer to create a plan when the active one failed to load', async () => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn(() => Promise.reject(new Error('down')))
+    )
+
+    const wrapper = await render(PlanPage)
+
+    await vi.waitFor(() => expect(wrapper.text()).toContain('page_load_failed'))
+    expect(wrapper.text()).not.toContain('page_empty_title')
+    expect(wrapper.text()).toContain('retry')
+  })
+
+  it('keeps the loaded plan when a reload fails', async () => {
+    let down = false
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn(() =>
+        down ? Promise.reject(new Error('down')) : Promise.resolve({ plan: { id: 'p1' } })
+      )
+    )
+    clearNuxtData()
+    // Only the page is under test, not the dashboard of the plan
+    const page = await mount(PlanPage)
+    await vi.waitFor(() => expect(page.activePlan?.id).toBe('p1'))
+
+    down = true
+    page.fetchActivePlan()
+
+    await vi.waitFor(() => expect(page.status).toBe('error'))
+    expect(page.activePlan?.id).toBe('p1')
+  })
+
+  it('does not show an empty library, and keeps the list loaded before', async () => {
+    let down = true
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn((url: string) => {
+        if (url !== '/api/library/plans') return Promise.resolve({})
+        return down
+          ? Promise.reject(new Error('down'))
+          : Promise.resolve([{ id: 'p1', name: 'Base block' }])
+      })
+    )
+
+    const wrapper = await render(PlanLibraryPage)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('plans_load_failed'))
+    expect(wrapper.text()).not.toContain('plans_empty_title')
+
+    down = false
+    await (wrapper.vm as any).refresh()
+    await flushPromises()
+    down = true
+    await (wrapper.vm as any).refresh()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('plans_load_failed')
+    expect(wrapper.text()).toContain('Base block')
+  })
+
+  it('sends one favorite change at a time', async () => {
+    const answer = deferred()
+    const fetchMock = vi.fn((url: string) =>
+      url === '/api/library/plans/favorite' ? answer.promise : Promise.resolve({})
+    )
+    vi.stubGlobal('$fetch', fetchMock)
+    clearNuxtData()
+    const page = await mount(PlanLibraryPage)
+    const plan = { id: 'p1', isFavorite: false }
+
+    void page.toggleFavorite(plan)
+    void page.toggleFavorite(plan)
+
+    expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/favorite'))).toHaveLength(1)
+    answer.resolve({ success: true })
+    await flushPromises()
+    expect(plan.isFavorite).toBe(true)
+  })
+})

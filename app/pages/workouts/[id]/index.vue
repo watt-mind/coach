@@ -1826,7 +1826,8 @@
         }
       })) as { success: boolean; workout: any }
 
-      workout.value = response.workout
+      // The answer holds no streams or other relations: take over only what was saved
+      workout.value.tags = response.workout.tags
       syncLocalTagDraft()
 
       toast.add({

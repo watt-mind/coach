@@ -894,5 +894,6 @@
   "today_ready_unknown": "No reading for today yet",
   "today_also": "Also today",
   "today_see_result": "See how it went",
-  "today_skipped": "Skipped"
+  "today_skipped": "Skipped",
+  "today_workout_load_failed": "Today's workout could not be loaded."
 }

@@ -694,5 +694,6 @@
   "fueling_suggestion_light": "Un petit apport suffit : un fruit ou 1 gel énergétique.",
   "fueling_suggestion_light_generic": "Un petit apport suffit : une petite collation glucidique.",
   "prep_carbs": "{grams} g de glucides",
-  "prep_protein": "{grams} g de protéines"
+  "prep_protein": "{grams} g de protéines",
+  "explanation_period_unavailable": "Les analyses IA détaillées sont disponibles pour les 7, 14, 30 ou 90 derniers jours."
 }

@@ -894,5 +894,6 @@
   "today_ready_unknown": "За сегодня данных пока нет",
   "today_also": "Ещё сегодня",
   "today_see_result": "Посмотреть результат",
-  "today_skipped": "Пропущено"
+  "today_skipped": "Пропущено",
+  "today_workout_load_failed": "Не удалось загрузить сегодняшнюю тренировку."
 }

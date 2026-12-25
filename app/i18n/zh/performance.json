@@ -229,5 +229,6 @@
   "scope_tags": "标签",
   "generation_failed": "生成失败",
   "zones_empty": "该时间段没有训练数据。",
-  "highlights_too_little_data": "数据不足"
+  "highlights_too_little_data": "数据不足",
+  "insights_unavailable_selection": "详细的 AI 分析仅适用于最近 7、14、30 或 90 天、全部运动项目且未按标签筛选的数据。"
 }

@@ -692,5 +692,6 @@
   "architect_time": "Время",
   "architect_summary": "Итоги",
   "architect_open": "Открыть",
-  "dashboard_keep_plan": "Оставить план"
+  "dashboard_keep_plan": "Оставить план",
+  "page_load_failed": "Не удалось загрузить ваш план тренировок."
 }

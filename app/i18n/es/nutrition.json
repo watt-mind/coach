@@ -694,5 +694,6 @@
   "fueling_suggestion_light": "Con poco basta: una pieza de fruta o 1 gel energético.",
   "fueling_suggestion_light_generic": "Con poco basta: un pequeño tentempié con carbohidratos.",
   "prep_carbs": "{grams} g de carbohidratos",
-  "prep_protein": "{grams} g de proteínas"
+  "prep_protein": "{grams} g de proteínas",
+  "explanation_period_unavailable": "Los análisis detallados de IA están disponibles para los últimos 7, 14, 30 o 90 días."
 }

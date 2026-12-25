@@ -246,7 +246,7 @@
             :aria-label="t('quick_delete_label')"
             @click="
               () => {
-                showDeleteConfirm = true
+                confirmDelete()
               }
             "
           />
@@ -396,7 +396,17 @@
   const isUnlinking = ref(false)
   const showDeleteConfirm = ref(false)
   const showUnlinkConfirm = ref(false)
+  /** The workout a confirmation was opened for. */
+  const confirmTargetId = ref<string | null>(null)
   const toast = useToast()
+
+  watch(
+    () => props.workout?.id,
+    () => {
+      showDeleteConfirm.value = false
+      showUnlinkConfirm.value = false
+    }
+  )
 
   function closeModal() {
     isOpen.value = false
@@ -415,15 +425,23 @@
 
   function unlinkWorkout() {
     if (!props.workout?.id) return
+    confirmTargetId.value = props.workout.id
     showUnlinkConfirm.value = true
   }
 
-  async function executeUnlink() {
+  function confirmDelete() {
     if (!props.workout?.id) return
+    confirmTargetId.value = props.workout.id
+    showDeleteConfirm.value = true
+  }
+
+  async function executeUnlink() {
+    const id = confirmTargetId.value
+    if (!id) return
 
     isUnlinking.value = true
     try {
-      await $fetch<any, string & {}>(`/api/workouts/${props.workout.id}/unlink`, {
+      await $fetch<any, string & {}>(`/api/workouts/${id}/unlink`, {
         method: 'POST'
       })
 
@@ -433,8 +451,9 @@
         color: 'success'
       })
 
-      emit('updated', props.workout.id)
-      closeModal()
+      emit('updated', id)
+      // The athlete may be looking at another workout by now
+      if (props.workout?.id === id) closeModal()
     } catch (error) {
       console.error('Failed to unlink workout:', error)
       toast.add({
@@ -449,11 +468,12 @@
   }
 
   async function deleteWorkout() {
-    if (!props.workout?.id) return
+    const id = confirmTargetId.value
+    if (!id) return
 
     isDeleting.value = true
     try {
-      await $fetch<any, string & {}>(`/api/workouts/${props.workout.id}`, {
+      await $fetch<any, string & {}>(`/api/workouts/${id}`, {
         method: 'DELETE'
       })
 
@@ -463,8 +483,8 @@
       })
 
       showDeleteConfirm.value = false
-      emit('deleted', props.workout.id)
-      closeModal()
+      emit('deleted', id)
+      if (props.workout?.id === id) closeModal()
     } catch (error) {
       console.error('Failed to delete workout:', error)
       toast.add({

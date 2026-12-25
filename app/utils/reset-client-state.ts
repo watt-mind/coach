@@ -48,6 +48,7 @@ export function resetClientState() {
   const recommendationStore = useRecommendationStore()
   recommendationStore.todayRecommendation = null
   recommendationStore.todayWorkouts = []
+  recommendationStore.workoutsFailed = false
   recommendationStore.loading = false
   recommendationStore.loadingWorkout = false
   recommendationStore.generating = false

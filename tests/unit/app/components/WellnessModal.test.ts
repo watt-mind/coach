@@ -1,8 +1,15 @@
 // @vitest-environment nuxt
-import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
 import { computed } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import WellnessModal from '../../../../app/components/WellnessModal.vue'
+
+const completed = vi.hoisted(() => new Map<string, () => Promise<void>>())
+mockNuxtImport('useUserRunsState', () => () => ({
+  onTaskCompleted: (task: string, handler: () => Promise<void>) => completed.set(task, handler),
+  onTaskFailed: vi.fn()
+}))
 
 vi.mock('@tolgee/vue', () => ({
   useTranslate: () => ({ t: computed(() => (key: string) => key) }),
@@ -81,5 +88,31 @@ describe('WellnessModal logs', () => {
     await vi.waitFor(() => expect(saved()).toEqual([{ comments: 'Slept badly' }]))
     await save('Slept well')
     await vi.waitFor(() => expect(saved()[1]).toEqual({ comments: 'Slept well' }))
+  })
+})
+
+describe('WellnessModal reload after an analysis (CW-1343)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps unsaved edits and does not save old values over newer ones', async () => {
+    const stored = { id: 'wellness-1', mood: 4, fatigue: 3, customMetrics: { a: 1, b: 1 } }
+    const { wrapper, fetchMock } = await openWith(stored)
+    await wrapper.find('textarea').setValue('Slept badly')
+    ;(wrapper.vm as any).localWellness.customMetrics.a = 2
+    // The record changed elsewhere in the meantime
+    Object.assign(stored, { mood: 9, customMetrics: { a: 1, b: 5 } })
+
+    await completed.get('analyze-wellness')!()
+    await flushPromises()
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('wellness_modal_save_logs'))!
+      .trigger('click')
+
+    expect(wrapper.find('textarea').element.value).toBe('Slept badly')
+    const patch = fetchMock.mock.calls.find(([, options]) => options?.method === 'PATCH')!
+    expect(patch[1]!.body).toEqual({ comments: 'Slept badly', customMetrics: { a: 2, b: 5 } })
   })
 })

@@ -894,5 +894,6 @@
   "today_ready_unknown": "Ancora nessun dato di oggi",
   "today_also": "Sempre oggi",
   "today_see_result": "Guarda com’è andata",
-  "today_skipped": "Saltato"
+  "today_skipped": "Saltato",
+  "today_workout_load_failed": "Impossibile caricare l'allenamento di oggi."
 }

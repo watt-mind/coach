@@ -1371,5 +1371,6 @@
   "result_harder": "Härter als geplant",
   "result_planned": "geplant {value}",
   "result_target": "Ziel {value}",
-  "result_intervals": "{count, plural, one {# Intervall} other {# Intervalle}}"
+  "result_intervals": "{count, plural, one {# Intervall} other {# Intervalle}}",
+  "index_period_unavailable": "Detaillierte KI-Einblicke gibt es für die letzten 7, 14, 30 oder 90 Tage."
 }

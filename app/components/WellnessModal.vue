@@ -856,6 +856,22 @@
       )
     )
   })
+  /** The stored record, with what the athlete changed and has not saved yet on top. */
+  function withUnsavedEdits(stored: any) {
+    const { customMetrics: editedMetrics, ...edited } = changedValues.value as any
+    const form = { ...toForm(stored), ...edited }
+    // Custom metrics are compared one by one, so that an edit to one keeps the new others
+    if (editedMetrics) {
+      const before = toForm(wellnessData.value).customMetrics
+      for (const key of new Set([...Object.keys(before), ...Object.keys(editedMetrics)])) {
+        if (JSON.stringify(editedMetrics[key]) !== JSON.stringify(before[key])) {
+          form.customMetrics[key] = editedMetrics[key]
+        }
+      }
+    }
+    return form
+  }
+
   const hasChanges = computed(
     () => Boolean(wellnessData.value) && Object.keys(changedValues.value).length > 0
   )
@@ -872,7 +888,7 @@
   // Listeners
   onTaskCompleted('analyze-wellness', async (run) => {
     if (props.date) {
-      await fetchWellnessData(props.date)
+      await fetchWellnessData(props.date, { background: true })
     }
     analyzingWellness.value = false
     toast.add({
@@ -884,7 +900,7 @@
 
   onTaskFailed('analyze-wellness', async () => {
     if (props.date) {
-      await fetchWellnessData(props.date)
+      await fetchWellnessData(props.date, { background: true })
     }
     analyzingWellness.value = false
   })
@@ -909,9 +925,11 @@
     }
   )
 
-  async function fetchWellnessData(date: Date) {
+  /** A background reload of the open day keeps what is shown and what the athlete is editing. */
+  async function fetchWellnessData(date: Date, { background = false } = {}) {
     if (import.meta.server) return
-    loading.value = true
+    const refreshing = background && Boolean(wellnessData.value)
+    if (!refreshing) loading.value = true
     fetchError.value = null
 
     try {
@@ -919,12 +937,11 @@
 
       // Fetch wellness data for the specific date
       const response = await $fetch<any, string & {}>(`/api/wellness/${dateStr}`)
-      wellnessData.value = response
-
       // Initialize local state
       if (response) {
-        localWellness.value = toForm(response)
+        localWellness.value = refreshing ? withUnsavedEdits(response) : toForm(response)
       }
+      wellnessData.value = response
 
       // Fetch 7-day trend data
       const startDate = formatDateUTC(subDays(date, 6), 'yyyy-MM-dd')
@@ -942,6 +959,7 @@
       customFieldDefinitions.value = fieldsData.filter((f) => f.entityType === 'WELLNESS')
     } catch (error: any) {
       console.error('Error fetching wellness data:', error)
+      if (refreshing) return
       fetchError.value = errorText(error) || t.value('wellness_modal_load_failed')
       wellnessData.value = null
       trendData.value = []

@@ -95,6 +95,23 @@
           </div>
         </template>
 
+        <div v-if="recommendationStore.workoutsFailed" class="space-y-2">
+          <p class="pr-8 text-sm text-muted" role="alert">{{ t('today_workout_load_failed') }}</p>
+          <UButton
+            size="sm"
+            color="neutral"
+            variant="outline"
+            :loading="recommendationStore.loadingWorkout"
+            @click="
+              () => {
+                void recommendationStore.fetchTodayWorkout()
+              }
+            "
+          >
+            {{ $t({ key: 'retry', ns: 'common' }) }}
+          </UButton>
+        </div>
+
         <div v-if="mainWorkout" class="space-y-4" :class="answer && 'border-t border-default pt-5'">
           <component
             :is="answer ? 'h3' : 'h2'"
@@ -158,7 +175,7 @@
           </UButton>
         </div>
 
-        <div v-else class="space-y-3">
+        <div v-else-if="!recommendationStore.workoutsFailed" class="space-y-3">
           <h2 v-if="!answer" class="pr-8 text-2xl font-semibold text-highlighted sm:text-3xl">
             {{ t('training_recommendation_no_workout') }}
           </h2>
@@ -484,7 +501,8 @@
   /** What the card opens with. Without an answer yet, the workout itself is the headline. */
   const answer = computed(() => {
     const { lead } = today.value
-    if (!lead) return null
+    // Without today's workouts it is unknown whether one is planned
+    if (!lead || (lead === 'no_workout' && recommendationStore.workoutsFailed)) return null
     if (lead === 'done') {
       return {
         label: '',

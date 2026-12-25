@@ -694,5 +694,6 @@
   "fueling_suggestion_light": "Kevés is elég: egy gyümölcs vagy 1 energiagél.",
   "fueling_suggestion_light_generic": "Kevés is elég: egy kis szénhidrátos falat.",
   "prep_carbs": "{grams} g szénhidrát",
-  "prep_protein": "{grams} g fehérje"
+  "prep_protein": "{grams} g fehérje",
+  "explanation_period_unavailable": "Részletes AI-elemzés az elmúlt 7, 14, 30 vagy 90 napra érhető el."
 }
