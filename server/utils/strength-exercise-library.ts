@@ -773,7 +773,9 @@ export function formatStrengthWorkoutText(structuredWorkout: any): string {
       } else {
         lines.push(`  - ${sets.length} sets`)
         sets.forEach((set, index) => {
-          const details = [set.amount, set.load, set.rest && `rest ${set.rest}`]
+          // A number alone would be read back as repetitions.
+          const load = set.load && !set.amount ? `@ ${set.load}` : set.load
+          const details = [set.amount, load, set.rest && `rest ${set.rest}`]
             .filter(Boolean)
             .join(', ')
           if (details) lines.push(`  - Set ${index + 1}: ${details}`)

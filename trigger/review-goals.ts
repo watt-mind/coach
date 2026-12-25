@@ -18,7 +18,7 @@ import {
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { filterGoalsForContext } from '../server/utils/goal-context'
-import { resolveGoalCurrentValue } from '../server/utils/goal-current-value'
+import { resolveGoalCurrentValue } from '../shared/goal-current-value'
 import { LBS_TO_KG } from '../server/utils/number'
 import { formatPromptHeight } from '../server/utils/ai-prompt-format'
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'

@@ -216,46 +216,34 @@ export const analyzePlanAdherenceTask = task({
   ) => {
     const { workoutId, plannedWorkoutId } = payload
 
-    // Fetch data
-    const [workoutRecord, plan] = await Promise.all([
+    const [linkedWorkout, plan] = await Promise.all([
       prisma.workout.findUnique({
         where: { id: workoutId },
-        include: {
-          user: {
-            select: { ftp: true, aiPersona: true, language: true, name: true, nickname: true }
-          }
-        }
+        select: { plannedWorkoutId: true }
       }),
       prisma.plannedWorkout.findUnique({
         where: { id: plannedWorkoutId }
       })
     ])
 
-    if (!workoutRecord || !plan) throw new AbortTaskRunError('Workout or Plan not found')
-    if (workoutRecord.plannedWorkoutId !== plannedWorkoutId) {
+    if (!linkedWorkout || !plan) throw new AbortTaskRunError('Workout or Plan not found')
+    if (linkedWorkout.plannedWorkoutId !== plannedWorkoutId) {
       logger.log('Activity no longer belongs to the plan', { workoutId, plannedWorkoutId })
       return SUPERSEDED_RUN_RESULT
     }
 
-    const workout = await attachStreamToWorkout(workoutRecord)
-
-    // Fetch Sport Specific Settings
-    const sportSettings = await sportSettingsRepository.getForActivityType(
-      workout.userId,
-      workout.type || ''
-    )
-
-    const owned = isRetryAttempt(context)
-      ? await prisma.planAdherence.updateMany({
+    let [record] = isRetryAttempt(context)
+      ? await prisma.planAdherence.updateManyAndReturn({
           where: {
             workoutId,
             plannedWorkoutId,
             analysisStatus: { in: getOwnedAnalysisStatuses(context) }
           },
-          data: { analysisStatus: 'PROCESSING' }
+          data: { analysisStatus: 'PROCESSING' },
+          select: { id: true }
         })
-      : { count: 0 }
-    if (owned.count === 0) {
+      : []
+    if (!record) {
       // Without a record, the earlier attempt failed before it created one.
       if (
         isRetryAttempt(context) &&
@@ -271,7 +259,7 @@ export const analyzePlanAdherenceTask = task({
       })
 
       // Create/Update initial adherence record
-      await prisma.planAdherence.upsert({
+      record = await prisma.planAdherence.upsert({
         where: { workoutId },
         create: {
           workoutId,
@@ -280,9 +268,31 @@ export const analyzePlanAdherenceTask = task({
         },
         update: {
           analysisStatus: 'PROCESSING'
-        }
+        },
+        select: { id: true }
       })
     }
+    // A correction of the activity deletes the record, and a later run creates another one. This run
+    // only writes to its own, so it cannot bring back a result for the old values.
+    const recordId = record.id
+
+    // Read after the record exists, so that a correction is either read here or deletes the record.
+    const workoutRecord = await prisma.workout.findUnique({
+      where: { id: workoutId },
+      include: {
+        user: {
+          select: { ftp: true, aiPersona: true, language: true, name: true, nickname: true }
+        }
+      }
+    })
+    if (!workoutRecord) throw new AbortTaskRunError('Workout or Plan not found')
+    const workout = await attachStreamToWorkout(workoutRecord)
+
+    // Fetch Sport Specific Settings
+    const sportSettings = await sportSettingsRepository.getForActivityType(
+      workout.userId,
+      workout.type || ''
+    )
 
     try {
       // A run takes one unit, also when it is retried after the model has answered.
@@ -302,7 +312,7 @@ export const analyzePlanAdherenceTask = task({
             workoutId
           })
           await prisma.planAdherence.updateMany({
-            where: { workoutId, plannedWorkoutId },
+            where: { id: recordId, workoutId, plannedWorkoutId },
             data: {
               analysisStatus: 'QUOTA_EXCEEDED',
               summary: 'Workout analysis quota exceeded.'
@@ -330,9 +340,10 @@ export const analyzePlanAdherenceTask = task({
       )
 
       // Save results
-      // Only while the activity still belongs to the analyzed plan
+      // Only while the activity still belongs to the analyzed plan and was not corrected since
       const saved = await prisma.planAdherence.updateMany({
         where: {
+          id: recordId,
           workoutId,
           plannedWorkoutId,
           workout: { plannedWorkoutId },
@@ -389,6 +400,7 @@ export const analyzePlanAdherenceTask = task({
       const analysisStatus = getFailedAttemptStatus(error, context)
       await prisma.planAdherence.updateMany({
         where: {
+          id: recordId,
           workoutId,
           plannedWorkoutId,
           analysisStatus: { in: getOwnedAnalysisStatuses(context) }

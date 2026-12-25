@@ -57,6 +57,7 @@ vi.mock('../../../../../server/utils/db', () => {
     planAdherence: { deleteMany: vi.fn() },
     plannedWorkout: {
       findMany: vi.fn(async () => (db.planned.completed ? [] : [db.planned])),
+      findUnique: vi.fn(async () => db.planned),
       update: vi.fn(async ({ data }) => Object.assign(db.planned, data)),
       updateMany: vi.fn(async ({ data }) => {
         Object.assign(db.planned, data)

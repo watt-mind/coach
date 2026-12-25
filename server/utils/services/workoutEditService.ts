@@ -3,6 +3,7 @@ import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { recalculateStressAfterDate } from '../calculate-workout-stress'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
+import { discardPlanAdherence } from '../outdated-adherence'
 import { normalizeTSS } from '../normalize-tss'
 import { changedWorkoutFields } from '../workout-edits'
 import { getStressScore } from '../../../shared/training-load'
@@ -102,6 +103,13 @@ export async function editWorkout(
       console.error('[WorkoutUpdate] Failed to mark the analysis outdated:', err)
     }
   }
+
+  const adherenceInputsChanged =
+    updatedWorkout.type !== workout.type ||
+    updatedWorkout.durationSec !== workout.durationSec ||
+    getStressScore(updatedWorkout) !== getStressScore(workout) ||
+    (updatedWorkout.distanceMeters || 0) !== (workout.distanceMeters || 0)
+  if (adherenceInputsChanged) await discardPlanAdherence(workout.id)
 
   // Fitness and fatigue depend on the date and load of every non-duplicate workout
   const dateChanged = updatedWorkout.date.getTime() !== workout.date.getTime()

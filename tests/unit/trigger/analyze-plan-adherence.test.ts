@@ -23,7 +23,8 @@ vi.mock('../../../server/utils/db', () => ({
     },
     plannedWorkout: { findUnique: vi.fn().mockResolvedValue({ title: 'Easy' }) },
     planAdherence: {
-      upsert: vi.fn(),
+      upsert: vi.fn().mockResolvedValue({ id: 'record-1' }),
+      updateManyAndReturn: vi.fn().mockResolvedValue([{ id: 'record-1' }]),
       deleteMany: vi.fn(),
       updateMany: vi.fn().mockResolvedValue({ count: 1 })
     }
@@ -114,5 +115,44 @@ describe('plan adherence after a relink', () => {
 
     expect(generate).not.toHaveBeenCalled()
     expect(prisma.planAdherence.upsert).not.toHaveBeenCalled()
+  })
+})
+
+describe('plan adherence of an activity that is corrected during the analysis', () => {
+  const run = () =>
+    (analyzePlanAdherenceTask as any).run({ workoutId: 'w1', plannedWorkoutId: 'p1' })
+
+  it('writes only to its own record, not to that of a later run', async () => {
+    vi.clearAllMocks()
+    let stored: any = null
+    let created = 0
+    vi.mocked(prisma.planAdherence.upsert).mockImplementation((async () => {
+      stored ??= { id: `record-${++created}` }
+      return stored
+    }) as any)
+    vi.mocked(prisma.planAdherence.updateMany).mockImplementation((async ({ where, data }: any) => {
+      if (where.id && stored?.id !== where.id) return { count: 0 }
+      Object.assign(stored, data)
+      return { count: 1 }
+    }) as any)
+    generate.mockImplementationOnce(async () => {
+      stored = { id: 'record-of-later-run', analysisStatus: 'PROCESSING' }
+      return { summary: 'old values', overallScore: 96 }
+    })
+
+    await expect(run()).resolves.toMatchObject({ reason: 'SUPERSEDED' })
+
+    expect(stored).toEqual({ id: 'record-of-later-run', analysisStatus: 'PROCESSING' })
+  })
+
+  it('reads the activity after its record exists', async () => {
+    vi.clearAllMocks()
+    generate.mockResolvedValue({ summary: 'ok' })
+
+    await run()
+
+    const lastRead = vi.mocked(prisma.workout.findUnique).mock.invocationCallOrder.at(-1)!
+    const claimed = vi.mocked(prisma.planAdherence.upsert).mock.invocationCallOrder[0]!
+    expect(lastRead).toBeGreaterThan(claimed)
   })
 })

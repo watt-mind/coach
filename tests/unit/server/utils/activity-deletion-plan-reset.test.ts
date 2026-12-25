@@ -44,7 +44,12 @@ vi.mock('../../../../server/utils/db', () => {
         db.workouts = db.workouts.filter((w) => !matches(w, where))
       })
     },
-    plannedWorkout: { update: vi.fn(async ({ data }) => Object.assign(db.plan, data)) }
+    plannedWorkout: {
+      update: vi.fn(async ({ data }) => Object.assign(db.plan, data)),
+      updateMany: vi.fn(async ({ where, data }) => {
+        if (db.plan.completionStatus !== where.completionStatus.not) Object.assign(db.plan, data)
+      })
+    }
   }
   client.$transaction = vi.fn(async (run: any) => run(client))
   return { prisma: client }

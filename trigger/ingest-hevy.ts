@@ -3,6 +3,7 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../server/utils/db'
+import { discardAdherenceIfRemeasured } from '../server/utils/outdated-adherence'
 import { keepManualEdits } from '../server/utils/workout-edits'
 import {
   integrationDisconnectedResult,
@@ -143,6 +144,7 @@ export const ingestHevyTask = task({
             update: keepManualEdits(normalized, existingWorkout),
             create: normalized
           })
+          await discardAdherenceIfRemeasured(existingWorkout, workout)
 
           if (!existingWorkout) newWorkouts++
 
