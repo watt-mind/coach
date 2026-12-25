@@ -1,7 +1,7 @@
 import { Command } from 'commander'
 import chalk from 'chalk'
 import 'dotenv/config'
-import { PrismaClient } from '@prisma/client'
+import { PrismaClient, type User } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import Stripe from 'stripe'
@@ -18,11 +18,34 @@ import {
   endedStripeSubscriptionIds,
   endStripeSubscriptions,
   findCurrentStripeSubscription,
+  previewEndedStripeSubscriptions,
   previewStripeSubscription,
   recordStripeSubscription,
   stripeSyncTime,
   toStripeProviderState
 } from '../../server/utils/stripe-subscription-sync'
+
+type PlanFields = Pick<User, 'subscriptionTier' | 'subscriptionStatus' | 'subscriptionPeriodEnd'>
+
+const shortId = (id?: string | null) => (id ? `${id.substring(0, 8)}...` : 'NONE')
+const day = (date: Date | null) => date?.toISOString().split('T')[0] ?? 'NONE'
+
+const describeMismatch = (
+  user: PlanFields & Pick<User, 'email' | 'stripeSubscriptionId'>,
+  expected: PlanFields,
+  current: Stripe.Subscription | null | undefined
+) => ({
+  Email: user.email,
+  'DB Tier': user.subscriptionTier,
+  'Expected Tier': expected.subscriptionTier,
+  'DB Status': user.subscriptionStatus,
+  'Expected Status': expected.subscriptionStatus,
+  'DB End': day(user.subscriptionPeriodEnd),
+  'Expected End': day(expected.subscriptionPeriodEnd),
+  'Stripe Status': current?.status ?? 'NONE',
+  'DB Sub ID': shortId(user.stripeSubscriptionId),
+  'Stripe Sub ID': shortId(current?.id)
+})
 
 const syncCommand = new Command('sync')
   .description('Audit and sync user subscription statuses with Stripe')
@@ -79,13 +102,25 @@ const syncCommand = new Command('sync')
       apiVersion: '2025-01-27.acacia' as any
     })
 
-    const pool = new pg.Pool({ connectionString })
+    const pool = new pg.Pool({
+      connectionString,
+      // Without --fix the database itself refuses every write.
+      ...(fix ? {} : { options: '-c default_transaction_read_only=on' })
+    })
     const adapter = new PrismaPg(pool)
     const prisma = new PrismaClient({ adapter })
     // The shared subscription helpers must use the database chosen above.
     globalThis.prismaGlobalV2 = prisma
 
     try {
+      if (!fix) {
+        const { rows } = await pool.query('SHOW transaction_read_only')
+        if (rows[0]?.transaction_read_only !== 'on') {
+          throw new Error('The database connection is not read-only. Nothing was checked.')
+        }
+        console.log(chalk.blue('Read-only: run with --fix to change anything.'))
+      }
+
       console.log(chalk.blue('Fetching users with Stripe data...'))
 
       const users = await prisma.user.findMany({
@@ -115,6 +150,7 @@ const syncCommand = new Command('sync')
       const results: any[] = []
       const keptUserIds: string[] = []
       let fixCount = 0
+      let errorCount = 0
       let knownCustomerCount = 0
       let unknownCustomerCount = 0
       const keptPlanMarks: (() => Promise<unknown>)[] = []
@@ -174,10 +210,13 @@ const syncCommand = new Command('sync')
             console.log(
               chalk.yellow('paid for an unknown product; only ended subscriptions are closed')
             )
+            const expected = previewEndedStripeSubscriptions(u, u.providerSubscriptions, endedIds)
+            if (expected) results.push(describeMismatch(u, expected, null))
             if (fix && endedIds.length > 0) {
               const knownIds = subscriptions.data.map((item) => item.id)
               await keepOldStripePlan(stripe, u.id, { knownIds })
               await endStripeSubscriptions(u.id, endedIds, syncedAt)
+              if (expected) fixCount++
             }
             continue
           }
@@ -213,20 +252,7 @@ const syncCommand = new Command('sync')
 
           if (hasMismatch) {
             console.log(chalk.red('MISMATCH'))
-            results.push({
-              Email: u.email,
-              'DB Tier': u.subscriptionTier,
-              'Expected Tier': expected.subscriptionTier,
-              'DB Status': u.subscriptionStatus,
-              'Expected Status': expected.subscriptionStatus,
-              'DB End': u.subscriptionPeriodEnd?.toISOString().split('T')[0] ?? 'NONE',
-              'Expected End': expected.subscriptionPeriodEnd?.toISOString().split('T')[0] ?? 'NONE',
-              'Stripe Status': current?.status ?? 'NONE',
-              'DB Sub ID': u.stripeSubscriptionId
-                ? `${u.stripeSubscriptionId.substring(0, 8)}...`
-                : 'NONE',
-              'Stripe Sub ID': current ? `${current.id.substring(0, 8)}...` : 'NONE'
-            })
+            results.push(describeMismatch(u, expected, current))
 
             if (fix) {
               await recordStripeSubscription(
@@ -243,11 +269,12 @@ const syncCommand = new Command('sync')
             console.log(chalk.green('OK'))
           }
         } catch (err: any) {
+          errorCount++
           console.log(chalk.yellow(`ERROR: ${err.message}`))
         }
       }
 
-      if (fix && knownCustomerCount === 0 && unknownCustomerCount > 1) {
+      if (knownCustomerCount === 0 && unknownCustomerCount > 1) {
         console.warn(
           chalk.yellow(
             'Stripe knows none of these customers. Check that its key belongs to this database; no plan was marked and all plans stay.'
@@ -275,8 +302,11 @@ const syncCommand = new Command('sync')
             chalk.yellow(`\nFound ${results.length} discrepancy(ies). Run with --fix to resolve.`)
           )
         }
-      } else {
+      } else if (errorCount === 0) {
         console.log(chalk.green('\n✅ No discrepancies found. All users are in sync with Stripe.'))
+      }
+      if (errorCount > 0) {
+        console.log(chalk.red(`\n${errorCount} user(s) could not be checked, see ERROR above.`))
       }
     } catch (e: any) {
       console.error(chalk.red('\nFatal Error:'), e.message)

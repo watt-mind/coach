@@ -41,7 +41,8 @@ vi.mock('../../../../../server/utils/lifetime-subscription', () => ({
   isLifetimeSubscriber: vi.fn(() => false),
   stripeBillingResetData: vi.fn(() => ({}))
 }))
-vi.mock('../../../../../server/utils/provider-subscriptions', () => ({
+vi.mock('../../../../../server/utils/provider-subscriptions', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   assertNoActiveStoreSubscription: assertNoStore
 }))
 vi.mock('../../../../../server/utils/subscription-tier', () => ({
