@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { runGenerateWeeklyPlan } from '../../../trigger/generate-weekly-plan'
 import { prisma } from '../../../server/utils/db'
-import { getUserLocalDate } from '../../../server/utils/date'
+import { getEndOfDayUTC, getUserLocalDate } from '../../../server/utils/date'
 import { NOT_COMPLETED } from '../../../server/utils/plan-logic'
 import { refreshStoredFuelingPlans } from '../../../server/utils/nutrition/refresh-stored-fueling'
 
@@ -542,7 +542,8 @@ describe('generateWeeklyPlan task', () => {
         expect(prompt).toContain(`- End: ${planned.at(-1)}`)
         const writes = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]![0]!.data as any[]
         // Nothing is added to or removed from the days that are over
-        const today = getUserLocalDate(timezone === 'Europe/Berln' ? 'UTC' : timezone)
+        const knownTimezone = timezone === 'Europe/Berln' ? 'UTC' : timezone
+        const today = getUserLocalDate(knownTimezone)
         const firstDay = today > calendarStart ? today : calendarStart
         expect(writes.map((w) => w.date.toISOString().slice(0, 10))).toEqual(
           planned.filter((date) => new Date(date) >= firstDay)
@@ -565,7 +566,7 @@ describe('generateWeeklyPlan task', () => {
         )
         expect(workoutRepository.getForUser).toHaveBeenCalledWith(
           user.id,
-          expect.objectContaining({ endDate: new Date(first) })
+          expect.objectContaining({ endDate: getEndOfDayUTC(knownTimezone, new Date(now)) })
         )
       })
     })
@@ -1100,6 +1101,37 @@ describe('generateWeeklyPlan task', () => {
         completedWorkouts: [],
         date: new Date(date),
         ...values
+      })
+
+      it('lists what was done this week once', async () => {
+        const { workoutRepository } =
+          await import('../../../server/utils/repositories/workoutRepository')
+        const done = (title: string, date: string, values = {}) => ({
+          title,
+          date: new Date(date),
+          durationSec: 3000,
+          tss: 72,
+          plannedWorkoutId: null,
+          ...values
+        })
+        vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
+          done('Commute', '2026-03-18T08:00:00Z', { tss: 31 }),
+          done('Recorded run', '2026-03-17T08:00:00Z', { plannedWorkoutId: 'tuesday' }),
+          done('Sunday ride', '2026-03-15T08:00:00Z')
+        ] as any)
+
+        const { prompt } = await generate([
+          session('tuesday', '2026-03-17', { completedWorkouts: [{ id: 'activity' }] })
+        ])
+
+        expect(prompt).toContain('tuesday (Run, 50min, 72 TSS) - KEEP THIS.')
+        expect(prompt).not.toContain('Recorded run')
+        expect(prompt).toMatch(/OUTSIDE THE PLAN [^\n]*\n- [^\n]*Commute \(31 TSS, 50min\)\n/)
+        expect(prompt.match(/Commute/g)).toHaveLength(1)
+        expect(prompt).toMatch(
+          /RECENT TRAINING \(Last 14 days, without this week\):\n.*Sunday ride/
+        )
+        expect(prompt).toContain('less the load of the sessions already done this week')
       })
 
       it('keeps past days and what the athlete skipped, and plans the rest', async () => {
