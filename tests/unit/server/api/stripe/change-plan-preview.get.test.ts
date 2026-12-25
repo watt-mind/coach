@@ -45,7 +45,9 @@ beforeEach(() => {
   retrieve.mockResolvedValue({
     id: 'sub_1',
     status: 'active',
-    items: { data: [{ id: 'si_1', price: { recurring: { interval: 'month' } } }] }
+    items: {
+      data: [{ id: 'si_1', price: { id: 'price_supporter', recurring: { interval: 'month' } } }]
+    }
   })
   createPreview.mockImplementation(async ({ subscription_details: details }: any) => ({
     amount_due: 435,
@@ -60,7 +62,12 @@ beforeEach(() => {
 it('names the charge of an upgrade, calculated like the change itself', async () => {
   const result = await preview()
 
-  expect(result).toEqual({ amount: 4.35, currency: 'eur', prorationDate: expect.any(Number) })
+  expect(result).toEqual({
+    amount: 4.35,
+    currency: 'eur',
+    prorationDate: expect.any(Number),
+    currentPriceId: 'price_supporter'
+  })
   expect(createPreview).toHaveBeenCalledWith({
     subscription: 'sub_1',
     subscription_details: {
@@ -91,7 +98,9 @@ it('names nothing for a subscription that ends', async () => {
     id: 'sub_1',
     status: 'active',
     cancel_at_period_end: true,
-    items: { data: [{ id: 'si_1', price: { recurring: { interval: 'month' } } }] }
+    items: {
+      data: [{ id: 'si_1', price: { id: 'price_supporter', recurring: { interval: 'month' } } }]
+    }
   })
   await expect(preview()).resolves.toBeNull()
   expect(createPreview).not.toHaveBeenCalled()

@@ -114,7 +114,7 @@ export function useStripe() {
     priceId: string,
     direction: 'upgrade' | 'downgrade' = 'upgrade',
     chargeNowConfirmed = false,
-    prorationDate?: number
+    preview?: PlanChangePreview | null
   ) {
     try {
       const { data, error } = await fetchAny('/api/stripe/change-plan', {
@@ -123,7 +123,8 @@ export function useStripe() {
           priceId,
           direction,
           chargeNowConfirmed,
-          prorationDate
+          prorationDate: preview?.prorationDate,
+          currentPriceId: preview?.currentPriceId
         }
       })
 

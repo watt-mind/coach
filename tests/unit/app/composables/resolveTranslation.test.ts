@@ -29,7 +29,7 @@ const composables = [
 ] as const
 
 describe.each(composables)('%s tr() (CW-915)', (_name, composable) => {
-  beforeEach(async () => {
+  beforeEach(() => {
     vi.restoreAllMocks()
     bridge.tolgee = Tolgee()
       .use(FormatIcu())
@@ -37,7 +37,6 @@ describe.each(composables)('%s tr() (CW-915)', (_name, composable) => {
         language: 'es',
         staticData: { es: { status: 'status', empty: '', marker: 'missing' } }
       })
-    await bridge.tolgee.run()
   })
 
   it.each([

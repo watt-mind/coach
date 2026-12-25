@@ -126,6 +126,40 @@ describe('POST /api/stripe/change-plan', () => {
     expect(update).not.toHaveBeenCalled()
   })
 
+  it('refuses an amount that was calculated from another plan', async () => {
+    const now = Math.floor(Date.now() / 1000)
+    retrieve.mockResolvedValue({
+      items: {
+        data: [{ id: 'si_1', price: { id: 'price_monthly' }, current_period_start: now - 86_400 }]
+      }
+    })
+    const confirmation = { chargeNowConfirmed: true, prorationDate: now - 60 }
+
+    await expect(
+      changePlan({}, 'price_new', { ...confirmation, currentPriceId: 'price_supporter' })
+    ).rejects.toMatchObject({ data: { code: 'AMOUNT_OUTDATED' } })
+    // Also when the change from the present plan would not be charged now.
+    resolveTier.mockResolvedValue('PRO')
+    retrieve.mockResolvedValueOnce({
+      items: {
+        data: [
+          {
+            id: 'si_1',
+            price: { id: 'price_new', recurring: { interval: 'year' } },
+            current_period_start: now - 86_400
+          }
+        ]
+      }
+    })
+    await expect(
+      changePlan({}, 'price_monthly', { ...confirmation, currentPriceId: 'price_supporter' })
+    ).rejects.toMatchObject({ data: { code: 'AMOUNT_OUTDATED' } })
+    expect(update).not.toHaveBeenCalled()
+
+    await changePlan({}, 'price_new', { ...confirmation, currentPriceId: 'price_monthly' })
+    expect(update).toHaveBeenCalledOnce()
+  })
+
   it('changes the plan of the own account', async () => {
     await expect(changePlan()).resolves.toMatchObject({ status: 'success' })
     expect(update).toHaveBeenCalledWith('sub_coach-1', expect.anything())

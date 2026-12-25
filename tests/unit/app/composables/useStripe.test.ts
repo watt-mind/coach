@@ -143,9 +143,19 @@ describe('useStripe', () => {
   it.each([true, false])('sends whether the charge was confirmed (%s)', async (confirmed) => {
     mockFetch.mockResolvedValue({ data: ref({ status: 'success' }), error: ref(null) })
 
-    await useStripe().changePlan('price_test', 'upgrade', confirmed)
+    const preview = {
+      amount: 4.35,
+      currency: 'usd',
+      prorationDate: 1_800_000_000,
+      currentPriceId: 'price_old'
+    }
+    await useStripe().changePlan('price_test', 'upgrade', confirmed, preview)
 
-    expect(mockFetch.mock.calls[0]![1].body).toMatchObject({ chargeNowConfirmed: confirmed })
+    expect(mockFetch.mock.calls[0]![1].body).toMatchObject({
+      chargeNowConfirmed: confirmed,
+      prorationDate: 1_800_000_000,
+      currentPriceId: 'price_old'
+    })
   })
 
   it('falls back to generic message when error.data.message is absent', async () => {

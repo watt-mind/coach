@@ -63,7 +63,11 @@ const orphaned = async () =>
 describe('clear schedule endpoints', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
-    mocks.findMany.mockReset().mockResolvedValue([{ id: 'w1', externalId: null }])
+    mocks.findMany
+      .mockReset()
+      .mockResolvedValue([
+        { id: 'w1', externalId: null, managedBy: 'COACH_WATTS', completedWorkouts: [] }
+      ])
     mocks.deleteMany.mockReset().mockResolvedValue({ count: 1 })
     mocks.findIntegration.mockReset().mockResolvedValue(null)
     mocks.fetchRemote.mockReset().mockResolvedValue([])
@@ -115,7 +119,9 @@ describe('clear schedule endpoints', () => {
       id: 'int-1',
       settings: { importPlannedWorkouts: false }
     })
-    mocks.findMany.mockResolvedValue([{ id: 'w1', externalId: '123', managedBy: 'COACH_WATTS' }])
+    mocks.findMany.mockResolvedValue([
+      { id: 'w1', externalId: '123', managedBy: 'COACH_WATTS', completedWorkouts: [] }
+    ])
     if (name === 'orphaned') {
       mocks.fetchRemote.mockResolvedValue([
         { id: 123, description: '[CoachWatts]', start_date_local: '2020-01-01T00:00:00' }
@@ -138,6 +144,7 @@ describe('clear schedule endpoints', () => {
       id,
       externalId,
       managedBy: 'COACH_WATTS',
+      completedWorkouts: [],
       publishTargets: eventId ? [{ externalId: eventId, createdByCoachWatts: true }] : []
     })
     mocks.findMany.mockResolvedValue([
@@ -187,6 +194,27 @@ describe('clear schedule endpoints', () => {
     publishTargets: [],
     completedWorkouts: [],
     ...extra
+  })
+
+  it('leaves a completed workout dated after today, with its event', async () => {
+    mocks.findIntegration.mockResolvedValue({ id: 'int-1' })
+    mocks.findMany.mockResolvedValueOnce([
+      published('done', '222', { completedWorkouts: [{ id: 'activity-1' }] }),
+      published('own', '333', { managedBy: 'USER', completed: true }),
+      published('open', '111')
+    ])
+    mocks.fetchRemote.mockResolvedValue(
+      [222, 333].map((id) => ({ id, description: '[CoachWatts]' }))
+    )
+
+    await (
+      await future()
+    )({} as any)
+
+    expect(mocks.deleteRemote.mock.calls.map((call) => call[1])).toEqual(['111'])
+    expect(mocks.deleteMany.mock.calls.map((call) => call[0].where.id)).toEqual([
+      { notIn: ['done', 'own'] }
+    ])
   })
 
   it.each([
@@ -282,7 +310,9 @@ describe('clear schedule endpoints', () => {
   ])('refreshes the fueling plans after clearing %s workouts', async (_name, handler) => {
     const date = new Date('2026-07-01T00:00:00Z')
     mocks.refresh.mockReset()
-    mocks.findMany.mockResolvedValue([{ id: 'w1', externalId: null, date }])
+    mocks.findMany.mockResolvedValue([
+      { id: 'w1', externalId: null, managedBy: 'COACH_WATTS', date, completedWorkouts: [] }
+    ])
 
     await (
       await handler()
