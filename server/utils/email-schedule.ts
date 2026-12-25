@@ -3,6 +3,8 @@ interface TimeWindowOptions {
   preferredTime?: string | null
   now?: Date
   windowMinutes?: number
+  /** How many minutes before the preferred time the window opens. */
+  leadMinutes?: number
 }
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/
@@ -34,7 +36,8 @@ export function isWithinPreferredEmailTime({
   timezone,
   preferredTime,
   now = new Date(),
-  windowMinutes = 59
+  windowMinutes = 59,
+  leadMinutes = windowMinutes
 }: TimeWindowOptions): boolean {
   if (!preferredTime) return true
 
@@ -43,5 +46,6 @@ export function isWithinPreferredEmailTime({
 
   const currentMinutes = getTimeInZoneMinutes(now, timezone)
   // Not wrapped at midnight: 00:20 is not close to 23:30 of the same day
-  return Math.abs(currentMinutes - preferredMinutes) <= windowMinutes
+  const difference = currentMinutes - preferredMinutes
+  return difference >= -leadMinutes && difference <= windowMinutes
 }

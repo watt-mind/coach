@@ -572,6 +572,7 @@ function estimateSetRowDurationSec(step: StrengthBlockStep, row: StrengthSetRow)
   const restText = String(row?.restOverride || step?.defaultRest || '')
     .trim()
     .toLowerCase()
+    .replace(',', '.')
   let restDurationSec = 90
   if (restText) {
     if (restText.includes('m') && !restText.includes('ms')) {

@@ -378,6 +378,7 @@
     const normalized = String(rest || '')
       .trim()
       .toLowerCase()
+      .replace(',', '.')
     if (!normalized) return 90
     if (normalized.includes('m') && !normalized.includes('ms')) {
       return Math.round((parseFloat(normalized) || 0) * 60)

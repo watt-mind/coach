@@ -24,10 +24,12 @@ import {
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { filterGoalsForContext } from '../server/utils/goal-context'
 import { sortGoalsByPriority } from '../server/utils/goal-priority'
-import { isWithinPreferredEmailTime } from '../server/utils/email-schedule'
+import {
+  emailNewRecommendation,
+  getDecisionLabel
+} from '../server/utils/daily-recommendation-email'
 import { getCurrentFitnessSummary } from '../server/utils/training-stress'
 import { evaluateFitbitRecoveryAlert } from '../server/utils/wellness'
-import { dispatchTask } from '../server/utils/task-dispatcher'
 import { allowsAutomaticAi } from '../server/utils/ai-consent'
 import { formatPromptHeight, formatPromptWeight } from '../server/utils/ai-prompt-format'
 
@@ -366,64 +368,16 @@ CRITICAL INSTRUCTIONS:
 
     logger.log('Suggestion saved', { reportId: report.id })
 
-    // TRIGGER EMAIL (Only if AUTOMATIC and preferences allow)
-    if (
-      source === 'AUTOMATIC' &&
-      emailPrefs &&
-      emailPrefs.dailyCoach &&
-      !emailPrefs.globalUnsubscribe
-    ) {
-      const todayDayName = formatDateUTC(todayDateOnly, 'EEEE').toUpperCase()
-      const isScheduledDay = emailPrefs.dailyCoachDays.includes(todayDayName)
-      const isWithinPreferredTime = isWithinPreferredEmailTime({
-        timezone,
-        preferredTime: emailPrefs.dailyCoachTime
-      })
-
-      if (isScheduledDay && isWithinPreferredTime) {
-        logger.log(`Triggering daily recommendation email for ${todayDayName}`)
-        try {
-          const fullUser = await prisma.user.findUnique({
-            where: { id: userId },
-            select: { name: true, email: true }
-          })
-          if (fullUser) {
-            const recommendationDateKey = todayDateOnly.toISOString().slice(0, 10)
-            await dispatchTask('send-email', {
-              userId,
-              templateKey: 'DailyRecommendation',
-              eventKey: `DAILY_SUGGESTION_${report.id}`,
-              idempotencyKey: `daily-recommendation:${userId}:${recommendationDateKey}`,
-              audience: 'ENGAGEMENT',
-              subject: `Today's Training: ${suggestion.action.toUpperCase()}`,
-              props: {
-                name: fullUser.name || 'Athlete',
-                date: formatDateUTC(todayDateOnly, 'EEEE, MMM d'),
-                recommendation: suggestion.action.toUpperCase().replace('_', ' '),
-                reasoning: suggestion.reason,
-                unsubscribeUrl: `${process.env.NUXT_PUBLIC_SITE_URL || 'https://coachwatts.com'}/profile/settings?tab=communication`
-              }
-            })
-          }
-        } catch (emailError) {
-          logger.warn('Failed to trigger daily recommendation email', {
-            reportId: report.id,
-            error: emailError
-          })
-        }
-      } else {
-        logger.log('Skipping email: not in scheduled day/time window.', {
-          todayDayName,
-          scheduledDays: emailPrefs.dailyCoachDays,
-          preferredTime: emailPrefs.dailyCoachTime
-        })
-      }
-    } else {
-      logger.log('Skipping email trigger: Source is MANUAL or preferences disabled.', {
-        source,
-        dailyCoachEnabled: emailPrefs?.dailyCoach
-      })
-    }
+    await emailNewRecommendation({
+      userId,
+      today: todayDateOnly,
+      eventKey: `DAILY_SUGGESTION_${report.id}`,
+      decision: getDecisionLabel(suggestion.action, true),
+      reasoning: suggestion.reason,
+      source,
+      timezone,
+      preferences: emailPrefs
+    })
 
     return {
       success: true,
