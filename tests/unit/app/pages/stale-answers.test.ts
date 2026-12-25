@@ -179,6 +179,32 @@ describe('saving tags on a completed workout (CW-1343)', () => {
     expect(page.workout.tags).toEqual(['hills'])
     expect(page.workout.streams).toEqual({ latlng: [[1, 2]] })
   })
+
+  it('keeps a tag typed while saving or loading again (CW-1344)', async () => {
+    const answer = deferred()
+    const loaded = () => ({ id: 'w1', title: 'Ride', type: 'Ride', tags: [], streams: {} })
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn((url: string, options?: any) => {
+        if (options?.method === 'PATCH') return answer.promise
+        return Promise.resolve(/\/api\/workouts\/[^/]+$/.test(url) ? loaded() : [])
+      })
+    )
+    const page = await mount(WorkoutPage, '/workouts/w1')
+
+    page.localTagDraft = ['race']
+    const saving = page.saveLocalTags()
+    page.localTagDraft = ['race', 'hot']
+    answer.resolve({ success: true, workout: { id: 'w1', tags: ['race'] } })
+    await saving
+    await flushPromises()
+    expect(page.workout.tags).toEqual(['race'])
+    expect(page.localTagDraft).toEqual(['race', 'hot'])
+
+    await page.fetchWorkout()
+    await flushPromises()
+    expect(page.localTagDraft).toEqual(['race', 'hot'])
+  })
 })
 
 const withBody = {

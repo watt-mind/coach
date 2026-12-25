@@ -19,6 +19,12 @@ const workout = {
   decoupling: 3.5,
   intensity: 0.8,
   tss: 60,
+  trainingLoad: 48,
+  durationSec: 3000,
+  distanceMeters: 10000,
+  elevationGain: 120,
+  averageSpeed: 4,
+  avgTemp: 22,
   calories: 700,
   kilojoules: 650
 }
@@ -41,6 +47,13 @@ it.each([
   ['Aerobic Decoupling', 3.5],
   ['Intensity (IF)', 0.8],
   ['TSS', 60],
+  ['TSS (Load)', 60],
+  ['Training Load', 48],
+  ['Duration', 3000],
+  ['Distance', 10000],
+  ['Elevation', 120],
+  ['Average Pace', 250],
+  ['Avg Temp', 22],
   ['Calories', 700],
   ['Work (kJ)', 650]
 ])('reads the history of %s, as the workout page names it', async (key, value) => {
