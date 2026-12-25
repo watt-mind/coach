@@ -353,7 +353,7 @@
               <template v-for="log in logs" :key="log.id">
                 <tr class="text-sm">
                   <td class="py-3 px-2 whitespace-nowrap text-muted font-medium">
-                    {{ new Date(log.createdAt).toLocaleString() }}
+                    {{ formatDateTime(log.createdAt) }}
                   </td>
                   <td class="py-3 px-2">
                     <UBadge
@@ -589,6 +589,7 @@
   })
 
   const { t } = useTranslate('developer')
+  const { formatDateTime } = useFormat()
   const route = useRoute()
   const toast = useToast()
   const runtimeConfig = useRuntimeConfig()

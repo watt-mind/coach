@@ -39,6 +39,7 @@
     }
   }
 
+  const { formatDateTime } = useFormat()
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
   const { data, pending } = (await useAsyncData<LlmUsage>(`admin-llm-log-${id}`, () =>
@@ -110,7 +111,7 @@
                 <div>
                   <h2 class="text-xl font-bold">{{ formatOperation(data.operation) }}</h2>
                   <p class="text-sm text-gray-500">
-                    {{ new Date(data.createdAt).toLocaleString() }}
+                    {{ formatDateTime(data.createdAt) }}
                   </p>
                 </div>
               </div>

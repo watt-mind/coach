@@ -6,6 +6,7 @@
     middleware: ['auth', 'admin']
   })
 
+  const { formatDate } = useFormat()
   const page = ref(1)
   const pageCount = ref(10)
   const search = ref('')
@@ -241,7 +242,7 @@
                     <td
                       class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400"
                     >
-                      {{ new Date(user.createdAt).toLocaleDateString() }}
+                      {{ formatDate(user.createdAt) }}
                     </td>
                     <td
                       class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400"

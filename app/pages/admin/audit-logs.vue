@@ -54,8 +54,9 @@
   const logs = computed(() => data.value?.logs || [])
   const total = computed(() => data.value?.total || 0)
 
+  const { formatDateTime } = useFormat()
   const formatDate = (dateStr: string) => {
-    return new Date(dateStr).toLocaleString()
+    return formatDateTime(dateStr)
   }
 
   useHead({

@@ -90,16 +90,19 @@ export const formatDuration = (seconds: number) => {
 
 export { formatActivityType }
 
+export const TIMEZONE_COOKIE_NAME = 'cw_tz'
+
 export const useFormat = () => {
   const { data } = useAuth()
+  const tzCookie = useCookie<string | null>(TIMEZONE_COOKIE_NAME, {
+    maxAge: 60 * 60 * 24 * 365,
+    sameSite: 'lax'
+  })
 
-  // Reactive timezone
+  // Reactive timezone shared between SSR and client: user profile timezone, then detected cookie,
+  // falling back to UTC until the client plugin writes the browser timezone after hydration.
   const timezone = computed(() => {
-    return (
-      (data.value?.user as any)?.timezone ||
-      Intl.DateTimeFormat().resolvedOptions().timeZone ||
-      'UTC'
-    )
+    return (data.value?.user as any)?.timezone || tzCookie.value || 'UTC'
   })
 
   // Helper to convert date to Zoned Date
