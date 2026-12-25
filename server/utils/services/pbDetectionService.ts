@@ -467,6 +467,130 @@ export const pbDetectionService = {
   },
 
   /**
+   * Backfill all personal bests for a user in memory across 100-workout batches and
+   * persist only the final winning record per type.
+   */
+  async backfillUserPBs(userId: string, prismaOverride?: any): Promise<number> {
+    const prisma = prismaOverride || globalPrisma
+    const workouts = await prisma.workout.findMany({
+      where: {
+        userId,
+        isDuplicate: false,
+        OR: [{ streams: { isNot: null } }, { streamsV2: { isNot: null } }]
+      },
+      orderBy: { date: 'asc' },
+      select: {
+        id: true,
+        userId: true,
+        type: true,
+        date: true,
+        elevationGain: true,
+        averageHr: true,
+        averageCadence: true,
+        maxHr: true,
+        maxCadence: true
+      }
+    })
+    if (workouts.length === 0) return 0
+
+    let existingRecords: Array<{
+      type: string
+      category: string
+      value: number
+      workoutId: string | null
+    }> = await prisma.personalBest.findMany({
+      where: { userId },
+      select: { type: true, category: true, value: true, workoutId: true }
+    })
+
+    const misfiled = existingRecords.filter(isMisfiledRecord).map((record) => record.type)
+    if (misfiled.length > 0) {
+      await this.moveMisfiledRecords(userId, misfiled, prisma)
+      existingRecords = await prisma.personalBest.findMany({
+        where: { userId },
+        select: { type: true, category: true, value: true, workoutId: true }
+      })
+    }
+
+    const existingByWorkout = new Map<
+      string,
+      Array<{ type: string; category: string; value: number; workoutId: string | null }>
+    >()
+    for (const record of existingRecords) {
+      if (!record.workoutId) continue
+      const list = existingByWorkout.get(record.workoutId)
+      if (list) list.push(record)
+      else existingByWorkout.set(record.workoutId, [record])
+    }
+
+    const best = new Map<
+      string,
+      { candidate: PersonalBestCandidate; workoutId: string; date: Date }
+    >()
+    const outdatedByWorkout = new Map<string, string[]>()
+
+    for (let i = 0; i < workouts.length; i += 100) {
+      const batch = workouts.slice(i, i + 100)
+      const streams = await workoutStreamRepository.findSeriesByWorkoutIds(
+        batch.map((workout: { id: string }) => workout.id),
+        ['time', 'watts', 'distance']
+      )
+      let lastYieldAt = Date.now()
+      for (let idx = 0; idx < batch.length; idx++) {
+        const workout = batch[idx]!
+        const workoutStreams = streams.get(workout.id)
+        if (!workoutStreams) continue
+
+        const candidates = this.collectCandidates({ ...workout, streams: workoutStreams })
+        for (const candidate of candidates) {
+          const current = best.get(candidate.type)
+          if (
+            !current ||
+            isBetter(candidate, current.candidate.value) ||
+            (candidate.value === current.candidate.value && workout.date < current.date)
+          ) {
+            best.set(candidate.type, { candidate, workoutId: workout.id, date: workout.date })
+          }
+        }
+
+        const existingForWorkout = existingByWorkout.get(workout.id)
+        if (existingForWorkout?.length) {
+          const outdated = existingForWorkout
+            .filter((record) => {
+              const candidate = candidates.find((c) => c.type === record.type)
+              if (!candidate) return canSupport(record.type, workoutStreams)
+              return candidate.value !== record.value && !isBetter(candidate, record.value)
+            })
+            .map((record) => record.type)
+          if (outdated.length > 0) outdatedByWorkout.set(workout.id, outdated)
+        }
+
+        if (idx + 1 < batch.length && ((idx + 1) % 5 === 0 || Date.now() - lastYieldAt >= 20)) {
+          await new Promise<void>((resolve) => setImmediate(resolve))
+          lastYieldAt = Date.now()
+        }
+      }
+    }
+
+    for (const [workoutId, types] of outdatedByWorkout.entries()) {
+      await prisma.personalBest.deleteMany({
+        where: { userId, workoutId, type: { in: types } }
+      })
+    }
+
+    for (const { candidate, workoutId, date } of best.values()) {
+      await this.processCandidate(userId, workoutId, date, candidate, prisma)
+    }
+
+    await prisma.user.update({
+      where: { id: userId },
+      data: { personalBestsBackfilledAt: new Date() }
+    })
+
+    return workouts.length
+  },
+
+  /**
    * Find fastest time for standard distances (m)
    */
   findFastestDistanceSegments(times: number[], distances: number[]): PersonalBestCandidate[] {
