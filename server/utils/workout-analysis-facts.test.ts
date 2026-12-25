@@ -4313,3 +4313,16 @@ describe('power interval edges (CW-587)', () => {
     ])
   })
 })
+
+describe('comparing the felt and the measured load (CW-1249)', () => {
+  it.each([
+    ['a heart rate load', 'low', { hrLoad: 60 }],
+    ['TRIMP alone', 'unknown', { trimp: 60 }],
+    ['TRIMP and energy', 'low', { trimp: 60, kilojoules: 240 }]
+  ])('rates %s as %s', (_name, expected, load) => {
+    const facts = buildWorkoutAnalysisFacts({
+      workout: { type: 'Ride', durationSec: 3600, sessionRpe: 60, ...load }
+    })
+    expect(facts.subjective.subjectiveObjectiveGap).toBe(expected)
+  })
+})

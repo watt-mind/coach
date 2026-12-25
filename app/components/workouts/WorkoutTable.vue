@@ -132,7 +132,7 @@
               {{ formatDuration(workout.durationSec) }}
             </td>
             <td class="hidden md:table-cell px-4 py-4 whitespace-nowrap text-sm text-toned">
-              {{ workout.trainingLoad ? Math.round(workout.trainingLoad) : '-' }}
+              {{ loadCell(workout) }}
             </td>
             <td class="px-3 sm:px-4 py-4 whitespace-nowrap text-sm">
               <span v-if="workout.overallScore" :class="getScoreBadgeClass(workout.overallScore)">
@@ -200,6 +200,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatStressScore, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { getWorkoutCredit } from '~/utils/workout-source'
@@ -268,8 +269,14 @@
     })
   }
 
+  function loadCell(workout: any): string {
+    const load = getStressScore(workout)
+    if (!load) return '-'
+    const value = String(Math.round(load))
+    return getStressScoreUnit(workout) === 'TRIMP' ? `${value} TRIMP` : value
+  }
+
   function rowSummary(workout: any): string {
-    const load = workout.tss || workout.trainingLoad
     return [
       formatLocalizedDate(workout.date, {
         weekday: 'short',
@@ -278,7 +285,7 @@
         timeZone: timezone.value
       }),
       workout.durationSec && formatDuration(workout.durationSec),
-      load && `${Math.round(load)} TSS`
+      formatStressScore(workout)
     ]
       .filter(Boolean)
       .join(' · ')

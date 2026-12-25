@@ -6,7 +6,10 @@ import {
   isIntervalsEventId,
   normalizeIntervalsSportType
 } from './intervals'
-import { removeReplacedPlannedWorkoutsFromIntervals } from './intervals-sync'
+import {
+  removeReplacedPlannedWorkoutsFromIntervals,
+  intervalsPublishTarget
+} from './intervals-sync'
 import { plannedWorkoutPublishRepository } from './repositories/plannedWorkoutPublishRepository'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
 import { buildStructurePublishFields } from './planned-workout-structure-sync'
@@ -101,6 +104,14 @@ async function markIntervalsPublishSuccess(
     ...publishFields
   }
 
+  // A new event and the record that Coach Watts created it are saved in one write.
+  if (created) {
+    await prisma.plannedWorkout.update({
+      where: { id: workoutId, userId },
+      data: { externalId, publishTargets: intervalsPublishTarget(workoutId, externalId) }
+    })
+  }
+
   if (typeof structureRevision === 'number') {
     await prisma.plannedWorkout.updateMany({
       where: { id: workoutId, userId, structureRevision },
@@ -112,15 +123,7 @@ async function markIntervalsPublishSuccess(
 
   if (!created) {
     await plannedWorkoutPublishRepository.markUpdated(workoutId, provider, externalId)
-    return
   }
-  await plannedWorkoutPublishRepository.upsert(workoutId, provider, {
-    externalId,
-    createdByCoachWatts: true,
-    status: 'SYNCED',
-    error: null,
-    lastSyncedAt: syncedAt
-  })
 }
 
 /** Shared Intervals.icu publish/update path for HTTP routes and chat tools. */

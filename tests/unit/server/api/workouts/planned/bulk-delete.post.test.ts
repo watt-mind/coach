@@ -34,9 +34,13 @@ vi.mock('../../../../../../server/utils/db', () => ({
       count: vi.fn(),
       deleteMany: vi.fn()
     },
+    integration: { findFirst: vi.fn() },
+    syncQueue: { createMany: vi.fn() },
     $transaction: vi.fn()
   }
 }))
+
+vi.mock('../../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
 
 type PlannedRow = {
   id: string
@@ -374,7 +378,8 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
       db.notes = db.notes.filter((row) => !victims.includes(row))
       return { count: victims.length }
     }) as any)
-    vi.mocked(prisma.$transaction).mockImplementation(async (ops: any) => await Promise.all(ops))
+    vi.mocked(prisma.$transaction).mockImplementation(async (run: any) => run(prisma))
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue(null)
   })
 
   it('rejects unauthenticated callers', async () => {
@@ -557,6 +562,19 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
     )
     expect(db.events.map((row) => row.id).sort()).toEqual(['ev-out', 'ev-other'].sort())
     expect(db.notes.map((row) => row.id).sort()).toEqual(['note-out', 'note-other'].sort())
+  })
+
+  it('queues the removal of published events and leaves imported ones', async () => {
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue({ id: 'int-1' } as any)
+    Object.assign(db.planned[0]!, { managedBy: 'USER' })
+    Object.assign(db.planned[2]!, { managedBy: 'COACH_WATTS' })
+
+    const handler = await getHandler()
+    await handler({ body: rangeBody({ preview: false }) } as any)
+
+    expect(vi.mocked(prisma.syncQueue.createMany).mock.calls[0]![0]!.data).toEqual([
+      expect.objectContaining({ entityId: 'pw-synced', payload: { externalId: '99999' } })
+    ])
   })
 
   it('keeps the event/note source behavior for local selections', async () => {

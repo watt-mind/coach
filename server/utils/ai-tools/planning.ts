@@ -46,6 +46,7 @@ import {
   type StructureGenerationStatus
 } from '../planned-workout-structure-trigger'
 import { publishPlannedWorkoutToIntervals } from '../planned-workout-intervals-publish'
+import { deletePlannedWorkoutForUser } from '../planned-workout-service'
 import {
   adaptStructuredWorkout,
   validateStructuredWorkoutLimits
@@ -1625,30 +1626,15 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async ({ workout_id }) => {
       try {
-        const existing = await plannedWorkoutRepository.getById(workout_id, userId, {
-          select: { id: true, date: true }
+        const deleted = await deletePlannedWorkoutForUser(userId, workout_id, {
+          publishedOnly: true
         })
-        if (!existing) {
-          return { success: false, error: 'Planned workout not found.' }
+        return {
+          success: true,
+          message: deleted.syncStatus ? deleted.message : 'Planned workout deleted.'
         }
-
-        await plannedWorkoutRepository.delete(workout_id, userId)
-
-        try {
-          await metabolicService.calculateFuelingPlanForDate(userId, existing.date, {
-            persist: true
-          })
-        } catch (recalcError) {
-          console.error('[PlanningTools] Failed to regenerate fueling plan after planned delete:', {
-            userId,
-            workoutId: workout_id,
-            date: existing.date,
-            error: recalcError
-          })
-        }
-
-        return { success: true, message: 'Planned workout deleted.' }
       } catch (e: any) {
+        if (e.statusCode === 404) return { success: false, error: 'Planned workout not found.' }
         return { success: false, error: e.message || 'Failed to delete planned workout.' }
       }
     }
@@ -1665,29 +1651,18 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       // Try deleting from both tables or check which one
       // For simplicity, try PlannedWorkout first
       try {
-        const existingPlanned = await plannedWorkoutRepository.getById(args.workout_id, userId, {
-          select: { id: true, date: true }
+        const deleted = await deletePlannedWorkoutForUser(userId, args.workout_id, {
+          publishedOnly: true
         })
-        if (!existingPlanned) throw new Error('Planned workout not found')
-
-        await plannedWorkoutRepository.delete(args.workout_id, userId)
-
-        try {
-          await metabolicService.calculateFuelingPlanForDate(userId, existingPlanned.date, {
-            persist: true
-          })
-        } catch (recalcError) {
-          console.error('[PlanningTools] Failed to regenerate fueling plan after planned delete:', {
-            userId,
-            workoutId: args.workout_id,
-            date: existingPlanned.date,
-            error: recalcError
-          })
+        return {
+          success: true,
+          message: deleted.syncStatus ? deleted.message : 'Planned workout deleted.'
         }
-
-        return { success: true, message: 'Planned workout deleted.' }
-      } catch (e) {
-        // If failed, try Workout
+      } catch (e: any) {
+        if (e.statusCode !== 404) {
+          return { success: false, error: e.message || 'Failed to delete planned workout.' }
+        }
+        // Not a planned workout, try Workout
         try {
           const existingWorkout = await workoutRepository.getById(args.workout_id, userId, {
             select: { id: true, date: true, isDuplicate: true }

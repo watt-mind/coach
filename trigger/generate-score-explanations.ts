@@ -1,4 +1,5 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
+import { formatStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import './init'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
@@ -213,7 +214,7 @@ async function generateUnifiedWorkoutAnalysis(
         title: true,
         type: true,
         durationSec: true,
-        tss: true,
+        ...WORKOUT_LOAD_SELECT,
         averageWatts: true,
         averageHr: true,
         rpe: true,
@@ -246,7 +247,7 @@ ${formatAthleteIdentity(user)}
 RECENT WORKOUTS:
 ${workouts
   .map((w) => {
-    return `- ${formatUserDate(w.date, timezone)}: ${w.title} (${w.type}) - ${Math.round(w.durationSec / 60)}min, TSS: ${w.tss?.toFixed(0) || 'N/A'}, Power: ${w.averageWatts || 'N/A'}W, HR: ${w.averageHr || 'N/A'}bpm, RPE: ${w.rpe || 'N/A'}, Feel: ${w.feel ? w.feel * 2 : 'N/A'}/10`
+    return `- ${formatUserDate(w.date, timezone)}: ${w.title} (${w.type}) - ${Math.round(w.durationSec / 60)}min, ${formatStressScore(w) ?? 'TSS: N/A'}, Power: ${w.averageWatts || 'N/A'}W, HR: ${w.averageHr || 'N/A'}bpm, RPE: ${w.rpe || 'N/A'}, Feel: ${w.feel ? w.feel * 2 : 'N/A'}/10`
   })
   .join('\n')}
 

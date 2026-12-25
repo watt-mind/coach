@@ -74,5 +74,7 @@
   "card_generated": "Gemaakt op {date}",
   "card_mark_done": "Markeren als gedaan",
   "card_restore": "Weer activeren",
-  "card_view_details": "Details en geschiedenis bekijken"
+  "card_view_details": "Details en geschiedenis bekijken",
+  "source_nutrition": "Voeding",
+  "source_workout": "Training"
 }

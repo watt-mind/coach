@@ -8,7 +8,7 @@
       <div class="space-y-6">
         <!-- Baseline Calculations -->
         <div class="space-y-4">
-          <h4 class="text-sm font-semibold text-primary">
+          <h4 class="text-base font-semibold text-highlighted">
             {{ t('hrv_modal_baseline_logic') }}
           </h4>
 
@@ -38,7 +38,7 @@
               <div class="text-sm font-medium text-highlighted">
                 {{ t('hrv_modal_range_width') }}
               </div>
-              <span class="text-xs font-semibold text-primary"
+              <span class="text-xs font-semibold text-highlighted"
                 >{{ settings.stdDevMultiplier }}x σ</span
               >
             </div>
@@ -63,7 +63,7 @@
 
         <!-- Visualization -->
         <div class="space-y-4">
-          <h4 class="text-sm font-semibold text-primary">
+          <h4 class="text-base font-semibold text-highlighted">
             {{ t('hrv_modal_visualization') }}
           </h4>
 
@@ -104,7 +104,7 @@
               <div class="text-sm font-medium text-highlighted">
                 {{ t('hrv_modal_axis_min') }}
               </div>
-              <span class="text-xs font-semibold text-primary">{{ settings.hrvMin }}ms</span>
+              <span class="text-xs font-semibold text-highlighted">{{ settings.hrvMin }} ms</span>
             </div>
             <USlider
               v-model="settings.hrvMin"
@@ -191,7 +191,7 @@
 
         <!-- Overlays -->
         <div class="space-y-4">
-          <h4 class="text-sm font-semibold text-primary">
+          <h4 class="text-base font-semibold text-highlighted">
             {{ t('hrv_modal_overlays') }}
           </h4>
           <div class="flex items-center justify-between gap-4">

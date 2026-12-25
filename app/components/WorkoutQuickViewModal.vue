@@ -190,9 +190,16 @@
                 </span>
                 <span
                   class="text-right text-sm font-semibold tabular-nums"
-                  :class="getComplianceColor(workout.tss, workout.plannedWorkout.tss)"
+                  :class="
+                    getStressScoreUnit(workout) === 'TSS' &&
+                    getComplianceColor(getStressScore(workout), workout.plannedWorkout.tss)
+                  "
                 >
-                  {{ workout.tss ? Math.round(workout.tss) : '—' }}
+                  {{
+                    getStressScoreUnit(workout) === 'TRIMP'
+                      ? formatStressScore(workout)
+                      : Math.round(getStressScore(workout)) || '—'
+                  }}
                 </span>
               </div>
             </div>
@@ -355,6 +362,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatStressScore, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
@@ -493,7 +501,10 @@
         label: t.value('quick_duration'),
         value: workout.durationSec ? formatDuration(workout.durationSec) : null
       },
-      { label: 'TSS', value: workout.tss ? Math.round(workout.tss) : null },
+      {
+        label: getStressScoreUnit(workout),
+        value: getStressScore(workout) ? Math.round(getStressScore(workout)) : null
+      },
       {
         label: t.value('quick_distance'),
         value: workout.distanceMeters

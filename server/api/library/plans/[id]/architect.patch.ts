@@ -6,6 +6,8 @@ import { adaptStructuredWorkout } from '../../../../../shared/structured-workout
 import { buildTemplateStructureWriteData } from '../../../../utils/canonical-planned-workout-write'
 import { countLibrarySessionUses, type LibraryUser } from '../../../../utils/library-usage'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
+import { processQueuedRemovals } from '../../../../utils/planned-workout-service'
+import { deletePlannedWorkoutsAndQueueRemovals } from '../../../../utils/published-event-removal'
 
 const architectPatchSchema = z.object({
   name: z.string().optional(),
@@ -164,7 +166,8 @@ export default defineEventHandler(async (event) => {
     (oid) => !detachedWorkoutIds.has(oid)
   )
 
-  return await prisma.$transaction(async (tx) => {
+  let queuedRemovals = 0
+  const result = await prisma.$transaction(async (tx) => {
     // Client temp ID -> database ID, so the editor can keep referring to new rows
     const idMap: Record<string, string> = {}
     const usedTemplateIds: string[] = []
@@ -326,12 +329,11 @@ export default defineEventHandler(async (event) => {
     // 5. Handle Deletions last, once moved workouts and weeks have left their old parent.
     // Workouts go first: deleting a week only detaches the workouts still in it.
     if (workoutsToDelete.length > 0) {
-      await tx.plannedWorkout.deleteMany({
-        where: {
-          id: { in: workoutsToDelete },
-          trainingWeek: { block: { trainingPlanId: id } }
-        }
+      const removal = await deletePlannedWorkoutsAndQueueRemovals(tx, userId, {
+        id: { in: workoutsToDelete },
+        trainingWeek: { block: { trainingPlanId: id } }
       })
+      queuedRemovals = removal.queued
     }
     if (weeksToDelete.length > 0) {
       await tx.trainingWeek.deleteMany({
@@ -349,4 +351,6 @@ export default defineEventHandler(async (event) => {
 
     return { success: true, idMap }
   })
+  await processQueuedRemovals(queuedRemovals)
+  return result
 })

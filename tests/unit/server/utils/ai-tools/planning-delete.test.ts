@@ -1,0 +1,60 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const h = vi.hoisted(() => ({
+  getById: vi.fn(),
+  delete: vi.fn(),
+  sync: vi.fn()
+}))
+
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: {
+    integration: {
+      findFirst: async () => ({ id: 'int-1', settings: { importPlannedWorkouts: true } })
+    }
+  }
+}))
+vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () => ({
+  plannedWorkoutRepository: { getById: h.getById, delete: h.delete }
+}))
+vi.mock('../../../../../server/utils/intervals-sync', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  syncPlannedWorkoutToIntervals: h.sync
+}))
+vi.mock('../../../../../server/utils/nutrition/feature', () => ({
+  isNutritionTrackingEnabled: async () => false
+}))
+
+const { planningTools } = await import('../../../../../server/utils/ai-tools/planning')
+const tools = planningTools('user-1', 'UTC', {} as any)
+const options = { toolCallId: '1', messages: [], context: {} }
+
+const workout = (managedBy: string) => ({
+  id: 'pw-1',
+  externalId: '123',
+  managedBy,
+  date: new Date('2026-02-19T00:00:00Z'),
+  publishTargets: []
+})
+
+describe.each(['delete_planned_workout', 'delete_workout'] as const)('%s', (name) => {
+  const run = () => (tools[name] as any).execute({ workout_id: 'pw-1' }, options)
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    h.sync.mockResolvedValue({ success: true, synced: true })
+  })
+
+  it('removes the published event', async () => {
+    h.getById.mockResolvedValue(workout('COACH_WATTS'))
+    await expect(run()).resolves.toMatchObject({ success: true })
+    expect(h.sync).toHaveBeenCalledWith('DELETE', { id: 'pw-1', externalId: '123' }, 'user-1')
+    expect(h.delete).toHaveBeenCalledWith('pw-1', 'user-1')
+  })
+
+  it("leaves the athlete's own event on Intervals.icu", async () => {
+    h.getById.mockResolvedValue(workout('USER'))
+    await expect(run()).resolves.toMatchObject({ success: true })
+    expect(h.sync).not.toHaveBeenCalled()
+    expect(h.delete).toHaveBeenCalled()
+  })
+})
