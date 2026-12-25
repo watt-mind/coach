@@ -236,7 +236,7 @@
   const { t: tCookies } = useTranslate('cookies')
   const { reopen: reopenCookieSettings } = useCookieConsent()
   const { t: authT } = useTranslate('auth')
-  const { data } = useAuth()
+  const { data, getSession } = useAuth()
   const user = computed(() => data.value?.user)
   const toast = useToast()
   const userStore = useUserStore()
@@ -534,7 +534,8 @@
       })
       applyServerProfile(response)
 
-      await userStore.fetchProfile(true)
+      // Dates follow the time zone in the session
+      await Promise.all([userStore.fetchProfile(true), getSession().catch(() => null)])
 
       toast.add({
         title: t.value('settings_page_toast_profile_title'),

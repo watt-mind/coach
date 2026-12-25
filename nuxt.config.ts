@@ -361,7 +361,8 @@ export default defineNuxtConfig({
       type: 'authjs'
     },
     sessionRefresh: {
-      enablePeriodically: true,
+      // Milliseconds: `true` means every second. Navigation and window focus refresh it too.
+      enablePeriodically: 5 * 60 * 1000,
       enableOnWindowFocus: true
     }
   },

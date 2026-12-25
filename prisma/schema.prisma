@@ -373,6 +373,8 @@ model OAuthToken {
 
   @@index([accessToken])
   @@index([refreshToken])
+  @@index([userId])
+  @@index([appId])
 }
 
 model McpToolExecution {
@@ -395,6 +397,7 @@ model McpToolExecution {
   @@index([userId, createdAt])
   @@index([appId, createdAt])
   @@index([requestId])
+  @@index([tokenId])
 }
 
 model McpIdempotencyKey {
@@ -612,6 +615,7 @@ model Account {
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([provider, providerAccountId])
+  @@index([userId])
 }
 
 model Session {
@@ -621,6 +625,8 @@ model Session {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model VerificationToken {
@@ -768,6 +774,8 @@ model Workout {
   @@index([userId, isDuplicate])
   @@index([date])
   @@index([oauthAppId])
+  @@index([plannedWorkoutId])
+  @@index([duplicateOf])
 }
 
 model Exercise {
@@ -1042,6 +1050,7 @@ model PlannedWorkout {
   @@unique([userId, externalId])
   @@index([userId, date])
   @@index([userId, syncStatus])
+  @@index([trainingWeekId])
 }
 
 model WorkoutStructureGenerationRun {
@@ -1365,6 +1374,8 @@ model Report {
   user                           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   nutrition                      ReportNutrition[]
   workouts                       ReportWorkout[]
+
+  @@index([userId, createdAt(sort: Desc)])
 }
 
 model ReportWorkout {
@@ -1413,6 +1424,7 @@ model ActivityRecommendation {
   user               User            @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, date])
+  @@index([plannedWorkoutId])
 }
 
 model NutritionRecommendation {
@@ -1774,6 +1786,7 @@ model ChatParticipant {
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, roomId])
+  @@index([roomId])
 }
 
 model ChatMessage {
@@ -2498,6 +2511,7 @@ model MetricHistory {
   @@index([userId])
   @@index([type])
   @@index([date])
+  @@index([workoutId])
 }
 
 /// What Coach Watts last sent to the Intervals.icu wellness record of a day, so that
@@ -2567,6 +2581,7 @@ model PersonalBest {
   @@unique([userId, type]) // Each user has one all-time best per type
   @@index([userId])
   @@index([category])
+  @@index([workoutId])
 }
 
 enum TeamRole {
