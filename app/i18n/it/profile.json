@@ -847,5 +847,7 @@
   "comm_load_failed_title": "Impossibile caricare le preferenze di comunicazione",
   "comm_load_failed_desc": "Non siamo riusciti a caricare le preferenze salvate, quindi le opzioni qui sotto potrebbero non riflettere le impostazioni reali. Il salvataggio è disattivato finché non vengono caricate, per evitare di sovrascriverle.",
   "comm_retry": "Riprova",
-  "sports_sport_profile": "Profilo sportivo"
+  "sports_sport_profile": "Profilo sportivo",
+  "trophy_half_marathon": "Mezza maratona",
+  "trophy_marathon": "Maratona"
 }

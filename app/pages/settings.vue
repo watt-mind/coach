@@ -18,10 +18,9 @@
     </template>
 
     <template #body>
-      <div class="w-full pt-2 sm:p-6" :class="isFullWidth ? 'max-w-full' : 'max-w-4xl mx-auto'">
-        <div class="px-1 sm:px-0">
-          <NuxtPage />
-        </div>
+      <!-- The title stays in the same place from tab to tab, so nothing is centered here. -->
+      <div class="w-full pt-3 sm:pt-5" :class="!isFullWidth && 'max-w-4xl'">
+        <NuxtPage />
       </div>
     </template>
   </UDashboardPanel>

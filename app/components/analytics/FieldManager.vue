@@ -121,18 +121,13 @@
       <div
         v-for="field in fields"
         :key="field.id"
-        class="p-3 bg-default border border-default rounded-xl flex items-center justify-between group"
+        class="flex items-center justify-between gap-2 rounded-lg bg-muted p-3"
       >
         <div>
           <div class="flex items-center gap-2">
             <span class="text-xs font-semibold text-highlighted">{{ field.label }}</span>
-            <UBadge
-              size="xs"
-              color="neutral"
-              variant="subtle"
-              class="text-2xs font-semibold capitalize"
-            >
-              {{ field.entityType }}
+            <UBadge size="xs" color="neutral" variant="subtle" class="text-2xs font-semibold">
+              {{ entityOptions.find((option) => option.value === field.entityType)?.label }}
             </UBadge>
           </div>
           <p class="text-2xs text-muted font-mono mt-0.5">
@@ -145,7 +140,6 @@
           variant="ghost"
           icon="i-ph-trash-bold"
           size="xs"
-          class="hidden group-hover:flex"
           :loading="deleting === field.id"
           @click="
             () => {
@@ -179,7 +173,7 @@
           <UFormField :label="t('fields_field_key')" :help="t('fields_field_key_help')">
             <UInput
               v-model="newField.fieldKey"
-              placeholder="e.g., morning_soreness"
+              placeholder="morning_soreness"
               class="w-full font-mono"
             />
           </UFormField>

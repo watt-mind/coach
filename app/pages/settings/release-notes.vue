@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <header class="px-1 sm:px-0">
+    <header>
       <div class="flex items-center gap-4">
         <UButton
           :aria-label="$t({ key: 'a11y_back', ns: 'common' })"

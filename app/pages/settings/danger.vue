@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <header class="px-1 sm:px-0">
+    <header>
       <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
         {{ t('danger_zone_header') }}
       </h1>

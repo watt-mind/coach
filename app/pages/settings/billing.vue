@@ -487,7 +487,7 @@
 
 <template>
   <div class="space-y-6">
-    <header class="px-1 sm:px-0">
+    <header>
       <div class="flex items-center justify-between">
         <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">

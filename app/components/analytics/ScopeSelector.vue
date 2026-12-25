@@ -139,19 +139,19 @@
 </script>
 
 <template>
-  <UPopover v-model:open="open">
+  <!-- There is nothing to choose without athletes of one's own. -->
+  <UPopover v-if="athletes.length" v-model:open="open">
     <UButton
       color="neutral"
       variant="outline"
       size="sm"
-      class="h-9 min-w-[180px] justify-between px-3 font-semibold"
+      class="h-9 min-w-[180px] px-3 font-semibold"
       :icon="triggerIcon"
-      :disabled="!loading && athletes.length === 0"
       v-bind="attrs"
     >
-      <span class="min-w-0 truncate">{{ triggerLabel }}</span>
+      <span class="min-w-0 flex-1 truncate text-left">{{ triggerLabel }}</span>
       <template #trailing>
-        <UIcon name="i-ph-caret-down-bold" class="h-4 w-4 opacity-50" />
+        <UIcon name="i-ph-caret-down-bold" class="h-4 w-4 text-muted" />
       </template>
     </UButton>
 
@@ -172,6 +172,7 @@
           :placeholder="t('search_athletes_ellipsis')"
           :aria-label="t('search_athletes_ellipsis')"
           size="sm"
+          class="w-full"
         />
 
         <button

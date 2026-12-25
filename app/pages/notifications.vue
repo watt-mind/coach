@@ -49,7 +49,10 @@
 <template>
   <UDashboardPanel id="notifications">
     <template #header>
-      <UDashboardNavbar :title="tr('navbar_notifications', 'Notifications')">
+      <UDashboardNavbar
+        :title="tr('navbar_notifications', 'Notifications')"
+        :ui="{ title: 'hidden!' }"
+      >
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -91,6 +94,10 @@
 
     <template #body>
       <div class="w-full max-w-4xl mx-auto space-y-3 sm:space-y-4">
+        <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+          {{ tr('navbar_notifications', 'Notifications') }}
+        </h1>
+
         <UAlert
           v-if="error"
           color="error"

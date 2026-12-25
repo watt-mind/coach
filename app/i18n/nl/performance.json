@@ -76,7 +76,6 @@
   "pmc_form_tip": "Het ‘optimale’ vormbereik voor wedstrijden ligt meestal tussen +5 en +25. Een sterk negatieve TSB (onder -20) wijst op hoge vermoeidheid en behoefte aan herstel.",
   "pmc_load_error": "Prestatiewaarden konden niet worden geladen",
   "pmc_modal_tip": "Tip",
-  "pmc_modal_description": "Wetenschappelijke uitleg van de waarden voor trainingsbelasting en hun effect op je fitheid, vermoeidheid en vorm.",
   "pmc_modal_formula": "Berekening",
   "pmc_per_session": "Per sessie",
   "pmc_recovery_context": "Herstelnotities: {events}",
@@ -87,7 +86,7 @@
   "profile_header": "Atletenprofiel",
   "profile_nutrition_title": "Voedingsnaleving",
   "profile_recovery_title": "Herstelcapaciteit",
-  "profile_sync": "Synchronisatie: {date}",
+  "profile_sync": "Bijgewerkt: {date}",
   "toast_generation_started_desc": "De AI genereert inzichten voor alle meetwaarden. Dit kan enkele minuten duren.",
   "toast_generation_started_title": "Inzichten genereren gestart",
   "toast_generation_failed_title": "Genereren mislukt",
@@ -193,7 +192,7 @@
   "highlights_training_load": "Trainingsbelasting (TSS)",
   "highlights_points": "punten",
   "highlights_load_ratio": "Belastingsratio (ACWR)",
-  "highlights_load_ratio_help": "Verhouding acute:chronische belasting. 0,8-1,3 is optimaal. >1,5 wijst op een hoog blessurerisico.",
+  "highlights_load_ratio_help": "Belasting van de laatste 7 dagen vergeleken met je gemiddelde over 6 weken. 0,8 tot 1,3 is een goed bereik; boven 1,5 stijgt het blessurerisico. Vereist minstens 4 weken met trainingen.",
   "highlights_no_data": "Geen gegevens",
   "highlights_optimal": "Optimaal",
   "highlights_high_risk": "Hoog risico",
@@ -203,8 +202,6 @@
   "bests_summary_running": "Hardlopen",
   "bests_summary_cycling": "Fietsen",
   "bests_summary_swimming": "Zwemmen",
-  "bests_summary_peak": "Piek {value}",
-  "bests_summary_max_climb": "Grootste klim",
   "chart_empty": "Nog geen gegevens",
   "chart_power": "Vermogen",
   "chart_heart_rate": "Hartslag",
@@ -232,5 +229,6 @@
   "scope_sports": "Sporten",
   "scope_tags": "Tags",
   "generation_failed": "Genereren mislukt",
-  "zones_empty": "Geen trainingsgegevens gevonden voor deze periode."
+  "zones_empty": "Geen trainingsgegevens gevonden voor deze periode.",
+  "highlights_too_little_data": "Te weinig gegevens"
 }
