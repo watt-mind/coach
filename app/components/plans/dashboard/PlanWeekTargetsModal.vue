@@ -56,7 +56,7 @@
             }
           "
         >
-          {{ t('dashboard_done') }}
+          {{ $t({ key: 'common_close', ns: 'common' }) }}
         </UButton>
       </div>
     </template>

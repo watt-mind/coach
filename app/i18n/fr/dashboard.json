@@ -868,7 +868,7 @@
   "profile_status_days_old": "{count, plural, one {Votre profil date de # jour. Nous vous conseillons de le mettre à jour.} other {Votre profil date de # jours. Nous vous conseillons de le mettre à jour.}}",
   "profile_status_current": "Le profil est à jour",
   "checkin_loading_recovery": "Analyse de votre récupération…",
-  "checkin_loading_training": "Analyse de vos derniers entraînements…",
+  "checkin_loading_training": "Analyse de vos dernières séances…",
   "checkin_loading_events": "Consultation de vos prochains événements…",
   "checkin_loading_questions": "Préparation de vos questions…"
 }

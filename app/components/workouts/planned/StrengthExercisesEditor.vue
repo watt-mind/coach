@@ -39,7 +39,7 @@
                 color="neutral"
                 variant="ghost"
                 icon="i-ph-caret-up-bold"
-                :aria-label="t('editor_up')"
+                :aria-label="`${block.title || blockIndex + 1}: ${t('editor_up')}`"
                 :disabled="blockIndex === 0"
                 @click="
                   () => {
@@ -52,7 +52,7 @@
                 color="neutral"
                 variant="ghost"
                 icon="i-ph-caret-down-bold"
-                :aria-label="t('editor_down')"
+                :aria-label="`${block.title || blockIndex + 1}: ${t('editor_down')}`"
                 :disabled="blockIndex === localBlocks.length - 1"
                 @click="
                   () => {
@@ -65,7 +65,7 @@
                 color="neutral"
                 variant="ghost"
                 icon="i-ph-trash-bold"
-                :aria-label="t('editor_delete_block')"
+                :aria-label="`${block.title || blockIndex + 1}: ${t('editor_delete_block')}`"
                 :disabled="localBlocks.length === 1"
                 @click="
                   () => {
