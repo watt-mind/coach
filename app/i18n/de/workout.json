@@ -1371,6 +1371,5 @@
   "result_harder": "Härter als geplant",
   "result_planned": "geplant {value}",
   "result_target": "Ziel {value}",
-  "result_intervals": "{count, plural, one {# Intervall} other {# Intervalle}}",
-  "result_match": "{percent} % Übereinstimmung"
+  "result_intervals": "{count, plural, one {# Intervall} other {# Intervalle}}"
 }

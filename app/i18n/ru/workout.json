@@ -1371,6 +1371,5 @@
   "result_harder": "Тяжелее, чем планировалось",
   "result_planned": "план: {value}",
   "result_target": "цель: {value}",
-  "result_intervals": "{count, plural, one {# интервал} few {# интервала} many {# интервалов} other {# интервала}}",
-  "result_match": "совпадение {percent} %"
+  "result_intervals": "{count, plural, one {# интервал} few {# интервала} many {# интервалов} other {# интервала}}"
 }

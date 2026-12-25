@@ -1371,6 +1371,5 @@
   "result_harder": "Più duro del previsto",
   "result_planned": "previsto: {value}",
   "result_target": "obiettivo: {value}",
-  "result_intervals": "{count, plural, one {# intervallo} other {# intervalli}}",
-  "result_match": "{percent}% di corrispondenza"
+  "result_intervals": "{count, plural, one {# intervallo} other {# intervalli}}"
 }

@@ -1371,6 +1371,5 @@
   "result_harder": "Keményebb a tervezettnél",
   "result_planned": "tervezett: {value}",
   "result_target": "cél: {value}",
-  "result_intervals": "{count, plural, other {# intervallum}}",
-  "result_match": "{percent}% egyezés"
+  "result_intervals": "{count, plural, other {# intervallum}}"
 }

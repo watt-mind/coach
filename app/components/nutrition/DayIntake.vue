@@ -88,7 +88,7 @@
       {{ t('intake_nothing_logged') }}
     </p>
 
-    <div v-if="compact" class="grid grid-cols-3 gap-x-4 gap-y-3 sm:grid-cols-5">
+    <div v-if="compact" class="grid grid-cols-3 items-start gap-x-4 gap-y-3">
       <button
         v-for="row in rows"
         :key="row.key"

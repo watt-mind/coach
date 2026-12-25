@@ -2,6 +2,7 @@ import { requireAuth } from '../../../utils/auth-guard'
 import { getEffectiveUserId } from '../../../utils/coaching'
 import { getUserTimezone, getUserLocalDate } from '../../../utils/date'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
+import { WORKOUT_LOAD_SELECT } from '../../../../shared/training-load'
 
 defineRouteMeta({
   openAPI: {
@@ -23,7 +24,11 @@ defineRouteMeta({
                 durationSec: { type: 'number' },
                 tss: { type: 'number' },
                 type: { type: 'string' },
-                structuredWorkout: { type: 'object' }
+                structuredWorkout: { type: 'object' },
+                completedWorkouts: {
+                  type: 'array',
+                  description: 'The recorded activity, once the workout is done.'
+                }
               }
             }
           }
@@ -44,7 +49,15 @@ export default defineEventHandler(async (event) => {
 
   const workouts = await plannedWorkoutRepository.list(userId, {
     where: { date: today },
-    orderBy: [{ startTime: 'asc' }, { tss: 'desc' }]
+    orderBy: [{ startTime: 'asc' }, { tss: 'desc' }],
+    include: {
+      completedWorkouts: {
+        where: { isDuplicate: false },
+        select: { id: true, durationSec: true, ...WORKOUT_LOAD_SELECT },
+        orderBy: { date: 'desc' },
+        take: 1
+      }
+    }
   })
 
   return workouts

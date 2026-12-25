@@ -113,27 +113,14 @@
                 @dismiss="handleCompleteSetup"
               />
 
-              <div class="grid grid-cols-1 gap-3 sm:gap-5 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
-                <div class="lg:col-span-2">
-                  <DashboardTrainingRecommendationCard
-                    class="h-full"
-                    @open-details="openRecommendationModal"
-                    @open-checkin="openCheckinModal"
-                    @sync="handleSync"
-                  />
-                </div>
-                <div
-                  class="flex flex-col gap-3 sm:gap-5 lg:col-start-3"
-                  :class="{ 'lg:row-span-2': nutritionEnabled }"
-                >
-                  <DashboardRecoveryCard />
-                  <DashboardNextUpCard
-                    :workouts="upcomingWorkouts"
-                    :loading="loadingUpcoming"
-                    :error="upcomingWorkoutsError"
-                    @retry="fetchUpcomingWorkouts"
-                  />
-                </div>
+              <!-- The answer: what to do today, and whether the athlete is ready for it. -->
+              <DashboardTrainingRecommendationCard
+                @open-details="openRecommendationModal"
+                @open-checkin="openCheckinModal"
+                @sync="handleSync"
+              />
+
+              <div class="grid grid-cols-1 items-start gap-3 sm:gap-5 lg:grid-cols-3">
                 <DashboardNutritionFuelingCard
                   v-if="nutritionEnabled"
                   class="lg:col-span-2"
@@ -142,6 +129,13 @@
                   :weight="userStore.currentWeightKg || 75"
                   :loading="loadingNutrition"
                   @refresh="handleNutritionRefresh"
+                />
+                <DashboardNextUpCard
+                  :class="{ 'lg:col-span-3': !nutritionEnabled }"
+                  :workouts="upcomingWorkouts"
+                  :loading="loadingUpcoming"
+                  :error="upcomingWorkoutsError"
+                  @retry="fetchUpcomingWorkouts"
                 />
               </div>
 
