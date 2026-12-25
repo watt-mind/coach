@@ -125,6 +125,18 @@ describe('normalizeTSS power load', () => {
     expect((await normalizeTSS('w-1', 'user-1', true)).source).toBe('estimated')
   })
 
+  it('goes on to heart rate when the power meter was off for most of the workout', async () => {
+    const watts = Array(3600).fill(0)
+    watts.fill(280, 0, 600)
+    Object.assign(state, { datedFtp: 200, watts, heartrate: Array(3600).fill(150) })
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ maxHr: 200, restingHr: 50 } as any)
+
+    expect((await normalizeTSS('w-1', 'user-1', true)).source).toBe('calculated_hr')
+    // A ride with long descents still goes by its power
+    state.watts = watts.map((_, i) => (i % 3 === 0 ? 280 : 0))
+    expect((await normalizeTSS('w-1', 'user-1', true)).source).toBe('calculated_power')
+  })
+
   it('uses the heart rate load of the source before TRIMP', async () => {
     Object.assign(state, { watts: null, loads: { hrLoad: 70, trimp: 110 } })
 

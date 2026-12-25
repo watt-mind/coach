@@ -221,7 +221,12 @@ describe('Wahoo FIT ownership', () => {
     expect(prisma.fitFile.create).not.toHaveBeenCalled()
     expect(prisma.fitFile.update).toHaveBeenCalledWith({
       where: { id: 'file-b' },
-      data: { userId: 'user-b', filename: 'wahoo_42.fit', fileData: bytes }
+      data: {
+        userId: 'user-b',
+        filename: 'wahoo_42.fit',
+        fileData: bytes,
+        createdAt: expect.any(Date)
+      }
     })
     expect(dispatchTask).toHaveBeenCalledTimes(2)
     expectDispatch()

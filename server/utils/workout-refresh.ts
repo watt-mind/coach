@@ -49,8 +49,31 @@ const hasSamples = (series: unknown): series is unknown[] =>
 /** With a distance or speed that nothing measured, all of these are zero in every sample. */
 const NEEDS_VALUES = new Set(['distance', 'velocity', 'grade', 'moving'])
 
+/** They come from the same measurement. */
+const DISTANCE_STREAMS = new Set(['distance', 'velocity'])
+
 const isRecorded = (name: string, series: unknown): series is unknown[] =>
   hasSamples(series) && (!NEEDS_VALUES.has(name) || series.some((value) => Number(value)))
+
+/** The share of the workout during which the distance grows. */
+function movingShare({ distance, time }: Series) {
+  if (!hasSamples(distance) || !hasSamples(time)) return 0
+  const times = time.map(Number)
+  const span = times.at(-1)! - times[0]!
+  const moving = times.reduce(
+    (sum, at, i) =>
+      i > 0 && Number(distance[i]) > Number(distance[i - 1]) ? sum + at - times[i - 1]! : sum,
+    0
+  )
+  return span > 0 ? moving / span : 0
+}
+
+/**
+ * Without a route the distance is worked out from the speed, which may cover a few minutes only.
+ * Such a distance does not replace one that covers much more of the workout.
+ */
+const coversLessDistance = (next: Series, stored: Series | null) =>
+  Boolean(stored && movingShare(next) < movingShare(stored) / 2)
 
 /** The values of a stream at other times than those it was recorded at. */
 function resample(values: unknown[], recordedAt: number[], times: number[], isHeld: boolean) {
@@ -77,9 +100,10 @@ export function mergeRefreshedStreams<T extends Series & { time: number[] }>(
   const unchanged = { streams: next, startShiftSec: 0 }
   if (!hasSamples(stored.time)) return unchanged
   const storedTimes = (stored.time as number[]).map((time) => time + storedOffsetSec)
+  const keepsDistance = coversLessDistance(next, stored)
   const kept = SERIES.filter(
     (name) =>
-      !isRecorded(name, next[name]) &&
+      (!isRecorded(name, next[name]) || (keepsDistance && DISTANCE_STREAMS.has(name))) &&
       isRecorded(name, stored[name]) &&
       (stored[name] as unknown[]).length === storedTimes.length
   )
@@ -104,17 +128,25 @@ export function mergeRefreshedSummary<T extends object>(
   storedStreams: Series | null
 ): T {
   const merged = { ...update } as Record<string, unknown>
+  const keepsDistance = coversLessDistance(nextStreams, storedStreams)
+  const total = Number(merged.distanceMeters)
+  const measured = (nextStreams.distance as number[] | undefined)?.at(-1) ?? 0
+  // A total that is not the end of the stream comes from the platform itself.
+  const hasOwnTotal = keepsDistance && total > 0 && Math.abs(total - measured) > 1
   for (const [stream, fields] of Object.entries(SUMMARY_FIELDS)) {
     for (const field of fields) {
-      if (isRecorded(stream, nextStreams[stream])) merged[field] ??= null
-      else if (isRecorded(stream, storedStreams?.[stream]) || !merged[field]) {
+      const isStored = isRecorded(stream, storedStreams?.[stream])
+      const isKept = keepsDistance && isStored && DISTANCE_STREAMS.has(stream)
+      if (!isKept && isRecorded(stream, nextStreams[stream])) merged[field] ??= null
+      else if (isStored || !merged[field]) {
         Reflect.deleteProperty(merged, field)
       }
     }
   }
-  if (!merged.distanceMeters && isRecorded('distance', nextStreams.distance)) {
+  if (!merged.distanceMeters && !keepsDistance && isRecorded('distance', nextStreams.distance)) {
     merged.distanceMeters = nextStreams.distance.at(-1)
   }
+  if (hasOwnTotal) merged.distanceMeters = total
   // Zero stands for a value that the file does not hold.
   for (const field of ['durationSec', 'calories', 'distanceMeters']) {
     if (!merged[field]) Reflect.deleteProperty(merged, field)

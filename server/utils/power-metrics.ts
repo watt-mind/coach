@@ -40,6 +40,23 @@ export function resampleToSeconds(watts: number[], time?: number[] | null): numb
   })
 }
 
+/**
+ * Whether the power meter was off for most of the workout while the heart rate went on. Missing
+ * readings are zeros, so coasting looks the same, but no ride coasts for three quarters of it.
+ */
+export function isPowerMostlyMissing(
+  watts: number[],
+  heartrate: number[] | null | undefined,
+  time?: number[] | null
+): boolean {
+  if (!heartrate || heartrate.length !== watts.length) return false
+  const share = (values: number[]) => {
+    const perSecond = resampleToSeconds(values, time)
+    return perSecond.filter((value) => value > 0).length / perSecond.length
+  }
+  return share(watts) < 0.25 && share(heartrate) > 0.5
+}
+
 export function calculateNormalizedPower(wattsArray: number[]): number {
   if (wattsArray.length < 30) {
     const avg = wattsArray.reduce((sum, w) => sum + w, 0) / wattsArray.length

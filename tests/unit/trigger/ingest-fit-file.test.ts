@@ -8,6 +8,12 @@ import { calculateWorkoutStress } from '../../../server/utils/calculate-workout-
 import { workoutStreamRepository } from '../../../server/utils/repositories/workoutStreamRepository'
 import { ingestFitFile } from '../../../trigger/ingest-fit-file'
 
+const matches = vi.hoisted(
+  () =>
+    (file: any, { createdAt, ...where }: any) =>
+      Object.entries(where).every(([key, value]) => file[key] === value) &&
+      (!createdAt || (file.createdAt ?? 0) <= (createdAt.lte ?? 0))
+)
 const db = vi.hoisted(() => ({
   files: [] as any[],
   workouts: [] as any[],
@@ -25,10 +31,7 @@ vi.mock('../../../server/utils/db', () => ({
   prisma: {
     fitFile: {
       findUnique: vi.fn(
-        async ({ where }: any) =>
-          db.files.find((file) =>
-            Object.entries(where).every(([key, value]) => file[key] === value)
-          ) ?? null
+        async ({ where }: any) => db.files.find((file) => matches(file, where)) ?? null
       ),
       update: vi.fn(async ({ where, data }: any) =>
         Object.assign(
@@ -36,11 +39,15 @@ vi.mock('../../../server/utils/db', () => ({
           data
         )
       ),
-      delete: vi.fn(async ({ where }: any) => {
-        db.files = db.files.filter((file) => file.id !== where.id)
+      updateMany: vi.fn(async ({ where, data }: any) => {
+        const files = db.files.filter((file) => matches(file, where))
+        files.forEach((file) => Object.assign(file, data))
+        return { count: files.length }
+      }),
+      deleteMany: vi.fn(async ({ where }: any) => {
+        db.files = db.files.filter((file) => !matches(file, where))
       })
-    },
-    $transaction: vi.fn((writes: Promise<unknown>[]) => Promise.all(writes))
+    }
   }
 }))
 vi.mock('../../../server/utils/shared-lock', () => ({
@@ -129,28 +136,32 @@ describe('after a FIT import', () => {
 })
 
 describe('another file for a stored workout', () => {
-  const ingest = async (refresh?: boolean) => {
+  const ingest = async (externalId: string) => {
     db.files = [
       { id: 'old', filename: 'a.fit', fileData: Buffer.from('a'), workoutId: 'workout-1' },
       { id: 'file-1', filename: 'a.fit', fileData: Buffer.from('b'), workoutId: null }
     ]
-    db.workouts = [{ id: 'workout-1', source: 'fit_file', externalId: 'health_1', tss: 40 }]
+    db.workouts = [{ id: 'workout-1', source: 'fit_file', externalId, tss: 40 }]
     vi.mocked(parseFitFile).mockResolvedValue(
       fit([{ start_time: at(0), sport: 'running', total_distance: 5000 }], [])
     )
-    return run({ externalId: 'health_1', ...(refresh ? { refresh } : {}) })
+    return run({ externalId })
   }
 
-  it('takes the place of the old one in a refresh', async () => {
-    await expect(ingest(true)).resolves.toMatchObject({ success: true, workoutId: 'workout-1' })
+  it('takes the place of the old one', async () => {
+    await expect(ingest('health_1')).resolves.toMatchObject({
+      success: true,
+      workoutId: 'workout-1'
+    })
 
     expect(db.files).toMatchObject([{ id: 'file-1', workoutId: 'workout-1' }])
     expect(db.workouts).toMatchObject([{ id: 'workout-1', distanceMeters: 5000, tss: null }])
   })
 
-  it('is dropped without a refresh', async () => {
-    await ingest()
-    expect(db.files).toMatchObject([{ id: 'old', workoutId: 'workout-1' }])
+  it('stays linked to the data that it brought, without a new load outside the health apps', async () => {
+    await ingest('other_1')
+    expect(db.files).toMatchObject([{ id: 'file-1', workoutId: 'workout-1' }])
+    expect(db.workouts).toMatchObject([{ distanceMeters: 5000 }])
     expect(db.workouts[0].tss).not.toBeNull()
   })
 })
@@ -185,7 +196,7 @@ describe('a refresh of a stored workout', () => {
       )
     )
   })
-  const refresh = () => run({ externalId: 'health_1', refresh: true })
+  const refresh = () => run({ externalId: 'health_1' })
 
   it('replaces what the new file holds and keeps the rest, streams and summaries alike', async () => {
     await expect(refresh()).resolves.toMatchObject({ success: true })
@@ -230,6 +241,28 @@ describe('a refresh of a stored workout', () => {
     expect(db.streams.get('workout-1').distance).toEqual([0, 30, 60, 90])
   })
 
+  it.each([
+    ['a stream end', undefined, 90],
+    ['the total of the platform', 95, 95]
+  ])('keeps a distance that covers more of the workout than %s', async (_name, total, expected) => {
+    vi.mocked(parseFitFile).mockResolvedValue(
+      fit(
+        [session({ total_distance: total ?? 5 })],
+        [0, 2, 4, 40].map((i) => ({
+          timestamp: at(i),
+          elapsed_time: i,
+          heart_rate: 120,
+          distance: Math.min(i, 4) * 1.25,
+          ...(i < 4 ? { speed: 1.25 } : {})
+        }))
+      )
+    )
+    await refresh()
+
+    expect(db.workouts).toMatchObject([{ distanceMeters: expected }])
+    expect(db.streams.get('workout-1').distance.at(-1)).toBe(90)
+  })
+
   it('drops the zone times of the replaced streams', async () => {
     Object.assign(db.streams.get('workout-1'), { hrZoneTimes: [1], powerZoneTimes: [1] })
     await refresh()
@@ -261,7 +294,7 @@ describe('a refresh of a stored workout', () => {
     })
 
     const results = await Promise.all(
-      order.map((fitFileId) => run({ fitFileId, externalId: 'health_1', refresh: true }))
+      order.map((fitFileId) => run({ fitFileId, externalId: 'health_1' }))
     )
 
     expect(results).toMatchObject(Array(2).fill({ success: true, workoutId: 'workout-1' }))
@@ -283,12 +316,16 @@ describe('a refresh of a stored workout', () => {
 
     await expect(refresh()).rejects.toThrow('connection lost')
     expect(db.files).toMatchObject([
-      { id: 'old', workoutId: 'workout-1' },
+      // The workout may hold a part of the new file, so neither is linked.
+      { id: 'old', workoutId: null },
       { id: 'file-1', workoutId: null }
     ])
 
     await expect(refresh()).resolves.toMatchObject({ success: true })
-    expect(db.files).toMatchObject([{ id: 'file-1', workoutId: 'workout-1' }])
+    expect(db.files).toMatchObject([
+      { id: 'old', workoutId: null },
+      { id: 'file-1', workoutId: 'workout-1' }
+    ])
   })
 
   it('has nothing to do for a file that is processed', async () => {

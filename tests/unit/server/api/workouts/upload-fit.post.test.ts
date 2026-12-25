@@ -43,6 +43,7 @@ describe('POST /api/workouts/upload-fit for a stored session', () => {
     stored('old')
     vi.mocked(prisma.fitFile.findFirst).mockResolvedValue(null)
     vi.mocked(prisma.fitFile.create).mockResolvedValue({ id: 'f2' } as any)
+    vi.mocked(prisma.fitFile.updateMany).mockResolvedValue({ count: 1 })
     vi.mocked(dispatchTask).mockResolvedValue({ id: 'job-1' } as any)
   })
 
@@ -97,7 +98,7 @@ describe('POST /api/workouts/upload-fit for a stored session', () => {
     expect(prisma.fitFile.create).not.toHaveBeenCalled()
     // It counts as the latest file again
     expect(prisma.fitFile.updateMany).toHaveBeenCalledWith({
-      where: { id: 'f2', workoutId: null },
+      where: { id: 'f2' },
       data: { createdAt: expect.any(Date) }
     })
     expect(dispatchTask).toHaveBeenCalledOnce()

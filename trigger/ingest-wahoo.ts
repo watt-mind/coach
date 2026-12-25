@@ -191,7 +191,8 @@ export const ingestWahooTask = task({
                 data: {
                   userId,
                   filename,
-                  fileData: buffer
+                  fileData: buffer,
+                  createdAt: new Date()
                 }
               })
             } else {
