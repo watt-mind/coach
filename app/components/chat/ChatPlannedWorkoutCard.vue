@@ -438,6 +438,13 @@
     }
   }
 
+  const isWorkoutPending = () => {
+    const syncStatus = String(liveWorkout.value?.syncStatus || '').toUpperCase()
+    const shouldContinueForSync = SYNC_PENDING_STATUSES.has(syncStatus)
+    const shouldContinueForStructure = expectsStructure.value && !hasVisualization.value
+    return shouldContinueForSync || shouldContinueForStructure
+  }
+
   const fetchRunStatus = async () => {
     if (!cardActive || !runId.value) return
 
@@ -452,6 +459,10 @@
     } catch (error: any) {
       runError.value = errorText(error) || t.value('planned_run_read_failed')
       clearRunPolling()
+      if (!isWorkoutPending()) {
+        clearWorkoutPolling()
+        isPolling.value = false
+      }
     }
   }
 
@@ -487,36 +498,22 @@
 
     isPolling.value = true
 
-    if (hasWorkout) {
-      await fetchWorkout()
-      if (isSuperseded()) return
-      workoutPollTimer = setInterval(async () => {
-        if (!cardActive) {
-          clearPolling()
-          return
-        }
-        if (checkStructureWaitTimeout()) {
-          pollError.value = t.value('planned_no_generation')
-          clearPolling()
-          return
-        }
-
-        await fetchWorkout()
-
-        const syncStatus = String(liveWorkout.value?.syncStatus || '').toUpperCase()
-        const hasStructure = hasVisualization.value
-        const shouldContinueForSync = SYNC_PENDING_STATUSES.has(syncStatus)
-        const shouldContinueForStructure = expectsStructure.value && !hasStructure
-
-        if (!shouldContinueForSync && !shouldContinueForStructure && !hasRun) {
-          clearPolling()
-        }
-      }, 4000)
-    }
-
     if (hasRun) {
       await fetchRunStatus()
       if (isSuperseded()) return
+    }
+
+    if (hasWorkout) {
+      await fetchWorkout()
+      if (isSuperseded()) return
+    }
+
+    const runFinished =
+      !hasRun ||
+      Boolean(runError.value) ||
+      Boolean(runStatus.value && FINAL_RUN_STATUSES.has(runStatus.value))
+
+    if (!runFinished) {
       runPollTimer = setInterval(async () => {
         if (!cardActive) {
           clearRunPolling()
@@ -531,15 +528,36 @@
             await fetchWorkout()
           }
 
-          const syncStatus = String(liveWorkout.value?.syncStatus || '').toUpperCase()
-          const waitingSync = SYNC_PENDING_STATUSES.has(syncStatus)
-          const waitingStructure = expectsStructure.value && !hasVisualization.value
-          if (!waitingSync && !waitingStructure) {
+          if (!isWorkoutPending()) {
             clearWorkoutPolling()
             isPolling.value = false
           }
         }
       }, 3000)
+    }
+
+    if (hasWorkout && (isWorkoutPending() || Boolean(runPollTimer))) {
+      workoutPollTimer = setInterval(async () => {
+        if (!cardActive) {
+          clearPolling()
+          return
+        }
+        if (checkStructureWaitTimeout()) {
+          pollError.value = t.value('planned_no_generation')
+          clearPolling()
+          return
+        }
+
+        await fetchWorkout()
+
+        if (!isWorkoutPending() && !runPollTimer) {
+          clearPolling()
+        }
+      }, 4000)
+    }
+
+    if (!workoutPollTimer && !runPollTimer) {
+      isPolling.value = false
     }
   }
 
