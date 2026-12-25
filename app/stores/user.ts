@@ -29,6 +29,13 @@ interface User {
   language?: string
   uiLanguage?: string
   entitlements?: UserEntitlements
+  coachingRole?: {
+    coachedAthletesCount: number
+    pendingCoachRequestsCount: number
+    ownCoachesCount: number
+    isCoachForAnyone: boolean
+    isPureAthlete: boolean
+  }
   activePromotionalGrant?: {
     tier: SubscriptionTier
     endsAt: string
