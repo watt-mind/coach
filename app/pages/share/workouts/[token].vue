@@ -308,6 +308,7 @@
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
   import { getAnalysisStatusColor } from '~/utils/analysis-status'
   import { getAttributionRule } from '~/utils/attribution-rules'
+  import { serializeJsonLd } from '~/utils/publicRichText'
   import PlanAdherence from '~/components/workouts/PlanAdherence.vue'
 
   const { serverError } = useServerMessage()
@@ -406,7 +407,7 @@
       {
         type: 'application/ld+json',
         innerHTML: computed(() =>
-          JSON.stringify({
+          serializeJsonLd({
             '@context': 'https://schema.org',
             '@type': 'Report',
             name: workout.value?.title,

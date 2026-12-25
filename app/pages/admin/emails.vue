@@ -296,11 +296,12 @@
             <div
               class="bg-gray-50 dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 overflow-hidden"
             >
-              <!-- Render the HTML safely using v-html -->
-              <div class="bg-white dark:bg-black p-4 h-[500px] overflow-y-auto">
-                <!-- eslint-disable-next-line vue/no-v-html -->
-                <div class="w-full" v-html="selectedEmail.htmlBody"></div>
-              </div>
+              <iframe
+                sandbox=""
+                :srcdoc="selectedEmail.htmlBody || ''"
+                title="Email preview"
+                class="h-[500px] w-full border-0 bg-white"
+              />
             </div>
           </div>
         </template>

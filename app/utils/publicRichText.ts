@@ -11,7 +11,7 @@ export function escapeHtml(value: string) {
 
 function sanitizePublicUrl(value: string, protocols = ['http:', 'https:']) {
   if (!value) return null
-  if (value.startsWith('/')) return value
+  if (value.startsWith('/') && !value.startsWith('//')) return value
 
   try {
     const url = new URL(value)
@@ -67,4 +67,9 @@ export function renderSafeMarkdown(value?: string | null) {
 
 export function renderSafeInlineMarkdown(value?: string | null) {
   return render(value, (text) => markdown.parseInline(text))
+}
+
+/** Encodes a JSON-LD object for embedding inside a `<script type="application/ld+json">` tag. */
+export function serializeJsonLd(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, '\\u003c')
 }

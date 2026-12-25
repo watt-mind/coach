@@ -287,6 +287,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { serializeJsonLd } from '~/utils/publicRichText'
 
   const { t } = useTranslate('share')
   const { formatLocalizedDate } = useLocalizedDate()
@@ -359,7 +360,7 @@
       {
         type: 'application/ld+json',
         innerHTML: computed(() =>
-          JSON.stringify({
+          serializeJsonLd({
             '@context': 'https://schema.org',
             '@type': 'ProfilePage',
             mainEntity: {

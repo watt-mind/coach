@@ -38,7 +38,7 @@
             <h3 v-if="message.title" class="text-base font-semibold text-highlighted">
               {{ message.title }}
             </h3>
-            <!-- eslint-disable vue/no-v-html -- system messages are written by admins -->
+            <!-- eslint-disable vue/no-v-html -- markdown rendered with renderSafeMarkdown -->
             <div
               class="prose dark:prose-invert max-w-none text-sm leading-relaxed"
               :class="{
@@ -89,7 +89,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { marked } from 'marked'
+  import { renderSafeMarkdown } from '~/utils/publicRichText'
 
   const { t } = useTranslate('dashboard')
 
@@ -108,7 +108,7 @@
 
   const parsedContent = computed(() => {
     if (!message.value?.content) return ''
-    return marked.parse(message.value.content) as string
+    return renderSafeMarkdown(message.value.content)
   })
 
   const typeConfig: Record<string, { color: string; icon: string }> = {
