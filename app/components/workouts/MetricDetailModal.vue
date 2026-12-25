@@ -341,6 +341,8 @@
     const units = distanceUnits.value
     switch (normalizedMetricKey.value) {
       case 'duration':
+      case 'elapsed time':
+      case 'timer time':
         return { unit: 'min', convert: (seconds) => seconds / 60, format: formatSeconds }
       case 'distance':
         return {
@@ -349,6 +351,8 @@
           convert: (meters) => convertDistance(meters, units)
         }
       case 'elevation':
+      case 'total ascent':
+      case 'total descent':
         return {
           unit: getElevationUnitLabel(units),
           convert: (meters) => convertElevation(meters, units)

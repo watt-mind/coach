@@ -65,7 +65,9 @@ describe('MetricDetailModal (CW-1344)', () => {
     ['Feel', '4/5', 4, 5, -20],
     ['Work > FTP', '12.0 kJ', 12000, 10000, 20],
     ["W'", '20.0 kJ', 20000, 20000, 0],
-    ['Duration', '1h 0m 0s', 3600, 4000, -10]
+    ['Duration', '1h 0m 0s', 3600, 4000, -10],
+    ['Elapsed Time', '1h', 3600, 4000, -10],
+    ['Timer Time', '1h', 3600, 4000, -10]
   ])('compares %s as a number', async (metricKey, value, numericValue, before, delta) => {
     vi.stubGlobal('$fetch', async () => historyOf(before))
     const wrapper = await mount({ metricKey, value, numericValue })
@@ -83,6 +85,9 @@ describe('MetricDetailModal (CW-1344)', () => {
     ['Duration', 3725, '1h 2m 5s', '1h 2m 5s'],
     ['Distance', 16093.44, '16.09 km', '10.00 mi'],
     ['Elevation', 1000, '1,000 m', '3,281 ft'],
+    ['Elapsed Time', 3725, '1h 2m 5s', '1h 2m 5s'],
+    ['Total Ascent', 1000, '1,000 m', '3,281 ft'],
+    ['Total Descent', 1000, '1,000 m', '3,281 ft'],
     ['Average Pace', 300, '5:00/km', '8:03/mi'],
     ['Avg Temp', 20, '20.0°C', '68.0°F'],
     ["W'", 20500, '20.5 kJ', '20.5 kJ']

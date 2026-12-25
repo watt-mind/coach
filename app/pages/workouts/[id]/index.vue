@@ -1494,6 +1494,7 @@
           label: t.value('detail_elapsed_time'),
           metricKey: 'Elapsed Time',
           value: formatDuration(Math.round(sessionSummary.totalElapsedTime)),
+          numericValue: sessionSummary.totalElapsedTime,
           source: 'fit'
         })
 
@@ -1503,6 +1504,7 @@
           label: t.value('detail_timer_time'),
           metricKey: 'Timer Time',
           value: formatDuration(Math.round(sessionSummary.totalTimerTime)),
+          numericValue: sessionSummary.totalTimerTime,
           source: 'fit'
         })
 
@@ -1512,6 +1514,7 @@
           label: t.value('metrics_distance'),
           metricKey: 'Distance',
           value: formatDistance(sessionSummary.totalDistance),
+          numericValue: sessionSummary.totalDistance,
           source: 'fit'
         })
 
@@ -1521,6 +1524,7 @@
           label: t.value('detail_total_ascent'),
           metricKey: 'Total Ascent',
           value: formatElevation(sessionSummary.totalAscent),
+          numericValue: sessionSummary.totalAscent,
           source: 'fit'
         })
 
@@ -1530,6 +1534,7 @@
           label: t.value('detail_total_descent'),
           metricKey: 'Total Descent',
           value: formatElevation(sessionSummary.totalDescent),
+          numericValue: sessionSummary.totalDescent,
           source: 'fit'
         })
 
