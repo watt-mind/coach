@@ -6,8 +6,14 @@
       <template #header>
         <UDashboardNavbar>
           <template #leading>
-            <UButton icon="i-ph-arrow-left-bold" color="neutral" variant="ghost" to="/events">
-              {{ t('page_detail_back') }}
+            <UButton
+              icon="i-ph-arrow-left-bold"
+              color="neutral"
+              variant="ghost"
+              to="/events"
+              :aria-label="t('page_detail_back')"
+            >
+              <span class="hidden sm:inline">{{ t('page_detail_back') }}</span>
             </UButton>
           </template>
 
@@ -48,7 +54,7 @@
       </template>
 
       <template #body>
-        <div class="max-w-4xl mx-auto w-full space-y-4 sm:space-y-8">
+        <div class="max-w-4xl mx-auto w-full space-y-4 sm:space-y-6">
           <div v-if="loading" class="flex items-center justify-center py-24">
             <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-muted" />
           </div>
@@ -63,46 +69,29 @@
             />
           </div>
 
-          <div v-else-if="event" class="space-y-4 sm:space-y-8">
-            <!-- 0. THE DATE HEADER -->
-            <UCard class="overflow-hidden">
-              <div class="flex items-center gap-2 sm:justify-between relative z-10 px-4 py-2">
-                <div class="min-w-0 flex-1 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
-                  <!-- Title Section -->
-                  <div class="md:col-span-2">
-                    <div class="text-xs font-medium text-muted mb-1">
-                      {{ formatLongDate(event) }}
-                    </div>
-                    <h1 class="text-2xl font-semibold tracking-tight text-highlighted truncate">
-                      {{ event.title }}
-                    </h1>
-                    <p class="text-xs font-medium text-muted mt-1">
-                      {{
-                        event.type ? eventTypeLabel(t, event.type) : t('page_detail_general_event')
-                      }}
-                      <span v-if="event.subType">/ {{ eventTypeLabel(t, event.subType) }}</span>
-                    </p>
-                  </div>
-
-                  <!-- Priority Badge -->
-                  <div class="hidden md:flex md:col-span-1 items-center justify-end">
-                    <div class="space-y-1 text-right">
-                      <span :class="getPriorityBadgeClass(event.priority)">
-                        {{ t('page_detail_priority', { priority: event.priority }) }}
-                      </span>
-                      <p class="text-xs text-muted font-medium mt-1">
-                        {{ t('page_detail_target_event') }}
-                      </p>
-                    </div>
-                  </div>
-                </div>
+          <div v-else-if="event" class="space-y-4 sm:space-y-6">
+            <header class="flex items-start justify-between gap-4 px-1 sm:px-0">
+              <div class="min-w-0">
+                <h1 class="text-2xl font-semibold tracking-tight text-highlighted wrap-break-word">
+                  {{ event.title }}
+                </h1>
+                <p class="mt-1 text-sm text-muted">
+                  {{ formatLongDate(event) }} ·
+                  {{ event.type ? eventTypeLabel(t, event.type) : t('page_detail_general_event')
+                  }}<template v-if="event.subType"
+                    >, {{ eventTypeLabel(t, event.subType) }}</template
+                  >
+                </p>
               </div>
-            </UCard>
+              <span :class="getPriorityBadgeClass(event.priority)">
+                {{ t('page_detail_priority', { priority: event.priority }) }}
+              </span>
+            </header>
 
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
               <!-- Main Content (2/3) -->
-              <div class="lg:col-span-2 space-y-4 sm:space-y-8">
-                <UCard :ui="{ body: 'p-4 sm:p-6' }">
+              <div class="lg:col-span-2 space-y-4 sm:space-y-6">
+                <UCard :ui="{ body: 'p-4 sm:p-5' }">
                   <!-- Key Stats Grid -->
                   <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
                     <UiStatCard
@@ -136,7 +125,7 @@
                   <!-- Details & Description -->
                   <div
                     v-if="event.description || event.startTime || event.websiteUrl"
-                    class="mt-8 pt-8 border-t border-default space-y-6"
+                    class="mt-5 pt-5 border-t border-default space-y-6"
                   >
                     <div class="flex flex-wrap gap-6">
                       <div v-if="event.startTime" class="space-y-1">
@@ -146,7 +135,7 @@
                         <div
                           class="text-sm font-semibold text-highlighted flex items-center gap-1.5"
                         >
-                          <UIcon name="i-ph-clock-bold" class="w-4 h-4 text-primary" />
+                          <UIcon name="i-ph-clock-bold" class="w-4 h-4 text-muted" />
                           {{ event.startTime }}
                         </div>
                       </div>
@@ -169,9 +158,7 @@
                       <h2 class="text-base font-semibold text-highlighted">
                         {{ t('page_detail_description') }}
                       </h2>
-                      <p
-                        class="text-sm text-default whitespace-pre-wrap leading-relaxed font-medium"
-                      >
+                      <p class="text-sm text-default whitespace-pre-wrap leading-relaxed">
                         {{ event.description }}
                       </p>
                     </div>
@@ -180,12 +167,11 @@
               </div>
 
               <!-- Sidebar (1/3) -->
-              <div class="lg:col-span-1 space-y-4 sm:space-y-8">
+              <div class="lg:col-span-1 space-y-4 sm:space-y-6">
                 <!-- Linked Goals -->
                 <UCard v-if="event.goals && event.goals.length > 0" :ui="{ body: 'p-4 sm:p-5' }">
                   <template #header>
-                    <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-                      <UIcon name="i-ph-flag-bold" class="w-4 h-4 text-primary" />
+                    <h2 class="text-base font-semibold text-highlighted">
                       {{ t('page_detail_linked_goals') }}
                     </h2>
                   </template>
@@ -227,15 +213,21 @@
                 </UCard>
 
                 <!-- Empty State for Sidebar -->
-                <div v-else class="bg-muted rounded-xl p-8 text-center border border-default">
-                  <UIcon name="i-ph-flag-bold" class="w-8 h-8 text-dimmed mx-auto mb-3" />
-                  <p class="text-xs font-medium text-muted">
+                <UCard v-else :ui="{ body: 'p-4 sm:p-5' }">
+                  <p class="text-sm font-medium text-highlighted">
                     {{ t('page_detail_no_goals') }}
                   </p>
-                  <p class="text-xs text-muted font-medium leading-relaxed mt-2 px-4">
-                    {{ t('page_detail_no_goals_hint') }}
-                  </p>
-                </div>
+                  <p class="mt-1 text-sm text-muted">{{ t('page_detail_no_goals_hint') }}</p>
+                  <UButton
+                    color="neutral"
+                    variant="outline"
+                    size="sm"
+                    class="mt-3"
+                    @click="openEditModal"
+                  >
+                    {{ t('page_detail_link_goal') }}
+                  </UButton>
+                </UCard>
               </div>
             </div>
           </div>
@@ -430,11 +422,11 @@
     if (event.city) parts.push(event.city)
     if (event.country) parts.push(event.country)
     if (parts.length === 0 && event.location) return event.location
-    return parts.join(', ')
+    return parts.join(',\u00A0')
   }
 
   function getPriorityBadgeClass(priority: string) {
-    const baseClass = 'px-3 py-1 rounded-lg text-xs font-semibold'
+    const baseClass = 'shrink-0 px-3 py-1 rounded-full text-xs font-semibold'
     switch (priority) {
       case 'A':
         return `${baseClass} bg-warning/10 text-warning`

@@ -6,11 +6,11 @@
       class="overflow-hidden rounded-none border bg-default transition-colors sm:rounded-xl"
       :class="blockChrome(block).card"
     >
-      <div class="border-b px-4 py-5 sm:p-6" :class="blockChrome(block).header">
+      <div class="border-b px-4 py-4 sm:px-6" :class="blockChrome(block).header">
         <div class="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
           <div class="space-y-3">
             <div class="flex flex-wrap items-center gap-2">
-              <UBadge size="sm" variant="solid" :color="blockChrome(block).badgeColor">
+              <UBadge size="sm" variant="soft" :color="blockChrome(block).badgeColor">
                 {{ blockTypeLabel(block.type || 'BLOCK') }}
               </UBadge>
               <span class="text-xs font-medium text-muted">
@@ -19,9 +19,9 @@
             </div>
 
             <div>
-              <h3 class="text-base font-semibold text-highlighted">
+              <h2 class="text-lg font-semibold text-highlighted">
                 {{ block.name }}
-              </h3>
+              </h2>
               <p class="mt-1 text-sm text-muted">
                 {{ getBlockSummary(block) }}
               </p>
@@ -40,12 +40,7 @@
                 }
               "
             >
-              <span class="sm:hidden">{{
-                isCollapsed(block.id) ? t('architect_open') : t('page_close')
-              }}</span>
-              <span class="hidden sm:inline">{{
-                isCollapsed(block.id) ? t('architect_expand') : t('architect_collapse')
-              }}</span>
+              {{ isCollapsed(block.id) ? t('architect_expand') : t('architect_collapse') }}
             </UButton>
             <UButton
               color="neutral"
@@ -58,8 +53,7 @@
                 }
               "
             >
-              <span class="sm:hidden">{{ t('architect_edit') }}</span>
-              <span class="hidden sm:inline">{{ t('architect_edit') }}</span>
+              {{ t('architect_edit') }}
             </UButton>
             <UButton
               color="neutral"
@@ -72,20 +66,19 @@
                 }
               "
             >
-              <span class="sm:hidden">{{ t('index_delete') }}</span>
-              <span class="hidden sm:inline">{{ t('architect_remove') }}</span>
+              {{ t('architect_remove') }}
             </UButton>
           </div>
         </div>
       </div>
 
-      <div v-if="!isCollapsed(block.id)" class="p-0 sm:p-6">
+      <div v-if="!isCollapsed(block.id)" class="p-0 lg:p-6">
         <div class="lg:hidden divide-y divide-default">
           <article
             v-for="week in orderedWeeks(block)"
             :id="`architect-week-${week.id}`"
             :key="`${block.id}-${week.id}-mobile`"
-            class="relative overflow-hidden border-y border-default py-3 first:pt-0 last:pb-0"
+            class="relative overflow-hidden"
             :class="getWeekRowSurface(week)"
           >
             <div
@@ -95,7 +88,7 @@
 
             <div
               data-mouse-shortcut
-              class="border-b border-default px-4 py-4"
+              class="px-4 py-3 sm:px-6"
               @click="
                 () => {
                   void $emit('select-week', week.id)
@@ -104,16 +97,18 @@
             >
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
-                  <div class="text-xs font-medium text-muted">
-                    {{ t('dashboard_week_number', { number: week.weekNumber }) }}
-                  </div>
                   <button
                     type="button"
-                    class="block w-full text-left mt-2 text-lg font-semibold leading-tight text-highlighted"
+                    class="block w-full text-left text-base font-semibold leading-tight text-highlighted"
                     :aria-pressed="activeWeekId === week.id"
                   >
-                    {{ week.focus || t('architect_untitled_week') }}
+                    {{ t('dashboard_week_number', { number: week.weekNumber }) }}
                   </button>
+                  <p v-if="week.focus" class="mt-0.5 text-sm text-toned">{{ week.focus }}</p>
+                  <p class="mt-0.5 text-sm tabular-nums text-muted">
+                    {{ formatMinutes(getWeekSummary(week).scheduledMinutes) }} ·
+                    {{ getWeekSummary(week).scheduledTss }} TSS
+                  </p>
                 </div>
 
                 <div class="flex shrink-0 gap-1">
@@ -135,30 +130,13 @@
                   />
                 </div>
               </div>
-
-              <div class="mt-4 grid grid-cols-2 gap-2">
-                <div class="">
-                  <div class="text-xs font-medium text-muted">
-                    {{ t('architect_minutes') }}
-                  </div>
-                  <div class="mt-1 text-sm font-semibold text-highlighted">
-                    {{ formatMinutes(getWeekSummary(week).scheduledMinutes) }}
-                  </div>
-                </div>
-                <div class="">
-                  <div class="text-xs font-medium text-muted">TSS</div>
-                  <div class="mt-1 text-sm font-semibold text-highlighted">
-                    {{ getWeekSummary(week).scheduledTss }}
-                  </div>
-                </div>
-              </div>
             </div>
 
-            <div class="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 sm:p-3">
+            <div class="divide-y divide-default border-t border-default px-4 sm:px-6">
               <div
                 v-for="dayIndex in 7"
                 :key="`${week.id}-${dayIndex - 1}-mobile`"
-                class="group/day rounded-xl border border-default bg-default p-3"
+                class="grid grid-cols-[2.75rem_minmax(0,1fr)_auto] items-start gap-2 py-1.5"
                 :class="
                   dragOverKey === `${week.id}:${dayIndex - 1}`
                     ? 'ring-2 ring-primary ring-inset'
@@ -168,22 +146,10 @@
                 @dragleave="$emit('dragleave', week.id, dayIndex - 1, $event)"
                 @drop.prevent="$emit('drop', week.id, dayIndex - 1, $event)"
               >
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-medium text-muted">
-                    {{ dayLabels[dayIndex - 1] }}
-                  </span>
-                  <UBadge
-                    v-if="getWorkouts(week, dayIndex - 1).length"
-                    size="xs"
-                    variant="soft"
-                    color="primary"
-                    class="font-semibold"
-                  >
-                    {{ getWorkouts(week, dayIndex - 1).length }}
-                  </UBadge>
-                </div>
-
-                <div class="mt-3 space-y-2">
+                <span class="flex h-11 items-center text-sm text-muted">
+                  {{ dayLabels[dayIndex - 1] }}
+                </span>
+                <div class="min-w-0 space-y-2">
                   <PlanArchitectWorkoutCard
                     v-for="workout in getWorkouts(week, dayIndex - 1)"
                     :key="workout.id"
@@ -193,14 +159,7 @@
                     @remove="(id) => $emit('remove-workout', week.id, id)"
                     @copy-to-library="(w) => $emit('copy-to-library', w)"
                   />
-                  <div
-                    v-if="!getWorkouts(week, dayIndex - 1).length"
-                    class="text-center text-2xs text-muted"
-                  >
-                    {{ t('architect_empty') }}
-                  </div>
                 </div>
-
                 <UDropdownMenu
                   :items="getAddMenuItems(week.id, dayIndex - 1)"
                   :content="{ align: 'end', side: 'bottom' }"
@@ -208,12 +167,10 @@
                   <UButton
                     color="neutral"
                     variant="ghost"
-                    size="xs"
-                    icon="i-ph-plus-circle-bold"
-                    class="mt-3 w-full justify-center"
-                  >
-                    {{ t('architect_add') }}
-                  </UButton>
+                    icon="i-ph-plus-bold"
+                    class="size-11 justify-center"
+                    :aria-label="`${t('architect_add')}, ${dayLabels[dayIndex - 1]}`"
+                  />
                 </UDropdownMenu>
               </div>
             </div>
@@ -246,7 +203,7 @@
               <div
                 :id="`architect-week-${week.id}`"
                 data-mouse-shortcut
-                class="group/rail relative flex min-h-[188px] flex-col justify-between border-r border-default p-3 cursor-pointer"
+                class="group/rail relative flex min-h-[132px] flex-col justify-between border-r border-default p-3 cursor-pointer"
                 :class="getWeekRowSurface(week)"
                 @click="
                   () => {
@@ -258,17 +215,17 @@
                   v-if="activeWeekId === week.id"
                   class="pointer-events-none absolute inset-0 ring-2 ring-primary ring-inset"
                 />
-                <div class="space-y-3">
-                  <div class="text-xs font-medium text-muted">
-                    {{ t('dashboard_week_number', { number: week.weekNumber }) }}
-                  </div>
+                <div>
                   <button
                     type="button"
                     class="block w-full text-left break-words text-sm font-semibold leading-snug text-highlighted"
                     :aria-pressed="activeWeekId === week.id"
                   >
-                    {{ week.focus || t('architect_untitled_week') }}
+                    {{ t('dashboard_week_number', { number: week.weekNumber }) }}
                   </button>
+                  <p v-if="week.focus" class="mt-0.5 line-clamp-3 break-words text-xs text-muted">
+                    {{ week.focus }}
+                  </p>
                   <!-- Zone Distributions -->
                   <div class="mt-4 space-y-4">
                     <div v-for="type in ['power', 'hr'] as const" :key="type">
@@ -334,7 +291,7 @@
               <div
                 v-for="dayIndex in 7"
                 :key="`${week.id}-${dayIndex - 1}`"
-                class="group/day flex min-h-[188px] min-w-0 flex-col border-r border-default p-1.5 last:border-r-0"
+                class="group/day flex min-h-[132px] min-w-0 flex-col border-r border-default p-1.5 last:border-r-0"
                 :class="[
                   getWeekRowSurface(week),
                   dragOverKey === `${week.id}:${dayIndex - 1}`
@@ -345,19 +302,7 @@
                 @dragleave="$emit('dragleave', week.id, dayIndex - 1, $event)"
                 @drop.prevent="$emit('drop', week.id, dayIndex - 1, $event)"
               >
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-medium text-muted">{{ dayLabels[dayIndex - 1] }}</span>
-                  <UBadge
-                    v-if="getWorkouts(week, dayIndex - 1).length"
-                    size="xs"
-                    variant="soft"
-                    color="primary"
-                    class="font-semibold"
-                  >
-                    {{ getWorkouts(week, dayIndex - 1).length }}
-                  </UBadge>
-                </div>
-                <div class="mt-3 flex-1 space-y-2">
+                <div class="flex-1 space-y-2">
                   <PlanArchitectWorkoutCard
                     v-for="workout in getWorkouts(week, dayIndex - 1)"
                     :key="workout.id"
@@ -367,12 +312,6 @@
                     @remove="(id) => $emit('remove-workout', week.id, id)"
                     @copy-to-library="(w) => $emit('copy-to-library', w)"
                   />
-                  <div
-                    v-if="!getWorkouts(week, dayIndex - 1).length"
-                    class="text-2xs text-muted text-center"
-                  >
-                    {{ t('architect_empty') }}
-                  </div>
                 </div>
                 <UDropdownMenu
                   :items="getAddMenuItems(week.id, dayIndex - 1)"
@@ -382,8 +321,9 @@
                     color="neutral"
                     variant="ghost"
                     size="xs"
-                    icon="i-ph-plus-circle-bold"
-                    class="mt-2 justify-center opacity-0 transition-opacity focus-visible:opacity-100 lg:group-hover/day:opacity-100"
+                    icon="i-ph-plus-bold"
+                    class="mt-2 justify-center text-dimmed transition-colors group-hover/day:text-default"
+                    :aria-label="`${t('architect_add')}, ${dayLabels[dayIndex - 1]}`"
                   >
                     {{ t('architect_add') }}
                   </UButton>
@@ -392,23 +332,16 @@
 
               <!-- Week Summary -->
               <div
-                class="min-h-[188px] border-l border-default p-3"
+                class="min-h-[132px] border-l border-default p-3"
                 :class="getWeekRowSurface(week)"
               >
-                <div class="text-xs font-medium text-muted">
-                  {{ t('architect_summary') }}
-                </div>
-                <div class="mt-3 divide-y divide-default">
-                  <div
-                    v-for="metric in ['minutes', 'tss'] as const"
-                    :key="metric"
-                    class="py-3 first:pt-0 last:pb-0"
-                  >
-                    <div class="flex items-center justify-between gap-2">
+                <div class="space-y-4">
+                  <div v-for="metric in ['minutes', 'tss'] as const" :key="metric">
+                    <div>
                       <div class="text-xs font-medium text-muted">
-                        {{ metric === 'minutes' ? t('architect_minutes') : 'TSS' }}
+                        {{ metric === 'minutes' ? t('architect_time') : 'TSS' }}
                       </div>
-                      <div class="text-2xs font-semibold text-highlighted">
+                      <div class="text-sm font-semibold tabular-nums text-highlighted">
                         {{
                           metric === 'minutes'
                             ? formatMinutes(getWeekSummary(week).scheduledMinutes)
@@ -417,7 +350,7 @@
                       </div>
                     </div>
                     <UProgress
-                      :aria-label="`${t('dashboard_week_number', { number: week.weekNumber })}: ${metric === 'minutes' ? t('architect_minutes') : 'TSS'}`"
+                      :aria-label="`${t('dashboard_week_number', { number: week.weekNumber })}: ${metric === 'minutes' ? t('architect_time') : 'TSS'}`"
                       class="mt-1.5"
                       size="xs"
                       :color="metric === 'minutes' ? 'primary' : 'neutral'"

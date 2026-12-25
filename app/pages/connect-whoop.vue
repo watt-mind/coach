@@ -1,154 +1,57 @@
 <template>
-  <UDashboardPanel>
-    <template #header>
-      <UDashboardNavbar :title="p('title', 'Connect WHOOP')">
-        <template #leading>
-          <UButton
-            icon="i-ph-arrow-left-bold"
-            variant="ghost"
-            color="neutral"
-            @click="
-              () => {
-                void goBack()
-              }
-            "
-          >
-            {{ back() }}
-          </UButton>
-        </template>
-      </UDashboardNavbar>
+  <SettingsConnectServiceCard
+    :title="p('title', 'Connect WHOOP')"
+    provider="WHOOP"
+    logo="/images/logos/whoop_square.svg"
+    :description="p('subtitle', 'Connect your WHOOP account to sync recovery and sleep data.')"
+    back-to="/dashboard"
+    :submit-text="
+      isWhoopDisabled
+        ? p('unavailable_button', 'Temporarily unavailable')
+        : p('button', 'Connect WHOOP')
+    "
+    :loading="connecting"
+    :features="[
+      p('get_recovery', 'Daily recovery scores and readiness metrics'),
+      p('get_hrv', 'Heart rate variability (HRV) data'),
+      p('get_sleep', 'Sleep quality and duration tracking'),
+      p('get_rhr', 'Resting heart rate trends'),
+      p('get_spo2', 'SpO2 measurements')
+    ]"
+    :permissions="[
+      p('perm_recovery', 'Read recovery data'),
+      p('perm_sleep', 'Read sleep data'),
+      p('perm_workout', 'Read workout data'),
+      p('perm_profile', 'Read profile information'),
+      p('perm_body', 'Read body measurements')
+    ]"
+    :info="
+      tr(
+        'connect_redirect_secure',
+        'You sign in at {provider} itself. We never see your password. You can revoke access there at any time.',
+        { provider: 'WHOOP' }
+      )
+    "
+    :disabled="isWhoopDisabled"
+    @connect="connect"
+  >
+    <template v-if="isWhoopDisabled" #notice>
+      <UAlert
+        color="warning"
+        variant="soft"
+        icon="i-ph-warning-bold"
+        :title="p('disabled_title', 'WHOOP integration is temporarily unavailable')"
+        :description="
+          p('disabled_desc', 'WHOOP connections are currently disabled on coachwatts.com.')
+        "
+      />
     </template>
-
-    <template #body>
-      <div class="w-full max-w-2xl mx-auto">
-        <UCard>
-          <template #header>
-            <div class="flex items-center gap-4">
-              <div
-                class="w-12 h-12 bg-white/10 rounded-lg flex items-center justify-center overflow-hidden ring-1 ring-white/20"
-              >
-                <img
-                  src="/images/logos/whoop_square.svg"
-                  :alt="tr('connect_logo_alt', '{provider} Logo', { provider: 'WHOOP' })"
-                  class="w-8 h-8 object-contain"
-                />
-              </div>
-              <div>
-                <h2 class="text-lg font-semibold text-highlighted">
-                  {{ p('title', 'Connect WHOOP') }}
-                </h2>
-                <p class="text-sm text-muted">
-                  {{ p('subtitle', 'Connect your WHOOP account to sync recovery and sleep data.') }}
-                </p>
-              </div>
-            </div>
-          </template>
-
-          <div class="space-y-6">
-            <UAlert
-              v-if="isWhoopDisabled"
-              color="warning"
-              variant="soft"
-              icon="i-ph-warning-bold"
-              :title="p('disabled_title', 'WHOOP integration is temporarily unavailable')"
-              :description="
-                p('disabled_desc', 'WHOOP connections are currently disabled on coachwatts.com.')
-              "
-            />
-
-            <div>
-              <h3 class="text-base font-semibold text-highlighted mb-2">
-                {{ tr('connect_what_youll_get', `What you'll get:`) }}
-              </h3>
-              <ul class="text-sm text-muted space-y-2">
-                <li>• {{ p('get_recovery', 'Daily recovery scores and readiness metrics') }}</li>
-                <li>• {{ p('get_hrv', 'Heart rate variability (HRV) data') }}</li>
-                <li>• {{ p('get_sleep', 'Sleep quality and duration tracking') }}</li>
-                <li>• {{ p('get_rhr', 'Resting heart rate trends') }}</li>
-                <li>• {{ p('get_spo2', 'SpO2 measurements') }}</li>
-              </ul>
-            </div>
-
-            <div>
-              <div class="flex gap-3">
-                <UIcon name="i-ph-info-bold" class="w-5 h-5 text-muted flex-shrink-0 mt-0.5" />
-                <div class="text-sm">
-                  <p class="font-medium text-default mb-1">
-                    {{ secureOAuthTitle() }}
-                  </p>
-                  <p class="text-default">
-                    {{
-                      tr(
-                        'connect_redirect_secure',
-                        `You'll be redirected to {provider}'s secure login page. We never see your password. You can revoke access anytime from your {provider} account settings.`,
-                        { provider: 'WHOOP' }
-                      )
-                    }}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div class="space-y-3">
-              <h3 class="text-base font-semibold text-highlighted">
-                {{ tr('connect_permissions_title', `Permissions we'll request:`) }}
-              </h3>
-              <div class="space-y-2 text-sm text-muted">
-                <div class="flex items-center gap-2">
-                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
-                  <span>{{ p('perm_recovery', 'Read recovery data') }}</span>
-                </div>
-                <div class="flex items-center gap-2">
-                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
-                  <span>{{ p('perm_sleep', 'Read sleep data') }}</span>
-                </div>
-                <div class="flex items-center gap-2">
-                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
-                  <span>{{ p('perm_workout', 'Read workout data') }}</span>
-                </div>
-                <div class="flex items-center gap-2">
-                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
-                  <span>{{ p('perm_profile', 'Read profile information') }}</span>
-                </div>
-                <div class="flex items-center gap-2">
-                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
-                  <span>{{ p('perm_body', 'Read body measurements') }}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <template #footer>
-            <div class="flex justify-end gap-3">
-              <UButton to="/dashboard" color="neutral" variant="outline">{{ cancel() }}</UButton>
-              <UButton
-                :loading="connecting"
-                color="primary"
-                :disabled="isWhoopDisabled"
-                @click="
-                  () => {
-                    void connect()
-                  }
-                "
-              >
-                {{
-                  isWhoopDisabled
-                    ? p('unavailable_button', 'Temporarily unavailable')
-                    : p('button', 'Connect WHOOP')
-                }}
-              </UButton>
-            </div>
-          </template>
-        </UCard>
-      </div>
-    </template>
-  </UDashboardPanel>
+  </SettingsConnectServiceCard>
 </template>
 
 <script setup lang="ts">
   const toast = useToast()
-  const router = useRouter()
-  const { p, tr, back, cancel, failedTitle, secureOAuthTitle } = useConnectI18n('whoop')
+  const { p, tr, failedTitle } = useConnectI18n('whoop')
 
   definePageMeta({
     middleware: 'auth'
@@ -170,10 +73,6 @@
     const hostname = import.meta.client ? window.location.hostname : useRequestURL().hostname
     return hostname === 'coachwatts.com' || hostname === 'www.coachwatts.com'
   })
-
-  const goBack = () => {
-    router.push('/dashboard')
-  }
 
   const connect = async () => {
     if (isWhoopDisabled.value) return

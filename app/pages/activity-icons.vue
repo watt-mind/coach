@@ -16,7 +16,9 @@
               class="flex flex-col items-center justify-center transition-colors"
             >
               <UiSportIcon :type="type" size="lg" />
-              <span class="font-semibold text-sm text-center">{{ type }}</span>
+              <span class="max-w-full break-words text-center text-sm font-semibold">
+                {{ activityTypeLabel(type) }}
+              </span>
             </div>
           </div>
         </UCard>
@@ -31,6 +33,7 @@
 
   const { t } = useTranslate('common')
 
+  const { activityTypeLabel } = useEnumLabel()
   const activityTypes = Object.keys(WORKOUT_ICONS)
 
   useHead({

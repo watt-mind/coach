@@ -219,6 +219,19 @@ describe('charge.refunded', () => {
     expect(tier()).toBe('FREE')
   })
 
+  it.each([
+    ['later', now + 60],
+    ['in the same second', now],
+    ['with an earlier time', now - 60]
+  ])('holds when the purchase is recorded only afterwards, %s', async (_name, created) => {
+    db.seed({ id: 'user_coach', stripeCustomerId: 'cus_coach' })
+    await refund('current')
+    expect(db.rows[0]!.status).toBe('REVOKED')
+
+    await deliver('customer.subscription.created', subscriptions.sub_coach, created)
+    expect(tier()).toBe('FREE')
+  })
+
   it('leaves the plan alone after a partial refund', async () => {
     await deliver('charge.refunded', {
       id: 'ch_1',
@@ -248,7 +261,14 @@ describe('charge.refunded', () => {
     ['another subscription', 'sub_other_app'],
     ['a single purchase', null]
   ])('ignores a refund for %s of the shared account', async (_name, sub) => {
-    subscriptions.sub_other_app = subscription('sub_other_app')
+    const items = { data: [{ price: { id: 'price_other', product: 'prod_other' } }] }
+    subscriptions.sub_other_app = subscription('sub_other_app', { items })
+    const { resolveSubscriptionTier } =
+      await import('../../../../../server/utils/subscription-tier')
+    vi.mocked(resolveSubscriptionTier).mockImplementation((async (item: any) => {
+      if (item.price.id === 'price_other') throw new Error('Unknown product')
+      return 'PRO'
+    }) as any)
     invoices.push(invoice('other', { sub }))
     await refund('other')
     expect(tier()).toBe('PRO')

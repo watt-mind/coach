@@ -97,8 +97,6 @@
   "user_count": "{count} 位用户",
   "view_logs": "查看最近日志",
   "visibility": "可见性",
-  "visibility_admin_help": "公开应用会显示在公开的 OAuth 应用目录中。",
-  "visibility_locked_help": "只有管理员可以更改应用是否公开。",
   "webhook_confirm_desc": "请确认生成或重新生成 Webhook 签名密钥。",
   "webhook_failed": "生成 Webhook 密钥失败",
   "webhook_generated": "已生成 Webhook 密钥",

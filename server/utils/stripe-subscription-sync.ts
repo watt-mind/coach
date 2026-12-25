@@ -9,9 +9,11 @@ import { projectProviderSubscriptions } from '../../shared/provider-subscription
 import { prisma } from './db'
 import {
   canonicalSubscriptionFields,
+  ensureLegacyStripeSubscription,
   findKeptOldStripeRow,
   isKeptOldStripeRow,
   recomputeCanonicalSubscription,
+  releaseStripeSubscriptionId,
   upsertProviderSubscription
 } from './provider-subscriptions'
 import { getSubscriptionEntitlementEnd, isSubscriptionEnding } from './stripe-subscription-period'
@@ -95,6 +97,50 @@ export function stripeSyncTime() {
   return new Date(Math.floor(Date.now() / 1000) * 1000)
 }
 
+function expireStripeRows(
+  userId: string,
+  externalId: { in: string[] } | { notIn: string[] },
+  syncedAt: Date
+) {
+  return prisma.providerSubscription.updateMany({
+    where: {
+      userId,
+      provider: 'STRIPE',
+      externalId,
+      status: { notIn: ENDED },
+      OR: [{ lastEventAt: null }, { lastEventAt: { lt: syncedAt } }]
+    },
+    data: {
+      status: 'EXPIRED',
+      rawStatus: 'ENDED_IN_STRIPE',
+      entitlementEnd: null,
+      autoRenew: false,
+      lastEventAt: syncedAt
+    }
+  })
+}
+
+/**
+ * End only the subscriptions Stripe reports as over, for a sync that cannot tell the current plan.
+ * Returns whether the user's own subscription was one of them.
+ */
+export async function endStripeSubscriptions(userId: string, endedIds: string[], syncedAt: Date) {
+  if (endedIds.length === 0) return false
+  // The plan can be stored on the user only.
+  await ensureLegacyStripeSubscription(userId)
+  const { count } = await expireStripeRows(userId, { in: endedIds }, syncedAt)
+  if (count > 0) await recomputeCanonicalSubscription(userId)
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { stripeSubscriptionId: true }
+  })
+  const currentId = user?.stripeSubscriptionId
+  if (!currentId || !endedIds.includes(currentId)) return false
+  await releaseStripeSubscriptionId(userId, currentId)
+  return true
+}
+
 /**
  * Store what Stripe reports as the user's subscription (null: none left) and recompute their
  * access from all providers. Next to a current subscription only the rows in `endedIds` are
@@ -119,22 +165,7 @@ export async function recordStripeSubscription(
   if (!state || endedIds.length > 0) {
     const keptId = state ? undefined : (await findKeptOldStripeRow(userId))?.externalId
     const keptIds = keptId && !endedIds.includes(keptId) ? [keptId] : []
-    await prisma.providerSubscription.updateMany({
-      where: {
-        userId,
-        provider: 'STRIPE',
-        externalId: state ? { in: endedIds } : { notIn: keptIds },
-        status: { notIn: ENDED },
-        OR: [{ lastEventAt: null }, { lastEventAt: { lt: syncedAt } }]
-      },
-      data: {
-        status: 'EXPIRED',
-        rawStatus: 'ENDED_IN_STRIPE',
-        entitlementEnd: null,
-        autoRenew: false,
-        lastEventAt: syncedAt
-      }
-    })
+    await expireStripeRows(userId, state ? { in: endedIds } : { notIn: keptIds }, syncedAt)
   }
   if (state) {
     const { stale } = await upsertProviderSubscription(

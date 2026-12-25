@@ -1,7 +1,7 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    :title="t('preview_modal_title')"
+    :title="template?.title || t('preview_modal_title')"
     :ui="{ content: 'sm:max-w-4xl md:max-w-[1200px] lg:max-w-[1400px]' }"
   >
     <template #body>

@@ -76,7 +76,6 @@
   "pmc_form_tip": "レースに「最適」なフォームは通常＋5～＋25です。TSBが大きくマイナス（－20未満）なら疲労が強く、回復が必要です。",
   "pmc_load_error": "パフォーマンス指標を読み込めませんでした",
   "pmc_modal_tip": "ヒント",
-  "pmc_modal_description": "トレーニング負荷の指標と、フィットネス・疲労・フォームへの影響を科学的に解説します。",
   "pmc_modal_formula": "計算方法",
   "pmc_per_session": "1セッションあたり",
   "pmc_recovery_context": "回復メモ: {events}",
@@ -87,7 +86,7 @@
   "profile_header": "アスリートプロフィール",
   "profile_nutrition_title": "栄養目標の遵守",
   "profile_recovery_title": "回復能力",
-  "profile_sync": "同期: {date}",
+  "profile_sync": "更新：{date}",
   "toast_generation_started_desc": "AIがすべての指標に関するインサイトを生成しています。これには数分かかる場合があります。",
   "toast_generation_started_title": "インサイトの生成を開始しました",
   "toast_generation_failed_title": "生成に失敗しました",
@@ -193,7 +192,7 @@
   "highlights_training_load": "トレーニング負荷（TSS）",
   "highlights_points": "ポイント",
   "highlights_load_ratio": "負荷比（ACWR）",
-  "highlights_load_ratio_help": "急性・慢性負荷比。0.8〜1.3が最適で、1.5超はけがのリスクが高いことを示します。",
+  "highlights_load_ratio_help": "直近7日間の負荷を6週間の平均と比べた値です。0.8〜1.3が良い範囲で、1.5を超えるとけがのリスクが高まります。4週間以上のワークアウトが必要です。",
   "highlights_no_data": "データなし",
   "highlights_optimal": "最適",
   "highlights_high_risk": "高リスク",
@@ -203,8 +202,6 @@
   "bests_summary_running": "ランニング",
   "bests_summary_cycling": "サイクリング",
   "bests_summary_swimming": "水泳",
-  "bests_summary_peak": "ピーク {value}",
-  "bests_summary_max_climb": "最大獲得標高",
   "chart_empty": "データはまだありません",
   "chart_power": "パワー",
   "chart_heart_rate": "心拍数",
@@ -232,5 +229,6 @@
   "scope_sports": "スポーツ",
   "scope_tags": "タグ",
   "generation_failed": "生成できませんでした",
-  "zones_empty": "この期間のトレーニングデータはありません。"
+  "zones_empty": "この期間のトレーニングデータはありません。",
+  "highlights_too_little_data": "データ不足"
 }

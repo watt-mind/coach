@@ -24,7 +24,7 @@
     :ui="{ content: 'sm:max-w-3xl' }"
   >
     <template #body>
-      <div class="p-4 sm:p-6">
+      <div>
         <div v-if="loadingTemplates" class="flex justify-center p-8">
           <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
         </div>
@@ -48,9 +48,6 @@
                 class="w-6 h-6 text-primary shrink-0"
               />
               <span class="font-semibold text-base flex-1">{{ template.name }}</span>
-              <UBadge v-if="template.isSystem" size="sm" variant="subtle" color="neutral">{{
-                t('select_system_badge', 'System')
-              }}</UBadge>
             </div>
             <p class="text-sm text-muted line-clamp-2">{{ template.description }}</p>
           </UButton>
@@ -80,23 +77,12 @@
             </p>
           </UButton>
         </div>
-
-        <div class="mt-8 pt-4 border-t border-default flex justify-between items-center">
-          <p class="text-xs text-muted">
-            {{ t('select_templates_hint', 'You can define your own report templates soon.') }}
-          </p>
-          <UButton
-            color="neutral"
-            variant="outline"
-            @click="
-              () => {
-                showSelectModal = false
-              }
-            "
-            >{{ t('select_cancel', 'Cancel') }}</UButton
-          >
-        </div>
       </div>
+    </template>
+    <template #footer>
+      <UButton color="neutral" variant="outline" @click="showSelectModal = false">
+        {{ t('select_cancel', 'Cancel') }}
+      </UButton>
     </template>
   </UModal>
 
@@ -140,9 +126,7 @@
         </div>
 
         <!-- Reports Table -->
-        <div
-          class="bg-default rounded-xl overflow-hidden ring-1 ring-default border border-default"
-        >
+        <div class="bg-default rounded-xl overflow-hidden border border-default">
           <div v-if="reportStore.status === 'pending'" class="hidden md:block overflow-x-auto">
             <table class="min-w-full divide-y divide-default">
               <thead class="bg-muted">
@@ -195,7 +179,7 @@
             <UButton
               size="sm"
               color="neutral"
-              variant="solid"
+              variant="outline"
               class="mt-2"
               @click="() => reportStore.fetchReports()"
               >{{ t('list_error_retry', 'Retry') }}</UButton

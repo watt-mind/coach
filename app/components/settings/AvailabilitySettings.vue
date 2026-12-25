@@ -44,6 +44,8 @@
 
   watch(() => props.initialAvailability, initialize, { immediate: true })
 
+  const dayName = (day: any) => days.value[day.dayOfWeek === 0 ? 6 : day.dayOfWeek - 1]
+
   function addSlot(day: any, template?: any) {
     if (!day.slots) day.slots = []
 
@@ -126,13 +128,17 @@
 
   defineExpose({ getAvailability })
 
-  const activityTypes = Object.keys(WORKOUT_ICONS)
-    .sort()
-    .map((type) => ({
-      label: type,
-      value: type,
-      icon: WORKOUT_ICONS[type]
-    }))
+  const { activityTypeLabel } = useEnumLabel()
+
+  const activityTypes = computed(() =>
+    Object.keys(WORKOUT_ICONS)
+      .sort()
+      .map((type) => ({
+        label: activityTypeLabel(type),
+        value: type,
+        icon: WORKOUT_ICONS[type]
+      }))
+  )
 
   const templateGroups = [
     {
@@ -231,240 +237,173 @@
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div
-      v-for="day in availability"
-      :key="day.dayOfWeek"
-      class="flex flex-col gap-6 p-4 sm:p-6 bg-muted border-b border-default transition-all hover:bg-muted group/day first:rounded-t-xl last:rounded-b-xl last:border-b-0"
-    >
-      <!-- Row 1: Header (Day Info & Controls) -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between w-full gap-3 sm:gap-4">
-        <!-- Top Row on Mobile: Day + Badge and More Options -->
-        <div class="flex items-center justify-between sm:justify-start w-full sm:w-auto gap-4">
-          <div class="flex items-center gap-3">
-            <h3
-              class="text-base font-semibold text-highlighted group-hover/day:text-primary transition-colors"
-            >
-              {{ days[day.dayOfWeek === 0 ? 6 : day.dayOfWeek - 1] }}
-            </h3>
-            <div class="flex items-center gap-2">
-              <UBadge
-                v-if="day.slots?.length > 0"
-                size="xs"
-                variant="subtle"
-                color="primary"
-                class="font-semibold px-1.5 py-0"
-              >
-                {{ day.slots.length }}
-              </UBadge>
-              <span v-else class="text-xs font-medium text-muted">{{
-                t('availability_rest_day')
-              }}</span>
-            </div>
-          </div>
-
-          <!-- Ellipsis on mobile only (Right aligned) -->
-          <div class="sm:hidden">
-            <UDropdownMenu
-              :items="[
-                [
-                  {
-                    label: t('availability_copy_weekdays'),
-                    icon: 'i-ph-copy-bold',
-                    onSelect: () => copyToWeekdays(day)
-                  },
-                  {
-                    label: t('availability_clear_day'),
-                    icon: 'i-ph-trash-bold',
-                    color: 'error',
-                    onSelect: () => clearDay(day)
-                  }
-                ]
-              ]"
-              :content="{ align: 'end' }"
-            >
-              <UButton
-                :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-                color="neutral"
-                variant="ghost"
-                icon="i-ph-dots-three-bold"
-                size="sm"
-              />
-            </UDropdownMenu>
-          </div>
+  <div class="divide-y divide-default border-t border-default">
+    <div v-for="day in availability" :key="day.dayOfWeek" class="px-4 py-3 sm:px-5">
+      <div class="flex items-center gap-2">
+        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
+          <h3 class="text-sm font-semibold text-highlighted">{{ dayName(day) }}</h3>
+          <UBadge v-if="day.slots?.length > 0" size="xs" variant="subtle" color="primary">
+            {{ day.slots.length }}
+          </UBadge>
+          <span v-else class="text-xs font-medium text-muted">{{
+            t('availability_rest_day')
+          }}</span>
         </div>
 
-        <!-- Add Session and Desktop controls -->
-        <div class="flex items-center gap-2 w-full sm:w-auto">
-          <UDropdownMenu
-            :items="[
-              ...templateGroups.map((group) => [
-                { label: t(group.labelKey), type: 'label' as const },
-                ...group.items.map(({ labelKey, ...template }) => ({
-                  label: t(labelKey),
-                  icon: template.activityTypes[0]
-                    ? WORKOUT_ICONS[template.activityTypes[0]]
-                    : 'i-ph-plus-bold',
-                  onSelect: () => addSlot(day, template)
-                }))
-              ]),
-              [
-                {
-                  label: t('availability_custom_session'),
-                  icon: 'i-ph-sliders-horizontal-bold',
-                  onSelect: () => addSlot(day)
-                }
-              ]
-            ]"
-            class="w-full sm:w-auto"
-            :content="{ align: 'end' }"
+        <UDropdownMenu
+          :items="[
+            ...templateGroups.map((group) => [
+              { label: t(group.labelKey), type: 'label' as const },
+              ...group.items.map(({ labelKey, ...template }) => ({
+                label: t(labelKey),
+                icon: template.activityTypes[0]
+                  ? WORKOUT_ICONS[template.activityTypes[0]]
+                  : 'i-ph-plus-bold',
+                onSelect: () => addSlot(day, template)
+              }))
+            ]),
+            [
+              {
+                label: t('availability_custom_session'),
+                icon: 'i-ph-sliders-horizontal-bold',
+                onSelect: () => addSlot(day)
+              }
+            ]
+          ]"
+          :content="{ align: 'end' }"
+        >
+          <UButton
+            variant="outline"
+            color="neutral"
+            icon="i-ph-plus-bold"
+            size="sm"
+            :aria-label="`${dayName(day)}: ${t('availability_add_session')}`"
           >
-            <UButton
-              variant="outline"
-              color="neutral"
-              icon="i-ph-plus-bold"
-              size="sm"
-              class="w-full sm:w-auto justify-center sm:justify-start"
-              :label="t('availability_add_session')"
-            />
-          </UDropdownMenu>
-
-          <!-- Ellipsis on desktop only -->
-          <div class="hidden sm:block">
-            <UDropdownMenu
-              :items="[
-                [
-                  {
-                    label: t('availability_copy_weekdays'),
-                    icon: 'i-ph-copy-bold',
-                    onSelect: () => copyToWeekdays(day)
-                  },
-                  {
-                    label: t('availability_clear_day'),
-                    icon: 'i-ph-trash-bold',
-                    color: 'error',
-                    onSelect: () => clearDay(day)
-                  }
-                ]
-              ]"
-              :content="{ align: 'end' }"
-            >
-              <UButton
-                :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-                color="neutral"
-                variant="ghost"
-                icon="i-ph-dots-three-bold"
-                size="sm"
-              />
-            </UDropdownMenu>
-          </div>
-        </div>
+            <span class="hidden sm:inline">{{ t('availability_add_session') }}</span>
+          </UButton>
+        </UDropdownMenu>
+        <UDropdownMenu
+          :items="[
+            [
+              {
+                label: t('availability_copy_weekdays'),
+                icon: 'i-ph-copy-bold',
+                onSelect: () => copyToWeekdays(day)
+              },
+              {
+                label: t('availability_clear_day'),
+                icon: 'i-ph-trash-bold',
+                color: 'error',
+                onSelect: () => clearDay(day)
+              }
+            ]
+          ]"
+          :content="{ align: 'end' }"
+        >
+          <UButton
+            :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
+            color="neutral"
+            variant="ghost"
+            icon="i-ph-dots-three-bold"
+            size="sm"
+          />
+        </UDropdownMenu>
       </div>
 
-      <!-- Row 2: Sessions -->
-      <div class="w-full">
+      <div
+        v-if="day.slots?.length"
+        class="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3"
+      >
         <div
-          v-if="!day.slots || day.slots.length === 0"
-          class="h-full min-h-[64px] flex items-center p-4 bg-default rounded-xl border border-dashed border-default"
+          v-for="(slot, idx) in day.slots"
+          :key="slot.id"
+          class="bg-muted rounded-lg p-3 sm:p-4 group/slot"
         >
-          <div class="flex items-center gap-3 text-muted">
-            <UIcon name="i-ph-moon-bold" class="size-4" />
-            <span class="text-xs font-medium">{{ t('availability_no_sessions') }}</span>
-          </div>
-        </div>
-
-        <div v-else class="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-6">
-          <div
-            v-for="(slot, idx) in day.slots"
-            :key="slot.id"
-            class="bg-default border border-default rounded-xl p-4 sm:p-5 group/slot transition-all hover:ring-1 hover:ring-primary/25 hover:border-primary/25"
-          >
-            <div class="space-y-4">
-              <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2 flex-1">
-                  <UIcon name="i-ph-calendar-dots-bold" class="size-4 text-muted" />
-                  <UInput
-                    v-model="slot.name"
-                    :aria-label="t('availability_session_name')"
-                    size="sm"
-                    variant="none"
-                    class="font-semibold text-highlighted p-0 h-auto text-base flex-1"
-                    :placeholder="t('availability_session_name')"
-                  />
-                </div>
-                <UButton
-                  :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-                  color="error"
-                  variant="ghost"
-                  icon="i-ph-x-bold"
-                  size="xs"
-                  class="opacity-0 group-hover/slot:opacity-100 transition-opacity -mr-1"
-                  @click="
-                    () => {
-                      void removeSlot(day, idx as number)
-                    }
-                  "
+          <div class="space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 flex-1">
+                <UIcon name="i-ph-calendar-dots-bold" class="size-4 text-muted" />
+                <UInput
+                  v-model="slot.name"
+                  :aria-label="t('availability_session_name')"
+                  size="sm"
+                  variant="none"
+                  class="font-semibold text-highlighted p-0 h-auto text-base flex-1"
+                  :placeholder="t('availability_session_name')"
                 />
               </div>
+              <UButton
+                :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
+                color="error"
+                variant="ghost"
+                icon="i-ph-x-bold"
+                size="xs"
+                class="lg:opacity-0 group-hover/slot:opacity-100 focus-visible:opacity-100 -mr-1"
+                @click="
+                  () => {
+                    void removeSlot(day, idx as number)
+                  }
+                "
+              />
+            </div>
 
-              <div class="flex flex-row items-start gap-4">
-                <UFormField :label="t('availability_start_time')" class="flex-1">
-                  <UInput v-model="slot.startTime" type="time" size="sm" class="w-full" />
-                </UFormField>
-                <UFormField :label="t('availability_duration')" class="flex-1">
-                  <UInput v-model="slot.duration" type="number" size="sm" class="w-full">
-                    <template #trailing>
-                      <span class="text-muted text-xs">min</span>
-                    </template>
-                  </UInput>
-                </UFormField>
+            <div class="flex flex-row items-start gap-4">
+              <UFormField :label="t('availability_start_time')" class="flex-1">
+                <UInput v-model="slot.startTime" type="time" size="sm" class="w-full" />
+              </UFormField>
+              <UFormField :label="t('availability_duration')" class="flex-1">
+                <UInput v-model="slot.duration" type="number" size="sm" class="w-full">
+                  <template #trailing>
+                    <span class="text-muted text-xs">min</span>
+                  </template>
+                </UInput>
+              </UFormField>
+            </div>
+
+            <USelectMenu
+              v-model="slot.activityTypes"
+              :aria-label="`${slot.name || t('availability_session_name')}: ${$t({ key: 'sports', ns: 'a11y' })}`"
+              multiple
+              :items="activityTypes"
+              size="sm"
+              :placeholder="t('availability_all_sports')"
+              class="w-full"
+              value-key="value"
+              variant="outline"
+              color="neutral"
+              :ui="{
+                content:
+                  'bg-default shadow-sm border border-default rounded-xl overflow-hidden p-1',
+                item: 'rounded-lg cursor-pointer'
+              }"
+            />
+
+            <div class="flex items-center justify-between pt-2 border-t border-default">
+              <div class="flex items-center gap-1">
+                <UTooltip :text="t('availability_force_indoor')">
+                  <UButton
+                    :aria-pressed="slot.indoorOnly"
+                    :color="slot.indoorOnly ? 'primary' : 'neutral'"
+                    :variant="slot.indoorOnly ? 'subtle' : 'ghost'"
+                    icon="i-ph-house-bold"
+                    size="xs"
+                    :label="t('availability_indoor_only')"
+                    @click="
+                      () => {
+                        slot.indoorOnly = !slot.indoorOnly
+                      }
+                    "
+                  />
+                </UTooltip>
               </div>
 
-              <USelectMenu
-                v-model="slot.activityTypes"
-                :aria-label="`${slot.name || t('availability_session_name')}: ${$t({ key: 'sports', ns: 'a11y' })}`"
-                multiple
-                :items="activityTypes"
-                size="sm"
-                :placeholder="t('availability_all_sports')"
-                class="w-full"
-                value-key="value"
-                variant="outline"
-                color="neutral"
-                :ui="{
-                  content:
-                    'bg-default shadow-sm border border-default rounded-xl overflow-hidden p-1',
-                  item: 'rounded-lg cursor-pointer'
-                }"
-              />
-
-              <div class="flex items-center justify-between pt-2 border-t border-default">
-                <div class="flex items-center gap-1">
-                  <UTooltip :text="t('availability_force_indoor')">
-                    <UButton
-                      :aria-pressed="slot.indoorOnly"
-                      :color="slot.indoorOnly ? 'primary' : 'neutral'"
-                      :variant="slot.indoorOnly ? 'subtle' : 'ghost'"
-                      icon="i-ph-house-bold"
-                      size="xs"
-                      :label="t('availability_indoor_only')"
-                      @click="
-                        () => {
-                          slot.indoorOnly = !slot.indoorOnly
-                        }
-                      "
-                    />
-                  </UTooltip>
-                </div>
-
-                <div class="flex items-center gap-1.5">
-                  <UiSportIcon
-                    v-for="type in (slot.activityTypes as string[])?.slice(0, 3)"
-                    :key="type"
-                    :type="type"
-                    size="xs"
-                  />
-                </div>
+              <div class="flex items-center gap-1.5">
+                <UiSportIcon
+                  v-for="type in (slot.activityTypes as string[])?.slice(0, 3)"
+                  :key="type"
+                  :type="type"
+                  size="xs"
+                />
               </div>
             </div>
           </div>
@@ -472,45 +411,18 @@
       </div>
     </div>
 
-    <!-- Sticky Footer -->
-    <div
-      class="sticky bottom-0 bg-default backdrop-blur-xl -mx-4 px-4 py-4 border-t border-default z-30"
-    >
-      <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
-        <div class="flex items-center gap-3">
-          <UIcon name="i-ph-floppy-disk-bold" class="size-5 shrink-0 text-muted" />
-          <div class="hidden md:block">
-            <p class="text-xs font-semibold text-highlighted">
-              {{ t('availability_saved_automatically') }}
-            </p>
-            <p class="text-2xs text-muted">
-              {{ t('availability_adapts') }}
-            </p>
-          </div>
-        </div>
-
-        <UButton
-          color="primary"
-          size="lg"
-          :label="t('availability_save_week')"
-          icon="i-ph-seal-check-bold"
-          :loading="loading"
-          class="min-w-[200px] shadow-lg font-semibold"
-          @click="
-            () => {
-              void save()
-            }
-          "
-        />
-      </div>
+    <div class="flex justify-end p-4 sm:px-5">
+      <UButton
+        color="primary"
+        :label="t('availability_save_week')"
+        icon="i-ph-seal-check-bold"
+        :loading="loading"
+        @click="
+          () => {
+            void save()
+          }
+        "
+      />
     </div>
   </div>
 </template>
-
-<style scoped>
-  :deep(.n-input-none input) {
-    padding-left: 0;
-    padding-right: 0;
-    font-size: 0.875rem;
-  }
-</style>

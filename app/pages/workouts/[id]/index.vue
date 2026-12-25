@@ -911,6 +911,7 @@
   import { isAnalysisInProgress } from '#shared/analysis-status'
   import type { ChartMetric } from '#shared/workout-render-model'
   import StreamChartModal from '~/components/charts/streams/StreamChartModal.vue'
+  import { personalBestLabel, personalBestOrder, personalBestTime } from '~/utils/personal-bests'
   import AnalysisFacts from '~/components/workouts/detail/AnalysisFacts.vue'
   import KeyNumbers from '~/components/workouts/detail/KeyNumbers.vue'
   import MetricList from '~/components/workouts/detail/MetricList.vue'
@@ -943,8 +944,11 @@
 
   const { t } = useTranslate('workout')
   const { t: tt } = useTranslate('workout-tooltips')
+  const { t: tPerformance } = useTranslate('performance')
+  const { t: tProfile } = useTranslate('profile')
 
-  const { units, distanceValue, distanceUnit, distanceText } = useDistanceUnits()
+  const { units, distanceValue, distanceUnit, distanceText, elevationValue, elevationUnit } =
+    useDistanceUnits()
   const { formatTime } = useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
   const { trackWorkoutViewDetail, trackWorkoutSectionView } = useAnalytics()
@@ -1200,27 +1204,18 @@
     return workout.value.personalBests
       .filter((pb: any) => pb && typeof pb.type === 'string' && pb.type.length > 0)
       .map((pb: any) => {
-        const isPace = pb.unit === 's'
-        let displayValue = pb.value.toString()
-        if (isPace) {
-          const mins = Math.floor(pb.value / 60)
-          const secs = Math.floor(pb.value % 60)
-          displayValue = `${mins}:${secs.toString().padStart(2, '0')}`
-        }
-
-        // Localize common PB types
-        let label = pb.type.replace(/_/g, ' ').replace('RUN ', '').replace('POWER ', 'Peak ')
-        const typeKey = `achievement_${pb.type.toLowerCase()}`
-        if (typeof t.value === 'function' && t.value(typeKey) !== typeKey) {
-          label = t.value(typeKey)
-        }
-
+        const isTime = pb.unit === 's'
         return {
           type: pb.type as string,
-          label: label as string,
-          text: `${displayValue}${isPace ? '' : ` ${pb.unit ?? ''}`}`.trim()
+          label: personalBestLabel(tProfile.value, pb.type),
+          text: isTime
+            ? personalBestTime(pb.value)
+            : `${pb.unit === 'm' ? elevationValue(pb.value) : Math.round(pb.value)} ${
+                pb.unit === 'm' ? elevationUnit.value : (pb.unit ?? '')
+              }`.trim()
         }
       })
+      .sort((a: any, b: any) => personalBestOrder(a.type) - personalBestOrder(b.type))
   })
 
   const isEditModalOpen = ref(false)
@@ -2379,7 +2374,6 @@
     ].filter(Boolean) as { label: string; value: string | number; unit?: string }[]
   })
 
-  const { t: tPerformance } = useTranslate('performance')
   const scoreRows = computed(() => {
     const w = workout.value
     if (!w) return []

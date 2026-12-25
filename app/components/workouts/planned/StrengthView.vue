@@ -10,9 +10,10 @@
     <div
       class="mb-4 flex flex-col gap-3 px-1 sm:px-0 sm:flex-row sm:items-center sm:justify-between"
     >
-      <h3 class="text-base font-semibold text-highlighted">{{ t('strength_title') }}</h3>
+      <h2 class="text-base font-semibold text-highlighted">{{ t('strength_title') }}</h2>
       <WorkoutStructureActions
         :editing="activeTab === 'edit'"
+        :can-edit="allowEdit"
         :generating="generating"
         @view="$emit('view')"
         @adjust="$emit('adjust')"
