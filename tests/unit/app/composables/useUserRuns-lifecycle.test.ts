@@ -179,19 +179,27 @@ describe('useUserRuns socket ownership', () => {
   const receive = (socket: FakeSocket, message: object) =>
     socket.onmessage?.({ data: JSON.stringify(message) })
 
-  it('asks once more after the socket is accepted, then only while a run is active', async () => {
+  it('skips duplicate initial fetch on immediate auth, resyncs on reconnect, and polls only while active', async () => {
     scope.run(() => api.useUserRuns())
     await flush()
     const socket = FakeSocket.peers[0]!
     await socket.open()
     receive(socket, { type: 'authenticated', userId: 'A' })
     await flush()
-    expect(activeCalls()).toBe(2)
+    expect(activeCalls()).toBe(1)
 
     await vi.advanceTimersByTimeAsync(120_000)
+    expect(activeCalls()).toBe(1)
+
+    socket.closed()
+    await vi.advanceTimersByTimeAsync(3_000)
+    const reconnected = FakeSocket.peers[1]!
+    await reconnected.open()
+    receive(reconnected, { type: 'authenticated', userId: 'A' })
+    await flush()
     expect(activeCalls()).toBe(2)
 
-    receive(socket, { type: 'run_update', runId: 'run', status: 'EXECUTING' })
+    receive(reconnected, { type: 'run_update', runId: 'run', status: 'EXECUTING' })
     await vi.advanceTimersByTimeAsync(62_000)
     expect(activeCalls()).toBeGreaterThanOrEqual(3)
     expect(activeCalls()).toBeLessThanOrEqual(5)
