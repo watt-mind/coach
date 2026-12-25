@@ -569,10 +569,11 @@ export default defineEventHandler(async (event) => {
         'Pacing data not available for this workout. Stream data may not have been ingested yet.'
     })
   } catch (error: any) {
+    if (error?.statusCode && error.statusCode < 500) throw error
     console.error(`[API] Error in streams.get:`, error)
     throw createError({
-      statusCode: error.statusCode || 500,
-      message: error.message || 'Internal Server Error'
+      statusCode: 500,
+      message: 'Internal Server Error'
     })
   }
 })

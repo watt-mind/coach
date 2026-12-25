@@ -93,7 +93,7 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 500,
       statusMessage: 'Failed to save dashboard',
-      message: error.message
+      message: 'Failed to save dashboard'
     })
   }
 })

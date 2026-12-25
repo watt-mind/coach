@@ -37,9 +37,11 @@ export default defineEventHandler(async (event) => {
     const plan = await nutritionPlanService.getPlanForRange(userId, start, end)
     return plan
   } catch (error: any) {
+    if (error?.statusCode && error.statusCode < 500) throw error
+    console.error('Failed to fetch nutrition plan:', error)
     throw createError({
       statusCode: 500,
-      message: error.message || 'Failed to fetch nutrition plan'
+      message: 'Failed to fetch nutrition plan'
     })
   }
 })

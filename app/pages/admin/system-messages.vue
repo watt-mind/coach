@@ -99,7 +99,7 @@
                   {{ msg.dismissals }}
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                  {{ new Date(msg.createdAt).toLocaleDateString() }}
+                  {{ formatDate(msg.createdAt) }}
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                   <div class="flex justify-end gap-2">
@@ -251,6 +251,7 @@
     middleware: ['auth', 'admin']
   })
 
+  const { formatDate } = useFormat()
   const {
     data: messagesData,
     pending,

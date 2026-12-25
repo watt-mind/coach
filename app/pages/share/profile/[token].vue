@@ -287,12 +287,13 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { serializeJsonLd } from '~/utils/publicRichText'
 
   const { t } = useTranslate('share')
   const { formatLocalizedDate } = useLocalizedDate()
 
   const route = useRoute()
-  const token = route.params.token as string
+  const token = computed(() => String(route.params.token || ''))
 
   const { timezone } = useFormat()
 
@@ -314,9 +315,16 @@
     data: sharedData,
     pending,
     error
-  } = (await useAsyncData<any>(`share-resource-profile-${token}`, () =>
-    ($fetch as any)(`/api/share/${token}`)
+  } = (await useAsyncData<any>(
+    () => `share-resource-profile-${token.value}`,
+    () => ($fetch as any)(`/api/share/${token.value}`),
+    { watch: [token] }
   )) as any
+
+  if (import.meta.server && (!sharedData.value || error.value)) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, error.value?.statusCode ?? 404)
+  }
 
   const profile = computed(() => {
     if (
@@ -359,7 +367,7 @@
       {
         type: 'application/ld+json',
         innerHTML: computed(() =>
-          JSON.stringify({
+          serializeJsonLd({
             '@context': 'https://schema.org',
             '@type': 'ProfilePage',
             mainEntity: {

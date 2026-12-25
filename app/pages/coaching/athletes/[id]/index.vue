@@ -733,7 +733,7 @@
   const coachingStore = useCoachingStore()
   const { messageAthlete: openAthleteChat } = useCoachingMessageAthlete()
   const toast = useToast()
-  const athleteId = route.params.id as string
+  const athleteId = computed(() => String(route.params.id || ''))
   const removingAthlete = ref(false)
 
   interface AthleteProfile {
@@ -788,10 +788,11 @@
     pending,
     error
   } = useAsyncData<AthleteProfile>(
-    `athlete-${athleteId}`,
-    () => requestFetch(`/api/coaching/athletes/${athleteId}`),
+    () => `athlete-${athleteId.value}`,
+    () => requestFetch(`/api/coaching/athletes/${athleteId.value}`),
     {
-      lazy: true
+      lazy: true,
+      watch: [athleteId]
     }
   ) as any
 
@@ -1099,7 +1100,9 @@
 
     removingAthlete.value = true
     try {
-      await $fetch<any, string & {}>(`/api/coaching/athletes/${athleteId}`, { method: 'DELETE' })
+      await $fetch<any, string & {}>(`/api/coaching/athletes/${athleteId.value}`, {
+        method: 'DELETE'
+      })
       toast.add({ title: t.value('athlete_detail_toast_removed'), color: 'success' })
       await router.push('/coaching/athletes')
     } catch (err: any) {
@@ -1113,13 +1116,13 @@
   }
 
   function openPlannedWorkout(_workout: { id: string }) {
-    void router.push(`/coaching/calendar?athlete=${athleteId}`)
+    void router.push(`/coaching/calendar?athlete=${athleteId.value}`)
   }
 
   async function openCompletedWorkout(workout: { id: string }) {
     try {
       selectedWorkout.value = await $fetch<any, string & {}>(
-        `/api/coaching/athletes/${athleteId}/workouts/${workout.id}`
+        `/api/coaching/athletes/${athleteId.value}/workouts/${workout.id}`
       )
       showWorkoutPreviewModal.value = true
     } catch (error: any) {

@@ -96,8 +96,10 @@
 
   const activeSection = ref('identity')
 
+  let observer: IntersectionObserver | null = null
+
   onMounted(() => {
-    const observer = new IntersectionObserver(
+    observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
           if (entry.isIntersecting && entry.intersectionRatio > 0.5) {
@@ -110,8 +112,13 @@
 
     sections.forEach((s) => {
       const el = document.getElementById(s.id)
-      if (el) observer.observe(el)
+      if (el) observer?.observe(el)
     })
+  })
+
+  onBeforeUnmount(() => {
+    observer?.disconnect()
+    observer = null
   })
 
   const scrollTo = (id: string) => {

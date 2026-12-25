@@ -893,7 +893,7 @@
   const { formatDate: baseFormatDate, formatDateUTC, formatDateTime, formatShortDate } = useFormat()
   const userStore = useUserStore()
   const { tr } = useReportI18n()
-  const reportId = route.params.id as string
+  const reportId = computed(() => String(route.params.id || ''))
 
   function formatDistance(meters: number): string {
     return formatDist(meters, userStore.profile?.distanceUnits || 'Kilometers')
@@ -926,8 +926,10 @@
     data: report,
     pending,
     refresh: refreshReport
-  } = (await useAsyncData<Report>(`report-${reportId}`, () =>
-    requestFetch(`/api/reports/${reportId}`)
+  } = (await useAsyncData<Report>(
+    () => `report-${reportId.value}`,
+    () => requestFetch(`/api/reports/${reportId.value}`),
+    { watch: [reportId] }
   )) as any
 
   // Poll for updates if report is processing or pending

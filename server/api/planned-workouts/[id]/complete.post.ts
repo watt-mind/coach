@@ -1,3 +1,4 @@
+import { getRouterParam } from 'h3'
 import { z } from 'zod'
 import { requireAuth } from '../../../utils/auth-guard'
 import { publishActivityEvent } from '../../../utils/activity-realtime'
@@ -63,7 +64,7 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['workout:write'])
   const userId = user.id
-  const plannedWorkoutId = event.context.params?.id
+  const plannedWorkoutId = getRouterParam(event, 'id')
   let body: Record<string, any>
   try {
     body = (await readBody(event)) || {}
@@ -152,7 +153,7 @@ export default defineEventHandler(async (event) => {
     console.error('Error marking planned workout complete:', error)
     throw createError({
       statusCode: 500,
-      message: error.message || 'Failed to mark planned workout complete'
+      message: 'Failed to mark planned workout complete'
     })
   }
 })

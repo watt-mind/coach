@@ -73,9 +73,11 @@ export default defineEventHandler(async (event) => {
 
     return gpxContent
   } catch (error: any) {
+    if (error?.statusCode && error.statusCode < 500) throw error
+    console.error('Failed to generate GPX file:', error)
     throw createError({
       statusCode: 500,
-      message: error.message || 'Failed to generate GPX file'
+      message: 'Failed to generate GPX file'
     })
   }
 })

@@ -5,9 +5,12 @@
   })
 
   const route = useRoute()
-  const appId = route.params.id as string
+  const { formatDate, formatDateTime } = useFormat()
+  const appId = computed(() => String(route.params.id || ''))
 
-  const { data, pending, error } = await useFetch(`/api/admin/oauth/apps/${appId}`)
+  const { data, pending, error } = await useFetch(() => `/api/admin/oauth/apps/${appId.value}`, {
+    key: () => `admin-oauth-app-${appId.value}`
+  })
 
   useHead({
     title: computed(() => `OAuth App: ${data.value?.app.name || 'Loading...'}`)
@@ -123,7 +126,7 @@
                 <div>
                   <div class="text-xs font-semibold text-gray-500 uppercase">Created At</div>
                   <div class="text-sm text-gray-900 dark:text-white mt-1">
-                    {{ new Date(data.app.createdAt).toLocaleString() }}
+                    {{ formatDateTime(data.app.createdAt) }}
                   </div>
                 </div>
               </div>
@@ -201,11 +204,11 @@
                     </div>
                   </td>
                   <td class="py-4 px-6 text-sm text-gray-500 whitespace-nowrap">
-                    {{ new Date(user.authorizedAt).toLocaleDateString() }}
+                    {{ formatDate(user.authorizedAt) }}
                   </td>
                   <td class="py-4 px-6 text-sm text-gray-500 whitespace-nowrap">
                     <span v-if="user.lastUsedAt">
-                      {{ new Date(user.lastUsedAt).toLocaleString() }}
+                      {{ formatDateTime(user.lastUsedAt) }}
                     </span>
                     <span v-else class="text-gray-400 italic">Never</span>
                   </td>
