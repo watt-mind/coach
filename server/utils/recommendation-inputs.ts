@@ -37,13 +37,14 @@ export async function recommendationInputs(userId: string, today: Date): Promise
     prisma.workout.findMany({
       where: { userId, date, isDuplicate: false },
       orderBy: { id: 'asc' },
-      select: { id: true, durationSec: true }
+      select: { id: true, durationSec: true, rpe: true, sessionRpe: true, feel: true }
     }),
     prisma.plannedWorkout.findMany({
-      where: { userId, date: today },
+      where: { userId, date: { gte: today, lte: new Date(today.getTime() + 14 * DAY_MS) } },
       orderBy: { id: 'asc' },
       select: {
         id: true,
+        date: true,
         title: true,
         description: true,
         type: true,
@@ -52,7 +53,39 @@ export async function recommendationInputs(userId: string, today: Date): Promise
         workIntensity: true,
         completed: true
       }
-    })
+    }),
+    // Illness, injury and holidays
+    prisma.calendarNote.findMany({
+      where: {
+        userId,
+        startDate: { lte: today },
+        OR: [{ endDate: null }, { endDate: date }]
+      },
+      orderBy: { id: 'asc' },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        category: true,
+        startDate: true,
+        endDate: true
+      }
+    }),
+    // Questions are generated; only what the athlete answered is new
+    prisma.dailyCheckin
+      .findMany({
+        where: { userId, date },
+        orderBy: { date: 'asc' },
+        select: { date: true, questions: true, userNotes: true }
+      })
+      .then((checkins) =>
+        checkins
+          .map(({ questions, ...checkin }) => ({
+            ...checkin,
+            answers: ((questions ?? []) as any[]).filter((question) => question?.answer)
+          }))
+          .filter(({ answers, userNotes }) => answers.length > 0 || userNotes)
+      )
   ])
   return createHash('sha256').update(JSON.stringify(inputs)).digest('hex')
 }

@@ -357,6 +357,30 @@ describe('what the job sends or starts', () => {
 
     await prisma.wellness.updateMany({ ...wellness, data: { hrv: 45 } })
     expect(await isCurrent()).toBe(false)
+    await prisma.wellness.updateMany({ ...wellness, data: { hrv: 60 } })
+    expect(await isCurrent()).toBe(true)
+
+    // Unanswered questions are not feedback.
+    const question = { id: 'q', text: 'Any pain?' }
+    const { id } = await prisma.dailyCheckin.create({
+      data: { userId, date: today, questions: [question] }
+    })
+    expect(await isCurrent()).toBe(true)
+    const answer = (questions: any[]) =>
+      prisma.dailyCheckin.update({ where: { id }, data: { questions } })
+    await answer([{ ...question, answer: 'YES' }])
+    expect(await isCurrent()).toBe(false)
+    await answer([question])
+
+    await prisma.workout.updateMany({ where: { userId }, data: { feel: 1 } })
+    expect(await isCurrent()).toBe(false)
+    await prisma.workout.updateMany({ where: { userId }, data: { feel: null } })
+    expect(await isCurrent()).toBe(true)
+
+    await prisma.calendarNote.create({
+      data: { userId, startDate: today, title: 'Sick', category: 'SICK', externalId: 'sick' }
+    })
+    expect(await isCurrent()).toBe(false)
   })
 
   it('goes on after an athlete that fails, and spreads the starts', async () => {
@@ -364,9 +388,9 @@ describe('what the job sends or starts', () => {
     vi.mocked(dispatchTask).mockRejectedValueOnce(new Error('Redis is busy'))
 
     expect(await tick()).toEqual({ success: false, due: 3, emailed: 0, started: 2, failed: 1 })
-    expect(vi.mocked(dispatchTask).mock.calls.map(([, , options]) => options?.delay ?? 0)).toEqual([
-      0, 15_000, 30_000
-    ])
+    // Each start first reads its data, so they may come in another order.
+    const delays = vi.mocked(dispatchTask).mock.calls.map(([, , options]) => options?.delay ?? 0)
+    expect(delays.map(Number).sort((a, b) => a - b)).toEqual([0, 15_000, 30_000])
   })
 })
 
