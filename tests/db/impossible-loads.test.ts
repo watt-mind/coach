@@ -90,10 +90,16 @@ describe('recalculation of impossible loads (CW-1352)', () => {
   const recalculate = async (
     found: Awaited<ReturnType<typeof findImpossibleLoads>>,
     force: boolean,
-    allowImplausible = false
+    allowImplausible = false,
+    clearFirst = false
   ) => {
     const undo = new RepairUndoFile<LoadRepairStep>('loads', false, join(folder, `${++run}.jsonl`))
-    const result = await recalculateLoads(db, userId, found, { undo, force, allowImplausible })
+    const result = await recalculateLoads(db, userId, found, {
+      undo,
+      force,
+      allowImplausible,
+      clearFirst
+    })
     return {
       result,
       undo: splitSteps(readLoadRepair(undo.path, 'loads', false))
@@ -123,6 +129,62 @@ describe('recalculation of impossible loads (CW-1352)', () => {
     expect(after.higher).toBeLessThan(100)
     expect(after).toEqual({ ...before, high: after.high, higher: after.higher })
     expect(await findImpossibleLoads(db, userId, 500)).toEqual([])
+  })
+
+  it('removes those of Intervals.icu, also negative ones, and can put them back', async () => {
+    const intervals = { source: 'intervals', averageHr: null }
+    await prisma.workout.update({ where: { id: 'provider' }, data: { trainingLoad: 2000 } })
+    await addRun('negative', 8, 50, { ...intervals, trainingLoad: -2147483648 })
+    // The moving time misses most of it, and the import takes its load
+    await addRun('gym', 9, 120, { ...intervals, durationSec: 60, elapsedTimeSec: 5400 })
+    await recalculateFitness(userId, noUndo, { allowImplausible: true })
+    const all = () =>
+      prisma.workout.findMany({
+        where: { userId },
+        select: { id: true, tss: true, tssEstimate: true, trainingLoad: true, ctl: true },
+        orderBy: { id: 'asc' }
+      })
+    const before = await all()
+
+    const found = await findImpossibleLoads(db, userId, 100, true)
+    expect(found.map((w) => w.id)).toEqual(['provider', 'negative'])
+    const { result, undo } = await recalculate(found, false, true, true)
+    expect(result).toMatchObject({ stillImpossible: 0, skipped: 0, failed: 0 })
+    const after = new Map((await all()).map((w) => [w.id, w]))
+    expect(after.get('provider')).toMatchObject({ trainingLoad: null })
+    expect(after.get('provider')!.tss).toBeLessThan(100)
+    expect(after.get('negative')).toMatchObject({ trainingLoad: null, tss: 50 })
+    expect(await findImpossibleLoads(db, userId, 100, true)).toEqual([])
+
+    await restoreLoads(db, undo.steps, { apply: true })
+    expect(await all()).toEqual(before)
+  })
+
+  it('keeps the old load of Intervals.icu when the new one cannot be worked out', async () => {
+    await prisma.workout.update({ where: { id: 'provider' }, data: { trainingLoad: 2000 } })
+    const found = await findImpossibleLoads(db, userId, 100, true)
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    const update = prisma.workout.update.bind(prisma.workout)
+    const spy = vi.spyOn(prisma.workout, 'update')
+    spy.mockImplementationOnce(update).mockImplementationOnce((() => {
+      throw new Error('connection lost')
+    }) as any)
+    const { result } = await recalculate(found, false, true, true)
+    spy.mockRestore()
+    expect(result.failed).toBe(1)
+    expect(await findImpossibleLoads(db, userId, 100, true)).toEqual(found)
+  })
+
+  it('restores from an undo file with fewer loads', async () => {
+    const { undo } = await apply()
+    const old = undo.lines.map(({ before, after, ...step }) => {
+      const keep = ({ tss, tssEstimate, hrLoad }: any) => ({ tss, tssEstimate, hrLoad })
+      return { ...step, before: keep(before), after: keep(after) }
+    })
+    expect(await restoreLoads(db, old as any, { apply: true })).toMatchObject({
+      restored: 2,
+      changedSince: 0
+    })
   })
 
   it('puts the old loads and fitness back', async () => {

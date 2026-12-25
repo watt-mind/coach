@@ -325,6 +325,8 @@
   }>()
 
   const { t } = useTranslate('coaching')
+  const { serverError } = useServerMessage()
+  const toast = useToast()
 
   const tabLabels = computed(() => ({
     all: t.value('sidebar_tab_all'),
@@ -404,17 +406,33 @@
 
   async function selectPlan(id: string) {
     selectedPlanId.value = id
+    detailedPlan.value = null
+    expandedBlockIds.value = []
+    expandedWeekIds.value = []
     loadingPlan.value = true
     try {
-      detailedPlan.value = await ($fetch as any)(`/api/plans/${id}`)
+      const loaded = await ($fetch as any)(`/api/library/plans/${id}/architect`)
+      if (selectedPlanId.value !== id) return
+      detailedPlan.value = loaded
       // Expand first block by default if available
       if (detailedPlan.value?.blocks?.[0]) {
         expandedBlockIds.value = [detailedPlan.value.blocks[0].id]
       }
     } catch (e) {
       console.error('Failed to load plan detail', e)
+      if (selectedPlanId.value === id) {
+        selectedPlanId.value = null
+        detailedPlan.value = null
+      }
+      toast.add({
+        title: t.value('calendar_failed_load_activity'),
+        description: serverError(e) || t.value('calendar_failed_load_activity_desc'),
+        color: 'error'
+      })
     } finally {
-      loadingPlan.value = false
+      if (selectedPlanId.value === id || !selectedPlanId.value) {
+        loadingPlan.value = false
+      }
     }
   }
 

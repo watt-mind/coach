@@ -2,11 +2,7 @@ import { v4 as uuidv4 } from 'uuid'
 import { requireAuth } from '../../utils/auth-guard'
 import { uploadPublicAsset } from '../../utils/storage'
 import { hasPrivateChatFiles, uploadChatFile } from '../../utils/chat-files'
-
-function normalizeMediaType(mediaType?: string) {
-  if (!mediaType) return ''
-  return mediaType.split(';')[0]?.trim().toLowerCase() || ''
-}
+import { detectUploadMediaType, isAllowedDeclaredMediaType } from '../../utils/upload-media-type'
 
 export default defineEventHandler(async (event) => {
   // Session, API key, or OAuth Bearer with chat:write (mobile companion).
@@ -24,31 +20,23 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Invalid file' })
   }
 
-  // 3. Validation (Basic)
-  const validTypes = [
-    'image/jpeg',
-    'image/png',
-    'image/webp',
-    'image/svg+xml',
-    'image/gif',
-    'image/heic',
-    'image/heif',
-    'image/avif',
-    'image/bmp',
-    'image/tiff',
-    'video/webm',
-    'video/mp4',
-    'video/ogg',
-    'video/quicktime'
-  ]
-  const mediaType = normalizeMediaType(file.type)
-
-  if (!mediaType || !validTypes.includes(mediaType)) {
+  // 3. Validate declared type and inspect header bytes (SVG is not allowed)
+  if (!isAllowedDeclaredMediaType(file.type)) {
     throw createError({
       statusCode: 400,
       message: `Invalid file type: ${file.type}. Only supported image and video files are allowed.`
     })
   }
+
+  const detected = detectUploadMediaType(file.data)
+  if (!detected) {
+    throw createError({
+      statusCode: 400,
+      message: 'Unsupported or unrecognized image or video file content.'
+    })
+  }
+
+  const { mediaType, extension: ext } = detected
 
   const isVideo = mediaType.startsWith('video/')
   const MAX_SIZE = isVideo ? 40 * 1024 * 1024 : 15 * 1024 * 1024
@@ -59,9 +47,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // 4. Generate unique filename to prevent collisions
-  // Extract extension or default to bin if unknown
-  const ext = file.filename.split('.').pop() || 'bin'
+  // 4. Generate unique filename with extension derived from detected media type
   const userId = user.id || 'anonymous'
   const uniqueFilename = `uploads/${userId}/${uuidv4()}.${ext}`
 

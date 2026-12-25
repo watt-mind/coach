@@ -338,6 +338,57 @@ describe('public presence utilities', () => {
 
     it('rejects an invalid URL', () => {
       expect(() => save('not a url')).toThrow(`settings.${field}: Invalid url`)
+      expect(() => save('javascript:void(0)')).toThrow(`settings.${field}: Invalid url`)
+      expect(() => save('ftp://example.com')).toThrow(`settings.${field}: Invalid url`)
     })
+
+    it('accepts http, https, and mailto URLs', () => {
+      expect(save('http://example.com')[field]).toBe('http://example.com')
+      expect(save('https://example.com')[field]).toBe('https://example.com')
+      expect(save('mailto:coach@example.com')[field]).toBe('mailto:coach@example.com')
+    })
+  })
+
+  it('preserves stored profiles with legacy invalid URLs and allows saving other edits', () => {
+    const stored = {
+      settings: {
+        enabled: true,
+        slug: 'coach-jane',
+        displayName: 'Coach Jane',
+        websiteUrl: 'ftp://legacy.example.com',
+        socialLinks: [{ label: 'Legacy', url: 'javascript:void(0)' }]
+      },
+      sections: [
+        { id: 'coach-hero', type: 'hero', enabled: true, order: 0 },
+        {
+          id: 'coach-contact',
+          type: 'contact',
+          enabled: true,
+          order: 1,
+          content: {
+            methods: [{ id: 'm-1', type: 'link', label: 'Site', value: 'ftp://legacy.example.com' }]
+          }
+        }
+      ]
+    }
+
+    const resolved = resolveCoachPublicProfile({
+      coachProfileEnabled: true,
+      coachProfileSlug: 'coach-jane',
+      coachPublicPage: stored
+    })
+    expect(resolved.settings.displayName).toBe('Coach Jane')
+
+    const updated = normalizeCoachPublicProfile(
+      {
+        ...resolved,
+        settings: {
+          ...resolved.settings,
+          headline: 'Updated headline'
+        }
+      },
+      { allowedLegacyUrls: new Set(['ftp://legacy.example.com', 'javascript:void(0)']) }
+    )
+    expect(updated.settings.headline).toBe('Updated headline')
   })
 })

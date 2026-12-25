@@ -1,3 +1,4 @@
+import { toSafeLinkUrl } from '../../shared/safe-url'
 import { isPlanRestrictedPublic, isPlanFullyPublic } from '../../shared/public-plans'
 import { canViewPublicPage, resolveCoachPublicProfile } from './public-presence'
 import { sanitizeSharedPlanWorkout } from './share-response'
@@ -44,13 +45,15 @@ export function getPublicAuthorSummary(user: any) {
       'Coach Watts Author',
     bio: (hasPublicPage && (coachProfile.settings.bio || user.publicBio)) || null,
     location: (hasPublicPage && (coachProfile.settings.location || user.publicLocation)) || null,
-    websiteUrl:
-      (hasPublicPage && (coachProfile.settings.websiteUrl || user.publicWebsiteUrl)) || null,
+    websiteUrl: hasPublicPage
+      ? toSafeLinkUrl(coachProfile.settings.websiteUrl || user.publicWebsiteUrl)
+      : null,
     coachingBrand: coachProfile.settings.coachingBrand || user.publicCoachingBrand || null,
-    socialLinks: hasPublicPage
+    socialLinks: (hasPublicPage
       ? coachProfile.settings.socialLinks ||
         (Array.isArray(user.publicSocialLinks) ? user.publicSocialLinks : [])
-      : [],
+      : []
+    ).filter((link: any) => toSafeLinkUrl(link?.url)),
     image: user.image || null
   }
 }

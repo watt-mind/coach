@@ -25,13 +25,18 @@ export default defineEventHandler(async (event) => {
           visibility: true,
           coachProfileEnabled: true,
           coachProfileSlug: true,
-          coachPublicPage: true
+          coachPublicPage: true,
+          deactivatedAt: true
         }
       }
     }
   })
 
-  if (!shareToken || shareToken.resourceType !== 'TRAINING_PLAN') {
+  if (
+    !shareToken ||
+    shareToken.resourceType !== 'TRAINING_PLAN' ||
+    shareToken.user?.deactivatedAt
+  ) {
     throw createError({ statusCode: 404, message: 'Plan share link not found.' })
   }
 

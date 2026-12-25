@@ -153,4 +153,114 @@ describe('ensureStripeCustomerForUser', () => {
     expect(db.users[0]).toMatchObject(user)
     expect(stripe.customers.list).not.toHaveBeenCalled()
   })
+
+  it('creates a new customer instead of attaching one owned by a deleted or different account', async () => {
+    const newUser = {
+      id: 'user_2',
+      email: 'athlete@example.com',
+      stripeCustomerId: null,
+      stripeSubscriptionId: null,
+      subscriptionTier: 'FREE',
+      subscriptionStatus: 'NONE',
+      subscriptionPeriodEnd: null
+    }
+    db.seed(newUser)
+    vi.mocked(stripe.customers.list).mockResolvedValue({
+      data: [
+        {
+          id: 'cus_deleted_owner',
+          created: 10,
+          metadata: { userId: 'user_1', coachWattsDeletedUserId: 'user_1' }
+        },
+        {
+          id: 'cus_other_owner',
+          created: 9,
+          metadata: { userId: 'user_99' }
+        }
+      ]
+    } as any)
+    vi.mocked(stripe.subscriptions.list).mockResolvedValue({
+      data: [
+        {
+          id: 'sub_canceled',
+          status: 'canceled',
+          items: { data: [{ price: { id: 'price_1', product: 'prod_TzxE2GeR4Tvs0b' } }] }
+        }
+      ]
+    } as any)
+
+    await expect(ensureStripeCustomerForUser(newUser)).resolves.toEqual({
+      customerId: 'cus_created',
+      source: 'created'
+    })
+    expect(stripe.customers.create).toHaveBeenCalledTimes(1)
+    expect(stripe.customers.update).not.toHaveBeenCalled()
+    expect(db.users[0]!.stripeCustomerId).toBe('cus_created')
+  })
+
+  it('skips a candidate customer already linked to another user in the database', async () => {
+    const existingOwner = {
+      id: 'user_existing',
+      email: 'other@example.com',
+      stripeCustomerId: 'cus_shared',
+      stripeSubscriptionId: null,
+      subscriptionTier: 'FREE',
+      subscriptionStatus: 'NONE',
+      subscriptionPeriodEnd: null
+    }
+    const newUser = {
+      id: 'user_2',
+      email: 'athlete@example.com',
+      stripeCustomerId: null,
+      stripeSubscriptionId: null,
+      subscriptionTier: 'FREE',
+      subscriptionStatus: 'NONE',
+      subscriptionPeriodEnd: null
+    }
+    db.users.splice(0, db.users.length, existingOwner as any, newUser as any)
+    vi.mocked(stripe.customers.list).mockResolvedValue({
+      data: [{ id: 'cus_shared', created: 5, metadata: {} }]
+    } as any)
+
+    await expect(ensureStripeCustomerForUser(newUser)).resolves.toEqual({
+      customerId: 'cus_created',
+      source: 'created'
+    })
+    expect(stripe.customers.create).toHaveBeenCalledTimes(1)
+    expect(db.users[1]!.stripeCustomerId).toBe('cus_created')
+  })
+
+  it.each([
+    ['whose account is gone', { userId: 'user_gone' }, 'cus_paying'],
+    ['of a deleted account', { coachWattsDeletedUserId: 'user_gone' }, 'cus_paying'],
+    ['of another account', { userId: 'user_existing' }, 'cus_created']
+  ])(
+    'gives a plan that is still charged back to its payer: customer %s',
+    async (_, metadata, expected) => {
+      const row = {
+        email: 'other@example.com',
+        stripeCustomerId: null,
+        stripeSubscriptionId: null,
+        ...free
+      }
+      const newUser = { ...row, id: 'user_2', email: 'athlete@example.com' }
+      db.users.splice(0, db.users.length, { ...row, id: 'user_existing' } as any, newUser as any)
+      vi.mocked(stripe.customers.list).mockResolvedValue({
+        data: [{ id: 'cus_paying', created: 5, metadata }]
+      } as any)
+      vi.mocked(stripe.subscriptions.list).mockResolvedValue({
+        data: [
+          {
+            id: 'sub_live',
+            status: 'active',
+            items: { data: [{ price: { id: 'price_1', product: 'prod_TzxE2GeR4Tvs0b' } }] }
+          }
+        ]
+      } as any)
+
+      await expect(ensureStripeCustomerForUser(newUser)).resolves.toMatchObject({
+        customerId: expected
+      })
+    }
+  )
 })

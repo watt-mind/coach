@@ -1,4 +1,5 @@
 import { normalizeYouTubeUrl } from '~/utils/strengthExerciseLibrary'
+import { isSafeHttpUrl, isSafeLinkUrl } from '../../shared/safe-url'
 
 type PublicRole = 'coach' | 'athlete'
 
@@ -11,15 +12,6 @@ function isBlank(value: unknown) {
   return typeof value !== 'string' || !value.trim()
 }
 
-function isValidHttpUrl(value: string) {
-  try {
-    const url = new URL(value)
-    return url.protocol === 'http:' || url.protocol === 'https:'
-  } catch {
-    return false
-  }
-}
-
 function isValidEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
 }
@@ -28,14 +20,34 @@ function isValidPhone(value: string) {
   return /^[+\d()[\]\-.\s]{6,}$/.test(value)
 }
 
-function addOptionalUrlError(
+function isAllowedLegacy(value: string, allowedLegacyUrls?: ReadonlySet<string>) {
+  return Boolean(allowedLegacyUrls?.has(value.trim()))
+}
+
+function addOptionalLinkUrlError(
   errors: PublicPresenceValidationErrors,
   path: string,
   t: Translate,
-  value?: string | null
+  value?: string | null,
+  allowedLegacyUrls?: ReadonlySet<string>
 ) {
   if (isBlank(value)) return
-  if (!isValidHttpUrl(value!.trim())) {
+  const trimmed = value!.trim()
+  if (!isSafeLinkUrl(trimmed) && !isAllowedLegacy(trimmed, allowedLegacyUrls)) {
+    errors[path] = t('validation_url')
+  }
+}
+
+function addOptionalHttpUrlError(
+  errors: PublicPresenceValidationErrors,
+  path: string,
+  t: Translate,
+  value?: string | null,
+  allowedLegacyUrls?: ReadonlySet<string>
+) {
+  if (isBlank(value)) return
+  const trimmed = value!.trim()
+  if (!isSafeHttpUrl(trimmed) && !isAllowedLegacy(trimmed, allowedLegacyUrls)) {
     errors[path] = t('validation_url')
   }
 }
@@ -57,7 +69,8 @@ function addContactMethodError(
   path: string,
   t: Translate,
   type?: string | null,
-  value?: string | null
+  value?: string | null,
+  allowedLegacyUrls?: ReadonlySet<string>
 ) {
   if (isBlank(value)) return
   const trimmedValue = value!.trim()
@@ -72,21 +85,60 @@ function addContactMethodError(
     return
   }
 
-  if ((type === 'link' || !type) && !isValidHttpUrl(trimmedValue)) {
+  if (
+    (type === 'link' || !type) &&
+    !isSafeLinkUrl(trimmedValue) &&
+    !isAllowedLegacy(trimmedValue, allowedLegacyUrls)
+  ) {
     errors[path] = t('validation_url')
   }
+}
+
+export function collectDraftProfileUrls(input: unknown): Set<string> {
+  const urls = new Set<string>()
+  if (!input || typeof input !== 'object') return urls
+
+  const add = (value: unknown) => {
+    if (typeof value === 'string' && value.trim()) urls.add(value.trim())
+  }
+
+  const data = input as Record<string, any>
+  add(data.settings?.websiteUrl)
+  add(data.settings?.ctaUrl)
+  add(data.settings?.heroImageUrl)
+  for (const link of data.settings?.socialLinks || []) add(link?.url)
+  for (const item of data.media || []) add(item?.url)
+  for (const section of data.sections || []) {
+    for (const method of section?.content?.methods || []) add(method?.value)
+    for (const offer of section?.content?.offers || []) add(offer?.ctaUrl)
+  }
+  for (const offer of data.pricing?.offers || []) add(offer?.ctaUrl)
+  return urls
 }
 
 export function validatePublicPresenceSettings(
   profile: any,
   role: PublicRole,
-  t: Translate
+  t: Translate,
+  allowedLegacyUrls?: ReadonlySet<string>
 ): PublicPresenceValidationErrors {
   const errors: PublicPresenceValidationErrors = {}
-  addOptionalUrlError(errors, 'settings.ctaUrl', t, profile?.settings?.ctaUrl)
+  addOptionalLinkUrlError(
+    errors,
+    'settings.ctaUrl',
+    t,
+    profile?.settings?.ctaUrl,
+    allowedLegacyUrls
+  )
 
   if (role === 'coach') {
-    addOptionalUrlError(errors, 'settings.websiteUrl', t, profile?.settings?.websiteUrl)
+    addOptionalLinkUrlError(
+      errors,
+      'settings.websiteUrl',
+      t,
+      profile?.settings?.websiteUrl,
+      allowedLegacyUrls
+    )
   }
 
   return errors
@@ -95,19 +147,32 @@ export function validatePublicPresenceSettings(
 export function validatePublicProfileDraft(
   profile: any,
   role: PublicRole,
-  t: Translate
+  t: Translate,
+  allowedLegacyUrls?: ReadonlySet<string>
 ): PublicPresenceValidationErrors {
-  const errors = validatePublicPresenceSettings(profile, role, t)
+  const errors = validatePublicPresenceSettings(profile, role, t, allowedLegacyUrls)
 
-  addOptionalUrlError(errors, 'settings.websiteUrl', t, profile?.settings?.websiteUrl)
+  addOptionalLinkUrlError(
+    errors,
+    'settings.websiteUrl',
+    t,
+    profile?.settings?.websiteUrl,
+    allowedLegacyUrls
+  )
 
   for (const [index, link] of (profile?.settings?.socialLinks || []).entries()) {
-    addOptionalUrlError(errors, `settings.socialLinks.${index}.url`, t, link?.url)
+    addOptionalLinkUrlError(
+      errors,
+      `settings.socialLinks.${index}.url`,
+      t,
+      link?.url,
+      allowedLegacyUrls
+    )
   }
 
   for (const [index, media] of (profile?.media || []).entries()) {
     if (media?.type === 'external') {
-      addOptionalUrlError(errors, `media.${index}.url`, t, media?.url)
+      addOptionalHttpUrlError(errors, `media.${index}.url`, t, media?.url, allowedLegacyUrls)
     }
   }
 
@@ -128,7 +193,8 @@ export function validatePublicProfileDraft(
           `sections.${sectionIndex}.content.methods.${methodIndex}.value`,
           t,
           method?.type,
-          method?.value
+          method?.value,
+          allowedLegacyUrls
         )
       }
     }
@@ -139,21 +205,29 @@ export function validatePublicProfileDraft(
 
 export function validateCoachStartPageDraft(
   startPage: any,
-  t: Translate
+  t: Translate,
+  allowedLegacyUrls?: ReadonlySet<string>
 ): PublicPresenceValidationErrors {
   const errors: PublicPresenceValidationErrors = {}
 
-  addOptionalUrlError(errors, 'settings.heroImageUrl', t, startPage?.settings?.heroImageUrl)
+  addOptionalHttpUrlError(
+    errors,
+    'settings.heroImageUrl',
+    t,
+    startPage?.settings?.heroImageUrl,
+    allowedLegacyUrls
+  )
 
   for (const [sectionIndex, section] of (startPage?.sections || []).entries()) {
     if (section?.type !== 'pricing') continue
 
     for (const [offerIndex, offer] of (section?.content?.offers || []).entries()) {
-      addOptionalUrlError(
+      addOptionalLinkUrlError(
         errors,
         `sections.${sectionIndex}.content.offers.${offerIndex}.ctaUrl`,
         t,
-        offer?.ctaUrl
+        offer?.ctaUrl,
+        allowedLegacyUrls
       )
     }
   }

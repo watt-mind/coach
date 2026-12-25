@@ -13,7 +13,23 @@ export default defineEventHandler(async (event) => {
 
   const app = await prisma.oAuthApp.findUnique({
     where: { id },
-    include: {
+    select: {
+      id: true,
+      name: true,
+      sourceName: true,
+      description: true,
+      homepageUrl: true,
+      logoUrl: true,
+      clientId: true,
+      redirectUris: true,
+      isTrusted: true,
+      isOfficial: true,
+      isPublic: true,
+      isPublicClient: true,
+      registrationType: true,
+      ownerId: true,
+      createdAt: true,
+      updatedAt: true,
       owner: {
         select: {
           id: true,

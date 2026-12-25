@@ -1,4 +1,5 @@
 import { requireAuth } from '../../../utils/auth-guard'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { coachingRepository } from '../../../utils/repositories/coachingRepository'
 import { z } from 'zod/v3'
 
@@ -24,6 +25,7 @@ const paramsSchema = z.object({
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['coaching:read'])
+  rejectWhileActingAsAthlete(event.context?.session)
   const coachId = user.id
 
   const { id: athleteId } = await getValidatedRouterParams(event, paramsSchema.parse)
