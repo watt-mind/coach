@@ -861,7 +861,7 @@
 
                 <!-- New Change Plan Button for Premium Users -->
                 <UButton
-                  v-if="isPremium"
+                  v-if="isPremium && userStore.user?.subscriptionStatus !== 'CONTRIBUTOR'"
                   color="neutral"
                   variant="outline"
                   @click="
@@ -1015,7 +1015,12 @@
 
       <!-- 1. Pricing & Comparison -->
       <!-- Show ONLY if NOT premium (or in modal) -->
-      <div v-if="!isPremium && !showSuccessMessage" class="space-y-4 order-1">
+      <div
+        v-if="
+          !isPremium && !showSuccessMessage && userStore.user?.subscriptionStatus !== 'CONTRIBUTOR'
+        "
+        class="space-y-4 order-1"
+      >
         <div class="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1">
           <h2 class="text-base font-semibold text-highlighted">
             {{ t('billing_plans_title') }}

@@ -107,3 +107,33 @@ describe('Billing page for a plan from the old Stripe account (CW-1191)', () => 
     expect(wrapper.text()).toContain('billing_button_change_plan')
   })
 })
+
+describe('Billing page with lifetime access (CW-1223)', () => {
+  it.each([
+    ['CONTRIBUTOR', false],
+    ['ACTIVE', true]
+  ])('for status %s offers another plan: %s', async (subscriptionStatus, offered) => {
+    const fetchMock: any = vi.fn().mockResolvedValue({})
+    fetchMock.raw = vi.fn().mockResolvedValue({ _data: null })
+    vi.stubGlobal('$fetch', fetchMock)
+    const userStore = useUserStore()
+    userStore.user = {
+      stripeCustomerId: 'cus_1',
+      subscriptionStatus,
+      subscriptionTier: 'PRO'
+    } as any
+    vi.spyOn(userStore, 'fetchUser').mockResolvedValue(undefined as any)
+
+    const wrapper = await mountSuspended(BillingPage, {
+      global: {
+        stubs: {
+          UCard: { template: '<div><slot name="header" /><slot /><slot name="footer" /></div>' },
+          UButton: { template: '<button><slot /></button>' }
+        }
+      }
+    })
+
+    expect(wrapper.text().includes('billing_button_change_plan')).toBe(offered)
+    expect(wrapper.text()).toContain('billing_button_portal_manage')
+  })
+})
