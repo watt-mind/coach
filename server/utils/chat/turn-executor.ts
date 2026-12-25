@@ -15,6 +15,7 @@ import {
   expandStoredChatMessage
 } from './history'
 import { dispatchTask } from '../task-dispatcher'
+import { isAnalysisOutdated } from '../../../shared/analysis-status'
 import {
   CHAT_TURN_EVENT_TYPE,
   CHAT_TURN_EXECUTION_TIMEOUT_MS,
@@ -699,13 +700,14 @@ function buildWorkoutAnalysisFallback(analysis: any): string | null {
   const title = analysis?.title || structured?.title || 'Workout analysis'
   const lines = [`## ${title}`]
   if (analysis?.date) lines.push('', `Date: ${analysis.date}`)
-  if (status === 'OUTDATED') {
+  const isOutdated = isAnalysisOutdated({ ...analysis, aiAnalysisStatus: status })
+  if (isOutdated) {
     lines.push('', 'The workout was edited after this analysis, so it describes the old values.')
   }
   if (summary) lines.push('', summary)
 
   // The scores of an outdated analysis are withdrawn.
-  const scores = (status !== 'OUTDATED' && structured?.scores) || {}
+  const scores = (!isOutdated && structured?.scores) || {}
   const scoreEntries = [
     ['Overall', analysis?.overallScore ?? scores.overall],
     ['Technical', analysis?.technicalScore ?? scores.technical],

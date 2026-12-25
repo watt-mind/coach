@@ -201,6 +201,12 @@ describe('calculate-workout-stress', () => {
         expect(normalizeTSS).toHaveBeenCalled()
       })
 
+      it('does not take half an hour for the whole hour when nothing else was recorded', async () => {
+        const half = seconds(1800, { power: 200, cadence: 85 })
+        expect(await derive(rideOf(half), hour)).toBeNull()
+        expect(await derive(rideOf([...half, ...seconds(1800, {})]), hour)).toBeNull()
+      })
+
       it.each([
         ['coasting', seconds(3000, { power: 0, speed: 12 })],
         // Some meters go silent when the cranks stand still

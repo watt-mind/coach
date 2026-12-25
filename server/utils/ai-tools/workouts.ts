@@ -19,7 +19,7 @@ import { metabolicService } from '../services/metabolicService'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { editWorkout } from '../services/workoutEditService'
 import { enqueueWorkoutAnalysis } from '../workout-analysis-enqueue'
-import { isAnalysisInProgress } from '../../../shared/analysis-status'
+import { isAnalysisInProgress, isAnalysisOutdated } from '../../../shared/analysis-status'
 import {
   getStressScore,
   getStressScoreFields,
@@ -454,7 +454,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
       let queueResult: Awaited<ReturnType<typeof enqueueWorkoutAnalysis>> | undefined
       const status = workout.aiAnalysisStatus
       const quotaSkipped = status === 'QUOTA_EXCEEDED'
-      const isOutdated = status === 'OUTDATED'
+      const isOutdated = isAnalysisOutdated(workout)
       // Edited during its first analysis, which was then dropped.
       const wasDropped = isOutdated && !aiAnalysis && !hasStructuredAnalysis
       const isInterrupted =

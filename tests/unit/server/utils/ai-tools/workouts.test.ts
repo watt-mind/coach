@@ -559,6 +559,23 @@ describe('workoutTools', () => {
       expect(dispatchTask).not.toHaveBeenCalled()
     })
 
+    it('says so too while a new analysis is waiting', async () => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        date: new Date('2026-07-18T12:00:00Z'),
+        aiAnalysisJson: { executive_summary: 'Strong.', scores: { overall: 9 } },
+        aiAnalysisStatus: 'PENDING',
+        updatedAt: new Date()
+      } as any)
+
+      const result = await tools.get_workout_analysis.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject({ outdated: true })
+    })
+
     it('queues an analysis that an edit had stopped', async () => {
       vi.mocked(workoutRepository.getById).mockResolvedValue({
         id: 'w1',

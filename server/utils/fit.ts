@@ -146,16 +146,14 @@ function measurePowerReadings(records: any[]): PowerReadings | null {
   const isMoving = (record: any) => (recordSpeed(record) ?? 0) > MOVING_THRESHOLD
   // Without any movement, as on a trainer, a speed of zero does not mean that the athlete stopped.
   const hasMovement = samples.some(isMoving)
+  const isSilent = (record: any) => record.power == null && !record.cadence
   return {
     readingSec: sum((record) => record.power != null),
     stoppedSec: sum(
       (record) =>
-        hasMovement &&
-        record.power == null &&
-        recordSpeed(record) != null &&
-        !isMoving(record) &&
-        !record.cadence
-    )
+        hasMovement && isSilent(record) && recordSpeed(record) != null && !isMoving(record)
+    ),
+    coastingSec: sum((record) => isSilent(record) && isMoving(record))
   }
 }
 

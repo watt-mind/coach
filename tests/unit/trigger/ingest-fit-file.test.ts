@@ -410,7 +410,7 @@ describe('a refresh of a stored workout', () => {
     const { watts, extrasMeta } = db.streams.get('workout-2')
     expect(watts.filter((value: number) => value > 0).length).toBeLessThan(15)
     // The new file has no power, so what was measured is still that of the first one.
-    expect(extrasMeta.powerReadings).toEqual({ readingSec: 2, stoppedSec: 0 })
+    expect(extrasMeta.powerReadings).toEqual({ readingSec: 2, stoppedSec: 0, coastingSec: 0 })
   })
 
   it('has nothing to do for a file that is processed', async () => {
