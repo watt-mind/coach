@@ -11,7 +11,9 @@ type SwimStepLike = {
   steps?: SwimStepLike[]
 }
 
-const SWIM_DISTANCE_TOKEN_RE = /\b(\d+(?:\.\d+)?)\s*(km|mtr|mtrs|m)\b/i
+/** The "100m" of a pace such as "1:40/100m" is not a distance. */
+const SWIM_DISTANCE_TOKEN_RE =
+  /(?<!(?:\/|\bper)\s*)(?<![\d.])\b(\d+(?:\.\d+)?)\s*(km|mtr|mtrs|m)\b/i
 
 function toDistanceMeters(rawValue: string, rawUnit: string) {
   const value = Number.parseFloat(rawValue)
