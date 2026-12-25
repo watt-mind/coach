@@ -114,6 +114,12 @@ async function touchUserRunsSince(client: UserRunIndexRedis, nowMs: number): Pro
   }
 }
 
+export async function touchUserRunIndex(clientOverride?: UserRunIndexRedis | null): Promise<void> {
+  const client = clientOverride ?? getUserRunIndexClient()
+  if (!client || (client.status && client.status !== 'ready')) return
+  await touchUserRunsSince(client, Date.now())
+}
+
 async function isUserRunIndexWarm(client: UserRunIndexRedis): Promise<boolean> {
   const raw = await client.get(USER_RUNS_SINCE_KEY)
   if (!raw) return false

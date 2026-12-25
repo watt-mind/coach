@@ -12,6 +12,7 @@ import {
   listRecentTaskRuns,
   listTaskRunsForUser,
   parseTaskRunId,
+  touchUserRunIndex,
   USER_RUNS_INDEX_WARMUP_MS,
   USER_RUNS_SINCE_KEY,
   USER_RUNS_SINCE_TTL_SEC
@@ -699,6 +700,27 @@ describe('Redis per-user run index (Finding 1)', () => {
     const runsForU1 = await listTaskRunsForUser('u1')
     expect(runsForU1).toEqual([])
     expect(fakeRedis.zrem).toHaveBeenCalledWith('cw:user-runs:u1', 'foreign-job')
+  })
+
+  it('keeps cw:user-runs-since warm across idle windows when refreshed by touchUserRunIndex', async () => {
+    vi.useFakeTimers({ now: new Date('2026-06-01T00:00:00Z') })
+    const fakeRedis = createInMemoryRedisIndex()
+    vi.mocked(getRedisConnection).mockReturnValue(fakeRedis as any)
+
+    await touchUserRunIndex()
+    const startedAt = await fakeRedis.get(USER_RUNS_SINCE_KEY)
+    expect(startedAt).toBe(String(Date.now()))
+
+    for (let h = 0; h < 25; h++) {
+      vi.advanceTimersByTime(60 * 60 * 1000)
+      await touchUserRunIndex()
+    }
+
+    expect(await fakeRedis.get(USER_RUNS_SINCE_KEY)).toBe(startedAt)
+    vi.mocked(mainTaskQueue.getJobs).mockClear()
+    const runs = await listTaskRunsForUser('u1', 10)
+    expect(runs).toEqual([])
+    expect(mainTaskQueue.getJobs).not.toHaveBeenCalled()
   })
 
   it.each(['list-then-active', 'active-then-list'] as const)(
