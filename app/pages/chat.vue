@@ -1490,10 +1490,10 @@
       let text = initialMessage || ''
       if (workoutId) {
         text = isPlanned
-          ? `I'd like to discuss my upcoming planned workout (ID: ${workoutId}). What should I focus on?`
-          : `Please analyze my completed workout with ID ${workoutId}. How did I perform?`
+          ? t.value('prefill_planned_workout', { id: workoutId })
+          : t.value('prefill_completed_workout', { id: workoutId })
       } else if (recommendationId) {
-        text = `Can you explain this recommendation (ID: ${recommendationId}) in more detail?`
+        text = t.value('prefill_recommendation', { id: recommendationId })
       }
 
       if (text) {
@@ -1565,6 +1565,11 @@
       await selectRoom(newRoom.roomId)
     } catch (err: any) {
       console.error('Failed to create new chat:', err)
+      useToast().add({
+        title: t.value('toast_new_chat_failed'),
+        description: errorText(err) || t.value('toast_new_chat_failed_desc'),
+        color: 'error'
+      })
     }
   }
 

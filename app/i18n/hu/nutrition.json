@@ -431,7 +431,7 @@
   "planned_target": "Tervezett / Cél",
   "sync_age": "Utolsó tervszinkron óta",
   "resync": "Szinkronizáld újra az aktuális edzéshez",
-  "week_load_error": "Nem sikerült betölteni a heti tervet. Az alábbi táblázat hiányos lehet.",
+  "week_load_error": "Nem sikerült betölteni a heti tervet.",
   "col_day": "Nap",
   "col_training": "Edzés",
   "col_fueling_plan": "Frissítési terv",

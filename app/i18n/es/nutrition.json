@@ -431,7 +431,7 @@
   "planned_target": "Planificado / Objetivo",
   "sync_age": "Antigüedad de la sincronización",
   "resync": "Vuelve a sincronizar para ajustarlo al entrenamiento actual",
-  "week_load_error": "No se pudo cargar el plan semanal. La tabla inferior puede estar incompleta.",
+  "week_load_error": "No se pudo cargar el plan semanal.",
   "col_day": "Día",
   "col_training": "Entrenamiento",
   "col_fueling_plan": "Plan de nutrición",

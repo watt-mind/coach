@@ -55,7 +55,7 @@
             (p.toolCallId === approvalId || p.approvalId === approvalId)
         )
         if (part) {
-          return part.result || (part.approved ? 'Approved' : 'Denied')
+          return part.result || (part.approved ? 'Approved' : t.value('approval_denied'))
         }
       }
     }

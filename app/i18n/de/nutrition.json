@@ -431,7 +431,7 @@
   "planned_target": "Geplant / Ziel",
   "sync_age": "Letzte Plan-Synchronisierung",
   "resync": "Neu synchronisieren, um dem aktuellen Training zu entsprechen",
-  "week_load_error": "Der Wochenplan konnte nicht geladen werden. Die Übersicht unten ist möglicherweise unvollständig.",
+  "week_load_error": "Der Wochenplan konnte nicht geladen werden.",
   "col_day": "Tag",
   "col_training": "Training",
   "col_fueling_plan": "Verpflegungsplan",
