@@ -120,14 +120,17 @@ export default defineEventHandler(async (event) => {
       summary += ` Focus on metabolic efficiency and steady endurance.`
     }
 
+    let symptomAlert: 'gi_distress' | 'fatigue' | null = null
     if (recentSymptoms.length > 0) {
       const mostRecent = recentSymptoms[0]!
       if (mostRecent.category === 'GI_DISTRESS' && mostRecent.severity >= 7) {
+        symptomAlert = 'gi_distress'
         summary += ` HEADS UP: You recently logged severe GI distress. We've activated a rescue fueling protocol (low-fiber/liquid) for your next session.`
       } else if (
         (mostRecent.category === 'FATIGUE' || mostRecent.category === 'MUSCLE_PAIN') &&
         mostRecent.severity >= 7
       ) {
+        symptomAlert = 'fatigue'
         summary += ` RECOVERY ALERT: High fatigue/muscle pain logged. We've increased your carbohydrate targets for the next 24 hours to support replenishment.`
       }
     }
@@ -148,6 +151,7 @@ export default defineEventHandler(async (event) => {
           ? 'Your hydration debt is high. Have you been drinking water without logging? Tap to reset to zero.'
           : null,
       fuelingMatrix,
+      symptomAlert,
       summary
     }
   } catch (error: any) {

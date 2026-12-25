@@ -282,7 +282,6 @@
   "recovery_context_level_moderate_description": "Heeft duidelijk invloed op herstel of training.",
   "recovery_context_level_severe": "Ernstig",
   "recovery_context_level_severe_description": "Grote impact, verklaart waarschijnlijk een flinke verstoring.",
-  "recovery_context_log_prompt": "Leg iets vast dat afwijkend herstel, slaap, HRV, RHR of trainingsrespons helpt verklaren.",
   "recovery_context_log_event": "Gebeurtenis loggen",
   "recovery_context_log_subtitle": "Noteer wat er speelde toen herstel, slaap, je lichaamswaarden of je trainingsreactie ongewoon waren.",
   "recovery_context_log_title": "Herstelgebeurtenis loggen",

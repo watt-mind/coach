@@ -282,7 +282,6 @@
   "recovery_context_level_moderate_description": "Egyértelműen hat a regenerációra vagy az edzésre.",
   "recovery_context_level_severe": "Súlyos",
   "recovery_context_level_severe_description": "Erős hatás, valószínűleg ez okozza a nagyobb visszaesést.",
-  "recovery_context_log_prompt": "Rögzíts valamit, ami segít megmagyarázni a szokatlan regenerációt, alvást, HRV-t, nyugalmi pulzust vagy edzésreakciót.",
   "recovery_context_log_event": "Esemény rögzítése",
   "recovery_context_log_subtitle": "Írd le, mi történt, amikor a regenerációd, az alvásod, a testi értékeid vagy az edzésre adott válaszod szokatlan volt.",
   "recovery_context_log_title": "Regenerációs esemény rögzítése",

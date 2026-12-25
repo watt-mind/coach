@@ -58,7 +58,7 @@
           />
 
           <!-- Dashboard Branding -->
-          <div class="px-1 sm:px-0">
+          <div>
             <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ t('branding_title') }}
             </h1>
@@ -137,6 +137,7 @@
             />
 
             <UiFold
+              v-if="recoveryContextItems.length"
               :title="t('recovery_timeline_title')"
               :summary="t('records_entries', { count: recoveryContextItems.length })"
               section-id="recovery-timeline"
@@ -149,6 +150,7 @@
             </UiFold>
 
             <UiFold
+              v-if="loading || allWellness.length"
               :title="t('records_title')"
               :summary="t('records_count', { count: tableWellness.length })"
               open="desktop"

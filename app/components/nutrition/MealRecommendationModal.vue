@@ -295,19 +295,15 @@
     Array.isArray(props.windowAssignments) ? props.windowAssignments.length : 0
   )
   const isMergedAssignment = computed(() => assignmentCount.value > 1)
-  /** The window in words. The stored type is `PRE_WORKOUT`, or `DAILY_BASE:lunch` for a named meal. */
+  const { windowName: nameOfWindow } = useFuelingWindowName()
+  /** `windowType` is a type such as `PRE_WORKOUT`, or the key of a meal such as `DAILY_BASE:lunch`. */
   const windowName = computed(() => {
-    const [type, slot] = (props.windowType ?? '').split(':')
-    const keys: Record<string, string> = {
-      PRE_WORKOUT: 'window_pre',
-      INTRA_WORKOUT: 'window_intra',
-      POST_WORKOUT: 'window_post',
-      TRANSITION: 'window_transition',
-      DAILY_BASE: 'window_daily_base'
-    }
-    const key = keys[type?.replace(/#\d+$/, '') ?? '']
-    if (slot) return upperFirst(slot.replaceAll('-', ' '))
-    return key ? t.value(key) : enumLabel(type)
+    if (!props.windowType) return ''
+    return nameOfWindow({
+      type: props.windowType.split(/[:#]/)[0]!,
+      windowKey: props.windowType,
+      slotName: props.slotName
+    })
   })
   const recommendationSubtitle = computed(() => {
     if (isMergedAssignment.value) {

@@ -282,7 +282,6 @@
   "recovery_context_level_moderate_description": "Явно влияет на восстановление или тренировки.",
   "recovery_context_level_severe": "Тяжёлая",
   "recovery_context_level_severe_description": "Сильное влияние, вероятно объясняет серьёзный сбой.",
-  "recovery_context_log_prompt": "Отметьте то, что помогает объяснить необычное восстановление, сон, HRV, RHR или реакцию на тренировки.",
   "recovery_context_log_event": "Записать событие",
   "recovery_context_log_subtitle": "Запишите, что происходило, когда восстановление, сон, показатели тела или реакция на тренировки были необычными.",
   "recovery_context_log_title": "Записать событие восстановления",

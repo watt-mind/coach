@@ -2447,7 +2447,7 @@
               :aria-label="t('memory_search')"
               icon="i-ph-magnifying-glass-bold"
               :placeholder="t('memory_search')"
-              class="min-w-0 flex-1 [&_input]:text-base"
+              class="min-w-0 flex-1 max-sm:basis-full [&_input]:text-base"
             />
             <UButton
               color="neutral"

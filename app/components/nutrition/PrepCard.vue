@@ -120,11 +120,11 @@
         <div class="flex items-center gap-4">
           <div class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
             <UIcon name="i-ph-bread-bold" class="w-4 h-4 text-muted" />
-            {{ preWindow.targetCarbs }}g
+            {{ preWindow.targetCarbs }} g
           </div>
           <div class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
             <UIcon name="i-ph-egg-bold" class="w-4 h-4 text-muted" />
-            {{ preWindow.targetProtein }}g
+            {{ preWindow.targetProtein }} g
           </div>
         </div>
       </div>
@@ -138,11 +138,11 @@
         <div class="flex items-center gap-4">
           <div class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
             <UIcon name="i-ph-bread-bold" class="w-4 h-4 text-muted" />
-            {{ postWindow.targetCarbs }}g
+            {{ postWindow.targetCarbs }} g
           </div>
           <div class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
             <UIcon name="i-ph-egg-bold" class="w-4 h-4 text-muted" />
-            {{ postWindow.targetProtein }}g
+            {{ postWindow.targetProtein }} g
           </div>
         </div>
       </div>
@@ -343,6 +343,6 @@
     const carbs = Math.round(Number(intraWindow.value?.targetCarbs || 0))
     const fluid = Math.round(Number(intraWindow.value?.targetFluid || 0))
     const sodium = Math.round(Number(intraWindow.value?.targetSodium || 0))
-    return `${carbs}g • ${fluid}ml • ${sodium}mg`
+    return `${carbs} g • ${fluid} ml • ${sodium} mg`
   })
 </script>

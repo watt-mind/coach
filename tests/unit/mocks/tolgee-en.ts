@@ -2,11 +2,12 @@ import { FormatIcu } from '@tolgee/format-icu'
 import { Tolgee } from '@tolgee/web'
 import { computed } from 'vue'
 import chat from '../../../app/i18n/en/chat.json'
+import nutrition from '../../../app/i18n/en/nutrition.json'
 
 /** `useTranslate` backed by the English texts, for components mounted without the plugin. */
 const tolgee = Tolgee()
   .use(FormatIcu())
-  .init({ language: 'en', staticData: { 'en:chat': chat } })
+  .init({ language: 'en', staticData: { 'en:chat': chat, 'en:nutrition': nutrition } })
 // Not started: run() looks for the Tolgee browser extension on a timer that outlives the test.
 
 export const useTolgee = () => computed(() => tolgee)

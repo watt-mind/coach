@@ -110,7 +110,11 @@
             </UButton>
           </div>
 
-          <RecoveryContextStrip :items="activeToday" @select="openRecoveryItem" />
+          <RecoveryContextStrip
+            v-if="activeToday.length"
+            :items="activeToday"
+            @select="openRecoveryItem"
+          />
 
           <RecoveryContextTimeline
             :items="filteredItems"

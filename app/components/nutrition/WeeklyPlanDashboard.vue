@@ -106,7 +106,7 @@
 
     <div
       v-if="planLoaded && !loadError && hasPlan"
-      class="grid grid-cols-2 gap-3 border-y border-default bg-muted px-4 py-3 sm:grid-cols-4 sm:px-5"
+      class="grid grid-cols-2 gap-3 border-t border-default px-4 py-3 sm:grid-cols-4 sm:px-5"
     >
       <div>
         <p class="text-xs font-medium text-muted">
@@ -176,7 +176,7 @@
       <table class="w-full border-collapse text-left max-sm:block">
         <thead class="max-sm:sr-only">
           <tr class="border-b border-default bg-muted">
-            <th class="w-32 p-3 sm:pl-5 text-xs font-medium text-muted">
+            <th class="w-44 p-3 sm:pl-5 text-xs font-medium text-muted">
               {{ t('col_day') }}
             </th>
             <th class="p-3 text-xs font-medium text-muted">
@@ -293,7 +293,7 @@
                 <p v-if="day.keyMeals.length" class="line-clamp-2 text-sm text-default">
                   {{ day.keyMeals.join(', ') }}
                 </p>
-                <p v-else class="text-xs font-medium text-muted">
+                <p v-else-if="day.windows.length" class="text-xs font-medium text-muted">
                   {{ t('no_meals_selected') }}
                 </p>
                 <NutritionExcludedFoodWarning
@@ -407,7 +407,12 @@
                     · {{ win.targetKcal }} kcal
                   </p>
                 </div>
-                <UBadge :color="statusBadgeColor(win.status)" variant="soft" size="xs">
+                <UBadge
+                  v-if="win.status !== 'target'"
+                  :color="statusBadgeColor(win.status)"
+                  variant="soft"
+                  size="xs"
+                >
                   {{ statusLabel(win.status) }}
                 </UBadge>
               </div>
@@ -574,13 +579,13 @@
   import { absorptionNoteKey } from '~/utils/nutrition-absorption'
   import { addDays, format, parseISO } from 'date-fns'
   import { mealMatchesWindowSession, resolveWindowKey } from '#shared/window-keys'
-  import { normalizeWindowLabel } from '~/utils/nutrition-window-label'
 
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('nutrition')
   const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
 
+  const { windowName } = useFuelingWindowName()
   const toast = useToast()
   const userStore = useUserStore()
 
@@ -1059,7 +1064,12 @@
   }
 
   function formatWindowLabel(window: FuelWindow) {
-    return normalizeWindowLabel(window)
+    // A stored day can disagree with itself: the slot is the athlete's own word, the label a guess.
+    if (window.type === 'DAILY_BASE') {
+      return windowName({ ...window, slotName: window.slotName || window.label })
+    }
+    const meals = window.slotName ? [window.slotName] : undefined
+    return windowName({ ...window, meals }, { withWorkout: false })
   }
 
   function windowTooltip(window: FuelWindow) {

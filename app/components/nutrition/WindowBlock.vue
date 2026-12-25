@@ -446,7 +446,11 @@
 
   function itemDetails(item: any) {
     const unit = item.unit || 'g'
-    const amount = item.amount ? `${item.amount}${unit.length > 2 ? ` ${unit}` : unit}` : ''
+    const amount = !item.amount
+      ? ''
+      : /^servings?$/i.test(unit)
+        ? t.value('servings', { count: Number(item.amount) })
+        : `${item.amount} ${unit}`
     return [getItemTime(item), amount, `${formatKcal(item.calories)} kcal`]
       .filter(Boolean)
       .join(' · ')

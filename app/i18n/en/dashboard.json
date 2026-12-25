@@ -205,7 +205,6 @@
   "recovery_context_level_moderate_description": "Clearly affecting recovery or training.",
   "recovery_context_level_severe": "Severe",
   "recovery_context_level_severe_description": "Strong impact, likely explains major disruption.",
-  "recovery_context_log_prompt": "Log something that helps explain unusual recovery, sleep, HRV, RHR, or training response.",
   "recovery_context_log_event": "Log event",
   "recovery_context_log_subtitle": "Note what was going on when recovery, sleep, your body's numbers or training response looked unusual.",
   "recovery_context_log_title": "Log recovery event",

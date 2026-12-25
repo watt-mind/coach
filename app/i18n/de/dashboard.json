@@ -282,7 +282,6 @@
   "recovery_context_level_moderate_description": "Beeinträchtigt Erholung oder Training deutlich.",
   "recovery_context_level_severe": "Stark",
   "recovery_context_level_severe_description": "Große Auswirkung, erklärt wahrscheinlich eine größere Störung.",
-  "recovery_context_log_prompt": "Erfasse etwas, das ungewöhnliche Erholung, Schlaf, HRV, RHR oder Trainingsreaktion erklären kann.",
   "recovery_context_log_event": "Ereignis erfassen",
   "recovery_context_log_subtitle": "Halte fest, was los war, wenn Erholung, Schlaf, Körperwerte oder Trainingsreaktion ungewöhnlich waren.",
   "recovery_context_log_title": "Erholungsereignis erfassen",

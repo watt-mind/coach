@@ -134,10 +134,10 @@
         description: t.value('item_sensitivity_desc'),
         value: `× ${s.fuelingSensitivity || 1.0}`
       })
-      if (s.targetAdjustmentPercent !== 0) {
+      if (s.targetAdjustmentPercent) {
         items.push({
           label: t.value('item_goal_adjustment'),
-          description: t.value('item_goal_adjustment_desc', { goal: s.goalProfile }),
+          description: t.value('item_goal_adjustment_desc'),
           value: `${s.targetAdjustmentPercent > 0 ? '+' : ''}${s.targetAdjustmentPercent}%`
         })
       }
@@ -383,7 +383,7 @@
 
       if (Math.abs(adjustmentValue) > 5) {
         items.push({
-          label: t.value('item_goal_adjustment_named', { goal: s.goalProfile || 'MAINTAIN' }),
+          label: t.value('item_goal_adjustment'),
           description: t.value('item_goal_applied_desc'),
           value: `${adjustmentValue > 0 ? '+' : ''}${Math.round(adjustmentValue)} kcal`
         })

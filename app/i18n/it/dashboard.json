@@ -282,7 +282,6 @@
   "recovery_context_level_moderate_description": "Incide chiaramente su recupero o allenamento.",
   "recovery_context_level_severe": "Grave",
   "recovery_context_level_severe_description": "Forte impatto, probabilmente spiega un'interruzione importante.",
-  "recovery_context_log_prompt": "Registra qualcosa che aiuti a spiegare recupero, sonno, HRV, RHR o risposta all'allenamento insoliti.",
   "recovery_context_log_event": "Registra evento",
   "recovery_context_log_subtitle": "Annota cosa succedeva quando recupero, sonno, valori corporei o risposta all'allenamento erano insoliti.",
   "recovery_context_log_title": "Registra evento di recupero",

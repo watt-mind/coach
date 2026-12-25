@@ -282,7 +282,6 @@
   "recovery_context_level_moderate_description": "明显影响恢复或训练。",
   "recovery_context_level_severe": "重度",
   "recovery_context_level_severe_description": "影响很大，很可能是重大干扰的原因。",
-  "recovery_context_log_prompt": "记录有助于解释异常恢复、睡眠、HRV、RHR 或训练反应的事情。",
   "recovery_context_log_event": "记录事件",
   "recovery_context_log_subtitle": "当恢复、睡眠、身体数据或训练反应出现异常时，记下当时发生了什么。",
   "recovery_context_log_title": "记录恢复事件",

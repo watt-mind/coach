@@ -282,7 +282,6 @@
   "recovery_context_level_moderate_description": "回復やトレーニングに明らかに影響。",
   "recovery_context_level_severe": "重度",
   "recovery_context_level_severe_description": "影響が大きく、大きな乱れの原因とみられる。",
-  "recovery_context_log_prompt": "回復、睡眠、HRV、RHR、トレーニング反応の異常を説明できる出来事を記録してください。",
   "recovery_context_log_event": "イベントを記録",
   "recovery_context_log_subtitle": "回復、睡眠、体の数値、トレーニングへの反応がいつもと違ったときの状況を記録しましょう。",
   "recovery_context_log_title": "回復イベントを記録",

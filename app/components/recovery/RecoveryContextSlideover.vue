@@ -39,22 +39,18 @@
 
         <template v-else-if="isJourneyEvent || createMode">
           <div class="space-y-6">
-            <p v-if="createMode" class="text-sm leading-relaxed text-toned">
-              {{ t('recovery_context_log_prompt') }}
-            </p>
-
             <div>
               <label class="mb-2 block text-xs font-medium text-muted">
                 {{ t('recovery_context_what_happened') }}
               </label>
-              <div class="grid gap-3 sm:grid-cols-2">
+              <div class="grid grid-cols-2 gap-2 sm:gap-3">
                 <button
                   v-for="option in journeyEventOptions"
                   :key="option.id"
                   type="button"
                   :aria-pressed="isJourneyOptionActive(option)"
                   :class="[
-                    'rounded-xl border px-4 py-4 text-left transition',
+                    'rounded-xl border p-3 text-left transition sm:p-4',
                     isJourneyOptionActive(option)
                       ? 'border-primary bg-primary/10'
                       : 'border-default bg-default hover:border-primary/25 hover:bg-muted'
@@ -65,10 +61,10 @@
                     }
                   "
                 >
-                  <div class="flex items-start gap-3">
+                  <div class="flex items-center gap-2 sm:items-start sm:gap-3">
                     <div
                       :class="[
-                        'mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl',
+                        'flex size-8 sm:mt-0.5 sm:size-10 shrink-0 items-center justify-center rounded-xl',
                         isJourneyOptionActive(option)
                           ? 'bg-primary/10 text-primary'
                           : 'bg-elevated text-toned'
@@ -80,7 +76,7 @@
                       <p class="text-sm font-semibold text-highlighted">
                         {{ option.title }}
                       </p>
-                      <p class="mt-1 text-xs leading-relaxed text-muted">
+                      <p class="mt-1 text-xs leading-relaxed text-muted max-sm:hidden">
                         {{ option.subtitle }}
                       </p>
                     </div>
