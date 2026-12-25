@@ -763,6 +763,8 @@
         body: { code }
       })
       toast.add({ title: t.value('athletes_toast_connected'), color: 'success' })
+      // Coaching pages in the menu depend on it
+      void useUserStore().fetchUser(true)
       await fetchData()
       isConnectModalOpen.value = false
       connectCode.value = ''
@@ -855,6 +857,8 @@
         method: 'POST'
       })
       toast.add({ title: t.value('athletes_toast_approved'), color: 'success' })
+      // Coaching pages in the menu depend on it
+      void useUserStore().fetchUser(true)
       await fetchData()
     } catch (err: any) {
       toast.add({
@@ -875,6 +879,8 @@
         method: 'POST'
       })
       toast.add({ title: t.value('athletes_toast_declined'), color: 'success' })
+      // Coaching pages in the menu depend on it
+      void useUserStore().fetchUser(true)
       pendingRequests.value = pendingRequests.value.filter((request) => request.id !== requestId)
     } catch (err: any) {
       toast.add({

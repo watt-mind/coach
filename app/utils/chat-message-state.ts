@@ -152,3 +152,47 @@ export function areMessageListsEquivalent(left: any[], right: any[]) {
 
   return true
 }
+
+/**
+ * Cheap O(1) signature for auto-scrolling the message list. Avoids serializing the entire
+ * conversation with JSON.stringify on every streaming text delta.
+ */
+export function buildChatScrollSignature(messages: any[], status: string, typing: boolean): string {
+  const count = messages.length
+  if (count === 0) {
+    return `${status}|${typing ? 1 : 0}|0`
+  }
+
+  const last = messages[count - 1]
+  const contentLen = typeof last?.content === 'string' ? last.content.length : 0
+  const parts = Array.isArray(last?.parts) ? last.parts : []
+  let partsTextLen = 0
+  for (let i = 0; i < parts.length; i += 1) {
+    const text = parts[i]?.text
+    if (typeof text === 'string') {
+      partsTextLen += text.length
+    }
+  }
+  const lastPart = parts.length > 0 ? parts[parts.length - 1] : null
+  const metadata = last?.metadata
+  const turnStatus = metadata?.turnStatus || ''
+  const toolCallsLen = Array.isArray(metadata?.toolCalls) ? metadata.toolCalls.length : 0
+  const toolResultsLen = Array.isArray(metadata?.toolResults) ? metadata.toolResults.length : 0
+
+  return [
+    status,
+    typing ? 1 : 0,
+    count,
+    last?.id || '',
+    last?.role || '',
+    contentLen,
+    parts.length,
+    partsTextLen,
+    lastPart?.type || '',
+    lastPart?.state || '',
+    lastPart?.toolCallId || '',
+    turnStatus,
+    toolCallsLen,
+    toolResultsLen
+  ].join('|')
+}

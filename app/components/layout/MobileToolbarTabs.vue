@@ -56,6 +56,10 @@
     toolbarRef.value?.addEventListener('scroll', updateScrollHint, { passive: true })
     nextTick(scrollActiveIntoView)
   })
+
+  onBeforeUnmount(() => {
+    toolbarRef.value?.removeEventListener('scroll', updateScrollHint)
+  })
 </script>
 
 <template>

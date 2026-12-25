@@ -180,7 +180,7 @@
 
   const { runs, refresh, isLoading, cancelRun, isConnected } = useUserRuns()
   const { formatDate } = useFormat()
-  const now = useNow({ interval: 1000 })
+  const { now, pause: pauseNow, resume: resumeNow } = useNow({ interval: 1000, controls: true })
   const cancellingId = ref<string | null>(null)
 
   const isRunning = (status: string) => {
@@ -200,6 +200,19 @@
 
   const activeCount = computed(
     () => visibleRuns.value.filter((run) => ACTIVE_STATUSES.includes(run.status)).length
+  )
+
+  watch(
+    () => props.modelValue && activeCount.value > 0,
+    (shouldTick) => {
+      if (shouldTick) {
+        now.value = new Date()
+        resumeNow()
+      } else {
+        pauseNow()
+      }
+    },
+    { immediate: true }
   )
 
   // Initialize based on current state to prevent flash
@@ -235,6 +248,7 @@
     () => props.modelValue,
     async (isOpen) => {
       if (isOpen) {
+        now.value = new Date()
         // Set initial state immediately based on current store data
         // This prevents the "flash" of history while the refresh happens
         if (activeCount.value > 0) {

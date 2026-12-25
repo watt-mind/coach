@@ -163,11 +163,19 @@
               <img
                 src="/images/logos/strava_powered_by_black.png"
                 :alt="label('sidebar_attribution_strava', 'Powered by Strava')"
+                width="96"
+                height="20"
+                loading="lazy"
+                decoding="async"
                 class="h-5 w-auto dark:hidden"
               />
               <img
                 src="/images/logos/strava_powered_by.png"
                 :alt="label('sidebar_attribution_strava', 'Powered by Strava')"
+                width="96"
+                height="20"
+                loading="lazy"
+                decoding="async"
                 class="hidden h-5 w-auto dark:block"
               />
             </NuxtLink>
@@ -175,11 +183,19 @@
               <img
                 src="/images/logos/WorksWithGarmin-Black.svg"
                 :alt="label('sidebar_attribution_garmin', 'Works with Garmin')"
+                width="96"
+                height="20"
+                loading="lazy"
+                decoding="async"
                 class="h-5 w-auto dark:hidden"
               />
               <img
                 src="/images/logos/WorksWithGarmin-White.svg"
                 :alt="label('sidebar_attribution_garmin', 'Works with Garmin')"
+                width="96"
+                height="20"
+                loading="lazy"
+                decoding="async"
                 class="hidden h-5 w-auto dark:block"
               />
             </NuxtLink>

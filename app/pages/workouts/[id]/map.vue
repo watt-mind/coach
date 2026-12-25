@@ -605,7 +605,7 @@
   } from '~/utils/metrics'
   import { localizeStream } from '~/utils/display-units'
 
-  import { ref, computed, watch, toRaw, nextTick } from 'vue'
+  import { ref, computed, watch, toRaw, nextTick, markRaw } from 'vue'
   import draggable from 'vuedraggable'
   import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
   import { moveItem } from '~/utils/reorder'
@@ -948,61 +948,26 @@
   // useFetch forwards the SSR request cookies; raw $fetch inside useAsyncData does not.
   const workoutEndpoint: string = `/api/workouts/${workoutId}`
   const streamsEndpoint: string = `/api/workouts/${workoutId}/streams`
-  const { data: workoutData, error: workoutError } = (await useFetch(workoutEndpoint as any, {
-    key: `workout-map-${workoutId}`,
-    query: { includeStreams: false },
-    lazy: true
-  })) as any
-  const { data: streamsData, error: streamsError } = (await useFetch(streamsEndpoint as any, {
-    key: `workout-streams-${workoutId}`,
-    lazy: true
-  })) as any
+  const [{ data: workoutData, error: workoutError }, { data: streamsData, error: streamsError }] =
+    (await Promise.all([
+      useFetch(workoutEndpoint as any, {
+        key: `workout-map-${workoutId}`,
+        query: { includeStreams: false },
+        lazy: true
+      }),
+      useFetch(streamsEndpoint as any, {
+        key: `workout-streams-${workoutId}`,
+        lazy: true
+      })
+    ])) as any
 
   watch(
     [workoutData, streamsData],
     ([newWorkout, newStreams]) => {
       if (newWorkout && newStreams) {
-        console.log('[Map] Streams loaded:', Object.keys(newStreams))
-        console.log('[Map] HR Zones Data:', newStreams.hrZones)
-        console.log('[Map] HR Zone Times:', newStreams.hrZoneTimes)
-        console.log('[Map] Stream lengths:', {
-          time: Array.isArray(newStreams.time) ? newStreams.time.length : null,
-          heartrate: Array.isArray(newStreams.heartrate) ? newStreams.heartrate.length : null,
-          latlng: Array.isArray(newStreams.latlng) ? newStreams.latlng.length : null
-        })
-        console.log('[Map] Downsampling debug:', newStreams._debugDownsampling || null)
-
-        if (
-          Array.isArray(newStreams.time) &&
-          Array.isArray(newStreams.heartrate) &&
-          Array.isArray(newStreams.latlng)
-        ) {
-          const middleIndex = Math.floor(newStreams.time.length / 2)
-          console.log('[Map] Stream alignment samples:', {
-            first: {
-              index: 0,
-              time: newStreams.time[0],
-              heartrate: newStreams.heartrate[0],
-              latlng: newStreams.latlng[0]
-            },
-            middle: {
-              index: middleIndex,
-              time: newStreams.time[middleIndex],
-              heartrate: newStreams.heartrate[middleIndex],
-              latlng: newStreams.latlng[middleIndex]
-            },
-            last: {
-              index: newStreams.time.length - 1,
-              time: newStreams.time[newStreams.time.length - 1],
-              heartrate: newStreams.heartrate[newStreams.heartrate.length - 1],
-              latlng: newStreams.latlng[newStreams.latlng.length - 1]
-            }
-          })
-        }
-
         workout.value = {
           ...newWorkout,
-          streams: newStreams
+          streams: markRaw(newStreams)
         }
 
         if (newStreams.lapSplits) {

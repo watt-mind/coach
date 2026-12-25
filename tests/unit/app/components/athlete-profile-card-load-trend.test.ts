@@ -23,6 +23,11 @@ it('compares sleep and readiness with the days before, each on its own scale', a
   )
   const wrapper = await mountSuspended(AthleteProfileCard, { shallow: true })
   const card = wrapper.vm as any
+  // The card asks for the history only when it shows a wellness figure
+  const userStore = useUserStore()
+  userStore.profile = { latestWellnessDate: '2026-03-08' } as any
+  const metrics = ['sleep', 'readiness'].map((key) => ({ key, label: key, visible: true }))
+  userStore.user = { dashboardSettings: { athleteProfile: { wellness: { metrics } } } } as any
   await card.fetchHistoryData()
 
   expect(card.getHistoryForKey('sleep')).toEqual([8, 4])

@@ -864,7 +864,7 @@
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useNow } from '@vueuse/core'
-  import { nextTick } from 'vue'
+  import { markRaw, nextTick } from 'vue'
   import { useTranslate } from '@tolgee/vue'
   import { isAnalysisInProgress } from '#shared/analysis-status'
   import type { ChartMetric } from '#shared/workout-render-model'
@@ -1853,6 +1853,9 @@
       const id = route.params.id
       const result = await $fetch<any, string & {}>(`/api/workouts/${id}`)
       if (!isPageActive.value) return
+      if (result?.streams) {
+        result.streams = markRaw(result.streams)
+      }
       workout.value = result
       void fetchIntervalAnalysis()
     } catch (e: any) {
