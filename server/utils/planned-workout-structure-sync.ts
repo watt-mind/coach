@@ -1,6 +1,6 @@
 import { plannedStepReps } from '../../shared/planned-step-traversal'
 import { createHash } from 'node:crypto'
-import { Prisma } from '@prisma/client'
+import { Prisma, type PlannedWorkout } from '@prisma/client'
 import { hasKnownStepDurations } from './structured-workout-persistence'
 
 type StructureEditSource = 'USER' | 'AI' | 'REMOTE_IMPORT' | 'PUBLISH'
@@ -72,7 +72,7 @@ export function getStructuredWorkoutStepDurationSec(structuredWorkout: unknown):
   return duration > 0 ? duration : null
 }
 
-function durationMatches(expected: number, actual: number | null): boolean {
+export function durationMatches(expected: number, actual: number | null): boolean {
   if (!actual || expected <= 0) return false
   return Math.abs(actual - expected) <= Math.max(60, expected * 0.02)
 }
@@ -83,6 +83,13 @@ export function computeStructuredWorkoutHash(structuredWorkout: unknown): string
   return createHash('sha256').update(normalized).digest('hex')
 }
 
+/** Ends a conflict. Only the athlete's choice may do that, or an import that leaves no choice. */
+export const CONFLICT_CLOSED = {
+  syncConflict: false,
+  pendingRemoteStructuredWorkout: Prisma.DbNull
+}
+
+/** An edit here leaves an open conflict to the athlete; accepting the remote version ends it. */
 export function buildStructureEditFields(
   structuredWorkout: unknown,
   source: StructureEditSource,
@@ -94,8 +101,7 @@ export function buildStructureEditFields(
     lastStructureEditedAt: now,
     lastStructureEditSource: source,
     structureHash: computeStructuredWorkoutHash(structuredWorkout),
-    syncConflict: false,
-    pendingRemoteStructuredWorkout: Prisma.DbNull
+    ...(source === 'REMOTE_IMPORT' && CONFLICT_CLOSED)
   }
 }
 
@@ -175,7 +181,8 @@ export function scaleStructureToDuration(
   }
   const steps = structure.steps.map(scale)
   if (stepsTotal) settleRounding(steps, durationSec)
-  return { ...structure, steps }
+  // An import saves the length of the session next to its steps.
+  return { ...structure, ...(Number(structure.duration) > 0 && { duration: durationSec }), steps }
 }
 
 /** Removes a session's executable structure, as when it becomes a rest day. */
@@ -189,9 +196,7 @@ export function buildStructureClearFields(now = new Date()) {
     structureHash: null,
     structureRevision: { increment: 1 },
     // A generation still running for the old session must not write it back.
-    generationRevision: { increment: 1 },
-    syncConflict: false,
-    pendingRemoteStructuredWorkout: Prisma.DbNull
+    generationRevision: { increment: 1 }
   }
 }
 
@@ -205,6 +210,51 @@ export function buildStructurePublishFields(structuredWorkout: unknown, now = ne
     pendingRemoteStructuredWorkout: Prisma.DbNull,
     ...(structureHash ? { structureHash } : {})
   }
+}
+
+/**
+ * Matches a workout only while it is still the version that was published. Edits of these fields do
+ * not all raise the revision, and `updatedAt` also changes when the publication saves an event id.
+ * With an open conflict, only the athlete decides which version is the right one.
+ */
+export function publishedVersionWhere(
+  workout: Pick<
+    PlannedWorkout,
+    | 'id'
+    | 'userId'
+    | 'structureRevision'
+    | 'date'
+    | 'startTime'
+    | 'title'
+    | 'description'
+    | 'type'
+    | 'durationSec'
+    | 'tss'
+  >
+) {
+  return {
+    id: workout.id,
+    userId: workout.userId,
+    structureRevision: workout.structureRevision,
+    date: workout.date,
+    startTime: workout.startTime,
+    title: workout.title,
+    description: workout.description,
+    type: workout.type,
+    durationSec: workout.durationSec,
+    tss: workout.tss,
+    syncConflict: false
+  } satisfies Prisma.PlannedWorkoutWhereInput
+}
+
+/**
+ * Saves the event that a publication returned as the one seen last. An import compares events with
+ * it to tell what the athlete changed in Intervals.icu afterwards.
+ */
+export function buildPublishedEventFields(event: any, publishedAt: Date) {
+  // Without the text, what Intervals.icu has afterwards would look like a change.
+  if (!event?.id || !event.start_date_local || event.description === undefined) return {}
+  return { rawJson: event, lastRemoteStructureSeenAt: publishedAt, remoteStructureHash: null }
 }
 
 export function buildRemoteStructureCreateFields(structuredWorkout: unknown, now = new Date()) {
@@ -284,52 +334,4 @@ export function shouldAcceptRemoteStructure(
   }
 
   return { accept: true, reason: 'remote_newer_or_local_clean' as const }
-}
-
-export function buildRemoteStructureMergeFields(
-  local: PlannedWorkoutStructureState | null | undefined,
-  remoteStructuredWorkout: unknown,
-  now = new Date()
-) {
-  const decision = shouldAcceptRemoteStructure(local, remoteStructuredWorkout)
-  const remoteHash = computeStructuredWorkoutHash(remoteStructuredWorkout)
-
-  if (decision.accept) {
-    return {
-      decision,
-      fields: {
-        structuredWorkout: remoteStructuredWorkout as any,
-        modifiedLocally: false,
-        lastStructureEditedAt: now,
-        lastStructureEditSource: 'REMOTE_IMPORT',
-        lastRemoteStructureSeenAt: now,
-        structureHash: remoteHash,
-        remoteStructureHash: remoteHash,
-        syncConflict: false,
-        pendingRemoteStructuredWorkout: Prisma.DbNull
-      }
-    }
-  }
-
-  // A conflict that is still open stays open.
-  if (decision.reason === 'remote_unchanged') {
-    return { decision, fields: { lastRemoteStructureSeenAt: now } }
-  }
-
-  return {
-    decision,
-    fields: {
-      lastRemoteStructureSeenAt: now,
-      remoteStructureHash: remoteHash,
-      ...(decision.reason === 'same_hash'
-        ? {
-            syncConflict: false,
-            pendingRemoteStructuredWorkout: Prisma.DbNull
-          }
-        : {
-            syncConflict: true,
-            pendingRemoteStructuredWorkout: remoteStructuredWorkout as any
-          })
-    }
-  }
 }

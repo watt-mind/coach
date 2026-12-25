@@ -59,6 +59,9 @@ describe('WorkoutParser', () => {
     ['200m at 1:40/100m', 200, { value: 1, units: 'm/s' }, undefined],
     ['Pull 400m 2:00 /100m', 400, { value: 0.8333, units: 'm/s' }, 'Pull'],
     ['100m @ 1:40-2:05/100m', 100, { range: { start: 0.8, end: 1 }, units: 'm/s' }, undefined],
+    ['200yd at 1:40/100yd', 183, { value: 0.9144, units: 'm/s' }, undefined],
+    ['100 yards at 1:40/100yd', 91, { value: 0.9144, units: 'm/s' }, undefined],
+    ['200y at 1:40/100yd', 183, { value: 0.9144, units: 'm/s' }, undefined],
     ['200m 1:40 per 100yd', 200, { value: 0.9144, units: 'm/s' }, undefined]
   ])('reads the split of the swim step %s', (text, distance, pace, name) => {
     const [step] = WorkoutParser.parseIntervalsICU(`- ${text}`, { workoutType: 'Swim' })

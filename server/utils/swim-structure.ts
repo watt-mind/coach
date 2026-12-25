@@ -13,12 +13,15 @@ type SwimStepLike = {
 
 /** The "100m" of a pace such as "1:40/100m" is not a distance. */
 const SWIM_DISTANCE_TOKEN_RE =
-  /(?<!(?:\/|\bper)\s*)(?<![\d.])\b(\d+(?:\.\d+)?)\s*(km|mtr|mtrs|m)\b/i
+  /(?<!(?:\/|\bper)\s*)(?<![\d.])\b(\d+(?:\.\d+)?)\s*(km|mtrs?|m|y(?:r?ds?|ards?)?)\b/i
+
+const METERS_PER_YARD = 0.9144
 
 function toDistanceMeters(rawValue: string, rawUnit: string) {
   const value = Number.parseFloat(rawValue)
   if (!Number.isFinite(value) || value <= 0) return null
   const normalizedUnit = rawUnit.toLowerCase()
+  if (normalizedUnit.startsWith('y')) return Math.round(value * METERS_PER_YARD)
   if (normalizedUnit === 'km') return Math.round(value * 1000)
   if (normalizedUnit === 'mtr' || normalizedUnit === 'mtrs') return Math.round(value)
   if (normalizedUnit === 'm') {

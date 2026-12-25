@@ -166,7 +166,9 @@ describe('planned-workout-manual-structure-edit', () => {
         'user-1'
       )
       expect(prisma.plannedWorkout.updateMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { id: 'pw-1', structureRevision: 1 } })
+        expect.objectContaining({
+          where: { id: 'pw-1', structureRevision: 1, syncConflict: false }
+        })
       )
       expect(result).toEqual({ synced: true, sync_status: 'SYNCED' })
     })

@@ -303,8 +303,17 @@ describe('edits that wait for publication', () => {
     pending({ date: day(5) })
     await sync(ride({ name: 'Renamed' }))
     expect(row).toMatchObject({ date: day(5), title: 'Renamed', syncConflict: false })
-    await sync(ride({ name: 'Renamed', start_date_local: '2026-12-08T06:00:00' }))
-    expect(row.date).toEqual(day(8))
+    await sync(ride({ name: 'Renamed', start_date_local: '2026-12-08T07:00:00' }))
+    expect(row).toMatchObject({ date: day(5), startTime: '07:00' })
+  })
+
+  it('keeps our title and time when the same ones changed there', async () => {
+    await sync(ride())
+    pending({ title: 'Mine', startTime: '18:00' })
+    const event = ride({ name: 'Theirs', start_date_local: '2026-12-08T07:00:00' })
+    await sync(event)
+    await sync(event)
+    expect(row).toMatchObject({ title: 'Mine', startTime: '18:00', date: day(8) })
   })
 
   it('keeps an accepted recommendation whose steps are still being generated', async () => {

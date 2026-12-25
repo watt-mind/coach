@@ -13,8 +13,12 @@ import {
 import { PublishLockBusyError, withPlannedWorkoutPublishLock } from './planned-workout-publish-lock'
 import { plannedWorkoutPublishRepository } from './repositories/plannedWorkoutPublishRepository'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
+import { savePublishedEvent } from './canonical-planned-workout-write'
 import { requeuePendingPublication } from './planned-workout-manual-structure-edit'
-import { buildStructurePublishFields } from './planned-workout-structure-sync'
+import {
+  buildPublishedEventFields,
+  buildStructurePublishFields
+} from './planned-workout-structure-sync'
 import { buildExportOptionsFromPlannedWorkout } from './workout-export-settings'
 import { serializeCanonicalForIntervals } from './canonical-workout-serializer'
 import {
@@ -91,7 +95,10 @@ function buildIntervalsPayload(
   }
 }
 
-/** Returns false when the structure was edited meanwhile, so that Intervals.icu has an older one. */
+/**
+ * Returns false when the structure was edited meanwhile, so that Intervals.icu has an older one, or
+ * when an import found a conflict.
+ */
 async function markIntervalsPublishSuccess(
   workoutId: string,
   userId: string,
@@ -99,7 +106,8 @@ async function markIntervalsPublishSuccess(
   externalId: string,
   structuredWorkout: unknown,
   structureRevision: number | null | undefined,
-  created: boolean
+  created: boolean,
+  event: unknown
 ): Promise<boolean> {
   const syncedAt = new Date()
   const publishFields = buildStructurePublishFields(structuredWorkout, syncedAt)
@@ -107,7 +115,8 @@ async function markIntervalsPublishSuccess(
     externalId,
     syncStatus: 'SYNCED',
     lastSyncedAt: syncedAt,
-    ...publishFields
+    ...publishFields,
+    ...buildPublishedEventFields(event, syncedAt)
   }
 
   // A new event and the record that Coach Watts created it are saved in one write.
@@ -120,11 +129,15 @@ async function markIntervalsPublishSuccess(
 
   let isLatest = true
   if (typeof structureRevision === 'number') {
-    const marked = await prisma.plannedWorkout.updateMany({
-      where: { id: workoutId, userId, structureRevision },
-      data
-    })
-    isLatest = marked.count > 0
+    const mark = async () => {
+      const { count } = await prisma.plannedWorkout.updateMany({
+        where: { id: workoutId, userId, structureRevision, syncConflict: false },
+        data
+      })
+      return count > 0
+    }
+    isLatest =
+      (await mark()) || ((await savePublishedEvent(workoutId, event, syncedAt)) && (await mark()))
     if (!isLatest) {
       await prisma.plannedWorkout.updateMany({
         where: { id: workoutId, userId, syncStatus: 'LOCAL_ONLY' },
@@ -263,11 +276,16 @@ async function publishSavedWorkout(
         createdEventId,
         workout.structuredWorkout,
         workout.structureRevision,
-        true
+        true,
+        intervalsWorkout
       )
     } else {
       try {
-        await updateIntervalsPlannedWorkout(integration, existingExternalId!, payload)
+        const intervalsWorkout = await updateIntervalsPlannedWorkout(
+          integration,
+          existingExternalId!,
+          payload
+        )
         action = 'updated'
         message = 'Workout updated on Intervals.icu.'
         isLatest = await markIntervalsPublishSuccess(
@@ -277,7 +295,8 @@ async function publishSavedWorkout(
           existingExternalId!,
           workout.structuredWorkout,
           workout.structureRevision,
-          false
+          false,
+          intervalsWorkout
         )
       } catch (updateError: any) {
         if (!isIntervalsNotFoundError(updateError)) throw updateError
@@ -293,7 +312,8 @@ async function publishSavedWorkout(
           createdEventId,
           workout.structuredWorkout,
           workout.structureRevision,
-          true
+          true,
+          intervalsWorkout
         )
       }
     }
