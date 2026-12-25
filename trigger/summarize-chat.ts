@@ -226,7 +226,11 @@ export const summarizeChatTask = task({
           })
 
           return generatedTitle
-        })()
+        })().catch((error) => {
+          if (!shouldSummarize) throw error
+          logger.error(`Title generation failed for room ${roomId}; keeping summary`, { error })
+          return null
+        })
       : Promise.resolve<string | null>(null)
 
     // Memories only come from new messages
@@ -250,7 +254,11 @@ export const summarizeChatTask = task({
               entityId: roomId
             })
             return memoryExtraction.candidates
-          })()
+          })().catch((error) => {
+            if (!shouldSummarize) throw error
+            logger.error(`Memory extraction failed for room ${roomId}; keeping summary`, { error })
+            return []
+          })
         : Promise.resolve<
             Awaited<ReturnType<typeof extractMemoryCandidatesFromConversation>>['candidates']
           >([])

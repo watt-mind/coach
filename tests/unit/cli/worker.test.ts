@@ -1317,6 +1317,62 @@ describe('Webhook poll scheduler and burst draining (Finding 3)', () => {
 
     scheduler.stop()
   })
+
+  it('retries failed polls after 5 s instead of 30 s and ignores wake-ups during the 5 s failure cooldown', async () => {
+    vi.useFakeTimers()
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let signalListener: (() => void) | null = null
+    const claim = vi.fn().mockRejectedValue(new Error('db unavailable'))
+    const poller = createWebhookPoller(
+      { $queryRaw: claim, $executeRaw: vi.fn() },
+      { add: vi.fn() },
+      vi.fn()
+    )
+
+    const scheduler = createWebhookPollScheduler({
+      poll: poller,
+      isSignalChannelReady: () => true,
+      onSignal: (fn) => {
+        signalListener = fn
+        return () => {
+          signalListener = null
+        }
+      },
+      onStatusChange: () => () => {}
+    })
+
+    // First failure triggered by wake-up.
+    signalListener!()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(claim).toHaveBeenCalledTimes(1)
+
+    // Burst of wake-ups within 5 s must not fire early or advance the failure streak.
+    signalListener!()
+    signalListener!()
+    await vi.advanceTimersByTimeAsync(4_999)
+    expect(claim).toHaveBeenCalledTimes(1)
+
+    // Retries at 5 s (not 30 s).
+    await vi.advanceTimersByTimeAsync(1)
+    expect(claim).toHaveBeenCalledTimes(2)
+
+    // Third failure arrives 5 s later -> escalates on the original 5 s cadence.
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(claim).toHaveBeenCalledTimes(3)
+    expect(
+      errorSpy.mock.calls.some(([msg]) => String(msg).includes('WEBHOOK INGESTION HALTED'))
+    ).toBe(true)
+
+    // Once healthy, returns to the 30 s fallback interval.
+    claim.mockResolvedValue([])
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(claim).toHaveBeenCalledTimes(4)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(claim).toHaveBeenCalledTimes(4)
+
+    scheduler.stop()
+    errorSpy.mockRestore()
+  })
 })
 
 describe('Scheduled job timestamp resolution', () => {

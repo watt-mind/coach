@@ -534,12 +534,14 @@ export function escalateWebhookFailure(
 
 export const WEBHOOK_POLL_FALLBACK_INTERVAL_MS = 30_000
 export const WEBHOOK_POLL_DISCONNECTED_INTERVAL_MS = 5_000
+export const WEBHOOK_POLL_FAILURE_RETRY_INTERVAL_MS = 5_000
 const MAX_DRAIN_BATCHES_PER_POLL = 20
 
 /**
  * One run claims PENDING webhook logs and moves them to BullMQ, draining full batches in a
  * bounded loop so bursts do not wait for the next fallback tick. A run that starts while
  * another is active does nothing.
+ * Returns `false` when claim or drain failed so the scheduler can retry in 5 s.
  */
 export function createWebhookPoller(
   client: WebhookClaimClient,
@@ -559,7 +561,7 @@ export function createWebhookPoller(
     }
   }
 
-  return skipWhileRunning(async () => {
+  return skipWhileRunning(async (): Promise<boolean> => {
     for (let batch = 0; batch < MAX_DRAIN_BATCHES_PER_POLL; batch++) {
       // Claim the batch atomically: the rows come back already flipped to
       // QUEUED, so a second worker polling concurrently cannot pick them up.
@@ -574,11 +576,11 @@ export function createWebhookPoller(
           err
         )
         restartOnRedisError(err)
-        return
+        return false
       }
 
       // An empty batch says nothing about the queue, so it does not end a streak.
-      if (claimedLogs.length === 0) return
+      if (claimedLogs.length === 0) return true
 
       if (verboseWorkerLogs) {
         console.log(chalk.gray(`[Poller] Claimed ${claimedLogs.length} pending webhooks in SQL`))
@@ -595,11 +597,12 @@ export function createWebhookPoller(
           err
         )
         restartOnRedisError(err)
-        return
+        return false
       }
 
-      if (claimedLogs.length < WEBHOOK_POLL_BATCH_SIZE) return
+      if (claimedLogs.length < WEBHOOK_POLL_BATCH_SIZE) return true
     }
+    return true
   }, undefined)
 }
 
@@ -607,26 +610,51 @@ export function createWebhookPoller(
  * Schedules the webhook poller with immediate Redis wake-ups and an adaptive fallback timer:
  * 30 s while the Redis signal channel is connected, 5 s when it is disconnected or disabled
  * so webhook pickup latency never degrades beyond today's 5 s window.
+ * After a failed claim or drain, retries after 5 s and suppresses early wake-ups during that
+ * 5 s window so alerts and restarts keep the same timing as a 5 s fixed poll.
  */
 export function createWebhookPollScheduler(options: {
-  poll: () => Promise<void>
+  poll: () => Promise<boolean | undefined>
   isSignalChannelReady: () => boolean
   onSignal: (listener: () => void) => () => void
   onStatusChange: (listener: (connected: boolean) => void) => () => void
   connectedIntervalMs?: number
   disconnectedIntervalMs?: number
+  failureRetryIntervalMs?: number
 }) {
   const connectedIntervalMs = options.connectedIntervalMs ?? WEBHOOK_POLL_FALLBACK_INTERVAL_MS
   const disconnectedIntervalMs =
     options.disconnectedIntervalMs ?? WEBHOOK_POLL_DISCONNECTED_INTERVAL_MS
+  const failureRetryIntervalMs =
+    options.failureRetryIntervalMs ?? WEBHOOK_POLL_FAILURE_RETRY_INTERVAL_MS
   let timer: ReturnType<typeof setInterval> | null = null
+  let failureRetryTimer: ReturnType<typeof setTimeout> | null = null
+  let failureCooldownUntil = 0
   let currentIntervalMs = 0
   let stopped = false
   let inFlight = false
   let pendingWake = false
 
-  const runPoll = async () => {
+  const clearFailureRetryTimer = () => {
+    if (failureRetryTimer) {
+      clearTimeout(failureRetryTimer)
+      failureRetryTimer = null
+    }
+  }
+
+  const scheduleFailureRetry = () => {
     if (stopped) return
+    failureCooldownUntil = Date.now() + failureRetryIntervalMs
+    clearFailureRetryTimer()
+    failureRetryTimer = setTimeout(() => {
+      failureRetryTimer = null
+      void runPoll(true)
+    }, failureRetryIntervalMs)
+  }
+
+  const runPoll = async (isFailureRetry = false) => {
+    if (stopped) return
+    if (!isFailureRetry && Date.now() < failureCooldownUntil) return
     if (inFlight) {
       pendingWake = true
       return
@@ -635,7 +663,14 @@ export function createWebhookPollScheduler(options: {
     try {
       do {
         pendingWake = false
-        await options.poll()
+        const result = await options.poll()
+        if (result === false) {
+          pendingWake = false
+          scheduleFailureRetry()
+          return
+        }
+        failureCooldownUntil = 0
+        clearFailureRetryTimer()
       } while (pendingWake && !stopped)
     } finally {
       inFlight = false
@@ -672,6 +707,7 @@ export function createWebhookPollScheduler(options: {
       stopped = true
       if (timer) clearInterval(timer)
       timer = null
+      clearFailureRetryTimer()
       offSignal()
       offStatus()
     }

@@ -294,4 +294,28 @@ describe('summarize-chat incremental summary', () => {
       expect(signal).toBeInstanceOf(AbortSignal)
     }
   })
+
+  it('keeps and saves the paid summary when title generation or memory extraction fails', async () => {
+    newMessages(batch(12))
+    vi.mocked(generateText).mockImplementation((async (opts: any) => {
+      if (opts.instructions.includes('title')) {
+        throw new Error('title model timeout')
+      }
+      return { text: 'Paid summary text', usage: { inputTokens: 20, outputTokens: 10 } }
+    }) as any)
+    vi.mocked(extractMemoryCandidatesFromConversation).mockRejectedValueOnce(
+      new Error('memory extraction failed')
+    )
+
+    const result = await run(true)
+
+    expect(result).toMatchObject({
+      success: true,
+      summary: 'Paid summary text',
+      newTitle: null
+    })
+    const { data } = vi.mocked(prisma.chatRoom.update).mock.calls[0]![0] as any
+    expect(data.metadata.historySummary).toBe('Paid summary text')
+    expect(data.name).toBeUndefined()
+  })
 })
