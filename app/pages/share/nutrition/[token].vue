@@ -18,7 +18,7 @@
           <UiStatCard
             v-if="nutrition.calories != null"
             :label="t('nutrition_calories')"
-            :value="nutrition.calories == null ? undefined : formatNumber(nutrition.calories)"
+            :value="formatNumber(nutrition.calories)"
             unit="kcal"
           />
           <UiStatCard
