@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../server/utils/db'
 import { createUserNotification } from '../../../server/utils/notifications'
 import { parseFitFile } from '../../../server/utils/fit'
+import { triggerWorkoutDeduplicationIfEnabled } from '../../../server/utils/trigger-workout-deduplication'
 import { ingestFitFile } from '../../../trigger/ingest-fit-file'
 
 const db = vi.hoisted(() => ({
@@ -40,6 +41,9 @@ vi.mock('../../../server/utils/db', () => ({
 vi.mock('../../../server/utils/fit', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/fit')>()),
   parseFitFile: vi.fn()
+}))
+vi.mock('../../../server/utils/trigger-workout-deduplication', () => ({
+  triggerWorkoutDeduplicationIfEnabled: vi.fn()
 }))
 vi.mock('../../../server/utils/notifications', () => ({ createUserNotification: vi.fn() }))
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
@@ -87,6 +91,16 @@ beforeEach(() => {
   db.files = [{ id: 'file-1', filename: 'race.fit', fileData: Buffer.from('x'), workoutId: null }]
   db.workouts = []
   db.streams.clear()
+})
+
+describe('after a FIT import', () => {
+  it('starts workout deduplication', async () => {
+    vi.mocked(parseFitFile).mockResolvedValue(fit([{ start_time: at(0), sport: 'running' }], []))
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+
+    expect(triggerWorkoutDeduplicationIfEnabled).toHaveBeenCalledWith('user-1')
+  })
 })
 
 describe('unreadable FIT files', () => {

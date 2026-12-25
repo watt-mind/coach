@@ -7,6 +7,7 @@ import { integrationDisconnectedResult } from '../server/utils/integration-sync-
 import { shouldIngestActivities } from '../server/utils/integration-settings'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
+import { triggerWorkoutDeduplicationIfEnabled } from '../server/utils/trigger-workout-deduplication'
 import { getUserTimezone, getUserLocalDate } from '../server/utils/date'
 import { isNutritionTrackingEnabled } from '../server/utils/nutrition/feature'
 import { metabolicService } from '../server/utils/services/metabolicService'
@@ -172,6 +173,12 @@ export async function runIngestStravaActivity(payload: IngestStravaActivityPaylo
       }
     } catch (err) {
       logger.error('Failed to trigger fueling plan update', { err })
+    }
+
+    try {
+      await triggerWorkoutDeduplicationIfEnabled(userId)
+    } catch (error) {
+      logger.error('Failed to trigger workout deduplication', { error, userId })
     }
 
     return {

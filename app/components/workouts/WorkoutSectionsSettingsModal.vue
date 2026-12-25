@@ -15,8 +15,9 @@
           :animation="200"
           ghost-class="opacity-50"
           class="divide-y divide-default"
+          data-reorder-list
         >
-          <template #item="{ element: section }">
+          <template #item="{ element: section, index }">
             <div class="flex items-center justify-between gap-4 py-3">
               <div class="flex items-center gap-3 min-w-0">
                 <UIcon v-if="section.pinned" name="i-ph-push-pin-bold" class="size-4 text-dimmed" />
@@ -25,17 +26,25 @@
                   name="i-ph-dots-six-vertical-bold"
                   class="drag-handle w-4 h-4 text-dimmed cursor-move"
                 />
-                <UIcon :name="section.icon" class="w-4 h-4 text-primary" />
+                <UIcon :name="section.icon" class="w-4 h-4 text-muted" />
                 <div class="flex flex-col min-w-0">
                   <span class="text-sm font-medium text-highlighted truncate">
                     {{ section.label }}
                   </span>
-                  <span v-if="!section.available" class="text-xs text-warning">
+                  <span v-if="!section.available" class="text-xs text-muted">
                     {{ t('sections_modal_unavailable') }}
                   </span>
                 </div>
               </div>
 
+              <UiReorderButtons
+                v-if="!section.pinned"
+                class="ml-auto"
+                :index="index - pinnedCount"
+                :length="items.length - pinnedCount"
+                :label="section.label"
+                @move="items = moveItem(items, index, $event + pinnedCount)"
+              />
               <USwitch
                 :aria-label="section.label"
                 :model-value="section.visible"
@@ -78,6 +87,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import draggable from 'vuedraggable'
+  import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
+  import { moveItem } from '~/utils/reorder'
   import { useDebounceFn } from '@vueuse/core'
 
   const { t } = useTranslate('workout')
@@ -111,6 +122,9 @@
   const isOpen = defineModel<boolean>('open', { default: false })
   const userStore = useUserStore()
   const items = ref<Array<WorkoutSectionOption & { visible: boolean; order: number }>>([])
+
+  // Pinned sections stay on top and can't be moved.
+  const pinnedCount = computed(() => items.value.filter((item) => item.pinned).length)
 
   function buildDefaultMap() {
     return props.sections.reduce(

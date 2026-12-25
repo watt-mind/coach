@@ -111,6 +111,7 @@
             ghost-class="opacity-50"
             chosen-class="strength-step-chosen"
             class="divide-y divide-default"
+            data-reorder-list
             @start="startExerciseDrag(block, $event)"
             @end="endExerciseDrag"
           >
@@ -130,6 +131,12 @@
                       size="sm"
                       icon="i-ph-list-bold"
                       class="drag-handle -ms-2 cursor-grab active:cursor-grabbing"
+                    />
+                    <UiReorderButtons
+                      :index="stepIndex"
+                      :length="block.steps.length"
+                      :label="step.name || `${t('editor_exercise')} ${stepIndex + 1}`"
+                      @move="block.steps = moveItem(block.steps, stepIndex, $event)"
                     />
                     <UButton
                       color="neutral"
@@ -153,23 +160,12 @@
                     >
                       {{ t('strength_saved_exercise') }}
                     </UBadge>
-                    <UButton
-                      v-if="step.name"
-                      :to="getYouTubeSearchUrl(step.name)"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      color="neutral"
-                      variant="ghost"
-                      size="sm"
-                      icon="i-ph-youtube-logo-bold"
-                      class="ms-auto"
-                      :aria-label="t('strength_youtube_aria')"
-                    />
                     <UDropdownMenu
                       :items="stepMenuItems(blockIndex, stepIndex, step)"
                       :content="{ align: 'end' }"
                     >
                       <UButton
+                        class="ms-auto"
                         color="neutral"
                         variant="ghost"
                         size="sm"
@@ -873,6 +869,8 @@
   import { useTranslate } from '@tolgee/vue'
 
   import draggable from 'vuedraggable'
+  import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
+  import { moveItem } from '~/utils/reorder'
   import {
     DEFAULT_LOAD_MODE,
     DEFAULT_PRESCRIPTION_MODE,
@@ -1153,7 +1151,17 @@
             : t.value('editor_save_library'),
           icon: 'i-ph-bookmark-simple-bold',
           onSelect: () => void saveStepToLibrary(step)
-        }
+        },
+        ...(step.name
+          ? [
+              {
+                label: t.value('strength_youtube_aria'),
+                icon: 'i-ph-youtube-logo-bold',
+                to: getYouTubeSearchUrl(step.name),
+                target: '_blank'
+              }
+            ]
+          : [])
       ],
       [
         {

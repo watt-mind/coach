@@ -994,7 +994,7 @@
     try {
       await $fetch<any, string & {}>(`/api/workouts/planned/${sourceId}/move`, {
         method: 'POST',
-        body: { targetDate: targetDate }
+        body: { targetDate: targetDate, targetWorkoutId: targetWorkout.id }
       })
       toast.add({ title: t.value('dashboard_workout_moved'), color: 'success' })
       emit('refresh')

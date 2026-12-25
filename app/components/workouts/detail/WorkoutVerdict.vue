@@ -6,6 +6,7 @@
   import { getAnalysisStatusColor } from '~/utils/analysis-status'
   import { plainAnalysisText } from '~/utils/analysis-text'
   import { upperFirst } from '~/utils/enum-label'
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { planMatchKey } from '~/utils/plan-adherence'
   import { renderSafeMarkdown } from '~/utils/publicRichText'
 
@@ -29,6 +30,7 @@
   }>()
 
   const { t } = useTranslate('workout')
+  const { enumLabel } = useEnumLabel()
   const { timezone } = useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
 
@@ -240,13 +242,14 @@
 
     <ul
       v-if="points.length && !showDetails"
-      class="mt-5 grid gap-x-8 gap-y-3 border-t border-default pt-5 sm:grid-cols-3"
+      class="mt-5 grid gap-x-8 gap-y-3 border-t border-default pt-5"
+      :class="points.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'"
     >
       <li v-for="point in points" :key="point.title">
         <div class="flex items-center justify-between gap-2 sm:justify-start">
           <h3 class="text-sm font-semibold text-highlighted">{{ point.title }}</h3>
           <UBadge :color="point.color" variant="subtle" size="sm">
-            {{ upperFirst(point.status_label || point.status || '') }}
+            {{ enumLabel(point.status) || upperFirst(point.status_label || '') }}
           </UBadge>
         </div>
         <p

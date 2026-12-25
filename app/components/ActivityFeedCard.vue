@@ -43,15 +43,9 @@
           </div>
         </div>
 
-        <!-- Primary Stats Group (HUD Style) -->
-        <div
-          class="flex w-full flex-wrap items-center justify-between gap-x-10 gap-y-3 sm:w-auto sm:justify-start"
-        >
+        <div class="flex flex-wrap items-start gap-x-10 gap-y-3">
           <!-- Distance -->
-          <div
-            v-if="workout.distanceMeters"
-            class="flex flex-col items-start sm:items-center gap-1 shrink-0 group/metric"
-          >
+          <div v-if="workout.distanceMeters" class="flex flex-col items-start gap-1 shrink-0">
             <span class="text-xs font-medium text-muted">{{ t('feed_card_distance') }}</span>
             <div class="flex items-baseline gap-1">
               <span
@@ -64,7 +58,7 @@
           </div>
 
           <!-- Time (Duration) -->
-          <div class="flex flex-col items-start sm:items-center gap-1 shrink-0">
+          <div class="flex flex-col items-start gap-1 shrink-0">
             <span class="text-xs font-medium text-muted">{{ t('feed_card_time') }}</span>
             <span class="text-xl sm:text-2xl font-semibold tabular-nums text-highlighted">
               {{ formatDuration(workout.durationSec) }}
@@ -72,10 +66,7 @@
           </div>
 
           <!-- TSS -->
-          <div
-            v-if="getStressScore(workout)"
-            class="flex flex-col items-start sm:items-center gap-1 shrink-0 group/tss"
-          >
+          <div v-if="getStressScore(workout)" class="flex flex-col items-start gap-1 shrink-0">
             <span class="text-xs font-medium text-muted">{{ getStressScoreUnit(workout) }}</span>
             <div class="flex items-baseline gap-1">
               <span class="text-xl sm:text-2xl font-semibold tabular-nums text-highlighted">
@@ -86,12 +77,11 @@
         </div>
       </div>
 
-      <!-- CENTERED SECONDARY DATA GRID (Engineering HUD) -->
-      <div class="flex items-center justify-center py-4 sm:py-5">
-        <div class="grid grid-cols-3 sm:grid-cols-5 gap-x-4 gap-y-4 sm:gap-x-12 max-w-5xl w-full">
+      <div class="py-4 sm:py-5">
+        <div class="grid grid-cols-3 gap-x-4 gap-y-4 sm:grid-cols-5">
           <!-- Avg Power -->
-          <div v-if="workout.averageWatts" class="flex flex-col items-center min-w-0">
-            <span class="text-xs font-medium text-muted mb-2 truncate">{{
+          <div v-if="workout.averageWatts" class="min-w-0">
+            <span class="block truncate text-xs font-medium text-muted mb-1">{{
               t('feed_card_avg_power')
             }}</span>
             <div class="flex items-baseline gap-1 truncate">
@@ -103,8 +93,8 @@
           </div>
 
           <!-- Max Power -->
-          <div v-if="workout.maxWatts" class="flex flex-col items-center min-w-0">
-            <span class="text-xs font-medium text-muted mb-2 truncate">{{
+          <div v-if="workout.maxWatts" class="min-w-0">
+            <span class="block truncate text-xs font-medium text-muted mb-1">{{
               t('feed_card_max_power')
             }}</span>
             <div class="flex items-baseline gap-1 truncate">
@@ -116,8 +106,8 @@
           </div>
 
           <!-- Avg HR -->
-          <div v-if="workout.averageHr" class="flex flex-col items-center min-w-0">
-            <span class="text-xs font-medium text-muted mb-2 truncate">{{
+          <div v-if="workout.averageHr" class="min-w-0">
+            <span class="block truncate text-xs font-medium text-muted mb-1">{{
               t('feed_card_heart_rate')
             }}</span>
             <div class="flex items-baseline gap-1 truncate">
@@ -129,8 +119,8 @@
           </div>
 
           <!-- Elevation -->
-          <div v-if="workout.elevationGain" class="flex flex-col items-center min-w-0">
-            <span class="text-xs font-medium text-muted mb-2 truncate">{{
+          <div v-if="workout.elevationGain" class="min-w-0">
+            <span class="block truncate text-xs font-medium text-muted mb-1">{{
               t('feed_card_elev_gain')
             }}</span>
             <div class="flex items-baseline gap-1 truncate">
@@ -142,8 +132,8 @@
           </div>
 
           <!-- Avg Cadence -->
-          <div v-if="workout.averageCadence" class="flex flex-col items-center min-w-0">
-            <span class="text-xs font-medium text-muted mb-2 truncate">{{
+          <div v-if="workout.averageCadence" class="min-w-0">
+            <span class="block truncate text-xs font-medium text-muted mb-1">{{
               t('feed_card_cadence')
             }}</span>
             <div class="flex items-baseline gap-1 truncate">
@@ -165,7 +155,7 @@
             v-if="workout.deviceName && workout.source !== 'garmin'"
             class="text-xs text-muted flex items-center gap-2"
           >
-            <UIcon name="i-ph-watch-bold" class="w-3.5 h-3.5 opacity-40" />
+            <UIcon name="i-ph-watch-bold" class="size-3.5" />
             <span class="truncate">{{ workout.deviceName }}</span>
           </div>
 

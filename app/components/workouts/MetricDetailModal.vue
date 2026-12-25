@@ -36,28 +36,24 @@
         </div>
 
         <!-- Metric Explanation -->
-        <div class="bg-muted rounded-xl p-5 border border-default">
-          <h4 class="text-sm font-semibold text-primary mb-3 flex items-center gap-2">
-            <UIcon name="i-ph-info-bold" class="w-4 h-4" />
+        <div v-if="metricInfo.description" class="max-w-prose space-y-2">
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ t('metric_modal_understanding') }}
           </h4>
-          <p class="text-sm font-medium text-default leading-relaxed">
+          <p class="text-sm leading-relaxed text-default">
             {{ metricInfo.description }}
           </p>
-          <div v-if="metricInfo.coachingTip" class="mt-4 pt-4 border-t border-default">
-            <p class="text-xs text-toned">
-              {{ metricInfo.coachingTip }}
-            </p>
-          </div>
+          <p v-if="metricInfo.coachingTip" class="text-sm leading-relaxed text-muted">
+            {{ metricInfo.coachingTip }}
+          </p>
         </div>
 
         <!-- Dynamic Visualization (Chart) -->
         <div v-if="hasStreamData && streamData.length > 0" class="space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
-            <UIcon name="i-ph-chart-bar-bold" class="w-4 h-4" />
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ t('metric_modal_timeline') }}
           </h4>
-          <div class="h-[280px] w-full bg-default rounded-xl border border-default p-4">
+          <div class="h-[280px] w-full">
             <ClientOnly>
               <BaseStreamChart
                 :label="streamLabel"
@@ -77,16 +73,15 @@
 
         <!-- Historical Comparison -->
         <div v-if="history.points.length > 0" class="space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
-            <UIcon name="i-ph-clock-bold" class="w-4 h-4" />
+          <h4 class="text-sm font-semibold text-highlighted">
             {{
               history.activityType
-                ? t('metric_modal_previous', { type: history.activityType })
+                ? t('metric_modal_previous', { type: activityTypeLabel(history.activityType) })
                 : t('metric_modal_previous_same_type')
             }}
           </h4>
           <div class="space-y-4">
-            <div class="h-[220px] w-full bg-default rounded-xl border border-default p-4">
+            <div class="h-[220px] w-full">
               <ClientOnly>
                 <BaseStreamChart
                   :label="t('metric_modal_trend', { metric: metricInfo.label })"
@@ -101,12 +96,12 @@
               </ClientOnly>
             </div>
 
-            <div class="bg-muted rounded-xl border border-default divide-y divide-default">
+            <div class="divide-y divide-default border-t border-default">
               <NuxtLink
                 v-for="point in history.points"
                 :key="point.workoutId"
                 :to="`/workouts/${point.workoutId}`"
-                class="px-4 py-3 flex items-center justify-between hover:bg-muted transition-colors"
+                class="flex items-center gap-4 py-3 justify-between hover:bg-muted transition-colors"
               >
                 <div class="min-w-0">
                   <div class="text-sm font-semibold text-highlighted truncate">
@@ -134,6 +129,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import {
@@ -146,6 +142,7 @@
   import { metricTooltipKeys, metricTooltips } from '~/utils/tooltips'
   import BaseStreamChart from '../charts/streams/BaseStreamChart.vue'
   const { t } = useTranslate('workout')
+  const { activityTypeLabel } = useEnumLabel()
   const { t: tt } = useTranslate('workout-tooltips')
   const { formatLocalizedDate } = useLocalizedDate()
   const userStore = useUserStore()
@@ -215,7 +212,7 @@
 
     return {
       label: props.metricKey || t.value('metric_modal_fallback_label'),
-      description: tooltipKey ? tt.value(tooltipKey) : t.value('metric_modal_no_context'),
+      description: tooltipKey ? tt.value(tooltipKey) : '',
       coachingTip: undefined
     }
   })
@@ -226,7 +223,7 @@
   }))
 
   const modalDescription = computed(() =>
-    t.value('metric_modal_description', { metric: metricInfo.value.label })
+    hasComparisonStats.value ? t.value('metric_modal_description') : undefined
   )
 
   const streamKey = computed(() => {

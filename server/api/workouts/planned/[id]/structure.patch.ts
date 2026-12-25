@@ -13,6 +13,8 @@ import {
 } from '../../../../../shared/structured-workout-contract'
 import { writeCanonicalPlannedWorkoutStructure } from '../../../../utils/canonical-planned-workout-write'
 import { hasActiveStructureGenerationRun } from '../../../../utils/structure-generation-run'
+import { athleteTakeoverFields } from '../../../../utils/planned-workout-takeover'
+import { PUBLISHED_EVENT_TARGETS } from '../../../../utils/published-event'
 import { syncManualPlannedWorkoutStructureToIntervalsIfSynced } from '../../../../utils/planned-workout-manual-structure-edit'
 
 export default defineEventHandler(async (event) => {
@@ -54,7 +56,8 @@ export default defineEventHandler(async (event) => {
     include: {
       user: {
         select: { ftp: true }
-      }
+      },
+      publishTargets: PUBLISHED_EVENT_TARGETS
     }
   })
 
@@ -166,7 +169,8 @@ export default defineEventHandler(async (event) => {
     preservePlannedDuration:
       Number.isFinite(Number(providedDurationSec)) && Number(providedDurationSec) > 0
         ? Math.round(Number(providedDurationSec))
-        : workout.durationSec
+        : workout.durationSec,
+    extra: { ...athleteTakeoverFields(workout), modifiedLocally: true }
   })
   const updatedWorkout = persisted.workout!
 

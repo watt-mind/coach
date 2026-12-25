@@ -16,7 +16,7 @@
               :aria-label="t('chart_settings_type')"
               :items="chartTypeOptions"
               size="sm"
-              class="w-32"
+              class="w-44"
               color="neutral"
               variant="outline"
             />
@@ -142,7 +142,7 @@
                 { label: t('chart_settings_fixed'), value: 'fixed' }
               ]"
               size="sm"
-              class="w-32"
+              class="w-44"
               color="neutral"
               variant="outline"
             />

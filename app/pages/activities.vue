@@ -114,10 +114,7 @@
                 <div class="w-2 h-2 rounded-full bg-error" />
                 <span>{{ tl('missed') }}</span>
               </div>
-              <div
-                v-if="nutritionEnabled"
-                class="flex items-center gap-3 border-l border-accented pl-4 ml-1"
-              >
+              <div v-if="nutritionEnabled" class="flex items-center gap-3">
                 <div class="flex items-center gap-1">
                   <div
                     class="w-1.5 h-1.5 rounded-full bg-data-blue"
@@ -628,7 +625,7 @@
                               size="sm"
                               class="size-11 min-h-11 min-w-11 touch-none text-dimmed"
                               :aria-label="t('controls_drag_reschedule')"
-                              @click.stop.prevent
+                              @click.stop.prevent="openActivity(activity)"
                               @touchstart.stop.prevent="onMobileActivityDragStart($event, activity)"
                               @touchmove.stop.prevent="onMobileActivityDragMove($event)"
                               @touchend.stop.prevent="onMobileActivityDragEnd"

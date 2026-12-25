@@ -86,12 +86,15 @@ type AcceptanceValidationInput = {
   currentWorkout: WorkoutPromptSnapshot | null | undefined
   targetSnapshot: RecommendationTargetSnapshot | null | undefined
   activeWorkoutCountForDate: number
+  /** Workouts that were open on the day when the recommendation was generated. */
+  plannedWorkoutCandidateCount?: number
 }
 
 export function validateRecommendationAcceptanceTarget({
   currentWorkout,
   targetSnapshot,
-  activeWorkoutCountForDate
+  activeWorkoutCountForDate,
+  plannedWorkoutCandidateCount
 }: AcceptanceValidationInput) {
   if (!currentWorkout?.id || !targetSnapshot?.id) {
     return {
@@ -114,7 +117,8 @@ export function validateRecommendationAcceptanceTarget({
     }
   }
 
-  if (activeWorkoutCountForDate > 1) {
+  // Recommendations stored without the count only accept a day with a single workout.
+  if (activeWorkoutCountForDate > (plannedWorkoutCandidateCount ?? 1)) {
     return {
       ok: false as const,
       message:

@@ -18,6 +18,10 @@ vi.stubGlobal('createError', (err: any) => {
   return error
 })
 
+vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshStoredFuelingPlans: vi.fn()
+}))
+
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn()
 }))

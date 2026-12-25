@@ -1,0 +1,32 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import { refreshStoredFuelingPlans } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
+
+vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('defineRouteMeta', () => {})
+
+const date = new Date('2026-07-22T00:00:00Z')
+
+vi.mock('../../../../../server/utils/auth-guard', () => ({
+  requireAuth: vi.fn(async () => ({ id: 'user-1' }))
+}))
+vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () => ({
+  plannedWorkoutRepository: {
+    getById: vi.fn(async () => ({ id: 'w1', date })),
+    update: vi.fn(async () => ({ id: 'w1' }))
+  }
+}))
+vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshStoredFuelingPlans: vi.fn()
+}))
+
+describe('POST /api/planned-workouts/:id/skip', () => {
+  it('refreshes the day of the skipped workout', async () => {
+    const handler = (await import('../../../../../server/api/planned-workouts/[id]/skip.post'))
+      .default as any
+
+    await handler({ context: { params: { id: 'w1' } } })
+
+    expect(refreshStoredFuelingPlans).toHaveBeenCalledWith('user-1', [date], expect.any(String))
+  })
+})

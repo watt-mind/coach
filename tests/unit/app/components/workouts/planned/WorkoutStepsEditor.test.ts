@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick } from 'vue'
 
+import WorkoutStepRow from '../../../../../../app/components/workouts/planned/WorkoutStepRow.vue'
 import WorkoutStepsEditor from '../../../../../../app/components/workouts/planned/WorkoutStepsEditor.vue'
 
 vi.mock('@tolgee/vue', async () => {
@@ -125,5 +126,23 @@ describe('WorkoutStepsEditor durations', () => {
     await nameInputs(wrapper)[0]!.setValue('Sprint scaled')
 
     expect(seconds(await save(wrapper))).toEqual([45, 68, 135, 450])
+  })
+
+  it('keeps every step when one is edited and scaled after a move', async () => {
+    const wrapper = mountEditor()
+    const vm = wrapper.vm as any
+    const row = wrapper.findAllComponents(WorkoutStepRow)[1]!
+    row.vm.$emit('move', 0)
+    await nextTick()
+    await nameInputs(wrapper)[0]!.setValue('Surge edited')
+    vm.durationFactor = 2
+    vm.applyScaling()
+
+    expect((await save(wrapper)).map(({ name }) => name)).toEqual([
+      'Surge edited',
+      'Sprint',
+      'Set',
+      'Steady'
+    ])
   })
 })

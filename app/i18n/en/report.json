@@ -58,7 +58,7 @@
   "nutrition_fat": "{value}g fat",
   "workouts_analyzed": "Workouts analyzed ({count})",
   "workout_minutes": "{value} min",
-  "workout_avg_watts": "{value}W avg",
+  "workout_avg_watts": "{value} W avg",
   "coaching_suggestion": "Today's coaching suggestion",
   "recommended_modification": "Recommended modification:",
   "confidence": "Confidence: {value}%",

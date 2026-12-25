@@ -15,7 +15,11 @@ import {
   getIntraWorkoutFluidTargetByNowMl,
   MEAL_LINKED_WATER_ML
 } from '../../../utils/nutrition/hydration'
-import { normalizeFluidFields, recalculateNutritionTotals } from '../../../utils/nutrition/totals'
+import {
+  normalizeFluidFields,
+  recalculateNutritionTotals,
+  recalculateTotalsAfterItemChange
+} from '../../../utils/nutrition/totals'
 import { pickMealScheduledTime } from '../../../utils/nutrition/meal-pattern'
 
 /** How far from its scheduled time a meal logged now still counts as eaten now. */
@@ -170,7 +174,6 @@ export default defineEventHandler(async (event) => {
 
   const parsedItems = Array.isArray(result.items) ? result.items : []
   const inferredFluidMl = extractFluidIntakeMl(query)
-  const hasAiHydrationItem = parsedItems.some((item: any) => item?.entryType === 'HYDRATION')
   if (parsedItems.length === 0 && inferredFluidMl <= 0) {
     return { success: false, message: 'Could not parse any food items from your query.' }
   }
@@ -267,9 +270,9 @@ export default defineEventHandler(async (event) => {
   const addedItems: any[] = []
   const hydrationUpdates: any[] = []
 
-  // Avoid double-counting hydration: if the AI already returned a HYDRATION item,
-  // don't also add a regex-inferred "Water" item from the raw query.
-  if (inferredFluidMl > 0 && !hasAiHydrationItem) {
+  // The model's items are the reading of the entry, drinks included. Only when it returned nothing
+  // is the water read from the raw text, so that the same drink is not counted twice.
+  if (inferredFluidMl > 0 && parsedItems.length === 0) {
     if (!itemsByDate[dateStr]) {
       itemsByDate[dateStr] = {
         items: [],
@@ -368,8 +371,7 @@ export default defineEventHandler(async (event) => {
         })
       })
 
-      const mergedForTotals = { ...targetNutrition, ...updates }
-      const totals = recalculateNutritionTotals(mergedForTotals)
+      const totals = recalculateTotalsAfterItemChange(targetNutrition, updates)
 
       const result = await nutritionRepository.updateWithVersionCheck(
         targetNutrition.id,

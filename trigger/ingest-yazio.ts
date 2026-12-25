@@ -16,6 +16,7 @@ import {
   fetchYazioConsumedItems,
   fetchYazioProductDetails,
   getYazioPassword,
+  hasStoredYazioItems,
   mergeYazioNutritionWithExisting,
   normalizeYazioData
 } from '../server/utils/yazio'
@@ -125,6 +126,11 @@ export const ingestYazioTask = task({
             fetchYazioConsumedItems(integration, date)
           ])
 
+          // A response without a body must not pass for an empty day, which clears stored items
+          if (!summary || !Array.isArray(items?.products)) {
+            throw new Error('Yazio returned no data')
+          }
+
           const productsCount = items?.products?.length || 0
           const simpleProductsCount = items?.simple_products?.length || 0
           const recipePortionsCount = items?.recipe_portions?.length || 0
@@ -135,12 +141,6 @@ export const ingestYazioTask = task({
           logger.log(
             `[${date}] Found ${totalItems} items (${productsCount} products, ${simpleProductsCount} simple, ${recipePortionsCount} recipes)`
           )
-
-          if (totalItems === 0 && !hasHydrationOnlyData) {
-            skippedCount++
-            logger.log(`[${date}] ⊘ Skipping - no food or hydration logged`)
-            continue
-          }
 
           // Check if this is a recent date (today, yesterday, or last 2 days)
           // Recent dates should always be re-synced to catch new meals added throughout the day
@@ -154,6 +154,19 @@ export const ingestYazioTask = task({
           const today = new Date()
           const daysDiff = Math.floor((today.getTime() - dateObj.getTime()) / (1000 * 60 * 60 * 24))
           const isRecentDate = daysDiff <= 2 // Today, yesterday, or 2 days ago
+
+          // An empty recent day is still merged when Yazio items are stored for it, so that food
+          // deleted in Yazio disappears here too.
+          if (totalItems === 0 && !hasHydrationOnlyData) {
+            const stored = isRecentDate
+              ? await nutritionRepository.getByDate(userId, dateObj)
+              : null
+            if (!hasStoredYazioItems(stored)) {
+              skippedCount++
+              logger.log(`[${date}] ⊘ Skipping - no food or hydration logged`)
+              continue
+            }
+          }
 
           if (!isRecentDate) {
             // For older dates, check if we already have complete data

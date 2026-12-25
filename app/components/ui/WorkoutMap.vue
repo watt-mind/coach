@@ -11,7 +11,7 @@
         <div
           class="absolute bottom-4 right-4 z-[1000] flex flex-col gap-2 opacity-100 transition-opacity sm:bottom-auto sm:top-4 sm:opacity-0 sm:group-hover:opacity-100"
         >
-          <div class="rounded-xl border border-white/10 bg-black/55 p-2 backdrop-blur-xl">
+          <div class="rounded-xl border border-default bg-default p-1.5">
             <UFieldGroup size="xs" variant="solid">
               <UButton
                 v-for="mode in availableModes"

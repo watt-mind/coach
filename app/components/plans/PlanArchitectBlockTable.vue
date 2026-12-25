@@ -251,17 +251,20 @@
                                             dayIdx - 1
                                           )"
                                           :key="workout.id"
+                                          v-press
                                           draggable="true"
                                           class="inline-flex cursor-grab active:cursor-grabbing items-center gap-1 rounded-md bg-primary/10 border border-primary/20 px-1.5 py-0.5 text-2xs font-semibold text-highlighted select-none"
                                           @dragstart="
                                             onWorkoutDragStart($event, week.weekId, workout)
                                           "
+                                          @click="$emit('move-workout', week.weekId, workout)"
                                         >
                                           <UiSportIcon
                                             :type="workout.type || workout.category"
                                             size="xs"
                                           />
                                           {{ workout.title || t('dashboard_workout') }}
+                                          <span class="sr-only">{{ t('architect_move_to') }}</span>
                                         </span>
                                       </div>
                                       <span v-else class="text-muted">{{
@@ -391,6 +394,7 @@
     'add-day-item': [weekId: string, dayIndex: number, kind: 'workout' | 'note']
     'update-week-target': [weekId: string, field: string, value: number]
     'table-workout-drop': [payload: { toWeekId: string; toDayIndex: number; data: string }]
+    'move-workout': [weekId: string, workout: any]
   }>()
 
   // Local state for week-level expansion

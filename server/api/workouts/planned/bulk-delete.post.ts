@@ -2,6 +2,10 @@ import { z } from 'zod/v3'
 import type { Prisma } from '@prisma/client'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import {
+  findPlannedWorkoutDates,
+  refreshStoredFuelingPlans
+} from '../../../utils/nutrition/refresh-stored-fueling'
 import { processQueuedRemovals } from '../../../utils/planned-workout-service'
 import { deletePlannedWorkoutsAndQueueRemovals } from '../../../utils/published-event-removal'
 
@@ -198,6 +202,8 @@ export default defineEventHandler(async (event) => {
         ? plannedWorkoutWhere
         : { userId, id: { in: await loadPlannedIdsForSource() } }
 
+    const removedDates = await findPlannedWorkoutDates(plannedDeleteWhere)
+
     const [deletedWorkouts, deletedEvents, deletedNotes] = await prisma.$transaction(
       async (tx) =>
         [
@@ -207,6 +213,8 @@ export default defineEventHandler(async (event) => {
         ] as const
     )
     await processQueuedRemovals(deletedWorkouts.queued)
+
+    await refreshStoredFuelingPlans(userId, removedDates, 'PlannedBulkDelete')
 
     return {
       success: true,

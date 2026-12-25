@@ -71,8 +71,9 @@
                 item-key="id"
                 handle=".drag-handle"
                 class="mt-2 space-y-2"
+                data-reorder-list
               >
-                <template #item="{ element }">
+                <template #item="{ element, index }">
                   <div
                     class="flex min-h-11 items-center gap-2 rounded-lg border ps-2 pe-3"
                     :class="sectionButtonClass(element.id)"
@@ -93,6 +94,12 @@
                     >
                       {{ formatSectionLabel(element.type) }}
                     </button>
+                    <UiReorderButtons
+                      :index="index"
+                      :length="reorderableSections.length"
+                      :label="formatSectionLabel(element.type)"
+                      @move="reorderableSections = moveItem(reorderableSections, index, $event)"
+                    />
                     <USwitch
                       v-model="element.enabled"
                       :aria-label="`${formatSectionLabel(element.type)}: ${t('pp_visible_on_page')}`"
@@ -688,6 +695,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import draggable from 'vuedraggable'
+  import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
+  import { moveItem } from '~/utils/reorder'
   import PublicRichTextEditor from './PublicRichTextEditor.vue'
 
   const { t } = useTranslate('public-coach')
