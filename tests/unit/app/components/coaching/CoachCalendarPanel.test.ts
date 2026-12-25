@@ -78,3 +78,25 @@ describe('CoachCalendarPanel drop handling', () => {
     wrapper.unmount()
   })
 })
+
+describe('CoachCalendarPanel copy without dragging', () => {
+  it('asks for the same copy as a drop on the other calendar', () => {
+    const wrapper = mountPanel()
+    const firstDayCard = wrapper.findComponent(CoachCalendarDayCard)
+
+    firstDayCard.vm.$emit('copy-activity', 'athlete-2', { id: 'workout-1' })
+
+    expect(wrapper.emitted('duplicatePlannedWorkout')).toEqual([
+      [
+        {
+          sourceAthleteId: 'athlete-1',
+          targetAthleteId: 'athlete-2',
+          workoutId: 'workout-1',
+          date: new Date('2026-07-27T00:00:00Z')
+        }
+      ]
+    ])
+
+    wrapper.unmount()
+  })
+})

@@ -62,9 +62,28 @@
         @dragstart="onActivityDragStart($event, activity)"
       >
         <div
+          v-if="activity.source === 'planned' && copyTargets?.length"
+          data-mouse-extra
+          class="absolute right-1.5 top-1.5 z-10 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"
+        >
+          <UDropdownMenu :items="copyItems(activity)" :content="{ align: 'end' }">
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              icon="i-ph-copy-bold"
+              class="h-6 w-6 p-0"
+              :aria-label="`${t('calendar_day_copy_to')}: ${activity.title}`"
+              :title="t('calendar_day_copy_to')"
+              @click.stop
+            />
+          </UDropdownMenu>
+        </div>
+
+        <div
           v-if="activity.source === 'completed' && activity.id"
           data-mouse-extra
-          class="absolute right-1.5 top-1.5 z-10 opacity-0 transition-opacity group-hover:opacity-100"
+          class="absolute right-1.5 top-1.5 z-10 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"
         >
           <UButton
             size="xs"
@@ -156,6 +175,7 @@
     compact?: boolean
     isToday?: boolean
     isDragTarget?: boolean
+    copyTargets?: Array<{ label: string; value: string }>
   }>()
 
   const emit = defineEmits<{
@@ -163,6 +183,7 @@
     drop: [event: DragEvent]
     'activity-click': [activity: CalendarActivity]
     'compare-activity': [activity: CalendarActivity]
+    'copy-activity': [athleteId: string, activity: CalendarActivity]
   }>()
 
   const { formatDateUTC } = useFormat()
@@ -183,6 +204,13 @@
     if (score >= 60) return t.value('status_readiness_moderate')
     return t.value('status_readiness_low')
   })
+
+  function copyItems(activity: CalendarActivity) {
+    return (props.copyTargets || []).map((target) => ({
+      label: target.label,
+      onSelect: () => emit('copy-activity', target.value, activity)
+    }))
+  }
 
   /** The load that counts, or the planned one while there is none. */
   function loadText(activity: CalendarActivity) {

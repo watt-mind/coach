@@ -439,6 +439,7 @@
   "calendar_toast_move_failed": "Не удалось перенести",
   "calendar_toast_move_failed_desc": "Не удалось перенести тренировку.",
   "calendar_day_compare": "Добавить к сравнению",
+  "calendar_day_copy_to": "Скопировать другому спортсмену",
   "calendar_day_matched": "По плану",
   "compliance_completed": "Выполнено",
   "calendar_day_empty": "Пусто",

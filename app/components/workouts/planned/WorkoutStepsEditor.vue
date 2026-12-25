@@ -118,15 +118,18 @@
       </UModal>
       <div class="space-y-1">
         <draggable
-          v-model="editedSteps"
+          :model-value="editedSteps"
           item-key="uid"
           handle=".drag-handle"
           ghost-class="opacity-50"
+          data-reorder-list
+          @update:model-value="reorderSteps"
         >
           <template #item="{ element: step, index }">
             <WorkoutStepRow
               :step="step"
               :index="index"
+              :count="editedSteps.length"
               :depth="0"
               :metric="activeMetric"
               :user-ftp="userFtp"
@@ -135,6 +138,7 @@
               @update:step="updateStep(index, $event)"
               @add-nested="addNestedStep(step)"
               @add-after="addStepAfter(index)"
+              @move="reorderSteps(moveItem(editedSteps, index, $event))"
             />
           </template>
         </draggable>
@@ -176,6 +180,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   import draggable from 'vuedraggable'
+  import { moveItem } from '~/utils/reorder'
   import WorkoutStepRow from './WorkoutStepRow.vue'
 
   const { t } = useTranslate('planned-workout')
@@ -655,6 +660,15 @@
     }
 
     parent.steps.push(newStep)
+  }
+
+  // Edits write to the original steps by position, so these follow the new order.
+  function reorderSteps(reordered: any[]) {
+    const originals = originalSteps.value
+    if (originals.length === editedSteps.value.length) {
+      originalSteps.value = reordered.map((step) => originals[editedSteps.value.indexOf(step)])
+    }
+    editedSteps.value = reordered
   }
 
   function removeStep(index: number) {
