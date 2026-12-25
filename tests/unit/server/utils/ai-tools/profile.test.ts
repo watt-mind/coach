@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { profileTools } from '../../../../../server/utils/ai-tools/profile'
+import { calculatePaceZones } from '../../../../../server/utils/zones'
+import { buildPaceZonesFromThreshold } from '../../../../../shared/sport-zones'
 import { userRepository } from '../../../../../server/utils/repositories/userRepository'
 
 // Mock the repository
@@ -8,6 +10,26 @@ vi.mock('../../../../../server/utils/repositories/userRepository', () => ({
     getById: vi.fn(),
     update: vi.fn()
   }
+}))
+
+const { findUser, updateMetrics, applySportThresholdChanges, recordProfileMetrics, sportSettings } =
+  vi.hoisted(() => ({
+    findUser: vi.fn(),
+    updateMetrics: vi.fn(),
+    applySportThresholdChanges: vi.fn(),
+    recordProfileMetrics: vi.fn(),
+    sportSettings: { getByUserId: vi.fn(), upsertSettings: vi.fn() }
+  }))
+vi.mock('../../../../../server/utils/db', () => ({ prisma: { user: { findUnique: findUser } } }))
+vi.mock('../../../../../server/utils/athleteMetricsService', async (importOriginal) => ({
+  ...(await importOriginal<any>()),
+  athleteMetricsService: { updateMetrics, applySportThresholdChanges }
+}))
+vi.mock('../../../../../server/utils/services/bodyMeasurementService', () => ({
+  bodyMeasurementService: { recordProfileMetrics }
+}))
+vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: sportSettings
 }))
 
 describe('profileTools', () => {
@@ -44,6 +66,9 @@ describe('profileTools', () => {
         ftp: 250,
         maxHr: 190,
         weight: 75,
+        weight_unit: 'kg',
+        weight_display: '75.0 kg',
+        height_unit: 'cm',
         aiPersona: 'Coach',
         // Undefined fields should be undefined in result if not in mock
         dob: undefined,
@@ -59,6 +84,27 @@ describe('profileTools', () => {
         heightUnits: undefined,
         distanceUnits: undefined,
         temperatureUnits: undefined
+      })
+    })
+
+    it('names the unit of the stored values next to the preferred one (CW-1342)', async () => {
+      vi.mocked(userRepository.getById).mockResolvedValue({
+        id: userId,
+        weight: 70,
+        weightUnits: 'Pounds',
+        height: 180,
+        heightUnits: 'ft/in'
+      } as any)
+
+      expect(
+        await tools.get_user_profile.execute({}, { toolCallId: '1', messages: [], context: {} })
+      ).toMatchObject({
+        weight: 70,
+        weight_unit: 'kg',
+        weight_display: '154.3 lbs',
+        height: 180,
+        height_unit: 'cm',
+        height_display: '5\'11"'
       })
     })
 
@@ -110,13 +156,13 @@ describe('profileTools', () => {
       } as any)
       vi.mocked(userRepository.update).mockResolvedValue({ id: userId, height: 182.88 } as any)
 
-      // "set my height to 6 feet" -> tool receives 6 (interpreted in user's preferred units)
+      // 5 ft 10 in is 177.8 cm, and the column holds whole centimetres
       await tools.update_user_profile.execute(
-        { height: 6 },
+        { height: 70 },
         { toolCallId: '4', messages: [], context: {} }
       )
 
-      expect(userRepository.update).toHaveBeenCalledWith(userId, { height: 6 * 2.54 })
+      expect(userRepository.update).toHaveBeenCalledWith(userId, { height: 178 })
     })
 
     it('should leave height unconverted when the athlete prefers cm (regression guard)', async () => {
@@ -132,6 +178,114 @@ describe('profileTools', () => {
       )
 
       expect(userRepository.update).toHaveBeenCalledWith(userId, { height: 180 })
+    })
+
+    it('saves thresholds and weight the way Settings does (CW-1342)', async () => {
+      vi.mocked(userRepository.getById).mockResolvedValue({
+        id: userId,
+        weightUnits: 'Pounds'
+      } as any)
+      findUser.mockResolvedValue({ weight: 80, height: 180 })
+
+      const result = await tools.update_user_profile.execute(
+        { ftp: 250, weight: 154, city: 'Boulder' },
+        { toolCallId: '6', messages: [], context: {} }
+      )
+
+      const weight = 154 * 0.45359237
+      expect(updateMetrics).toHaveBeenCalledWith(
+        userId,
+        { ftp: 250, weight, maxHr: undefined, lthr: undefined },
+        { weightUpdateSource: 'manual' }
+      )
+      expect(recordProfileMetrics).toHaveBeenCalledWith(userId, { weight })
+      expect(userRepository.update).toHaveBeenCalledWith(userId, { city: 'Boulder' })
+      expect(result).toMatchObject({ updated_fields: ['ftp', 'weight', 'city'] })
+    })
+  })
+
+  describe('update_sport_settings', () => {
+    const run = (args: any) =>
+      tools.update_sport_settings.execute(args, { toolCallId: '7', messages: [], context: {} })
+
+    beforeEach(() => {
+      sportSettings.upsertSettings.mockImplementation(async (_userId, [setting]) => [setting])
+    })
+
+    it('follows up on a changed threshold (CW-1342)', async () => {
+      const stored = [{ id: 'default', isDefault: true, ftp: 200 }]
+      sportSettings.getByUserId.mockResolvedValue(stored)
+
+      await expect(run({ id: 'default', ftp: 250 })).resolves.toMatchObject({ success: true })
+
+      expect(applySportThresholdChanges).toHaveBeenCalledWith(userId, stored, [
+        expect.objectContaining({ id: 'default', ftp: 250 })
+      ])
+      // The repository moves the zones of a stored profile itself.
+      expect(sportSettings.upsertSettings.mock.calls[0]![1][0]).not.toHaveProperty('powerZones')
+    })
+
+    it('gives a new profile zones for its thresholds', async () => {
+      sportSettings.getByUserId.mockResolvedValue([])
+
+      await run({ name: 'Running', types: ['Run'], lthr: 170, thresholdPace: 4 })
+
+      const [saved] = sportSettings.upsertSettings.mock.calls[0]![1]
+      expect(saved.hrZones.length).toBeGreaterThan(0)
+      expect(saved.paceZones[0].max).toBeCloseTo(3.2)
+      expect(saved.powerZones).toBeUndefined()
+    })
+
+    it('moves calculated pace zones with the pace, and keeps custom ones', async () => {
+      const zones = calculatePaceZones(4)
+      sportSettings.getByUserId.mockResolvedValue([
+        { id: 'run', thresholdPace: 4, paceZones: zones },
+        { id: 'custom', thresholdPace: 4, paceZones: [{ name: 'Mine', min: 0, max: 3 }] }
+      ])
+
+      await run({ id: 'run', thresholdPace: 4.5 })
+      await run({ id: 'custom', thresholdPace: 4.5 })
+
+      const [moved, custom] = sportSettings.upsertSettings.mock.calls.map(([, [saved]]) => saved)
+      expect(moved.paceZones).toEqual(calculatePaceZones(4.5))
+      expect(custom).not.toHaveProperty('paceZones')
+    })
+
+    it('keeps a zone bound that the athlete moved by a few seconds (CW-1344)', async () => {
+      const zones = calculatePaceZones(4)
+      // Z2 up to 4:38/km in place of 4:41/km
+      const paceZones = zones.map((zone, i) => (i === 1 ? { ...zone, max: 1000 / 278 } : zone))
+      // Zones stored with a gap of 0.01 between them were calculated too
+      const older = zones.map((zone, i) => (i > 0 ? { ...zone, min: zone.min + 0.01 } : zone))
+      sportSettings.getByUserId.mockResolvedValue([
+        { id: 'edited', thresholdPace: 4, paceZones },
+        { id: 'older', thresholdPace: 4, paceZones: older }
+      ])
+
+      await run({ id: 'edited', thresholdPace: 4.5 })
+      await run({ id: 'older', thresholdPace: 4.5 })
+
+      const [kept, moved] = sportSettings.upsertSettings.mock.calls.map(([, [saved]]) => saved)
+      expect(kept).not.toHaveProperty('paceZones')
+      expect(moved.paceZones).toEqual(calculatePaceZones(4.5))
+    })
+
+    it('moves pace zones calculated on the settings page, and keeps edited ones (CW-1344)', async () => {
+      const zones = buildPaceZonesFromThreshold(4)
+      const edited = zones.map((zone, i) => (i === 2 ? { ...zone, max: zone.max + 0.02 } : zone))
+      const renamed = zones.map((zone, i) => (i === 0 ? { ...zone, name: 'Mine' } : zone))
+      sportSettings.getByUserId.mockResolvedValue([
+        { id: 'run', thresholdPace: 4, paceZones: renamed },
+        { id: 'edited', thresholdPace: 4, paceZones: edited }
+      ])
+
+      await run({ id: 'run', thresholdPace: 4.5 })
+      await run({ id: 'edited', thresholdPace: 4.5 })
+
+      const [moved, kept] = sportSettings.upsertSettings.mock.calls.map(([, [saved]]) => saved)
+      const [first, ...others] = buildPaceZonesFromThreshold(4.5)
+      expect(moved.paceZones).toEqual([{ ...first, name: 'Mine' }, ...others])
+      expect(kept).not.toHaveProperty('paceZones')
     })
   })
 })

@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { recalculateStressAfterDate } from '../../../../server/utils/calculate-workout-stress'
 import { generateTrainingContext } from '../../../../server/utils/training-metrics'
 import {
+  applySummaryDay,
   calculatePMCForDateRange,
   correctWellnessLoads,
+  correctWorkoutLoads,
   getCurrentFitnessSummary,
   getInitialPMCValues,
   startOfLoadDay
@@ -115,6 +117,19 @@ describe('training load of the current day', () => {
   })
   afterEach(() => vi.useRealTimers())
 
+  it("corrects a workout by the athlete's day, not the UTC day", async () => {
+    db.timezone = 'America/Los_Angeles'
+    // The evening of December 20 and of December 22 in Los Angeles.
+    workout('2026-12-21T02:00:00.000Z', 60, { ctl: 47.8, atl: 53.8 })
+    workout('2026-12-23T02:00:00.000Z', 60, { ctl: 48, atl: 55 })
+
+    const [alone] = await correctWorkoutLoads('user-1', db.workouts.slice(0, 1))
+    expect(alone).toMatchObject({ id: 'w0', ctl: 47.8, atl: 53.8 })
+    const both = await correctWorkoutLoads('user-1', db.workouts)
+    expect(both[0]).toMatchObject({ ctl: 47.8, atl: 53.8 })
+    expect(both[1]!.ctl).toBeGreaterThan(47)
+  })
+
   it.each([true, false])('decays over seven rest days (adjusted: %s)', async (adjusted) => {
     wellness('2026-12-17', 50, 80)
 
@@ -223,6 +238,61 @@ describe('training load of the current day', () => {
     )
     expect(summary.totalTSS).toBe(70 + expected)
     expect(activityBreakdown[0]!.totalTSS).toBe(70 + expected)
+  })
+
+  it('keeps the fitness from an earlier wellness history when it recalculates', async () => {
+    wellness('2026-12-22', 60, 70)
+    workout('2026-12-23T10:00:00.000Z', 84)
+
+    // 60 + (84 - 60) / 42 = 60.571, then * 41/42 = 59.13; 70 + (84 - 70) / 7 = 72, then * 6/7
+    const { summary, chart } = await current(true)
+    expect(summary.ctl).toBeCloseTo(59.13, 2)
+    expect(summary.atl).toBeCloseTo(61.71, 2)
+
+    for (const from of ['2026-12-23T10:00:00.000Z', '1970-01-01']) {
+      await recalculateStressAfterDate('user-1', new Date(from))
+      expect(db.workouts[0].ctl).toBeCloseTo(60.571, 3)
+      expect(await current(true)).toMatchObject({ summary: { ctl: summary.ctl }, chart })
+    }
+  })
+
+  it.each([true, false])(
+    'counts the workouts of an athlete without any stored loads (adjusted: %s)',
+    async (adjusted) => {
+      workout('2026-11-20T10:00:00.000Z', 60)
+      workout('2026-12-23T10:00:00.000Z', 84)
+
+      const { summary, prompt, chart } = await current(adjusted)
+
+      // (60 / 42 * (41/42)^33 + 84 / 42) * 41/42
+      expect(summary.ctl).toBeCloseTo(2.582, 3)
+      expect(chart.at(-1)).toMatchObject({ ctl: summary.ctl, atl: summary.atl })
+      expect(prompt.currentCTL).toBe(summary.ctl)
+
+      await recalculateStressAfterDate('user-1', new Date(0))
+      expect((await current(adjusted)).summary.ctl).toBeCloseTo(summary.ctl, 9)
+    }
+  )
+
+  it.each([
+    [['ctl', 'atl'], 70, 90],
+    // 42 * 41/42 = 41 and 49 * 6/7 = 42
+    [['ctl'], 70, 42],
+    [['atl'], 41, 90],
+    [[], 41, 42]
+  ])("keeps the athlete's own %j for today", async (fields, ctl, atl) => {
+    wellness('2026-12-23', 42, 49)
+    wellness('2026-12-24', 70, 90, [{ source: 'manual_edit', changedFields: fields }])
+
+    const { summary } = await current(true)
+
+    expect(summary.ctl).toBeCloseTo(ctl, 6)
+    expect(summary.atl).toBeCloseTo(atl, 6)
+    const [today] = applySummaryDay(
+      await correctWellnessLoads('user-1', db.wellness.slice(1)),
+      summary
+    )
+    expect(today).toMatchObject({ ctl: summary.ctl, atl: summary.atl })
   })
 
   it.each([
@@ -422,6 +492,31 @@ describe('training load of the current day', () => {
           expect(read()).toEqual(stored)
         }
         expect(await chart(200)).toEqual(shown)
+      }
+    )
+
+    it.each([
+      ['all', [60, 0, 60, 0, 60, 180, 0]],
+      ['half', [60, 0, 60, 0, 60, 0, 0]],
+      ['few', [0, 0, 30, 0, 0, 0, 0]]
+    ])(
+      'changes nothing after its wellness ended, when it knew %s of them',
+      async (_n, provider) => {
+        train([60, 0, 60, 0, 60, 180, 0], provider)
+        db.wellness.length = DAYS - 40
+        const shown = await chart(200)
+
+        for (const index of [0, 100, DAYS - 41, DAYS - 20, 0]) {
+          await recalculateStressAfterDate('user-1', dayAt(index))
+          const metrics = await chart(200)
+          metrics.forEach(({ ctl, atl }, i) => {
+            expect(ctl).toBeCloseTo(shown[i]!.ctl, 6)
+            expect(atl).toBeCloseTo(shown[i]!.atl, 6)
+          })
+          const { ctl, atl } = metrics.at(-1)!
+          expect((await current(false)).summary).toMatchObject({ ctl, atl })
+          expect((await chart(7)).at(-1)).toMatchObject({ ctl, atl })
+        }
       }
     )
 

@@ -1,4 +1,5 @@
 import { z } from 'zod/v3'
+import type { ChartColor } from '#shared/colors/chart-color'
 import { requireAuth } from '../../../utils/auth-guard'
 import { getAccessibleWorkout } from '../../../utils/analyticsScope'
 import { attachStreamToWorkout } from '../../../utils/repositories/workoutStreamRepository'
@@ -7,6 +8,9 @@ import { calculateVirtualStream, type VirtualField } from '../../../utils/analyt
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { formatAlignmentLabel } from '../../../utils/analytics/format-alignment-label'
 import { metresPerSecondToKmh } from '../../../../shared/units'
+import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
+import { formatUserDate } from '../../../utils/date'
+import { toCanonicalCadenceStream } from '../../../../shared/cadence'
 
 const schema = z.object({
   analysis: z.object({
@@ -29,17 +33,17 @@ const schema = z.object({
 })
 
 /** Semantic color for each stream field */
-const STREAM_FIELD_COLORS: Record<string, string> = {
-  watts: '#3b82f6',
-  heartrate: '#ef4444',
-  cadence: '#10b981',
-  velocity: '#8b5cf6',
-  altitude: '#64748b',
-  grade: '#f59e0b',
-  torque: '#06b6d4',
-  vam: '#f97316',
-  w_balance: '#a855f7',
-  power_hr_ratio: '#ec4899'
+const STREAM_FIELD_COLORS: Record<string, ChartColor> = {
+  watts: 'blue',
+  heartrate: 'red',
+  cadence: 'green',
+  velocity: 'purple',
+  altitude: 'gray',
+  grade: 'amber',
+  torque: 'cyan',
+  vam: 'orange',
+  w_balance: 'indigo',
+  power_hr_ratio: 'pink'
 }
 
 /** Fields that look better with an area fill under the curve */
@@ -155,7 +159,7 @@ export default defineEventHandler(async (event) => {
       title: true,
       date: true,
       type: true,
-      user: { select: { name: true } }
+      user: { select: { name: true, timezone: true } }
     }
   })
 
@@ -203,6 +207,9 @@ export default defineEventHandler(async (event) => {
         // The velocity stream is persisted in m/s; the explorer charts km/h.
         values = values.map((v) => Number(metresPerSecondToKmh(v).toFixed(1)))
       }
+      if (field === 'cadence') {
+        values = toCanonicalCadenceStream(values, workout!.type)
+      }
       return values
     }
 
@@ -224,32 +231,32 @@ export default defineEventHandler(async (event) => {
       labels: [],
       datasets: [],
       unsupportedReason:
-        primarySeries?.field === 'w_balance' && !ftp
+        primarySeries?.field === 'w_balance' && !ftp && rawStreams.watts.some((w) => w > 0)
           ? "Set an FTP to see the W' balance of this workout."
           : `No ${analysis.field} data was available for this workout.`
     }
   }
 
   // 3. Resolve Alignment Axis
-  let axis: number[] = []
-  if (analysis.alignment === 'elapsed_time') {
-    axis = rawStreams.time
-  } else if (analysis.alignment === 'distance') {
-    axis = rawStreams.distance
-  } else {
-    axis = values.map((_, i) => (i / (values.length - 1)) * 100)
+  const axisFor = (alignment: typeof analysis.alignment) => {
+    if (alignment === 'elapsed_time') return rawStreams.time
+    if (alignment === 'distance') return rawStreams.distance
+    return percentCompleteAxis(rawStreams.time, values.length)
   }
+  const axis = axisFor(analysis.alignment)
 
   interface Point {
     x: number
     y: number
+    /** Position in the raw streams; x values repeat while the athlete stands still. */
+    index?: number
     lat?: number
     lng?: number
   }
 
   const latlng = workout.streams.latlng as any[]
   const fullPrimaryPoints: Point[] = axis.map((x, i) => {
-    const point: Point = { x, y: values[i] || 0 }
+    const point: Point = { x, y: values[i] || 0, index: i }
     const coord = Array.isArray(latlng) ? latlng[i] : null
     if (Array.isArray(coord) && coord.length >= 2) {
       point.lat = coord[0]
@@ -257,8 +264,11 @@ export default defineEventHandler(async (event) => {
     }
     return point
   })
-  const filteredPrimaryPoints = analysis.range
-    ? fullPrimaryPoints.filter((p) => p.x >= analysis.range!.start && p.x <= analysis.range!.end)
+  // A range keeps its own unit, which may differ from the chart's axis.
+  const { range } = analysis
+  const rangeAxis = range ? axisFor(range.alignment) : []
+  const filteredPrimaryPoints = range
+    ? fullPrimaryPoints.filter((_, i) => rangeAxis[i]! >= range.start && rangeAxis[i]! <= range.end)
     : fullPrimaryPoints
   const sampledPrimaryPoints = lttb(
     filteredPrimaryPoints,
@@ -266,7 +276,6 @@ export default defineEventHandler(async (event) => {
     (p) => p.x,
     (p) => p.y
   )
-  const sampledXValues = sampledPrimaryPoints.map((point) => point.x)
 
   const athleteLabel = workout.user?.name || 'Athlete'
   const isSingleField = fieldSeries.length === 1
@@ -276,8 +285,8 @@ export default defineEventHandler(async (event) => {
   const datasets: any[] = fieldSeries
     .filter((series) => series.values.length > 0)
     .map((series) => {
-      const points = sampledXValues.map((x) => {
-        const originalIndex = axis.findIndex((axisValue) => axisValue === x)
+      const points = sampledPrimaryPoints.map(({ x, index }) => {
+        const originalIndex = index!
         const point: Point = {
           x,
           y: series.values[originalIndex] || 0
@@ -292,11 +301,11 @@ export default defineEventHandler(async (event) => {
         return point
       })
 
-      const color = STREAM_FIELD_COLORS[series.field] || '#3b82f6'
+      const color = STREAM_FIELD_COLORS[series.field] || 'blue'
       const shouldFill = isSingleField && FILL_FIELDS.has(series.field)
 
       return {
-        label: `${formatFieldLabel(series.field)} · ${new Date(workout.date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })} · ${workout.title} · ${athleteLabel}`,
+        label: `${formatFieldLabel(series.field)} · ${formatUserDate(workoutRecord!.date, workout.user?.timezone || 'UTC', 'MMM d')} · ${workout.title} · ${athleteLabel}`,
         data: points,
         type: 'line',
         showLine: true,
@@ -319,15 +328,12 @@ export default defineEventHandler(async (event) => {
     const smoothed = rollingAverage(rawFieldValues, windowSize)
 
     // Sample the smoothed series at the same x positions
-    const smoothedPoints = sampledXValues.map((x) => {
-      const originalIndex = axis.findIndex((axisValue) => axisValue === x)
-      return {
-        x,
-        y: smoothed[originalIndex] ?? 0
-      }
-    })
+    const smoothedPoints = sampledPrimaryPoints.map(({ x, index }) => ({
+      x,
+      y: smoothed[index!] ?? 0
+    }))
 
-    const color = STREAM_FIELD_COLORS[primaryField] || '#3b82f6'
+    const color = STREAM_FIELD_COLORS[primaryField] || 'blue'
     datasets.push({
       label: `30s Avg · ${formatFieldLabel(primaryField)}`,
       data: smoothedPoints,
@@ -353,7 +359,7 @@ export default defineEventHandler(async (event) => {
         scaleID: 'y',
         value: ftp,
         label: `FTP ${ftp}W`,
-        borderColor: '#f59e0b',
+        borderColor: 'amber',
         borderDash: [6, 4]
       })
     }
@@ -364,7 +370,7 @@ export default defineEventHandler(async (event) => {
         scaleID: 'y',
         value: lthr,
         label: `LTHR ${lthr} bpm`,
-        borderColor: '#ef4444',
+        borderColor: 'red',
         borderDash: [6, 4]
       })
     }
@@ -375,7 +381,7 @@ export default defineEventHandler(async (event) => {
         scaleID: 'y',
         value: 0,
         label: 'Depleted',
-        borderColor: '#ef4444',
+        borderColor: 'red',
         borderDash: [4, 4]
       })
       if (wPrime) {
@@ -384,7 +390,7 @@ export default defineEventHandler(async (event) => {
           scaleID: 'y',
           value: wPrime * 0.2,
           label: 'Danger zone',
-          borderColor: '#f59e0b',
+          borderColor: 'amber',
           borderDash: [4, 4]
         })
       }

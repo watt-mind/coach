@@ -132,16 +132,31 @@ describe('analysisTools', () => {
           messages: [],
           context: {}
         }) as any
-      const plan = (date: string, tss: number) => ({ date: new Date(date), tss, type: 'Ride' })
+      const plan = (date: string, tss: number, completionStatus = 'PENDING') => ({
+        date: new Date(date),
+        tss,
+        type: 'Ride',
+        completionStatus
+      })
 
       beforeEach(async () => {
         const actual = await vi.importActual<any>('../../../../../server/utils/training-stress')
         vi.mocked(calculateProjectedPMC).mockImplementation(actual.calculateProjectedPMC)
         vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 50, atl: 50 })
         vi.mocked(prisma.workout.findMany).mockResolvedValue([])
-        const calendar = [plan('2026-03-01', 300), plan('2026-03-04', 200), plan('2026-03-10', 80)]
+        const calendar = [
+          plan('2026-03-01', 300),
+          plan('2026-03-04', 200),
+          plan('2026-03-05', 90, 'SKIPPED'),
+          plan('2026-03-10', 80)
+        ]
         vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
-          calendar.filter((w) => w.date >= where.date.gte && w.date <= where.date.lte)) as any)
+          calendar.filter(
+            (w) =>
+              w.date >= where.date.gte &&
+              w.date <= where.date.lte &&
+              !where.completionStatus.notIn.includes(w.completionStatus)
+          )) as any)
         vi.mocked(prisma.user.findUnique).mockResolvedValue(null)
         vi.mocked(prisma.workout.findFirst).mockResolvedValue(null)
       })

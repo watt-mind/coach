@@ -34,6 +34,20 @@ vi.mock('../../../../server/utils/ai-operation-settings', () => ({
 }))
 
 describe('Gemini Utility & Prompt Formatters', () => {
+  it('writes run cadence in steps per minute in buildWorkoutSummary', () => {
+    const workout = { date: new Date('2026-03-10T10:00:00Z'), durationSec: 3600 }
+    const summary = buildWorkoutSummary(
+      [
+        { ...workout, type: 'Run', averageCadence: 83 },
+        { ...workout, type: 'Ride', averageCadence: 88 }
+      ],
+      'UTC'
+    )
+
+    expect(summary).toContain('- **Average Cadence**: 166 spm')
+    expect(summary).toContain('- **Average Cadence**: 88 rpm')
+  })
+
   it('formats workout summaries correctly in buildWorkoutSummary', () => {
     const mockWorkouts = [
       {
@@ -59,6 +73,15 @@ describe('Gemini Utility & Prompt Formatters', () => {
     expect(summary).toContain('- **TSS**: 65')
     expect(summary).toContain('- **Average HR**: 145 bpm')
     expect(summary).toContain('- **Distance**: 40.00 km')
+  })
+
+  it('lists calories burned apart from mechanical work', () => {
+    const summary = buildWorkoutSummary([
+      { title: 'Run', date: new Date('2026-03-10'), durationSec: 60, calories: 500 }
+    ])
+
+    expect(summary).toContain('- **Calories Burned**: 500 kcal')
+    expect(summary).not.toContain('Mechanical Work')
   })
 
   it('formats workout distance in miles when the athlete prefers Miles', () => {

@@ -838,6 +838,7 @@
   "store_workout_failed_desc": "ワークアウトを作成できませんでした。",
   "store_plan_updated": "プランを更新しました",
   "store_plan_updated_desc": "おすすめに沿ってワークアウトを変更しました。",
+  "store_plan_updated_no_steps_desc": "ワークアウトは変更しましたが、ステップを作成できませんでした。ワークアウトのページで生成してください。",
   "store_accept_failed_desc": "おすすめを適用できませんでした。",
   "data_status_none": "データなし",
   "data_status_current": "最新",
@@ -885,5 +886,14 @@
   "checkin_loading_training": "最近のトレーニングを確認しています…",
   "checkin_loading_events": "今後のイベントを確認しています…",
   "checkin_loading_questions": "質問を準備しています…",
-  "activity_nutrition": "栄養"
+  "activity_nutrition": "栄養",
+  "today_ready_label": "準備はできていますか?",
+  "today_ready_optimal": "よく回復しています",
+  "today_ready_balanced": "トレーニングできます",
+  "today_ready_strained": "回復が普段より低めです",
+  "today_ready_unknown": "今日の測定値はまだありません",
+  "today_also": "今日のほかの予定",
+  "today_see_result": "結果を見る",
+  "today_skipped": "スキップ",
+  "today_workout_load_failed": "今日のワークアウトを読み込めませんでした。"
 }

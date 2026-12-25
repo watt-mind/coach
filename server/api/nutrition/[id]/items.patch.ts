@@ -10,7 +10,11 @@ import {
   normalizeFluidFields,
   recalculateTotalsAfterItemChange
 } from '../../../utils/nutrition/totals'
-import { applyItemEdit, separateDuplicateIds } from '../../../utils/nutrition/items'
+import {
+  applyItemEdit,
+  pickChangedFields,
+  separateDuplicateIds
+} from '../../../utils/nutrition/items'
 
 const ABSORPTION_TYPES = ['RAPID', 'FAST', 'BALANCED', 'DENSE', 'HYPER_LOAD'] as const
 const LEGACY_ABSORPTION_TYPE_MAP: Record<string, (typeof ABSORPTION_TYPES)[number]> = {
@@ -50,6 +54,9 @@ const PatchSchema = z.object({
   action: z.enum(['add', 'update', 'delete']),
   mealType: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']),
   item: ItemSchema.optional(),
+  // The item and its meal as the editor opened them. Older clients do not send these.
+  original: z.record(z.any()).nullish(),
+  originalMealType: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']).nullish().catch(null),
   itemId: z.preprocess((value) => (value === null ? undefined : value), z.string().optional())
 })
 
@@ -68,7 +75,8 @@ export default defineEventHandler(async (event) => {
       message: `Invalid request body: ${err.message}`
     })
   }
-  const { action, mealType, item, itemId } = parsed
+  const { action, item, itemId, original, originalMealType } = parsed
+  let mealType = parsed.mealType
 
   let nutrition: any
   if (/^\d{4}-\d{2}-\d{2}$/.test(id!)) {
@@ -103,6 +111,25 @@ export default defineEventHandler(async (event) => {
 
   const mealsList = ['breakfast', 'lunch', 'dinner', 'snacks']
   const expectedUpdatedAt = nutrition.updatedAt
+  const rejectStaleEditor = (): never => {
+    throw createError({
+      statusCode: 409,
+      message: 'This nutrition entry was updated elsewhere. Please refresh and try again.',
+      data: { reload: true }
+    })
+  }
+
+  if (action === 'update' && item?.id && originalMealType) {
+    const storedMealType = mealsList.find((m) =>
+      ((nutrition[m] as any[]) || []).some((i) => i?.id === item.id)
+    )
+    if (storedMealType && storedMealType !== originalMealType) {
+      // Moved elsewhere since the editor opened. It stays there unless this edit moves it as well.
+      if (mealType === originalMealType) mealType = storedMealType
+      else if (mealType !== storedMealType) rejectStaleEditor()
+    }
+  }
+
   const currentItems = (nutrition[mealType] as any[]) || []
   let updatedItems = [...currentItems]
   let movedFromMeal: string | null = null
@@ -188,8 +215,11 @@ export default defineEventHandler(async (event) => {
 
     if (index === -1) throw createError({ statusCode: 404, message: 'Item not found in any meal' })
 
+    const edit = original ? pickChangedFields(updatedItems[index], original, item) : item
+    if (!edit) return rejectStaleEditor()
+
     const isFitbitItem = (updatedItems[index] as any)?.source === 'fitbit'
-    const incomingLoggedAt = typeof item.logged_at === 'string' ? item.logged_at.trim() : ''
+    const incomingLoggedAt = typeof edit.logged_at === 'string' ? edit.logged_at.trim() : ''
     const existingLoggedAt =
       typeof (updatedItems[index] as any)?.logged_at === 'string'
         ? (updatedItems[index] as any).logged_at.trim()
@@ -201,7 +231,7 @@ export default defineEventHandler(async (event) => {
 
     // Update the item and ensure it has an ID now
     updatedItems[index] = {
-      ...applyItemEdit(updatedItems[index], item),
+      ...applyItemEdit(updatedItems[index], edit),
       id: updatedItems[index].id || item.id || crypto.randomUUID(),
       ...(isFitbitItem && manuallyOverrodeTime ? { fitbitTimeDerived: false } : {}),
       ...(preserveManualMealOverride ? { fitbitMealDerived: false } : {}),

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   convertStructuredToMarkdown,
   fetchReportContext
@@ -23,8 +23,12 @@ describe('fetchReportContext', () => {
   beforeEach(() => {
     vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
     vi.mocked(attachStreamsToWorkouts).mockResolvedValue([
-      { id: 'w1', streams: { time: [0], lapSplits: [{ pace: '5:00/km', paceSeconds: 300 }] } },
-      { id: 'w2', streams: null }
+      {
+        id: 'w1',
+        date: new Date('2026-11-01'),
+        streams: { time: [0], lapSplits: [{ pace: '5:00/km', paceSeconds: 300 }] }
+      },
+      { id: 'w2', date: new Date('2026-11-02'), streams: null }
     ] as any)
   })
 
@@ -43,6 +47,48 @@ describe('fetchReportContext', () => {
       lapSplits: [{ pace, paceSeconds: 300 }]
     })
     expect(context.workouts[1].streams).toBeNull()
+  })
+})
+
+describe('fetchReportContext ranges', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-25T12:00:00Z'))
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ id: 'u1' } as any)
+    vi.mocked(workoutRepository.getForUser).mockClear().mockResolvedValue([])
+    vi.mocked(attachStreamsToWorkouts).mockImplementation(async (records: any) => records)
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('filters by sport before the limit and covers the found workouts', async () => {
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([
+      { id: 'w2', date: new Date('2026-12-10T09:00:00Z') },
+      { id: 'w1', date: new Date('2026-11-20T09:00:00Z') }
+    ] as any)
+
+    const context = await fetchReportContext('u1', {
+      sources: [{ entity: 'workout', filter: { type: ['Ride'] }, limit: 3 }]
+    })
+
+    expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]).toMatchObject({
+      where: { type: { in: ['Ride'] } },
+      limit: 3
+    })
+    expect(context.dateRange).toEqual({
+      start: new Date('2026-11-20T09:00:00Z'),
+      end: new Date('2026-12-10T09:00:00Z')
+    })
+  })
+
+  it('counts today as one of the last 7 days', async () => {
+    const context = await fetchReportContext('u1', {
+      sources: [{ entity: 'workout', range: { type: 'days', value: 7 } }]
+    })
+
+    expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!.startDate).toEqual(
+      new Date('2026-12-19T00:00:00Z')
+    )
+    expect(context.dateRange.start).toEqual(new Date('2026-12-19T00:00:00Z'))
   })
 })
 

@@ -35,6 +35,50 @@ export function applyItemEdit(stored: Record<string, any>, edit: Record<string, 
   return normalizeFluidFields(merged)
 }
 
+const EDITABLE_NUMBERS = [
+  'calories',
+  'protein',
+  'carbs',
+  'fat',
+  'fiber',
+  'sugar',
+  'water_ml',
+  'amount'
+]
+const EDITABLE_TEXTS = ['name', 'unit', 'logged_at', 'absorptionType']
+
+/** Editors fill in what an item lacks, so an empty value equals the default it is shown with. */
+function comparableValue(item: Record<string, any>, field: string) {
+  if (EDITABLE_NUMBERS.includes(field)) return Number(item[field]) || 0
+  const text = String(item[field] ?? '').trim()
+  return field === 'absorptionType' ? text.toUpperCase() || 'BALANCED' : text
+}
+
+/**
+ * Reduces an edit to the fields the athlete changed, given the item as it was when the editor
+ * opened. Everything else keeps its stored value, which may be newer. Returns null when the same
+ * field was changed in both places.
+ */
+export function pickChangedFields(
+  stored: Record<string, any>,
+  original: Record<string, any>,
+  edit: Record<string, any>
+): Record<string, any> | null {
+  const changes: Record<string, any> = {}
+
+  for (const field of [...EDITABLE_NUMBERS, ...EDITABLE_TEXTS]) {
+    if (edit[field] === undefined) continue
+    const [now, opened, wanted] = [stored, original, edit].map((item) =>
+      comparableValue(item, field)
+    )
+    if (wanted === opened) continue
+    if (now !== opened && now !== wanted) return null
+    changes[field] = edit[field]
+  }
+
+  return changes
+}
+
 /**
  * Gives every repeated item ID on a day a new one, so that each item can be edited on its own.
  * The first item keeps the ID. Returns the changed meals.

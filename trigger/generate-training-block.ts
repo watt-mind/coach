@@ -31,6 +31,7 @@ import {
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../server/utils/published-event'
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
+import { takeActivationUnit } from '../server/utils/plans/activation-allowance'
 import { hasPlanEnded } from '../server/utils/plans/ended-plan'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
 import {
@@ -109,6 +110,8 @@ export async function runGenerateTrainingBlock(
     anchorWorkoutIds?: string[]
     triggerStructureForWeekNumber?: number
     countsTowardQuota?: boolean
+    /** Set when all blocks of an activation share one unit: since when it can have been taken. */
+    sharesUnitSince?: string
     /** When the run was asked for, so that a retried attempt finds the unit already taken. */
     requestedAt?: string
   },
@@ -501,7 +504,8 @@ Return valid JSON matching the schema provided.`
   })
   // A run takes at most one unit of the allowance, so a corrective retry is not counted.
   // The same goes for a new attempt after one that failed once the model had answered.
-  let isQuotaCounted = payload.countsTowardQuota === false
+  const { sharesUnitSince } = payload
+  let isQuotaCounted = Boolean(sharesUnitSince) || payload.countsTowardQuota === false
   if (!isQuotaCounted) {
     // Only a new attempt of this run looks: another request for the same block takes its own unit.
     isQuotaCounted = await hasRetriedRunUsage({
@@ -523,7 +527,19 @@ Return valid JSON matching the schema provided.`
         usageOperation: 'weekly_plan_generation',
         counted: !isQuotaCounted,
         entityType: 'TrainingBlock',
-        entityId: blockId
+        entityId: blockId,
+        onUsageLogged: async (usageId) => {
+          if (!sharesUnitSince) return
+          await takeActivationUnit({
+            userId,
+            trainingPlanId: block.trainingPlanId,
+            usageId,
+            since: new Date(sharesUnitSince)
+          }).catch((error) => {
+            // The athlete has an answer from the model, which is worth more than the count.
+            logger.error('[GenerateBlock] Failed to count the activation', { error, blockId })
+          })
+        }
       }
     )
     isQuotaCounted = true
@@ -676,8 +692,8 @@ Return valid JSON matching the schema provided.`
               trainingWeekId: { in: weekIds },
               OR: [
                 { completed: true },
-                { completionStatus: 'COMPLETED' },
-                { completedWorkouts: { some: {} } },
+                { completionStatus: { in: ['COMPLETED', 'SKIPPED'] } },
+                { completedWorkouts: { some: { isDuplicate: false } } },
                 { date: { lt: userLocalToday } }
               ]
             },
@@ -691,8 +707,8 @@ Return valid JSON matching the schema provided.`
             // The opposite of the kept rows above, checked again by the delete itself.
             AND: [
               { OR: [{ completed: false }, { completed: null }] },
-              { completionStatus: { not: 'COMPLETED' } },
-              { completedWorkouts: { none: {} } },
+              { completionStatus: { notIn: ['COMPLETED', 'SKIPPED'] } },
+              { completedWorkouts: { none: { isDuplicate: false } } },
               { date: { gte: userLocalToday } }
             ]
           }
@@ -781,10 +797,10 @@ Return valid JSON matching the schema provided.`
               focusLabel: focusLabel,
               explanation: weekData?.explanation || 'Weekly progression.',
               volumeTargetMinutes:
-                originalWeek?.volumeTargetMinutes || weekData?.volumeTargetMinutes || 0,
+                originalWeek?.volumeTargetMinutes ?? weekData?.volumeTargetMinutes ?? 0,
               tssTarget:
-                originalWeek?.tssTarget ||
-                weekData?.workouts?.reduce((acc, w) => acc + (w.tssEstimate || 0), 0) ||
+                originalWeek?.tssTarget ??
+                weekData?.workouts?.reduce((acc, w) => acc + (w.tssEstimate || 0), 0) ??
                 0,
               isRecovery:
                 originalWeek?.isRecovery ?? (focusKey === 'RECOVERY' || focusKey === 'TAPER')
@@ -842,7 +858,7 @@ Return valid JSON matching the schema provided.`
                 }
 
                 const type = normalizeGeneratedWorkoutType(workout.type)
-                // Don't prescribe again what the athlete already did that day.
+                // Don't prescribe again what the athlete already did or skipped that day.
                 const isAlreadyDone = weekKept.some(
                   (kept) =>
                     kept.managedBy !== 'USER' &&
@@ -1030,6 +1046,7 @@ export const generateTrainingBlockTask = task({
       anchorWorkoutIds?: string[]
       triggerStructureForWeekNumber?: number
       countsTowardQuota?: boolean
+      sharesUnitSince?: string
       /** When the run was asked for, so that a retried attempt finds the unit already taken. */
       requestedAt?: string
     },

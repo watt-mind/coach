@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import type { DropdownMenuItem } from '@nuxt/ui'
+  import { isAnalysisOutdated } from '#shared/analysis-status'
   import AnalysisDetails from '~/components/workouts/detail/AnalysisDetails.vue'
   import PlanComparison from '~/components/workouts/detail/PlanComparison.vue'
   import { getAnalysisStatusColor } from '~/utils/analysis-status'
@@ -8,10 +9,13 @@
   import { upperFirst } from '~/utils/enum-label'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { planMatchKey } from '~/utils/plan-adherence'
+  import { planResult } from '~/utils/plan-vs-done'
   import { renderSafeMarkdown } from '~/utils/publicRichText'
 
   const props = defineProps<{
     workout: any
+    /** The most important numbers, each with what was planned for it, if anything was. */
+    numbers: { key: string; label: string; value: string | number; unit?: string; note?: string }[]
     analyzing: boolean
     comparing: boolean
     unlinking: boolean
@@ -37,14 +41,27 @@
   const showDetails = ref(false)
   defineExpose({ openDetails: () => (showDetails.value = true) })
 
+  const LEAD = 'text-lg leading-relaxed text-highlighted'
   const MAX_POINTS = 3
   const STATUS_RANK = { success: 0, info: 1, neutral: 1, warning: 2, error: 3 }
 
   const analysis = computed(() => props.workout.aiAnalysisJson || null)
   const hasAnalysis = computed(() => Boolean(analysis.value || props.workout.aiAnalysis))
   const plan = computed(() => props.workout.plannedWorkout || null)
-  const adherence = computed(() => (plan.value && props.workout.planAdherence) || null)
+  const adherence = computed(() => {
+    const record = props.workout.planAdherence
+    if (!plan.value || !record) return null
+    // A comparison with an earlier plan says nothing about this one
+    return record.plannedWorkoutId && record.plannedWorkoutId !== plan.value.id ? null : record
+  })
   const score = computed<number | null>(() => adherence.value?.overallScore ?? null)
+
+  /** The coach's comparison once there is one, until then what the numbers say. */
+  const result = computed(() => {
+    if (score.value !== null) return t.value(planMatchKey(score.value))
+    const fromNumbers = planResult(plan.value, props.workout)
+    return fromNumbers ? t.value(`result_${fromNumbers}`) : ''
+  })
 
   const isQuotaSkipped = computed(
     () => props.workout.aiAnalysisStatus === 'QUOTA_EXCEEDED' && !hasAnalysis.value
@@ -136,8 +153,33 @@
 
 <template>
   <section class="rounded-xl border border-default bg-default p-4 sm:p-5">
-    <div class="flex min-h-8 items-center justify-between gap-3">
-      <h2 class="text-sm font-medium text-muted">{{ t('verdict_title') }}</h2>
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <p v-if="plan" class="text-sm text-muted">
+          {{ t('verdict_plan') }}
+          <NuxtLink
+            :to="`/workouts/planned/${plan.id}`"
+            class="font-medium text-primary hover:underline"
+            >{{ plan.title }}</NuxtLink
+          >
+        </p>
+        <h2 v-if="result" class="mt-1 text-2xl font-semibold text-highlighted sm:text-3xl">
+          {{ result }}
+          <span v-if="score !== null" class="ml-1 font-normal tabular-nums text-muted"
+            >{{ score }}%</span
+          >
+        </h2>
+        <h2 v-else class="text-sm font-medium text-muted">{{ t('verdict_title') }}</h2>
+        <p
+          v-if="comparing"
+          class="mt-1 flex items-center gap-2 text-sm text-muted"
+          role="status"
+          aria-live="polite"
+        >
+          <UIcon name="i-ph-circle-notch-bold" class="size-4 animate-spin" />
+          {{ t('adherence_running') }}
+        </p>
+      </div>
       <UDropdownMenu v-if="menuItems.length" :items="menuItems" :content="{ align: 'end' }">
         <UButton
           icon="i-ph-dots-three-bold"
@@ -150,20 +192,38 @@
       </UDropdownMenu>
     </div>
 
+    <!-- Without a plan the coach's sentence is the answer, so it comes before the numbers. -->
+    <p v-if="statement && !result" class="mt-1 max-w-prose whitespace-pre-wrap" :class="LEAD">
+      {{ statement }}
+    </p>
+
+    <dl
+      v-if="numbers.length"
+      class="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4"
+      data-testid="result-numbers"
+    >
+      <div v-for="number in numbers" :key="number.key" class="min-w-0">
+        <dt class="truncate text-sm text-muted">{{ number.label }}</dt>
+        <dd class="tabular-nums">
+          <span class="whitespace-nowrap text-2xl font-semibold text-highlighted"
+            >{{ number.value
+            }}<span v-if="number.unit" class="ml-1 text-sm font-normal text-muted">{{
+              number.unit
+            }}</span></span
+          >
+          <span v-if="number.note" class="block text-sm text-muted">{{ number.note }}</span>
+        </dd>
+      </div>
+    </dl>
+
     <p
-      v-if="workout.aiAnalysisStatus === 'OUTDATED' && hasAnalysis && !analyzing"
-      class="mt-2 flex flex-wrap items-center gap-2 text-sm text-warning"
+      v-if="isAnalysisOutdated(workout) && hasAnalysis && !analyzing"
+      class="mt-4 flex flex-wrap items-center gap-2 text-sm text-warning"
     >
       {{ t('verdict_outdated') }}
       <UButton color="neutral" variant="outline" size="sm" @click="emit('analyze')">
         {{ t('verdict_analyze_again') }}
       </UButton>
-    </p>
-    <p
-      v-if="statement"
-      class="mt-1 max-w-prose whitespace-pre-wrap text-lg font-medium leading-relaxed text-highlighted lg:text-xl lg:leading-relaxed"
-    >
-      {{ statement }}
     </p>
     <!-- eslint-disable vue/no-v-html -- markdown of an analysis from before the structured format -->
     <div
@@ -173,16 +233,46 @@
     />
     <!-- eslint-enable vue/no-v-html -->
 
+    <div
+      v-if="(statement && result) || (!showDetails && (nextTime || points.length))"
+      class="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-8"
+    >
+      <div class="min-w-0 space-y-4 empty:hidden">
+        <p v-if="statement && result" class="max-w-prose whitespace-pre-wrap" :class="LEAD">
+          {{ statement }}
+        </p>
+        <ul v-if="points.length && !showDetails" class="flex flex-wrap gap-x-6 gap-y-2">
+          <li v-for="point in points" :key="point.title" class="flex items-center gap-2 text-sm">
+            <span class="text-default">{{ point.title }}</span>
+            <UBadge :color="point.color" variant="subtle" size="sm">
+              {{ enumLabel(point.status) || upperFirst(point.status_label || '') }}
+            </UBadge>
+          </li>
+        </ul>
+      </div>
+      <div v-if="nextTime && !showDetails" class="rounded-lg bg-muted p-4">
+        <h3 class="text-sm font-semibold text-highlighted">
+          {{ t('detail_command_corrections') }}
+        </h3>
+        <p class="mt-1 text-base leading-relaxed text-default">
+          <span v-if="nextTime.title" class="font-medium text-highlighted"
+            >{{ plainAnalysisText(nextTime.title) }}:
+          </span>
+          {{ plainAnalysisText(nextTime.description) }}
+        </p>
+      </div>
+    </div>
+
     <p
       v-if="analyzing"
-      class="mt-2 flex items-center gap-2 text-base text-muted"
+      class="mt-4 flex items-center gap-2 text-base text-muted"
       role="status"
       aria-live="polite"
     >
       <UIcon name="i-ph-circle-notch-bold" class="size-4 animate-spin" />
       {{ t('analysis_analyzing') }}
     </p>
-    <div v-else-if="!hasAnalysis" class="mt-2">
+    <div v-else-if="!hasAnalysis" class="mt-5 border-t border-default pt-5">
       <p class="text-lg font-medium text-highlighted">
         {{
           isQuotaSkipped
@@ -218,66 +308,6 @@
           {{ t('analysis_quota_skipped_upgrade') }}
         </UButton>
       </div>
-    </div>
-
-    <div v-if="plan" class="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-      <template v-if="score !== null">
-        <span class="text-2xl font-semibold tabular-nums text-highlighted">{{ score }}%</span>
-        <span class="text-base font-medium text-highlighted">{{ t(planMatchKey(score)) }}</span>
-      </template>
-      <span v-else-if="!comparing" class="text-base text-muted">{{ t('adherence_pending') }}</span>
-      <span v-if="comparing" class="flex items-center gap-2 text-sm text-muted" role="status">
-        <UIcon name="i-ph-circle-notch-bold" class="size-4 animate-spin" />
-        {{ t('adherence_running') }}
-      </span>
-      <span class="text-sm text-muted">
-        {{ t('verdict_plan') }}
-        <NuxtLink
-          :to="`/workouts/planned/${plan.id}`"
-          class="font-medium text-primary hover:underline"
-          >{{ plan.title }}</NuxtLink
-        >
-      </span>
-      <UButton
-        v-if="score === null && !comparing"
-        color="neutral"
-        variant="outline"
-        size="sm"
-        @click="emit('compare')"
-      >
-        {{ t('verdict_compare') }}
-      </UButton>
-    </div>
-
-    <ul
-      v-if="points.length && !showDetails"
-      class="mt-5 grid gap-x-8 gap-y-3 border-t border-default pt-5"
-      :class="points.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'"
-    >
-      <li v-for="point in points" :key="point.title">
-        <div class="flex items-center justify-between gap-2 sm:justify-start">
-          <h3 class="text-sm font-semibold text-highlighted">{{ point.title }}</h3>
-          <UBadge :color="point.color" variant="subtle" size="sm">
-            {{ enumLabel(point.status) || upperFirst(point.status_label || '') }}
-          </UBadge>
-        </div>
-        <p
-          v-if="point.analysis_points?.[0]"
-          class="mt-1 hidden text-sm leading-relaxed text-muted sm:block"
-        >
-          {{ plainAnalysisText(point.analysis_points[0]) }}
-        </p>
-      </li>
-    </ul>
-
-    <div v-if="nextTime && !showDetails" class="mt-5 border-t border-default pt-5">
-      <h3 class="text-sm font-semibold text-highlighted">{{ t('detail_command_corrections') }}</h3>
-      <p class="mt-1 max-w-prose text-base leading-relaxed text-default">
-        <span v-if="nextTime.title" class="font-medium text-highlighted"
-          >{{ plainAnalysisText(nextTime.title) }}:
-        </span>
-        {{ plainAnalysisText(nextTime.description) }}
-      </p>
     </div>
 
     <div v-if="showDetails && hasDetails" class="mt-5 space-y-6 border-t border-default pt-5">

@@ -86,6 +86,20 @@ describe('generateCustomReportTask', () => {
     expect(generateStructuredAnalysis).not.toHaveBeenCalled()
   })
 
+  it('dates workouts in the prompt by the athlete timezone', async () => {
+    const { buildWorkoutSummary } = await import('../../../server/utils/gemini')
+    getWorkouts.mockResolvedValue([{ id: 'w-1', date: new Date('2026-12-25T04:00:00Z') }])
+    generateStructuredAnalysis.mockRejectedValue(new Error('stop'))
+
+    await expect(run(undefined, { dataType: 'workouts' })).rejects.toThrow('stop')
+
+    expect(buildWorkoutSummary).toHaveBeenCalledWith(
+      expect.any(Array),
+      'America/New_York',
+      undefined
+    )
+  })
+
   it('still marks the report FAILED and rethrows other errors', async () => {
     getNutrition.mockResolvedValue([{ id: 'n-1', date: new Date() }])
     generateStructuredAnalysis.mockRejectedValue(new Error('Gemini unavailable'))

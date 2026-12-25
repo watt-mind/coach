@@ -1,3 +1,4 @@
+import { knownIntake } from '../shared/nutrition-intake'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
@@ -6,6 +7,7 @@ import {
   buildWorkoutSummary,
   buildMetricsSummary
 } from '../server/utils/gemini'
+import { correctWorkoutLoads } from '../server/utils/training-stress'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
@@ -65,7 +67,11 @@ function buildNutritionSummary(nutritionDays: any[]): string {
   return nutritionDays
     .map((day) => {
       const date = formatDateUTC(day.date)
-      return `${date}: ${Math.round(day.calories || 0)} cal | P: ${Math.round(day.protein || 0)}g | C: ${Math.round(day.carbs || 0)}g | F: ${Math.round(day.fat || 0)}g`
+      const amount = (field: 'calories' | 'protein' | 'carbs' | 'fat') => {
+        const value = knownIntake(day, field)
+        return value === null ? 'N/A' : Math.round(value)
+      }
+      return `${date}: ${amount('calories')} cal | P: ${amount('protein')}g | C: ${amount('carbs')}g | F: ${amount('fat')}g`
     })
     .join('\n')
 }
@@ -75,7 +81,8 @@ function buildCustomPrompt(
   workouts: any[],
   nutrition: any[],
   metrics: any[],
-  user: any
+  user: any,
+  timezone: string
 ): string {
   const dataTypeLabel =
     config.dataType === 'workouts'
@@ -122,7 +129,7 @@ ${formatAthleteIdentity(user)}
 
   if (config.dataType === 'workouts' || config.dataType === 'both') {
     prompt += `\nWORKOUTS${config.workoutTypes?.length > 0 ? ` (${config.workoutTypes.join(', ')})` : ''}:\n`
-    prompt += buildWorkoutSummary(workouts, undefined, user?.distanceUnits) + '\n'
+    prompt += buildWorkoutSummary(workouts, timezone, user?.distanceUnits) + '\n'
   }
 
   if (config.dataType === 'nutrition' || config.dataType === 'both') {
@@ -210,11 +217,16 @@ export const generateCustomReportTask = task({
 
       logger.log('Fetching data', { startDate, endDate, dataType: config.dataType })
 
+      const timezone = await getUserTimezone(userId)
+
       // Nutrition and wellness are stored per calendar day, workouts by timestamp
       const dayRange =
         config.timeframeType === 'range'
           ? { startDate: new Date(config.startDate), endDate: new Date(config.endDate) }
-          : { startDate, endDate }
+          : {
+              startDate: getUserLocalDate(timezone, startDate),
+              endDate: getUserLocalDate(timezone, endDate)
+            }
 
       // Fetch data based on config
       let workouts: any[] = []
@@ -257,7 +269,6 @@ export const generateCustomReportTask = task({
           .sort((a, b) => a - b)[0]
         if (oldest !== undefined) {
           startDate = new Date(oldest)
-          const timezone = await getUserTimezone(userId)
           const days = [
             ...workouts.map((workout) => getUserLocalDate(timezone, new Date(workout.date))),
             ...nutrition.map((record) => new Date(record.date))
@@ -289,7 +300,15 @@ export const generateCustomReportTask = task({
       }
 
       // Build custom prompt based on config
-      const prompt = buildCustomPrompt(config, workouts, nutrition, metrics, user)
+      const correctedWorkouts = await correctWorkoutLoads(userId, workouts)
+      const prompt = buildCustomPrompt(
+        config,
+        correctedWorkouts,
+        nutrition,
+        metrics,
+        user,
+        timezone
+      )
 
       logger.log('Generating structured report with Gemini')
 

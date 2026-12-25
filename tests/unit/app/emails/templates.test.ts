@@ -128,4 +128,18 @@ describe('email templates', () => {
     expect(result.html).toMatchSnapshot()
     expect(result.html).toContain('manage your email preferences')
   })
+
+  it('keeps the workout id of the chat link apart from the tracking parameters', async () => {
+    const result = await render('WorkoutReceived.vue', {
+      name: 'Alex Athlete',
+      workoutId: 'workout-1',
+      workoutTitle: 'Progression Run',
+      shareUrl: 'https://coachwatts.com/workouts/workout-1?share=true',
+      chatUrl: 'https://coachwatts.com/chat?workoutId=workout-1',
+      utmQuery: '?utm_source=coachwatts_email'
+    })
+
+    const href = result.html.match(/https:[^"\s]*\/chat\?[^"\s]*/)![0].replaceAll('&amp;', '&')
+    expect(new URL(href).searchParams.get('workoutId')).toBe('workout-1')
+  })
 })

@@ -2174,8 +2174,12 @@
     { flush: 'post' }
   )
 
+  /** The turn whose resume or retry request is still running. */
+  const restartingTurnId = ref<string | null>(null)
+
   async function resumeTurn(turnId: string) {
-    if (!turnId) return
+    if (!turnId || restartingTurnId.value) return
+    restartingTurnId.value = turnId
 
     try {
       await $fetch<any, string & {}>(`/api/chat/turns/${turnId}/resume`, {
@@ -2203,11 +2207,14 @@
         description: serverError(error) || t.value('toast_resume_failed_desc'),
         color: 'error'
       })
+    } finally {
+      restartingTurnId.value = null
     }
   }
 
   async function retryTurn(turnId: string) {
-    if (!turnId) return
+    if (!turnId || restartingTurnId.value) return
+    restartingTurnId.value = turnId
 
     try {
       await $fetch<any, string & {}>(`/api/chat/turns/${turnId}/retry`, {
@@ -2227,6 +2234,8 @@
         description: serverError(error) || t.value('toast_retry_failed_desc'),
         color: 'error'
       })
+    } finally {
+      restartingTurnId.value = null
     }
   }
 </script>
@@ -2362,6 +2371,7 @@
             :editing-message-id="editingMessage?.id || null"
             :editing-content="editingContent"
             :saving-edited-message="savingEditedMessage"
+            :restarting-turn-id="restartingTurnId"
             @tool-approval="onToolApproval"
             @edit-message="openEditMessageInline"
             @update:editing-content="editingContent = $event"

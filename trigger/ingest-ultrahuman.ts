@@ -144,6 +144,12 @@ export const ingestUltrahumanTask = task({
           integrationId: integration.id,
           message: authFailure.message
         })
+        // The error can come from a data request, which writes no status itself.
+        await writeSyncStatus(
+          integration.id,
+          { syncStatus: 'FAILED', errorMessage: authFailure.message },
+          { ingestionFailed: true }
+        )
         return authFailure
       }
 

@@ -1,11 +1,12 @@
 import { requireAuth } from '../../utils/auth-guard'
-import { getTaskStatus, isTaskRunningForUser } from '../../utils/task-dispatcher'
+import { getTaskRunOutcome, getTaskStatus, isTaskRunningForUser } from '../../utils/task-dispatcher'
 
 defineRouteMeta({
   openAPI: {
     tags: ['Workouts'],
     summary: 'Ad-hoc workout generation status',
-    description: 'Returns whether an ad-hoc workout generation job is still running.',
+    description:
+      'Returns whether an ad-hoc workout generation job is still running and, for a given job, how it ended.',
     inputSchema: [
       {
         in: 'query',
@@ -23,7 +24,12 @@ defineRouteMeta({
               type: 'object',
               properties: {
                 isRunning: { type: 'boolean' },
-                task: { type: 'string', nullable: true }
+                task: { type: 'string', nullable: true },
+                status: { type: 'string', enum: ['running', 'completed', 'failed', 'unknown'] },
+                plannedWorkoutId: {
+                  type: 'string',
+                  description: 'The generated workout, once the job has saved it.'
+                }
               }
             }
           }
@@ -40,16 +46,22 @@ export default defineEventHandler(async (event) => {
   const jobId = typeof query.jobId === 'string' ? query.jobId : undefined
 
   if (jobId) {
-    const status = await getTaskStatus('generate-ad-hoc-workout', jobId, user.id)
+    const run = await getTaskStatus('generate-ad-hoc-workout', jobId, user.id)
+    const output = run.output as { success?: boolean; plannedWorkoutId?: string } | null | undefined
+    const outcome = getTaskRunOutcome(run.status)
     return {
-      isRunning: status.isRunning,
-      task: status.isRunning ? 'generate-ad-hoc-workout' : null
+      isRunning: run.isRunning,
+      task: run.isRunning ? 'generate-ad-hoc-workout' : null,
+      status: outcome === 'completed' && output?.success === false ? 'failed' : outcome,
+      ...(output?.plannedWorkoutId ? { plannedWorkoutId: output.plannedWorkoutId } : {})
     }
   }
 
   const isRunning = await isTaskRunningForUser('generate-ad-hoc-workout', user.id)
   return {
     isRunning,
-    task: isRunning ? 'generate-ad-hoc-workout' : null
+    task: isRunning ? 'generate-ad-hoc-workout' : null,
+    // Without a job there is no telling how the last one ended.
+    status: isRunning ? 'running' : 'unknown'
   }
 })

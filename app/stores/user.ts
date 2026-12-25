@@ -308,7 +308,7 @@ export const useUserStore = defineStore('user', () => {
     trackAthleteProfileGenerate()
     generating.value = true
     try {
-      await ($fetch as any)('/api/profile/generate', { method: 'POST' })
+      const { reportId } = await ($fetch as any)('/api/profile/generate', { method: 'POST' })
       refreshRuns()
 
       showDashboardProgressToast(
@@ -321,6 +321,7 @@ export const useUserStore = defineStore('user', () => {
         },
         'user.profile.start'
       )
+      return reportId as string
     } catch (error: any) {
       generating.value = false
 
@@ -414,6 +415,14 @@ export const useUserStore = defineStore('user', () => {
       'user.profile.complete'
     )
   })
+
+  onTaskFailed(
+    'generate-athlete-profile',
+    () => {
+      generating.value = false
+    },
+    { statuses: ['CANCELED'] }
+  )
 
   onTaskFailed('generate-athlete-profile', async (run) => {
     generating.value = false

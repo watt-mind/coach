@@ -1363,5 +1363,14 @@
   "interval_type": "Type",
   "detail_copy_failed": "De link kon niet worden gekopieerd. Selecteer en kopieer hem handmatig.",
   "map_no_laps": "Geen rondes in deze opname",
-  "pacing_no_recording": "Deze opname bevat geen afstand over de tijd, dus de pacing kan niet worden getoond."
+  "pacing_no_recording": "Deze opname bevat geen afstand over de tijd, dus de pacing kan niet worden getoond.",
+  "result_as_planned": "Volgens plan gedaan",
+  "result_shorter": "Korter dan gepland",
+  "result_longer": "Langer dan gepland",
+  "result_easier": "Lichter dan gepland",
+  "result_harder": "Zwaarder dan gepland",
+  "result_planned": "gepland {value}",
+  "result_target": "doel {value}",
+  "result_intervals": "{count, plural, one {# interval} other {# intervallen}}",
+  "index_period_unavailable": "Gedetailleerde AI-inzichten zijn beschikbaar voor de laatste 7, 14, 30 of 90 dagen."
 }

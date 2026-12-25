@@ -229,5 +229,6 @@
   "scope_tags": "Tags",
   "generation_failed": "Erstellung fehlgeschlagen",
   "zones_empty": "Für diesen Zeitraum wurden keine Trainingsdaten gefunden.",
-  "highlights_too_little_data": "Zu wenig Daten"
+  "highlights_too_little_data": "Zu wenig Daten",
+  "insights_unavailable_selection": "Detaillierte KI-Einblicke gibt es für die letzten 7, 14, 30 oder 90 Tage, über alle Sportarten und ohne Tag-Filter."
 }

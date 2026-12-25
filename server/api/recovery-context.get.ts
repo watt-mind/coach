@@ -1,5 +1,5 @@
 import { requireAuth } from '../utils/auth-guard'
-import { getStartOfYearUTC, getUserLocalDate, getUserTimezone } from '../utils/date'
+import { getUserLocalDate, getUserTimezone } from '../utils/date'
 import { getRecoveryContextItemsForUser } from '../utils/services/recoveryContextService'
 
 defineRouteMeta({
@@ -28,7 +28,7 @@ export default defineEventHandler(async (event) => {
     endDate.setTime(new Date(String(query.endDate)).getTime())
     endDate.setUTCHours(23, 59, 59, 999)
   } else if (query.days === 'YTD') {
-    startDate = getStartOfYearUTC(timezone)
+    startDate.setUTCMonth(0, 1)
   } else {
     const days = parseInt(String(query.days || 30)) || 30
     startDate.setUTCDate(startDate.getUTCDate() - days)
@@ -37,7 +37,8 @@ export default defineEventHandler(async (event) => {
 
   const items = await getRecoveryContextItemsForUser(user.id, {
     startDate,
-    endDate
+    endDate,
+    timezone
   })
 
   return items.map((item) => ({

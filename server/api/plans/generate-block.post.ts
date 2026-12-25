@@ -1,6 +1,11 @@
 import { z } from 'zod'
 import { requireAuth } from '../../utils/auth-guard'
 import { trainingBlockRepository } from '../../utils/repositories/trainingBlockRepository'
+import {
+  blockJobOptions,
+  findActiveBlockJob,
+  getBlockAllowance
+} from '../../utils/plans/activation-allowance'
 import { hasPlanEnded } from '../../utils/plans/ended-plan'
 import { checkQuota } from '../../utils/quotas/engine'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
@@ -18,7 +23,16 @@ export default defineEventHandler(async (event) => {
 
   // Verify ownership
   const block = await trainingBlockRepository.getById(blockId, {
-    include: { plan: { select: { userId: true, status: true } } }
+    include: {
+      plan: {
+        select: {
+          userId: true,
+          status: true,
+          blocks: { orderBy: { order: 'asc' }, take: 1, select: { id: true } }
+        }
+      },
+      weeks: { select: { explanation: true } }
+    }
   })
 
   if (!block || (block.plan as any).userId !== userId) {
@@ -31,9 +45,19 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const activeJob = await findActiveBlockJob(userId, blockId)
+  if (activeJob) return { success: true, jobId: activeJob.id }
+
+  const allowance = await getBlockAllowance(block as any, userId)
+  // The activation generates detailed intervals for the first week, so its retry does it too.
+  const isActivationStart =
+    (block.plan as any).status === 'ACTIVE' &&
+    (block.plan as any).blocks[0]?.id === blockId &&
+    !block.weeks.some((week) => week.explanation)
+
   // Check Quota
   try {
-    await checkQuota(userId, 'weekly_plan_generation')
+    if (allowance !== 'covered') await checkQuota(userId, 'weekly_plan_generation')
   } catch (error: any) {
     if (error.statusCode === 429) {
       throw createError({
@@ -49,10 +73,16 @@ export default defineEventHandler(async (event) => {
     {
       userId,
       blockId: blockId,
+      ...(allowance === 'covered' ? { countsTowardQuota: false } : {}),
+      ...(allowance === 'shared' ? { sharesUnitSince: block.createdAt.toISOString() } : {}),
+      ...(isActivationStart ? { triggerStructureForWeekNumber: 1 } : {}),
       requestedAt: new Date().toISOString()
     },
     {
-      tags: [`user:${userId}`]
+      ...blockJobOptions(userId, blockId),
+      // Two requests at once don't see each other's job yet.
+      idempotencyKey: `generate-block:${blockId}`,
+      idempotencyKeyTTL: '10s'
     }
   )
 

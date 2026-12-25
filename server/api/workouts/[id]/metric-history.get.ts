@@ -1,4 +1,5 @@
 import { getStressScore } from '../../../../shared/training-load'
+import { readWorkoutEnergy } from '../../../../shared/workout-energy'
 import { getServerSession } from '../../../utils/session'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
 import { recordedActivityTypes } from '../../../../shared/ski-types'
@@ -25,18 +26,32 @@ function extractMetricValue(workout: any, metricKey: string): number | null {
   const key = normalizeMetricKey(metricKey)
 
   if (key === 'average power' || key === 'avg power') return workout.averageWatts ?? null
+  if (key === 'duration') return workout.durationSec || null
+  if (key === 'distance') return workout.distanceMeters || null
+  if (key === 'elevation') return workout.elevationGain ?? null
+  if (key === 'average pace') {
+    // Seconds per kilometer
+    if (workout.averageSpeed > 0) return 1000 / workout.averageSpeed
+    return workout.distanceMeters > 0 && workout.durationSec > 0
+      ? workout.durationSec / (workout.distanceMeters / 1000)
+      : null
+  }
   if (key === 'average speed' || key === 'avg speed') return workout.averageSpeed ?? null
   if (key === 'max power') return workout.maxWatts ?? null
   if (key === 'normalized power' || key === 'norm power') return workout.normalizedPower ?? null
   if (key === 'weighted avg power') return workout.weightedAvgWatts ?? null
-  if (key === 'average cadence') return workout.averageCadence ?? null
+  if (key === 'average cadence' || key === 'avg cadence') return workout.averageCadence ?? null
   if (key === 'max cadence') return workout.maxCadence ?? null
   if (key === 'average hr' || key === 'avg hr') return workout.averageHr ?? null
   if (key === 'max hr') return workout.maxHr ?? null
-  if (key === 'variability index') return workout.variabilityIndex ?? null
+  if (key === 'variability index' || key === 'variability index (vi)') {
+    return workout.variabilityIndex ?? null
+  }
   if (key === 'power/hr ratio' || key === 'power hr ratio') return workout.powerHrRatio ?? null
-  if (key === 'efficiency factor') return workout.efficiencyFactor ?? null
-  if (key === 'decoupling') return workout.decoupling ?? null
+  if (key === 'efficiency factor' || key === 'efficiency factor (ef)') {
+    return workout.efficiencyFactor ?? null
+  }
+  if (key === 'decoupling' || key === 'aerobic decoupling') return workout.decoupling ?? null
   if (key === 'polarization index') return workout.polarizationIndex ?? null
   if (key === 'l/r balance') return workout.lrBalance ?? null
   if (key === 'strain score') return workout.strainScore ?? null
@@ -52,8 +67,14 @@ function extractMetricValue(workout: any, metricKey: string): number | null {
   if (key === 'session rpe') return workout.sessionRpe ?? null
   if (key === 'feel') return workout.feel ?? null
   if (key === 'trimp') return workout.trimp ?? null
-  if (key === 'avg temperature') return workout.avgTemp ?? null
-  if (key === 'training load' || key === 'tss (load)') return getStressScore(workout) || null
+  if (key === 'avg temp' || key === 'avg temperature') return workout.avgTemp ?? null
+  if (key === 'training load') return workout.trainingLoad || null
+  if (key === 'tss (load)' || key === 'tss') {
+    return getStressScore(workout) || null
+  }
+  if (key === 'intensity (if)') return workout.intensity ?? null
+  if (key === 'calories') return readWorkoutEnergy(workout).calories
+  if (key === 'work (kj)') return readWorkoutEnergy(workout).kilojoules
 
   const sessionSummaryValue = getSessionSummaryValue(workout, key)
   if (sessionSummaryValue !== null) return sessionSummaryValue

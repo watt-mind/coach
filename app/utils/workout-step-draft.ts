@@ -1,0 +1,122 @@
+import type { StepMetric } from '~/utils/step-target-units'
+
+type Step = Record<string, any>
+
+const SCALED_FIELDS = ['durationSeconds', 'duration', 'distance'] as const
+
+/** Minutes shown in the duration input; fractions keep short intervals visible. */
+export function toDurationMin(seconds: number) {
+  return Math.round((seconds / 60) * 100) / 100
+}
+
+function scaleField(field: (typeof SCALED_FIELDS)[number], value: number, factor: number) {
+  return field === 'distance' && factor === 1 ? value : Math.round(value * factor)
+}
+
+/**
+ * Moves a draft from one duration scale to another. `_base` keeps the unscaled amounts, so that
+ * rounding does not add up; an amount edited since the last call replaces its base.
+ */
+export function rescaleSteps(steps: Step[], from: number, to: number): Step[] {
+  return steps.map((step) => {
+    const next: Step = { ...step }
+    const base: Record<string, number> = {}
+    for (const field of SCALED_FIELDS) {
+      const value = Number(step[field]) || 0
+      const known = step._base?.[field]
+      if (known === undefined && value <= 0) continue
+      base[field] =
+        known !== undefined && scaleField(field, known, from) === value ? known : value / from
+      next[field] = scaleField(field, base[field]!, to)
+    }
+    next._base = base
+    next._durationMin = toDurationMin(next.durationSeconds || next.duration || 0)
+    if (Array.isArray(step.steps)) next.steps = rescaleSteps(step.steps, from, to)
+    return next
+  })
+}
+
+/** The steps as they are saved, without the values only the editor uses. */
+export function cleanDraftSteps(steps: Step[]): Step[] {
+  return steps.map((step) => {
+    const { _base, _durationMin, _intensityStartPct, _intensityEndPct, _isRamp, ...rest } = step
+    if (rest.steps) rest.steps = cleanDraftSteps(rest.steps)
+    return rest
+  })
+}
+
+/** A new step with one flat target, given as a share of the athlete's threshold. */
+export function createDraftStep(options: {
+  uid: string
+  name: string
+  metric: StepMetric
+  durationSeconds: number
+  share: number
+  thresholdPace?: number | null
+}): Step {
+  const { uid, name, metric, durationSeconds, share } = options
+  const step = {
+    uid,
+    type: 'Active',
+    name,
+    durationSeconds,
+    duration: durationSeconds,
+    _durationMin: toDurationMin(durationSeconds),
+    _intensityStartPct: Math.round(share * 100),
+    _intensityEndPct: Math.round(share * 100),
+    _isRamp: false
+  }
+  if (metric === 'power') {
+    return { ...step, power: { value: share, units: '%' }, primaryTarget: 'power' }
+  }
+  if (metric === 'hr') {
+    return { ...step, heartRate: { value: share, units: 'LTHR' }, primaryTarget: 'heartRate' }
+  }
+  const thresholdPace = Number(options.thresholdPace || 0)
+  const speed = share * thresholdPace
+  return {
+    ...step,
+    pace:
+      thresholdPace > 0
+        ? {
+            metric: 'pace',
+            kind: 'relative',
+            relativeToThreshold: { min: share, max: share },
+            rangeMps: { min: speed, max: speed },
+            range: { start: speed, end: speed },
+            units: 'm/s'
+          }
+        : { metric: 'pace', kind: 'freeform', unresolved: true },
+    primaryTarget: 'pace'
+  }
+}
+
+/** The upper end of a target, in the unit it is written in. */
+export function targetTop(target: any): number {
+  const range = target?.range || (target?.end !== undefined ? target : null)
+  return Number(range ? range.end : target?.value) || 0
+}
+
+/** Moves the upper end of a target in place. A range keeps its width. */
+export function moveTargetTop(target: any, top: number) {
+  const range = target.range || (target.end !== undefined ? target : null)
+  if (!range) {
+    target.value = top
+    return
+  }
+  const start = Number(range.start) + top - (Number(range.end) || 0)
+  range.start = Math.max(0, Math.round(start * 1e4) / 1e4)
+  range.end = top
+
+  // A saved pace carries its speed three times, and the server reads `rangeMps`.
+  if (!target.rangeMps) return
+  const perSpeed = Number(target.relativeToThreshold?.max) / Number(target.rangeMps.max)
+  target.rangeMps = { min: range.start, max: range.end }
+  if (perSpeed > 0) {
+    target.relativeToThreshold = { min: range.start * perSpeed, max: range.end * perSpeed }
+  }
+  if (target.kind === 'zone') {
+    target.kind = 'absolute'
+    delete target.zone
+  }
+}

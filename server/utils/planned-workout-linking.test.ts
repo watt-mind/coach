@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   findMatchingPlannedWorkoutForWorkout,
+  completeLinkedPlan,
   linkWorkoutToMatchingPlannedWorkout,
+  linkWorkoutToPlannedWorkout,
   linkWorkoutToPairedPlannedWorkout
 } from './planned-workout-linking'
 import { prisma } from './db'
@@ -60,7 +62,8 @@ describe('planned workout linking', () => {
         where: expect.objectContaining({
           userId: 'user-1',
           date: new Date('2026-04-17T00:00:00.000Z'),
-          completed: false
+          completed: false,
+          completionStatus: { not: 'SKIPPED' }
         })
       })
     )
@@ -80,6 +83,7 @@ describe('planned workout linking', () => {
     ] as any)
 
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
       workout: {
         findFirst: vi.fn().mockResolvedValue({ plannedWorkoutId: null }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 })
@@ -97,7 +101,8 @@ describe('planned workout linking', () => {
       where: {
         id: 'planned-1',
         userId: 'user-1',
-        completed: false
+        completed: false,
+        completionStatus: { not: 'SKIPPED' }
       },
       data: {
         completed: true,
@@ -109,7 +114,8 @@ describe('planned workout linking', () => {
         id: 'workout-1',
         userId: 'user-1',
         plannedWorkoutId: null,
-        autoLinkDisabledAt: null
+        autoLinkDisabledAt: null,
+        isDuplicate: false
       },
       data: {
         plannedWorkoutId: 'planned-1'
@@ -347,6 +353,7 @@ describe('planned workout linking', () => {
   it('lets an unlink that lands before the transaction win', async () => {
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([runPlan] as any)
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
       workout: {
         findFirst: vi
           .fn()
@@ -369,23 +376,110 @@ describe('planned workout linking', () => {
     ['leaves an unlinked activity and its plan alone', 0]
   ])('provider pairing %s', async (_name, count) => {
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
       workout: {
         findFirst: vi.fn().mockResolvedValue(null),
         updateMany: vi.fn().mockResolvedValue({ count })
       },
-      plannedWorkout: { update: vi.fn() }
+      plannedWorkout: {
+        findUnique: vi.fn().mockResolvedValue({ completionStatus: 'PENDING' }),
+        updateMany: vi.fn()
+      }
     }
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => callback(tx))
 
     await linkWorkoutToPairedPlannedWorkout('user-1', 'workout-1', 'planned-1')
 
     expect(tx.workout.updateMany).toHaveBeenCalledWith({
-      where: { id: 'workout-1', userId: 'user-1', autoLinkDisabledAt: null },
+      where: { id: 'workout-1', userId: 'user-1', autoLinkDisabledAt: null, isDuplicate: false },
       data: { plannedWorkoutId: 'planned-1' }
     })
-    expect(tx.plannedWorkout.update).toHaveBeenCalledTimes(count)
+    expect(tx.plannedWorkout.updateMany).toHaveBeenCalledTimes(count)
     expect(vi.mocked(publishActivityEvent).mock.calls.map(([, event]) => event.entityId)).toEqual(
       count ? ['workout-1', 'planned-1'] : []
     )
+  })
+
+  it.each([
+    ['another plan', 'planned-0', ['planned-1', 'planned-0']],
+    ['the same plan', 'planned-1', ['planned-1']]
+  ])(
+    'provider pairing after %s reopens only a plan left behind',
+    async (_name, before, updated) => {
+      const tx = {
+        $queryRaw: vi.fn(),
+        planAdherence: { deleteMany: vi.fn() },
+        workout: {
+          findFirst: vi
+            .fn()
+            .mockResolvedValueOnce(null)
+            .mockResolvedValue({ plannedWorkoutId: before }),
+          updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+          count: vi.fn().mockResolvedValue(0)
+        },
+        plannedWorkout: {
+          findUnique: vi.fn().mockResolvedValue({ completionStatus: 'PENDING' }),
+          updateMany: vi.fn(),
+          update: vi.fn()
+        }
+      }
+      vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => callback(tx))
+
+      await linkWorkoutToPairedPlannedWorkout('user-1', 'workout-1', 'planned-1')
+
+      const { update, updateMany } = tx.plannedWorkout
+      expect(
+        [...updateMany.mock.calls, ...update.mock.calls].map(([call]) => call.where.id)
+      ).toEqual(updated)
+    }
+  )
+
+  it('provider pairing leaves a skipped plan and the activity alone', async () => {
+    const tx = {
+      planAdherence: { deleteMany: vi.fn() },
+      workout: { findFirst: vi.fn().mockResolvedValue(null), updateMany: vi.fn() },
+      plannedWorkout: {
+        findUnique: vi.fn().mockResolvedValue({ completionStatus: 'SKIPPED' }),
+        updateMany: vi.fn(),
+        update: vi.fn()
+      }
+    }
+    vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => callback(tx))
+
+    await linkWorkoutToPairedPlannedWorkout('user-1', 'workout-1', 'planned-1')
+
+    expect(tx.workout.updateMany).not.toHaveBeenCalled()
+    expect(tx.plannedWorkout.updateMany).not.toHaveBeenCalled()
+    expect(publishActivityEvent).not.toHaveBeenCalled()
+  })
+
+  it('completes a skipped plan when the athlete links the activity by hand', async () => {
+    const tx = {
+      planAdherence: { deleteMany: vi.fn() },
+      workout: { update: vi.fn(), updateMany: vi.fn() },
+      plannedWorkout: { update: vi.fn() }
+    }
+
+    await linkWorkoutToPlannedWorkout(
+      tx as any,
+      { id: 'workout-1', userId: 'user-1', duplicateOf: null, plannedWorkoutId: null },
+      'planned-1'
+    )
+
+    expect(tx.plannedWorkout.update).toHaveBeenCalledWith({
+      where: { id: 'planned-1' },
+      data: { completed: true, completionStatus: 'COMPLETED' }
+    })
+  })
+
+  it('leaves a skipped plan alone when a copy becomes visible', async () => {
+    const tx = { plannedWorkout: { updateMany: vi.fn() } }
+
+    await completeLinkedPlan(tx as any, 'planned-1')
+
+    expect(tx.plannedWorkout.updateMany).toHaveBeenCalledWith({
+      where: { id: 'planned-1', completionStatus: { not: 'SKIPPED' } },
+      data: { completed: true, completionStatus: 'COMPLETED' }
+    })
   })
 })

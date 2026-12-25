@@ -626,6 +626,24 @@ describe('write repair prompt helpers', () => {
     expect(result).not.toContain('response issue')
   })
 
+  it('withholds the scores of an outdated analysis, also after a failed new attempt', () => {
+    const result = buildEmptyResponseFallbackFromToolResults([
+      {
+        toolName: 'get_workout_analysis',
+        result: {
+          title: 'Afternoon Ride',
+          aiAnalysisStatus: 'FAILED',
+          overallScore: null,
+          aiAnalysisJson: { executive_summary: 'A strong effort.', scores: { overall: 6 } }
+        }
+      }
+    ])
+
+    expect(result).toContain('A strong effort.')
+    expect(result).toContain('describes the old values')
+    expect(result).not.toContain('Overall')
+  })
+
   it('uses legacy workout-analysis markdown when structured analysis is unavailable', () => {
     const result = buildEmptyResponseFallbackFromToolResults([
       {

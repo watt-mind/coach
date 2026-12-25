@@ -475,6 +475,7 @@ export function usePlanArchitect(planId: string) {
 
   function createPlanItem(week: any, dayIndex: number, kind: PlanItemKind, source: any = {}) {
     const isNote = kind === 'note'
+    const hasTss = source.tss !== undefined && source.tss !== null && source.tss !== ''
     const item = {
       id: tempId('workout'),
       dayIndex,
@@ -486,7 +487,7 @@ export function usePlanArchitect(planId: string) {
       type: source.type || (isNote ? 'Note' : 'Workout'),
       durationSec: isNote ? 0 : Number(source.durationSec) || 1800,
       // Without a TSS of its own, a structured session is estimated from its steps on save.
-      tss: isNote ? 0 : Number(source.tss) || (source.structuredWorkout ? 0 : 20),
+      tss: isNote ? 0 : hasTss ? Number(source.tss) || 0 : source.structuredWorkout ? 0 : 20,
       category: source.category || (isNote ? 'Note' : 'Workout'),
       structuredWorkout: isNote ? null : (source.structuredWorkout ?? null),
       // Only library sessions have an id here; the server counts their use on save
@@ -636,7 +637,7 @@ export function usePlanArchitect(planId: string) {
         type: editingWorkout.value.type,
         category: editingWorkout.value.category,
         durationSec: isNote ? 0 : (Number(editingWorkout.value.durationMinutes) || 0) * 60,
-        tss: isNote ? 0 : Number(editingWorkout.value.tss) || 0
+        tss: isNote ? 0 : editingWorkout.value.tss
       })
       closeWorkoutEditor()
       toast.add({

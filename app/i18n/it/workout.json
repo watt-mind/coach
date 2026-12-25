@@ -1363,5 +1363,14 @@
   "interval_type": "Tipo",
   "detail_copy_failed": "Impossibile copiare il link. Selezionalo e copialo a mano.",
   "map_no_laps": "Nessun giro in questa registrazione",
-  "pacing_no_recording": "Questa registrazione non contiene la distanza nel tempo, quindi il pacing non può essere mostrato."
+  "pacing_no_recording": "Questa registrazione non contiene la distanza nel tempo, quindi il pacing non può essere mostrato.",
+  "result_as_planned": "Fatto come da piano",
+  "result_shorter": "Più breve del previsto",
+  "result_longer": "Più lungo del previsto",
+  "result_easier": "Più facile del previsto",
+  "result_harder": "Più duro del previsto",
+  "result_planned": "previsto: {value}",
+  "result_target": "obiettivo: {value}",
+  "result_intervals": "{count, plural, one {# intervallo} other {# intervalli}}",
+  "index_period_unavailable": "Le analisi IA dettagliate sono disponibili per gli ultimi 7, 14, 30 o 90 giorni."
 }

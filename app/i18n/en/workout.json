@@ -1363,5 +1363,14 @@
   "interval_type": "Type",
   "detail_copy_failed": "Could not copy the link. Select it and copy it by hand.",
   "map_no_laps": "No laps in this recording",
-  "pacing_no_recording": "This recording has no distance over time, so pacing can’t be shown."
+  "pacing_no_recording": "This recording has no distance over time, so pacing can’t be shown.",
+  "result_as_planned": "Done as planned",
+  "result_shorter": "Shorter than planned",
+  "result_longer": "Longer than planned",
+  "result_easier": "Easier than planned",
+  "result_harder": "Harder than planned",
+  "result_planned": "planned {value}",
+  "result_target": "target {value}",
+  "result_intervals": "{count, plural, one {# interval} other {# intervals}}",
+  "index_period_unavailable": "Detailed AI insights are available for the last 7, 14, 30 or 90 days."
 }

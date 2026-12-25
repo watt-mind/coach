@@ -5,47 +5,6 @@ export const MMP_DURATIONS = [
   5, 10, 15, 30, 60, 120, 180, 300, 600, 900, 1200, 1800, 2700, 3600, 5400, 7200
 ]
 
-/**
- * Compute the Mean Maximal Power (MMP / Power Duration Curve).
- * Returns the best average power achievable for each standard duration.
- */
-export function computeMMP(
-  watts: number[],
-  timeSeconds: number[]
-): Array<{ x: number; y: number }> {
-  if (watts.length < 5 || timeSeconds.length < 5) return []
-
-  // Estimate average sample interval (seconds per sample)
-  const totalTime = timeSeconds[timeSeconds.length - 1]! - timeSeconds[0]!
-  const avgInterval = totalTime / (timeSeconds.length - 1)
-  if (avgInterval <= 0) return []
-
-  const results: Array<{ x: number; y: number }> = []
-
-  for (const duration of MMP_DURATIONS) {
-    const windowSize = Math.max(2, Math.round(duration / avgInterval))
-    if (windowSize > watts.length) break
-
-    // O(n) sliding window sum
-    let sum = 0
-    for (let i = 0; i < windowSize; i++) sum += watts[i] ?? 0
-
-    let maxAvg = sum / windowSize
-
-    for (let i = windowSize; i < watts.length; i++) {
-      sum += (watts[i] ?? 0) - (watts[i - windowSize] ?? 0)
-      const avg = sum / windowSize
-      if (avg > maxAvg) maxAvg = avg
-    }
-
-    if (maxAvg > 0) {
-      results.push({ x: duration, y: Math.round(maxAvg) })
-    }
-  }
-
-  return results
-}
-
 export interface RawStreams {
   time?: number[]
   distance?: number[]
@@ -60,6 +19,11 @@ export interface RawStreams {
 }
 
 export type VirtualField = 'torque' | 'vam' | 'decoupling_ratio' | 'power_hr_ratio' | 'w_balance'
+
+// A sensor that was not there is an empty stream, or all zeros
+function hasReadings(stream: number[] | undefined): stream is number[] {
+  return Boolean(stream?.some((value) => Number.isFinite(value) && value !== 0))
+}
 
 /**
  * Calculates virtual streams derived from raw sensor data.
@@ -77,7 +41,7 @@ export function calculateVirtualStream(
 
   switch (field) {
     case 'torque': {
-      if (!watts || !cadence) return []
+      if (!hasReadings(watts) || !hasReadings(cadence)) return []
       for (let i = 0; i < length; i++) {
         const w = watts[i]
         const c = cadence[i]
@@ -92,7 +56,7 @@ export function calculateVirtualStream(
     }
 
     case 'vam': {
-      if (!altitude || !time) return []
+      if (!hasReadings(altitude) || !hasReadings(time)) return []
       // VAM = (Vertical meters / time in seconds) * 3600
       // We use a rolling window of 30 seconds for smoother VAM
       const windowSize = 30
@@ -110,7 +74,7 @@ export function calculateVirtualStream(
 
     case 'decoupling_ratio':
     case 'power_hr_ratio': {
-      if (!watts || !heartrate) return []
+      if (!hasReadings(watts) || !hasReadings(heartrate)) return []
       for (let i = 0; i < length; i++) {
         const w = watts[i]
         const hr = heartrate[i]
@@ -124,7 +88,8 @@ export function calculateVirtualStream(
     }
 
     case 'w_balance': {
-      if (!watts || !time || !settings?.ftp || !settings?.w_prime) return []
+      if (!hasReadings(watts) || !hasReadings(time) || !settings?.ftp || !settings?.w_prime)
+        return []
       const ftp = settings.ftp
       const wPrime = settings.w_prime
       let currentW = wPrime

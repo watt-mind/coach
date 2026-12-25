@@ -838,6 +838,7 @@
   "store_workout_failed_desc": "无法生成训练。",
   "store_plan_updated": "计划已更新",
   "store_plan_updated_desc": "训练已按建议调整。",
+  "store_plan_updated_no_steps_desc": "训练已调整，但无法创建训练步骤。请在训练页面生成。",
   "store_accept_failed_desc": "无法采纳该建议。",
   "data_status_none": "暂无数据",
   "data_status_current": "已是最新",
@@ -885,5 +886,14 @@
   "checkin_loading_training": "正在查看你最近的训练…",
   "checkin_loading_events": "正在查看你接下来的赛事…",
   "checkin_loading_questions": "正在准备你的问题…",
-  "activity_nutrition": "营养"
+  "activity_nutrition": "营养",
+  "today_ready_label": "准备好了吗？",
+  "today_ready_optimal": "恢复良好",
+  "today_ready_balanced": "可以训练",
+  "today_ready_strained": "恢复低于平常",
+  "today_ready_unknown": "今天还没有数据",
+  "today_also": "今天还有",
+  "today_see_result": "查看结果",
+  "today_skipped": "已跳过",
+  "today_workout_load_failed": "无法加载今天的训练。"
 }

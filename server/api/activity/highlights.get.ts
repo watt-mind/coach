@@ -3,7 +3,7 @@ import { defineEventHandler, getQuery, createError } from 'h3'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { subDays } from 'date-fns'
 import { requireAuth } from '../../utils/auth-guard'
-import { getUserTimezone, getStartOfYearUTC } from '../../utils/date'
+import { getUserTimezone, getStartOfYearUTC, getStartOfDaysAgoUTC } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 
 defineRouteMeta({
@@ -85,7 +85,7 @@ export default defineEventHandler(async (event) => {
     days = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
   } else {
     days = Number(query.days) || 30
-    startDate = subDays(now, days)
+    startDate = getStartOfDaysAgoUTC(await getUserTimezone(userId), days - 1)
   }
 
   // Fetch workouts for the selected period

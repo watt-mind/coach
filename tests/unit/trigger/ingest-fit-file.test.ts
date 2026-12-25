@@ -1,14 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Prisma } from '@prisma/client'
 import { prisma } from '../../../server/utils/db'
 import { createUserNotification } from '../../../server/utils/notifications'
 import { parseFitFile } from '../../../server/utils/fit'
 import { triggerWorkoutDeduplicationIfEnabled } from '../../../server/utils/trigger-workout-deduplication'
+import { calculateWorkoutStress } from '../../../server/utils/calculate-workout-stress'
+import { workoutStreamRepository } from '../../../server/utils/repositories/workoutStreamRepository'
 import { ingestFitFile } from '../../../trigger/ingest-fit-file'
 
+const matches = vi.hoisted(
+  () =>
+    (file: any, { createdAt, ...where }: any) =>
+      Object.entries(where).every(([key, value]) => file[key] === value) &&
+      (!createdAt || (file.createdAt ?? 0) <= (createdAt.lte ?? 0))
+)
 const db = vi.hoisted(() => ({
   files: [] as any[],
   workouts: [] as any[],
-  streams: new Map<string, any>()
+  streams: new Map<string, any>(),
+  locks: new Map<string, Promise<void>>()
 }))
 
 vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => ({
@@ -21,10 +31,7 @@ vi.mock('../../../server/utils/db', () => ({
   prisma: {
     fitFile: {
       findUnique: vi.fn(
-        async ({ where }: any) =>
-          db.files.find((file) =>
-            Object.entries(where).every(([key, value]) => file[key] === value)
-          ) ?? null
+        async ({ where }: any) => db.files.find((file) => matches(file, where)) ?? null
       ),
       update: vi.fn(async ({ where, data }: any) =>
         Object.assign(
@@ -32,11 +39,28 @@ vi.mock('../../../server/utils/db', () => ({
           data
         )
       ),
-      delete: vi.fn(async ({ where }: any) => {
-        db.files = db.files.filter((file) => file.id !== where.id)
+      updateMany: vi.fn(async ({ where, data }: any) => {
+        const files = db.files.filter((file) => matches(file, where))
+        files.forEach((file) => Object.assign(file, data))
+        return { count: files.length }
+      }),
+      deleteMany: vi.fn(async ({ where }: any) => {
+        db.files = db.files.filter((file) => !matches(file, where))
       })
     }
   }
+}))
+vi.mock('../../../server/utils/shared-lock', () => ({
+  waitForSharedLock: vi.fn(async (key: string) => {
+    const before = db.locks.get(key) ?? Promise.resolve()
+    let release = () => {}
+    db.locks.set(
+      key,
+      before.then(() => new Promise<void>((resolve) => (release = resolve)))
+    )
+    await before
+    return async () => release()
+  })
 }))
 vi.mock('../../../server/utils/fit', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/fit')>()),
@@ -45,6 +69,7 @@ vi.mock('../../../server/utils/fit', async (importOriginal) => ({
 vi.mock('../../../server/utils/trigger-workout-deduplication', () => ({
   triggerWorkoutDeduplicationIfEnabled: vi.fn()
 }))
+vi.mock('../../../server/utils/wahoo-identity', () => ({ restoreWahooIdentity: vi.fn() }))
 vi.mock('../../../server/utils/notifications', () => ({ createUserNotification: vi.fn() }))
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {
@@ -56,12 +81,18 @@ vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
       const record = { id: `workout-${db.workouts.length + 1}`, ...createData }
       db.workouts.push(record)
       return { record, isNew: true }
-    })
+    }),
+    getByExternalId: vi.fn(
+      async (_userId, source, externalId) =>
+        db.workouts.find((row) => row.source === source && row.externalId === externalId) ?? null
+    ),
+    markAnalysisOutdated: vi.fn()
   }
 }))
 vi.mock('../../../server/utils/repositories/workoutStreamRepository', () => ({
   workoutStreamRepository: {
-    upsert: vi.fn(async (workoutId, data) => db.streams.set(workoutId, data))
+    upsert: vi.fn(async (workoutId, data) => db.streams.set(workoutId, data)),
+    findByWorkoutIdOrThrow: vi.fn(async (workoutId) => db.streams.get(workoutId) ?? null)
   }
 }))
 vi.mock('../../../server/utils/calculate-workout-stress', () => ({
@@ -91,6 +122,7 @@ beforeEach(() => {
   db.files = [{ id: 'file-1', filename: 'race.fit', fileData: Buffer.from('x'), workoutId: null }]
   db.workouts = []
   db.streams.clear()
+  db.locks.clear()
 })
 
 describe('after a FIT import', () => {
@@ -100,6 +132,305 @@ describe('after a FIT import', () => {
     await expect(run()).resolves.toMatchObject({ success: true })
 
     expect(triggerWorkoutDeduplicationIfEnabled).toHaveBeenCalledWith('user-1')
+  })
+})
+
+describe('a FIT session without calories or ascent', () => {
+  const update = async (session: Record<string, unknown>) => {
+    vi.mocked(parseFitFile).mockResolvedValue(
+      fit([{ start_time: at(0), sport: 'cycling', ...session }], [])
+    )
+    db.workouts = [
+      { id: 'summary', source: 'wahoo', externalId: '123', calories: 640, elevationGain: 210 }
+    ]
+    await run({ source: 'wahoo', externalId: '123', rawJson: { id: 123, workout_type_id: 0 } })
+    return db.workouts[0]
+  }
+
+  it('keeps what the Wahoo summary reported', async () => {
+    await expect(update({})).resolves.toMatchObject({ calories: 640, elevationGain: 210 })
+  })
+
+  it('keeps it when the file has no session at all', async () => {
+    const record = { timestamp: at(0), heart_rate: 120, distance: 0 }
+    vi.mocked(parseFitFile).mockResolvedValue(fit([], [record, { ...record, timestamp: at(60) }]))
+    db.workouts = [
+      { id: 'summary', source: 'wahoo', externalId: '123', calories: 640, elevationGain: 210 }
+    ]
+    await run({ source: 'wahoo', externalId: '123', rawJson: { id: 123, workout_type_id: 0 } })
+
+    expect(db.workouts[0]).toMatchObject({ durationSec: 60, calories: 640, elevationGain: 210 })
+  })
+
+  it('stores a stated zero', async () => {
+    await expect(update({ total_calories: 0, total_ascent: 0 })).resolves.toMatchObject({
+      calories: 0,
+      elevationGain: 0
+    })
+  })
+})
+
+describe('another file for a stored workout', () => {
+  const ingest = async (externalId: string) => {
+    db.files = [
+      { id: 'old', filename: 'a.fit', fileData: Buffer.from('a'), workoutId: 'workout-1' },
+      { id: 'file-1', filename: 'a.fit', fileData: Buffer.from('b'), workoutId: null }
+    ]
+    db.workouts = [{ id: 'workout-1', source: 'fit_file', externalId, tss: 40 }]
+    vi.mocked(parseFitFile).mockResolvedValue(
+      fit([{ start_time: at(0), sport: 'running', total_distance: 5000 }], [])
+    )
+    return run({ externalId })
+  }
+
+  it('takes the place of the old one', async () => {
+    await expect(ingest('health_1')).resolves.toMatchObject({
+      success: true,
+      workoutId: 'workout-1'
+    })
+
+    expect(db.files).toMatchObject([{ id: 'file-1', workoutId: 'workout-1' }])
+    expect(db.workouts).toMatchObject([{ id: 'workout-1', distanceMeters: 5000, tss: null }])
+  })
+
+  it('stays linked to the data that it brought, without a new load outside the health apps', async () => {
+    await ingest('other_1')
+    expect(db.files).toMatchObject([{ id: 'file-1', workoutId: 'workout-1' }])
+    expect(db.workouts).toMatchObject([{ distanceMeters: 5000 }])
+    expect(db.workouts[0].tss).not.toBeNull()
+  })
+})
+
+describe('a refresh of a stored workout', () => {
+  const position = { position_lat: 47.5, position_long: 19 }
+  const session = (values = {}) => ({
+    start_time: at(0),
+    sport: 'running',
+    total_timer_time: 40,
+    ...values
+  })
+  const records = (from: number, values: (i: number) => object) =>
+    [0, 1, 2, 3].map((i) => ({ timestamp: at(from + i * 10), elapsed_time: i * 10, ...values(i) }))
+
+  beforeEach(async () => {
+    db.files = [{ id: 'old', filename: 'a.fit', fileData: Buffer.from('a'), workoutId: null }]
+    vi.mocked(parseFitFile).mockResolvedValue(
+      fit(
+        [session({ total_distance: 90, avg_heart_rate: 162, max_heart_rate: 170, avg_power: 233 })],
+        records(0, (i) => ({ ...position, heart_rate: 160 + i, power: 230 + i, distance: i * 30 }))
+      )
+    )
+    await run({ fitFileId: 'old', externalId: 'health_1' })
+    db.files.push({ id: 'file-1', filename: 'a.fit', fileData: Buffer.from('b'), workoutId: null })
+    vi.clearAllMocks()
+    // Heart rate only, and its first sample comes later
+    vi.mocked(parseFitFile).mockResolvedValue(
+      fit(
+        [session({ avg_heart_rate: 120 })],
+        records(10, (i) => ({ heart_rate: 120 + i }))
+      )
+    )
+  })
+  const refresh = () => run({ externalId: 'health_1' })
+
+  it('replaces what the new file holds and keeps the rest, streams and summaries alike', async () => {
+    await expect(refresh()).resolves.toMatchObject({ success: true })
+
+    expect(db.workouts).toMatchObject([
+      { averageHr: 120, maxHr: null, averageWatts: 233, distanceMeters: 90 }
+    ])
+    expect(db.streams.get('workout-1')).toMatchObject({
+      time: [0, 10, 20, 30, 40],
+      heartrate: [0, 120, 121, 122, 123],
+      watts: [230, 231, 232, 233, 233],
+      distance: [0, 30, 60, 90, 90],
+      latlng: Array(5).fill([47.5, 19]),
+      extrasMeta: { recordsStart: at(0).toISOString() }
+    })
+    expect(db.files).toMatchObject([{ id: 'file-1', workoutId: 'workout-1' }])
+
+    const streams = structuredClone(db.streams.get('workout-1'))
+    db.files[0].workoutId = null
+    await refresh()
+    expect(db.streams.get('workout-1')).toMatchObject({
+      time: streams.time,
+      heartrate: streams.heartrate,
+      watts: streams.watts,
+      latlng: streams.latlng
+    })
+  })
+
+  it.each([
+    ['zero in the summary and in every sample', { total_distance: 0 }, { distance: 0 }],
+    ['zero in the summary only', { total_distance: 0 }, {}]
+  ])('keeps the stored distance when the new one is %s', async (_name, values, sample) => {
+    vi.mocked(parseFitFile).mockResolvedValue(
+      fit(
+        [session({ avg_heart_rate: 120, ...values })],
+        records(0, () => ({ heart_rate: 120, ...sample }))
+      )
+    )
+    await refresh()
+
+    expect(db.workouts).toMatchObject([{ averageHr: 120, distanceMeters: 90 }])
+    expect(db.streams.get('workout-1').distance).toEqual([0, 30, 60, 90])
+  })
+
+  it.each([
+    ['a stream end', undefined, 90],
+    ['the total of the platform', 95, 95]
+  ])('keeps a distance that covers more of the workout than %s', async (_name, total, expected) => {
+    vi.mocked(parseFitFile).mockResolvedValue(
+      fit(
+        [session({ total_distance: total ?? 5 })],
+        [0, 2, 4, 40].map((i) => ({
+          timestamp: at(i),
+          elapsed_time: i,
+          heart_rate: 120,
+          distance: Math.min(i, 4) * 1.25,
+          ...(i < 4 ? { speed: 1.25 } : {})
+        }))
+      )
+    )
+    await refresh()
+
+    expect(db.workouts).toMatchObject([{ distanceMeters: expected }])
+    expect(db.streams.get('workout-1').distance.at(-1)).toBe(90)
+  })
+
+  it('drops the zone times of the replaced streams', async () => {
+    Object.assign(db.streams.get('workout-1'), { hrZoneTimes: [1], powerZoneTimes: [1] })
+    await refresh()
+    expect(vi.mocked(workoutStreamRepository.upsert).mock.calls[0]![1]).toMatchObject({
+      hrZoneTimes: Prisma.DbNull,
+      powerZoneTimes: Prisma.DbNull
+    })
+  })
+
+  it.each([
+    ['older first', ['file-1', 'file-2']],
+    ['newer first', ['file-2', 'file-1']]
+  ])('ends with the newest of two files imported side by side, %s', async (_name, order) => {
+    Object.assign(db.files[0], { createdAt: at(0) })
+    Object.assign(db.files[1], { createdAt: at(100) })
+    db.files.push({
+      id: 'file-2',
+      filename: 'a.fit',
+      fileData: Buffer.from('c'),
+      workoutId: null,
+      createdAt: at(200)
+    })
+    vi.mocked(parseFitFile).mockImplementation(async (data) => {
+      const heartRate = data.toString() === 'c' ? 150 : 120
+      return fit(
+        [session({ avg_heart_rate: heartRate })],
+        records(0, () => ({ heart_rate: heartRate }))
+      )
+    })
+
+    const results = await Promise.all(
+      order.map((fitFileId) => run({ fitFileId, externalId: 'health_1' }))
+    )
+
+    expect(results).toMatchObject(Array(2).fill({ success: true, workoutId: 'workout-1' }))
+    expect(db.workouts).toMatchObject([{ averageHr: 150 }])
+    expect(db.streams.get('workout-1').heartrate).toEqual([150, 150, 150, 150])
+    expect(db.files).toMatchObject([{ id: 'file-2', workoutId: 'workout-1' }])
+  })
+
+  it('ends without an error when a newer file has replaced this one', async () => {
+    db.files.pop()
+    await expect(refresh()).resolves.toMatchObject({ success: false })
+  })
+
+  it.each([
+    ['streams', () => vi.mocked(workoutStreamRepository.upsert)],
+    ['load', () => vi.mocked(calculateWorkoutStress)]
+  ])('does not count as processed when the %s could not be saved', async (_name, failing) => {
+    failing().mockRejectedValueOnce(new Error('connection lost'))
+
+    await expect(refresh()).rejects.toThrow('connection lost')
+    expect(db.files).toMatchObject([
+      // The workout may hold a part of the new file, so the old one is marked as being replaced.
+      { id: 'old', workoutId: 'workout-1', createdAt: new Date(0) },
+      { id: 'file-1', workoutId: null }
+    ])
+
+    await expect(refresh()).resolves.toMatchObject({ success: true })
+    expect(db.files).toMatchObject([{ id: 'file-1', workoutId: 'workout-1' }])
+  })
+
+  it('still knows the clock of the old streams after a failed attempt', async () => {
+    // Streams from before their start was kept have only their file to tell it.
+    db.streams.get('workout-1').extrasMeta = {}
+    vi.mocked(parseFitFile).mockImplementation(async (data) =>
+      data.toString() === 'a'
+        ? fit(
+            [session()],
+            records(0, () => position)
+          )
+        : fit(
+            [session()],
+            records(10, () => ({ heart_rate: 120 }))
+          )
+    )
+    vi.mocked(workoutStreamRepository.upsert).mockRejectedValueOnce(new Error('connection lost'))
+    await expect(refresh()).rejects.toThrow('connection lost')
+
+    await refresh()
+    expect(db.streams.get('workout-1')).toMatchObject({
+      time: [0, 10, 20, 30, 40],
+      heartrate: [0, 120, 120, 120, 120],
+      watts: [230, 231, 232, 233, 233]
+    })
+  })
+
+  it('does not stretch two power readings over the time between them', async () => {
+    const recorded = [0, 3600].map((second) => ({
+      timestamp: at(second),
+      elapsed_time: second,
+      power: 280
+    }))
+    vi.mocked(parseFitFile).mockResolvedValue(fit([session()], recorded))
+    db.files = [{ id: 'power', filename: 'a.fit', fileData: Buffer.from('p'), workoutId: null }]
+    await run({ fitFileId: 'power', externalId: 'health_2' })
+    db.files.push({ id: 'file-1', filename: 'a.fit', fileData: Buffer.from('b'), workoutId: null })
+    vi.mocked(parseFitFile).mockResolvedValue(
+      fit(
+        [session()],
+        Array.from({ length: 721 }, (_, i) => ({
+          timestamp: at(i * 5),
+          elapsed_time: i * 5,
+          heart_rate: 140
+        }))
+      )
+    )
+    await run({ externalId: 'health_2' })
+
+    const { watts, extrasMeta } = db.streams.get('workout-2')
+    expect(watts.filter((value: number) => value > 0).length).toBeLessThan(15)
+    // The new file has no power, so what was measured is still that of the first one.
+    expect(extrasMeta.powerReadings).toEqual({ readingSec: 2, stoppedSec: 0, coastingSec: 0 })
+  })
+
+  it('has nothing to do for a file that is processed', async () => {
+    await refresh()
+    vi.mocked(workoutStreamRepository.upsert).mockClear()
+
+    await expect(refresh()).resolves.toMatchObject({ success: true, workoutId: 'workout-1' })
+    expect(workoutStreamRepository.upsert).not.toHaveBeenCalled()
+  })
+})
+
+describe('a FIT file of Wahoo', () => {
+  it('updates the workout that the Wahoo summary created', async () => {
+    vi.mocked(parseFitFile).mockResolvedValue(fit([{ start_time: at(0), sport: 'cycling' }], []))
+    db.workouts = [{ id: 'summary', source: 'wahoo', externalId: '123' }]
+
+    await run({ source: 'wahoo', externalId: '123', rawJson: { id: 123, workout_type_id: 12 } })
+
+    expect(db.workouts).toHaveLength(1)
+    expect(db.workouts[0]).toMatchObject({ id: 'summary', source: 'wahoo', type: 'VirtualRide' })
   })
 })
 
@@ -226,8 +557,6 @@ describe('multisession FIT files', () => {
 
   it('links the file only after every session is stored', async () => {
     vi.mocked(parseFitFile).mockResolvedValue(fit(all, recordsOf(all, true)))
-    const { workoutStreamRepository } =
-      await import('../../../server/utils/repositories/workoutStreamRepository')
     vi.mocked(workoutStreamRepository.upsert).mockRejectedValueOnce(new Error('connection lost'))
 
     await expect(run()).rejects.toThrow('connection lost')

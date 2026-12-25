@@ -3,7 +3,7 @@ import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
 import { getServerSession } from '../../utils/session'
 import { subDays } from 'date-fns'
-import { getUserTimezone, getStartOfYearUTC } from '../../utils/date'
+import { getUserTimezone, getStartOfYearUTC, getStartOfDaysAgoUTC } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 import { calculateBestPowers } from '../../utils/analytics/best-power'
 
@@ -114,7 +114,7 @@ export default defineEventHandler(async (event) => {
   const startDate =
     query.days === 'YTD'
       ? getStartOfYearUTC(await getUserTimezone(userId))
-      : subDays(now, Number(query.days) || 90)
+      : getStartOfDaysAgoUTC(await getUserTimezone(userId), (Number(query.days) || 90) - 1)
   const sport = query.sport === 'all' ? undefined : (query.sport as string)
   const tags = parseTagQueryParam(query.tags)
 

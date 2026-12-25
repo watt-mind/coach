@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getStartOfDaysAgoUTC } from '../../../server/utils/date'
 
 const { generateStructuredAnalysis } = vi.hoisted(() => ({
   generateStructuredAnalysis: vi.fn()
@@ -143,6 +144,8 @@ describe('nutrition report quota tracking (CW-846)', () => {
     )
     expect(reportNutritionCreateMany).toHaveBeenCalledTimes(1)
     expect(result).toMatchObject({ success: true, reportId: 'report-3' })
+    // Today and the 2 days before
+    expect(getStartOfDaysAgoUTC).toHaveBeenCalledWith('UTC', 2)
     expect(nutritionGetForUser).toHaveBeenCalledWith(
       'user-1',
       expect.objectContaining({
@@ -188,6 +191,8 @@ describe('nutrition report quota tracking (CW-846)', () => {
     )
     expect(reportNutritionCreateMany).toHaveBeenCalledTimes(1)
     expect(result).toMatchObject({ success: true, reportId: 'report-7' })
+    // Today and the 6 days before
+    expect(getStartOfDaysAgoUTC).toHaveBeenCalledWith('UTC', 6)
     expect(nutritionGetForUser).toHaveBeenCalledWith(
       'user-1',
       expect.objectContaining({ endDate: new Date('2026-03-08T00:00:00.000Z'), limit: 7 })

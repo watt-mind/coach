@@ -107,6 +107,7 @@ describe('POST /api/workouts/[id]/link', () => {
     } as any)
 
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
       $queryRaw: vi.fn(),
       workout: {
         findFirst: vi.fn(() => prisma.workout.findFirst({})),
@@ -156,6 +157,7 @@ describe('POST /api/workouts/[id]/link', () => {
     } as any)
 
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
       $queryRaw: vi.fn(),
       workout: {
         findFirst: vi.fn(() => prisma.workout.findFirst({})),
@@ -216,6 +218,7 @@ describe('POST /api/workouts/[id]/link', () => {
     } as any)
 
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
       $queryRaw: vi.fn(),
       workout: {
         findFirst: vi.fn(() => prisma.workout.findFirst({})),
@@ -262,6 +265,7 @@ describe('POST /api/workouts/[id]/link', () => {
     } as any)
 
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
       $queryRaw: vi.fn(),
       workout: {
         findFirst: vi.fn(() => prisma.workout.findFirst({})),
@@ -314,6 +318,7 @@ describe('POST /api/workouts/[id]/link', () => {
     const persisted = { link: 'planned-old', oldCompleted: true, newCompleted: false }
     let staged = { ...persisted }
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
       $queryRaw: vi.fn(),
       workout: {
         findFirst: vi.fn(() => prisma.workout.findFirst({})),
@@ -406,6 +411,7 @@ describe('POST /api/workouts/[id]/link', () => {
       // Transaction entry is the deterministic interleaving point: a competing
       // request has committed W -> C since preflight (including same-target preflight).
       const tx = {
+        planAdherence: { deleteMany: vi.fn() },
         $queryRaw: vi.fn(),
         workout: {
           updateMany: vi.fn(),
@@ -458,6 +464,7 @@ describe('POST /api/workouts/[id]/link', () => {
     vi.mocked(prisma.workout.findFirst).mockResolvedValue(workout as any)
     vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(plan as any)
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
       $queryRaw: vi.fn(),
       workout: {
         findFirst: vi.fn().mockResolvedValue(workout),
@@ -501,6 +508,7 @@ describe('POST /api/workouts/[id]/link', () => {
     vi.mocked(prisma.workout.findFirst).mockResolvedValue(workout as any)
     vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(plan as any)
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
       $queryRaw: vi.fn(),
       workout: {
         findFirst: vi.fn().mockResolvedValue(workout),

@@ -2,30 +2,21 @@
   import { useTranslate } from '@tolgee/vue'
   import type { ChartMetric } from '#shared/workout-render-model'
   import WorkoutTimeline from '~/components/WorkoutTimeline.vue'
-  import { formatPace, formatVelocity } from '~/utils/metrics'
-  import { matchIntervalTargets, type PlannedBlock } from '~/utils/workout-execution'
+  import { getWorkIntervalRows, type PlannedBlock } from '~/utils/workout-execution'
 
   const props = defineProps<{
     workoutId: string
+    activityType?: string | null
     metric: ChartMetric
     plannedBlocks: PlannedBlock[]
-    /** Runs, walks and swims are read as pace, everything else as speed. */
-    isPaceSport: boolean
     intervals: any[]
+    formatValue: (value: number, metric: ChartMetric) => string
   }>()
 
   const { t } = useTranslate('workout')
-  const { units } = useDistanceUnits()
 
   const VISIBLE_ROWS = 6
   const showAll = ref(false)
-
-  function formatValue(value: number, metric: ChartMetric): string {
-    if (metric === 'power') return `${Math.round(value)} W`
-    if (metric === 'hr') return `${Math.round(value)} bpm`
-    if (!props.isPaceSport) return formatVelocity(value, units.value)
-    return value > 0 ? formatPace(1000 / value, units.value) : '–'
-  }
 
   function formatDifference(value: number, reference: number): string {
     const isPace = props.metric === 'pace'
@@ -42,21 +33,9 @@
     return `${Math.floor(rounded / 60)}:${String(rounded % 60).padStart(2, '0')}`
   }
 
-  const AVERAGE_FIELD = { power: 'avg_power', hr: 'avg_heartrate', pace: 'avg_pace' }
-
-  const rows = computed(() => {
-    const work = props.intervals.filter(({ type }) => type === 'WORK')
-    const targets = matchIntervalTargets(props.plannedBlocks, work.length)
-    return work
-      .map((interval, index) => ({
-        number: index + 1,
-        duration: Number(interval.duration),
-        average: Number(interval[AVERAGE_FIELD[props.metric]]) || 0,
-        heartRate: Number(interval.avg_heartrate) || 0,
-        target: targets[index]
-      }))
-      .filter(({ average }) => average > 0)
-  })
+  const rows = computed(() =>
+    getWorkIntervalRows(props.intervals, props.plannedBlocks, props.metric)
+  )
   const visibleRows = computed(() =>
     showAll.value ? rows.value : rows.value.slice(0, VISIBLE_ROWS)
   )
@@ -83,6 +62,7 @@
     <h2 class="mb-3 text-lg font-semibold text-highlighted">{{ t('execution_title') }}</h2>
     <WorkoutTimeline
       :workout-id="workoutId"
+      :activity-type="activityType"
       :execution-metric="metric"
       :planned-blocks="plannedBlocks"
       :format-value="formatValue"

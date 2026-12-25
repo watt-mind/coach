@@ -256,6 +256,125 @@ function assertHasPowerTargets(workout: WorkoutData) {
   })
 }
 
+/** The same limit as MAX_STRENGTH_SETS, so that a typed set number cannot grow the list. */
+const MAX_GYM_SETS = 100
+
+type GymAmount = { mode: string; value: string; text?: string }
+type GymSetRow = { index: number; amount?: GymAmount; load?: string; rest?: string }
+
+const GYM_DISTANCE_UNITS: Array<[RegExp, string]> = [
+  [/^(?:m|meters?|metres?)$/i, 'distance_meters'],
+  [/^(?:km|kilometers?|kilometres?)$/i, 'distance_km'],
+  [/^(?:ft|feet)$/i, 'distance_ft'],
+  [/^(?:yd|yds|yards?)$/i, 'distance_yd'],
+  [/^(?:mi|miles?)$/i, 'distance_miles']
+]
+
+/** Reads "8 reps", "8/side reps", "45 s", "1 min", "1:30" or "30 m". Seconds are the time unit. */
+function parseGymAmount(text: string): GymAmount | null {
+  const amount = text.trim()
+
+  const reps = amount.match(/^(.+?)\s+reps\b/i)?.[1]
+  if (reps) {
+    return /\/side$/i.test(reps)
+      ? { mode: 'reps_per_side', value: reps.replace(/\s*\/side$/i, '') }
+      : { mode: 'reps', value: reps }
+  }
+
+  const clock =
+    amount.match(/^(\d+):(\d{2})$/) ||
+    amount.match(/^(\d+)\s*(?:m|min|mins|minutes?)\s*(\d+)\s*(?:s|sec|secs|seconds?)$/i)
+  if (clock) return { mode: 'duration', value: String(Number(clock[1]) * 60 + Number(clock[2])) }
+
+  const measured = amount.match(/^(\d+(?:\.\d+)?)(?:\s*[-–]\s*(\d+(?:\.\d+)?))?\s*([a-z]+)$/i)
+  if (measured) {
+    const unit = measured[3]!
+    const numbers = [measured[1]!, measured[2]].filter((value) => value !== undefined)
+    if (/^(?:s|sec|secs|seconds?)$/i.test(unit)) {
+      return { mode: 'duration', value: numbers.join('-') }
+    }
+    if (/^(?:min|mins|minutes?)$/i.test(unit)) {
+      return { mode: 'duration', value: numbers.map((value) => Number(value) * 60).join('-') }
+    }
+    const mode = GYM_DISTANCE_UNITS.find(([pattern]) => pattern.test(unit))?.[1]
+    if (mode) return { mode, value: numbers.join('-') }
+  }
+
+  // "3 sets x 10" and "3 sets x AMRAP"
+  return /^(?:\d+(?:\s*[-–]\s*\d+)?|[a-z ]+)$/i.test(amount)
+    ? { mode: 'reps', value: amount }
+    : null
+}
+
+/** Reads "5 reps, 80kg, rest 90s", where each part is optional. A load alone is "@ 80". */
+function parseGymSetLine(text: string): Omit<GymSetRow, 'index'> {
+  const rest = text.match(/(?:^|,\s*)rest\s+(.+)$/i)
+  const work = (rest ? text.slice(0, rest.index) : text).trim()
+  // The amount ends at the first comma or "@", except in a list of reps such as "5, 3, 1 reps".
+  const split = work.match(/^(\d+(?:,\s*\d+)+(?:\/side)?\s+reps|[^,@]+)(?:\s*[,@]\s*(.+))?$/i)
+  const amount = split && parseGymAmount(split[1]!)
+  // A word alone, such as "Heavy", is a load: our reps always say "reps".
+  const isLoad =
+    !amount ||
+    (amount.mode === 'reps' && !/\breps\b|^\d|^amrap$/i.test(split![1]!.trim()) && !split![2])
+  const load = isLoad ? work.replace(/^@\s+/, '') : split![2]?.trim()
+  return {
+    ...(isLoad ? {} : { amount: { ...amount!, text: split![1]!.trim() } }),
+    ...(load ? { load } : {}),
+    ...(rest ? { rest: rest[1]!.trim() } : {})
+  }
+}
+
+/** Fields of a flat exercise for an amount that is the same in every set. */
+function describeGymAmount({ mode, value }: GymAmount) {
+  if (mode === 'reps') return { reps: value }
+  if (mode === 'reps_per_side') return { reps: `${value}/side` }
+  if (mode !== 'duration') {
+    const valueUnit = mode.replace('distance_', '')
+    return { reps: value, value, valueUnit, prescriptionType: mode }
+  }
+  return { duration: Number(value), prescriptionType: mode }
+}
+
+/** Fields of a flat exercise whose sets are listed one by one. */
+function describeGymSets(rows: GymSetRow[], exercise: any, shared: Omit<GymSetRow, 'index'>) {
+  const mode = [...rows, shared].find((row) => row.amount)?.amount?.mode || 'reps'
+  const count = Math.max(
+    Math.min(Number(exercise.sets) || 0, MAX_GYM_SETS),
+    ...rows.map((row) => row.index)
+  )
+  const setRows = Array.from({ length: count }, (_, i) => {
+    // What a set doesn't say itself is said once for all sets, as in "3 sets x 10 reps @ 50kg".
+    const row = { ...shared, ...rows.findLast((candidate) => candidate.index === i + 1) }
+    const amount = row.amount
+    return {
+      index: i + 1,
+      // An exercise has one unit, so a set in another one keeps its own.
+      value: (amount?.mode === mode ? amount.value : amount?.text) || '',
+      loadValue: row.load || '',
+      restOverride: row.rest || ''
+    }
+  })
+  const summary = (field: 'value' | 'loadValue') =>
+    [...new Set(setRows.map((row) => row[field]).filter(Boolean))].join(', ')
+  const value = summary('value')
+  const weight = summary('loadValue')
+
+  return {
+    sets: count,
+    ...(value && mode !== 'duration'
+      ? { reps: mode === 'reps_per_side' ? `${value}/side` : value }
+      : {}),
+    ...(value && mode.startsWith('distance_')
+      ? { value, valueUnit: mode.replace('distance_', '') }
+      : {}),
+    ...(weight ? { weight } : {}),
+    prescriptionType: mode,
+    prescriptionMode: mode,
+    setRows
+  }
+}
+
 export const WorkoutConverter = {
   toZWO(workout: WorkoutData): string {
     if (hasStepTarget(workout.steps, 'heartRate')) assertHasPowerTargets(workout)
@@ -1266,6 +1385,17 @@ export const WorkoutConverter = {
 
     const lines = description.split('\n')
     let currentExercise: any = null
+    let setRows: GymSetRow[] = []
+    let sharedSet: Omit<GymSetRow, 'index'> = {}
+    const finishExercise = () => {
+      if (!currentExercise) return
+      if (setRows.length) {
+        Object.assign(currentExercise, describeGymSets(setRows, currentExercise, sharedSet))
+      }
+      exercises.push(currentExercise)
+      setRows = []
+      sharedSet = {}
+    }
 
     for (const line of lines) {
       const trimmed = line.trim()
@@ -1274,14 +1404,27 @@ export const WorkoutConverter = {
       // Exercise Name: "- **Name**"
       const nameMatch = trimmed.match(/^-\s+\*\*(.+)\*\*$/)
       if (nameMatch) {
-        if (currentExercise) {
-          exercises.push(currentExercise)
-        }
+        finishExercise()
         currentExercise = { name: nameMatch[1] }
         continue
       }
 
       if (!currentExercise) continue
+
+      const noteMatch = trimmed.match(/^-\s+Note:\s+(.+)$/)
+      if (noteMatch) {
+        currentExercise.notes = noteMatch[1]
+        continue
+      }
+
+      const setMatch = trimmed.match(/^-\s+Set\s+(\d+):\s*(.+)$/i)
+      if (setMatch) {
+        const index = Number(setMatch[1])
+        if (index >= 1 && index <= MAX_GYM_SETS) {
+          setRows.push({ index, ...parseGymSetLine(setMatch[2]!) })
+        }
+        continue
+      }
 
       // Details line (Sets/Reps/Weight)
       // Matches: "  - 3 sets", "  - 3 sets x 10 reps", "  - 3 sets x 10 reps @ 50kg"
@@ -1296,14 +1439,27 @@ export const WorkoutConverter = {
         // Remove bullet
         const text = trimmed.replace(/^[-\s]+/, '')
 
-        const setsMatch = text.match(/^(\d+)\s+sets/)
+        const setsMatch = text.match(/^(\d+)\s+sets?\b/)
         if (setsMatch) currentExercise.sets = parseInt(setsMatch[1]!, 10)
 
+        const amountMatch = text.match(/^\d+\s+sets?\s+x\s+(.+?)(?:\s+@\s.*)?$/)
+        const amount = amountMatch && parseGymAmount(amountMatch[1]!)
         const repsMatch = text.match(/x\s+(.+?)\s+reps/)
-        if (repsMatch) currentExercise.reps = repsMatch[1]!
-
         const weightMatch = text.match(/@\s+(.+)$/)
         if (weightMatch) currentExercise.weight = weightMatch[1]!
+        if (amount) sharedSet.amount = { ...amount, text: amountMatch![1]!.trim() }
+        if (weightMatch) sharedSet.load = weightMatch[1]!
+
+        if (amount?.mode === 'duration' && !/^\d+$/.test(amount.value)) {
+          // The duration field holds whole seconds only, so a range such as "30-45" is kept per set.
+          const count = Math.min(Math.max(currentExercise.sets, 1), MAX_GYM_SETS)
+          setRows = Array.from({ length: count }, (_, i) => ({
+            index: i + 1,
+            amount,
+            load: currentExercise.weight
+          }))
+        } else if (amount) Object.assign(currentExercise, describeGymAmount(amount))
+        else if (repsMatch) currentExercise.reps = repsMatch[1]!
 
         continue
       }
@@ -1319,19 +1475,17 @@ export const WorkoutConverter = {
       }
 
       // Note
-      // Matches: "  - Note: ..."
+      // Matches: "  Note: ..."
       if (trimmed.includes('Note:')) {
-        const noteMatch = trimmed.match(/Note:\s+(.+)$/)
-        if (noteMatch) {
-          currentExercise.notes = noteMatch[1]
+        const looseNoteMatch = trimmed.match(/Note:\s+(.+)$/)
+        if (looseNoteMatch) {
+          currentExercise.notes = looseNoteMatch[1]
         }
         continue
       }
     }
 
-    if (currentExercise) {
-      exercises.push(currentExercise)
-    }
+    finishExercise()
 
     return exercises
   }
