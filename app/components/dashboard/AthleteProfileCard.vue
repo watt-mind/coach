@@ -802,7 +802,14 @@
     )
   })
 
-  defineEmits(['open-wellness', 'open-training-load'])
+  const props = defineProps<{
+    todayNutrition?: any
+    events?: any[] | null
+    pmcData?: any
+    pmcLoading?: boolean
+  }>()
+
+  const emit = defineEmits(['open-wellness', 'open-training-load', 'refresh-nutrition'])
 
   const showSettingsModal = ref(false)
   const hasSettingsModalOpened = useOpenedOnce(showSettingsModal)
@@ -989,13 +996,43 @@
     }
   }))
 
-  const pmcData = ref<any>(null)
-  const pmcLoading = ref(false)
+  const localPmcData = ref<any>(null)
+  const localPmcLoading = ref(false)
+  const hasProvidedPmc = computed(() => props.pmcData !== undefined)
+  const pmcData = computed(() => (hasProvidedPmc.value ? props.pmcData : localPmcData.value))
+  const pmcLoading = computed(() =>
+    hasProvidedPmc.value ? Boolean(props.pmcLoading) : localPmcLoading.value
+  )
   const ftpHistory = ref<any[]>([])
   const wellnessHistory = ref<any[]>([])
   const weightHistory = ref<any[]>([])
-  const upcomingEvents = ref<any[]>([])
-  const todayNutrition = ref<any>(null)
+  const localUpcomingEvents = ref<any[]>([])
+  const hasProvidedEvents = computed(() => props.events !== undefined)
+  const filterUpcomingEvents = (events: any[]) =>
+    events
+      .filter((event: any) => {
+        const eventDate = new Date(event?.date)
+        if (Number.isNaN(eventDate.getTime())) return false
+        const today = getUserLocalDate()
+        today.setHours(0, 0, 0, 0)
+        return (
+          eventDate.getTime() >= today.getTime() ||
+          isMultiDayEventRunning(event, getUserLocalDate().toISOString().slice(0, 10))
+        )
+      })
+      .slice(0, 3)
+  const upcomingEvents = computed(() =>
+    hasProvidedEvents.value
+      ? Array.isArray(props.events)
+        ? filterUpcomingEvents(props.events)
+        : []
+      : localUpcomingEvents.value
+  )
+  const localTodayNutrition = ref<any>(null)
+  const hasProvidedNutrition = computed(() => props.todayNutrition !== undefined)
+  const todayNutrition = computed(() =>
+    hasProvidedNutrition.value ? props.todayNutrition : localTodayNutrition.value
+  )
   const loadingNutrition = ref(false)
   const nutritionEnabled = computed(
     () =>
@@ -1056,7 +1093,9 @@
   const needsUpcomingEvents = computed(() => Boolean(settings.value.upcomingEvents?.enabled))
 
   async function fetchHistoryData() {
-    pmcLoading.value = needsTrainingLoad.value
+    const shouldFetchPmc = needsTrainingLoad.value && !hasProvidedPmc.value
+    const shouldFetchEvents = needsUpcomingEvents.value && !hasProvidedEvents.value
+    localPmcLoading.value = shouldFetchPmc
     try {
       const today = getUserLocalDate()
       // The day is a UTC calendar date; local date arithmetic gains a day across a clock change.
@@ -1066,12 +1105,12 @@
       const endDate = today.toISOString().split('T')[0]
 
       const [pmc, ftp, wellness, weight, events] = await Promise.all([
-        needsTrainingLoad.value
+        shouldFetchPmc
           ? ($fetch as any)('/api/performance/pmc', {
               // Today and the seven days it is compared with
               query: { days: 8, displayMode: trainingLoadDisplayMode.value }
             }).catch(() => null)
-          : Promise.resolve(pmcData.value),
+          : Promise.resolve(localPmcData.value),
         needsFtpHistory.value
           ? ($fetch as any)('/api/performance/ftp-evolution', {
               query: { includeEstimates: 'false' }
@@ -1085,13 +1124,11 @@
         needsWeightHistory.value
           ? ($fetch as any)('/api/performance/weight-evolution').catch(() => [])
           : Promise.resolve(null),
-        needsUpcomingEvents.value
-          ? ($fetch as any)('/api/events').catch(() => [])
-          : Promise.resolve(null)
+        shouldFetchEvents ? ($fetch as any)('/api/events').catch(() => []) : Promise.resolve(null)
       ])
 
-      if (needsTrainingLoad.value) {
-        pmcData.value = pmc
+      if (shouldFetchPmc) {
+        localPmcData.value = pmc
       }
       if (ftp !== null) {
         ftpHistory.value = (ftp as any)?.data || []
@@ -1103,41 +1140,37 @@
         weightHistory.value = (weight as any)?.data || []
       }
       if (events !== null) {
-        upcomingEvents.value = (Array.isArray(events) ? events : [])
-          .filter((event: any) => {
-            const eventDate = new Date(event?.date)
-            if (Number.isNaN(eventDate.getTime())) return false
-            const today = getUserLocalDate()
-            today.setHours(0, 0, 0, 0)
-            return (
-              eventDate.getTime() >= today.getTime() ||
-              isMultiDayEventRunning(event, getUserLocalDate().toISOString().slice(0, 10))
-            )
-          })
-          .slice(0, 3)
+        localUpcomingEvents.value = filterUpcomingEvents(Array.isArray(events) ? events : [])
       }
     } catch (e) {
       console.error('Failed to load history data', e)
     } finally {
-      pmcLoading.value = false
+      localPmcLoading.value = false
     }
   }
 
   async function fetchTodayNutrition() {
+    if (hasProvidedNutrition.value) {
+      loadingNutrition.value = false
+      emit('refresh-nutrition')
+      return
+    }
     if (!showHydrationSection.value) {
-      todayNutrition.value = null
+      localTodayNutrition.value = null
       loadingNutrition.value = false
       return
     }
 
     loadingNutrition.value = true
     try {
-      todayNutrition.value = await ($fetch as any)(`/api/nutrition/${todayNutritionDate.value}`)
+      localTodayNutrition.value = await ($fetch as any)(
+        `/api/nutrition/${todayNutritionDate.value}`
+      )
     } catch (error: any) {
       if (error?.statusCode !== 404) {
         console.error('Failed to load athlete profile hydration data:', error)
       }
-      todayNutrition.value = null
+      localTodayNutrition.value = null
     } finally {
       loadingNutrition.value = false
     }
@@ -1244,10 +1277,11 @@
   watch(
     [isOnboarded, showHydrationSection],
     ([onboarded, showHydration]) => {
+      if (hasProvidedNutrition.value) return
       if (onboarded && showHydration) {
         void fetchTodayNutrition()
       } else {
-        todayNutrition.value = null
+        localTodayNutrition.value = null
       }
     },
     { immediate: true }
