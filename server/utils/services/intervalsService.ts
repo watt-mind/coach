@@ -1576,17 +1576,8 @@ export const IntervalsService = {
     await prisma.$transaction(async (tx) => {
       // If the workout has duplicates, we need to promote one of them
       if (duplicatesWithStreams.length > 0) {
-        // Calculate scores for all duplicates to find the best one to promote
-        const scoredDuplicates = duplicatesWithStreams.map((d) => ({
-          ...d,
-          score: deduplicationService.calculateCompletenessScore(d)
-        }))
-
-        // Sort by score descending
-        scoredDuplicates.sort((a, b) => b.score - a.score)
-
-        const newPrimary = scoredDuplicates[0]
-        const remainingDuplicates = scoredDuplicates.slice(1)
+        const [newPrimary, ...remainingDuplicates] =
+          deduplicationService.rankCopies(duplicatesWithStreams)
 
         if (newPrimary) {
           if (newPrimary.date < earliestDate) earliestDate = newPrimary.date

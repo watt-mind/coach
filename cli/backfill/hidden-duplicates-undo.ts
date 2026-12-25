@@ -14,6 +14,7 @@ type Owner = { id: string; workoutId: string; content?: string }
 const VALUE_FIELDS = [
   ...MERGED_VALUE_FIELDS,
   'tssEstimate',
+  'hrLoad',
   'completenessScore',
   'plannedWorkoutId',
   'autoLinkDisabledAt',
@@ -240,6 +241,14 @@ const isSameLink = (a: Link | undefined, b: Link | undefined) =>
 /** Compares values from the file, where dates are texts, with values from the database. */
 const isSame = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
+/** Compares rows by the fields in the file, because an older one can have fewer. */
+const isSameAsSaved = (rows: object[], saved: object[]) =>
+  rows.length === saved.length &&
+  saved.every((old, index) => {
+    const row = rows[index] as Record<string, unknown>
+    return isSame(Object.fromEntries(Object.keys(old).map((key) => [key, row[key]])), old)
+  })
+
 const UNSAVED_PARTS = [
   'workouts',
   'streams',
@@ -304,7 +313,8 @@ export class Restorer {
       if (newCopies.some(isStillCopy)) return 'changed'
     }
     // Repeating the restore of an incomplete step must not look complete
-    const isComplete = after || UNSAVED_PARTS.every((part) => isSame(current[part], before[part]))
+    const isComplete =
+      after || UNSAVED_PARTS.every((part) => isSameAsSaved(current[part], before[part]))
     const outcome = !isComplete ? 'partly' : isUntouched ? 'already' : 'restored'
     if (!this.apply) {
       for (const { id, isDuplicate, duplicateOf } of before.workouts) {

@@ -6,7 +6,7 @@ import {
   findMatchingPlannedWorkoutForWorkout,
   resetPlanWithoutActivities
 } from '../planned-workout-linking'
-import { isEstimatedTSS } from '../normalize-tss'
+import { isEstimatedTSS, normalizeTSS } from '../normalize-tss'
 import { pbDetectionService } from './pbDetectionService'
 
 export interface DuplicateGroup {
@@ -166,6 +166,36 @@ function isBrokenRecord(workout: any): boolean {
   )
 }
 
+/** By how much a copy has to be longer, in time and in distance, to have more of the activity. */
+const CUT_SHORT_FACTOR = 1.1
+/** A longer copy that got this much faster has something else in it, such as the drive home. */
+const CUT_SHORT_MAX_SPEED_FACTOR = 1.25
+
+/**
+ * Whether `w1` stops clearly before its copy `w2`, such as a device whose battery ran out. Only
+ * the time says little, because sources store the moving or the elapsed time.
+ */
+function isCutShort(w1: any, w2: any): boolean {
+  if (w2.source === 'manual' || isBrokenRecord(w2)) return false
+  if (!(w1.durationSec > 0 && w1.distanceMeters > 0)) return false
+  const time = w2.durationSec / w1.durationSec
+  const distance = w2.distanceMeters / w1.distanceMeters
+  return (
+    time > CUT_SHORT_FACTOR &&
+    distance > CUT_SHORT_FACTOR &&
+    distance / time <= CUT_SHORT_MAX_SPEED_FACTOR
+  )
+}
+
+/** Moves a copy that has the whole activity to the front, if the first one was cut short. */
+function preferWhole(copies: any[], isCandidate: (copy: any) => boolean = () => true) {
+  while (true) {
+    const index = copies.findIndex((copy) => isCutShort(copies[0], copy) && isCandidate(copy))
+    if (index < 0) return
+    copies.unshift(...copies.splice(index, 1))
+  }
+}
+
 /**
  * Whether two visible workouts would count one activity twice: they overlap for at least half of
  * the shorter one, or one is the other with its start in a wrong time zone. Deduplication keeps
@@ -249,6 +279,17 @@ export const MERGED_VALUE_FIELDS = [
   'description',
   'deviceName'
 ] as const satisfies Array<keyof Prisma.WorkoutSelect>
+
+/** Totals, which are too low in a copy that was cut short. */
+const TOTAL_FIELDS = new Set<string>([
+  'tss',
+  'trainingLoad',
+  'kilojoules',
+  'trimp',
+  'distanceMeters',
+  'elevationGain',
+  'calories'
+])
 
 /** Largest start difference that areDuplicates accepts. */
 const MAX_COPY_START_GAP_MS = 3 * 60 * 60 * 1000
@@ -386,6 +427,18 @@ export const deduplicationService = {
             Number(isWholeCopy(a)) - Number(isWholeCopy(b)) ||
             b.completenessScore - a.completenessScore
         )
+
+        // Parts of a multisport activity are shorter than a copy of several parts, so they are left
+        // out here, like merges that were settled before or point to a workout outside the group.
+        const mostDataId = scoredWorkouts[0].id
+        const settledId = findVisiblePrimary(scoredWorkouts[0], workoutsById)?.id
+        const isLeg = duplicates.some((w) => legs.has(w.id))
+        if (!isLeg && (!settledId || duplicates.some((w) => w.id === settledId))) {
+          preferWhole(
+            scoredWorkouts,
+            (w) => findVisiblePrimary(workoutsById.get(w.id), workoutsById)?.id !== mostDataId
+          )
+        }
 
         const bestWorkout = scoredWorkouts[0]
         // The user may have merged the winner into a workout that is not in this group.
@@ -803,6 +856,17 @@ export const deduplicationService = {
       Math.abs(gapInHours - Math.round(gapInHours)) < 5 / 60
     if (startGap >= 10 * 60 * 1000 && !isTimezoneShift) return false
 
+    // A copy of a later leg can be as long as all legs together, but it starts and ends with that leg.
+    const startsWithLaterLeg = legs
+      .slice(1)
+      .some(
+        (leg) =>
+          Math.abs(startOf(workout) - startOf(leg)) <= Math.min(startGap, 60 * 1000) &&
+          Math.abs(workout.durationSec - leg.durationSec) <= leg.durationSec * 0.1 &&
+          this.areDuplicates(leg, workout)
+      )
+    if (!isTimezoneShift && startsWithLaterLeg) return false
+
     // A shifted or hand-logged time is weak evidence, so the sport must fit as well.
     if (
       (isTimezoneShift || workout.source === 'manual') &&
@@ -1103,6 +1167,16 @@ export const deduplicationService = {
     return score
   },
 
+  /** Copies of one activity, the one to show first. */
+  rankCopies<T extends object>(copies: T[]): T[] {
+    const ranked = copies
+      .map((copy) => ({ copy, score: this.calculateCompletenessScore(copy) }))
+      .sort((a, b) => b.score - a.score)
+      .map(({ copy }) => copy)
+    preferWhole(ranked)
+    return ranked
+  },
+
   /**
    * Find a potential planned workout link for a given workout
    */
@@ -1151,11 +1225,18 @@ export const deduplicationService = {
 
     // A copy of the whole activity would add the values of the other parts to this one.
     const isDonor = (id: string) => !group.wholeCopyIds?.includes(id)
+    // Totals and streams of a copy that was cut short would describe a part of the activity.
+    const cutShortIds = new Set(
+      group.workouts.filter((w) => isDonor(w.id) && isCutShort(w, bestWorkout)).map((w) => w.id)
+    )
+    const isStreamDonor = (id: string) => isDonor(id) && !cutShortIds.has(id)
     const duplicatesList = group.workouts.filter(
       (w) => w.id !== group.bestWorkoutId && isDonor(w.id)
     )
 
-    const calculatedTss = duplicatesList.find((w) => w.tss > 0 && !isEstimatedTSS(w))?.tss
+    const calculatedTss = duplicatesList.find(
+      (w) => w.tss > 0 && !isEstimatedTSS(w) && !cutShortIds.has(w.id)
+    )?.tss
     if (
       calculatedTss &&
       !bestWorkout.manuallyEditedFields?.includes('tss') &&
@@ -1177,7 +1258,12 @@ export const deduplicationService = {
       ) {
         // Find a duplicate that has this field
         const donor = duplicatesList.find(
-          (w) => w[field] !== null && w[field] !== undefined && w[field] !== 0 && w[field] !== ''
+          (w) =>
+            w[field] !== null &&
+            w[field] !== undefined &&
+            w[field] !== 0 &&
+            w[field] !== '' &&
+            !(TOTAL_FIELDS.has(field) && cutShortIds.has(w.id))
         )
         if (donor) {
           updates[field] = donor[field]
@@ -1284,7 +1370,9 @@ export const deduplicationService = {
 
           if (!existingBestStream) {
             // Find a donor that has streams
-            const donorWithStreams = duplicatesToDelete.find((w) => w.streams && isDonor(w.id))
+            const donorWithStreams = duplicatesToDelete.find(
+              (w) => w.streams && isStreamDonor(w.id)
+            )
             if (donorWithStreams) {
               logger.log(
                 `Transferring streams from duplicate ${donorWithStreams.id} to best workout ${bestWorkout.id}`
@@ -1303,7 +1391,7 @@ export const deduplicationService = {
           })
           if (!existingBestStreamV2) {
             const donorV2 = await tx.workoutStreamV2.findFirst({
-              where: { workoutId: { in: group.toDelete.filter(isDonor) } },
+              where: { workoutId: { in: group.toDelete.filter(isStreamDonor) } },
               select: { id: true }
             })
             if (donorV2) {
@@ -1406,6 +1494,19 @@ export const deduplicationService = {
     }
 
     await pbDetectionService.rebuildPBs(bestWorkout.userId, pbTypes)
+
+    const loads = { ...bestWorkout, ...updates }
+    if (cutShortIds.size > 0 && !loads.tss && !loads.trainingLoad) {
+      // Without the load of the copy the day would count as a rest day
+      try {
+        await normalizeTSS(bestWorkout.id, bestWorkout.userId)
+      } catch (error) {
+        logger.warn('Could not work out the load of a merged workout', {
+          workoutId: bestWorkout.id,
+          error
+        })
+      }
+    }
 
     // Update local bestWorkout object for consistency if needed by caller
     Object.assign(bestWorkout, updates)

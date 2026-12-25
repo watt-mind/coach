@@ -28,9 +28,7 @@ export async function promoteBestDuplicate(
   const hydrated = duplicates.length
     ? await attachStreamsToWorkouts(duplicates, { fields: [] })
     : []
-  const ranked = hydrated
-    .map((copy) => ({ ...copy, score: deduplicationService.calculateCompletenessScore(copy) }))
-    .sort((a, b) => b.score - a.score)
+  const ranked = deduplicationService.rankCopies(hydrated)
   const survivor = ranked[0]
   if (!survivor) return workout.date
 
