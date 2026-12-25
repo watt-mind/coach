@@ -103,6 +103,29 @@ describe('POST /api/stripe/change-plan', () => {
     expect(update).not.toHaveBeenCalled()
   })
 
+  it('calculates the change for the moment of the confirmed amount, and refuses an outdated one', async () => {
+    const now = Math.floor(Date.now() / 1000)
+    const item = (start: number) => ({
+      items: { data: [{ id: 'si_1', current_period_start: start }] }
+    })
+    retrieve.mockResolvedValueOnce(item(now - 86_400))
+    await changePlan({}, 'price_new', { chargeNowConfirmed: true, prorationDate: now - 60 })
+    expect(update.mock.lastCall![1].proration_date).toBe(now - 60)
+
+    update.mockClear()
+    for (const [prorationDate, periodStart] of [
+      [now - 60, now - 30],
+      [now - 7_200, now - 86_400],
+      [now + 600, now - 86_400]
+    ] as const) {
+      retrieve.mockResolvedValueOnce(item(periodStart))
+      await expect(
+        changePlan({}, 'price_new', { chargeNowConfirmed: true, prorationDate })
+      ).rejects.toMatchObject({ statusCode: 409, data: { code: 'AMOUNT_OUTDATED' } })
+    }
+    expect(update).not.toHaveBeenCalled()
+  })
+
   it('changes the plan of the own account', async () => {
     await expect(changePlan()).resolves.toMatchObject({ status: 'success' })
     expect(update).toHaveBeenCalledWith('sub_coach-1', expect.anything())

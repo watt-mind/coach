@@ -39,6 +39,7 @@
     "cancel": "Annuler",
     "confirm_change": "Confirmer la modification",
     "description": "Vérifiez les modifications apportées à votre abonnement",
+    "due_today": "À payer aujourd'hui : {amount}.",
     "keep_plan": "Garder mon forfait actuel",
     "stripe_note": "Stripe calculera automatiquement les crédits pour votre temps non utilisé et les appliquera à vos prochaines factures.",
     "switch_to": "Passer à {name} ?",

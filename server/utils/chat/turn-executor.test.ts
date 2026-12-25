@@ -1080,12 +1080,12 @@ describe('executeChatTurn approval continuation', () => {
 
   it('fails the turn at once when its history cannot be read', async () => {
     vi.spyOn(chatTurnService, 'resolveExecutionRequest').mockRejectedValue(new Error('db down'))
-    const updateStatus = vi.spyOn(chatTurnService, 'updateStatus').mockResolvedValue({} as any)
 
     await expect(executeChatTurn('turn-2', 'run-1')).rejects.toThrow('db down')
 
-    expect(updateStatus).toHaveBeenCalledWith(
+    expect(chatTurnService.updateStatusIfOwned).toHaveBeenCalledWith(
       'turn-2',
+      'run-1',
       'FAILED',
       expect.objectContaining({ failureReason: 'Chat turn failed before execution.' })
     )
@@ -1094,6 +1094,15 @@ describe('executeChatTurn approval continuation', () => {
       expect.objectContaining({ turnId: 'turn-2', status: 'FAILED', quotaExceeded: false })
     )
     expect(chatTurnService.tryStartExecution).not.toHaveBeenCalled()
+  })
+
+  it('reports no failure for a turn that another run has by now', async () => {
+    vi.spyOn(chatTurnService, 'resolveExecutionRequest').mockRejectedValue(new Error('db down'))
+    vi.mocked(chatTurnService.updateStatusIfOwned).mockResolvedValue({ count: 0 } as any)
+
+    await expect(executeChatTurn('turn-2', 'run-1')).rejects.toThrow('db down')
+
+    expect(sendToUser).not.toHaveBeenCalled()
   })
 
   it('tells the model why an approved change was not made', async () => {

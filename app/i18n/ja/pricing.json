@@ -39,6 +39,7 @@
     "cancel": "キャンセル",
     "confirm_change": "変更を確認",
     "description": "サブスクリプションプランの変更内容を確認してください",
+    "due_today": "本日のお支払い額：{amount}。",
     "keep_plan": "現在のプランを維持する",
     "stripe_note": "未使用期間分はStripeが自動的に計算し、今後の請求に充当します。",
     "switch_to": "{name} に切り替えますか?",

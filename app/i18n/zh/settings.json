@@ -74,6 +74,7 @@
   "billing_compare_row_planning_free": "基础",
   "billing_compare_row_planning_pro": "自适应比赛策略",
   "billing_compare_row_planning_supporter": "每周总结",
+  "billing_amount_outdated_desc": "显示的金额已不是最新。未扣取任何费用，你的套餐也没有变化。请再次确认更改以查看当前金额。",
   "billing_charge_unconfirmed_desc": "此次更改会立即扣款，但你确认的文字中没有说明这一点。目前没有扣款，你的套餐也没有变化。请重新加载页面，然后再次确认更改。",
   "billing_charge_unconfirmed_title": "请再次确认",
   "billing_customer_id": "客户 ID",

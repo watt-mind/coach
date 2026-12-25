@@ -940,14 +940,19 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
   const activeTurn = turn
 
   const failBeforeExecution = async (reason: string, quotaExceeded = false) => {
-    const finishedAt = new Date()
+    const failure = { finishedAt: new Date(), failureReason: reason }
 
-    await chatTurnService
-      .updateStatus(turn.id, CHAT_TURN_STATUS.FAILED, {
-        finishedAt,
-        failureReason: reason
-      })
-      .catch(() => null)
+    if (expectedRunId) {
+      const update = await chatTurnService
+        .updateStatusIfOwned(turn.id, expectedRunId, CHAT_TURN_STATUS.FAILED, failure)
+        .catch(() => null)
+      // Another run has the turn by now and answers it.
+      if (update?.count === 0) return
+    } else {
+      await chatTurnService
+        .updateStatus(turn.id, CHAT_TURN_STATUS.FAILED, failure)
+        .catch(() => null)
+    }
 
     await sendToUser(turn.userId, {
       type: 'chat_turn_status',

@@ -39,6 +39,7 @@
     "cancel": "Mégse",
     "confirm_change": "Módosítás megerősítése",
     "description": "Tekintsd át az előfizetésed változásait",
+    "due_today": "Ma fizetendő: {amount}.",
     "keep_plan": "Megtartom a jelenlegi csomagomat",
     "stripe_note": "A Stripe automatikusan kiszámítja a fel nem használt időre járó jóváírást, és levonja a következő számláid összegéből.",
     "switch_to": "Váltás erre: {name}?",
