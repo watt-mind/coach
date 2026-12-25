@@ -17,10 +17,12 @@ vi.mock('../../../../../server/utils/intervals', async (importOriginal) => ({
 }))
 vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
   wellnessRepository: {
+    getForUser: vi.fn(async () => []),
     getByDate: vi.fn(async () => null),
     upsert: vi.fn(async (_userId: string, date: Date) => ({
       record: { id: 'w1', date },
-      isNew: true
+      isNew: true,
+      isChanged: true
     }))
   }
 }))
@@ -87,4 +89,18 @@ describe.each([
       [day(-400), day(-366)]
     ])
   })
+})
+
+it('counts days with new values, not only new days (CW-1349)', async () => {
+  const days = ['2026-01-10', '2026-01-11', '2026-01-12']
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-12T12:00:00Z') })
+  state.timezone = 'UTC'
+  vi.mocked(fetchIntervalsWellness).mockResolvedValue(days.map((id) => ({ id })) as any)
+  vi.mocked(wellnessRepository.upsert).mockImplementation(
+    async (_userId, date) =>
+      ({ record: { id: 'w', date }, isNew: false, isChanged: key(date) === days[2] }) as any
+  )
+
+  expect(await IntervalsService.syncWellness('user-1', plusDays(-2), plusDays(0))).toBe(1)
+  vi.useRealTimers()
 })

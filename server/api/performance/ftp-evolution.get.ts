@@ -138,29 +138,36 @@ export default defineEventHandler(async (event) => {
     startDate.setMonth(startDate.getMonth() - months)
   }
 
-  // Get workouts with FTP data, ordered by date
-  // This gives us "snapshots" of FTP changes over time
-  const workouts = await workoutRepository.getForUser(user.id, {
-    startDate,
+  const ftpValidationLookbackStart = new Date(endDate)
+  ftpValidationLookbackStart.setDate(ftpValidationLookbackStart.getDate() - 365)
+
+  // Single lean query covering both the requested evolution range and the 365-day freshness window.
+  const unionStartDate =
+    startDate < ftpValidationLookbackStart ? startDate : ftpValidationLookbackStart
+
+  const unionWorkouts = (await workoutRepository.getForUser(user.id, {
+    startDate: unionStartDate,
     endDate,
     tags,
-    where: {
-      ftp: {
-        not: null
-      },
-      type: sportTypeWhere
-    },
+    includeDuplicates: false,
+    where: sport ? { type: sportTypeWhere } : undefined,
     select: {
       id: true,
       date: true,
       title: true,
       type: true,
-      ftp: true
+      ftp: true,
+      durationSec: true,
+      elapsedTimeSec: true,
+      normalizedPower: true,
+      averageWatts: true
     },
     orderBy: {
       date: 'asc'
     }
-  })
+  })) as any[]
+
+  const periodWorkouts = unionWorkouts.filter((workout) => new Date(workout.date) >= startDate)
 
   // Reconstruct history
   // We combine current FTP (most authoritative for "now") with historical snapshots
@@ -168,7 +175,7 @@ export default defineEventHandler(async (event) => {
   const ftpByMonth = new Map<string, { date: Date; ftp: number; title: string }>()
 
   // 1. Process historical data points
-  workouts.forEach((workout) => {
+  periodWorkouts.forEach((workout) => {
     if (!workout.ftp) return
 
     const monthKey = new Date(workout.date).toISOString().slice(0, 7) // YYYY-MM
@@ -226,29 +233,32 @@ export default defineEventHandler(async (event) => {
   const improvement =
     startingFTP && currentFTP ? ((currentFTP - startingFTP) / startingFTP) * 100 : null
 
-  // Estimated FTP from workout efforts in the selected period
-  const estimationWorkouts = (await workoutRepository.getForUser(user.id, {
-    startDate,
-    endDate,
-    tags,
-    includeDuplicates: false,
-    where: sport ? { type: sportTypeWhere } : undefined,
-    orderBy: {
-      date: 'asc'
-    }
-  })) as any[]
+  // Only fetch power streams for workouts that participate in estimation or freshness and could
+  // plausibly contain a 20-minute sustained effort.
+  const powerCandidateWorkouts = unionWorkouts.filter((workout) => {
+    const workoutDate = new Date(workout.date)
+    const inPeriod = workoutDate >= startDate
+    const inValidation = Boolean(currentFTP) && workoutDate >= ftpValidationLookbackStart
+    if (!inPeriod && !inValidation) return false
+    const durationSec = workout.durationSec || 0
+    const elapsedTimeSec = workout.elapsedTimeSec || 0
+    return durationSec === 0 || durationSec >= 1200 || elapsedTimeSec >= 1200
+  })
+
+  const powerStreams = await workoutStreamRepository.findWattsByWorkoutIds(
+    powerCandidateWorkouts.map((workout) => workout.id)
+  )
 
   const estimatedByMonth = new Map<
     string,
     { date: Date; estimatedFtp: number; sourceWorkoutCount: number }
   >()
+  let lastValidatingEffortDate: Date | null = null
+  const validationThreshold = currentFTP ? currentFTP * FTP_VALIDATION_PCT : null
 
-  const estimationPower = await workoutStreamRepository.findWattsByWorkoutIds(
-    estimationWorkouts.map((workout) => workout.id)
-  )
-
-  estimationWorkouts.forEach((workout) => {
-    const power = estimationPower.get(workout.id)
+  // Single calculateBestPowers pass serving both monthly estimation and FTP freshness validation.
+  powerCandidateWorkouts.forEach((workout) => {
+    const power = powerStreams.get(workout.id)
     const fallbackPower = workout.normalizedPower || workout.averageWatts || 0
     const durationSec = workout.durationSec || 0
 
@@ -264,24 +274,38 @@ export default defineEventHandler(async (event) => {
 
     if (best20m <= 0 && best30m <= 0 && best60m <= 0) return
 
-    const estimatedFtp = Math.round(Math.max(best20m * 0.95, best30m * 0.93, best60m))
-    const monthKey = getMonthKey(new Date(workout.date))
-    const existing = estimatedByMonth.get(monthKey)
+    const ftpEquivalent = Math.max(best20m * 0.95, best30m * 0.93, best60m)
+    const workoutDate = new Date(workout.date)
 
-    if (!existing) {
-      estimatedByMonth.set(monthKey, {
-        date: new Date(workout.date),
-        estimatedFtp,
-        sourceWorkoutCount: 1
-      })
-      return
+    if (workoutDate >= startDate) {
+      const estimatedFtp = Math.round(ftpEquivalent)
+      const monthKey = getMonthKey(workoutDate)
+      const existing = estimatedByMonth.get(monthKey)
+
+      if (!existing) {
+        estimatedByMonth.set(monthKey, {
+          date: workoutDate,
+          estimatedFtp,
+          sourceWorkoutCount: 1
+        })
+      } else {
+        estimatedByMonth.set(monthKey, {
+          date: workoutDate > existing.date ? workoutDate : existing.date,
+          estimatedFtp: Math.max(existing.estimatedFtp, estimatedFtp),
+          sourceWorkoutCount: existing.sourceWorkoutCount + 1
+        })
+      }
     }
 
-    estimatedByMonth.set(monthKey, {
-      date: new Date(workout.date) > existing.date ? new Date(workout.date) : existing.date,
-      estimatedFtp: Math.max(existing.estimatedFtp, estimatedFtp),
-      sourceWorkoutCount: existing.sourceWorkoutCount + 1
-    })
+    if (
+      validationThreshold !== null &&
+      workoutDate >= ftpValidationLookbackStart &&
+      ftpEquivalent >= validationThreshold
+    ) {
+      if (!lastValidatingEffortDate || workoutDate > lastValidatingEffortDate) {
+        lastValidatingEffortDate = workoutDate
+      }
+    }
   })
 
   const estimatedData = Array.from(estimatedByMonth.values())
@@ -324,53 +348,6 @@ export default defineEventHandler(async (event) => {
   }
 
   if (currentFTP) {
-    const ftpValidationLookbackStart = new Date()
-    ftpValidationLookbackStart.setDate(ftpValidationLookbackStart.getDate() - 365)
-
-    const powerWorkouts = (await workoutRepository.getForUser(user.id, {
-      startDate: ftpValidationLookbackStart,
-      endDate,
-      tags,
-      includeDuplicates: false,
-      where: sport ? { type: sportTypeWhere } : undefined
-    })) as any[]
-
-    const validationPower = await workoutStreamRepository.findWattsByWorkoutIds(
-      powerWorkouts.map((workout) => workout.id)
-    )
-
-    let lastValidatingEffortDate: Date | null = null
-
-    powerWorkouts.forEach((workout) => {
-      const power = validationPower.get(workout.id)
-
-      const fallbackPower = workout.normalizedPower || workout.averageWatts || 0
-      const durationSec = workout.durationSec || 0
-
-      const [stream20m = 0, stream30m = 0, stream60m = 0] = calculateBestPowers(
-        power?.watts,
-        power?.time,
-        [1200, 1800, 3600]
-      )
-
-      const best20m = Math.max(stream20m, durationSec >= 1200 ? fallbackPower : 0)
-      const best30m = Math.max(stream30m, durationSec >= 1800 ? fallbackPower : 0)
-      const best60m = Math.max(stream60m, durationSec >= 3600 ? fallbackPower : 0)
-
-      if (best20m <= 0 && best30m <= 0 && best60m <= 0) return
-
-      // Estimate FTP-equivalent effort from sustained durations
-      const ftpEquivalent = Math.max(best20m * 0.95, best30m * 0.93, best60m)
-      const threshold = currentFTP * FTP_VALIDATION_PCT
-
-      if (ftpEquivalent >= threshold) {
-        const workoutDate = new Date(workout.date)
-        if (!lastValidatingEffortDate || workoutDate > lastValidatingEffortDate) {
-          lastValidatingEffortDate = workoutDate
-        }
-      }
-    })
-
     const daysSinceValidation = getDaysSince(lastValidatingEffortDate, endDate)
     const state = getFreshnessState(daysSinceValidation)
 

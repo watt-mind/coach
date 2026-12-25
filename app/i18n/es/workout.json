@@ -157,7 +157,7 @@
   "charts_scores_30d": "Puntuaciones (30 d)",
   "charts_volume_8w": "Volumen semanal (8 sem.)",
   "chart_strength_block": "Bloque de fuerza",
-  "chart_step_inferred": "{step} @ {cadence} rpm (estimado)",
+  "chart_step_inferred": "{step} @ {cadence} (estimado)",
   "chart_steps_title": "Pasos del entrenamiento",
   "chart_settings_title": "Ajustes: {title}",
   "chart_settings_type": "Tipo de gráfico",

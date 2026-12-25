@@ -357,6 +357,7 @@
             :count="step.steps.length"
             :depth="depth + 1"
             :metric="metric"
+            :workout-type="workoutType"
             :user-ftp="userFtp"
             :sport-settings="sportSettings"
             @remove="removeNested(cIdx)"
@@ -376,6 +377,9 @@
 <script setup lang="ts">
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
+  import { isRunningCadenceFamily, resolveCadenceUnit, toCanonicalCadence } from '#shared/cadence'
+
+  import { plannedStepReps } from '#shared/planned-step-traversal'
 
   import draggable from 'vuedraggable'
   import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
@@ -393,6 +397,7 @@
     count: number
     depth: number
     metric: 'power' | 'hr' | 'pace'
+    workoutType?: string | null
     userFtp?: number
     sportSettings?: any
   }>()
@@ -423,8 +428,13 @@
   const localIntensityStart = ref(props.step._intensityStartPct || 0)
   const localIntensityEnd = ref(props.step._intensityEndPct || 0)
   const localIsRamp = ref(!!props.step._isRamp)
-  const localCadence = ref(props.step.cadence || null)
-  const localReps = ref(props.step.reps || 1)
+  // Some runs store the cadence of one leg, which is doubled to match the "spm" next to it.
+  const shownCadence = (cadence: any) =>
+    toCanonicalCadence(cadence, isRunningCadenceFamily(props.workoutType)) || null
+  const localCadence = ref(shownCadence(props.step.cadence))
+  // What the input last wrote: showing it converted would change the number while it is typed.
+  let typedCadence: unknown
+  const localReps = ref(plannedStepReps(props.step))
 
   // Watch for external changes
   watch(
@@ -436,8 +446,10 @@
       localIntensityStart.value = newStep._intensityStartPct || 0
       localIntensityEnd.value = newStep._intensityEndPct || 0
       localIsRamp.value = !!newStep._isRamp
-      localCadence.value = newStep.cadence || null
-      localReps.value = newStep.reps || 1
+      if (typedCadence === undefined || (newStep.cadence || null) !== typedCadence) {
+        localCadence.value = shownCadence(newStep.cadence)
+      }
+      localReps.value = plannedStepReps(newStep)
     },
     { deep: true }
   )
@@ -461,6 +473,7 @@
   const intensityUnitShort = computed(() => (absoluteUnit.value ? intensityUnit.value : '%'))
 
   const cadenceUnit = computed(() => {
+    if (props.workoutType) return resolveCadenceUnit(props.workoutType)
     return props.metric === 'pace' ? 'spm' : 'rpm'
   })
 
@@ -556,7 +569,13 @@
     updatedStep.name = localName.value
     updatedStep.type = localType.value
     updatedStep.reps = localReps.value
-    updatedStep.cadence = localCadence.value
+    // Imported steps count repeats under other names, which would come back once `reps` is cleared.
+    delete updatedStep.repeat
+    delete updatedStep.intervals
+    if (localCadence.value !== shownCadence(props.step.cadence)) {
+      updatedStep.cadence = localCadence.value
+      typedCadence = localCadence.value || null
+    }
     // The input holds rounded minutes, so only a changed value may overwrite the seconds.
     if (localDurationMin.value !== (props.step._durationMin || 0)) {
       updatedStep.durationSeconds = Math.round(localDurationMin.value * 60)
@@ -683,7 +702,10 @@
   function addNestedToChild(child: any) {
     const updatedChild = { ...child }
     if (!updatedChild.steps) updatedChild.steps = []
-    if (!updatedChild.reps) updatedChild.reps = 2
+    if (!updatedChild.reps) {
+      const reps = plannedStepReps(child)
+      updatedChild.reps = reps > 1 ? reps : 2
+    }
 
     updatedChild.steps = [
       ...updatedChild.steps,

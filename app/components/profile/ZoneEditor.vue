@@ -158,11 +158,10 @@
     }))
   }
 
-  watch(
-    () => props.modelValue,
-    () => syncDrafts(),
-    { deep: true, immediate: true }
-  )
+  watch([() => props.modelValue, () => props.displayUnits], () => syncDrafts(), {
+    deep: true,
+    immediate: true
+  })
 
   function getDraftValue(index: number, key: 'min' | 'max', rawValue: number | null | undefined) {
     if (!usesFormattedInputs.value) {

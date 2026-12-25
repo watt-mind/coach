@@ -1,3 +1,4 @@
+import { plannedStepReps } from '../../shared/planned-step-traversal'
 import { createHash } from 'node:crypto'
 import { Prisma } from '@prisma/client'
 import { hasKnownStepDurations } from './structured-workout-persistence'
@@ -12,6 +13,8 @@ type PlannedWorkoutStructureState = {
   lastStructurePublishedAt?: Date | null
   lastStructureEditSource?: string | null
   structureHash?: string | null
+  remoteStructureHash?: string | null
+  lastRemoteStructureSeenAt?: Date | null
 }
 
 function sortJson(value: unknown): unknown {
@@ -30,7 +33,7 @@ function sortJson(value: unknown): unknown {
   return value
 }
 
-function hasStructuredWorkoutContent(structuredWorkout: unknown): boolean {
+export function hasStructuredWorkoutContent(structuredWorkout: unknown): boolean {
   if (!structuredWorkout || typeof structuredWorkout !== 'object') return false
   const value = structuredWorkout as Record<string, unknown>
 
@@ -56,7 +59,7 @@ export function getStructuredWorkoutStepDurationSec(structuredWorkout: unknown):
     return steps.reduce((total, step) => {
       if (!step || typeof step !== 'object') return total
       const value = step as Record<string, unknown>
-      const reps = readPositiveInt(value.reps) || readPositiveInt(value.repeat) || 1
+      const reps = plannedStepReps(value)
       const nestedDuration = walk(value.steps)
       const ownDuration =
         nestedDuration || readPositiveInt(value.durationSeconds) || readPositiveInt(value.duration)
@@ -107,7 +110,7 @@ function settleRounding(steps: any[], durationSec: number) {
   const leaves: { step: any; times: number }[] = []
   const collect = (list: any[], times: number) => {
     for (const step of list) {
-      const count = times * (Math.trunc(Number(step.reps) || Number(step.repeat)) || 1)
+      const count = times * plannedStepReps(step)
       if (step.steps?.length) collect(step.steps, count)
       else leaves.push({ step, times: count })
     }
@@ -236,6 +239,24 @@ export function shouldAcceptRemoteStructure(
     return { accept: true, reason: 'local_missing_structure' as const }
   }
 
+  const remoteHash = computeStructuredWorkoutHash(remoteStructuredWorkout)
+  if (remoteHash && remoteHash === local.structureHash) {
+    return { accept: false, reason: 'same_hash' as const }
+  }
+
+  // An edit made here is no conflict while the event is still the one the last import saw. After a
+  // publication the event should have changed, so the old one says nothing.
+  if (
+    local.modifiedLocally &&
+    remoteHash &&
+    remoteHash === local.remoteStructureHash &&
+    local.lastRemoteStructureSeenAt &&
+    (!local.lastStructurePublishedAt ||
+      local.lastRemoteStructureSeenAt >= local.lastStructurePublishedAt)
+  ) {
+    return { accept: false, reason: 'remote_unchanged' as const }
+  }
+
   const plannedDurationSec = Number(local.durationSec || 0)
   const localDurationSec = getStructuredWorkoutStepDurationSec(local.structuredWorkout)
   const remoteDurationSec = getStructuredWorkoutStepDurationSec(remoteStructuredWorkout)
@@ -254,16 +275,12 @@ export function shouldAcceptRemoteStructure(
   }
 
   if (
+    local.lastStructureEditSource !== 'REMOTE_IMPORT' &&
     local.lastStructureEditedAt &&
     (!local.lastStructurePublishedAt ||
       local.lastStructureEditedAt > local.lastStructurePublishedAt)
   ) {
     return { accept: false, reason: 'local_unpublished_changes' as const }
-  }
-
-  const remoteHash = computeStructuredWorkoutHash(remoteStructuredWorkout)
-  if (remoteHash && local.structureHash && remoteHash === local.structureHash) {
-    return { accept: false, reason: 'same_hash' as const }
   }
 
   return { accept: true, reason: 'remote_newer_or_local_clean' as const }
@@ -292,6 +309,11 @@ export function buildRemoteStructureMergeFields(
         pendingRemoteStructuredWorkout: Prisma.DbNull
       }
     }
+  }
+
+  // A conflict that is still open stays open.
+  if (decision.reason === 'remote_unchanged') {
+    return { decision, fields: { lastRemoteStructureSeenAt: now } }
   }
 
   return {

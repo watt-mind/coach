@@ -2,6 +2,7 @@
  * Shared chart/editor render helpers. Uses canonical envelope fields only; never
  * infers pace units from numeric magnitude.
  */
+import { heartRateShareOfThreshold } from './heart-rate-units'
 import { paceToMps, type ZoneProfileSnapshot } from './structured-workout-contract'
 
 export type ChartMetric = 'power' | 'hr' | 'pace'
@@ -106,7 +107,7 @@ export function resolveStepChartIntensity(
       const lthr = Number(refs.lthr || 0)
       return lthr > 0 ? mid / lthr : 0
     }
-    return mid > 3 ? mid / 100 : mid
+    return heartRateShareOfThreshold(mid > 3 ? mid / 100 : mid, units, refs)
   }
 
   const power = step?.power

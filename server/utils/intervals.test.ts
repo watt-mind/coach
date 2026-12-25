@@ -459,6 +459,33 @@ It has multiple lines.
       expect(steps[0].heartRate.range).toEqual({ start: 0.7, end: 0.8 })
       expect(steps[0].hr).toBeUndefined()
     })
+
+    it('normalizes whole-percentage relative heartRate units without scaling bpm or hr_zone', () => {
+      const input = {
+        id: 'event-107',
+        start_date_local: '2026-01-20T06:00:00',
+        name: 'HR Units Test',
+        category: 'WORKOUT',
+        workout_doc: {
+          steps: [
+            { duration: 600, heartRate: { value: 80, units: 'HR' } },
+            { duration: 600, heartRate: { start: 75, end: 85, units: 'LTHR' } },
+            { duration: 600, heartRate: { value: 80, units: '%HRmax' } },
+            { duration: 600, heartRate: { value: 150, units: 'bpm' } },
+            { duration: 600, heartRate: { value: 2, units: 'hr_zone' } }
+          ]
+        }
+      }
+
+      const result = normalizeIntervalsPlannedWorkout(input as any, USER_ID)
+      const steps = result.structuredWorkout!.steps
+
+      expect(steps[0].heartRate).toEqual({ value: 0.8, units: 'HR' })
+      expect(steps[1].heartRate).toEqual({ range: { start: 0.75, end: 0.85 }, units: 'LTHR' })
+      expect(steps[2].heartRate).toEqual({ value: 0.8, units: '%HRmax' })
+      expect(steps[3].heartRate).toEqual({ value: 150, units: 'bpm' })
+      expect(steps[4].heartRate).toEqual({ value: 2, units: 'hr_zone' })
+    })
   })
 
   describe('normalizeIntervalsWellness', () => {
@@ -511,6 +538,46 @@ It has multiple lines.
         const wellness: any = { readiness: 85 }
         const result = normalizeIntervalsWellness(wellness, userId, date, 'STANDARD')
         expect(result.readiness).toBe(9) // 85 -> 8.5 -> 9
+        expect(result.recoveryScore).toBe(90)
+      })
+
+      it.each([
+        ['a chosen percentage', 9, 'STANDARD', [], 1, 10],
+        ['a chosen percentage of zero', 0, 'STANDARD', [], 0, 0],
+        ['no choice but percentages before', 9, undefined, [64, 71], 1, 10],
+        ['no choice and small values before', 9, undefined, [7, 8], 9, 90],
+        ['no choice and a fraction among percentages', 7.6, undefined, [76, 71], 7.6, 76],
+        ['no choice and sources of both scales', 8, undefined, [76, 7.6, 71, 80], 8, 80],
+        ['no choice and one percentage before', 8, undefined, [7, 64, 8], 8, 80],
+        ['no choice and zero', 0, undefined, [], 0, 0]
+      ])(
+        'reads a low readiness with %s',
+        (_name, raw, scale, history, readiness, recoveryScore) => {
+          const result = normalizeIntervalsWellness(
+            { readiness: raw } as any,
+            userId,
+            date,
+            scale,
+            'STANDARD',
+            { historicalRawReadiness: history }
+          )
+          expect(result).toMatchObject({ readiness, recoveryScore })
+        }
+      )
+
+      it('derives the recovery score of a low HRV4Training readiness on its own scale', () => {
+        const normalize = (historicalRawReadiness: number[]) =>
+          normalizeIntervalsWellness(
+            { readiness: 7.08 } as any,
+            userId,
+            date,
+            'HRV4TRAINING',
+            'STANDARD',
+            { historicalRawReadiness }
+          )
+        expect(normalize([7, 8])).toMatchObject({ readiness: 9, recoveryScore: 9 })
+        // Without a range the raw value says nothing.
+        expect(normalize([])).toMatchObject({ readiness: null, recoveryScore: null })
       })
     })
   })

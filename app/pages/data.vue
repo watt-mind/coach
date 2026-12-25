@@ -654,7 +654,7 @@
                     {{
                       getStressScoreUnit(workout) === 'TRIMP'
                         ? formatStressScore(workout)
-                        : getStressScore(workout)
+                        : formatStressScore(workout)
                           ? formatNumber(getStressScore(workout))
                           : '-'
                     }}

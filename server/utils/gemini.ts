@@ -30,6 +30,7 @@ import {
   isRunningCadenceFamily,
   toCanonicalCadence
 } from '../../shared/cadence'
+import { formatReadiness } from '../../shared/readiness'
 
 const google = createGeminiProvider()
 
@@ -1305,7 +1306,9 @@ export function buildWorkoutSummary(
 export function buildConciseWorkoutSummary(workouts: any[], timezone?: string): string {
   return workouts
     .map((w, idx) => {
-      const dateStr = formatDateUTC(w.date, 'MMM d')
+      const dateStr = timezone
+        ? formatUserDate(w.date, timezone, 'MMM d')
+        : formatDateUTC(w.date, 'MMM d')
       const duration = Math.round(w.durationSec / 60)
       const intensity = w.intensity ? ` (IF: ${w.intensity.toFixed(2)})` : ''
       const load = getStressScore(w)
@@ -1317,7 +1320,11 @@ export function buildConciseWorkoutSummary(workouts: any[], timezone?: string): 
     .join('\n')
 }
 
-export function buildMetricsSummary(metrics: any[], timezone?: string): string {
+export function buildMetricsSummary(
+  metrics: any[],
+  timezone?: string,
+  readinessScale?: string | null
+): string {
   return metrics
     .map((m) => {
       const dateStr = formatDateUTC(m.date, 'MMM d, yyyy')
@@ -1337,7 +1344,9 @@ export function buildMetricsSummary(metrics: any[], timezone?: string): string {
       // Additional metrics
       if (m.spO2 !== null) parts.push(`SpO2 ${m.spO2}%`)
       if (m.respiration !== null) parts.push(`Respiration ${m.respiration}br/min`)
-      if (m.readiness !== null) parts.push(`Readiness ${m.readiness}/10`)
+      if (m.readiness !== null) {
+        parts.push(`Readiness ${formatReadiness(m.readiness, { ...m, readinessScale })}`)
+      }
 
       // Subjective wellness
       if (m.fatigue !== null) parts.push(`Fatigue ${m.fatigue}/10 (${getFatigueLabel(m.fatigue)})`)

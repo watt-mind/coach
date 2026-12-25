@@ -2,6 +2,7 @@ import { z } from 'zod/v3'
 import type { Prisma } from '@prisma/client'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { keepGoalDeadlines } from '../../../utils/goal-deadlines'
 import {
   findPlannedWorkoutDates,
   refreshStoredFuelingPlans
@@ -210,7 +211,12 @@ export default defineEventHandler(async (event) => {
       async (tx) =>
         [
           await deletePlannedWorkoutsAndQueueRemovals(tx, userId, plannedDeleteWhere),
-          await tx.event.deleteMany({ where: eventWhere }),
+          await keepGoalDeadlines(
+            userId,
+            eventWhere,
+            () => tx.event.deleteMany({ where: eventWhere }),
+            tx
+          ),
           await tx.calendarNote.deleteMany({ where: noteWhere })
         ] as const
     )

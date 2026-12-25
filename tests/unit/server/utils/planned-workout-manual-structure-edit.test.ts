@@ -10,6 +10,7 @@ import { hasActiveStructureGenerationRun } from '../../../../server/utils/struct
 import {
   buildManualStructureEditStatusMessage,
   resolveManualEditZoneProfileSnapshot,
+  resolvePreservedPlannedDurationSec,
   syncManualPlannedWorkoutStructureToIntervalsIfSynced
 } from '../../../../server/utils/planned-workout-manual-structure-edit'
 
@@ -290,6 +291,69 @@ describe('planned-workout-manual-structure-edit', () => {
           intervals_synced: true
         })
       ).toContain('Intervals.icu')
+    })
+  })
+
+  describe('resolvePreservedPlannedDurationSec', () => {
+    const refs = { ftp: 250, lthr: 170, maxHr: 190, thresholdPace: 3.33 }
+    const fallbackOrder: Array<'power' | 'heartRate' | 'pace' | 'rpe'> = [
+      'power',
+      'heartRate',
+      'pace',
+      'rpe'
+    ]
+
+    it('returns null when steps have known durations so durationSec is recomputed', () => {
+      expect(
+        resolvePreservedPlannedDurationSec({
+          canonical: {
+            steps: [
+              { type: 'Warmup', durationSeconds: 600 },
+              { type: 'Active', durationSeconds: 1200 }
+            ]
+          },
+          existingDurationSec: 3600,
+          refs,
+          fallbackOrder,
+          workoutType: 'Ride'
+        })
+      ).toBeNull()
+    })
+
+    it('preserves existing duration when steps lack known lengths or for strength structures', () => {
+      expect(
+        resolvePreservedPlannedDurationSec({
+          canonical: { steps: [{ type: 'Active', name: '4x5m' }] },
+          existingDurationSec: 3600,
+          refs,
+          fallbackOrder,
+          workoutType: 'Ride'
+        })
+      ).toBe(3600)
+
+      expect(
+        resolvePreservedPlannedDurationSec({
+          canonical: { exercises: [{ name: 'Squat' }] },
+          existingDurationSec: 1800,
+          isStrengthStructure: true,
+          refs,
+          fallbackOrder,
+          workoutType: 'WeightTraining'
+        })
+      ).toBe(1800)
+    })
+
+    it('honors an explicit positive providedDurationSec', () => {
+      expect(
+        resolvePreservedPlannedDurationSec({
+          canonical: { steps: [{ type: 'Active', durationSeconds: 1200 }] },
+          existingDurationSec: 3600,
+          providedDurationSec: 2700.4,
+          refs,
+          fallbackOrder,
+          workoutType: 'Ride'
+        })
+      ).toBe(2700)
     })
   })
 })

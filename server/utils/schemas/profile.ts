@@ -91,7 +91,8 @@ export const profileUpdateSchema = z.object({
       z.object({
         id: z.string().optional(),
         name: z.string().nullable().optional(),
-        types: z.array(z.string()),
+        // Required for a new profile; a stored one keeps what is left out
+        types: z.array(z.string()).optional(),
         isDefault: z.boolean().optional(),
 
         // Power
@@ -179,5 +180,8 @@ export const profileUpdateSchema = z.object({
         externalId: z.string().nullish()
       })
     )
+    .refine((settings) => settings.every((setting) => setting.id || setting.types), {
+      message: 'A new sport profile needs its types'
+    })
     .optional()
 })

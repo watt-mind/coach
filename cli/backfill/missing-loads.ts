@@ -1,23 +1,30 @@
 import { Command } from 'commander'
 import chalk from 'chalk'
-import 'dotenv/config'
-import { Prisma, PrismaClient } from '@prisma/client'
-import { PrismaPg } from '@prisma/adapter-pg'
-import pg from 'pg'
-import { normalizeTSS } from '../../server/utils/normalize-tss'
-import { withoutConsoleLog } from './hidden-duplicates'
-import { recalculateStressAfterDate } from '../../server/utils/calculate-workout-stress'
+import { Prisma, type PrismaClient } from '@prisma/client'
+import {
+  EDIT_SELECT,
+  readLoadRepair,
+  recalculateLoads,
+  reportRestore,
+  restoreLoads,
+  type LoadRepairStep
+} from './load-repair'
+import {
+  addRepairOptions,
+  describeError,
+  RepairUndoFile,
+  runRepair,
+  UndoWriteError
+} from './repair-undo'
 
 /** Providers whose imports didn't calculate a training load before CW-1212. */
 const SOURCES = ['garmin', 'polar']
 
-/** The error only, because database messages can contain values. */
-function describeError(error: unknown): string {
-  const { name, code } = (error ?? {}) as { name?: string; code?: string }
-  return [name, code].filter(Boolean).join(' ') || 'unknown error'
-}
+/** A longer recording is more likely a watch that was left on, and an older one has a wrong clock. */
+const MAX_DURATION_SEC = 12 * 60 * 60
+const EARLIEST = new Date('2000-01-01T00:00:00Z')
 
-export async function fillMissingLoads(prisma: PrismaClient, userId: string, apply: boolean) {
+export async function findMissingLoads(prisma: PrismaClient, userId: string) {
   // Deduplication hides the whole of a triathlon at the next sync. Its parts have the load.
   const parts = await prisma.workout.findMany({
     where: {
@@ -34,11 +41,12 @@ export async function fillMissingLoads(prisma: PrismaClient, userId: string, app
   }
   const splitWholes = [...partCounts].filter(([, count]) => count > 1).map(([id]) => id)
 
-  const workouts = await prisma.workout.findMany({
+  return prisma.workout.findMany({
     where: {
       userId,
       source: { in: SOURCES },
-      durationSec: { gt: 0 },
+      durationSec: { gt: 0, lte: MAX_DURATION_SEC },
+      date: { gte: EARLIEST },
       NOT: { source: 'garmin', externalId: { in: splitWholes } },
       AND: [
         { OR: [{ tss: null }, { tss: 0 }] },
@@ -52,123 +60,94 @@ export async function fillMissingLoads(prisma: PrismaClient, userId: string, app
         }
       ]
     },
-    select: { id: true, date: true },
+    select: { id: true, durationSec: true, ...EDIT_SELECT },
     orderBy: { date: 'asc' }
   })
-  const result = { found: workouts.length, filled: 0, failed: 0, loadsFailed: false }
-  if (!apply) return result
-
-  let earliest: Date | null = null
-  for (const { id, date } of workouts) {
-    try {
-      const { tss } = await withoutConsoleLog(() => normalizeTSS(id, userId))
-      if (!tss) continue
-      result.filled++
-      earliest ??= date
-    } catch (error) {
-      result.failed++
-      console.error(chalk.red(`  failed (${describeError(error)}): ${id}`))
-    }
-  }
-  if (earliest) {
-    const from = earliest
-    try {
-      await withoutConsoleLog(() => recalculateStressAfterDate(userId, from))
-    } catch (error) {
-      result.loadsFailed = true
-      console.error(chalk.red(`  fitness and fatigue not recalculated (${describeError(error)})`))
-    }
-  }
-  return result
 }
 
 const missingLoadsCommand = new Command('missing-loads')
 
-missingLoadsCommand
+addRepairOptions(missingLoadsCommand)
   .description('Calculate the training load of Garmin and Polar workouts that have none')
-  .option('--prod', 'Use production database')
   .option('--user <email_or_id>', 'Only this account')
-  .option('--apply', 'Write the changes (without it, only count them)')
   .addHelpText(
     'after',
     `
-Run it on production only after the release that contains CW-1178 and CW-1212, or new workouts keep
-arriving without a load. The whole of a triathlon from Garmin is left out if its parts are stored.
+Left out are the whole of a triathlon from Garmin if its parts are stored, recordings over 12 hours
+and those dated before 2000.
 
-Fitness and fatigue of the affected accounts rise, from their first such workout on, and form
-changes with them. A load that is already there never changes. The output has ids and counts only.
+Fitness and fatigue of the affected accounts are recalculated and rise, from their first such
+workout on, and form changes with them. An account keeps its fitness if nobody can reach the new
+one, and is listed: correct its other loads or wellness values, then run "backfill fitness". A load that is already there never changes. The output has
+ids and counts only.
 
-If a run is interrupted, the last account may keep old fitness and fatigue values, and another run
-does not find it again. This recalculates them for all accounts:
-pnpm exec tsx scripts/recalculate-all-stress.ts [--prod]
+If a run is interrupted, run it again, then "backfill fitness": the last account can have old
+fitness values. Each run has its own undo file; to undo several, restore the last one first.
 `
   )
-  .action(async (options) => {
-    const isProd = Boolean(options.prod)
-    const apply = Boolean(options.apply)
-    const connectionString = isProd ? process.env.DATABASE_URL_PROD : process.env.DATABASE_URL
-    if (!connectionString) {
-      console.error(
-        chalk.red(isProd ? 'DATABASE_URL_PROD is not defined.' : 'DATABASE_URL is not defined.')
-      )
-      process.exit(1)
-    }
-    console.log(isProd ? chalk.yellow('Using PRODUCTION database.') : 'Using DEVELOPMENT database.')
-    console.log(apply ? 'Applying changes.' : 'Dry run, nothing is written. Use --apply to write.')
+  .action((options) =>
+    runRepair(options, async (prisma, isProd, apply) => {
+      const onlyUser = options.user && { OR: [{ id: options.user }, { email: options.user }] }
+      if (options.restore) {
+        const steps = readLoadRepair(options.restore, 'missing-loads', isProd)
+        const only =
+          onlyUser &&
+          (await prisma.user.findFirstOrThrow({ where: onlyUser, select: { id: true } }))
+        const own = steps.filter((step) => !only || step.userId === only.id)
+        const includeUnfinished = Boolean(options.includeUnfinished)
+        reportRestore(apply, await restoreLoads(prisma, own, { apply, includeUnfinished }))
+        return
+      }
 
-    // The services use the shared client, so point it at the chosen database.
-    process.env.DATABASE_URL = connectionString
-    const pool = new pg.Pool({ connectionString })
-    const prisma = new PrismaClient({ adapter: new PrismaPg(pool) })
-    globalThis.prismaGlobalV2 = prisma
-
-    try {
       const users = await prisma.user.findMany({
         where: {
           workouts: { some: { source: { in: SOURCES }, isDuplicate: false } },
-          ...(options.user && {
-            OR: [{ id: options.user }, { email: options.user }]
-          })
+          ...onlyUser
         },
         select: { id: true },
         orderBy: { id: 'asc' }
       })
+      const undo = apply
+        ? new RepairUndoFile<LoadRepairStep>('missing-loads', isProd, options.undoFile)
+        : undefined
+      if (undo) console.log(`Undo file, keep it: ${undo.path}`)
 
-      const totals = { accounts: 0, found: 0, filled: 0, failed: 0 }
+      const totals = { accounts: 0, found: 0, filled: 0, skipped: 0, failed: 0 }
       const staleLoads: string[] = []
       for (const { id } of users) {
         try {
-          const result = await fillMissingLoads(prisma, id, apply)
-          if (result.found === 0) continue
+          const workouts = await findMissingLoads(prisma, id)
+          if (workouts.length === 0) continue
           totals.accounts++
-          totals.found += result.found
-          totals.filled += result.filled
+          totals.found += workouts.length
+          if (!undo) {
+            console.log(`Account ${id}: ${workouts.length} without a load`)
+            continue
+          }
+          const result = await recalculateLoads(prisma, id, workouts, { undo, force: false })
+          totals.filled += result.changed
+          totals.skipped += result.skipped
           totals.failed += result.failed
-          if (result.loadsFailed) staleLoads.push(id)
-          console.log(`Account ${id}: ${result.found} without a load, ${result.filled} filled`)
+          if (result.fitnessFailed) staleLoads.push(id)
+          console.log(`Account ${id}: ${workouts.length} without a load, ${result.changed} filled`)
         } catch (error) {
+          if (error instanceof UndoWriteError) throw error
+          if (undo) staleLoads.push(id)
           totals.failed++
           console.error(chalk.red(`Account ${id} failed (${describeError(error)})`))
         }
       }
       console.log(chalk.green(`\n${apply ? 'Done.' : 'Dry run complete.'}`))
       console.log(
-        `Accounts: ${totals.accounts}, workouts without a load: ${totals.found}, filled: ${totals.filled}, failed: ${totals.failed}`
+        `Accounts: ${totals.accounts}, workouts without a load: ${totals.found}, filled: ${totals.filled}, skipped: ${totals.skipped}, failed: ${totals.failed}`
       )
       if (staleLoads.length > 0) {
-        console.error(chalk.red(`Fitness still to recalculate: ${staleLoads.join(', ')}`))
         console.error(
-          `  pnpm exec tsx scripts/recalculate-all-stress.ts${isProd ? ' --prod' : ''}   # all accounts`
+          chalk.red(`Fitness to recalculate with "backfill fitness": ${staleLoads.join(', ')}`)
         )
       }
       if (totals.failed > 0 || staleLoads.length > 0) process.exitCode = 1
-    } catch (error) {
-      console.error(chalk.red(`Stopped (${describeError(error)})`))
-      process.exitCode = 1
-    } finally {
-      await prisma.$disconnect()
-      await pool.end()
-    }
-  })
+    })
+  )
 
 export default missingLoadsCommand

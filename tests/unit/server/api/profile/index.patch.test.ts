@@ -55,3 +55,15 @@ describe('PATCH /api/profile weight', () => {
     expect(recordProfileMetrics).not.toHaveBeenCalled()
   })
 })
+
+describe('PATCH /api/profile sport settings', () => {
+  it('rejects the edit of a deleted profile before saving anything (CW-1349)', async () => {
+    vi.clearAllMocks()
+    findUnique.mockResolvedValue({ weight: 70, weightUnits: 'Kilograms' })
+
+    await expect(
+      patch({ weight: 71, sportSettings: [{ id: 'deleted', types: ['Ride'] }] })
+    ).rejects.toMatchObject({ statusCode: 404 })
+    expect(updateMetrics).not.toHaveBeenCalled()
+  })
+})

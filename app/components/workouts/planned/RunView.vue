@@ -69,6 +69,10 @@
     getWorkoutChartPreference,
     resolveWorkoutChartSportSettings
   } from '~/utils/workoutChartContext'
+  import { flattenWorkoutSteps } from '~/utils/workout-analytics'
+  import { secondsFromDistance } from '#shared/planned-step-distance'
+  import { plannedStepReps } from '#shared/planned-step-traversal'
+  import { targetMidpoint, toThresholdShare } from '~/utils/workout-target-share'
   import { paceToMps } from '#shared/structured-workout-contract'
 
   const { t } = useTranslate('planned-workout')
@@ -260,31 +264,26 @@
     return null
   }
 
+  function getPaceSpeedMps(pace: any): number | null {
+    const target = normalizePaceTarget(pace)
+    const value = getTargetMidpoint(target)
+    return value === null ? null : paceValueToMps(value, target?.units)
+  }
+
   function clamp(n: number, min: number, max: number): number {
     return Math.max(min, Math.min(max, n))
   }
 
   function estimateStepSpeedMps(step: any): number {
     const thresholdPace = Number(effectiveSportSettings.value?.thresholdPace || 0)
-    const lthr = Number(effectiveSportSettings.value?.lthr || 0)
     const ftp = Number(effectiveSportSettings.value?.ftp || 0)
 
-    const normalizedPace = normalizePaceTarget(step.pace)
-    const paceMid = getTargetMidpoint(normalizedPace)
-    if (paceMid !== null) {
-      const explicitMps = paceValueToMps(paceMid, normalizedPace?.units)
-      if (explicitMps) return explicitMps
-    }
+    const explicitMps = getPaceSpeedMps(step.pace)
+    if (explicitMps) return explicitMps
 
-    const hrMid = getTargetMidpoint(step.heartRate)
-    if (hrMid !== null && thresholdPace > 0) {
-      const units = String(step.heartRate?.units || '')
-        .trim()
-        .toLowerCase()
-      let factor = hrMid
-      if (units === 'bpm' && lthr > 0) factor = hrMid / lthr
-      else if (hrMid > 2) factor = hrMid / 100
-      return clamp(factor, 0.5, 1.3) * thresholdPace
+    const hrShare = toShare(step.heartRate, 'heartRate')
+    if (hrShare !== null && thresholdPace > 0) {
+      return clamp(hrShare, 0.5, 1.3) * thresholdPace
     }
 
     const powerMid = getTargetMidpoint(step.power)
@@ -303,12 +302,27 @@
     return 0
   }
 
+  /** Watts and bpm say nothing about intensity without a threshold to compare them with. */
+  function toShare(target: any, metric: 'power' | 'heartRate'): number | null {
+    if (getTargetMidpoint(target) === null) return null
+    const settings = effectiveSportSettings.value
+    const references = {
+      ftp: Number(settings?.ftp || props.userFtp || 0),
+      lthr: Number(settings?.lthr || 0),
+      maxHr: Number(settings?.maxHr || 0),
+      thresholdPace: Number(settings?.thresholdPace || 0)
+    }
+    const zones = metric === 'power' ? settings?.powerZones : settings?.hrZones
+    const share = toThresholdShare(target, metric, references, zones)
+    return share.absolute ? null : targetMidpoint(share)
+  }
+
   const totalDistance = computed(() => {
     if (!props.workout.structuredWorkout?.steps) return 0
 
     const calculateRecursiveDistance = (steps: any[]): number => {
       return steps.reduce((sum: number, step: any) => {
-        const reps = Number(step.reps ?? step.repeat ?? step.intervals) || 1
+        const reps = plannedStepReps(step)
         let stepDist = 0
 
         if (step.steps && Array.isArray(step.steps) && step.steps.length > 0) {
@@ -336,43 +350,23 @@
   })
 
   const avgIntensity = computed(() => {
-    const steps = props.workout.structuredWorkout?.steps
-    if (!steps?.length) return 0
-
-    const normalizeHrIntensity = (heartRate: any) => {
-      if (!heartRate) return null
-      const units = String(heartRate?.units || '')
-        .trim()
-        .toLowerCase()
-      if (units === 'hr_zone' || units === 'zone') {
-        const zone = Number(heartRate?.value)
-        if (Number.isFinite(zone) && zone > 0) {
-          return Math.max(0.45, Math.min(1.25, 0.45 + zone * 0.1))
-        }
-      }
-      if (typeof heartRate?.value === 'number') {
-        const value = Number(heartRate.value)
-        return value > 2 ? value / 100 : value
-      }
-      return null
-    }
+    const steps = flattenWorkoutSteps(props.workout.structuredWorkout?.steps)
+    if (!steps.length) return 0
 
     let totalWeighted = 0
     let totalDuration = 0
 
     steps.forEach((step: any) => {
-      const duration = step.durationSeconds || step.duration || 60
+      const duration =
+        step.durationSeconds ||
+        step.duration ||
+        secondsFromDistance(Number(step.distance), getPaceSpeedMps(step.pace)) ||
+        60
       const intensity =
-        normalizeHrIntensity(step.heartRate) ||
-        (typeof step.power?.value === 'number'
-          ? step.power.value > 3
-            ? step.power.value / 100
-            : step.power.value
-          : null) ||
+        toShare(step.heartRate, 'heartRate') ||
+        toShare(step.power, 'power') ||
         (() => {
-          const normalizedPace = normalizePaceTarget(step.pace)
-          const paceMid = getTargetMidpoint(normalizedPace)
-          const paceMps = paceMid !== null ? paceValueToMps(paceMid, normalizedPace?.units) : null
+          const paceMps = getPaceSpeedMps(step.pace)
           if (paceMps !== null && Number(effectiveSportSettings.value?.thresholdPace || 0) > 0) {
             return clamp(
               paceMps / Number(effectiveSportSettings.value?.thresholdPace || 0),

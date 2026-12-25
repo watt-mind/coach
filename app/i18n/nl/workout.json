@@ -157,7 +157,7 @@
   "charts_scores_30d": "Trainingsscores (30 d)",
   "charts_volume_8w": "Weekvolume (8 wk)",
   "chart_strength_block": "Krachtblok",
-  "chart_step_inferred": "{step} @ {cadence} rpm (afgeleid)",
+  "chart_step_inferred": "{step} @ {cadence} (afgeleid)",
   "chart_steps_title": "Trainingsstappen",
   "chart_settings_title": "Instellingen: {title}",
   "chart_settings_type": "Grafiektype",

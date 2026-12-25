@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   workouts: vi.fn(),
   users: vi.fn(),
   wellness: vi.fn(),
+  readinessHistory: vi.fn(),
   runSettings: vi.fn(),
   streams: new Map<string, Record<string, number[]>>()
 }))
@@ -25,7 +26,8 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     workout: { findMany: mocks.workouts },
     user: { findMany: mocks.users },
-    wellness: { findMany: mocks.wellness }
+    wellness: { findMany: mocks.wellness },
+    $queryRaw: mocks.readinessHistory
   }
 }))
 vi.mock('../../../../../server/utils/training-stress', async (original) => ({
@@ -186,6 +188,25 @@ describe('analytics presets data', () => {
     const chart = await run('correlation', { mode: 'wellness-load' })
 
     expect(chart.datasets[0].data.map((point: any) => point.x)).toEqual([90])
+  })
+
+  it('plots a readiness that was entered as a percentage as it is', async () => {
+    mocks.scope.mockResolvedValue(['a'])
+    mocks.users.mockResolvedValue([{ id: 'a', timezone: 'UTC' }])
+    const history = [{ source: 'manual_edit', changes: { readiness: { old: null, new: 8 } } }]
+    mocks.wellness.mockResolvedValue([
+      { id: 'small', userId: 'a', date: new Date('2026-11-08T00:00:00Z'), readiness: 8 },
+      { id: 'large', userId: 'a', date: new Date('2026-11-07T00:00:00Z'), readiness: 80 }
+    ])
+    mocks.readinessHistory.mockResolvedValue([{ id: 'small', history }])
+    mocks.workouts.mockResolvedValue([workout('one', { tss: 50 })])
+
+    const chart = await run('correlation', { mode: 'readiness-performance' })
+
+    expect(chart.datasets[0].data.map((point: any) => point.x)).toEqual([8])
+    // A year of whole histories is tens of megabytes, so only the needed part is read.
+    expect(mocks.wellness.mock.calls[0]![0].select.history).toBeUndefined()
+    expect(mocks.readinessHistory.mock.calls[0]!.slice(1)).toEqual([['small']])
   })
 
   it('bounds wellness of a rolling range by the athlete calendar days', async () => {

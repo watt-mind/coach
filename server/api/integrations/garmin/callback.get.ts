@@ -142,6 +142,16 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, '/settings/apps?garmin_error=account-already-linked')
   }
 
+  // Garmin sends its history by itself. The setup of a new athlete waits for it from this moment.
+  const previous = await prisma.integration.findUnique({
+    where: { userId_provider: { userId: session.user.id, provider: 'garmin' } },
+    select: { settings: true }
+  })
+  const settings = {
+    ...(previous?.settings as Record<string, any> | null),
+    connectedAt: new Date().toISOString()
+  }
+
   let integration
   try {
     integration = await prisma.integration.upsert({
@@ -155,6 +165,7 @@ export default defineEventHandler(async (event) => {
         externalUserId,
         scope: tokenData.scope || null,
         ingestWorkouts: true,
+        settings,
         syncStatus: 'SUCCESS',
         errorMessage: null
       },
@@ -165,6 +176,7 @@ export default defineEventHandler(async (event) => {
         externalUserId,
         scope: tokenData.scope || null,
         ingestWorkouts: true,
+        settings,
         syncStatus: 'SUCCESS',
         errorMessage: null
       }

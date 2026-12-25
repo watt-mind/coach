@@ -29,8 +29,91 @@ export type PeerContext = {
   authenticating?: Promise<void>
 }
 
-// Peers that presented a valid token. Deliveries scan only this map.
-export const peerContext = new Map<any, PeerContext>()
+const peersByUserId = new Map<string, Set<any>>()
+const peersByActorId = new Map<string, Set<any>>()
+
+function indexAdd(index: Map<string, Set<any>>, id: string | undefined, peer: any) {
+  if (!id) return
+  let set = index.get(id)
+  if (!set) {
+    set = new Set()
+    index.set(id, set)
+  }
+  set.add(peer)
+}
+
+function indexRemove(index: Map<string, Set<any>>, id: string | undefined, peer: any) {
+  if (!id) return
+  const set = index.get(id)
+  if (!set) return
+  set.delete(peer)
+  if (set.size === 0) index.delete(id)
+}
+
+/**
+ * Keeps `peersByUserId` and `peersByActorId` in sync even when callers or tests mutate
+ * `ctx.userId` / `ctx.actorId` directly after `admitPeer()` or `peerContext.set()`.
+ */
+class IndexedPeerContextMap extends Map<any, PeerContext> {
+  override set(peer: any, ctx: PeerContext): this {
+    const existing = super.get(peer)
+    if (existing) {
+      indexRemove(peersByUserId, existing.userId, peer)
+      indexRemove(peersByActorId, existing.actorId, peer)
+    }
+
+    let currentUserId = ctx.userId
+    let currentActorId = ctx.actorId
+    const tracked: PeerContext = { ...ctx }
+    Object.defineProperties(tracked, {
+      userId: {
+        enumerable: true,
+        configurable: true,
+        get: () => currentUserId,
+        set: (next: string | undefined) => {
+          if (currentUserId === next) return
+          indexRemove(peersByUserId, currentUserId, peer)
+          currentUserId = next
+          if (super.get(peer) === tracked) indexAdd(peersByUserId, currentUserId, peer)
+        }
+      },
+      actorId: {
+        enumerable: true,
+        configurable: true,
+        get: () => currentActorId,
+        set: (next: string | undefined) => {
+          if (currentActorId === next) return
+          indexRemove(peersByActorId, currentActorId, peer)
+          currentActorId = next
+          if (super.get(peer) === tracked) indexAdd(peersByActorId, currentActorId, peer)
+        }
+      }
+    })
+
+    super.set(peer, tracked)
+    indexAdd(peersByUserId, currentUserId, peer)
+    indexAdd(peersByActorId, currentActorId, peer)
+    return this
+  }
+
+  override delete(peer: any): boolean {
+    const existing = super.get(peer)
+    if (existing) {
+      indexRemove(peersByUserId, existing.userId, peer)
+      indexRemove(peersByActorId, existing.actorId, peer)
+    }
+    return super.delete(peer)
+  }
+
+  override clear(): void {
+    peersByUserId.clear()
+    peersByActorId.clear()
+    super.clear()
+  }
+}
+
+// Peers that presented a valid token. Indexed by userId and actorId for O(user peers) delivery.
+export const peerContext: Map<any, PeerContext> = new IndexedPeerContextMap()
 
 /** How long a new socket may take to present a valid token. Failed attempts do not extend it. */
 export const WS_AUTH_DEADLINE_MS = 30 * 1000
@@ -108,24 +191,39 @@ function peerCanReceive(ctx: PeerContext, data: any): boolean {
 }
 
 export function sendToUserLocal(userId: string, data: any) {
-  const message = JSON.stringify(data)
+  const endsAllAccess =
+    data?.type === ACCOUNT_DEACTIVATED_EVENT || data?.type === ACCESS_RESET_EVENT
+  const userPeers = peersByUserId.get(userId)
+  const actorPeers = endsAllAccess ? peersByActorId.get(userId) : undefined
+
   let deliveredCount = 0
 
-  for (const [peer, ctx] of peerContext.entries()) {
-    if (isTarget(ctx, userId, data) && peerCanReceive(ctx, data)) {
-      try {
-        peer.send(message)
-        deliveredCount += 1
-      } catch (e) {
-        console.error(`Failed to send WS message to user ${userId}:`, e)
-      }
-      if (data?.type === ACCOUNT_DEACTIVATED_EVENT) disconnectPeer(peer)
-      if (
-        data?.type === ACCESS_RESET_EVENT ||
-        data?.type === APP_ACCESS_REVOKED_EVENT ||
-        data?.type === COACHING_ACCESS_REVOKED_EVENT
-      ) {
-        disconnectPeer(peer, 'Access revoked')
+  if (userPeers?.size || actorPeers?.size) {
+    // Snapshot candidates because disconnectPeer() removes peers from the index during iteration.
+    const candidates = new Set<any>()
+    if (userPeers) for (const peer of userPeers) candidates.add(peer)
+    if (actorPeers) for (const peer of actorPeers) candidates.add(peer)
+
+    const message = JSON.stringify(data)
+
+    for (const peer of candidates) {
+      const ctx = peerContext.get(peer)
+      if (!ctx) continue
+      if (isTarget(ctx, userId, data) && peerCanReceive(ctx, data)) {
+        try {
+          peer.send(message)
+          deliveredCount += 1
+        } catch (e) {
+          console.error(`Failed to send WS message to user ${userId}:`, e)
+        }
+        if (data?.type === ACCOUNT_DEACTIVATED_EVENT) disconnectPeer(peer)
+        if (
+          data?.type === ACCESS_RESET_EVENT ||
+          data?.type === APP_ACCESS_REVOKED_EVENT ||
+          data?.type === COACHING_ACCESS_REVOKED_EVENT
+        ) {
+          disconnectPeer(peer, 'Access revoked')
+        }
       }
     }
   }

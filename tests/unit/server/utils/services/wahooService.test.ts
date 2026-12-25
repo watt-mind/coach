@@ -15,7 +15,16 @@ vi.mock('../../../../../server/utils/db', () => ({
 }))
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({ calculateWorkoutStress }))
 // The real dispatcher runs, so these tests see the options the queue gets.
-vi.mock('../../../../../server/utils/queue', () => ({ mainTaskQueue: { add } }))
+vi.mock('../../../../../server/utils/queue', () => ({
+  mainTaskQueue: { add },
+  getRedisConnection: () => ({
+    set: async () => 'OK',
+    zadd: async () => 1,
+    zremrangebyrank: async () => 0,
+    expire: async () => 1,
+    sadd: async () => 1
+  })
+}))
 
 const NOW = new Date('2026-03-10T12:00:00.000Z')
 const TWO_MINUTES = 120_000

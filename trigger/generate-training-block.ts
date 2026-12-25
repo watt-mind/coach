@@ -366,9 +366,31 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
   const eventsList =
     goal.events && goal.events.length > 0
       ? goal.events
-          .map((e: any) => `- ${e.title}: ${describeEventDates(e)} (${e.type || 'Race'})`)
+          .map(
+            (e: any) =>
+              `- [Priority ${e.priority || 'B'}] ${e.title}: ${describeEventDates(e)} (${e.type || 'Race'})`
+          )
           .join('\n')
       : `- Primary Event Date: ${formatStoredDay(goal.eventDate || block.plan.targetDate || userLocalToday, timezone)}`
+
+  // The two days before a race can fall into the block before the race's own.
+  const daysToSchedule = new Set(
+    weekSchedules.flatMap((week) => week.validDays.map((day) => formatDateUTC(day)))
+  )
+  const bRaceTapers = (goal.events || []).flatMap((e: any) => {
+    if ((e.priority || 'B') !== 'B') return []
+    const taperDays = [2, 1]
+      .map((back) =>
+        formatDateUTC(new Date(new Date(e.date).getTime() - back * 24 * 60 * 60 * 1000))
+      )
+      .filter((day) => daysToSchedule.has(day))
+    return taperDays.length
+      ? [`${e.title} (${formatDateUTC(new Date(e.date))}): taper on ${taperDays.join(' and ')}`]
+      : []
+  })
+  const bRaceInstruction = bRaceTapers.length
+    ? `- **B-RACE HANDLING**: Implement a "Mini-Taper" before these B-priority races while maintaining the overall block goal. ${bRaceTapers.join('; ')}.\n`
+    : ''
 
   const allowedTypes = (block.plan as any).activityTypes || ['Ride']
   const allowedTypesString = Array.isArray(allowedTypes) ? allowedTypes.join(', ') : 'Ride'
@@ -473,8 +495,7 @@ Generate a detailed daily training plan for each week in this block (${block.dur
 - **WEEK NUMBERING**: You MUST use block-relative week numbers (1, 2, 3...) in your response, matching the numbering in the "WEEKLY SCHEDULE CONSTRAINTS" below.
 - **RESPECT LOCKED WORKOUTS**: You MUST include the "LOCKED/ANCHOR WORKOUTS" in your plan on their specific days. Do not schedule conflicting workouts on those days unless it's a multi-session day. Account for their TSS.
 - **RESPECT AVAILABILITY**: Do not schedule sessions on days marked as rest day or outside declared slots, unless athlete custom instructions explicitly override this.
-- **B-RACE HANDLING**: If the block focus includes "_WITH_RACE", implement a "Mini-Taper" on the 2 days prior to the race date while maintaining the overall block goal.
-- ONLY use the "Allowed Workout Types" listed above, UNLESS the athlete's custom instructions explicitly request otherwise (Custom Instructions take precedence).
+${bRaceInstruction}- ONLY use the "Allowed Workout Types" listed above, UNLESS the athlete's custom instructions explicitly request otherwise (Custom Instructions take precedence).
 - Ensure progressive overload from week 1 to ${block.durationWeeks - 1}.
 - Ensure the recovery week (if applicable) has clearly reduced volume and intensity versus prior loading weeks.
 - Quantify recovery intent in your rationale (what was reduced and why).

@@ -10,7 +10,9 @@ import { prisma } from '../../../../../server/utils/db'
 
 const workoutStreamV2 = {
   upsert: vi.fn(),
-  findMany: vi.fn()
+  findMany: vi.fn(),
+  findUnique: vi.fn(),
+  update: vi.fn()
 }
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -196,6 +198,108 @@ describe('workoutStreamRepository', () => {
       workoutStreamV2.upsert.mockRejectedValueOnce(conflict).mockRejectedValueOnce(conflict)
       await expect(workoutStreamRepository.upsert('workout-1', {})).rejects.toBe(conflict)
       expect(workoutStreamV2.upsert).toHaveBeenCalledTimes(2)
+    })
+
+    it('uses scalar workoutId and minimal select on upsert', async () => {
+      await workoutStreamRepository.upsert('workout-1', { time: [0, 1], watts: [200, 210] })
+      const args = workoutStreamV2.upsert.mock.calls.at(-1)![0]
+      expect(args.create.workoutId).toBe('workout-1')
+      expect(args.create.workout).toBeUndefined()
+      expect(args.select).toEqual({ id: true, workoutId: true })
+    })
+  })
+
+  describe('updateMetadata (Finding 2)', () => {
+    it('selects only id on WorkoutStreamV2 and legacy WorkoutStream metadata updates', async () => {
+      workoutStreamV2.findUnique.mockResolvedValueOnce({ id: 'v2-1' })
+      workoutStreamV2.update.mockResolvedValueOnce({ id: 'v2-1' })
+
+      await workoutStreamRepository.updateMetadata('workout-1', { hrZoneTimes: [10, 20] })
+
+      expect(workoutStreamV2.update).toHaveBeenCalledWith({
+        where: { workoutId: 'workout-1' },
+        data: { hrZoneTimes: [10, 20], updatedAt: expect.any(Date) },
+        select: { id: true }
+      })
+
+      workoutStreamV2.findUnique.mockResolvedValueOnce(null)
+      vi.mocked(prisma.workoutStream.findUnique).mockResolvedValueOnce({ id: 'v1-1' } as any)
+      vi.mocked(prisma.workoutStream.update).mockResolvedValueOnce({ id: 'v1-1' } as any)
+
+      await workoutStreamRepository.updateMetadata('workout-2', { powerZoneTimes: [5, 15] })
+
+      expect(prisma.workoutStream.update).toHaveBeenCalledWith({
+        where: { workoutId: 'workout-2' },
+        data: { powerZoneTimes: [5, 15], updatedAt: expect.any(Date) },
+        select: { id: true }
+      })
+    })
+  })
+
+  describe('existsByWorkoutId (Finding 5)', () => {
+    it('checks presence via SQL without reading full stream rows', async () => {
+      vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([
+        {
+          id: 'stream-1',
+          workoutId: 'workout-1',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          hasData: true
+        }
+      ] as any)
+
+      await expect(workoutStreamRepository.existsByWorkoutId('workout-1')).resolves.toBe(true)
+      expect(workoutStreamV2.findMany).not.toHaveBeenCalled()
+      expect(prisma.workoutStream.findUnique).not.toHaveBeenCalled()
+
+      vi.mocked(prisma.$queryRaw)
+        .mockResolvedValueOnce([] as any)
+        .mockResolvedValueOnce([] as any)
+      await expect(workoutStreamRepository.existsByWorkoutId('workout-missing')).resolves.toBe(
+        false
+      )
+    })
+  })
+
+  describe('findZoneTimesByWorkoutIds and findZoneFallbackSeriesByWorkoutIds (Finding 6)', () => {
+    beforeEach(() => {
+      workoutStreamV2.findMany.mockResolvedValue([])
+      vi.mocked(prisma.workoutStream.findMany).mockResolvedValue([])
+    })
+
+    it('reads only cached zone columns without series arrays', async () => {
+      workoutStreamV2.findMany.mockResolvedValueOnce([
+        { workoutId: 'w1', hrZoneTimes: [1, 2, 3, 4, 5], powerZoneTimes: [5, 4, 3, 2, 1] }
+      ])
+
+      const map = await workoutStreamRepository.findZoneTimesByWorkoutIds(['w1'])
+
+      expect(workoutStreamV2.findMany).toHaveBeenCalledWith({
+        where: { workoutId: { in: ['w1'] } },
+        select: { workoutId: true, hrZoneTimes: true, powerZoneTimes: true }
+      })
+      expect(prisma.workoutStream.findMany).not.toHaveBeenCalled()
+      expect(map.get('w1')).toEqual({
+        hrZoneTimes: [1, 2, 3, 4, 5],
+        powerZoneTimes: [5, 4, 3, 2, 1]
+      })
+    })
+
+    it('reads only time plus requested heartrate/watts in fallback series', async () => {
+      workoutStreamV2.findMany.mockResolvedValueOnce([
+        { workoutId: 'w1', time: [0, 1], heartrate: [120, 125] }
+      ])
+
+      const map = await workoutStreamRepository.findZoneFallbackSeriesByWorkoutIds(['w1'], {
+        heartrate: true,
+        watts: false
+      })
+
+      expect(workoutStreamV2.findMany).toHaveBeenCalledWith({
+        where: { workoutId: { in: ['w1'] } },
+        select: { workoutId: true, time: true, heartrate: true }
+      })
+      expect(map.get('w1')).toEqual({ time: [0, 1], heartrate: [120, 125], watts: null })
     })
   })
 
@@ -487,7 +591,7 @@ describe('workoutStreamRepository', () => {
 
       expect(workoutStreamV2.findMany).toHaveBeenCalledWith({
         where: { workoutId: { in: ['workout-1'] } },
-        select: { workoutId: true, watts: true, time: true }
+        select: { workoutId: true, watts: true, time: true, updatedAt: true }
       })
       expect(watts.get('workout-1')).toEqual({ watts: [100, 110, 120], time: null })
       // V2 covered every ID, so the legacy table is never touched.
@@ -513,7 +617,7 @@ describe('workoutStreamRepository', () => {
 
       expect(prisma.workoutStream.findMany).toHaveBeenCalledWith({
         where: { workoutId: { in: ['workout-empty-v2', 'workout-v1-only'] } },
-        select: { workoutId: true, watts: true, time: true }
+        select: { workoutId: true, watts: true, time: true, updatedAt: true }
       })
       expect(watts.get('workout-v2')).toEqual({ watts: [200], time: null })
       expect(watts.get('workout-empty-v2')).toEqual({ watts: [150], time: null })

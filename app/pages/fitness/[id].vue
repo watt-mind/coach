@@ -485,6 +485,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatReadiness } from '#shared/readiness'
   import { useTranslate } from '@tolgee/vue'
   import SleepAnalysis from '~/components/fitness/SleepAnalysis.vue'
   import JsonViewer from '~/components/JsonViewer.vue'
@@ -598,29 +599,32 @@
   const summaryMetrics = computed(() => {
     const w = wellness.value
     if (!w) return []
-    return [
-      {
-        key: 'recoveryScore',
-        label: t.value('detail_recovery'),
-        value: w.recoveryScore,
-        unit: '%'
-      },
-      {
-        key: 'readiness',
-        label: t.value('detail_readiness'),
-        value: w.readiness,
-        unit: w.readiness > 10 ? '%' : ''
-      },
-      {
-        key: 'sleepHours',
-        label: t.value('detail_sleep'),
-        value: formatNumber(w.sleepHours, 1),
-        unit: 'h'
-      },
-      { key: 'hrv', label: 'HRV', value: w.hrv && Math.round(w.hrv), unit: 'ms' }
-    ]
-      .filter((metric) => w[metric.key])
-      .map((metric) => ({ ...metric, trend: getTrend(metric.key) }))
+    return (
+      [
+        {
+          key: 'recoveryScore',
+          label: t.value('detail_recovery'),
+          value: w.recoveryScore,
+          unit: '%'
+        },
+        {
+          key: 'readiness',
+          label: t.value('detail_readiness'),
+          value: w.readiness != null ? formatReadiness(w.readiness, w) : null,
+          unit: ''
+        },
+        {
+          key: 'sleepHours',
+          label: t.value('detail_sleep'),
+          value: formatNumber(w.sleepHours, 1),
+          unit: 'h'
+        },
+        { key: 'hrv', label: 'HRV', value: w.hrv && Math.round(w.hrv), unit: 'ms' }
+      ]
+        // A readiness of 0 is a reading; the other metrics have none at 0.
+        .filter((metric) => (metric.key === 'readiness' ? metric.value != null : w[metric.key]))
+        .map((metric) => ({ ...metric, trend: getTrend(metric.key) }))
+    )
   })
 
   const hasAny = (keys: string[]) => keys.some((key) => wellness.value?.[key])
@@ -806,8 +810,10 @@
 
   // Neutral on purpose: a day's difference from the week is neither good nor bad.
   function getTrend(metric: string) {
-    const current = wellness.value?.[metric]
-    const average = wellness.value?.trends?.[metric]?.avg7
+    const trend = wellness.value?.trends?.[metric]
+    // The trend has readiness as a percentage, the record as it was stored.
+    const current = metric === 'readiness' ? trend?.value : wellness.value?.[metric]
+    const average = trend?.avg7
     if (current == null || !average) return null
 
     const percent = ((current - average) / average) * 100

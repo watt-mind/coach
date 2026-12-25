@@ -11,12 +11,14 @@ import {
   ACTIVE_CHAT_TURN_STATUSES,
   CHAT_TURN_EVENT_TYPE,
   CHAT_TURN_HEARTBEAT_TIMEOUT_MS,
+  CHAT_TURN_QUEUED_SIGNAL,
   CHAT_TURN_TIMEOUT_REASON,
   CHAT_TURN_STATUS,
   type ChatTurnStatus,
   isActiveChatTurnStatus,
   shouldResumeTurn
 } from '../chat/turns'
+import { publishRealtimeSignal } from '../realtime-bus'
 
 type PersistedRequestSnapshot = {
   messages: any[]
@@ -196,6 +198,12 @@ class ChatTurnService {
       where: { id: turnId },
       select: { id: true, status: true }
     })
+
+    // Wake local runner immediately and notify peer instances over the shared Redis channel.
+    ;(
+      globalThis as { __coachWattzChatTurnRunner?: { wake?: () => void } }
+    ).__coachWattzChatTurnRunner?.wake?.()
+    void publishRealtimeSignal(CHAT_TURN_QUEUED_SIGNAL)
 
     return {
       id: runId,
@@ -1003,9 +1011,15 @@ class ChatTurnService {
     })
 
     let recoveredCount = 0
+    let requeuedAny = false
     for (const turn of turns) {
       const result = await this.recoverTurn(turn, now, 'heartbeat_timeout', true, recoveryClaimant)
       if (result !== 'skipped') recoveredCount += 1
+      if (result === 'requeued') requeuedAny = true
+    }
+
+    if (requeuedAny) {
+      void publishRealtimeSignal(CHAT_TURN_QUEUED_SIGNAL)
     }
 
     return recoveredCount

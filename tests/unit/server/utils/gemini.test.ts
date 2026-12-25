@@ -120,6 +120,18 @@ describe('Gemini Utility & Prompt Formatters', () => {
     expect(concise).toContain('TSS: 50')
   })
 
+  it('dates concise summaries by the local day of the athlete (CW-1361)', () => {
+    const evening = {
+      title: 'Evening Ride',
+      type: 'Ride',
+      date: new Date('2026-03-10T01:00:00Z'),
+      durationSec: 3600
+    }
+
+    expect(buildConciseWorkoutSummary([evening], 'America/New_York')).toContain('1. Mar 9:')
+    expect(buildConciseWorkoutSummary([evening])).toContain('1. Mar 10:')
+  })
+
   it('loads flat file mocks with fallback mechanism', () => {
     const mockData = loadFlatFileMock('unknown_operation_xyz')
     expect(mockData).toBeDefined()

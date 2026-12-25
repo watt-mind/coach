@@ -86,20 +86,29 @@ export default defineEventHandler(async (event) => {
     startDate = subDays(now, days)
   }
 
-  // 1. Fetch workouts (Performance)
-  const workouts = await workoutRepository.getForUser(userId, {
-    startDate,
-    endDate: now,
-    tags,
-    includeDuplicates: false
-  })
-
-  // 2. Fetch Wellness (Recovery/Readiness), stored per calendar date
-  const wellness = await wellnessRepository.getForUser(userId, {
-    startDate: getUserLocalDate(timezone, startDate),
-    endDate: getUserLocalDate(timezone, now),
-    select: { date: true, recoveryScore: true, sleepScore: true }
-  })
+  // Fetch lean workout load fields and wellness recovery in parallel.
+  const [workouts, wellness] = await Promise.all([
+    workoutRepository.getForUser(userId, {
+      startDate,
+      endDate: now,
+      tags,
+      includeDuplicates: false,
+      select: {
+        date: true,
+        tss: true,
+        trainingLoad: true,
+        hrLoad: true,
+        trimp: true,
+        type: true,
+        title: true
+      }
+    }),
+    wellnessRepository.getForUser(userId, {
+      startDate: getUserLocalDate(timezone, startDate),
+      endDate: getUserLocalDate(timezone, now),
+      select: { date: true, recoveryScore: true, sleepScore: true }
+    })
+  ])
   const wellnessByDate = new Map(wellness.map((day) => [day.date.toISOString().slice(0, 10), day]))
 
   // 3. Correlate Data

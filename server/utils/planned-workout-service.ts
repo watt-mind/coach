@@ -43,6 +43,7 @@ import {
   writeCanonicalPlannedWorkoutStructure
 } from './canonical-planned-workout-write'
 import { resolveWorkoutTargeting } from '../../trigger/utils/workout-targeting'
+import { isHandSetLoad } from './template-load'
 
 export function normalizePlannedWorkoutDate(value: string | Date) {
   if (typeof value === 'string') {
@@ -158,6 +159,19 @@ async function buildNewStructureWrite(userId: string, body: any) {
   return structureWrite
 }
 
+/** Whether a session scheduled from the library brings a load somebody chose. */
+async function isHandSetLibraryLoad(userId: string, body: any) {
+  if (typeof body.libraryTemplateId !== 'string' || !body.libraryTemplateId) return false
+  const template = await prisma.workoutTemplate.findUnique({
+    where: { id: body.libraryTemplateId },
+    select: { userId: true }
+  })
+  return isHandSetLoad(body.tss, body.workIntensity, body.structuredWorkout, body.type || 'Ride', [
+    userId,
+    ...(template ? [template.userId] : [])
+  ])
+}
+
 /**
  * Throws what `createPlannedWorkoutForUser` would refuse in a new workout, without writing anything.
  * For callers that delete or replace something first.
@@ -198,8 +212,15 @@ export async function createPlannedWorkoutForUser(
     body.startTime ? null : await getDefaultWorkoutStartTime(userId)
   )
   const structureWrite = await buildNewStructureWrite(userId, body)
-  // A TSS the coach entered in a template stands over the structure's estimate.
-  if (options.keepTss && structureWrite && body.tss > 0) structureWrite.data.tss = body.tss
+  // A TSS the coach entered in a template stands over the structure's estimate. A calculated one
+  // of a library session is calculated again with the athlete's thresholds.
+  if (
+    structureWrite &&
+    body.tss > 0 &&
+    (options.keepTss || (await isHandSetLibraryLoad(userId, body)))
+  ) {
+    structureWrite.data.tss = body.tss
+  }
   body = {
     ...body,
     ...(structureWrite ? structureWrite.data : {})

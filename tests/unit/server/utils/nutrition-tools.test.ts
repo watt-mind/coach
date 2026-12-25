@@ -406,6 +406,30 @@ describe('nutrition chat tools', () => {
     expect(result.totals.water_ml).toBe(expected)
   })
 
+  it('drops the fluid of a drink that is replaced by food', async () => {
+    const tools = nutritionTools(userId, 'UTC', aiSettings)
+    let row: any = {
+      id: 'nutrition-1',
+      snacks: [{ id: 'item-1', name: 'Water', amount: 500, unit: 'ml', water_ml: 500 }]
+    }
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => row)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockImplementation(
+      async (_id: string, _at: Date, data: any) => (row = { ...row, ...data })
+    )
+
+    await (tools.patch_nutrition_items.execute as any)({
+      date: '2026-03-10',
+      meal_type: 'snacks',
+      updates: [
+        { item_id: 'item-1', replaced: true, name: 'Banana', amount: 120, unit: 'g', calories: 105 }
+      ]
+    })
+
+    expect(row.snacks[0]).toMatchObject({ name: 'Banana', amount: 120, unit: 'g' })
+
+    expect(row.snacks[0].fluidMl).toBe(0)
+  })
+
   it.each([
     ['a macro-only correction', { calories: 700 }, '2026-01-11T04:00:00Z'],
     ['a new HH:mm time', { logged_at: '19:30' }, '2026-01-11T03:30:00.000Z']
@@ -1022,6 +1046,40 @@ describe('nutrition chat tool writes (CW-1130)', () => {
     await patch({ logged_at })
 
     expect(row.snacks[0].logged_at).toBe(expected)
+  })
+
+  it('deletes items by name without crashing when Yazio product_name entries are present', async () => {
+    const yazioEggs = { id: 'y1', product_name: 'Roerei', calories: 220, protein: 16 }
+    row = {
+      id: 'n1',
+      updatedAt: new Date(0),
+      lunch: [yazioEggs, toast]
+    }
+
+    const removedManual: any = await run(tools().delete_nutrition_item, {
+      date,
+      meal_type: 'lunch',
+      item_name: 'toast'
+    })
+    expect(removedManual.message).toBe('Removed "toast" from lunch.')
+    expect(removedManual.remaining_items).toEqual([yazioEggs])
+    expect(row.lunch).toEqual([yazioEggs])
+
+    const missing: any = await run(tools().delete_nutrition_item, {
+      date,
+      meal_type: 'lunch',
+      item_name: 'Oats'
+    })
+    expect(missing.message).toContain('Roerei')
+
+    const removedYazio: any = await run(tools().delete_nutrition_item, {
+      date,
+      meal_type: 'lunch',
+      item_name: 'roerei'
+    })
+    expect(removedYazio.message).toBe('Removed "roerei" from lunch.')
+    expect(removedYazio.remaining_items).toEqual([])
+    expect(row.lunch).toEqual([])
   })
 })
 

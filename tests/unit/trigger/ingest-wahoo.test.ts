@@ -103,7 +103,7 @@ vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     integration: { findUnique: vi.fn(), update: vi.fn() },
-    workout: { findFirst: vi.fn(), findUnique: vi.fn() },
+    workout: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() },
     fitFile: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() }
   }
 }))
@@ -141,6 +141,7 @@ describe('Wahoo FIT ownership', () => {
       ingestWorkouts: true
     } as any)
     vi.mocked(prisma.workout.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([])
     vi.mocked(fetchWahooWorkouts).mockResolvedValue({ workouts: [workout], total: 1 })
     // Model query filtering and persisted writes so a global hash lookup really
     // selects A's row and reproduces the ownership transfer.
@@ -230,6 +231,20 @@ describe('Wahoo FIT ownership', () => {
     })
     expect(dispatchTask).toHaveBeenCalledTimes(2)
     expectDispatch()
+  })
+
+  it.each([
+    ['imports a ride after an equally long walk', 'Walk', 1],
+    ['skips a copy of the same sport', 'VirtualRide', 0]
+  ])('%s', async (_name, type, dispatched) => {
+    const activity = { date: new Date(workout.starts), durationSec: 240, type: 'Ride' }
+    vi.mocked(normalizeWahooWorkout).mockReturnValue(activity as any)
+    const date = new Date(activity.date.getTime() - 240_000)
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([
+      { id: 'i', type, durationSec: 240, date }
+    ] as any)
+    await (ingestWahooTask as any).run(payload)
+    expect(dispatchTask).toHaveBeenCalledTimes(dispatched)
   })
 
   it('drops nulls and an unknown sport from a summary update', async () => {

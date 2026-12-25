@@ -29,6 +29,8 @@ import {
   getActiveWellnessEventsForDate,
   getWellnessEventOverlaysForUser
 } from './wellnessEventService'
+import { formatReadiness } from '../../../shared/readiness'
+import { getReadinessScale } from '../readiness-scale'
 
 // Define the schema for the AI analysis
 const wellnessAnalysisSchema = {
@@ -146,7 +148,8 @@ async function saveAnalysisOutcome(
 export async function analyzeWellness(
   wellnessId: string,
   userId: string,
-  context?: TaskAttemptContext
+  context?: TaskAttemptContext,
+  counted = true
 ) {
   // Fetch the wellness record
   const wellness = await prisma.wellness.findUnique({
@@ -264,6 +267,8 @@ export async function analyzeWellness(
         sleepScore: true,
         recoveryScore: true,
         readiness: true,
+        lastSource: true,
+        history: true,
         stress: true,
         fatigue: true,
         soreness: true
@@ -272,6 +277,8 @@ export async function analyzeWellness(
     })
 
     const historySleepHours = history.map(getSleepHours).filter((hours) => hours != null)
+
+    const readinessScale = await getReadinessScale(userId)
 
     // Format recent history (last 5 days) for trend context
     const recentHistory = history
@@ -285,14 +292,18 @@ export async function analyzeWellness(
         const hours = getSleepHours(h)
         if (hours != null) parts.push(`Sleep:${hours.toFixed(1)}h`)
         if (h.recoveryScore) parts.push(`Rec:${h.recoveryScore}%`)
-        if (h.readiness) parts.push(`Ready:${h.readiness}`)
+        if (h.readiness != null) {
+          parts.push(`Ready:${formatReadiness(h.readiness, { ...h, readinessScale })}`)
+        }
         return parts.join(' ')
       })
       .join('\n')
 
     // Construct the prompt
     const readinessLabel =
-      (wellness.readiness || 0) > 10 ? `${wellness.readiness}%` : `${wellness.readiness}/10`
+      wellness.readiness == null
+        ? 'N/A'
+        : formatReadiness(wellness.readiness, { ...wellness, readinessScale })
 
     // Extract detailed metrics from raw JSON (Whoop/Intervals source)
     const rawData = wellness.rawJson as any
@@ -425,7 +436,8 @@ ${formatAthleteIdentity(aiSettings)}
         userId,
         operation: 'wellness_analysis',
         entityType: 'Wellness',
-        entityId: wellnessId
+        entityId: wellnessId,
+        counted
       }
     )
 

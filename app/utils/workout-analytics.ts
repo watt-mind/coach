@@ -1,4 +1,5 @@
 import { DEFAULT_WORKOUT_LIMITS } from '#shared/structured-workout-contract'
+import { plannedStepReps } from '#shared/planned-step-traversal'
 
 export interface ZoneDistribution {
   zoneIndex: number
@@ -21,8 +22,7 @@ const DEFAULT_FLATTEN_OPTIONS: Required<FlattenWorkoutStepsOptions> = {
 
 /** How often a repeat group, or a single step with its own count, is done. */
 export function getStepRepeats(step: any, maxReps: number = DEFAULT_WORKOUT_LIMITS.maxRepeat) {
-  const reps = Math.trunc(Number(step?.reps ?? step?.repeat ?? step?.intervals))
-  return reps > 1 ? Math.min(reps, maxReps) : 1
+  return Math.min(plannedStepReps(step || {}), maxReps)
 }
 
 export function flattenWorkoutSteps(steps: any[], options: FlattenWorkoutStepsOptions = {}): any[] {

@@ -515,4 +515,18 @@ describe('fitbit totals next to food from elsewhere', () => {
 
     expect(merged).toMatchObject({ calories: 500, carbs: 90 })
   })
+
+  it('rounds top-level Int columns (calories, waterMl, caloriesGoal) in normalizeFitbitNutrition', () => {
+    const normalized = normalizeFitbitNutrition(
+      { foods: [], summary: { calories: 1845.7 } },
+      { summary: { water: 236.588 } },
+      { goals: { calories: 2200.4 } },
+      'user-1',
+      '2026-07-21'
+    )
+
+    expect(normalized.calories).toBe(1846)
+    expect(normalized.waterMl).toBe(237)
+    expect(normalized.caloriesGoal).toBe(2200)
+  })
 })

@@ -15,9 +15,9 @@ export interface PlannedRepeatRow {
   depth: number
 }
 
-/** Repeat count of a container: whole and at least 1, whatever was stored. */
+/** Repeat count of a container or a single step: whole and at least 1, whatever was stored. */
 export function plannedStepReps(node: PlannedStepNode): number {
-  const reps = Math.trunc(Number(node.reps || 1))
+  const reps = Math.trunc(Number(node.reps || node.repeat || node.intervals || 1))
   return Number.isFinite(reps) ? Math.max(1, reps) : 1
 }
 
@@ -30,8 +30,8 @@ export function plannedStepDurationSeconds(step: PlannedStepNode): number {
 
 /**
  * Lists the steps of a structured workout in the order they are performed. Nodes with child steps
- * are containers: their children are repeated, and each repeat of more than one is announced by a
- * `repeat` row. Untimed steps are included, so that callers can decide what to do with them.
+ * are containers: their children are repeated. A single step can have repeats too. Each repeat of
+ * more than one is announced by a `repeat` row. Untimed steps are included, so that callers can decide what to do with them.
  */
 export function traversePlannedSteps(
   nodes: unknown,
@@ -45,13 +45,19 @@ export function traversePlannedSteps(
     if (!node || typeof node !== 'object') continue
     const path = `${parentPath}${index}`
 
+    const reps = plannedStepReps(node)
+    if (reps > 1) rows.push({ kind: 'repeat', reps, depth })
+
     if (!Array.isArray(node.steps) || node.steps.length === 0) {
-      rows.push({ kind: 'step', step: node, depth, path })
+      if (reps === 1) rows.push({ kind: 'step', step: node, depth, path })
+      else {
+        for (let rep = 0; rep < reps; rep++) {
+          rows.push({ kind: 'step', step: node, depth: depth + 1, path: `${path}-${rep}` })
+        }
+      }
       continue
     }
 
-    const reps = plannedStepReps(node)
-    if (reps > 1) rows.push({ kind: 'repeat', reps, depth })
     for (let rep = 0; rep < reps; rep++) {
       rows.push(
         ...traversePlannedSteps(node.steps, reps > 1 ? depth + 1 : depth, `${path}-${rep}-`)

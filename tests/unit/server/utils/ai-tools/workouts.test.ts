@@ -14,6 +14,7 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
     getForUser: vi.fn(),
     count: vi.fn().mockResolvedValue(12),
     getById: vi.fn(),
+    create: vi.fn(),
     update: vi.fn(),
     markAnalysisOutdated: vi.fn(async () => true)
   }
@@ -58,7 +59,8 @@ vi.mock('../../../../../server/utils/db', () => ({
       updateMany: vi.fn()
     },
     plannedWorkout: {
-      findFirst: vi.fn()
+      findFirst: vi.fn(),
+      update: vi.fn()
     }
   }
 }))
@@ -75,6 +77,19 @@ describe('workoutTools', () => {
   })
 
   describe('get_recent_workouts', () => {
+    it('counts today as one of the days asked for', async () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-03-08T12:00:00Z'))
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
+
+      await tools.get_recent_workouts.execute!({ days: 7 }, {} as any)
+
+      expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!.where).toEqual({
+        date: { gte: new Date('2026-03-02T00:00:00Z') }
+      })
+      vi.useRealTimers()
+    })
+
     it('lists the whole period and counts with the same filter when days is given', async () => {
       vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
 
@@ -907,6 +922,58 @@ describe('workoutTools', () => {
           'Completed workout not found. Planned workouts must be changed with the planned-workout tools.'
       })
       expect(workoutRepository.update).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('create_manual_workout', () => {
+    it('rejects an unowned or missing planned_workout_id before creating a workout', async () => {
+      vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(null)
+
+      const result = await tools.create_manual_workout.execute(
+        {
+          title: 'Morning Run',
+          date: '2026-04-02',
+          duration_seconds: 1800,
+          type: 'Run',
+          planned_workout_id: 'pw-other-user'
+        },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toEqual({ error: 'Planned workout not found.' })
+      expect(prisma.plannedWorkout.findFirst).toHaveBeenCalledWith({
+        where: { id: 'pw-other-user', userId },
+        select: { id: true }
+      })
+      expect(workoutRepository.create).not.toHaveBeenCalled()
+      expect(prisma.plannedWorkout.update).not.toHaveBeenCalled()
+    })
+
+    it('generates unique externalIds even when called in the same millisecond', async () => {
+      const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1700000000000)
+      try {
+        vi.mocked(workoutRepository.create).mockImplementation(async (data: any) => ({
+          id: `w-${data.externalId}`,
+          ...data
+        }))
+
+        await tools.create_manual_workout.execute(
+          { title: 'Run 1', date: '2026-04-02', duration_seconds: 1800, type: 'Run' },
+          { toolCallId: '1', messages: [], context: {} }
+        )
+        await tools.create_manual_workout.execute(
+          { title: 'Run 2', date: '2026-04-02', duration_seconds: 1800, type: 'Run' },
+          { toolCallId: '2', messages: [], context: {} }
+        )
+
+        const firstId = vi.mocked(workoutRepository.create).mock.calls[0]![0].externalId
+        const secondId = vi.mocked(workoutRepository.create).mock.calls[1]![0].externalId
+        expect(firstId).toMatch(/^manual-/)
+        expect(secondId).toMatch(/^manual-/)
+        expect(firstId).not.toBe(secondId)
+      } finally {
+        nowSpy.mockRestore()
+      }
     })
   })
 })

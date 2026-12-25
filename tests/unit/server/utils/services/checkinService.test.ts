@@ -141,7 +141,7 @@ vi.mock('../../../../../server/utils/gemini', () => ({
 }))
 
 describe('check-in stream context', () => {
-  it.each(['v2', 'v1', 'absent'])('reads baseline zone context from %s', async (storage) => {
+  it('does not fetch unused workout streams when generating daily check-in', async () => {
     vi.clearAllMocks()
     const { prisma } = await import('../../../../../server/utils/db')
     const { workoutRepository } =
@@ -160,35 +160,23 @@ describe('check-in stream context', () => {
     vi.mocked(workoutRepository.getForUser).mockResolvedValue([
       { id: 'ride', date: new Date() }
     ] as any)
-    const rows = [{ workoutId: 'ride', hrZoneTimes: [100], powerZoneTimes: [200] }]
-    vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValue(
-      storage === 'v2' ? (rows as any) : []
-    )
-    vi.mocked(prisma.workoutStream.findMany).mockResolvedValue(
-      storage === 'v1' ? (rows as any) : []
-    )
     const { generateStructuredAnalysis } = await import('../../../../../server/utils/gemini')
     vi.mocked(generateStructuredAnalysis).mockResolvedValue({ questions: [] } as any)
     vi.mocked(dailyCheckinRepository.updateIfStatus).mockResolvedValue(true)
+
     const result = await runGenerateDailyCheckin({
       userId: 'user',
       checkinId: 'checkin',
       source: 'auto',
       date: new Date('2026-03-15')
     })
+
     expect(result.success).toBe(true)
     // The current values cover the 15th, so the projection starts on the next day.
     const [from, to] = vi.mocked(calculateProjectedPMC).mock.calls[0]!
     expect([from, to]).toEqual([new Date('2026-03-16'), new Date('2026-03-22')])
-    expect(prisma.workoutStreamV2.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { workoutId: { in: ['ride'] } },
-        select: expect.objectContaining({ hrZoneTimes: true, powerZoneTimes: true })
-      })
-    )
-    const query = vi.mocked(prisma.workoutStreamV2.findMany).mock.calls[0]?.[0] as any
-    expect(query.select).not.toHaveProperty('cadence')
-    if (storage !== 'v2') expect(prisma.workoutStream.findMany).toHaveBeenCalled()
+    expect(prisma.workoutStreamV2.findMany).not.toHaveBeenCalled()
+    expect(prisma.workoutStream.findMany).not.toHaveBeenCalled()
   })
 })
 
@@ -209,6 +197,48 @@ describe('a second generation request for the same day', () => {
 })
 
 describe('logged symptoms in the check-in prompt', () => {
+  it.each([
+    ['yesterday', '2026-03-14', false],
+    ['today', '2026-03-15', true]
+  ])('counts a note of %s without an end as active: %s, %s', async (_day, start, isActive) => {
+    vi.clearAllMocks()
+    const { prisma } = await import('../../../../../server/utils/db')
+    const { getUserTimezone } = await import('../../../../../server/utils/date')
+    const { generateStructuredAnalysis } = await import('../../../../../server/utils/gemini')
+    const { getCurrentFitnessSummary, calculateProjectedPMC } =
+      await import('../../../../../server/utils/training-stress')
+    vi.mocked(getUserTimezone).mockResolvedValue('UTC')
+    vi.mocked(getCurrentFitnessSummary).mockResolvedValue({ ctl: 0, atl: 0 } as any)
+    vi.mocked(calculateProjectedPMC).mockReturnValue([])
+    for (const model of ['goal', 'event', 'athleteJourneyEvent'] as const) {
+      vi.mocked(prisma[model].findMany).mockResolvedValue([])
+    }
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(dailyCheckinRepository.getHistory).mockResolvedValue([])
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({ questions: [] } as any)
+    vi.mocked(dailyCheckinRepository.updateIfStatus).mockResolvedValue(true)
+    vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([
+      {
+        title: 'Caught a cold',
+        category: 'SICK',
+        startDate: new Date(start),
+        endDate: null,
+        source: 'intervals',
+        rawJson: {}
+      }
+    ] as any)
+
+    await runGenerateDailyCheckin({
+      userId: 'user',
+      checkinId: 'checkin',
+      source: 'auto',
+      date: new Date('2026-03-15')
+    })
+
+    const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0] as string
+    expect(prompt.includes('Caught a cold')).toBe(isActive)
+  })
+
   it("shows the severity out of ten on the athlete's day", async () => {
     vi.clearAllMocks()
     const { prisma } = await import('../../../../../server/utils/db')
@@ -244,5 +274,60 @@ describe('logged symptoms in the check-in prompt', () => {
     expect(vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]).toContain(
       '[2026-03-14] [FATIGUE] SYMPTOM (Severity: 8/10)'
     )
+  })
+})
+
+describe('days in the check-in prompt', () => {
+  it('reads the history by calendar day and dates workouts on the athlete day', async () => {
+    vi.clearAllMocks()
+    const { prisma } = await import('../../../../../server/utils/db')
+    const { formatUserDate, getUserTimezone } = await import('../../../../../server/utils/date')
+    const { workoutRepository } =
+      await import('../../../../../server/utils/repositories/workoutRepository')
+    const { wellnessRepository } =
+      await import('../../../../../server/utils/repositories/wellnessRepository')
+    const { generateStructuredAnalysis } = await import('../../../../../server/utils/gemini')
+    const { getCurrentFitnessSummary, calculateProjectedPMC } =
+      await import('../../../../../server/utils/training-stress')
+    vi.mocked(getUserTimezone).mockResolvedValue('America/Los_Angeles')
+    vi.mocked(getCurrentFitnessSummary).mockResolvedValue({ ctl: 0, atl: 0 } as any)
+    vi.mocked(calculateProjectedPMC).mockReturnValue([])
+    for (const model of ['goal', 'event', 'calendarNote', 'athleteJourneyEvent'] as const) {
+      vi.mocked(prisma[model].findMany).mockResolvedValue([])
+    }
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(dailyCheckinRepository.getHistory).mockResolvedValue([])
+    const date = new Date('2026-03-15T04:30:00Z')
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([
+      { id: 'ride', title: 'Recovery spin', date, tss: 0 }
+    ] as any)
+    vi.mocked(wellnessRepository.getByDate).mockResolvedValue({ readiness: 0 } as any)
+    vi.mocked(formatUserDate).mockReturnValue('2026-03-14')
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({ questions: [] } as any)
+    vi.mocked(dailyCheckinRepository.updateIfStatus).mockResolvedValue(true)
+
+    await runGenerateDailyCheckin({
+      userId: 'user',
+      checkinId: 'checkin',
+      source: 'auto',
+      date: new Date('2026-03-15T00:00:00Z')
+    })
+
+    expect(dailyCheckinRepository.getHistory).toHaveBeenCalledWith(
+      'user',
+      new Date('2026-03-08T00:00:00Z'),
+      new Date('2026-03-14T00:00:00Z')
+    )
+    expect(prisma.plannedWorkout.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          date: { gt: new Date('2026-03-15T00:00:00Z'), lte: new Date('2026-03-22T00:00:00Z') }
+        })
+      })
+    )
+    expect(formatUserDate).toHaveBeenCalledWith(date, 'America/Los_Angeles', 'yyyy-MM-dd')
+    const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0] as string
+    expect(prompt).toContain('- 2026-03-14: Recovery spin (0 TSS)')
+    expect(prompt).toContain('- Readiness Score: 0/10')
   })
 })

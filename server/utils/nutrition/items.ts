@@ -1,19 +1,138 @@
 /** Edits to stored food items, shared by the items endpoint and the chat tools. */
+import {
+  parseQuantity,
+  portionFactor,
+  portionOf,
+  scaleNutrient
+} from '../../../shared/food-portion'
 import { normalizeFluidFields } from './totals'
 
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 
+const FLUID_FIELDS = ['water_ml', 'fluidMl', 'waterMl']
+const EXTRA_NUTRIENTS = [
+  'fiber',
+  'sugar',
+  'sodium',
+  'sodium_mg',
+  'caffeine',
+  'caffeine_mg',
+  'saturated_fat',
+  'saturated_fat_g',
+  'potassium',
+  'magnesium',
+  'alcohol'
+]
+const PORTION_FIELDS = ['calories', 'protein', 'carbs', 'fat', ...EXTRA_NUTRIENTS, ...FLUID_FIELDS]
+
+// What describes the food an item held before another food was put in its place
+const REPLACED_FIELDS = [
+  'calories',
+  'protein',
+  'carbs',
+  'fat',
+  'absorptionType',
+  'absorption_type',
+  'amount',
+  'unit',
+  ...EXTRA_NUTRIENTS,
+  ...FLUID_FIELDS,
+  'noFluid',
+  'hydrationFactor',
+  'hydrationContributionMl',
+  'quantity',
+  'entryType',
+  'setsHydrationTotal',
+  'addsToSyncedTotal'
+]
+
 /**
- * Applies an edit to a stored item and keeps its fluid fields in step. Clients send the stored
- * `water_ml` back unchanged, and it would otherwise win over a corrected amount or unit.
+ * The stored values the edit does not give, brought to the new amount of the same unit. Null when
+ * there is nothing to scale.
  */
-export function applyItemEdit(stored: Record<string, any>, edit: Record<string, any>) {
-  const merged: Record<string, any> = { ...stored, ...edit }
+function scaledToAmount(stored: Record<string, any>, edit: Record<string, any>) {
+  const to =
+    edit.amount !== undefined
+      ? { amount: Number(edit.amount), unit: String(edit.unit ?? stored.unit ?? '') }
+      : edit.unit === undefined
+        ? parseQuantity(edit.quantity)
+        : null
+  const factor = portionFactor(portionOf(stored), to)
+  if (!factor) return null
+
+  // The fluid fields name one volume: a given one must not be outweighed by a scaled other
+  const fluidGiven = FLUID_FIELDS.some((field) => edit[field] !== undefined)
+  const scaled: Record<string, number> = {}
+
+  for (const field of PORTION_FIELDS) {
+    const value = stored[field]
+    if (edit[field] !== undefined || value == null || value === '') continue
+    if (fluidGiven && FLUID_FIELDS.includes(field)) continue
+    if (Number.isFinite(Number(value))) {
+      scaled[field] = scaleNutrient(Number(value), factor)
+    }
+  }
+
+  return scaled
+}
+
+/** An amount without a unit counts in the unit of food that has only a quantity text. */
+function withStoredUnit(stored: Record<string, any>, edit: Record<string, any>) {
+  if (edit.amount === undefined || edit.unit !== undefined || edit.quantity !== undefined) {
+    return edit
+  }
+  if (Number(stored.amount) > 0) return edit
+  const portion = parseQuantity(stored.quantity)
+  return portion ? { ...edit, unit: portion.unit } : edit
+}
+
+/**
+ * An edit of the quantity text alone, with the amount and unit it names. Food that has only the
+ * text keeps it so while the unit stays: its values are scaled by the text.
+ */
+function withQuantityAsAmount(stored: Record<string, any>, edit: Record<string, any>) {
+  const portion = parseQuantity(edit.quantity)
+  if (!portion || edit.amount !== undefined || edit.unit !== undefined) return edit
+  if (edit.quantity === stored.quantity) return edit
+  if (stored.amount == null && portionFactor(portionOf(stored), portion)) return edit
+  return { ...edit, ...portion }
+}
+
+/**
+ * Applies an edit to a stored item and keeps its nutrients and fluid fields in step. A field the
+ * edit gives is stored as given. Clients send the stored `water_ml` back unchanged, and it would
+ * otherwise win over a corrected amount or unit. `replaced` says that the item now holds another
+ * food, so nothing that described the old one is kept or scaled.
+ */
+export function applyItemEdit(
+  stored: Record<string, any>,
+  given: Record<string, any>,
+  { replaced = false } = {}
+) {
+  const edit = withStoredUnit(stored, withQuantityAsAmount(stored, given))
+
+  if (replaced) {
+    const kept = Object.fromEntries(
+      Object.entries(stored).filter(([field]) => !REPLACED_FIELDS.includes(field))
+    )
+    return normalizeFluidFields({ calories: 0, protein: 0, carbs: 0, fat: 0, ...kept, ...edit })
+  }
+
+  const scaled = scaledToAmount(stored, edit)
+  const merged: Record<string, any> = { ...stored, ...scaled, ...edit }
   const amountChanged =
     edit.amount !== undefined && Number(edit.amount) !== Number(stored.amount ?? 0)
   const unitChanged = edit.unit !== undefined && edit.unit !== (stored.unit ?? '')
   const storedWater = stored.water_ml ?? stored.fluidMl ?? stored.waterMl
   const waterChanged = edit.water_ml !== undefined && edit.water_ml !== Number(storedWater ?? 0)
+
+  // The quantity text and the amount with its unit name one portion
+  if (edit.quantity === undefined) {
+    if (amountChanged || unitChanged) delete merged.quantity
+  } else if (edit.quantity !== stored.quantity) {
+    if (edit.amount === undefined) delete merged.amount
+    if (edit.amount === undefined && edit.unit === undefined) delete merged.unit
+  }
 
   // A unit that gives no volume (e.g. glass or cup) can't replace the stored one
   const describesFluid =
@@ -27,7 +146,9 @@ export function applyItemEdit(stored: Record<string, any>, edit: Record<string, 
     return normalizeFluidFields(edit.water_ml === 0 ? { ...rest, noFluid: true } : rest)
   }
 
-  if ((amountChanged || unitChanged) && describesFluid) {
+  // More of a food that was corrected to hold no fluid still holds none
+  const staysDry = scaled && stored.noFluid
+  if ((amountChanged || unitChanged) && describesFluid && !staysDry) {
     const { fluidMl, water_ml, waterMl, noFluid, hydrationFactor, ...rest } = merged
     return normalizeFluidFields(rest)
   }
@@ -57,21 +178,32 @@ function comparableValue(item: Record<string, any>, field: string) {
 /**
  * Reduces an edit to the fields the athlete changed, given the item as it was when the editor
  * opened. Everything else keeps its stored value, which may be newer. Returns null when the same
- * field was changed in both places.
+ * field was changed in both places. With `nutrientsMatchAmount`, the nutrients of a changed amount
+ * count as changed too, as the athlete saw them beside it.
  */
 export function pickChangedFields(
   stored: Record<string, any>,
   original: Record<string, any>,
-  edit: Record<string, any>
+  edit: Record<string, any>,
+  { nutrientsMatchAmount = false } = {}
 ): Record<string, any> | null {
   const changes: Record<string, any> = {}
+  const openedAmount = Number(portionOf(original)?.amount ?? original.amount) || 0
+  const given =
+    nutrientsMatchAmount && openedAmount !== comparableValue(edit, 'amount')
+      ? ['calories', 'protein', 'carbs', 'fat']
+      : []
+
+  // The editor shows the quantity text of food logged in the chat as amount and unit
+  const withPortion = (item: Record<string, any>) =>
+    Number(item.amount) > 0 ? item : { ...item, ...portionOf(item) }
 
   for (const field of [...EDITABLE_NUMBERS, ...EDITABLE_TEXTS]) {
     if (edit[field] === undefined) continue
-    const [now, opened, wanted] = [stored, original, edit].map((item) =>
+    const [now, opened, wanted] = [withPortion(stored), withPortion(original), edit].map((item) =>
       comparableValue(item, field)
     )
-    if (wanted === opened) continue
+    if (wanted === opened && !given.includes(field)) continue
     if (now !== opened && now !== wanted) return null
     changes[field] = edit[field]
   }

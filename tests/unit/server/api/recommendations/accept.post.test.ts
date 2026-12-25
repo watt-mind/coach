@@ -241,7 +241,13 @@ describe('POST /api/recommendations/[id]/accept', () => {
     })
     expect(prisma.activityRecommendation.update).toHaveBeenCalledWith({
       where: { id: 'rec-legacy' },
-      data: { plannedWorkoutId: 'planned-1' }
+      data: {
+        plannedWorkoutId: 'planned-1',
+        analysisJson: expect.objectContaining({
+          suggested_modifications: expect.anything(),
+          acceptance: expect.objectContaining({ plannedWorkoutId: 'planned-1' })
+        })
+      }
     })
   })
 
@@ -548,7 +554,13 @@ describe('POST /api/recommendations/[id]/accept', () => {
     })
     expect(prisma.activityRecommendation.update).toHaveBeenCalledWith({
       where: { id: 'rec-1' },
-      data: { plannedWorkoutId: 'planned-1' }
+      data: {
+        plannedWorkoutId: 'planned-1',
+        analysisJson: expect.objectContaining({
+          suggested_modifications: expect.anything(),
+          acceptance: expect.objectContaining({ plannedWorkoutId: 'planned-1' })
+        })
+      }
     })
     expect(tasks.trigger).not.toHaveBeenCalled()
     expect(result).toEqual({

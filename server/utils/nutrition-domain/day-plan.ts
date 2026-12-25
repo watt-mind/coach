@@ -1,5 +1,6 @@
 import { slugifySlot } from '../../../shared/window-keys'
 import { extractWorkoutTemperatureC, getEstimatedSweatRateLph } from '../nutrition/sweat-rate'
+import { namesExcludedFood } from '../nutrition/dietary-constraints'
 import { calculateDailyCalorieBreakdown, calculateMacroTargetCalories } from './energy'
 import type { FuelingProfile, SerializedFuelingPlan, SerializedFuelingWindow } from './types'
 
@@ -361,9 +362,15 @@ function limitsMealCarbs(strategy: string | undefined, type: 'PRE_WORKOUT' | 'PO
   return strategy === 'LOW_FIBER_LIQUID' || (strategy === 'TRAIN_LOW' && type === 'PRE_WORKOUT')
 }
 
-function extractSupplements(durationHours: number, intensity: number): string[] {
+function extractSupplements(
+  durationHours: number,
+  intensity: number,
+  dietaryConstraints: string[] = []
+): string[] {
   const supplements: string[] = []
-  if (intensity > 0.85) supplements.push('Caffeine (3-6mg/kg)')
+  if (intensity > 0.85 && !namesExcludedFood(['caffeine'], dietaryConstraints)) {
+    supplements.push('Caffeine (3-6mg/kg)')
+  }
   if (intensity > 0.9 && durationHours < 0.5) supplements.push('Sodium Bicarbonate')
   if (durationHours > 3) supplements.push('Electrolytes')
   return supplements
@@ -575,7 +582,11 @@ export function buildDayFuelingPlan(
             state === 1 ? 'Eco' : state === 2 ? 'Steady' : 'Performance'
           }): ${Math.round(workout.durationHours * 10) / 10}h ${workout.title || 'session'}.`,
           status: 'PENDING',
-          supplements: extractSupplements(workout.durationHours, workout.normalizedIntensity),
+          supplements: extractSupplements(
+            workout.durationHours,
+            workout.normalizedIntensity,
+            profile.dietaryConstraints
+          ),
           plannedWorkoutId: workout.id,
           plannedWorkoutIds: sessionIds([workout]),
           workoutTitle: workout.title

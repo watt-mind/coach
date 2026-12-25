@@ -46,22 +46,29 @@ export default defineEventHandler(async (event) => {
   }
 
   const today = getUserLocalDate(timezone)
-  const settings = await getUserNutritionSettings(athleteId)
+  const endDate = new Date(today)
+  endDate.setUTCDate(today.getUTCDate() + UPCOMING_DAYS - 1)
+
+  const [settings, dayPlans] = await Promise.all([
+    getUserNutritionSettings(athleteId),
+    metabolicService.calculateFuelingPlansForRange(athleteId, today, endDate, {
+      persist: false
+    })
+  ])
 
   const upcomingFuelingPlan = []
   for (let i = 0; i < UPCOMING_DAYS; i++) {
     const date = new Date(today)
     date.setUTCDate(today.getUTCDate() + i)
+    const dateKey = formatDateUTC(date)
 
-    const dayPlan = await metabolicService.calculateFuelingPlanForDate(athleteId, date, {
-      persist: false
-    })
-    const plan = dayPlan.plan as any
+    const dayPlan = dayPlans.get(dateKey)
+    const plan = dayPlan?.plan as any
     const totals = plan?.dailyTotals
     const state = totals?.fuelState || 1
 
     upcomingFuelingPlan.push({
-      date: formatDateUTC(date),
+      date: dateKey,
       state,
       label: state === 3 ? 'Performance' : state === 2 ? 'Steady' : 'Eco',
       carbsTarget: totals ? Math.round(totals.carbs) : null,
