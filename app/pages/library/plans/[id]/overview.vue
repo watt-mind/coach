@@ -98,7 +98,7 @@
                   </div>
                 </template>
 
-                <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                <div class="grid grid-cols-3 gap-4 lg:grid-cols-4">
                   <div>
                     <div class="text-xs font-medium text-muted">
                       {{ t('overview_blocks') }}
