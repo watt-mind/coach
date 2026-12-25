@@ -185,7 +185,8 @@ export default defineEventHandler(async (event) => {
     refs,
     targetPolicy,
     targetFormatPolicy,
-    workoutType: workout.type || ''
+    workoutType: workout.type || '',
+    manualEdit: { previous: workout.structuredWorkout }
   })
   const canonical = adaptStructuredWorkout(normalized, {
     source: 'MANUAL_EDIT',

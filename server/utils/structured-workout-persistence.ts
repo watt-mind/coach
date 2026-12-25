@@ -31,6 +31,8 @@ type NormalizeContext = {
   targetPolicy: TargetPolicy
   targetFormatPolicy: TargetFormatPolicy
   workoutType?: string | null
+  /** A save by hand: the structure it replaces, to tell which metric the athlete switched to. */
+  manualEdit?: { previous: unknown }
 }
 
 export const toPositiveInt = (value: unknown): number | undefined => {
@@ -322,12 +324,26 @@ export function hasKnownStepDurations(
   return steps.length > 0 && steps.every(isKnown)
 }
 
+/** Speed of a run step without a pace, from its effort as a share of the threshold pace. */
+function assumedRunSpeedMps(
+  step: any,
+  refs: { ftp: number; lthr: number; maxHr: number; thresholdPace: number }
+): number | null {
+  if (!(refs.thresholdPace > 0)) return null
+  const share =
+    toIntensityFactorFromTarget(step?.heartRate, 'heartRate', refs) ??
+    toIntensityFactorFromTarget(step?.power, 'power', refs)
+  if (share !== null) return Math.max(0.5, Math.min(1.3, share)) * refs.thresholdPace
+  return step?.type === 'Rest' ? null : defaultRunSpeedFromIntent(step?.intent, refs.thresholdPace)
+}
+
 export function estimateStepDistanceMeters(
   step: any,
   context: {
     refs: { ftp: number; lthr: number; maxHr: number; thresholdPace: number }
     fallbackOrder: StepMetric[]
     workoutType?: string | null
+    assumeSpeed?: boolean
   }
 ): number {
   const explicitDistance = Number(step?.distance || 0)
@@ -339,9 +355,33 @@ export function estimateStepDistanceMeters(
   const durationSec = Number(step?.durationSeconds || step?.duration || 0)
   if (durationSec <= 0) return 0
 
-  const speedMps = inferStepSpeedMps(step, context.refs, context.fallbackOrder)
+  const speedMps =
+    inferStepSpeedMps(step, context.refs, context.fallbackOrder) ||
+    (context.assumeSpeed ? assumedRunSpeedMps(step, context.refs) : null)
   if (!(speedMps && speedMps > 0)) return 0
   return Math.round(durationSec * speedMps)
+}
+
+/** The primary target a step names or, as typed text names none, the only one it has. */
+function handChosenTarget(step: any): StepMetric | undefined {
+  if (step.primaryTarget) return step.primaryTarget as StepMetric
+  const present = (['power', 'heartRate', 'pace'] as StepMetric[]).filter((metric) =>
+    hasMetricTarget(step, metric)
+  )
+  return present.length === 1 ? present[0] : undefined
+}
+
+function collectPrimaryTargets(
+  steps: any[] | undefined,
+  fallbackOrder: StepMetric[],
+  found = new Set<StepMetric>()
+) {
+  for (const step of steps || []) {
+    const primary = normalizePrimaryTarget(step, fallbackOrder)
+    if (primary) found.add(primary)
+    collectPrimaryTargets(step?.steps, fallbackOrder, found)
+  }
+  return found
 }
 
 export function normalizeStructuredWorkoutForPersistence(
@@ -352,6 +392,12 @@ export function normalizeStructuredWorkoutForPersistence(
   const isRun = String(context.workoutType || '')
     .toLowerCase()
     .includes('run')
+  const { manualEdit, targetPolicy } = context
+  const previousPrimaryTargets = collectPrimaryTargets(
+    (manualEdit?.previous as any)?.steps,
+    targetPolicy.fallbackOrder as StepMetric[]
+  )
+  const isSingleTarget = targetPolicy.strictPrimary || !targetPolicy.allowMixedTargetsPerStep
 
   const visitStep = (step: any) => {
     if (!step || typeof step !== 'object') return
@@ -361,6 +407,8 @@ export function normalizeStructuredWorkoutForPersistence(
       if (duration) step.durationSeconds = duration
     }
 
+    const chosenTarget = manualEdit ? handChosenTarget(step) : undefined
+
     const primaryTarget = normalizePrimaryTarget(
       step,
       context.targetPolicy.fallbackOrder as StepMetric[]
@@ -368,7 +416,19 @@ export function normalizeStructuredWorkoutForPersistence(
     if (primaryTarget) step.primaryTarget = primaryTarget
 
     if (isRun) {
-      applyRunTargetPolicyToStep(step, context.targetPolicy)
+      applyRunTargetPolicyToStep(step, context.targetPolicy, {
+        keepPrimaryTarget: Boolean(chosenTarget) && chosenTarget === step.primaryTarget
+      })
+    } else if (
+      // Other sports keep the targets they have, except those left behind by a switch of metric.
+      isSingleTarget &&
+      chosenTarget &&
+      hasMetricTarget(step, chosenTarget) &&
+      !previousPrimaryTargets.has(chosenTarget)
+    ) {
+      if (chosenTarget !== 'power') delete step.power
+      if (chosenTarget !== 'heartRate') delete step.heartRate
+      if (chosenTarget !== 'pace') delete step.pace
     }
 
     applyTargetFormatPolicyToStep(step, context.targetFormatPolicy, {
@@ -380,12 +440,16 @@ export function normalizeStructuredWorkoutForPersistence(
       powerZones: context.refs.powerZones,
       paceZones: context.refs.paceZones
     })
-    applyStepIntentGuard(step, {
-      ftp: context.refs.ftp,
-      lthr: context.refs.lthr,
-      maxHr: context.refs.maxHr,
-      thresholdPace: context.refs.thresholdPace
-    })
+    applyStepIntentGuard(
+      step,
+      {
+        ftp: context.refs.ftp,
+        lthr: context.refs.lthr,
+        maxHr: context.refs.maxHr,
+        thresholdPace: context.refs.thresholdPace
+      },
+      { keepTarget: Boolean(chosenTarget) }
+    )
 
     for (const metric of ['power', 'heartRate', 'pace'] as const) {
       const target = step?.[metric]
@@ -585,6 +649,8 @@ export function computeStructuredWorkoutMetrics(
     refs: { ftp: number; lthr: number; maxHr: number; thresholdPace: number }
     fallbackOrder: StepMetric[]
     workoutType?: string | null
+    /** Gives run steps without a pace a distance estimated from their effort. */
+    assumeSpeed?: boolean
   }
 ) {
   const walk = (
