@@ -1,20 +1,36 @@
+import { clearClaimFlag, readClaimFlag, writeClaimFlag } from '~/utils/claim-storage'
+
 /**
  * After OAuth signup, claim any pending `cw_via` cookie if auth-event attribution missed it.
  * `cw_via` is httpOnly, so we retry on auth changes and /join?via= landings (cookie set server-side).
  */
 export default defineNuxtPlugin(() => {
-  const { status } = useAuth()
+  const { data, status } = useAuth()
   const route = useRoute()
   const claimed = useState('referral-claim-attempted', () => false)
   const inFlight = useState('referral-claim-in-flight', () => false)
 
+  const getStorageKey = () => {
+    const userId = (data.value?.user as any)?.id
+    return userId ? `cw_referral_claim_checked_${userId}` : null
+  }
+
   async function tryClaim() {
     if (status.value !== 'authenticated' || claimed.value || inFlight.value) return
+
+    const storageKey = getStorageKey()
+    if (storageKey && readClaimFlag(storageKey)) {
+      claimed.value = true
+      return
+    }
 
     inFlight.value = true
     try {
       await ($fetch as any)('/api/referrals/claim', { method: 'POST' })
       claimed.value = true
+      if (storageKey) {
+        writeClaimFlag(storageKey)
+      }
     } catch {
       // Leave claimed false so logout/re-auth or /join?via= can retry.
     } finally {
@@ -23,9 +39,9 @@ export default defineNuxtPlugin(() => {
   }
 
   watch(
-    status,
-    (next) => {
-      if (next !== 'authenticated') {
+    () => [status.value, (data.value?.user as any)?.id] as const,
+    ([nextStatus]) => {
+      if (nextStatus !== 'authenticated') {
         claimed.value = false
         return
       }
@@ -40,6 +56,10 @@ export default defineNuxtPlugin(() => {
     ([path, via]) => {
       if (status.value !== 'authenticated' || !via) return
       if (path !== '/join' && !path.startsWith('/join/')) return
+      const storageKey = getStorageKey()
+      if (storageKey) {
+        clearClaimFlag(storageKey)
+      }
       claimed.value = false
       void tryClaim()
     }

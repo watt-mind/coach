@@ -1,4 +1,21 @@
+import { getCurrentScope, onScopeDispose } from 'vue'
+
 export const usePolling = () => {
+  let activeTimer: ReturnType<typeof setTimeout> | null = null
+  let isStopped = false
+
+  const stop = () => {
+    isStopped = true
+    if (activeTimer !== null) {
+      clearTimeout(activeTimer)
+      activeTimer = null
+    }
+  }
+
+  if (getCurrentScope()) {
+    onScopeDispose(stop)
+  }
+
   const poll = async <T>(
     fetchFn: () => Promise<T>,
     checkFn: (data: T) => boolean,
@@ -12,12 +29,23 @@ export const usePolling = () => {
   ) => {
     const { interval = 5000, maxAttempts = 15, onSuccess, onMaxAttemptsReached, onError } = options
 
+    stop()
+    isStopped = false
+
     let attempts = 0
 
+    const scheduleNext = () => {
+      if (isStopped) return
+      activeTimer = setTimeout(executePoll, interval)
+    }
+
     const executePoll = async () => {
+      activeTimer = null
+      if (isStopped) return
       attempts++
       try {
         const data = await fetchFn()
+        if (isStopped) return
 
         if (checkFn(data)) {
           if (onSuccess) onSuccess(data)
@@ -29,8 +57,9 @@ export const usePolling = () => {
           return
         }
 
-        setTimeout(executePoll, interval)
+        scheduleNext()
       } catch (error) {
+        if (isStopped) return
         if (onError) onError(error)
         else console.error('Polling error:', error)
 
@@ -39,15 +68,16 @@ export const usePolling = () => {
           return
         }
 
-        setTimeout(executePoll, interval)
+        scheduleNext()
       }
     }
 
     // Start polling after initial delay
-    setTimeout(executePoll, interval)
+    scheduleNext()
   }
 
   return {
-    poll
+    poll,
+    stop
   }
 }
