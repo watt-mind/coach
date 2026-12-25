@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { prisma } from '../../../utils/db'
 import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
 import { getServerSession } from '../../../utils/session'
@@ -31,20 +32,21 @@ export default defineEventHandler(async (event) => {
   // 2. In the past
   // 3. Not completed (flag is false)
   // 4. Not linked to any actual workout (double check)
-  const pastWorkouts = await prisma.plannedWorkout.findMany({
-    where: {
-      userId,
-      date: {
-        lt: today
-      },
-      managedBy: 'COACH_WATTS',
-      // Saved plan templates store their workouts with placeholder dates in January 1970
-      OR: [{ trainingWeekId: null }, { trainingWeek: { block: { plan: { isTemplate: false } } } }],
-      completed: false,
-      completedWorkouts: {
-        none: {}
-      }
+  const where = {
+    userId,
+    date: {
+      lt: today
     },
+    managedBy: 'COACH_WATTS',
+    // Saved plan templates store their workouts with placeholder dates in January 1970
+    OR: [{ trainingWeekId: null }, { trainingWeek: { block: { plan: { isTemplate: false } } } }],
+    completed: false,
+    completedWorkouts: {
+      none: {}
+    }
+  } satisfies Prisma.PlannedWorkoutWhereInput
+  const pastWorkouts = await prisma.plannedWorkout.findMany({
+    where,
     include: { publishTargets: PUBLISHED_EVENT_TARGETS }
   })
 
@@ -65,9 +67,7 @@ export default defineEventHandler(async (event) => {
     // 2. Delete from local DB
     const idsToDelete = pastWorkouts.map((w) => w.id).filter((id) => !keptIds.includes(id))
     const localDeleteResult = await prisma.plannedWorkout.deleteMany({
-      where: {
-        id: { in: idsToDelete }
-      }
+      where: { ...where, id: { in: idsToDelete } }
     })
     localDeleteCount = localDeleteResult.count
   }

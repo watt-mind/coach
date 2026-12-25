@@ -500,6 +500,7 @@
   "compliance_unscheduled": "予定外のワークアウトを完了",
   "compliance_missed_workout": "予定ワークアウト未実施",
   "compliance_planned_workout": "予定ワークアウト",
+  "compliance_skipped_workout": "予定ワークアウトをスキップ",
   "compliance_no_activity": "アクティビティなし",
   "athlete_card_teammate": "チームメイト",
   "athlete_card_fitness": "フィットネス",

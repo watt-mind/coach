@@ -139,6 +139,7 @@
   "overview_other": "Overig",
   "overview_replace": "Toekomstige trainingen vanaf startdatum vervangen",
   "overview_replace_desc": "Verwijdert onvoltooide geplande trainingen vanaf de startdatum voordat het plan wordt toegepast.",
+  "overview_activate_replaces": "Dit plan vervangt je huidige trainingsplan. Onvoltooide trainingen die Coach Watts daarvoor had gepland, worden vanaf de startdatum verwijderd. Trainingen die je zelf hebt toegevoegd of bewerkt, blijven staan.",
   "architect_cancel": "Annuleren",
   "architect_category": "Categorie",
   "architect_category_placeholder": "Training",

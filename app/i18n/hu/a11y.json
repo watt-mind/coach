@@ -45,6 +45,7 @@
   "status_completed": "Teljesítve",
   "status_missed": "Kihagyva",
   "status_planned": "Tervezett",
+  "status_skipped": "Szándékosan kihagyva",
   "step_type": "Lépés típusa",
   "stream_field": "Adatsor",
   "time_period": "Időszak",

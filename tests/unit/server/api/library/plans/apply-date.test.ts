@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { NOT_COMPLETED } from '../../../../../../server/utils/plan-logic'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
@@ -9,7 +10,7 @@ const { db, createWorkout, deleteWorkout, requireAccess, assertCreatable } = vi.
   assertCreatable: vi.fn(),
   db: {
     trainingPlan: { findFirst: vi.fn() },
-    plannedWorkout: { findMany: vi.fn() }
+    plannedWorkout: { findMany: vi.fn(), count: vi.fn() }
   },
   createWorkout: vi.fn(),
   deleteWorkout: vi.fn(),
@@ -48,6 +49,7 @@ describe(`POST /api/library/plans/:id/apply start date (TZ=${process.env.TZ})`, 
       ]
     })
     db.plannedWorkout.findMany.mockResolvedValue([{ id: 'future-1' }])
+    db.plannedWorkout.count.mockResolvedValue(1)
   })
 
   it.each([
@@ -62,14 +64,14 @@ describe(`POST /api/library/plans/:id/apply start date (TZ=${process.env.TZ})`, 
 
     expect(db.plannedWorkout.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { userId: 'athlete-1', completed: false, date: { gte: new Date(day) } }
+        where: { userId: 'athlete-1', date: { gte: new Date(day) }, ...NOT_COMPLETED }
       })
     )
     expect(deleteWorkout).toHaveBeenCalledWith('athlete-1', 'future-1')
     expect(createWorkout).toHaveBeenCalledWith(
       'athlete-1',
       expect.objectContaining({ date: `${monday}T00:00:00.000Z` }),
-      { publish: true }
+      { publish: true, keepTss: true }
     )
     expect(requireAccess).toHaveBeenCalledWith(expect.anything(), 'athlete-1', ['coaching:write'])
   })
@@ -108,10 +110,29 @@ describe(`POST /api/library/plans/:id/apply start date (TZ=${process.env.TZ})`, 
     await apply('2026-01-01')
 
     expect(createWorkout.mock.calls.map(([, data, options]) => [data.date, options])).toEqual([
-      ['2026-01-05T00:00:00.000Z', { publish: true }],
-      ['2026-01-01T00:00:00.000Z', { publish: true }],
-      ['2026-01-04T00:00:00.000Z', { publish: false }]
+      ['2026-01-05T00:00:00.000Z', { publish: true, keepTss: true }],
+      ['2026-01-01T00:00:00.000Z', { publish: true, keepTss: true }],
+      ['2026-01-04T00:00:00.000Z', { publish: false, keepTss: true }]
     ])
+  })
+
+  it('keeps a workout completed while the others are replaced', async () => {
+    db.plannedWorkout.count.mockResolvedValue(0)
+
+    await apply('2026-01-01')
+
+    expect(deleteWorkout).not.toHaveBeenCalled()
+    expect(createWorkout).toHaveBeenCalledOnce()
+  })
+
+  it('refuses a template without workouts before clearing the calendar', async () => {
+    db.trainingPlan.findFirst.mockResolvedValue({
+      blocks: [{ order: 1, durationWeeks: 1, weeks: [{ weekNumber: 1, workouts: [] }] }]
+    })
+
+    await expect(apply('2026-01-01')).rejects.toMatchObject({ statusCode: 422 })
+
+    expect(deleteWorkout).not.toHaveBeenCalled()
   })
 
   it('leaves the calendar alone when a template workout is invalid (CW-1272)', async () => {

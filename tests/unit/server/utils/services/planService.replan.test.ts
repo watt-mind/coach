@@ -21,6 +21,7 @@ const tx = vi.hoisted(() => {
   const addDays = (date: Date, days: number) => new Date(date.getTime() + days * 86_400_000)
 
   return {
+    $queryRaw: vi.fn(async () => []),
     plannedWorkout: {
       findMany: vi.fn(async ({ where }: any) =>
         db.workouts.filter(
@@ -99,6 +100,10 @@ vi.mock('../../../../../server/utils/repositories/trainingWeekRepository', () =>
       db.weeks = db.weeks.filter((w) => !where.id.in.includes(w.id))
     })
   }
+}))
+
+vi.mock('../../../../../server/utils/plans/recent-volume', () => ({
+  getRampBaseMinutes: vi.fn(async () => 240)
 }))
 
 vi.mock('../../../../../server/utils/planned-workout-service', () => ({
@@ -278,6 +283,30 @@ describe('planService.replanStructure', () => {
 
     await expect(replan(['b', 1])).rejects.toMatchObject({ statusCode: 409 })
     expect(queueMovedPlannedWorkouts).not.toHaveBeenCalled()
+  })
+
+  it('starts a new first block on the ramp of recent training', async () => {
+    seedPlan({ a: 2 })
+
+    await replan(['new-1', 2], ['a', 2])
+
+    const newWeeks = db.weeks.filter((w) => w.blockId.startsWith('block-'))
+    expect(newWeeks.map((w) => w.volumeTargetMinutes)).toEqual([240, 264])
+  })
+
+  it('keeps the day of the event as the end of the plan', async () => {
+    seedPlan({ a: 2 })
+    const eventDay = day(10)
+    db.plan.targetDate = eventDay
+    db.plan.goal = { targetDate: null, eventDate: eventDay, events: [] }
+
+    await replan(['a', 2])
+    expect(db.plan.targetDate).toBe(eventDay)
+
+    // An end that is not a goal day follows the length of the blocks.
+    db.plan.targetDate = day(13)
+    await replan(['a', 2])
+    expect(db.plan.targetDate).toEqual(day(14))
   })
 
   it('leaves existing dates alone when the block start is unchanged', async () => {

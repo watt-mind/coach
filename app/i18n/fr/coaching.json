@@ -500,6 +500,7 @@
   "compliance_unscheduled": "Séance hors plan réalisée",
   "compliance_missed_workout": "Séance planifiée manquée",
   "compliance_planned_workout": "Séance planifiée",
+  "compliance_skipped_workout": "Séance planifiée annulée",
   "compliance_no_activity": "Aucune activité",
   "athlete_card_teammate": "Coéquipier",
   "athlete_card_fitness": "Condition",

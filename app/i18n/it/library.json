@@ -139,6 +139,7 @@
   "overview_other": "Altro",
   "overview_replace": "Sostituisci gli allenamenti futuri dalla data di inizio",
   "overview_replace_desc": "Rimuove gli allenamenti pianificati non completati dalla data scelta prima di applicare il piano.",
+  "overview_activate_replaces": "Questo piano sostituisce il tuo piano di allenamento attuale. Gli allenamenti non completati che Coach Watts aveva pianificato vengono rimossi dalla data di inizio. Quelli che hai aggiunto o modificato tu restano.",
   "architect_cancel": "Annulla",
   "architect_category": "Categoria",
   "architect_category_placeholder": "Allenamento",

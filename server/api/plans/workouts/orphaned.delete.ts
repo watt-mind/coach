@@ -9,8 +9,12 @@ import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { refreshStoredFuelingPlans } from '../../../utils/nutrition/refresh-stored-fueling'
 import { processQueuedRemovals } from '../../../utils/planned-workout-service'
-import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../../../utils/published-event'
-import { deletePlannedWorkoutsAndQueueRemovals } from '../../../utils/published-event-removal'
+import { NOT_COMPLETED } from '../../../utils/plan-logic'
+import {
+  COMPLETION_FIELDS,
+  deletePlannedWorkoutsAndQueueRemovals,
+  isCompletedPlannedWorkout
+} from '../../../utils/published-event-removal'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -42,19 +46,13 @@ export default defineEventHandler(async (event) => {
   // PlannedWorkout.date is a calendar date, so "today" is the athlete's local day.
   const today = getUserLocalDate(await getUserTimezone(userId))
 
-  const orphanSelect = {
-    id: true,
-    externalId: true,
-    date: true,
-    managedBy: true,
-    publishTargets: PUBLISHED_EVENT_TARGETS,
-    completedWorkouts: { select: { id: true }, take: 1 }
-  } as const
+  const orphanSelect = { id: true, date: true } as const
 
   const localOrphans = await prisma.plannedWorkout.findMany({
     where: {
       userId,
       managedBy: 'COACH_WATTS',
+      AND: [NOT_COMPLETED],
       OR: [
         {
           trainingWeekId: null,
@@ -77,7 +75,8 @@ export default defineEventHandler(async (event) => {
       userId,
       managedBy: 'COACH_WATTS',
       trainingWeekId: null,
-      date: { gt: today }
+      date: { gt: today },
+      AND: [NOT_COMPLETED]
     },
     select: orphanSelect
   })
@@ -87,11 +86,8 @@ export default defineEventHandler(async (event) => {
   // If a user has future CoachWatts workouts with no week, they are likely orphans from a deleted plan.
   // But we should keep "today".
 
-  const allOrphans = [...localOrphans]
-  for (const f of futureNoWeekOrphans) {
-    // If it's tomorrow or later and has no week, it's almost certainly a plan orphan (CoachWatts doesn't pre-recommend standalone future days)
-    allOrphans.push(f)
-  }
+  // The date of every orphan by its id
+  const orphans = new Map([...localOrphans, ...futureNoWeekOrphans].map((o) => [o.id, o.date]))
 
   // 3. Remote Cleanup (Deep Scan)
   const integration = await prisma.integration.findUnique({
@@ -105,13 +101,6 @@ export default defineEventHandler(async (event) => {
 
   let remoteDeleteCount = 0
   let pendingCount = 0
-  const deletedLocalIds = new Set<string>(allOrphans.map((o) => o.id))
-  const removedDates: Date[] = allOrphans.map((o) => o.date)
-  // Events the scan removes or queues, and those for which both failed.
-  const scannedEventIds = new Set<string>()
-  const failedEventIds = new Set<string>()
-  const keptLocalIds = new Set<string>()
-
   if (integration) {
     try {
       // Scan 6 months into the future for any [CoachWatts] tagged workouts
@@ -135,7 +124,13 @@ export default defineEventHandler(async (event) => {
             const externalId = String(rw.id)
 
             // Find if we have this workout locally
-            const select = { id: true, trainingWeekId: true, date: true }
+            const select = {
+              id: true,
+              trainingWeekId: true,
+              date: true,
+              managedBy: true,
+              ...COMPLETION_FIELDS
+            }
             const localWorkout =
               (await prisma.plannedWorkout.findUnique({
                 where: { userId_externalId: { userId, externalId } },
@@ -157,22 +152,18 @@ export default defineEventHandler(async (event) => {
                 shouldDelete = true
               }
             } else if (
-              !localWorkout.trainingWeekId ||
-              !activeWeekIds.includes(localWorkout.trainingWeekId)
+              localWorkout.managedBy === 'COACH_WATTS' &&
+              !isCompletedPlannedWorkout(localWorkout) &&
+              (!localWorkout.trainingWeekId || !activeWeekIds.includes(localWorkout.trainingWeekId))
             ) {
-              // In our DB but not in active plan -> ORPHAN
+              // In our DB but not in active plan -> ORPHAN, its event goes together with it below
               // Exception: Keep if it's today and has no week (standalone recommendation)
-              if (localWorkout.date.getTime() === today.getTime() && !localWorkout.trainingWeekId) {
-                // Keep today's standalone
-              } else {
-                shouldDelete = true
-                deletedLocalIds.add(localWorkout.id)
-                removedDates.push(localWorkout.date)
+              if (localWorkout.date.getTime() !== today.getTime() || localWorkout.trainingWeekId) {
+                orphans.set(localWorkout.id, localWorkout.date)
               }
             }
 
             if (shouldDelete) {
-              scannedEventIds.add(externalId)
               try {
                 await deleteIntervalsPlannedWorkout(integration, externalId)
                 remoteDeleteCount++
@@ -183,8 +174,6 @@ export default defineEventHandler(async (event) => {
                   pendingCount++
                 } catch (queueError) {
                   console.error(`Failed to queue the removal of orphan ${externalId}`, queueError)
-                  failedEventIds.add(externalId)
-                  if (localWorkout) keptLocalIds.add(localWorkout.id)
                 }
               }
             }
@@ -197,55 +186,26 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // 4. Final local cleanup for anything identified
-  // Combine localOrphans and any new orphans found during remote scan
-  for (const orphan of allOrphans) {
-    const eventId = getPublishedEventId(orphan)
-    if (eventId && failedEventIds.has(eventId)) keptLocalIds.add(orphan.id)
-  }
-  for (const id of keptLocalIds) deletedLocalIds.delete(id)
+  // 4. Final local cleanup. The scan takes a while, so the rules are checked again at the deletion.
+  const removal = await prisma.$transaction((tx) =>
+    deletePlannedWorkoutsAndQueueRemovals(tx, userId, {
+      id: { in: [...orphans.keys()] },
+      managedBy: 'COACH_WATTS',
+      OR: [
+        { trainingWeekId: null },
+        { trainingWeek: { block: { plan: { isTemplate: false, status: { not: 'ACTIVE' } } } } }
+      ],
+      AND: [NOT_COMPLETED]
+    })
+  )
+  pendingCount += removal.queued
+  await processQueuedRemovals(removal.queued)
 
-  // Published events that the scan did not reach, for example of older workouts. The event of a
-  // completed workout stays with its activity.
-  const unreachedIds = integration
-    ? allOrphans
-        .filter((orphan) => {
-          const eventId = getPublishedEventId(orphan)
-          return (
-            deletedLocalIds.has(orphan.id) &&
-            eventId &&
-            !scannedEventIds.has(eventId) &&
-            !orphan.completedWorkouts?.length
-          )
-        })
-        .map((orphan) => orphan.id)
-    : []
-
-  let localCount = 0
-  if (unreachedIds.length > 0) {
-    const removal = await prisma.$transaction((tx) =>
-      deletePlannedWorkoutsAndQueueRemovals(tx, userId, {
-        id: { in: unreachedIds },
-        completedWorkouts: { none: {} }
-      })
-    )
-    localCount = removal.deleted.count
-    pendingCount += removal.queued
-    await processQueuedRemovals(removal.queued)
-    for (const id of unreachedIds) deletedLocalIds.delete(id)
-  }
-
-  const finalLocalDeleteResult = await prisma.plannedWorkout.deleteMany({
-    where: {
-      id: { in: Array.from(deletedLocalIds) }
-    }
-  })
-
-  await refreshStoredFuelingPlans(userId, removedDates, 'PlanOrphanedDelete')
+  await refreshStoredFuelingPlans(userId, [...orphans.values()], 'PlanOrphanedDelete')
 
   return {
     success: true,
-    localCount: localCount + finalLocalDeleteResult.count,
+    localCount: removal.deleted.count,
     remoteCount: remoteDeleteCount,
     pendingCount
   }

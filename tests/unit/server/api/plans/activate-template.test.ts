@@ -105,7 +105,15 @@ describe('activating a template', () => {
       lock: Promise.resolve(),
       failCreate: false
     })
+    template([{ dayIndex: 0, title: 'Ride', type: 'Ride' }])
+  })
+
+  it('keeps the current plan when the template has no workouts', async () => {
     template([])
+
+    await expect(activate(event)).rejects.toMatchObject({ statusCode: 422 })
+
+    expect(activePlans()).toEqual(['current'])
   })
 
   it('keeps the current plan when the template cannot be copied', async () => {

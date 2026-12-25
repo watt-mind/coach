@@ -48,6 +48,7 @@ type PlannedRow = {
   externalId: string
   date: Date
   title: string
+  isTemplate?: boolean
 }
 
 type EventRow = {
@@ -298,7 +299,10 @@ function matchPlanned(row: PlannedRow, where: any) {
   }
   if (where.date && !inRange(row.date, where.date.gte, where.date.lte)) return false
   if (!matchTitle(row.title, where.title)) return false
-  return true
+  const isTemplate = row.isTemplate ?? false
+  return (where.OR ?? [{ trainingWeekId: null }]).some((option: any) =>
+    option.trainingWeek ? option.trainingWeek.block.plan.isTemplate === isTemplate : !isTemplate
+  )
 }
 
 function matchEvent(row: EventRow, where: any) {
@@ -470,6 +474,24 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
     expect(db.notes.map((row) => row.id).sort()).toEqual(
       ['note-int-1', 'note-out', 'note-other'].sort()
     )
+  })
+
+  it.each(['all', 'coach-wattz'])('keeps the workouts of saved templates (%s)', async (source) => {
+    const handler = await getHandler()
+    db.planned.push({
+      id: 'pw-template',
+      userId: 'user-1',
+      externalId: 'template-1',
+      date: D('2026-06-10T00:00:00Z'),
+      title: 'Morning Ride',
+      isTemplate: true
+    })
+
+    await handler({ body: rangeBody({ source, preview: false }) } as any)
+
+    expect(db.planned.map((row) => row.id)).toContain('pw-template')
+    const deletion = vi.mocked(prisma.plannedWorkout.deleteMany).mock.calls[0]![0]!.where!
+    expect(deletion.date).toBeDefined()
   })
 
   it('deletes intervals selection without touching local or other-user records', async () => {

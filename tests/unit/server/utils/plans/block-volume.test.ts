@@ -3,6 +3,7 @@ import {
   validateGeneratedBlockWeeks,
   clampGeneratedBlockWeeks,
   formatViolationsFeedback,
+  resolveGeneratedWeeks,
   weekScheduledMinutes,
   VOLUME_TOLERANCE,
   CLAMP_RATIO,
@@ -199,5 +200,38 @@ describe('formatViolationsFeedback', () => {
     const feedback = formatViolationsFeedback(validateGeneratedBlockWeeks(weeks, [target(1, null)]))
     expect(feedback).toContain('implausible duration')
     expect(feedback).not.toContain('hard budgets')
+  })
+})
+
+describe('resolveGeneratedWeeks', () => {
+  const week = (weekNumber: number, title = `Week ${weekNumber}`): GeneratedBlockWeek => ({
+    weekNumber,
+    workouts: [{ dayOfWeek: 1, title }]
+  })
+  const targets = [1, 2].map((weekNumber) => ({ weekNumber, volumeTargetMinutes: 300 }))
+
+  it('reads week numbers within the block or within the plan', () => {
+    const withinBlock = resolveGeneratedWeeks([week(2), week(1)], targets, 5)
+    expect(withinBlock.missing).toEqual([])
+    expect(withinBlock.weeks.map((w) => w.workouts?.[0]?.title)).toEqual(['Week 1', 'Week 2'])
+
+    const withinPlan = resolveGeneratedWeeks([week(5), week(6)], targets, 5)
+    expect(withinPlan.missing).toEqual([])
+    expect(withinPlan.weeks).toEqual([week(1, 'Week 5'), week(2, 'Week 6')])
+  })
+
+  it.each([
+    ['left out', [week(1)]],
+    ['given twice', [week(1), week(2), week(2)]],
+    ['without a list of workouts', [week(1), { weekNumber: 2 } as GeneratedBlockWeek]],
+    ['numbered beyond the block', [week(1), week(3)]]
+  ])('reports a week that is %s', (_name, weeks) => {
+    expect(resolveGeneratedWeeks(weeks, targets, 1).missing).toEqual([2])
+  })
+
+  it('does not need a week whose days have all passed', () => {
+    const ended = [{ ...targets[0]!, allowedDaysOfWeek: [] }, targets[1]!]
+
+    expect(resolveGeneratedWeeks([week(2)], ended, 1)).toEqual({ weeks: [week(2)], missing: [] })
   })
 })

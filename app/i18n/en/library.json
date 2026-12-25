@@ -139,6 +139,7 @@
   "overview_other": "Other",
   "overview_replace": "Replace future workouts from start date",
   "overview_replace_desc": "Remove incomplete planned workouts on or after the selected start date before applying this plan.",
+  "overview_activate_replaces": "This plan replaces your current training plan. Open workouts that Coach Watts planned for it are removed from the start date on. Workouts you added or edited yourself stay.",
   "architect_cancel": "Cancel",
   "architect_category": "Category",
   "architect_category_placeholder": "Workout",

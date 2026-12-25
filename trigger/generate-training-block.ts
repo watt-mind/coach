@@ -35,8 +35,11 @@ import { hasPlanEnded } from '../server/utils/plans/ended-plan'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
 import {
   validateGeneratedBlockWeeks,
+  resolveGeneratedWeeks,
+  formatMissingWeeksFeedback,
   clampGeneratedBlockWeeks,
   formatViolationsFeedback,
+  type GeneratedBlockWeek,
   type WeekVolumeTarget
 } from '../server/utils/plans/block-volume'
 
@@ -527,13 +530,6 @@ Return valid JSON matching the schema provided.`
     return weeks
   }
 
-  const result = await generateWeeks(prompt)
-
-  // 5. Persist Results
-  if (!result.weeks || result.weeks.length === 0) {
-    throw new Error('AI returned no weeks for the block')
-  }
-
   // 4.5 Validate the generated schedule against the wizard's weekly volume budgets.
   // One corrective retry; if the model still over-schedules, clamp deterministically
   // so a week can never persist at a multiple of the athlete's chosen volume. (CW-316)
@@ -542,38 +538,65 @@ Return valid JSON matching the schema provided.`
     return {
       weekNumber: schedule.weekNumber,
       volumeTargetMinutes: original?.volumeTargetMinutes ?? null,
+      tssTarget: original?.tssTarget ?? null,
       isRecovery: original?.isRecovery,
       allowedDaysOfWeek: schedule.validDays.map((d) => d.getUTCDay())
     }
   })
 
-  let volumeViolations = validateGeneratedBlockWeeks(result.weeks, weekTargets)
-  if (volumeViolations.length > 0) {
-    logger.warn('[GenerateBlock] Generated weeks violate volume budgets, retrying with feedback', {
+  // A week without an entry would lose its workouts and get no new ones, so no answer with a
+  // missing week is saved.
+  const resolveWeeks = (answer: { weeks?: GeneratedBlockWeek[] }) =>
+    resolveGeneratedWeeks(answer.weeks || [], weekTargets, globalWeekStart)
+  let generated = resolveWeeks(await generateWeeks(prompt))
+  let isRetried = false
+  if (generated.missing.length > 0) {
+    logger.warn('[GenerateBlock] Generated weeks are incomplete, retrying with feedback', {
       blockId,
-      violations: volumeViolations.map((v) => v.kind)
+      missing: generated.missing
+    })
+    const feedback = formatMissingWeeksFeedback(generated.missing, weekSchedules.length)
+    generated = resolveWeeks(await generateWeeks(`${prompt}\n\n${feedback}`))
+    isRetried = true
+    if (generated.missing.length > 0) {
+      throw new Error(`AI returned no clear entry for week ${generated.missing.join(', ')}`)
+    }
+  }
+  let generatedWeeks = generated.weeks
+
+  let volumeViolations = validateGeneratedBlockWeeks(generatedWeeks, weekTargets)
+  if (volumeViolations.length > 0) {
+    logger.warn('[GenerateBlock] Generated weeks violate volume budgets', {
+      blockId,
+      violations: volumeViolations.map((v) => v.kind),
+      isRetried
     })
 
-    const retry = await generateWeeks(`${prompt}\n\n${formatViolationsFeedback(volumeViolations)}`)
-    if (retry.weeks && retry.weeks.length > 0) {
-      result.weeks = retry.weeks
-      volumeViolations = validateGeneratedBlockWeeks(result.weeks, weekTargets)
+    // Two calls are what the run has time for.
+    if (!isRetried) {
+      const retry = resolveWeeks(
+        await generateWeeks(`${prompt}\n\n${formatViolationsFeedback(volumeViolations)}`)
+      )
+      if (retry.missing.length === 0) {
+        generatedWeeks = retry.weeks
+        volumeViolations = validateGeneratedBlockWeeks(generatedWeeks, weekTargets)
+      }
     }
 
     if (volumeViolations.length > 0) {
       const { weeks: clampedWeeks, adjustments } = clampGeneratedBlockWeeks(
-        result.weeks,
+        generatedWeeks,
         weekTargets
       )
-      result.weeks = clampedWeeks
-      logger.warn('[GenerateBlock] Retry still over budget - clamped weeks deterministically', {
+      generatedWeeks = clampedWeeks
+      logger.warn('[GenerateBlock] Still over budget - clamped weeks deterministically', {
         blockId,
         adjustmentCount: adjustments.length
       })
     }
   }
 
-  logger.log('Persisting generated plan...', { weeksCount: result.weeks.length })
+  logger.log('Persisting generated plan...', { weeksCount: generatedWeeks.length })
 
   // Completed, linked and past workouts are the athlete's history: they are never
   // replaced, only moved to the new week that covers their date.
@@ -612,6 +635,21 @@ Return valid JSON matching the schema provided.`
           return false
         }
 
+        // The week dates below come from the block as it was before the generation. A new attempt
+        // starts from the changed block.
+        await tx.$queryRaw`SELECT "id" FROM "TrainingBlock" WHERE "id" = ${blockId} FOR UPDATE`
+        const lockedBlock = await tx.trainingBlock.findUnique({
+          where: { id: blockId },
+          select: { startDate: true, durationWeeks: true }
+        })
+        if (
+          !lockedBlock ||
+          lockedBlock.durationWeeks !== block.durationWeeks ||
+          lockedBlock.startDate.getTime() !== block.startDate.getTime()
+        ) {
+          throw new Error('The training block changed during its generation')
+        }
+
         // Clear existing
         const existingWeeks = await tx.trainingWeek.findMany({
           where: { blockId },
@@ -619,6 +657,7 @@ Return valid JSON matching the schema provided.`
             id: true,
             weekNumber: true,
             volumeTargetMinutes: true,
+            tssTarget: true,
             isRecovery: true
           }
         })
@@ -626,6 +665,12 @@ Return valid JSON matching the schema provided.`
         const weekIds = existingWeeks.map((w) => w.id)
 
         if (weekIds.length > 0) {
+          // What the athlete completes or takes over from here on waits for this save, so the
+          // events queued for removal are those of the workouts that are deleted.
+          await tx.$queryRaw`
+            SELECT "id" FROM "PlannedWorkout"
+            WHERE "trainingWeekId" = ANY(${weekIds}) ORDER BY "id" FOR UPDATE`
+
           keptWorkouts = await tx.plannedWorkout.findMany({
             where: {
               trainingWeekId: { in: weekIds },
@@ -711,12 +756,7 @@ Return valid JSON matching the schema provided.`
           if (!schedule) continue
           const globalWeekNumber = globalWeekStart + i
 
-          // Find AI data for this specific week
-          // Support: Block-relative (1-based), Global (1-based), or Fallback to array index
-          const weekData =
-            result.weeks.find((w: any) => Number(w.weekNumber) === schedule.weekNumber) ||
-            result.weeks.find((w: any) => Number(w.weekNumber) === globalWeekNumber) ||
-            result.weeks[i] // Last resort: assume same order
+          const weekData = generatedWeeks.find((w) => w.weekNumber === schedule.weekNumber)
 
           // Validate Focus Key
           let focusKey = (weekData?.focus_key || '').toUpperCase()
@@ -743,10 +783,9 @@ Return valid JSON matching the schema provided.`
               volumeTargetMinutes:
                 originalWeek?.volumeTargetMinutes || weekData?.volumeTargetMinutes || 0,
               tssTarget:
-                weekData?.workouts?.reduce(
-                  (acc: number, w: any) => acc + (w.tssEstimate || 0),
-                  0
-                ) || 0,
+                originalWeek?.tssTarget ||
+                weekData?.workouts?.reduce((acc, w) => acc + (w.tssEstimate || 0), 0) ||
+                0,
               isRecovery:
                 originalWeek?.isRecovery ?? (focusKey === 'RECOVERY' || focusKey === 'TAPER')
             }

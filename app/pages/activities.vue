@@ -2853,7 +2853,9 @@
 
   const unlinkedPlannedWorkouts = computed(() => {
     const list = Array.isArray(activities.value) ? activities.value : []
-    return list.filter((a) => a.source === 'planned' && a.status === 'missed')
+    return list.filter(
+      (a) => a.source === 'planned' && (a.status === 'missed' || a.status === 'skipped')
+    )
   })
 </script>
 

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { runGenerateWeeklyPlan } from '../../../trigger/generate-weekly-plan'
 import { prisma } from '../../../server/utils/db'
+import { NOT_COMPLETED } from '../../../server/utils/plan-logic'
 import { refreshStoredFuelingPlans } from '../../../server/utils/nutrition/refresh-stored-fueling'
 
 vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => {
@@ -246,11 +247,8 @@ describe('generateWeeklyPlan task', () => {
         expect(prisma.plannedWorkout.deleteMany).toHaveBeenCalledWith({
           where: {
             userId: user.id,
-            OR: [
-              { date: { gte: new Date(start), lte: new Date(end) } },
-              { trainingWeekId: trainingWeek.id }
-            ],
-            completed: false,
+            date: { gte: new Date(start), lte: new Date(end) },
+            ...NOT_COMPLETED,
             id: { notIn: ['protected'] },
             managedBy: { not: 'USER' }
           }
@@ -302,15 +300,8 @@ describe('generateWeeklyPlan task', () => {
         expect(prisma.plannedWorkout.deleteMany).toHaveBeenCalledWith(
           expect.objectContaining({
             where: expect.objectContaining({
-              OR: [
-                {
-                  date: {
-                    gte: new Date('2026-11-09'),
-                    lte: new Date('2026-11-15')
-                  }
-                }
-              ],
-              completed: false
+              date: { gte: new Date('2026-11-09'), lte: new Date('2026-11-15') },
+              ...NOT_COMPLETED
             })
           })
         )
@@ -524,13 +515,13 @@ describe('generateWeeklyPlan task', () => {
         const writes = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]![0]!.data as any[]
         expect(writes.map((w) => w.date.toISOString().slice(0, 10))).toEqual(planned)
         // Calendar-day columns get calendar days, completed workouts an instant
-        const range = { date: { gte: calendarStart, lte: calendarEnd } }
-        expect(vi.mocked(prisma.plannedWorkout.findMany).mock.calls[0]![0]!.where!.OR).toEqual([
+        const range = { gte: calendarStart, lte: calendarEnd }
+        expect(vi.mocked(prisma.plannedWorkout.findMany).mock.calls[0]![0]!.where!.date).toEqual(
           range
-        ])
-        expect(vi.mocked(prisma.plannedWorkout.deleteMany).mock.calls[0]![0]!.where!.OR).toEqual([
+        )
+        expect(vi.mocked(prisma.plannedWorkout.deleteMany).mock.calls[0]![0]!.where!.date).toEqual(
           range
-        ])
+        )
         expect(prisma.weeklyTrainingPlan.create).toHaveBeenCalledWith({
           data: expect.objectContaining({ weekStartDate: calendarStart, weekEndDate: calendarEnd })
         })

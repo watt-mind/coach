@@ -500,6 +500,7 @@
   "compliance_unscheduled": "Ungeplantes Workout absolviert",
   "compliance_missed_workout": "Geplantes Workout verpasst",
   "compliance_planned_workout": "Geplantes Workout",
+  "compliance_skipped_workout": "Geplantes Workout übersprungen",
   "compliance_no_activity": "Keine Aktivität",
   "athlete_card_teammate": "Teamkollege",
   "athlete_card_fitness": "Fitness",

@@ -116,8 +116,14 @@ export function getWorkoutDate(workout: any, timezone: string): number {
   }
 }
 
+/** A workout the athlete skipped needs no fuel. */
+export function isSkippedWorkout(workout: any): boolean {
+  return workout.status === 'skipped' || workout.completionStatus === 'SKIPPED'
+}
+
 export function hasMissingPlannedWorkoutStartTime(workout: any): boolean {
   if (!workout || workout.type === 'Rest' || workout.type === 'Note') return false
+  if (isSkippedWorkout(workout)) return false
 
   const source = String(workout.source || '').toLowerCase()
   const isCompleted =
@@ -199,7 +205,7 @@ export function mapNutritionToTimeline(
   workouts: any[],
   options: TimelineOptions
 ): FuelingTimelineWindow[] {
-  const trainingWorkouts = workouts.filter((w) => w.type !== 'Rest')
+  const trainingWorkouts = workouts.filter((w) => w.type !== 'Rest' && !isSkippedWorkout(w))
   const dateStr =
     nutritionRecord.date instanceof Date
       ? nutritionRecord.date.toISOString().split('T')[0]

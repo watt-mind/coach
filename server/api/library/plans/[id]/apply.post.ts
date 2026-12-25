@@ -3,6 +3,8 @@ import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { requireCoachAccessToAthlete } from '../../../../utils/coaching-auth'
 import { templateWeekday, templateWorkoutDate } from '../../../../utils/plans/template-dates'
+import { assertTemplateHasWorkouts } from '../../../../utils/plans/template-content'
+import { NOT_COMPLETED } from '../../../../utils/plan-logic'
 import { hasNoDuration } from '../../../../utils/planned-workout-kind'
 import {
   assertPlannedWorkoutCanBeCreated,
@@ -85,6 +87,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const startDate = normalizeStartDate(body.startDate)
+  assertTemplateHasWorkouts(template)
   let deletedCount = 0
   let createdCount = 0
 
@@ -138,23 +141,28 @@ export default defineEventHandler(async (event) => {
   }
 
   if (body.replaceFutureWorkouts) {
+    const replaceable = { userId: targetUserId, date: { gte: startDate }, ...NOT_COMPLETED }
     const futureWorkouts = await prisma.plannedWorkout.findMany({
-      where: {
-        userId: targetUserId,
-        completed: false,
-        date: { gte: startDate }
-      },
+      where: replaceable,
       select: { id: true }
     })
 
     for (const workout of futureWorkouts) {
+      // Every removal waits on Intervals.icu, so a workout can be completed or moved meanwhile.
+      const isOpen = await prisma.plannedWorkout.count({
+        where: { ...replaceable, id: workout.id }
+      })
+      if (!isOpen) continue
       await deletePlannedWorkoutForUser(targetUserId, workout.id)
       deletedCount += 1
     }
   }
 
   for (const { data } of newWorkouts) {
-    await createPlannedWorkoutForUser(targetUserId, data, { publish: !hasNoDuration(data) })
+    await createPlannedWorkoutForUser(targetUserId, data, {
+      publish: !hasNoDuration(data),
+      keepTss: true
+    })
     createdCount += 1
   }
 

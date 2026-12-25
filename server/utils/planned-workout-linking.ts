@@ -92,7 +92,11 @@ export async function allowAutoLinkForCopies(
   })
 }
 
-async function publishLinkEvents(userId: string, workoutId: string, plannedWorkoutId: string) {
+export async function publishLinkEvents(
+  userId: string,
+  workoutId: string,
+  plannedWorkoutId: string
+) {
   await Promise.all([
     publishActivityEvent(userId, {
       scope: 'calendar',
@@ -296,8 +300,34 @@ export async function linkWorkoutToPairedPlannedWorkout(
 }
 
 /**
- * After an activity is deleted, puts its planned workout back to pending unless another
- * activity still completes it. Call it in the transaction that deletes the activity, after the delete.
+ * Links an activity by hand and completes its planned workout. The one it was linked to before is
+ * planned again when no other activity completes it. Call it in a serializable transaction, with
+ * the activity as that transaction read it, so that overlapping links cannot miss each other.
+ */
+export async function linkWorkoutToPlannedWorkout(
+  tx: Prisma.TransactionClient,
+  workout: Pick<Workout, 'id' | 'userId' | 'duplicateOf' | 'plannedWorkoutId'>,
+  plannedWorkoutId: string
+) {
+  const updatedWorkout = await tx.workout.update({
+    where: { id: workout.id },
+    data: { plannedWorkoutId, autoLinkDisabledAt: null }
+  })
+  await allowAutoLinkForCopies(tx, workout.userId, workout)
+  const plannedWorkout = await tx.plannedWorkout.update({
+    where: { id: plannedWorkoutId },
+    data: { completed: true, completionStatus: 'COMPLETED' }
+  })
+  if (workout.plannedWorkoutId !== plannedWorkoutId) {
+    await resetPlanWithoutActivities(tx, workout.plannedWorkoutId)
+  }
+  return { workout: updatedWorkout, plannedWorkout }
+}
+
+/**
+ * After an activity is deleted or linked elsewhere, puts its planned workout back to pending unless
+ * another activity still completes it. Call it in the transaction that changes the activity, after
+ * the change.
  */
 export async function resetPlanWithoutActivities(
   tx: Prisma.TransactionClient,
