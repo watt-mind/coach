@@ -3,6 +3,7 @@ import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { prisma } from '../../../utils/db'
 import { excerptUpstreamBody } from '../../../utils/upstream-error'
+import { startImportAfterConnect } from '../../../utils/deferred-provider-ingest'
 
 defineRouteMeta({
   openAPI: {
@@ -144,6 +145,8 @@ export default defineEventHandler(async (event) => {
         }
       })
     }
+
+    await startImportAfterConnect(user.id, 'rouvy')
 
     return sendRedirect(event, '/settings?rouvy_success=true')
   } catch (error: any) {

@@ -1050,8 +1050,6 @@
   const needsUpcomingEvents = computed(() => Boolean(settings.value.upcomingEvents?.enabled))
 
   async function fetchHistoryData() {
-    if (!isOnboarded.value) return
-
     pmcLoading.value = needsTrainingLoad.value
     try {
       const today = getUserLocalDate()
@@ -1064,7 +1062,8 @@
       const [pmc, ftp, wellness, weight, events] = await Promise.all([
         needsTrainingLoad.value
           ? ($fetch as any)('/api/performance/pmc', {
-              query: { days: 7, displayMode: trainingLoadDisplayMode.value }
+              // Today and the seven days it is compared with
+              query: { days: 8, displayMode: trainingLoadDisplayMode.value }
             }).catch(() => null)
           : Promise.resolve(pmcData.value),
         needsFtpHistory.value

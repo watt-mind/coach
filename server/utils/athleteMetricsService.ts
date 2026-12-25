@@ -4,32 +4,14 @@ import { athleteEditedFields } from './wellness-edits'
 import { userRepository } from './repositories/userRepository'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { findThresholdTarget } from './threshold-target'
-import { calculatePowerZones, calculateHrZones, calculatePaceZones } from './zones'
-import { resolveZonesForUpdate } from './sport-zone-update'
+import { calculatePowerZones, calculateHrZones } from './zones'
+import { movePaceZones, resolveZonesForUpdate } from './sport-zone-update'
 import { roundToTwoDecimals } from './number'
 import { getGoalLiveMetric } from '../../shared/goal-current-value'
 import { metabolicService } from './services/metabolicService'
 import { getUserLocalDate, getUserTimezone } from './date'
 import { isNutritionTrackingEnabled } from './nutrition/feature'
 import { refreshStoredFuelingPlans, upcomingFuelingDays } from './nutrition/refresh-stored-fueling'
-
-/** Whether the pace zones can be rebuilt: there are none, or they match the old pace. */
-export function hasCalculatedPaceZones(profile: {
-  paceZones?: unknown
-  thresholdPace?: number | null
-}) {
-  const stored = profile.paceZones
-  if (!Array.isArray(stored) || stored.length === 0) return true
-  const calculated = calculatePaceZones(profile.thresholdPace ?? null)
-  return (
-    stored.length === calculated.length &&
-    stored.every(
-      (zone: any, i) =>
-        Math.abs(Number(zone?.min) - calculated[i]!.min) < 0.05 &&
-        Math.abs(Number(zone?.max) - calculated[i]!.max) < 0.05
-    )
-  )
-}
 
 /** A threshold recommendation that must not be applied; the message is for the athlete. */
 export class ThresholdConflictError extends Error {}
@@ -43,7 +25,7 @@ const THRESHOLD_FIELDS: Record<string, 'ftp' | 'lthr' | 'maxHr' | 'thresholdPace
 
 export const athleteMetricsService = {
   /**
-   * Update athlete metrics (FTP, Weight, Max HR) and automatically recalculate zones.
+   * Update athlete metrics (FTP, Weight, heart rates) and automatically recalculate zones.
    * Updates both the global User record and the Default Sport Profile.
    */
   async updateMetrics(
@@ -53,6 +35,7 @@ export const athleteMetricsService = {
       weight?: number | null
       maxHr?: number | null
       lthr?: number | null
+      restingHr?: number | null
       date?: Date
     },
     options: { sportType?: string; weightUpdateSource?: 'manual' | 'sync' } = {}
@@ -94,6 +77,7 @@ export const athleteMetricsService = {
       userUpdateData.weight = metrics.weight
     if (metrics.maxHr !== undefined) userUpdateData.maxHr = metrics.maxHr
     if (metrics.lthr !== undefined) userUpdateData.lthr = metrics.lthr
+    if (metrics.restingHr !== undefined) userUpdateData.restingHr = metrics.restingHr
 
     if (shouldSkipProfileWeightUpdate) {
       effectiveMetrics.weight = undefined
@@ -103,6 +87,7 @@ export const athleteMetricsService = {
     if (metrics.ftp !== undefined) sportUpdateData.ftp = metrics.ftp
     if (metrics.maxHr !== undefined) sportUpdateData.maxHr = metrics.maxHr
     if (metrics.lthr !== undefined) sportUpdateData.lthr = metrics.lthr
+    if (metrics.restingHr !== undefined) sportUpdateData.restingHr = metrics.restingHr
 
     // 3. Recalculate Zones
     // Only a changed threshold rebuilds calculated zones; custom zones are kept.
@@ -508,8 +493,9 @@ export const athleteMetricsService = {
         ...(zones.powerZones ? { powerZones: zones.powerZones } : {}),
         ...(zones.hrZones ? { hrZones: zones.hrZones } : {})
       }
-      if (metric === 'THRESHOLD_PACE' && hasCalculatedPaceZones(profile)) {
-        data.paceZones = calculatePaceZones(data.thresholdPace)
+      if (metric === 'THRESHOLD_PACE') {
+        const paceZones = movePaceZones(profile, data.thresholdPace)
+        if (paceZones) data.paceZones = paceZones
       }
 
       await client.sportSettings.update({

@@ -546,18 +546,11 @@ export const IntervalsService = {
         weight: profile.weight ?? undefined,
         maxHr: profile.maxHR ?? undefined,
         lthr: profile.lthr ?? undefined,
-        ftp: profile.ftp ?? undefined
+        ftp: profile.ftp ?? undefined,
+        restingHr: profile.restingHR || undefined
       },
       { weightUpdateSource: 'sync' }
     )
-
-    // Update restingHr if available (not currently in updateMetrics)
-    if (profile.restingHR) {
-      await prisma.user.update({
-        where: { id: userId },
-        data: { restingHr: profile.restingHR }
-      })
-    }
 
     // Update Sport Settings using Repository
     if (profile.sportSettings && profile.sportSettings.length > 0) {

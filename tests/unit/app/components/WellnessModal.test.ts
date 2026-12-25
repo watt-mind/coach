@@ -164,6 +164,22 @@ describe('WellnessModal reload after an analysis (CW-1343)', () => {
     expect(modal.localWellness).toMatchObject({ mood: 3, comments: '' })
   })
 
+  it('shows the form only with the last answer when day and dialog open together (CW-1344)', async () => {
+    const { wrapper, fetchMock } = await openWith({ id: 'wellness-1', mood: 7 })
+    const modal = wrapper.vm as any
+    await wrapper.setProps({ open: false })
+    const answers = holdDays(fetchMock)
+
+    await wrapper.setProps({ open: true, date: new Date('2026-01-03T00:00:00Z') })
+    expect(answers).toHaveLength(2)
+    answers[0]!.resolve({ id: 'wellness-2', mood: 3 })
+    await flushPromises()
+    expect(modal.loading).toBe(true)
+    answers[1]!.resolve({ id: 'wellness-2', mood: 3 })
+    await flushPromises()
+    expect(modal.loading).toBe(false)
+  })
+
   it('discards the edits when the day is opened again during a reload', async () => {
     const { wrapper, fetchMock } = await openWith({ id: 'wellness-1', mood: 7 })
     const modal = wrapper.vm as any

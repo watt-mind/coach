@@ -1204,22 +1204,47 @@ export const deduplicationService = {
     // V2 donors are selected independently inside the transaction below (CW-643).
     const duplicatesToDelete = await prisma.workout.findMany({
       where: { id: { in: group.toDelete } },
-      select: { id: true, plannedWorkoutId: true, streams: { select: { id: true } } }
+      select: {
+        id: true,
+        plannedWorkoutId: true,
+        isDuplicate: true,
+        streams: { select: { id: true } }
+      }
     })
     const unlinkedDuplicates = await prisma.workout.findMany({
       where: { id: { in: group.toDelete }, autoLinkDisabledAt: { not: null } },
       select: { id: true, autoLinkDisabledAt: true }
     })
 
-    // Collect planned workout IDs from duplicates
-    const plannedWorkoutIds = duplicatesToDelete
-      .filter((w) => w.plannedWorkoutId && !unlinkedDuplicates.some((u) => u.id === w.id))
-      .map((w) => w.plannedWorkoutId)
-
     // Get the best workout
     const bestWorkout = group.workouts.find((w) => w.id === group.bestWorkoutId)
 
     if (!bestWorkout) return { deletedCount: 0, keptCount: 0 }
+
+    // Collect planned workout IDs from duplicates, those of visible ones first: the link of a
+    // hidden copy can be out of date. The skipped ones come last: only the athlete completes those.
+    const plansOf = (copies: typeof duplicatesToDelete) =>
+      copies
+        .filter((w) => !unlinkedDuplicates.some((u) => u.id === w.id))
+        .flatMap((w) => w.plannedWorkoutId ?? [])
+    const plansOfVisible = plansOf(duplicatesToDelete.filter((w) => !w.isDuplicate))
+    const plansOfHidden = plansOf(duplicatesToDelete.filter((w) => w.isDuplicate))
+    const plansOfCopies = [...plansOfVisible, ...plansOfHidden]
+    const candidatePlanIds = [
+      ...new Set<string>([bestWorkout.plannedWorkoutId, ...plansOfCopies].filter(Boolean))
+    ]
+    const skippedPlans =
+      candidatePlanIds.length > 1
+        ? await prisma.plannedWorkout.findMany({
+            where: { id: { in: candidatePlanIds }, completionStatus: 'SKIPPED' },
+            select: { id: true }
+          })
+        : []
+    const isSkipped = (id: string) => skippedPlans.some((plan) => plan.id === id)
+    const plannedWorkoutIds = [
+      ...plansOfCopies.filter((id) => !isSkipped(id)),
+      ...plansOfCopies.filter(isSkipped)
+    ]
 
     // MERGE LOGIC: Copy missing data from duplicates to best workout
     // The winner may have been hidden as a duplicate by an earlier merge.
@@ -1334,9 +1359,37 @@ export const deduplicationService = {
           plannedWorkoutToUpdateId = matchingPlanned.id
         }
       }
+    } else if (!group.keepWinnerHidden) {
+      // A winner that becomes visible takes over the plan that a visible copy completes, or else
+      // completes its own, unless the athlete unlinked the activity. A repair hands over its
+      // workouts as if they were visible: ask the database.
+      const hiddenWinner = await prisma.workout.findFirst({
+        where: { id: bestWorkout.id, isDuplicate: true },
+        select: { id: true }
+      })
+      if (hiddenWinner) {
+        const planId = [
+          ...plansOfVisible,
+          ...(autoLinkDisabledAt ? [] : [bestWorkout.plannedWorkoutId, ...plansOfHidden])
+        ].find((id) => !isSkipped(id))
+        if (planId) {
+          if (planId !== bestWorkout.plannedWorkoutId) updates.plannedWorkoutId = planId
+          updates.autoLinkDisabledAt = null
+          plannedWorkoutToUpdateId = planId
+        } else if (autoLinkDisabledAt) {
+          updates.plannedWorkoutId = null
+          updates.autoLinkDisabledAt = autoLinkDisabledAt
+        }
+      }
     }
+    const isPlanReplaced = Boolean(
+      bestWorkout.plannedWorkoutId && updates.plannedWorkoutId !== undefined
+    )
 
-    const plannedWorkoutId = updates.plannedWorkoutId || bestWorkout.plannedWorkoutId
+    const plannedWorkoutId =
+      updates.plannedWorkoutId === undefined
+        ? bestWorkout.plannedWorkoutId
+        : updates.plannedWorkoutId
     const isLinked = Boolean(plannedWorkoutId)
     const newlyHidden = group.workouts.filter(
       (w) => group.toDelete.includes(w.id) && !w.isDuplicate
@@ -1539,7 +1592,7 @@ export const deduplicationService = {
 
     await pbDetectionService.rebuildPBs(bestWorkout.userId, pbTypes)
 
-    if (hasNewStreams) await discardPlanAdherence(bestWorkout.id)
+    if (hasNewStreams || isPlanReplaced) await discardPlanAdherence(bestWorkout.id)
     else await discardAdherenceIfRemeasured(measuredBefore, { ...bestWorkout, ...updates })
 
     const loads = { ...bestWorkout, ...updates }

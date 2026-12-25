@@ -413,8 +413,8 @@ export const analyzeWorkoutTask = task({
         })
       }
 
-      // Trigger enriched workout insight email after AI analysis. The athlete's email preferences,
-      // including the defaults when none are stored, are checked there.
+      // Trigger enriched workout insight email after AI analysis. The athlete's email preferences
+      // are checked there.
       if (source === 'AUTOMATIC') {
         logger.log('Triggering enriched workout insight email')
         try {

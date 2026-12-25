@@ -230,7 +230,7 @@ describe.each([
   ],
   ['service', () => runWorkoutAnalysis({ workoutId: 'workout', source: 'AUTOMATIC' })]
 ])('analysis email without a stored email preference: %s', (_name, run) => {
-  it('leaves the decision to the email helper, which knows the default', async () => {
+  it('leaves the decision to the email helper', async () => {
     vi.clearAllMocks()
     mocks.save.mockResolvedValue(true)
     mocks.findUser.mockResolvedValue({ aiAutoAnalyzeWorkouts: true, aiConsentGranted: true })

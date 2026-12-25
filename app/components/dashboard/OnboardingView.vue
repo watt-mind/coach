@@ -14,53 +14,9 @@
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
       <div class="lg:col-span-2 space-y-6">
-        <UCard v-if="showImportPanel">
-          <div class="space-y-4">
-            <div class="flex items-start gap-3">
-              <UIcon
-                v-if="status.importState === 'importing'"
-                name="i-ph-circle-notch-bold"
-                class="w-6 h-6 text-muted animate-spin shrink-0 mt-1"
-              />
-              <UIcon
-                v-else-if="status.importState === 'failed'"
-                name="i-ph-warning-bold"
-                class="w-6 h-6 text-error shrink-0 mt-1"
-              />
-              <UIcon
-                v-else
-                name="i-ph-check-circle-bold"
-                class="w-6 h-6 text-success shrink-0 mt-1"
-              />
-              <div>
-                <h2 class="text-base font-semibold text-highlighted">
-                  {{ importPanelTitle }}
-                </h2>
-                <p class="text-sm text-toned mt-1">
-                  {{ importPanelDescription }}
-                </p>
-              </div>
-            </div>
-
-            <div class="flex flex-wrap gap-3">
-              <UButton
-                v-if="status.importState === 'failed'"
-                color="primary"
-                icon="i-ph-arrows-clockwise-bold"
-                @click="emit('sync')"
-              >
-                {{ t('setup_progress_retry_sync') }}
-              </UButton>
-              <UButton color="neutral" variant="outline" to="/settings/apps">
-                {{ t('setup_connect_another') }}
-              </UButton>
-            </div>
-          </div>
-        </UCard>
-
-        <UCard v-else>
-          <div class="space-y-6">
-            <section v-for="group in providerGroups" :key="group.titleKey">
+        <UCard>
+          <div ref="providerCard" class="space-y-6">
+            <section v-for="group in shownGroups" :key="group.titleKey">
               <h2 class="text-base font-semibold text-highlighted">{{ t(group.titleKey) }}</h2>
               <ul class="mt-1 grid gap-x-8 md:grid-cols-2">
                 <li
@@ -69,7 +25,8 @@
                   class="flex items-center gap-3 border-b border-muted py-3"
                 >
                   <span
-                    class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white ring-1 ring-default"
+                    class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg ring-1 ring-default"
+                    :class="provider.whiteMark ? 'bg-black' : 'bg-white'"
                   >
                     <img
                       :src="provider.logo"
@@ -98,28 +55,63 @@
                 </li>
               </ul>
             </section>
+
+            <div v-if="!showAll">
+              <UButton
+                color="neutral"
+                variant="outline"
+                icon="i-ph-plus-bold"
+                aria-expanded="false"
+                @click="showAllProviders"
+              >
+                {{ t('connect_show_more') }}
+              </UButton>
+              <p class="mt-2 text-sm text-muted">{{ hiddenProviderNames }}</p>
+            </div>
+
+            <div>
+              <h2 class="text-sm font-semibold text-highlighted">{{ t('connect_other_title') }}</h2>
+              <p class="mt-1 text-sm text-muted">
+                {{ t('connect_other_desc', { services: bridgeServices }) }}
+              </p>
+            </div>
           </div>
         </UCard>
 
         <UCard>
-          <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 class="text-base font-semibold text-highlighted">{{ t('fallback_title') }}</h2>
-              <p class="text-sm text-toned mt-1">{{ t('fallback_desc') }}</p>
-            </div>
-            <div class="flex flex-wrap gap-2">
-              <UButton
-                to="/workouts/upload"
-                color="neutral"
-                variant="outline"
-                icon="i-ph-upload-simple-bold"
-              >
-                {{ t('fallback_upload_fit') }}
-              </UButton>
-              <UButton color="neutral" variant="ghost" @click="emit('connect-later')">
-                {{ t('fallback_connect_later') }}
-              </UButton>
-            </div>
+          <h2 class="text-base font-semibold text-highlighted">{{ t('fallback_title') }}</h2>
+          <p class="mt-1 text-sm text-toned">{{ t('fallback_desc') }}</p>
+          <div class="mt-4 flex flex-wrap gap-2">
+            <!-- Today shows the plan afterwards, not this page again. -->
+            <UButton
+              to="/plan"
+              color="neutral"
+              variant="outline"
+              icon="i-ph-calendar-check-bold"
+              @click="emit('connect-later')"
+            >
+              {{ t('fallback_create_plan') }}
+            </UButton>
+            <UButton
+              to="/chat"
+              color="neutral"
+              variant="outline"
+              icon="i-ph-chat-circle-dots-bold"
+              @click="emit('connect-later')"
+            >
+              {{ t('fallback_ask_coach') }}
+            </UButton>
+            <UButton
+              to="/workouts/upload"
+              color="neutral"
+              variant="outline"
+              icon="i-ph-upload-simple-bold"
+            >
+              {{ t('fallback_upload_fit') }}
+            </UButton>
+            <UButton color="neutral" variant="ghost" @click="emit('connect-later')">
+              {{ t('fallback_connect_later') }}
+            </UButton>
           </div>
         </UCard>
       </div>
@@ -147,7 +139,6 @@
   }>()
 
   const emit = defineEmits<{
-    sync: []
     'connect-later': []
   }>()
 
@@ -164,38 +155,14 @@
     })
   })
 
-  const showImportPanel = computed(
-    () =>
-      props.status.hasIntegration &&
-      (props.status.importState === 'importing' ||
-        props.status.importState === 'failed' ||
-        props.status.importState === 'empty' ||
-        (props.status.signupMethod !== 'google' && !props.status.hasUsableData))
-  )
-
   const heroTitle = computed(() => {
-    if (showImportPanel.value) return t.value('import_hero_title')
     if (props.status.signupMethod === 'google') return t.value('google_signup_title')
     return t.value('welcome_title')
   })
 
   const heroDescription = computed(() => {
-    if (showImportPanel.value) return t.value('import_hero_desc')
     if (props.status.signupMethod === 'google') return t.value('google_signup_desc')
     return t.value('welcome_description')
-  })
-
-  const importPanelTitle = computed(() => {
-    if (props.status.importState === 'failed') return t.value('setup_progress_failed_title')
-    if (props.status.importState === 'empty') return t.value('setup_progress_empty_title')
-    return t.value('setup_progress_importing_title')
-  })
-
-  const importPanelDescription = computed(() => {
-    if (props.status.importErrorMessage) return props.status.importErrorMessage
-    if (props.status.importState === 'empty') return t.value('setup_progress_empty_desc')
-    if (props.status.importState === 'failed') return t.value('setup_progress_failed_desc')
-    return t.value('setup_progress_importing_desc')
   })
 
   type Provider = {
@@ -205,6 +172,8 @@
     logo: string
     /** The picture is a bare mark, not a full app tile. */
     padded?: boolean
+    /** The mark is white and needs a dark tile. */
+    whiteMark?: boolean
     path?: string
     /** Starts at the service itself, without a page of ours in between. */
     external?: boolean
@@ -231,18 +200,18 @@
         external: true
       },
       {
-        id: 'intervals',
-        label: 'Intervals.icu',
-        description: ts.value('apps_card_intervals_desc'),
-        logo: '/images/logos/intervals.png'
-      },
-      {
         id: 'strava',
         label: 'Strava',
         description: ts.value('apps_card_strava_desc'),
         logo: '/images/logos/strava.svg',
         padded: true,
         path: '/connect-strava'
+      },
+      {
+        id: 'intervals',
+        label: 'Intervals.icu',
+        description: ts.value('apps_card_intervals_desc'),
+        logo: '/images/logos/intervals.png'
       },
       {
         id: 'wahoo',
@@ -314,6 +283,8 @@
         label: 'Ultrahuman',
         description: ts.value('apps_card_ultrahuman_desc'),
         logo: '/images/logos/ultrahuman_logo.png',
+        padded: true,
+        whiteMark: true,
         path: authorizePath('ultrahuman'),
         external: true
       },
@@ -342,6 +313,49 @@
       { titleKey: 'connect_group_recovery', providers: recovery.filter(isOpen) }
     ]
   })
+
+  /** Most people use one of these. All others wait behind a button that names them. */
+  const MAIN_PROVIDER_COUNT = 4
+  const showAll = ref(false)
+
+  const shownGroups = computed(() =>
+    showAll.value
+      ? providerGroups.value
+      : providerGroups.value.slice(0, 1).map((group) => ({
+          ...group,
+          providers: group.providers.slice(0, MAIN_PROVIDER_COUNT)
+        }))
+  )
+
+  const { language } = useInterfaceLanguage()
+
+  const hiddenProviderNames = computed(() =>
+    new Intl.ListFormat(language.value, { type: 'conjunction' }).format(
+      providerGroups.value
+        .flatMap((group) => group.providers)
+        .slice(MAIN_PROVIDER_COUNT)
+        .map((provider) => provider.label)
+    )
+  )
+
+  // Both of them receive the workouts of watches and apps that we have no connection for.
+  const bridgeServices = computed(() =>
+    new Intl.ListFormat(language.value, { type: 'disjunction' }).format(
+      providerGroups.value
+        .flatMap((group) => group.providers)
+        .filter((provider) => provider.id === 'strava' || provider.id === 'intervals')
+        .map((provider) => provider.label)
+    )
+  )
+
+  const providerCard = useTemplateRef<HTMLElement>('providerCard')
+
+  async function showAllProviders() {
+    showAll.value = true
+    // The button is gone now, so the keyboard goes on with the first app that it revealed.
+    await nextTick()
+    providerCard.value?.querySelectorAll<HTMLElement>('li button')[MAIN_PROVIDER_COUNT]?.focus()
+  }
 
   function connect(provider: Provider) {
     trackIntegrationConnectStart(provider.id, { surface: 'setup_hub' })

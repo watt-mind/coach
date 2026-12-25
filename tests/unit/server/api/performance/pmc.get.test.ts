@@ -202,9 +202,10 @@ describe('GET /api/performance/pmc', () => {
     new Date(Date.UTC(2026, 2, 9 - days)).toISOString().slice(0, 10)
 
   it.each([
-    [{ days: '2000000' }, daysBefore(3650)],
-    [{ days: '3650' }, daysBefore(3650)],
-    [{}, daysBefore(90)],
+    // Today is one of the days, so a period starts one day less before it
+    [{ days: '2000000' }, daysBefore(3649)],
+    [{ days: '3650' }, daysBefore(3649)],
+    [{}, daysBefore(89)],
     [{ days: 'YTD' }, '2026-01-01']
   ])('resolves %j to start date %s', async (query, expected) => {
     expect(await requestedStartDate(query)).toBe(expected)

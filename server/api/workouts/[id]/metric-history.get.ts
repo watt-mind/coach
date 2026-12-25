@@ -26,6 +26,16 @@ function extractMetricValue(workout: any, metricKey: string): number | null {
   const key = normalizeMetricKey(metricKey)
 
   if (key === 'average power' || key === 'avg power') return workout.averageWatts ?? null
+  if (key === 'duration') return workout.durationSec || null
+  if (key === 'distance') return workout.distanceMeters || null
+  if (key === 'elevation') return workout.elevationGain ?? null
+  if (key === 'average pace') {
+    // Seconds per kilometer
+    if (workout.averageSpeed > 0) return 1000 / workout.averageSpeed
+    return workout.distanceMeters > 0 && workout.durationSec > 0
+      ? workout.durationSec / (workout.distanceMeters / 1000)
+      : null
+  }
   if (key === 'average speed' || key === 'avg speed') return workout.averageSpeed ?? null
   if (key === 'max power') return workout.maxWatts ?? null
   if (key === 'normalized power' || key === 'norm power') return workout.normalizedPower ?? null
@@ -57,8 +67,9 @@ function extractMetricValue(workout: any, metricKey: string): number | null {
   if (key === 'session rpe') return workout.sessionRpe ?? null
   if (key === 'feel') return workout.feel ?? null
   if (key === 'trimp') return workout.trimp ?? null
-  if (key === 'avg temperature') return workout.avgTemp ?? null
-  if (key === 'training load' || key === 'tss (load)' || key === 'tss') {
+  if (key === 'avg temp' || key === 'avg temperature') return workout.avgTemp ?? null
+  if (key === 'training load') return workout.trainingLoad || null
+  if (key === 'tss (load)' || key === 'tss') {
     return getStressScore(workout) || null
   }
   if (key === 'intensity (if)') return workout.intensity ?? null

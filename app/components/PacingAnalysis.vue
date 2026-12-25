@@ -28,6 +28,7 @@
                 key: primaryMetricKey,
                 label: primaryMetricLabel,
                 value: primaryMetricValue,
+                numericValue: primaryMetricNumber,
                 unit: primaryMetricUnit
               })
             }
@@ -539,6 +540,13 @@
     const metersPerSecond = paceMinPerKmToMps(streams.value.avgPacePerKm)
     if (!metersPerSecond) return 'N/A'
     return formatNumber(convertVelocity(metersPerSecond, distanceUnits.value), 1)
+  })
+
+  /** As the history has it: meters per second for a ride, else seconds per kilometer. */
+  const primaryMetricNumber = computed(() => {
+    const pace = streams.value?.avgPacePerKm
+    if (!pace) return undefined
+    return isRideWorkout.value ? (paceMinPerKmToMps(pace) ?? undefined) : pace * 60
   })
 
   // Without a distance or speed recording there is nothing to show here.

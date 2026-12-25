@@ -1,6 +1,6 @@
 <template>
   <section
-    v-if="isOpen"
+    v-if="isOpen && !isCoveringConsent"
     ref="banner"
     aria-labelledby="cookie-consent-title"
     tabindex="-1"
@@ -61,6 +61,9 @@
 
   const { t } = useTranslate('cookies')
   const { choice, isOpen, isReopened, choose, close } = useCookieConsent()
+  const route = useRoute()
+  // On a phone the banner hides the button that accepts the terms. It comes on the next page.
+  const isCoveringConsent = computed(() => route.path === '/onboarding' && !isReopened.value)
   const banner = useTemplateRef<HTMLElement>('banner')
 
   // Opened with a "Cookie settings" button somewhere else on the page.

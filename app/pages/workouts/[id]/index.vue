@@ -647,6 +647,7 @@
     :metric-key="activeMetric.key"
     :label="activeMetric.label"
     :value="activeMetric.value"
+    :numeric-value="activeMetric.numericValue"
     :unit="activeMetric.unit"
     :rating="activeMetric.rating"
     :rating-color="activeMetric.ratingColor"
@@ -1117,12 +1118,20 @@
     localTagDraft.value = [...localWorkoutTags.value]
   }
 
+  const isSameTagList = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b)
+
   watch(
-    () => workout.value?.tags,
-    () => {
-      syncLocalTagDraft()
+    () => [workout.value?.id, workout.value?.tags],
+    ([id], previous) => {
+      // Tags the athlete typed and has not saved stay when the workout is loaded again
+      const hasDraft = !isSameTagList(
+        normalizedLocalTagDraft.value,
+        splitWorkoutTags(previous?.[1] as string[] | undefined).local
+      )
+      if (id !== previous?.[0] || (!hasDraft && !savingTags.value)) syncLocalTagDraft()
     },
-    { immediate: true }
+    // At once, so that a save still counts as running when its answer sets the tags
+    { immediate: true, flush: 'sync' }
   )
 
   const isAnalyzed = computed(() =>
@@ -1139,6 +1148,7 @@
     key: string
     label?: string
     value: string | number
+    numericValue?: number
     unit?: string
     rating?: string
     ratingColor?: 'success' | 'warning' | 'error' | 'neutral'
@@ -1212,14 +1222,16 @@
         key: 'duration',
         label: t.value('metrics_duration'),
         metricKey: 'Duration',
-        value: formatDuration(workout.value.durationSec)
+        value: formatDuration(workout.value.durationSec),
+        numericValue: workout.value.durationSec
       })
-    if (workout.value.distance)
+    if (workout.value.distanceMeters)
       metrics.push({
         key: 'distance',
         label: t.value('metrics_distance'),
         metricKey: 'Distance',
-        value: formatDistance(workout.value.distance)
+        value: formatDistance(workout.value.distanceMeters),
+        numericValue: workout.value.distanceMeters
       })
 
     // Intensity & Load
@@ -1228,21 +1240,24 @@
         key: 'tss',
         label: t.value('metrics_tss'),
         metricKey: 'TSS (Load)',
-        value: formatNumber(workout.value.tss, 1)
+        value: formatNumber(workout.value.tss, 1),
+        numericValue: workout.value.tss
       })
     if (workout.value.intensity)
       metrics.push({
         key: 'intensity',
         label: t.value('detail_intensity_if'),
         metricKey: 'Intensity (IF)',
-        value: formatNumber(workout.value.intensity, 2)
+        value: formatNumber(workout.value.intensity, 2),
+        numericValue: workout.value.intensity
       })
     if (workout.value.trainingLoad)
       metrics.push({
         key: 'load',
         label: t.value('detail_training_load'),
         metricKey: 'Training Load',
-        value: formatNumber(workout.value.trainingLoad, 0)
+        value: formatNumber(workout.value.trainingLoad, 0),
+        numericValue: workout.value.trainingLoad
       })
 
     // Heart Rate
@@ -1251,14 +1266,16 @@
         key: 'avgHr',
         label: t.value('metrics_avg_hr'),
         metricKey: 'Avg HR',
-        value: `${workout.value.averageHr} bpm`
+        value: `${workout.value.averageHr} bpm`,
+        numericValue: workout.value.averageHr
       })
     if (workout.value.maxHr)
       metrics.push({
         key: 'maxHr',
         label: t.value('metrics_max_hr'),
         metricKey: 'Max HR',
-        value: `${workout.value.maxHr} bpm`
+        value: `${workout.value.maxHr} bpm`,
+        numericValue: workout.value.maxHr
       })
 
     // Power
@@ -1267,35 +1284,40 @@
         key: 'avgWatts',
         label: t.value('metrics_avg_power'),
         metricKey: 'Avg Power',
-        value: `${workout.value.averageWatts} W`
+        value: `${workout.value.averageWatts} W`,
+        numericValue: workout.value.averageWatts
       })
     if (workout.value.maxWatts)
       metrics.push({
         key: 'maxWatts',
         label: t.value('metrics_max_power'),
         metricKey: 'Max Power',
-        value: `${workout.value.maxWatts} W`
+        value: `${workout.value.maxWatts} W`,
+        numericValue: workout.value.maxWatts
       })
     if (workout.value.normalizedPower)
       metrics.push({
         key: 'np',
         label: t.value('metrics_np'),
         metricKey: 'Norm Power',
-        value: `${workout.value.normalizedPower} W`
+        value: `${workout.value.normalizedPower} W`,
+        numericValue: workout.value.normalizedPower
       })
     if (workout.value.variabilityIndex)
       metrics.push({
         key: 'vi',
         label: t.value('detail_vi'),
         metricKey: 'Variability Index (VI)',
-        value: formatNumber(workout.value.variabilityIndex, 2)
+        value: formatNumber(workout.value.variabilityIndex, 2),
+        numericValue: workout.value.variabilityIndex
       })
     if (workout.value.efficiencyFactor)
       metrics.push({
         key: 'ef',
         label: t.value('detail_ef'),
         metricKey: 'Efficiency Factor (EF)',
-        value: formatNumber(workout.value.efficiencyFactor, 2)
+        value: formatNumber(workout.value.efficiencyFactor, 2),
+        numericValue: workout.value.efficiencyFactor
       })
 
     // Others
@@ -1318,62 +1340,71 @@
         key: 'calories',
         label: t.value('metrics_calories'),
         metricKey: 'Calories',
-        value: `${formatNumber(calories)} kcal`
+        value: `${formatNumber(calories)} kcal`,
+        numericValue: calories
       })
     if (workout.value.elevationGain)
       metrics.push({
         key: 'elevation',
         label: t.value('metrics_elevation'),
         metricKey: 'Elevation',
-        value: formatElevation(workout.value.elevationGain)
+        value: formatElevation(workout.value.elevationGain),
+        numericValue: workout.value.elevationGain
       })
     if (kilojoules)
       metrics.push({
         key: 'kj',
         label: t.value('detail_work_kj'),
         metricKey: 'Work (kJ)',
-        value: `${formatNumber(kilojoules)} kJ`
+        value: `${formatNumber(kilojoules)} kJ`,
+        numericValue: kilojoules
       })
     if (workout.value.strainScore)
       metrics.push({
         key: 'strain',
         label: t.value('detail_strain_score'),
         metricKey: 'Strain Score',
-        value: formatNumber(workout.value.strainScore, 1)
+        value: formatNumber(workout.value.strainScore, 1),
+        numericValue: workout.value.strainScore
       })
     if (workout.value.hrLoad)
       metrics.push({
         key: 'hrLoad',
         label: t.value('detail_hr_load'),
         metricKey: 'HR Load',
-        value: formatNumber(workout.value.hrLoad, 0)
+        value: formatNumber(workout.value.hrLoad, 0),
+        numericValue: workout.value.hrLoad
       })
     if (workout.value.workAboveFtp)
       metrics.push({
         key: 'workAboveFtp',
         label: t.value('metrics_work') + ' > FTP',
         metricKey: 'Work > FTP',
-        value: `${formatNumber(workout.value.workAboveFtp / 1000, 1)} kJ`
+        value: `${formatNumber(workout.value.workAboveFtp / 1000, 1)} kJ`,
+        numericValue: workout.value.workAboveFtp
       })
     if (workout.value.wBalDepletion)
       metrics.push({
         key: 'wBal',
         label: t.value('detail_wbal_depletion'),
         metricKey: "W' Bal Depletion",
-        value: `${formatNumber(workout.value.wBalDepletion / 1000, 1)} kJ`
+        value: `${formatNumber(workout.value.wBalDepletion / 1000, 1)} kJ`,
+        numericValue: workout.value.wBalDepletion
       })
     if (workout.value.wPrime)
       metrics.push({
         key: 'wPrime',
         label: "W'",
-        value: `${formatNumber(workout.value.wPrime / 1000, 1)} kJ`
+        value: `${formatNumber(workout.value.wPrime / 1000, 1)} kJ`,
+        numericValue: workout.value.wPrime
       })
     if (workout.value.carbsUsed)
       metrics.push({
         key: 'carbs',
         label: t.value('metrics_carbs'),
         metricKey: 'Carbs Used',
-        value: `${formatNumber(workout.value.carbsUsed)} g`
+        value: `${formatNumber(workout.value.carbsUsed)} g`,
+        numericValue: workout.value.carbsUsed
       })
 
     // Training status
@@ -1382,32 +1413,41 @@
         key: 'ctl',
         label: t.value('detail_ctl_fitness'),
         metricKey: 'CTL (Fitness)',
-        value: formatNumber(workout.value.ctl, 1)
+        value: formatNumber(workout.value.ctl, 1),
+        numericValue: workout.value.ctl
       })
     if (workout.value.atl)
       metrics.push({
         key: 'atl',
         label: t.value('detail_atl_fatigue'),
         metricKey: 'ATL (Fatigue)',
-        value: formatNumber(workout.value.atl, 1)
+        value: formatNumber(workout.value.atl, 1),
+        numericValue: workout.value.atl
       })
     if (workout.value.ftp)
       metrics.push({
         key: 'ftp',
         label: t.value('detail_ftp_at_time'),
         metricKey: 'FTP at Time',
-        value: `${workout.value.ftp} W`
+        value: `${workout.value.ftp} W`,
+        numericValue: workout.value.ftp
       })
 
     // Subjective metrics
     if (workout.value.rpe)
-      metrics.push({ key: 'rpe', label: 'RPE', value: `${workout.value.rpe}/10` })
+      metrics.push({
+        key: 'rpe',
+        label: 'RPE',
+        value: `${workout.value.rpe}/10`,
+        numericValue: workout.value.rpe
+      })
     if (workout.value.sessionRpe)
       metrics.push({
         key: 'srpe',
         label: t.value('detail_session_rpe'),
         metricKey: 'Session RPE',
-        value: `${workout.value.sessionRpe}`
+        value: `${workout.value.sessionRpe}`,
+        numericValue: workout.value.sessionRpe
       })
     // Standardized feel scale is 1-5 (1=Weak, 5=Strong)
     if (workout.value.feel)
@@ -1415,10 +1455,16 @@
         key: 'feel',
         label: t.value('detail_feel'),
         metricKey: 'Feel',
-        value: `${workout.value.feel}/5`
+        value: `${workout.value.feel}/5`,
+        numericValue: workout.value.feel
       })
     if (workout.value.trimp)
-      metrics.push({ key: 'trimp', label: 'TRIMP', value: `${workout.value.trimp}` })
+      metrics.push({
+        key: 'trimp',
+        label: 'TRIMP',
+        value: `${workout.value.trimp}`,
+        numericValue: workout.value.trimp
+      })
 
     // Environment
     if (workout.value.avgTemp !== null && workout.value.avgTemp !== undefined)
@@ -1429,7 +1475,8 @@
         value: formatTemperature(
           workout.value.avgTemp,
           userStore.profile?.temperatureUnits || 'Celsius'
-        )
+        ),
+        numericValue: workout.value.avgTemp
       })
     if (workout.value.trainer !== null && workout.value.trainer !== undefined)
       metrics.push({
@@ -1447,6 +1494,7 @@
           label: t.value('detail_elapsed_time'),
           metricKey: 'Elapsed Time',
           value: formatDuration(Math.round(sessionSummary.totalElapsedTime)),
+          numericValue: sessionSummary.totalElapsedTime,
           source: 'fit'
         })
 
@@ -1456,6 +1504,7 @@
           label: t.value('detail_timer_time'),
           metricKey: 'Timer Time',
           value: formatDuration(Math.round(sessionSummary.totalTimerTime)),
+          numericValue: sessionSummary.totalTimerTime,
           source: 'fit'
         })
 
@@ -1465,6 +1514,7 @@
           label: t.value('metrics_distance'),
           metricKey: 'Distance',
           value: formatDistance(sessionSummary.totalDistance),
+          numericValue: sessionSummary.totalDistance,
           source: 'fit'
         })
 
@@ -1474,6 +1524,7 @@
           label: t.value('detail_total_ascent'),
           metricKey: 'Total Ascent',
           value: formatElevation(sessionSummary.totalAscent),
+          numericValue: sessionSummary.totalAscent,
           source: 'fit'
         })
 
@@ -1483,6 +1534,7 @@
           label: t.value('detail_total_descent'),
           metricKey: 'Total Descent',
           value: formatElevation(sessionSummary.totalDescent),
+          numericValue: sessionSummary.totalDescent,
           source: 'fit'
         })
 
@@ -1821,17 +1873,18 @@
     if (!workout.value || savingTags.value || !hasLocalTagChanges.value) return
 
     savingTags.value = true
+    const submittedTags = normalizedLocalTagDraft.value
     try {
       const response = (await ($fetch as any)(`/api/workouts/${workout.value.id}`, {
         method: 'PATCH',
         body: {
-          setLocalTags: normalizedLocalTagDraft.value
+          setLocalTags: submittedTags
         }
       })) as { success: boolean; workout: any }
 
       // The answer holds no streams or other relations: take over only what was saved
       workout.value.tags = response.workout.tags
-      syncLocalTagDraft()
+      if (isSameTagList(normalizedLocalTagDraft.value, submittedTags)) syncLocalTagDraft()
 
       toast.add({
         title: t.value('detail_tags_updated'),

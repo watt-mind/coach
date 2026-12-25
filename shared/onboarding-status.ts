@@ -8,6 +8,17 @@ export type OnboardingStepStatus = 'complete' | 'active' | 'pending' | 'failed'
 
 export type ImportState = 'idle' | 'importing' | 'ready' | 'empty' | 'failed'
 
+/**
+ * How far the first athlete profile is:
+ * - `waiting`: there is no data yet, or it is still being imported
+ * - `needs_workouts`: there is data, but no workout of the last 30 days to describe
+ * - `available`: it can be made now
+ * - `running`, `failed`, `ready`
+ * - `off`: the athlete has withdrawn the AI permission
+ */
+export type InsightState =
+  'waiting' | 'needs_workouts' | 'available' | 'running' | 'failed' | 'off' | 'ready'
+
 export type SignupMethod = 'google' | 'strava' | 'intervals' | 'unknown'
 
 export interface OnboardingStep {
@@ -25,6 +36,11 @@ export interface OnboardingStatus {
   hasAnyData: boolean
   hasUsableData: boolean
   hasFirstInsight: boolean
+  insightState: InsightState
+  /** There is a finished athlete profile to open. */
+  hasAthleteProfile: boolean
+  /** A service is importing right now, also when some of its data has arrived already. */
+  isImporting: boolean
   activationComplete: boolean
   showFullSetupHub: boolean
   showCompactSetupCard: boolean
@@ -70,6 +86,30 @@ export function deriveSignupMethod(accountProviders: string[]): SignupMethod {
     return signupAccount
   }
   return 'unknown'
+}
+
+/** A profile takes a minute or two. After this long its run is taken for lost. */
+export const INSIGHT_RUN_LIMIT_MS = 30 * 60 * 1000
+
+export function deriveInsightState(input: {
+  hasFirstInsight: boolean
+  hasUsableData: boolean
+  isImporting: boolean
+  hasRecentWorkouts: boolean
+  aiAllowed: boolean
+  latestProfile: { status: string; createdAt: Date } | null
+  now?: Date
+}): InsightState {
+  if (input.hasFirstInsight) return 'ready'
+  if (!input.hasUsableData || input.isImporting) return 'waiting'
+  if (!input.aiAllowed) return 'off'
+  if (input.latestProfile) {
+    const age = (input.now ?? new Date()).getTime() - input.latestProfile.createdAt.getTime()
+    return input.latestProfile.status !== 'FAILED' && age < INSIGHT_RUN_LIMIT_MS
+      ? 'running'
+      : 'failed'
+  }
+  return input.hasRecentWorkouts ? 'available' : 'needs_workouts'
 }
 
 export function buildOnboardingSteps(input: {
