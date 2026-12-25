@@ -46,6 +46,7 @@ export const oauthRepository = {
     return prisma.oAuthApp.findUnique({
       where: { id },
       include: {
+        _count: { select: { tokens: true, consents: true } },
         owner: {
           select: {
             id: true,

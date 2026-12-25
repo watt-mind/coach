@@ -12,9 +12,10 @@
                 {{ t('public_coach_profile_desc') }}
               </p>
             </div>
-            <UBadge :color="coachProfile.settings.enabled ? 'success' : 'neutral'" variant="soft">
-              {{ coachProfile.settings.enabled ? t('public_enabled') : t('public_disabled') }}
-            </UBadge>
+            <USwitch
+              v-model="coachProfile.settings.enabled"
+              :aria-label="t('public_coach_enable')"
+            />
           </div>
         </template>
 
@@ -41,105 +42,106 @@
             ]"
           />
 
-          <UFormField :label="t('public_coach_enable')">
-            <USwitch v-model="coachProfile.settings.enabled" />
-          </UFormField>
-
-          <UFormField :label="t('public_coach_slug')">
-            <UInput
-              :model-value="coachProfile.settings.slug ?? undefined"
-              placeholder="coach-jane"
-              class="w-full"
-              @update:model-value="coachProfile.settings.slug = $event ?? null"
-            />
-          </UFormField>
-
-          <UFormField :label="t('public_display_name')">
-            <UInput
-              :model-value="coachProfile.settings.displayName ?? undefined"
-              placeholder="Coach Jane Doe"
-              class="w-full"
-              @update:model-value="coachProfile.settings.displayName = $event ?? null"
-            />
-          </UFormField>
-
-          <UFormField :label="t('public_headline')">
-            <UInput
-              :model-value="coachProfile.settings.headline ?? undefined"
-              :placeholder="t('public_headline_placeholder')"
-              class="w-full"
-              @update:model-value="coachProfile.settings.headline = $event ?? null"
-            />
-          </UFormField>
-
-          <UFormField :label="t('public_brand')">
-            <UInput
-              :model-value="coachProfile.settings.coachingBrand ?? undefined"
-              placeholder="Summit Endurance"
-              class="w-full"
-              @update:model-value="coachProfile.settings.coachingBrand = $event ?? null"
-            />
-          </UFormField>
-
-          <UFormField
-            :label="t('public_cta_url')"
-            :help="t('public_cta_url_help')"
-            :error="coachErrors['settings.ctaUrl']"
+          <div
+            v-if="coachProfile.settings.enabled || setUp.coach"
+            class="grid gap-4 sm:grid-cols-2"
           >
-            <UInput
-              :model-value="coachProfile.settings.ctaUrl ?? undefined"
-              placeholder="https://cal.com/coach-jane"
-              class="w-full"
-              @update:model-value="coachProfile.settings.ctaUrl = $event ?? null"
-            />
-          </UFormField>
+            <UFormField :label="t('public_coach_slug')">
+              <UInput
+                :model-value="coachProfile.settings.slug ?? undefined"
+                placeholder="coach-jane"
+                class="w-full"
+                @update:model-value="coachProfile.settings.slug = $event ?? null"
+              />
+            </UFormField>
 
-          <UFormField :label="t('public_seo_title')">
-            <UInput
-              :model-value="coachProfile.settings.seoTitle ?? undefined"
-              placeholder="Coach Jane | Endurance Coaching"
-              class="w-full"
-              @update:model-value="coachProfile.settings.seoTitle = $event ?? null"
-            />
-          </UFormField>
+            <UFormField :label="t('public_display_name')">
+              <UInput
+                :model-value="coachProfile.settings.displayName ?? undefined"
+                placeholder="Coach Jane Doe"
+                class="w-full"
+                @update:model-value="coachProfile.settings.displayName = $event ?? null"
+              />
+            </UFormField>
 
-          <UFormField :label="t('public_seo_description')">
-            <UTextarea
-              :model-value="coachProfile.settings.seoDescription ?? undefined"
-              :rows="3"
-              class="w-full"
-              @update:model-value="coachProfile.settings.seoDescription = $event ?? null"
-            />
-          </UFormField>
+            <UFormField :label="t('public_headline')">
+              <UInput
+                :model-value="coachProfile.settings.headline ?? undefined"
+                :placeholder="t('public_headline_placeholder')"
+                class="w-full"
+                @update:model-value="coachProfile.settings.headline = $event ?? null"
+              />
+            </UFormField>
+
+            <UFormField :label="t('public_brand')">
+              <UInput
+                :model-value="coachProfile.settings.coachingBrand ?? undefined"
+                placeholder="Summit Endurance"
+                class="w-full"
+                @update:model-value="coachProfile.settings.coachingBrand = $event ?? null"
+              />
+            </UFormField>
+
+            <UFormField
+              :label="t('public_cta_url')"
+              :help="t('public_cta_url_help')"
+              :error="coachErrors['settings.ctaUrl']"
+            >
+              <UInput
+                :model-value="coachProfile.settings.ctaUrl ?? undefined"
+                placeholder="https://cal.com/coach-jane"
+                class="w-full"
+                @update:model-value="coachProfile.settings.ctaUrl = $event ?? null"
+              />
+            </UFormField>
+
+            <UFormField :label="t('public_seo_title')">
+              <UInput
+                :model-value="coachProfile.settings.seoTitle ?? undefined"
+                placeholder="Coach Jane | Endurance Coaching"
+                class="w-full"
+                @update:model-value="coachProfile.settings.seoTitle = $event ?? null"
+              />
+            </UFormField>
+
+            <UFormField :label="t('public_seo_description')" class="sm:col-span-2">
+              <UTextarea
+                :model-value="coachProfile.settings.seoDescription ?? undefined"
+                :rows="3"
+                class="w-full"
+                @update:model-value="coachProfile.settings.seoDescription = $event ?? null"
+              />
+            </UFormField>
+          </div>
+          <UButton v-else color="neutral" variant="outline" @click="setUp.coach = true">
+            {{ t('public_set_up') }}
+          </UButton>
 
           <div class="flex flex-col gap-3">
             <div class="text-xs text-muted">
               {{ coachPreviewUrl || t('public_url_hint') }}
             </div>
-            <div class="flex flex-col gap-2 sm:flex-row sm:justify-between">
-              <div class="flex gap-2">
-                <UButton
-                  :to="coachPreviewUrl"
-                  variant="outline"
-                  color="neutral"
-                  class="w-full sm:w-auto justify-center"
-                  :disabled="!coachPreviewUrl"
-                  target="_blank"
-                >
-                  {{ t('public_preview') }}
-                </UButton>
-                <UButton
-                  :to="coachEditUrl"
-                  color="primary"
-                  class="w-full sm:w-auto justify-center"
-                  :disabled="!coachPreviewUrl"
-                >
-                  {{ t('public_edit_page') }}
-                </UButton>
-              </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <UButton
+                :to="coachPreviewUrl"
+                variant="outline"
+                color="neutral"
+                :disabled="!coachPreviewUrl"
+                target="_blank"
+              >
+                {{ t('public_preview') }}
+              </UButton>
+              <UButton
+                :to="coachEditUrl"
+                variant="outline"
+                color="neutral"
+                :disabled="!coachPreviewUrl"
+              >
+                {{ t('public_edit_page') }}
+              </UButton>
               <UButton
                 color="primary"
-                class="w-full sm:w-auto justify-center"
+                class="ml-auto"
                 :loading="savingCoach"
                 @click="
                   () => {
@@ -165,45 +167,36 @@
                 {{ t('public_start_desc') }}
               </p>
             </div>
-            <UBadge :color="coachStartPage.enabled ? 'success' : 'neutral'" variant="soft">
-              {{ coachStartPage.enabled ? t('public_enabled') : t('public_disabled') }}
-            </UBadge>
+            <USwitch v-model="coachStartPage.enabled" :aria-label="t('public_start_enable')" />
           </div>
         </template>
 
         <div class="space-y-4">
-          <UFormField :label="t('public_start_enable')">
-            <USwitch v-model="coachStartPage.enabled" />
-          </UFormField>
-
           <div class="text-xs text-muted">
             {{ coachStartPreviewUrl || t('public_start_url_hint') }}
           </div>
 
-          <div class="flex flex-col gap-2 sm:flex-row sm:justify-between">
-            <div class="flex gap-2">
-              <UButton
-                :to="coachStartPreviewUrl"
-                variant="outline"
-                color="neutral"
-                class="w-full sm:w-auto justify-center"
-                :disabled="!coachStartPreviewUrl"
-                target="_blank"
-              >
-                {{ t('public_start_preview') }}
-              </UButton>
-              <UButton
-                :to="coachStartEditUrl"
-                color="primary"
-                class="w-full sm:w-auto justify-center"
-                :disabled="!coachStartPreviewUrl"
-              >
-                {{ t('public_start_edit') }}
-              </UButton>
-            </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <UButton
+              :to="coachStartPreviewUrl"
+              variant="outline"
+              color="neutral"
+              :disabled="!coachStartPreviewUrl"
+              target="_blank"
+            >
+              {{ t('public_start_preview') }}
+            </UButton>
+            <UButton
+              :to="coachStartEditUrl"
+              variant="outline"
+              color="neutral"
+              :disabled="!coachStartPreviewUrl"
+            >
+              {{ t('public_start_edit') }}
+            </UButton>
             <UButton
               color="primary"
-              class="w-full sm:w-auto justify-center"
+              class="ml-auto"
               :loading="savingCoachStart"
               @click="
                 () => {
@@ -226,184 +219,186 @@
                 {{ t('public_join_desc') }}
               </p>
             </div>
-            <UBadge :color="coachJoinPage.enabled ? 'success' : 'neutral'" variant="soft">
-              {{ coachJoinPage.enabled ? t('public_enabled') : t('public_disabled') }}
-            </UBadge>
+            <USwitch v-model="coachJoinPage.enabled" :aria-label="t('public_join_enable')" />
           </div>
         </template>
 
         <div class="space-y-4">
-          <UFormField :label="t('public_join_enable')">
-            <USwitch v-model="coachJoinPage.enabled" />
-          </UFormField>
-
-          <UFormField :label="t('public_join_headline')">
-            <UInput
-              :model-value="coachJoinPage.headline ?? undefined"
-              :placeholder="t('public_join_headline_placeholder')"
-              class="w-full"
-              @update:model-value="coachJoinPage.headline = $event ?? null"
-            />
-          </UFormField>
-
-          <UFormField :label="t('public_join_intro')">
-            <UTextarea
-              :model-value="coachJoinPage.intro ?? undefined"
-              :rows="3"
-              class="w-full"
-              :placeholder="t('public_join_intro_placeholder')"
-              @update:model-value="coachJoinPage.intro = $event ?? null"
-            />
-          </UFormField>
-
-          <UFormField :label="t('public_join_cta_label')">
-            <UInput
-              :model-value="coachJoinPage.ctaLabel ?? undefined"
-              :placeholder="t('public_join_cta_placeholder')"
-              class="w-full"
-              @update:model-value="coachJoinPage.ctaLabel = $event ?? null"
-            />
-          </UFormField>
-
-          <UFormField :label="t('public_join_welcome_title')">
-            <UInput
-              :model-value="coachJoinPage.welcomeTitle ?? undefined"
-              :placeholder="t('public_join_welcome_title_placeholder')"
-              class="w-full"
-              @update:model-value="coachJoinPage.welcomeTitle = $event ?? null"
-            />
-          </UFormField>
-
-          <UFormField :label="t('public_join_welcome_copy')">
-            <PublicRichTextEditor
-              v-model="coachJoinPage.welcomeBody"
-              :label="t('public_join_welcome_copy')"
-              :placeholder="t('public_join_welcome_copy_placeholder')"
-            />
-          </UFormField>
-
-          <div class="grid gap-4 lg:grid-cols-2">
-            <UFormField :label="t('public_join_trust_title')">
+          <div v-if="coachJoinPage.enabled || setUp.join" class="space-y-4">
+            <UFormField :label="t('public_join_headline')">
               <UInput
-                :model-value="coachJoinPage.trustTitle ?? undefined"
-                :placeholder="t('public_join_trust_title_placeholder')"
+                :model-value="coachJoinPage.headline ?? undefined"
+                :placeholder="t('public_join_headline_placeholder')"
                 class="w-full"
-                @update:model-value="coachJoinPage.trustTitle = $event ?? null"
+                @update:model-value="coachJoinPage.headline = $event ?? null"
               />
             </UFormField>
-            <UFormField :label="t('public_join_trust_note')">
+
+            <UFormField :label="t('public_join_intro')">
               <UTextarea
-                :model-value="coachJoinPage.trustNote ?? undefined"
+                :model-value="coachJoinPage.intro ?? undefined"
                 :rows="3"
                 class="w-full"
-                :placeholder="t('public_join_trust_note_placeholder')"
-                @update:model-value="coachJoinPage.trustNote = $event ?? null"
+                :placeholder="t('public_join_intro_placeholder')"
+                @update:model-value="coachJoinPage.intro = $event ?? null"
               />
             </UFormField>
-          </div>
 
-          <UFormField :label="t('public_join_fallback_note')">
-            <UTextarea
-              :model-value="coachJoinPage.unavailableMessage ?? undefined"
-              :rows="3"
-              class="w-full"
-              :placeholder="t('public_join_fallback_note_placeholder')"
-              @update:model-value="coachJoinPage.unavailableMessage = $event ?? null"
-            />
-          </UFormField>
-
-          <div class="divide-y divide-default">
-            <div class="text-sm font-semibold text-highlighted">{{ t('public_join_steps') }}</div>
-            <div class="text-xs text-muted">{{ t('public_join_steps_default_hint') }}</div>
-            <div
-              v-for="(step, index) in coachJoinPage.steps"
-              :key="step.id"
-              class="py-3 first:pt-0 last:pb-0"
-            >
-              <div class="text-xs font-semibold text-primary">
-                {{ t('public_join_step_number', { number: index + 1 }) }}
-              </div>
-              <div class="mt-3 grid gap-3">
+            <div class="grid gap-4 sm:grid-cols-2">
+              <UFormField :label="t('public_join_cta_label')">
                 <UInput
-                  v-model="step.title"
-                  :aria-label="`${t('public_join_step_number', { number: index + 1 })}: ${t('public_join_step_title')}`"
-                  :placeholder="t('public_join_step_title')"
+                  :model-value="coachJoinPage.ctaLabel ?? undefined"
+                  :placeholder="t('public_join_cta_placeholder')"
                   class="w-full"
+                  @update:model-value="coachJoinPage.ctaLabel = $event ?? null"
                 />
-                <UTextarea
-                  v-model="step.description"
-                  :aria-label="`${t('public_join_step_number', { number: index + 1 })}: ${t('public_join_step_desc')}`"
-                  :rows="2"
-                  :placeholder="t('public_join_step_desc')"
-                  class="w-full"
-                />
-              </div>
-            </div>
-          </div>
+              </UFormField>
 
-          <div class="divide-y divide-default">
-            <div class="flex items-center justify-between gap-3">
-              <div>
-                <div class="text-sm font-semibold text-highlighted">{{ t('public_join_faq') }}</div>
-                <div class="text-xs text-muted">
-                  {{ t('public_join_faq_desc') }}
+              <UFormField :label="t('public_join_welcome_title')">
+                <UInput
+                  :model-value="coachJoinPage.welcomeTitle ?? undefined"
+                  :placeholder="t('public_join_welcome_title_placeholder')"
+                  class="w-full"
+                  @update:model-value="coachJoinPage.welcomeTitle = $event ?? null"
+                />
+              </UFormField>
+            </div>
+
+            <UFormField :label="t('public_join_welcome_copy')">
+              <PublicRichTextEditor
+                v-model="coachJoinPage.welcomeBody"
+                :label="t('public_join_welcome_copy')"
+                :placeholder="t('public_join_welcome_copy_placeholder')"
+              />
+            </UFormField>
+
+            <div class="grid gap-4 sm:grid-cols-2">
+              <UFormField :label="t('public_join_trust_title')">
+                <UInput
+                  :model-value="coachJoinPage.trustTitle ?? undefined"
+                  :placeholder="t('public_join_trust_title_placeholder')"
+                  class="w-full"
+                  @update:model-value="coachJoinPage.trustTitle = $event ?? null"
+                />
+              </UFormField>
+              <UFormField :label="t('public_join_trust_note')">
+                <UTextarea
+                  :model-value="coachJoinPage.trustNote ?? undefined"
+                  :rows="3"
+                  class="w-full"
+                  :placeholder="t('public_join_trust_note_placeholder')"
+                  @update:model-value="coachJoinPage.trustNote = $event ?? null"
+                />
+              </UFormField>
+            </div>
+
+            <UFormField :label="t('public_join_fallback_note')">
+              <UTextarea
+                :model-value="coachJoinPage.unavailableMessage ?? undefined"
+                :rows="3"
+                class="w-full"
+                :placeholder="t('public_join_fallback_note_placeholder')"
+                @update:model-value="coachJoinPage.unavailableMessage = $event ?? null"
+              />
+            </UFormField>
+
+            <div class="divide-y divide-default">
+              <div class="text-sm font-semibold text-highlighted">{{ t('public_join_steps') }}</div>
+              <div class="text-xs text-muted">{{ t('public_join_steps_default_hint') }}</div>
+              <div
+                v-for="(step, index) in coachJoinPage.steps"
+                :key="step.id"
+                class="py-3 first:pt-0 last:pb-0"
+              >
+                <div class="text-xs font-semibold text-primary">
+                  {{ t('public_join_step_number', { number: index + 1 }) }}
+                </div>
+                <div class="mt-3 grid gap-3">
+                  <UInput
+                    v-model="step.title"
+                    :aria-label="`${t('public_join_step_number', { number: index + 1 })}: ${t('public_join_step_title')}`"
+                    :placeholder="t('public_join_step_title')"
+                    class="w-full"
+                  />
+                  <UTextarea
+                    v-model="step.description"
+                    :aria-label="`${t('public_join_step_number', { number: index + 1 })}: ${t('public_join_step_desc')}`"
+                    :rows="2"
+                    :placeholder="t('public_join_step_desc')"
+                    class="w-full"
+                  />
                 </div>
               </div>
-              <UButton
-                color="neutral"
-                variant="outline"
-                size="sm"
-                @click="
-                  () => {
-                    void addJoinFaqItem()
-                  }
-                "
-              >
-                {{ t('public_join_add_question') }}
-              </UButton>
             </div>
-            <div
-              v-for="item in coachJoinPage.faq"
-              :key="item.id"
-              class="space-y-3 py-3 first:pt-0 last:pb-0"
-            >
-              <UInput
-                v-model="item.question"
-                :aria-label="t('public_join_question')"
-                :placeholder="t('public_join_question')"
-                class="w-full"
-              />
-              <PublicRichTextEditor
-                v-model="item.answer"
-                :placeholder="t('public_join_answer_placeholder')"
-              />
-              <div class="flex justify-end">
+
+            <div class="divide-y divide-default">
+              <div class="flex items-center justify-between gap-3">
+                <div>
+                  <div class="text-sm font-semibold text-highlighted">
+                    {{ t('public_join_faq') }}
+                  </div>
+                  <div class="text-xs text-muted">
+                    {{ t('public_join_faq_desc') }}
+                  </div>
+                </div>
                 <UButton
-                  color="error"
-                  variant="ghost"
+                  color="neutral"
+                  variant="outline"
                   size="sm"
                   @click="
                     () => {
-                      void removeJoinFaqItem(item.id)
+                      void addJoinFaqItem()
                     }
                   "
                 >
-                  {{ t('public_remove') }}
+                  {{ t('public_join_add_question') }}
                 </UButton>
+              </div>
+              <div
+                v-for="item in coachJoinPage.faq"
+                :key="item.id"
+                class="space-y-3 py-3 first:pt-0 last:pb-0"
+              >
+                <UInput
+                  v-model="item.question"
+                  :aria-label="t('public_join_question')"
+                  :placeholder="t('public_join_question')"
+                  class="w-full"
+                />
+                <PublicRichTextEditor
+                  v-model="item.answer"
+                  :placeholder="t('public_join_answer_placeholder')"
+                />
+                <div class="flex justify-end">
+                  <UButton
+                    color="error"
+                    variant="ghost"
+                    size="sm"
+                    @click="
+                      () => {
+                        void removeJoinFaqItem(item.id)
+                      }
+                    "
+                  >
+                    {{ t('public_remove') }}
+                  </UButton>
+                </div>
               </div>
             </div>
           </div>
+          <UButton v-else color="neutral" variant="outline" @click="setUp.join = true">
+            {{ t('public_set_up') }}
+          </UButton>
 
           <div class="flex flex-col gap-3">
             <div class="text-xs text-muted">
               {{ coachJoinPreviewUrl || t('public_join_url_hint') }}
             </div>
-            <div class="flex flex-col gap-2 sm:flex-row sm:justify-between">
+            <div class="flex flex-wrap items-center gap-2">
               <UButton
                 :to="coachJoinPreviewUrl"
                 variant="outline"
                 color="neutral"
-                class="w-full sm:w-auto justify-center"
                 :disabled="!coachJoinPreviewUrl"
                 target="_blank"
               >
@@ -411,7 +406,7 @@
               </UButton>
               <UButton
                 color="primary"
-                class="w-full sm:w-auto justify-center"
+                class="ml-auto"
                 :loading="savingCoachJoin"
                 @click="
                   () => {
@@ -437,9 +432,10 @@
                 {{ t('public_athlete_desc') }}
               </p>
             </div>
-            <UBadge :color="athleteProfile.settings.enabled ? 'success' : 'neutral'" variant="soft">
-              {{ athleteProfile.settings.enabled ? t('public_enabled') : t('public_disabled') }}
-            </UBadge>
+            <USwitch
+              v-model="athleteProfile.settings.enabled"
+              :aria-label="t('public_athlete_enable')"
+            />
           </div>
         </template>
 
@@ -466,65 +462,68 @@
             ]"
           />
 
-          <UFormField :label="t('public_athlete_enable')">
-            <USwitch v-model="athleteProfile.settings.enabled" />
-          </UFormField>
+          <div
+            v-if="athleteProfile.settings.enabled || setUp.athlete"
+            class="grid gap-4 sm:grid-cols-2"
+          >
+            <UFormField :label="t('public_athlete_slug')">
+              <UInput
+                :model-value="athleteProfile.settings.slug ?? undefined"
+                placeholder="athlete-jane"
+                class="w-full"
+                @update:model-value="athleteProfile.settings.slug = $event ?? null"
+              />
+            </UFormField>
 
-          <UFormField :label="t('public_athlete_slug')">
-            <UInput
-              :model-value="athleteProfile.settings.slug ?? undefined"
-              placeholder="athlete-jane"
-              class="w-full"
-              @update:model-value="athleteProfile.settings.slug = $event ?? null"
-            />
-          </UFormField>
+            <UFormField :label="t('public_display_name')">
+              <UInput
+                :model-value="athleteProfile.settings.displayName ?? undefined"
+                placeholder="Jane Doe"
+                class="w-full"
+                @update:model-value="athleteProfile.settings.displayName = $event ?? null"
+              />
+            </UFormField>
 
-          <UFormField :label="t('public_display_name')">
-            <UInput
-              :model-value="athleteProfile.settings.displayName ?? undefined"
-              placeholder="Jane Doe"
-              class="w-full"
-              @update:model-value="athleteProfile.settings.displayName = $event ?? null"
-            />
-          </UFormField>
+            <UFormField :label="t('public_headline')">
+              <UInput
+                :model-value="athleteProfile.settings.headline ?? undefined"
+                :placeholder="t('public_athlete_headline_placeholder')"
+                class="w-full"
+                @update:model-value="athleteProfile.settings.headline = $event ?? null"
+              />
+            </UFormField>
 
-          <UFormField :label="t('public_headline')">
-            <UInput
-              :model-value="athleteProfile.settings.headline ?? undefined"
-              :placeholder="t('public_athlete_headline_placeholder')"
-              class="w-full"
-              @update:model-value="athleteProfile.settings.headline = $event ?? null"
-            />
-          </UFormField>
+            <UFormField :label="t('public_seo_title')">
+              <UInput
+                :model-value="athleteProfile.settings.seoTitle ?? undefined"
+                placeholder="Jane Doe | Athlete"
+                class="w-full"
+                @update:model-value="athleteProfile.settings.seoTitle = $event ?? null"
+              />
+            </UFormField>
 
-          <UFormField :label="t('public_seo_title')">
-            <UInput
-              :model-value="athleteProfile.settings.seoTitle ?? undefined"
-              placeholder="Jane Doe | Athlete"
-              class="w-full"
-              @update:model-value="athleteProfile.settings.seoTitle = $event ?? null"
-            />
-          </UFormField>
-
-          <UFormField :label="t('public_seo_description')">
-            <UTextarea
-              :model-value="athleteProfile.settings.seoDescription ?? undefined"
-              :rows="3"
-              class="w-full"
-              @update:model-value="athleteProfile.settings.seoDescription = $event ?? null"
-            />
-          </UFormField>
+            <UFormField :label="t('public_seo_description')" class="sm:col-span-2">
+              <UTextarea
+                :model-value="athleteProfile.settings.seoDescription ?? undefined"
+                :rows="3"
+                class="w-full"
+                @update:model-value="athleteProfile.settings.seoDescription = $event ?? null"
+              />
+            </UFormField>
+          </div>
+          <UButton v-else color="neutral" variant="outline" @click="setUp.athlete = true">
+            {{ t('public_set_up') }}
+          </UButton>
 
           <div class="flex flex-col gap-3">
             <div class="text-xs text-muted">
               {{ athletePreviewUrl || t('public_url_hint') }}
             </div>
-            <div class="flex flex-col gap-2 sm:flex-row sm:justify-between">
+            <div class="flex flex-wrap items-center gap-2">
               <UButton
                 :to="athletePreviewUrl"
                 variant="outline"
                 color="neutral"
-                class="w-full sm:w-auto justify-center"
                 :disabled="!athletePreviewUrl"
                 target="_blank"
               >
@@ -532,15 +531,15 @@
               </UButton>
               <UButton
                 :to="athleteEditUrl"
-                color="primary"
-                class="w-full sm:w-auto justify-center"
+                variant="outline"
+                color="neutral"
                 :disabled="!athletePreviewUrl"
               >
                 {{ t('public_edit_page') }}
               </UButton>
               <UButton
                 color="primary"
-                class="w-full sm:w-auto justify-center"
+                class="ml-auto"
                 :loading="savingAthlete"
                 @click="
                   () => {
@@ -629,6 +628,8 @@
   const savingCoachStart = ref(false)
   const savingCoachJoin = ref(false)
   const savingAthlete = ref(false)
+  /** Pages that are off show their fields only when asked. */
+  const setUp = reactive({ coach: false, join: false, athlete: false })
   const attemptedCoachSave = ref(false)
   const attemptedAthleteSave = ref(false)
   const coachJoinPage = ref(structuredClone(buildDefaultCoachPublicProfile().joinPage))

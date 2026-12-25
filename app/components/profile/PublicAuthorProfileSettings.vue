@@ -26,7 +26,7 @@
         </div>
       </template>
 
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
         <UFormField
           :label="t('public_author_display_name')"
           :help="t('public_author_display_name_help')"
@@ -62,7 +62,7 @@
           />
         </UFormField>
 
-        <UFormField :label="t('public_author_website')" class="md:col-span-2">
+        <UFormField :label="t('public_author_website')" class="sm:col-span-2">
           <UInput
             v-model="localProfile.publicWebsiteUrl"
             placeholder="https://example.com"

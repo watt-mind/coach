@@ -15,19 +15,16 @@
 
       <!-- Legend -->
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-        <div class="flex items-center gap-2">
-          <div class="w-3 h-3 rounded-xs bg-data-amber" />
-          <span class="text-xs text-muted">{{
-            t('chart_planned_intensity', {
-              unit:
-                chartPreference === 'hr'
-                  ? 'LTHR'
-                  : chartPreference === 'pace'
-                    ? t('chart_pace')
-                    : 'FTP'
-            })
-          }}</span>
-        </div>
+        <span class="text-muted">{{
+          t('chart_planned_intensity', {
+            unit:
+              chartPreference === 'hr'
+                ? 'LTHR'
+                : chartPreference === 'pace'
+                  ? t('chart_pace')
+                  : 'FTP'
+          })
+        }}</span>
         <div v-if="cadencePath" class="flex items-center gap-1.5">
           <div class="h-0.5 w-3 bg-data-blue" />
           <span class="text-muted">{{ t('detail_cadence') }}</span>
@@ -159,21 +156,23 @@
 
       <!-- Step breakdown -->
       <div class="space-y-2">
-        <div class="flex items-center justify-between border-b border-default pb-2 mb-4">
-          <h3 class="text-sm font-semibold text-highlighted">{{ t('chart_steps_title') }}</h3>
-          <UTabs
-            v-if="allowEdit"
-            v-model="activeStepsTab"
-            :items="[
-              { label: t('chart_view'), value: 'view', icon: 'i-ph-list-bullets-bold' },
-              { label: t('chart_edit'), value: 'edit', icon: 'i-ph-note-pencil-bold' }
-            ]"
-            size="xs"
-            :ui="{ list: 'w-auto' }"
-          />
-        </div>
+        <h3 class="border-b border-default pb-2 mb-4 text-sm font-semibold text-highlighted">
+          {{ t('chart_steps_title') }}
+        </h3>
 
         <div v-if="activeStepsTab === 'view'" class="space-y-1">
+          <div
+            class="hidden sm:grid items-center gap-4 px-2 text-xs font-medium text-muted"
+            :class="stepRowColumns"
+          >
+            <div />
+            <div>{{ t('chart_col_step') }}</div>
+            <div class="text-right">{{ t('chart_col_duration') }}</div>
+            <div class="text-center">{{ t('chart_col_zone') }}</div>
+            <div class="text-center">{{ hasCadence ? t('chart_col_cadence') : '' }}</div>
+            <div class="text-right">{{ t('chart_col_target') }}</div>
+            <div v-if="hasRefValue" class="text-right">{{ t('chart_avg') }}</div>
+          </div>
           <div
             v-for="(step, index) in normalizedSteps"
             :key="index"
@@ -197,7 +196,7 @@
               </div>
 
               <div class="flex flex-wrap items-center justify-between text-xs pl-5">
-                <div class="text-muted">{{ enumLabel(step.type) }}</div>
+                <div class="text-muted">{{ getStepTypeLabel(step) }}</div>
 
                 <div class="flex items-center text-right">
                   <!-- Zone -->
@@ -220,7 +219,7 @@
                   </div>
 
                   <!-- Avg Watts -->
-                  <div v-if="hasRefValue" class="w-12 text-primary font-medium flex-shrink-0">
+                  <div v-if="hasRefValue" class="w-14 whitespace-nowrap text-muted flex-shrink-0">
                     {{ getAvgLabel(step) }}
                   </div>
 
@@ -233,21 +232,19 @@
             </div>
 
             <!-- Desktop View -->
-            <div
-              class="hidden sm:grid items-center gap-4"
-              :class="
-                userFtp
-                  ? 'grid-cols-[12px_1fr_54px_80px_110px_70px]'
-                  : 'grid-cols-[12px_1fr_54px_80px_110px]'
-              "
-            >
+            <div class="hidden sm:grid items-center gap-4" :class="stepRowColumns">
               <div
                 class="w-3 h-3 rounded-full flex-shrink-0 mt-1"
                 :style="{ backgroundColor: getStepColor(step) }"
               />
               <div class="min-w-0" :style="getStepIndentStyle(step)">
                 <div class="text-sm font-medium truncate">{{ getStepName(step) }}</div>
-                <div class="text-xs text-muted">{{ enumLabel(step.type) }}</div>
+                <div v-if="getStepTypeLabel(step)" class="text-xs text-muted">
+                  {{ getStepTypeLabel(step) }}
+                </div>
+              </div>
+              <div class="text-right text-sm tabular-nums whitespace-nowrap">
+                {{ formatDuration(step.durationSeconds || step.duration || 0) }}
               </div>
               <div class="text-center text-sm font-semibold text-muted">
                 {{ getStepZone(step)?.name || '-' }}
@@ -262,21 +259,16 @@
                   >{{ Math.round(getStepCadenceMeta(step).value) }} rpm</span
                 >
               </div>
-              <div class="text-right">
-                <div class="text-sm font-semibold whitespace-nowrap">
-                  <span>{{ formatPowerTarget(step) }}</span>
-                </div>
-                <div class="text-2xs text-muted">
-                  {{ formatDuration(step.durationSeconds || step.duration || 0) }}
-                </div>
+              <div class="text-right text-sm font-semibold tabular-nums whitespace-nowrap">
+                {{ formatPowerTarget(step) }}
               </div>
 
               <!-- Average Value -->
-              <div v-if="hasRefValue" class="text-right">
-                <div class="text-sm font-semibold text-primary">
-                  {{ getAvgLabel(step) }}
-                </div>
-                <div class="text-xs text-muted">{{ t('chart_avg') }}</div>
+              <div
+                v-if="hasRefValue"
+                class="text-right text-sm tabular-nums text-muted whitespace-nowrap"
+              >
+                {{ getAvgLabel(step) }}
               </div>
             </div>
           </div>
@@ -337,11 +329,11 @@
           <div class="text-lg font-semibold">{{ formatDuration(totalDuration) }}</div>
         </div>
         <div v-if="!isAbsoluteScale" class="text-center">
-          <div class="text-xs text-muted">{{ t('chart_avg_power') }}</div>
+          <div class="text-xs text-muted">{{ t('chart_avg_intensity') }}</div>
           <div class="text-lg font-semibold">{{ Math.round(avgPower * 100) }}%</div>
         </div>
         <div v-if="!isAbsoluteScale" class="text-center">
-          <div class="text-xs text-muted">{{ t('chart_max_power') }}</div>
+          <div class="text-xs text-muted">{{ t('chart_max_intensity') }}</div>
           <div class="text-lg font-semibold">{{ Math.round(maxPower * 100) }}%</div>
         </div>
         <div v-if="hasRefValue" class="text-center">
@@ -352,7 +344,7 @@
                   ? 'chart_avg_hr'
                   : chartPreference === 'pace'
                     ? 'chart_avg_pace'
-                    : 'chart_avg_watts'
+                    : 'chart_avg_power'
               )
             }}
           </div>
@@ -390,6 +382,7 @@
     toThresholdShare,
     type TargetMetric
   } from '~/utils/workout-target-share'
+  import { stepTypeRepeatsName } from '~/utils/step-type-label'
   import WorkoutStepsEditor from './planned/WorkoutStepsEditor.vue'
 
   const { enumLabel } = useEnumLabel()
@@ -950,6 +943,21 @@
   function getStepName(step: any): string {
     return step?.name || t.value(step?.type === 'Rest' ? 'chart_rest' : 'chart_col_step')
   }
+
+  function getStepTypeLabel(step: any): string {
+    const label = enumLabel(step?.type)
+    return stepTypeRepeatsName(getStepName(step), step?.type, label) ? '' : label
+  }
+
+  const stepRowColumns = computed(() =>
+    hasRefValue.value
+      ? 'grid-cols-[12px_1fr_64px_40px_72px_110px_72px]'
+      : 'grid-cols-[12px_1fr_64px_40px_72px_110px]'
+  )
+
+  const hasCadence = computed(() =>
+    normalizedSteps.value.some((step: any) => !getStepCadenceMeta(step).inferred)
+  )
 
   function getStepIndentStyle(step: any) {
     const depth = Number(step?._depth) || 0

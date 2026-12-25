@@ -182,7 +182,7 @@
             class="min-h-11"
             :color="isPrimaryPlan(plan) ? 'primary' : 'neutral'"
             :variant="isPrimaryPlan(plan) ? 'solid' : 'outline'"
-            :disabled="isCurrentPlan(plan) || loading || isAccountUnknown"
+            :disabled="isCurrentPlan(plan) || loading || isLifetime || isAccountUnknown"
             @click.stop="handlePlanSelect(plan)"
           >
             {{ getButtonLabel(plan) }}
@@ -221,7 +221,10 @@
     PRICING_PLANS,
     formatPrice,
     getStripePriceId,
+    planChangeNotice,
+    saysChargedNow,
     type BillingInterval,
+    type PlanChangeKind,
     type PricingPlan,
     type PricingTier
   } from '~/utils/pricing'
@@ -249,6 +252,8 @@
   const { status } = useAuth()
   const userStore = useUserStore()
   const { createCheckoutSession, openCustomerPortal, changePlan } = useStripe()
+  /** Lifetime access covers every plan, so there is nothing to buy or change. */
+  const isLifetime = computed(() => userStore.user?.subscriptionStatus === 'CONTRIBUTOR')
   const { currency, setCurrency } = useCurrency()
   const { priceFor, monthlyEquivalent, annualSavings, bestAnnualSavings } = useLivePricing()
   const { data: currentSubscription, pending: isSubscriptionLoading } = useAsyncData<{
@@ -266,9 +271,6 @@
   // Best real saving across paid plans — the toggle used to promise a flat 33%
   // while the cards below it showed the actual (different) figures.
   const toggleSavings = computed(() => bestAnnualSavings(PRICING_PLANS, currency.value))
-
-  /** Matches server proration: upgrade → always_invoice; interval/downgrade → next invoice. */
-  type PlanChangeKind = 'upgrade' | 'interval' | 'downgrade'
 
   const PLAN_TIERS = ['FREE', 'SUPPORTER', 'PRO'] as const
 
@@ -298,20 +300,25 @@
     return translate('modal.title')
   })
 
+  const pendingNotice = computed(() =>
+    planChangeNotice(
+      pendingChangeKind.value,
+      currentSubscription.value?.interval ?? null,
+      billingInterval.value
+    )
+  )
+
   const pendingModalWarning = computed(() => {
-    if (pendingChangeKind.value === 'upgrade') {
-      return (t.value as (key: string, params?: Record<string, string>) => string)(
-        'modal.upgrade_warning',
-        { price: pendingPriceLabel.value }
-      )
-    }
-    if (pendingChangeKind.value === 'interval') {
-      return (t.value as (key: string, params?: Record<string, string>) => string)(
-        'modal.interval_warning',
-        { interval: pendingIntervalLabel.value, price: pendingPriceLabel.value }
-      )
-    }
-    return translate('modal.warning')
+    const notice = pendingNotice.value
+    const texts = [
+      pendingChangeKind.value === 'downgrade' && translate('modal.warning'),
+      notice &&
+        (t.value as (key: string, params?: Record<string, string>) => string)(`modal.${notice}`, {
+          interval: pendingIntervalLabel.value,
+          price: pendingPriceLabel.value
+        })
+    ]
+    return texts.filter(Boolean).join(' ')
   })
 
   const pendingModalConfirm = computed(() => {
@@ -426,12 +433,11 @@
 
     const priceId = getStripePriceId(plan, billingInterval.value, currency.value)
     if (priceId) {
-      // API contract is upgrade | downgrade. Same-tier interval switches share the
-      // create_prorations path with downgrades (next invoice, not charged now).
+      // API contract is upgrade | downgrade. The server decides the proration itself.
       const kind = planChangeKind(plan)
       const direction = kind === 'upgrade' ? 'upgrade' : 'downgrade'
 
-      const success = await changePlan(priceId, direction)
+      const success = await changePlan(priceId, direction, saysChargedNow(pendingNotice.value))
       if (success) {
         showConfirmModal.value = false
         emit('close')
@@ -455,7 +461,6 @@
       const kind = planChangeKind(plan)
 
       // Paid upgrades, interval switches, and paid downgrades all confirm first.
-      // Only true tier upgrades invoice immediately (always_invoice on the server).
       if (kind === 'upgrade' || kind === 'interval') {
         planToChangeTo.value = plan
         pendingChangeKind.value = kind

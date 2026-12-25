@@ -97,8 +97,6 @@
   "user_count": "{count, plural, one {# usuario} other {# usuarios}}",
   "view_logs": "Ver registros recientes",
   "visibility": "Visibilidad",
-  "visibility_admin_help": "Las apps públicas aparecen en el directorio público de aplicaciones OAuth.",
-  "visibility_locked_help": "Solo los administradores pueden cambiar si una app es visible públicamente.",
   "webhook_confirm_desc": "Confirma la generación o regeneración del secreto de firma del webhook.",
   "webhook_failed": "No se pudo generar el secreto del webhook",
   "webhook_generated": "Secreto del webhook generado",

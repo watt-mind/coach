@@ -1,127 +1,36 @@
 <template>
-  <UDashboardPanel>
-    <template #header>
-      <UDashboardNavbar :title="p('title', 'Connect Withings')">
-        <template #leading>
-          <UButton
-            icon="i-ph-arrow-left-bold"
-            variant="ghost"
-            color="neutral"
-            @click="
-              () => {
-                void goBack()
-              }
-            "
-          >
-            {{ back() }}
-          </UButton>
-        </template>
-      </UDashboardNavbar>
-    </template>
-
-    <template #body>
-      <div class="w-full max-w-2xl mx-auto">
-        <UCard>
-          <template #header>
-            <div class="flex items-center gap-4">
-              <div
-                class="w-12 h-12 bg-white/10 rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-white/20"
-              >
-                <img
-                  src="/images/logos/withings.png"
-                  :alt="tr('connect_logo_alt', '{provider} Logo', { provider: 'Withings' })"
-                  class="w-8 h-8 object-contain"
-                />
-              </div>
-              <div>
-                <h2 class="text-lg font-semibold text-highlighted">
-                  {{ p('title', 'Connect Withings') }}
-                </h2>
-                <p class="text-sm text-muted">
-                  {{
-                    p(
-                      'subtitle',
-                      'Connect your Withings account to sync weight and body composition data.'
-                    )
-                  }}
-                </p>
-              </div>
-            </div>
-          </template>
-
-          <div class="space-y-6">
-            <div>
-              <h3 class="text-base font-semibold text-highlighted mb-2">
-                {{ tr('connect_what_youll_get', `What you'll get:`) }}
-              </h3>
-              <ul class="text-sm text-muted space-y-2">
-                <li>• {{ p('get_weight', 'Automatic weight syncing') }}</li>
-                <li>• {{ p('get_fat', 'Body fat percentage tracking') }}</li>
-                <li>• {{ p('get_muscle', 'Muscle mass and hydration metrics') }}</li>
-                <li>• {{ p('get_history', 'Historical data import') }}</li>
-              </ul>
-            </div>
-
-            <div>
-              <div class="flex gap-3">
-                <UIcon name="i-ph-info-bold" class="w-5 h-5 text-muted flex-shrink-0 mt-0.5" />
-                <div class="text-sm">
-                  <p class="font-medium text-default mb-1">
-                    {{ secureOAuthTitle() }}
-                  </p>
-                  <p class="text-default">
-                    {{
-                      p(
-                        'redirect',
-                        `You'll be redirected to Withings' secure login page. We never see your password. You can revoke access anytime from your Withings account settings.`
-                      )
-                    }}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div class="space-y-3">
-              <h3 class="text-base font-semibold text-highlighted">
-                {{ tr('connect_permissions_title', `Permissions we'll request:`) }}
-              </h3>
-              <div class="space-y-2 text-sm text-muted">
-                <div class="flex items-center gap-2">
-                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
-                  <span>{{
-                    p('perm_metrics', 'Read user metrics (weight, body composition)')
-                  }}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <template #footer>
-            <div class="flex justify-end gap-3">
-              <UButton to="/dashboard" color="neutral" variant="outline">{{ cancel() }}</UButton>
-              <UButton
-                :loading="connecting"
-                color="primary"
-                @click="
-                  () => {
-                    void connect()
-                  }
-                "
-              >
-                {{ p('button', 'Connect Withings') }}
-              </UButton>
-            </div>
-          </template>
-        </UCard>
-      </div>
-    </template>
-  </UDashboardPanel>
+  <SettingsConnectServiceCard
+    :title="p('title', 'Connect Withings')"
+    provider="Withings"
+    logo="/images/logos/withings.svg"
+    :description="
+      p('subtitle', 'Connect your Withings account to sync weight and body composition data.')
+    "
+    back-to="/settings/apps"
+    :submit-text="p('button', 'Connect Withings')"
+    :loading="connecting"
+    wide-logo
+    :features="[
+      p('get_weight', 'Automatic weight syncing'),
+      p('get_fat', 'Body fat percentage tracking'),
+      p('get_muscle', 'Muscle mass and hydration metrics'),
+      p('get_history', 'Historical data import')
+    ]"
+    :permissions="[p('perm_metrics', 'Read user metrics (weight, body composition)')]"
+    :info="
+      tr(
+        'connect_redirect_secure',
+        'You sign in at {provider} itself. We never see your password. You can revoke access there at any time.',
+        { provider: 'Withings' }
+      )
+    "
+    @connect="connect"
+  />
 </template>
 
 <script setup lang="ts">
   const toast = useToast()
-  const router = useRouter()
-  const { p, tr, back, cancel, failedTitle, secureOAuthTitle } = useConnectI18n('withings')
+  const { p, tr, failedTitle } = useConnectI18n('withings')
 
   definePageMeta({
     middleware: 'auth'
@@ -139,10 +48,6 @@
   })
 
   const connecting = ref(false)
-
-  const goBack = () => {
-    router.push('/settings/apps')
-  }
 
   const connect = async () => {
     connecting.value = true

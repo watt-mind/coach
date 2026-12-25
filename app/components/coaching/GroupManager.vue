@@ -1,26 +1,25 @@
 <template>
   <div class="space-y-6">
     <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-      <div class="flex min-w-0 items-center gap-2 overflow-x-auto sm:flex-1 scrollbar-hide">
-        <UButton
-          v-for="group in [{ id: 'all', name: t('group_all_athletes', 'All Athletes') }, ...groups]"
-          :key="group.id"
-          :color="activeGroupId === group.id ? 'primary' : 'neutral'"
-          :variant="activeGroupId === group.id ? 'solid' : 'ghost'"
-          :aria-pressed="activeGroupId === group.id"
+      <!-- Tabs while their names fit; otherwise a list. -->
+      <div class="min-w-0 sm:flex-1">
+        <UTabs
+          v-if="showTabs"
+          :model-value="activeGroupId"
+          :content="false"
+          :items="filterItems"
           size="sm"
-          class="font-semibold whitespace-nowrap"
-          @click="
-            () => {
-              void $emit('update:activeGroupId', group.id)
-            }
-          "
-        >
-          {{ group.name }}
-          <span v-if="group.id !== 'all'" class="ml-1 text-2xs">
-            ({{ group._count?.members || 0 }})
-          </span>
-        </UButton>
+          class="hidden w-full sm:block"
+          @update:model-value="$emit('update:activeGroupId', String($event))"
+        />
+        <USelect
+          :model-value="activeGroupId"
+          :items="filterItems"
+          :aria-label="t('group_manage_title')"
+          class="w-full sm:max-w-xs"
+          :class="showTabs && 'sm:hidden'"
+          @update:model-value="$emit('update:activeGroupId', String($event))"
+        />
       </div>
 
       <UButton
@@ -308,6 +307,18 @@
   const editingGroup = ref<any>(null)
   const currentMembers = ref<any[]>([])
   const selectedAthleteId = ref('')
+
+  const filterItems = computed(() => [
+    { label: t.value('group_all_athletes', 'All Athletes'), value: 'all' },
+    ...props.groups.map((group) => ({
+      label: `${group.name} (${group._count?.members || 0})`,
+      value: String(group.id)
+    }))
+  ])
+
+  const showTabs = computed(
+    () => filterItems.value.reduce((length, item) => length + item.label.length + 4, 0) <= 70
+  )
 
   const teamOptions = computed(() => {
     const options = props.teams.map((entry) => ({

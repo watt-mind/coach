@@ -1,17 +1,9 @@
 <template>
-  <div v-bind="attrs" class="bg-default border border-default rounded-xl p-4 sm:p-5 space-y-4">
-    <div class="flex items-center justify-between">
-      <div class="flex items-center gap-3">
-        <UIcon name="i-ph-flask-bold" class="size-5 shrink-0 text-muted" />
-        <div>
-          <h3 class="text-base font-semibold text-highlighted">
-            {{ t('prep_title') }}
-          </h3>
-          <div class="text-sm text-muted">
-            {{ fuelingPlan.notes?.[0] || t('prep_default_note') }}
-          </div>
-        </div>
-      </div>
+  <div v-bind="attrs" class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <p class="text-sm text-muted">
+        {{ fuelingPlan.notes?.[0] || t('prep_default_note') }}
+      </p>
 
       <div class="flex items-center gap-2">
         <USelectMenu
@@ -45,12 +37,7 @@
         </UButton>
 
         <!-- Gut Training Badge -->
-        <UBadge
-          v-if="isGutTraining"
-          color="primary"
-          variant="solid"
-          class="animate-pulse font-semibold text-xs"
-        >
+        <UBadge v-if="isGutTraining" color="primary" variant="soft">
           {{ t('gut_session') }}
         </UBadge>
       </div>
@@ -75,7 +62,7 @@
     </div>
 
     <!-- Intra-Workout Script -->
-    <div v-if="intraWindow?.targetCarbs > 0" class="space-y-2 pt-2 border-t border-warning/25">
+    <div v-if="intraWindow?.targetCarbs > 0" class="space-y-2 border-t border-default pt-4">
       <div class="flex items-center justify-between">
         <div class="text-xs font-medium text-muted flex items-center gap-1">
           <UIcon name="i-ph-list-bullets-bold" class="w-4 h-4" />
@@ -87,7 +74,6 @@
           color="primary"
           size="xs"
           class="font-semibold text-2xs"
-          :class="{ 'animate-pulse': fuelState === 3 }"
         >
           {{ strategyLabel }}
         </UBadge>
@@ -110,7 +96,7 @@
     </div>
 
     <!-- Pre & Post Workout Targets -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-warning/25">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-default pt-4">
       <!-- Pre-Workout -->
       <div v-if="preWindow" class="space-y-2">
         <div class="text-xs font-medium text-muted flex items-center gap-1">
@@ -118,14 +104,12 @@
           {{ t('pre_target') }}
         </div>
         <div class="flex items-center gap-4">
-          <div class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
-            <UIcon name="i-ph-bread-bold" class="w-4 h-4 text-muted" />
-            {{ preWindow.targetCarbs }}g
-          </div>
-          <div class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
-            <UIcon name="i-ph-egg-bold" class="w-4 h-4 text-muted" />
-            {{ preWindow.targetProtein }}g
-          </div>
+          <span class="text-sm font-semibold text-highlighted">{{
+            t('prep_carbs', { grams: preWindow.targetCarbs })
+          }}</span>
+          <span class="text-sm font-semibold text-highlighted">{{
+            t('prep_protein', { grams: preWindow.targetProtein })
+          }}</span>
         </div>
       </div>
 
@@ -136,14 +120,12 @@
           {{ t('window_post') }}
         </div>
         <div class="flex items-center gap-4">
-          <div class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
-            <UIcon name="i-ph-bread-bold" class="w-4 h-4 text-muted" />
-            {{ postWindow.targetCarbs }}g
-          </div>
-          <div class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
-            <UIcon name="i-ph-egg-bold" class="w-4 h-4 text-muted" />
-            {{ postWindow.targetProtein }}g
-          </div>
+          <span class="text-sm font-semibold text-highlighted">{{
+            t('prep_carbs', { grams: postWindow.targetCarbs })
+          }}</span>
+          <span class="text-sm font-semibold text-highlighted">{{
+            t('prep_protein', { grams: postWindow.targetProtein })
+          }}</span>
         </div>
       </div>
     </div>
@@ -332,7 +314,7 @@
 
   const workoutContextDisplay = computed(() => {
     const hours = Math.max(0, Number(props.durationSec || 0) / 3600)
-    const durationLabel = `${hours.toFixed(1)}h`
+    const durationLabel = `${hours.toFixed(1)} h`
     const strategy = props.strategyOverride
       ? String(props.strategyOverride).replaceAll('_', ' ')
       : 'STANDARD'
@@ -343,6 +325,6 @@
     const carbs = Math.round(Number(intraWindow.value?.targetCarbs || 0))
     const fluid = Math.round(Number(intraWindow.value?.targetFluid || 0))
     const sodium = Math.round(Number(intraWindow.value?.targetSodium || 0))
-    return `${carbs}g • ${fluid}ml • ${sodium}mg`
+    return `${carbs} g • ${fluid} ml • ${sodium} mg`
   })
 </script>

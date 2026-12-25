@@ -29,26 +29,28 @@
                 }
               "
             >
-              <span class="hidden xl:inline">{{ tr('athlete_detail_act_as', 'Act As') }}</span>
+              <span class="hidden lg:inline">{{ tr('athlete_detail_act_as', 'Act As') }}</span>
             </UButton>
             <UButton
               color="neutral"
               variant="ghost"
               icon="i-ph-chat-circle-dots-bold"
               :aria-label="tr('athlete_detail_message', 'Ask AI')"
+              :title="tr('athlete_detail_message', 'Ask AI')"
               @click="
                 () => {
                   void messageAthlete()
                 }
               "
             >
-              <span class="hidden xl:inline">{{ tr('athlete_detail_message', 'Ask AI') }}</span>
+              <span class="hidden lg:inline">{{ tr('athlete_detail_message', 'Ask AI') }}</span>
             </UButton>
             <UButton
               color="error"
               variant="ghost"
               icon="i-ph-user-minus-bold"
               :aria-label="tr('athlete_detail_remove', 'Remove Athlete')"
+              :title="tr('athlete_detail_remove', 'Remove Athlete')"
               :loading="removingAthlete"
               @click="
                 () => {
@@ -56,7 +58,7 @@
                 }
               "
             >
-              <span class="hidden xl:inline">{{
+              <span class="hidden lg:inline">{{
                 tr('athlete_detail_remove', 'Remove Athlete')
               }}</span>
             </UButton>
@@ -166,13 +168,19 @@
                 <dl class="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-5">
                   <div>
                     <dt class="text-sm text-muted">{{ t('athlete_detail_fitness_ctl') }}</dt>
-                    <dd class="text-2xl font-semibold tabular-nums text-highlighted">
+                    <dd
+                      class="text-2xl font-semibold tabular-nums"
+                      :class="currentCTL == null ? 'text-muted' : 'text-highlighted'"
+                    >
                       {{ formatMetricNumber(currentCTL) }}
                     </dd>
                   </div>
                   <div>
                     <dt class="text-sm text-muted">{{ t('athlete_detail_fatigue_atl') }}</dt>
-                    <dd class="text-2xl font-semibold tabular-nums text-highlighted">
+                    <dd
+                      class="text-2xl font-semibold tabular-nums"
+                      :class="currentATL == null ? 'text-muted' : 'text-highlighted'"
+                    >
                       {{ formatMetricNumber(currentATL) }}
                     </dd>
                   </div>
@@ -187,14 +195,20 @@
                   </div>
                   <div>
                     <dt class="text-sm text-muted">{{ t('athlete_detail_readiness') }}</dt>
-                    <dd class="text-2xl font-semibold tabular-nums text-highlighted">
+                    <dd
+                      class="text-2xl font-semibold tabular-nums"
+                      :class="readinessSummary?.score == null ? 'text-muted' : 'text-highlighted'"
+                    >
                       {{
                         readinessSummary?.score != null
                           ? `${Math.round(readinessSummary.score)}%`
-                          : '--'
+                          : '–'
                       }}
                     </dd>
-                    <dd v-if="readinessSummary?.date" class="text-sm text-muted">
+                    <dd v-if="readinessSummary?.score == null" class="text-sm text-muted">
+                      {{ $t({ key: 'data_status_none', ns: 'dashboard' }) }}
+                    </dd>
+                    <dd v-else-if="readinessSummary.date" class="text-sm text-muted">
                       {{ labelFor(READINESS_KEYS, readinessSummary.status) }} ·
                       {{ formatLongDate(readinessSummary.date) }}
                     </dd>
@@ -212,10 +226,13 @@
                       "
                     >
                       {{
-                        athlete.stats.adherence7d != null ? `${athlete.stats.adherence7d}%` : '--'
+                        athlete.stats.adherence7d != null ? `${athlete.stats.adherence7d}%` : '–'
                       }}
                     </dd>
-                    <dd class="text-sm text-muted">
+                    <dd v-if="!athlete.stats.plannedCount" class="text-sm text-muted">
+                      {{ t('athlete_card_no_plan') }}
+                    </dd>
+                    <dd v-else class="text-sm text-muted">
                       {{
                         t('athlete_detail_sessions_completed', {
                           completed: athlete.stats.completedCount,
@@ -269,38 +286,17 @@
                   </template>
 
                   <div class="space-y-4">
-                    <div class="grid grid-cols-2 gap-3">
-                      <div>
-                        <p class="text-xs font-medium text-muted">
-                          {{ t('athlete_detail_sleep_score') }}
-                        </p>
-                        <p class="text-xl font-semibold">
-                          {{ readinessSummary?.sleepScore ?? '--' }}
-                        </p>
+                    <dl class="grid grid-cols-2 gap-3">
+                      <div v-for="metric in recoveryMetrics" :key="metric.label">
+                        <dt class="text-xs font-medium text-muted">{{ metric.label }}</dt>
+                        <dd
+                          class="text-xl font-semibold"
+                          :class="metric.value == null && 'text-muted'"
+                        >
+                          {{ metric.value ?? '–' }}
+                        </dd>
                       </div>
-                      <div>
-                        <p class="text-xs font-medium text-muted">HRV</p>
-                        <p class="text-xl font-semibold">
-                          {{ readinessSummary?.hrv ?? '--' }}
-                        </p>
-                      </div>
-                      <div>
-                        <p class="text-xs font-medium text-muted">
-                          {{ t('athlete_detail_resting_hr') }}
-                        </p>
-                        <p class="text-xl font-semibold">
-                          {{ readinessSummary?.restingHr ?? '--' }}
-                        </p>
-                      </div>
-                      <div>
-                        <p class="text-xs font-medium text-muted">
-                          {{ t('athlete_detail_weight') }}
-                        </p>
-                        <p class="text-xl font-semibold">
-                          {{ readinessSummary?.weight ?? '--' }}
-                        </p>
-                      </div>
-                    </div>
+                    </dl>
 
                     <div>
                       <p class="text-xs font-medium text-muted mb-1">
@@ -314,7 +310,7 @@
                 </UCard>
               </div>
 
-              <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
                 <UCard :ui="mobileListCardUi">
                   <template #header>
                     <div class="flex items-center justify-between">
@@ -370,7 +366,7 @@
                     </div>
                   </div>
 
-                  <div v-else class="text-center py-8 text-muted">
+                  <div v-else class="text-sm text-muted">
                     {{ t('athlete_card_no_upcoming') }}
                   </div>
                 </UCard>
@@ -427,7 +423,7 @@
                     </div>
                   </div>
 
-                  <div v-else class="text-center py-8 text-muted">
+                  <div v-else class="text-sm text-muted">
                     {{ t('athlete_detail_no_completed_workouts') }}
                   </div>
                 </UiFold>
@@ -437,7 +433,8 @@
             <div v-else-if="item.value === 'calendar'" class="space-y-6 pt-4">
               <div class="flex justify-end">
                 <UButton
-                  color="primary"
+                  color="neutral"
+                  variant="outline"
                   icon="i-ph-calendar-dots-bold"
                   :to="`/coaching/calendar?athlete=${athlete.id}`"
                 >
@@ -456,7 +453,10 @@
                       <span class="text-muted">{{ t('athlete_detail_planned_7d') }}</span>
                       <span class="font-semibold">{{ athlete.stats.plannedCount }}</span>
                     </div>
-                    <div class="flex items-center justify-between text-sm">
+                    <div
+                      v-if="athlete.stats.plannedCount"
+                      class="flex items-center justify-between text-sm"
+                    >
                       <span class="text-muted">{{ t('athlete_detail_completed_7d') }}</span>
                       <span class="font-semibold">{{ athlete.stats.completedCount }}</span>
                     </div>
@@ -497,7 +497,7 @@
                       </p>
                     </div>
                   </div>
-                  <div v-else class="text-center py-8 text-muted">
+                  <div v-else class="text-sm text-muted">
                     {{ t('athlete_detail_no_events') }}
                   </div>
                 </UCard>
@@ -536,7 +536,7 @@
                       </div>
                     </div>
                   </div>
-                  <div v-else class="text-center py-8 text-muted">
+                  <div v-else class="text-sm text-muted">
                     {{ t('athlete_detail_no_planned_sessions') }}
                   </div>
                 </UCard>
@@ -580,7 +580,7 @@
                       </div>
                     </div>
                   </div>
-                  <div v-else class="text-center py-8 text-muted">
+                  <div v-else class="text-sm text-muted">
                     {{ t('athlete_detail_no_completed_sessions') }}
                   </div>
                 </UCard>
@@ -588,28 +588,22 @@
             </div>
 
             <div v-else-if="item.value === 'zones'" class="space-y-6 pt-4">
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <UCard :ui="mobileListCardUi">
-                  <template #header>
-                    <h2 class="text-base font-semibold text-highlighted">FTP</h2>
-                  </template>
-                  <p class="text-3xl font-semibold">{{ athlete.zoneSummary?.ftp ?? '--' }}</p>
-                </UCard>
-                <UCard :ui="mobileListCardUi">
-                  <template #header>
-                    <h2 class="text-base font-semibold text-highlighted">LTHR</h2>
-                  </template>
-                  <p class="text-3xl font-semibold">{{ athlete.zoneSummary?.lthr ?? '--' }}</p>
-                </UCard>
-                <UCard :ui="mobileListCardUi">
-                  <template #header>
-                    <h2 class="text-base font-semibold text-highlighted">
-                      {{ t('athlete_detail_max_hr') }}
-                    </h2>
-                  </template>
-                  <p class="text-3xl font-semibold">{{ athlete.zoneSummary?.maxHr ?? '--' }}</p>
-                </UCard>
-              </div>
+              <UCard :ui="mobileListCardUi">
+                <dl class="grid grid-cols-3 gap-4">
+                  <div v-for="value in zoneValues" :key="value.label">
+                    <dt class="text-xs font-medium text-muted">{{ value.label }}</dt>
+                    <dd
+                      class="text-2xl font-semibold tabular-nums"
+                      :class="value.value == null ? 'text-muted' : 'text-highlighted'"
+                    >
+                      {{ value.value ?? '–' }}
+                      <span v-if="value.value != null" class="text-sm font-normal text-muted">{{
+                        value.unit
+                      }}</span>
+                    </dd>
+                  </div>
+                </dl>
+              </UCard>
 
               <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
                 <UCard :ui="mobileListCardUi">
@@ -628,7 +622,7 @@
                       <span class="text-sm text-muted">{{ zone.min }}-{{ zone.max }} W</span>
                     </div>
                   </div>
-                  <div v-else class="text-center py-8 text-muted">
+                  <div v-else class="text-sm text-muted">
                     {{ t('athlete_detail_no_power_zones') }}
                   </div>
                 </UCard>
@@ -649,7 +643,7 @@
                       <span class="text-sm text-muted">{{ zone.min }}-{{ zone.max }} bpm</span>
                     </div>
                   </div>
-                  <div v-else class="text-center py-8 text-muted">
+                  <div v-else class="text-sm text-muted">
                     {{ t('athlete_detail_no_hr_zones') }}
                   </div>
                 </UCard>
@@ -675,7 +669,7 @@
         <div>
           <div class="text-lg font-semibold">{{ selectedWorkout.title }}</div>
           <div class="text-xs text-muted">
-            {{ selectedWorkout.type || t('preview_workout_fallback') }} •
+            {{ activityTypeLabel(selectedWorkout.type) || t('preview_workout_fallback') }} •
             {{ formatLongDate(selectedWorkout.date) }}
           </div>
         </div>
@@ -882,6 +876,23 @@
   const currentATL = computed(() => performanceSummary.value?.currentATL ?? null)
   const currentTSB = computed(() => performanceSummary.value?.currentTSB ?? null)
 
+  const recoveryMetrics = computed(() => [
+    { label: t.value('athlete_detail_sleep_score'), value: readinessSummary.value?.sleepScore },
+    { label: 'HRV', value: readinessSummary.value?.hrv },
+    { label: t.value('athlete_detail_resting_hr'), value: readinessSummary.value?.restingHr },
+    { label: t.value('athlete_detail_weight'), value: readinessSummary.value?.weight }
+  ])
+
+  const zoneValues = computed(() => [
+    { label: 'FTP', value: athlete.value?.zoneSummary?.ftp, unit: 'W' },
+    { label: 'LTHR', value: athlete.value?.zoneSummary?.lthr, unit: 'bpm' },
+    {
+      label: t.value('athlete_detail_max_hr'),
+      value: athlete.value?.zoneSummary?.maxHr,
+      unit: 'bpm'
+    }
+  ])
+
   const recoverySummaryText = computed(() => {
     if (readinessSummary.value?.score == null) {
       return t.value('athlete_detail_recovery_none')
@@ -943,11 +954,11 @@
   }
 
   function formatMetricNumber(value: number | null | undefined) {
-    return value === null || value === undefined ? '--' : Math.round(value).toString()
+    return value === null || value === undefined ? '–' : Math.round(value).toString()
   }
 
   function formatSignedMetricNumber(value: number | null | undefined) {
-    if (value === null || value === undefined) return '--'
+    if (value === null || value === undefined) return '–'
     const rounded = Math.round(value)
     return rounded > 0 ? `+${rounded}` : `${rounded}`
   }
@@ -970,12 +981,12 @@
   }
 
   function formatDurationMinutes(durationSec: number | null | undefined) {
-    if (!durationSec) return '--'
+    if (!durationSec) return '–'
     return `${Math.round(durationSec / 60)}m`
   }
 
   function formatTss(tss: number | null | undefined) {
-    if (tss === null || tss === undefined) return '--'
+    if (tss === null || tss === undefined) return '–'
     return `${Math.round(tss)} TSS`
   }
 

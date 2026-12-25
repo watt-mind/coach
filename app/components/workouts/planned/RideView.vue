@@ -11,6 +11,7 @@
       <h2 class="text-base font-semibold text-highlighted">{{ t('view_power_profile') }}</h2>
       <WorkoutStructureActions
         :editing="activeTab === 'edit'"
+        :can-edit="allowEdit"
         :generating="generating"
         messages
         @add-messages="$emit('add-messages')"
