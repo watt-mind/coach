@@ -223,7 +223,9 @@ describe('sodium units', () => {
     ['flat Open Food Facts fields', { salt_100g: 1, sodium: 0.4 }, 200],
     ['a stated unit', { nutrients: { sodium: 0.4, sodium_unit: 'g' } }, 200],
     ['milligrams first', { nutriments: { sodium_100g: 0.4, sodium_mg: 400 } }, 200],
-    ['plain sodium in milligrams', { nutrients: { sodium: 400 } }, 200]
+    ['plain sodium in milligrams', { nutrients: { sodium: 400 } }, 200],
+    ['milligrams next to _100g fields', { salt_100g: 1, sodium: 400 }, 200],
+    ['a stated unit of mg', { nutriments: { sodium: 40, sodium_unit: 'mg' } }, 20]
   ])('reads %s', (_label, item, expected) => {
     expect(sodium(item)).toBe(expected)
   })
