@@ -1073,7 +1073,9 @@
             }).catch(() => null)
           : Promise.resolve(pmcData.value),
         needsFtpHistory.value
-          ? ($fetch as any)('/api/performance/ftp-evolution').catch(() => [])
+          ? ($fetch as any)('/api/performance/ftp-evolution', {
+              query: { includeEstimates: 'false' }
+            }).catch(() => [])
           : Promise.resolve(null),
         needsWellnessHistory.value
           ? ($fetch as any)(`/api/wellness/trend?startDate=${startDate}&endDate=${endDate}`).catch(

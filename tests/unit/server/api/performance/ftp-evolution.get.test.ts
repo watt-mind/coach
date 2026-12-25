@@ -2,19 +2,27 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { prisma } from '../../../../../server/utils/db'
 
+const queryState = vi.hoisted(() => ({
+  query: { months: '12' } as Record<string, string>
+}))
+
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn().mockResolvedValue({ id: 'user', ftp: 280 })
 }))
 vi.mock('h3', () => ({
   defineEventHandler: (handler: unknown) => handler,
-  getQuery: () => ({ months: '12' }),
+  getQuery: () => queryState.query,
   createError: vi.fn()
 }))
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: { getForUser: vi.fn() }
 }))
+vi.mock('../../../../../server/utils/shared-lock', () => ({
+  getFailFastRedis: vi.fn().mockResolvedValue(null)
+}))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    $queryRaw: vi.fn(),
     workoutStreamV2: { findMany: vi.fn() },
     workoutStream: { findMany: vi.fn() }
   }
@@ -23,13 +31,25 @@ vi.mock('../../../../../server/utils/db', () => ({
 describe('FTP stream storage compatibility', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    queryState.query = { months: '12' }
     vi.stubGlobal('defineRouteMeta', vi.fn())
   })
 
   it.each(['v2', 'v1', 'absent'])('estimates and validates with %s streams', async (storage) => {
     const workout = { id: 'ride', date: new Date(), durationSec: 7200, averageWatts: 180 }
     vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([workout] as any)
-    const rows = [{ workoutId: 'ride', watts: Array(1200).fill(320) }]
+    const updatedAt = new Date('2026-03-01T00:00:00Z')
+    const rows = [{ workoutId: 'ride', watts: Array(1200).fill(320), updatedAt }]
+    vi.mocked(prisma.$queryRaw).mockImplementation((async (sql: any) => {
+      const text = String(sql?.strings?.join('') ?? '')
+      if (text.includes('WorkoutStreamV2')) {
+        return storage === 'v2' ? [{ workoutId: 'ride', updatedAt }] : []
+      }
+      if (text.includes('WorkoutStream')) {
+        return storage === 'v1' ? [{ workoutId: 'ride', updatedAt }] : []
+      }
+      return []
+    }) as any)
     vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValue(
       storage === 'v2' ? (rows as any) : []
     )
@@ -57,7 +77,11 @@ describe('FTP stream storage compatibility', () => {
         })
       })
     )
-    expect(prisma.workoutStreamV2.findMany).toHaveBeenCalledTimes(1)
+    if (storage === 'absent') {
+      expect(prisma.workoutStreamV2.findMany).not.toHaveBeenCalled()
+    } else {
+      expect(prisma.workoutStreamV2.findMany).toHaveBeenCalledTimes(1)
+    }
     for (const [, options] of vi.mocked(workoutRepository.getForUser).mock.calls) {
       expect(options).not.toHaveProperty('include.streams')
     }
@@ -78,12 +102,19 @@ describe('FTP stream storage compatibility', () => {
       elapsedTimeSec: 600,
       averageWatts: 250
     }
+    const updatedAt = new Date('2026-03-01T00:00:00Z')
     vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([longRide, shortRide] as any)
+    vi.mocked(prisma.$queryRaw).mockImplementation((async (sql: any) => {
+      const text = String(sql?.strings?.join('') ?? '')
+      if (text.includes('WorkoutStreamV2')) return [{ workoutId: 'ride', updatedAt }]
+      return []
+    }) as any)
     vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValue([
       {
         workoutId: 'ride',
         watts: Array(240).fill(320),
-        time: Array.from({ length: 240 }, (_, i) => i * 5)
+        time: Array.from({ length: 240 }, (_, i) => i * 5),
+        updatedAt
       }
     ] as any)
     const handler = (await import('../../../../../server/api/performance/ftp-evolution.get'))
@@ -98,5 +129,27 @@ describe('FTP stream storage compatibility', () => {
         where: { workoutId: { in: ['ride'] } }
       })
     )
+  })
+
+  it('skips power stream queries when includeEstimates=false', async () => {
+    queryState.query = { months: '12', includeEstimates: 'false' }
+    const ride = {
+      id: 'ride',
+      date: new Date(),
+      durationSec: 3600,
+      ftp: 275,
+      title: 'FTP Test'
+    }
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([ride] as any)
+    const handler = (await import('../../../../../server/api/performance/ftp-evolution.get'))
+      .default
+
+    const result = await handler({} as any)
+
+    expect(result.data.length).toBeGreaterThan(0)
+    expect(result.estimatedData).toEqual([])
+    expect(prisma.$queryRaw).not.toHaveBeenCalled()
+    expect(prisma.workoutStreamV2.findMany).not.toHaveBeenCalled()
+    expect(prisma.workoutStream.findMany).not.toHaveBeenCalled()
   })
 })
