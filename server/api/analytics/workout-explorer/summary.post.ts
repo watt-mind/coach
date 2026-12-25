@@ -494,7 +494,8 @@ export default defineEventHandler(async (event) => {
       data: [
         normalizeWorkoutMetricValue(
           field,
-          field === 'averageCadence'
+          // A segment comes with its cadence already converted
+          field === 'averageCadence' && !range
             ? toCanonicalCadence((workout as any)[field], isRunningCadenceFamily(owner.type))
             : (workout as any)[field]
         )
