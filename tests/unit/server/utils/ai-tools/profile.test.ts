@@ -155,13 +155,13 @@ describe('profileTools', () => {
       } as any)
       vi.mocked(userRepository.update).mockResolvedValue({ id: userId, height: 182.88 } as any)
 
-      // "set my height to 6 feet" -> tool receives 6 (interpreted in user's preferred units)
+      // 5 ft 10 in is 177.8 cm, and the column holds whole centimetres
       await tools.update_user_profile.execute(
-        { height: 6 },
+        { height: 70 },
         { toolCallId: '4', messages: [], context: {} }
       )
 
-      expect(userRepository.update).toHaveBeenCalledWith(userId, { height: 6 * 2.54 })
+      expect(userRepository.update).toHaveBeenCalledWith(userId, { height: 178 })
     })
 
     it('should leave height unconverted when the athlete prefers cm (regression guard)', async () => {

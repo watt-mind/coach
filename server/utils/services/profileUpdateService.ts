@@ -25,6 +25,8 @@ export const profileUpdateService = {
    */
   async updateProfile(userId: string, update: ProfileUpdate) {
     const { weight, ftp, maxHr, lthr, ...fields } = update
+    // Stored as whole centimetres. The database would cut off the fraction of converted inches.
+    if (fields.height != null) fields.height = Math.round(fields.height)
     const currentUser = await prisma.user.findUnique({
       where: { id: userId },
       select: {
@@ -63,9 +65,9 @@ export const profileUpdateService = {
     if (weightChanged) {
       measurementWrites.push(bodyMeasurementService.recordProfileMetrics(userId, { weight }))
     }
-    if (update.height !== undefined && update.height !== currentUser?.height) {
+    if (fields.height !== undefined && fields.height !== currentUser?.height) {
       measurementWrites.push(
-        bodyMeasurementService.recordProfileMetrics(userId, { height: update.height })
+        bodyMeasurementService.recordProfileMetrics(userId, { height: fields.height })
       )
     }
     await Promise.all(measurementWrites)

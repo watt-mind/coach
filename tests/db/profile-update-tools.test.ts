@@ -14,6 +14,8 @@ vi.stubGlobal('prisma', prisma)
 const patchProfile = (await import('../../server/api/profile/index.patch')).default as any
 const { profileTools } = await import('../../server/utils/ai-tools/profile')
 
+const { calculatePaceZones } = await import('../../server/utils/zones')
+
 const ids = ['profile-settings', 'profile-chat']
 
 async function clear() {
@@ -91,4 +93,43 @@ it('saves the same from the chat as from Settings (CW-1342)', async () => {
     goals: [{ currentValue: 260 }]
   })
   expect(after.profile.powerZones).not.toEqual(chat.profile.powerZones)
+})
+
+it('stores a height in inches as whole centimetres, once (CW-1342)', async () => {
+  const userId = ids[1]!
+  await prisma.user.update({ where: { id: userId }, data: { heightUnits: 'ft/in' } })
+  const tools = profileTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
+  const call = { toolCallId: '1', messages: [], context: {} } as any
+
+  // 177.8 cm
+  await tools.update_user_profile.execute!({ height: 70 }, call)
+  await tools.update_user_profile.execute!({ height: 70 }, call)
+
+  const { user, measurements } = await savedState(userId)
+  expect(user.height).toBe(178)
+  expect(measurements).toMatchObject([{ metricKey: 'height', value: 178 }])
+})
+
+it('keeps the pace zones of an unchanged pace, and renamed zones their names (CW-1342)', async () => {
+  const userId = ids[1]!
+  const tools = profileTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
+  const call = { toolCallId: '1', messages: [], context: {} } as any
+  const paceZones = calculatePaceZones(4).map((zone, i) => ({
+    ...zone,
+    name: `Mine ${i}`,
+    max: i === 1 ? 3.6 : zone.max
+  }))
+  const { id } = await prisma.sportSettings.create({
+    data: { userId, name: 'Run', types: ['Run'], externalId: 'run', thresholdPace: 4, paceZones }
+  })
+  const stored = async () =>
+    (await prisma.sportSettings.findUniqueOrThrow({ where: { id } })).paceZones as any[]
+
+  await tools.update_sport_settings.execute!({ id, name: 'Running', thresholdPace: 4 }, call)
+  expect(await stored()).toEqual(paceZones)
+
+  await tools.update_sport_settings.execute!({ id, thresholdPace: 5 }, call)
+  const moved = await stored()
+  expect(moved.map(({ name }) => name)).toEqual(paceZones.map(({ name }) => name))
+  expect(moved[0].max).toBe(4)
 })

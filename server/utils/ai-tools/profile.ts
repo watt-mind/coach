@@ -217,13 +217,25 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
           ? (await sportSettingsRepository.getByUserId(userId)).find((s: any) => s.id === data.id)
           : undefined
 
+        const newPace =
+          data.thresholdPace &&
+          Math.abs(data.thresholdPace - (existing?.thresholdPace ?? 0)) > 0.001
+            ? data.thresholdPace
+            : null
+        const paceZones =
+          newPace && hasCalculatedPaceZones(existing ?? {})
+            ? calculatePaceZones(newPace).map((zone, i) => ({
+                ...zone,
+                // The athlete can rename zones
+                name: existing?.paceZones?.[i]?.name ?? zone.name
+              }))
+            : undefined
+
         const payload = {
           ...data,
           // The Settings form sends zones; here they have to follow the thresholds.
           ...(existing ? {} : resolveZonesForUpdate({}, data)),
-          ...(data.thresholdPace && hasCalculatedPaceZones(existing ?? {})
-            ? { paceZones: calculatePaceZones(data.thresholdPace) }
-            : {}),
+          ...(paceZones ? { paceZones } : {}),
           source: data.id ? undefined : 'manual' // Mark as manual if new
         }
 
