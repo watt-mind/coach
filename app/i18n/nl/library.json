@@ -516,5 +516,6 @@
   "plans_empty_favorites": "Markeer een plan met de ster om het hier te vinden.",
   "plans_empty_team": "Hier staan plannen die een coach met je team deelt.",
   "plans_empty_public": "Er zijn nu geen openbare plannen beschikbaar.",
-  "plans_empty_past": "Hier staan plannen die je afrondt of stopt."
+  "plans_empty_past": "Hier staan plannen die je afrondt of stopt.",
+  "plans_load_failed": "De trainingsplannen konden niet worden geladen."
 }

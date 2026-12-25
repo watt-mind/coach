@@ -694,5 +694,6 @@
   "fueling_suggestion_light": "Wenig reicht: ein Stück Obst oder 1 Energiegel.",
   "fueling_suggestion_light_generic": "Wenig reicht: ein kleiner Kohlenhydrat-Snack.",
   "prep_carbs": "{grams} g Kohlenhydrate",
-  "prep_protein": "{grams} g Protein"
+  "prep_protein": "{grams} g Protein",
+  "explanation_period_unavailable": "Detaillierte KI-Einblicke gibt es für die letzten 7, 14, 30 oder 90 Tage."
 }

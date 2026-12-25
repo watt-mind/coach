@@ -61,7 +61,7 @@ import { enqueueIntervalsStreamSync } from '../intervals-stream-queue'
 import { roundToTwoDecimals } from '../number'
 import { summarizePowerFromWatts } from '../power-metrics'
 import { bodyMeasurementService } from './bodyMeasurementService'
-import { discardAdherenceIfRemeasured } from '../outdated-adherence'
+import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adherence'
 import { keepManualEdits } from '../workout-edits'
 import { mergeWorkoutTags } from '../workout-tags'
 import { createZoneProfileSnapshot } from '../../../shared/structured-workout-contract'
@@ -970,6 +970,10 @@ export const IntervalsService = {
     }
     await yieldTaskHeartbeat()
 
+    const hadPower =
+      wattsData !== null &&
+      (await workoutStreamRepository.findWattsByWorkoutIds([workoutId])).has(workoutId)
+
     // Store in database
     await workoutStreamRepository.upsert(workoutId, {
       time: timeData,
@@ -1011,9 +1015,8 @@ export const IntervalsService = {
       const workout = await prisma.workout.findUnique({
         where: { id: workoutId },
         select: {
-          averageWatts: true,
+          ...MEASURED_SELECT,
           maxWatts: true,
-          normalizedPower: true,
           elevationGain: true,
           manuallyEditedFields: true
         }
@@ -1051,10 +1054,12 @@ export const IntervalsService = {
         }
 
         if (Object.keys(updateData).length > 0) {
-          await prisma.workout.update({
+          const updated = await prisma.workout.update({
             where: { id: workoutId },
             data: updateData
           })
+          // A sync can empty the summary each time, so only power from a new stream is news.
+          if (!hadPower) await discardAdherenceIfRemeasured(workout, updated)
           await yieldTaskHeartbeat()
         }
       }

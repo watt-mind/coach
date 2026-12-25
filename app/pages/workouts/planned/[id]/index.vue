@@ -2259,7 +2259,8 @@
 
       // Update local state
       if (response.success && response.workout) {
-        workout.value = response.workout
+        // The answer is the bare record: keep the loaded plan and linked workouts
+        Object.assign(workout.value, response.workout)
         showPublishModal.value = false
 
         toast.add({
@@ -2314,7 +2315,8 @@
       )
 
       if (response.success && response.workout) {
-        workout.value = response.workout
+        // The answer is the bare record: keep the loaded plan and linked workouts
+        Object.assign(workout.value, response.workout)
         showPublishModal.value = false
 
         toast.add({

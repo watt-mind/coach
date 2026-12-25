@@ -92,8 +92,9 @@ class ChatTurnService {
     }
   }
 
-  async createTurn(params: NewTurn) {
-    return await prisma.$transaction((tx) => this.insertTurn(tx, params))
+  async createTurn(params: NewTurn, tx?: Prisma.TransactionClient) {
+    if (tx) return await this.insertTurn(tx, params)
+    return await prisma.$transaction((ownTx) => this.insertTurn(ownTx, params))
   }
 
   /**
@@ -643,8 +644,13 @@ class ChatTurnService {
     })
   }
 
-  async buildStableRequestMessages(roomId: string, lastMessageId: string, limit = 25) {
-    const roomMessages = await prisma.chatMessage.findMany({
+  async buildStableRequestMessages(
+    roomId: string,
+    lastMessageId: string,
+    limit = 25,
+    client: Prisma.TransactionClient = prisma
+  ) {
+    const roomMessages = await client.chatMessage.findMany({
       where: { roomId },
       orderBy: { createdAt: 'asc' },
       select: {
@@ -699,7 +705,7 @@ class ChatTurnService {
       return !isActiveChatTurnStatus(message.turn.status)
     })
 
-    const recentMessages = await attachTurnSkillSelections(stableMessages.slice(-limit))
+    const recentMessages = await attachTurnSkillSelections(stableMessages.slice(-limit), client)
     return truncateMessages(
       expandStoredChatMessages([...stableMessages.slice(0, -limit), ...recentMessages]),
       limit

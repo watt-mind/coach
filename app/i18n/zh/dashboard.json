@@ -894,5 +894,6 @@
   "today_ready_unknown": "今天还没有数据",
   "today_also": "今天还有",
   "today_see_result": "查看结果",
-  "today_skipped": "已跳过"
+  "today_skipped": "已跳过",
+  "today_workout_load_failed": "无法加载今天的训练。"
 }

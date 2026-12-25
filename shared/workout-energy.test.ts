@@ -15,6 +15,16 @@ describe('readWorkoutEnergy', () => {
     expect(day.activityCalories).toBe(500)
   })
 
+  it.each([
+    { calories: 0 },
+    { calories: 0, manuallyEditedFields: ['calories'] },
+    { calories: null, manuallyEditedFields: ['calories'] }
+  ])('keeps cleared WHOOP calories empty (%o)', (cleared) => {
+    const workout = { source: 'whoop', kilojoules: 720, ...cleared }
+    expect(readWorkoutEnergy(workout)).toEqual({ calories: cleared.calories, kilojoules: null })
+    expect(getExerciseCalories(workout)).toBe(0)
+  })
+
   it('leaves other rows alone', () => {
     expect(getExerciseCalories({ source: 'intervals', kilojoules: 840 })).toBe(840)
     expect(getExerciseCalories({ source: 'whoop', kilojoules: 2092, calories: 620 })).toBe(620)

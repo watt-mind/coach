@@ -694,5 +694,6 @@
   "fueling_suggestion_light": "少量即可：一份水果或 1 支能量胶。",
   "fueling_suggestion_light_generic": "少量即可：一份小的碳水零食。",
   "prep_carbs": "{grams} 克碳水",
-  "prep_protein": "{grams} 克蛋白质"
+  "prep_protein": "{grams} 克蛋白质",
+  "explanation_period_unavailable": "详细的 AI 分析仅适用于最近 7、14、30 或 90 天。"
 }

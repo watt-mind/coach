@@ -692,5 +692,6 @@
   "architect_time": "Time",
   "architect_summary": "Summary",
   "architect_open": "Open",
-  "dashboard_keep_plan": "Keep plan"
+  "dashboard_keep_plan": "Keep plan",
+  "page_load_failed": "Your training plan could not be loaded."
 }

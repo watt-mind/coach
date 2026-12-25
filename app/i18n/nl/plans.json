@@ -692,5 +692,6 @@
   "architect_time": "Tijd",
   "architect_summary": "Samenvatting",
   "architect_open": "Openen",
-  "dashboard_keep_plan": "Plan behouden"
+  "dashboard_keep_plan": "Plan behouden",
+  "page_load_failed": "Je trainingsplan kon niet worden geladen."
 }

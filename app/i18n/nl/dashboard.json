@@ -894,5 +894,6 @@
   "today_ready_unknown": "Nog geen meting van vandaag",
   "today_also": "Ook vandaag",
   "today_see_result": "Bekijk hoe het ging",
-  "today_skipped": "Overgeslagen"
+  "today_skipped": "Overgeslagen",
+  "today_workout_load_failed": "De training van vandaag kon niet worden geladen."
 }

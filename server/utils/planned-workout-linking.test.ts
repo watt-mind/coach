@@ -114,7 +114,8 @@ describe('planned workout linking', () => {
         id: 'workout-1',
         userId: 'user-1',
         plannedWorkoutId: null,
-        autoLinkDisabledAt: null
+        autoLinkDisabledAt: null,
+        isDuplicate: false
       },
       data: {
         plannedWorkoutId: 'planned-1'
@@ -390,7 +391,7 @@ describe('planned workout linking', () => {
     await linkWorkoutToPairedPlannedWorkout('user-1', 'workout-1', 'planned-1')
 
     expect(tx.workout.updateMany).toHaveBeenCalledWith({
-      where: { id: 'workout-1', userId: 'user-1', autoLinkDisabledAt: null },
+      where: { id: 'workout-1', userId: 'user-1', autoLinkDisabledAt: null, isDuplicate: false },
       data: { plannedWorkoutId: 'planned-1' }
     })
     expect(tx.plannedWorkout.updateMany).toHaveBeenCalledTimes(count)

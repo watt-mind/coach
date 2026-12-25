@@ -12,6 +12,9 @@ vi.stubGlobal('defineRouteMeta', () => {})
 vi.stubGlobal('readBody', readBodyMock)
 vi.stubGlobal('createError', (options: any) => Object.assign(new Error(options.message), options))
 vi.stubGlobal('prisma', { user: { findUnique, update: vi.fn() } })
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: { user: { findUnique, update: vi.fn() } }
+}))
 
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn().mockResolvedValue({ id: 'user-1' })

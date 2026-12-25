@@ -147,6 +147,26 @@
             </div>
 
             <div
+              v-if="status === 'error'"
+              class="rounded-xl border border-default bg-default p-6 text-sm text-muted"
+            >
+              <p role="alert">{{ tl('plans_load_failed') }}</p>
+              <UButton
+                color="neutral"
+                variant="outline"
+                class="mt-3"
+                icon="i-ph-arrows-clockwise-bold"
+                @click="
+                  () => {
+                    void refresh()
+                  }
+                "
+              >
+                {{ $t({ key: 'retry', ns: 'common' }) }}
+              </UButton>
+            </div>
+
+            <div
               v-if="loading && !planItems.length"
               class="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3"
             >
@@ -158,7 +178,7 @@
             </div>
 
             <UiEmptyState
-              v-else-if="filteredPlans.length === 0"
+              v-else-if="status !== 'error' && filteredPlans.length === 0"
               icon="i-ph-scroll-bold"
               :title="tl('plans_empty_title')"
               :description="emptyText"
@@ -228,6 +248,7 @@
                       :color="plan.isFavorite ? 'warning' : 'neutral'"
                       variant="ghost"
                       size="sm"
+                      :disabled="savingFavoriteIds.includes(plan.id)"
                       @click.stop="toggleFavorite(plan)"
                     />
                     <UDropdownMenu
@@ -591,9 +612,24 @@
   // `idle` until the browser starts the first request.
   const loading = computed(() => status.value === 'idle' || status.value === 'pending')
 
+  // A failed reload empties `plans`; the same list as loaded before stays on screen.
+  const listKey = computed(() =>
+    [librarySource.value, selectedTab.value, selectedScope.value].join()
+  )
+  const lastLoaded = ref<{ key: string; plans: any } | null>(null)
+  watch(
+    plans,
+    (value) => {
+      if (value) lastLoaded.value = { key: listKey.value, plans: value }
+    },
+    { immediate: true, flush: 'sync' }
+  )
+
   const planItems = computed(() => {
-    if (Array.isArray(plans.value)) return plans.value
-    return [...(plans.value?.coach || []), ...(plans.value?.athlete || [])]
+    const list =
+      lastLoaded.value?.key === listKey.value ? lastLoaded.value.plans : (plans.value ?? [])
+    if (Array.isArray(list)) return list
+    return [...(list.coach || []), ...(list.athlete || [])]
   })
 
   const filteredPlans = computed(() => {
@@ -750,7 +786,12 @@
       .join(' · ')
   }
 
+  const savingFavoriteIds = ref<string[]>([])
+
   async function toggleFavorite(plan: any) {
+    // One change at a time, so that the answers cannot overtake each other
+    if (savingFavoriteIds.value.includes(plan.id)) return
+    savingFavoriteIds.value = [...savingFavoriteIds.value, plan.id]
     const next = !plan.isFavorite
     plan.isFavorite = next
     try {
@@ -761,6 +802,8 @@
     } catch (e) {
       plan.isFavorite = !next
       toast.add({ title: tl.value('plans_toast_update_failed'), color: 'error' })
+    } finally {
+      savingFavoriteIds.value = savingFavoriteIds.value.filter((id) => id !== plan.id)
     }
   }
 

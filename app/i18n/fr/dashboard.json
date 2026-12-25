@@ -894,5 +894,6 @@
   "today_ready_unknown": "Pas encore de mesure aujourd’hui",
   "today_also": "Aussi aujourd’hui",
   "today_see_result": "Voir le résultat",
-  "today_skipped": "Ignoré"
+  "today_skipped": "Ignoré",
+  "today_workout_load_failed": "Impossible de charger la séance d'aujourd'hui."
 }

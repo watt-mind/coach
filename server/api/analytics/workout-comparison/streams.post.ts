@@ -42,10 +42,8 @@ function evenlySampleIndices(length: number, targetPoints: number) {
     return Array.from({ length }, (_, index) => index)
   }
 
-  const step = length / targetPoints
-  return Array.from({ length: targetPoints }, (_, index) =>
-    Math.min(length - 1, Math.floor(index * step))
-  )
+  const step = (length - 1) / (targetPoints - 1)
+  return Array.from({ length: targetPoints }, (_, index) => Math.round(index * step))
 }
 
 function resolveAlignedSeries(

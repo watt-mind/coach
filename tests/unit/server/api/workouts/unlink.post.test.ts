@@ -38,6 +38,7 @@ vi.mock('../../../../../server/utils/db', () => {
     })
   const client: any = {
     workout: {
+      findUnique: vi.fn(async ({ where }) => db.workouts.find((w) => matches(w, where)) ?? null),
       findFirst: vi.fn(async ({ where }) => db.workouts.find((w) => matches(w, where)) ?? null),
       findMany: vi.fn(async ({ where }) => db.workouts.filter((w) => matches(w, where))),
       count: vi.fn(async ({ where }) => db.workouts.filter((w) => matches(w, where)).length),
@@ -223,6 +224,34 @@ describe('POST /api/workouts/[id]/unlink', () => {
       await unlink('garmin')
 
       await link(db.workouts[1])
+
+      expect(db.workouts[1].plannedWorkoutId).toBeNull()
+      expect(db.planned.completed).toBe(false)
+    })
+
+    it.each([
+      ['takes over', null, 'plan-1'],
+      ['keeps its own plan before', 'plan-0', 'plan-0']
+    ])('the visible copy %s the pairing of a hidden one', async (_n, own, expected) => {
+      const hidden = { ...strava(), isDuplicate: true, duplicateOf: 'garmin' }
+      db.workouts = [{ ...garmin(), plannedWorkoutId: own }, hidden]
+      Object.assign(db.planned, { completed: false, completionStatus: 'PENDING' })
+
+      await linkWorkoutToPairedPlannedWorkout('user-1', 'strava', 'plan-1')
+
+      expect(db.workouts.map((w) => w.plannedWorkoutId)).toEqual([expected, null])
+      expect(db.planned.completed).toBe(own === null)
+    })
+
+    it.each([true, false])('matching leaves a hidden copy alone (known: %s)', async (known) => {
+      db.workouts = [
+        { ...garmin(), plannedWorkoutId: 'plan-0' },
+        { ...strava(), isDuplicate: true, duplicateOf: 'garmin' }
+      ]
+      Object.assign(db.planned, { completed: false, completionStatus: 'PENDING' })
+
+      // Hidden while the match was looked for, if the caller does not know it yet.
+      await linkWorkoutToMatchingPlannedWorkout({ ...db.workouts[1], isDuplicate: known })
 
       expect(db.workouts[1].plannedWorkoutId).toBeNull()
       expect(db.planned.completed).toBe(false)

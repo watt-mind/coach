@@ -13,6 +13,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       findFirst: vi.fn(),
       findMany: vi.fn()
     },
+    planAdherence: { deleteMany: vi.fn() },
     $transaction: vi.fn()
   }
 }))
@@ -507,6 +508,7 @@ function createTransactionDouble(liveWorkoutIds: string[]) {
   })
 
   const tx = {
+    $queryRaw: vi.fn(async () => []),
     plannedWorkout: {
       update: vi.fn(async () => ({})),
       updateMany: vi.fn(async () => ({ count: 1 }))
@@ -549,6 +551,8 @@ function createTransactionDouble(liveWorkoutIds: string[]) {
     workout: {
       findMany: vi.fn(async () => [] as any[]),
       update: workoutUpdate,
+      // Another visible workout still completes the plan.
+      count: vi.fn(async () => 1),
       findUnique: vi.fn(async (_args: any) => null as any)
     }
   }
@@ -660,6 +664,118 @@ describe('deduplicationService.mergeDuplicateGroup energy', () => {
     ['with energy', { kilojoules: 480, calories: 510 }, { calories: 500, kilojoules: 480 }]
   ])('converts an old WHOOP winner before a copy %s fills it', async (_name, copy, expected) => {
     expect(await merge(oldWhoop, copy)).toMatchObject(expected)
+  })
+
+  it.each([
+    ['cleared by the athlete', { calories: 0, manuallyEditedFields: ['calories'] }],
+    ['missing', { calories: null }]
+  ])('gives a WHOOP winner no mechanical work beside calories %s', async (_name, winner) => {
+    const data = await merge({ source: 'whoop', kilojoules: null, ...winner }, { kilojoules: 720 })
+    expect(data).not.toHaveProperty('kilojoules')
+  })
+
+  it('gives a WHOOP winner the mechanical work beside its calories', async () => {
+    const data = await merge(
+      { source: 'whoop', kilojoules: null, calories: 650 },
+      { kilojoules: 720 }
+    )
+    expect(data.kilojoules).toBe(720)
+  })
+})
+
+describe('deduplicationService.mergeDuplicateGroup and the comparison with the plan', () => {
+  const discarded = () => vi.mocked(prisma.planAdherence.deleteMany).mock.calls
+  const merge = async (
+    winner: object,
+    copy: Record<string, unknown>,
+    duplicateHasStreams = false
+  ) => {
+    vi.mocked(prisma.planAdherence.deleteMany).mockClear()
+    const { tx } = installTransactionDouble({ liveWorkoutIds: ['a', 'b'], duplicateHasStreams })
+    const group = buildGroup('a', 'b', copy)
+    Object.assign(group.workouts[0]!, { averageWatts: null, distanceMeters: 30000 }, winner)
+    return { tx, run: () => deduplicationService.mergeDuplicateGroup(group) }
+  }
+
+  it('goes when a copy brings power, but not again for the same data', async () => {
+    const { run } = await merge({}, { averageWatts: 200 })
+    await run()
+    expect(discarded()).toEqual([[{ where: { workoutId: 'a' } }]])
+    await run()
+    expect(discarded()).toHaveLength(1)
+  })
+
+  it('stays when a sync emptied a value that a merged copy fills again', async () => {
+    const { run } = await merge({}, { averageWatts: 200, isDuplicate: true, duplicateOf: 'a' })
+    await run()
+    expect(discarded()).toEqual([])
+  })
+
+  it('stays when a copy only fills other values', async () => {
+    const { run } = await merge({}, { averageHr: 150 })
+    await run()
+    expect(discarded()).toEqual([])
+  })
+
+  it.each([
+    ['goes when the workout gets its first streams', null, 1],
+    ['stays when it had streams', { id: 'own' }, 0]
+  ])('%s', async (_name, own, count) => {
+    const { tx, run } = await merge({}, {}, true)
+    tx.workoutStreamV2.findUnique.mockResolvedValue(own as any)
+    await run()
+    expect(discarded()).toHaveLength(count)
+  })
+})
+
+describe('deduplicationService.mergeDuplicateGroup with a winner that stays hidden', () => {
+  const run = async (planOfCopy: string | null, linkedVisible: number) => {
+    const { tx, workoutUpdate } = installTransactionDouble({ liveWorkoutIds: ['best', 'copy'] })
+    const updateMany = vi.fn(async (_args: any) => ({ count: linkedVisible }))
+    Object.assign(tx.workout, { updateMany, count: vi.fn(async () => linkedVisible) })
+    Object.assign(tx, { $queryRaw: vi.fn(async () => []) })
+    tx.workout.findUnique.mockImplementation(async ({ where }) =>
+      where.id === 'visible'
+        ? { isDuplicate: false, duplicateOf: null }
+        : { isDuplicate: true, duplicateOf: 'visible' }
+    )
+    vi.mocked(prisma.workout.findMany).mockImplementation((async ({ where }: any) =>
+      where.autoLinkDisabledAt
+        ? []
+        : [{ id: 'copy', plannedWorkoutId: planOfCopy, streams: null }]) as any)
+    const match = vi
+      .spyOn(deduplicationService, 'findProposedLink')
+      .mockResolvedValue({ id: 'matching' })
+    const group = buildGroup('best', 'copy', { plannedWorkoutId: planOfCopy })
+    group.workouts[0]!.plannedWorkoutId = null as any
+
+    await deduplicationService.mergeDuplicateGroup({ ...group, keepWinnerHidden: true })
+
+    match.mockRestore()
+    expect((workoutUpdate.mock.calls[0]![0] as any).data).not.toHaveProperty('plannedWorkoutId')
+    return { tx, updateMany }
+  }
+
+  it('completes no matching plan', async () => {
+    const { tx } = await run(null, 0)
+    expect(tx.plannedWorkout.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('leaves the plan of a copy to the visible workout', async () => {
+    const { tx, updateMany } = await run('plan', 1)
+    expect(updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: expect.objectContaining({ id: 'visible', plannedWorkoutId: null }),
+      data: { plannedWorkoutId: 'plan' }
+    })
+    expect(tx.plannedWorkout.update).not.toHaveBeenCalled()
+  })
+
+  it('plans the session of a copy again when the visible workout has another plan', async () => {
+    const { tx } = await run('plan', 0)
+    expect(tx.plannedWorkout.update).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'plan' },
+      data: { completed: false, completionStatus: 'PENDING' }
+    })
   })
 })
 

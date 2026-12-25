@@ -8,7 +8,9 @@ const { db, requireAuth, validateRoomAccess, buildMessages, enqueueTurn } = vi.h
   db: {
     chatTurn: { findUnique: vi.fn(), updateMany: vi.fn() },
     chatMessage: { findUnique: vi.fn(), update: vi.fn() },
+    chatRoom: { findUnique: vi.fn(), update: vi.fn() },
     chatTurnToolExecution: { findMany: vi.fn() },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn()
   },
   requireAuth: vi.fn(),
@@ -141,5 +143,32 @@ describe('POST /api/chat/turns/:id/resume', () => {
     turn.status = 'COMPLETED'
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 400 })
     expectUntouched()
+  })
+
+  it.each([
+    ['removes the summary that covers the old answer', '2026-06-01T10:05:00Z', true],
+    ['keeps a summary that ends before it', '2026-06-01T09:00:00Z', false]
+  ])('%s (CW-1342)', async (_label, cursorDate, isRemoved) => {
+    const messages: Record<string, any> = {
+      'draft-1': { id: 'draft-1', createdAt: new Date('2026-06-01T10:00:00Z'), metadata: {} },
+      cursor: { id: 'cursor', createdAt: new Date(cursorDate) }
+    }
+    db.chatMessage.findUnique.mockImplementation(async ({ where }: any) => messages[where.id])
+    db.chatRoom.findUnique.mockResolvedValue({
+      metadata: {
+        titleGeneratedAt: 'kept',
+        historySummary: 'Old answer',
+        lastSummarizedMessageId: 'cursor',
+        summarizedCount: 6
+      }
+    })
+
+    await handler(event)
+
+    expect(db.chatRoom.update.mock.calls).toEqual(
+      isRemoved
+        ? [[{ where: { id: 'room-1' }, data: { metadata: { titleGeneratedAt: 'kept' } } }]]
+        : []
+    )
   })
 })

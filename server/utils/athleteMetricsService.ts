@@ -14,7 +14,10 @@ import { isNutritionTrackingEnabled } from './nutrition/feature'
 import { refreshStoredFuelingPlans, upcomingFuelingDays } from './nutrition/refresh-stored-fueling'
 
 /** Whether the pace zones can be rebuilt: there are none, or they match the old pace. */
-function hasCalculatedPaceZones(profile: { paceZones?: unknown; thresholdPace?: number | null }) {
+export function hasCalculatedPaceZones(profile: {
+  paceZones?: unknown
+  thresholdPace?: number | null
+}) {
   const stored = profile.paceZones
   if (!Array.isArray(stored) || stored.length === 0) return true
   const calculated = calculatePaceZones(profile.thresholdPace ?? null)

@@ -692,5 +692,6 @@
   "architect_time": "Idő",
   "architect_summary": "Összegzés",
   "architect_open": "Megnyitás",
-  "dashboard_keep_plan": "Terv megtartása"
+  "dashboard_keep_plan": "Terv megtartása",
+  "page_load_failed": "Az edzéstervedet nem sikerült betölteni."
 }

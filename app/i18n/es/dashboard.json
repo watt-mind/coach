@@ -894,5 +894,6 @@
   "today_ready_unknown": "Aún no hay datos de hoy",
   "today_also": "También hoy",
   "today_see_result": "Ver cómo fue",
-  "today_skipped": "Omitido"
+  "today_skipped": "Omitido",
+  "today_workout_load_failed": "No se pudo cargar el entrenamiento de hoy."
 }

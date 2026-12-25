@@ -229,5 +229,6 @@
   "scope_tags": "Címkék",
   "generation_failed": "A generálás sikertelen",
   "zones_empty": "Ebben az időszakban nincsenek edzésadatok.",
-  "highlights_too_little_data": "Kevés az adat"
+  "highlights_too_little_data": "Kevés az adat",
+  "insights_unavailable_selection": "Részletes AI-elemzés az elmúlt 7, 14, 30 vagy 90 napra érhető el, az összes sportágra és címkeszűrő nélkül."
 }

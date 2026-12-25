@@ -694,5 +694,6 @@
   "fueling_suggestion_light": "軽めで十分です。果物1つ、またはエナジージェル1個。",
   "fueling_suggestion_light_generic": "軽めで十分です。炭水化物の軽い補食を。",
   "prep_carbs": "炭水化物 {grams} g",
-  "prep_protein": "たんぱく質 {grams} g"
+  "prep_protein": "たんぱく質 {grams} g",
+  "explanation_period_unavailable": "詳しいAI分析は、直近7日・14日・30日・90日について利用できます。"
 }

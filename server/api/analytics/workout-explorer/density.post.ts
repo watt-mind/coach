@@ -129,10 +129,8 @@ export default defineEventHandler(async (event) => {
         nextY.push(yValues[index] ?? 0)
       })
 
-      if (nextX.length > 0) {
-        xRaw.splice(0, xRaw.length, ...nextX)
-        yValues = nextY
-      }
+      xRaw.splice(0, xRaw.length, ...nextX)
+      yValues = nextY
     }
   }
 

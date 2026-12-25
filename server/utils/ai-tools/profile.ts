@@ -6,11 +6,17 @@ import { dispatchTask } from '../task-dispatcher'
 import { prisma } from '../../utils/db'
 import { getStartOfDaysAgoUTC, getEndOfDayUTC } from '../../utils/date'
 import { LBS_TO_KG } from '../number'
+import { formatPromptHeight, formatPromptWeight } from '../ai-prompt-format'
+import { hasCalculatedPaceZones } from '../athleteMetricsService'
+import { profileUpdateService } from '../services/profileUpdateService'
+import { resolveZonesForUpdate } from '../sport-zone-update'
+import { calculatePaceZones } from '../zones'
 import type { AiSettings } from '../ai-user-settings'
 
 export const profileTools = (userId: string, timezone: string, aiSettings: AiSettings) => ({
   get_user_profile: tool({
-    description: 'Get user profile details like FTP, Max HR, Weight, Age.',
+    description:
+      'Get user profile details like FTP, Max HR, Weight, Age. `weight` is always in kilograms and `height` always in centimeters; `weightUnits` and `heightUnits` are only the units the athlete prefers to read. Quote `weight_display` and `height_display` to the athlete.',
     inputSchema: z.object({}),
     execute: async () => {
       const user = await userRepository.getById(userId)
@@ -23,6 +29,8 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
         ftp: user.ftp,
         maxHr: user.maxHr,
         weight: user.weight,
+        weight_unit: 'kg',
+        weight_display: user.weight ? formatPromptWeight(user.weight, user.weightUnits) : undefined,
         dob: user.dob,
         restingHr: user.restingHr,
         sex: user.sex,
@@ -33,6 +41,8 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
         language: user.language,
         weightUnits: user.weightUnits,
         height: user.height,
+        height_unit: 'cm',
+        height_display: user.height ? formatPromptHeight(user.height, user.heightUnits) : undefined,
         heightUnits: user.heightUnits,
         distanceUnits: user.distanceUnits,
         temperatureUnits: user.temperatureUnits,
@@ -88,8 +98,18 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
     description:
       'Update user profile details like weight, height, FTP, resting HR, max HR, and location settings. Use this when the user says "Change my weight to X" or "Update my FTP".',
     inputSchema: z.object({
-      weight: z.number().optional().describe('Weight in user preferred units'),
-      height: z.number().optional().describe('Height in user preferred units (cm/in)'),
+      weight: z
+        .number()
+        .optional()
+        .describe(
+          'Weight in the `weightUnits` of this call or, without them, in the preferred `weightUnits` of the profile. Not always kilograms: convert a stored `weight` first if the athlete prefers Pounds.'
+        ),
+      height: z
+        .number()
+        .optional()
+        .describe(
+          'Height in centimeters, or in total inches (5 ft 11 in = 71) if the preferred `heightUnits` of the profile are ft/in'
+        ),
       ftp: z.number().optional().describe('Functional Threshold Power in Watts'),
       maxHr: z.number().optional().describe('Maximum Heart Rate in bpm'),
       restingHr: z.number().optional().describe('Resting Heart Rate in bpm'),
@@ -142,7 +162,7 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
           }
         }
 
-        await userRepository.update(userId, payload)
+        await profileUpdateService.updateProfile(userId, payload)
         return {
           success: true,
           message: 'Profile updated successfully.',
@@ -156,7 +176,7 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
 
   get_sport_settings: tool({
     description:
-      'Get sport-specific profiles (e.g. Cycling vs Running FTP/Zones). Use this when the user asks about their sport settings or zones.',
+      'Get sport-specific profiles (e.g. Cycling vs Running FTP/Zones). Use this when the user asks about their sport settings or zones. `ftp` is in watts, `max_hr` and `lthr` in bpm, `threshold_pace` in meters per second.',
     inputSchema: z.object({}),
     execute: async () => {
       const settings = await sportSettingsRepository.getByUserId(userId)
@@ -179,7 +199,7 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
 
   update_sport_settings: tool({
     description:
-      'Update or create a sport-specific profile. Use this to change FTP, zones, or threshold pace for a specific sport like Cycling or Running.',
+      'Update or create a sport-specific profile. Use this to change FTP, heart rate thresholds, or threshold pace for a specific sport like Cycling or Running. Calculated zones follow the thresholds.',
     inputSchema: z.object({
       id: z.string().optional().describe('Profile ID if updating existing, omit for new'),
       name: z.string().optional().describe('Name of the profile (e.g. Cycling, Running)'),
@@ -193,14 +213,33 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (data) => {
       try {
-        // Prepare payload for repo (expects array of objects)
+        const existing = data.id
+          ? (await sportSettingsRepository.getByUserId(userId)).find((s: any) => s.id === data.id)
+          : undefined
+
+        const newPace =
+          data.thresholdPace &&
+          Math.abs(data.thresholdPace - (existing?.thresholdPace ?? 0)) > 0.001
+            ? data.thresholdPace
+            : null
+        const paceZones =
+          newPace && hasCalculatedPaceZones(existing ?? {})
+            ? calculatePaceZones(newPace).map((zone, i) => ({
+                ...zone,
+                // The athlete can rename zones
+                name: existing?.paceZones?.[i]?.name ?? zone.name
+              }))
+            : undefined
+
         const payload = {
           ...data,
+          // The Settings form sends zones; here they have to follow the thresholds.
+          ...(existing ? {} : resolveZonesForUpdate({}, data)),
+          ...(paceZones ? { paceZones } : {}),
           source: data.id ? undefined : 'manual' // Mark as manual if new
         }
 
-        const results = await sportSettingsRepository.upsertSettings(userId, [payload])
-        const updated = results[0]
+        const [updated] = await profileUpdateService.updateSportSettings(userId, [payload])
 
         if (!updated) {
           return { error: 'Failed to update sport settings: no result returned' }

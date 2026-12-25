@@ -1873,6 +1873,9 @@
     mobileDragTargetDateKey.value = null
   }
 
+  // Only the activity clicked last may open, however long the earlier ones take to load.
+  let latestQuickView = 0
+
   async function openActivity(activity: CalendarActivity) {
     if (activity.source === 'completed') {
       // Open quick view modal for completed workouts
@@ -1888,6 +1891,7 @@
       activity.source === 'threshold' ||
       activity.source === 'pb'
     ) {
+      latestQuickView++
       selectedMilestone.value = activity
       showMilestoneModal.value = true
     }
@@ -1897,11 +1901,14 @@
   const selectedCalendarNote = ref<any>(null)
 
   async function openCalendarNoteModal(noteId: string) {
+    const request = ++latestQuickView
     try {
       const note = await $fetch<any, string & {}>(`/api/calendar/notes/${noteId}`)
+      if (request !== latestQuickView) return
       selectedCalendarNote.value = note
       showCalendarNoteModal.value = true
     } catch (error) {
+      if (request !== latestQuickView) return
       console.error('Error fetching calendar note:', error)
       toast.add({
         title: t.value('page_toast_note_failed'),
@@ -1912,13 +1919,16 @@
   }
 
   async function openPlannedWorkoutModal(plannedWorkoutId: string) {
+    const request = ++latestQuickView
     try {
       const plannedWorkout = await $fetch<any, string & {}>(
         `/api/planned-workouts/${plannedWorkoutId}`
       )
+      if (request !== latestQuickView) return
       selectedPlannedWorkout.value = plannedWorkout
       showPlannedWorkoutModal.value = true
     } catch (error) {
+      if (request !== latestQuickView) return
       console.error('Error fetching planned workout:', error)
       toast.add({
         title: t.value('page_toast_planned_failed'),
@@ -1929,11 +1939,14 @@
   }
 
   async function openWorkoutModal(workoutId: string) {
+    const request = ++latestQuickView
     try {
       const workout = await $fetch<any, string & {}>(`/api/workouts/${workoutId}`)
+      if (request !== latestQuickView) return
       selectedWorkout.value = workout
       showWorkoutModal.value = true
     } catch (error) {
+      if (request !== latestQuickView) return
       console.error('Error fetching workout:', error)
       toast.add({
         title: t.value('page_toast_workout_failed'),
@@ -1943,21 +1956,28 @@
     }
   }
 
-  function handlePlannedWorkoutCompleted() {
+  // A slow action can finish after another workout was opened, which then stays open.
+  function closePlannedWorkoutModal(plannedWorkoutId?: string) {
+    if (plannedWorkoutId && selectedPlannedWorkout.value?.id !== plannedWorkoutId) return
     showPlannedWorkoutModal.value = false
     selectedPlannedWorkout.value = null
+  }
+
+  function handlePlannedWorkoutCompleted(plannedWorkoutId?: string) {
+    closePlannedWorkoutModal(plannedWorkoutId)
     refresh() // Refresh the activities list
   }
 
-  function handlePlannedWorkoutDeleted() {
-    showPlannedWorkoutModal.value = false
-    selectedPlannedWorkout.value = null
+  function handlePlannedWorkoutDeleted(plannedWorkoutId?: string) {
+    closePlannedWorkoutModal(plannedWorkoutId)
     refresh() // Refresh the activities list
   }
 
-  function handleWorkoutDeleted() {
-    showWorkoutModal.value = false
-    selectedWorkout.value = null
+  function handleWorkoutDeleted(workoutId: string) {
+    if (selectedWorkout.value?.id === workoutId) {
+      showWorkoutModal.value = false
+      selectedWorkout.value = null
+    }
     refresh() // Refresh the activities list
   }
 
@@ -1987,6 +2007,7 @@
   }
 
   function openWellnessModal(date: Date) {
+    latestQuickView++
     selectedWellnessDate.value = date
     showWellnessModal.value = true
   }

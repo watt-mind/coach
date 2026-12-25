@@ -894,5 +894,6 @@
   "today_ready_unknown": "Mára még nincs mérés",
   "today_also": "Ma még",
   "today_see_result": "Megnézem, hogy sikerült",
-  "today_skipped": "Kihagyva"
+  "today_skipped": "Kihagyva",
+  "today_workout_load_failed": "A mai edzést nem sikerült betölteni."
 }

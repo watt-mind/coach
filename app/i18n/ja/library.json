@@ -516,5 +516,6 @@
   "plans_empty_favorites": "プランに星を付けると、ここに表示されます。",
   "plans_empty_team": "コーチがチームに共有したプランがここに表示されます。",
   "plans_empty_public": "現在、公開プランはありません。",
-  "plans_empty_past": "完了または中止したプランがここに表示されます。"
+  "plans_empty_past": "完了または中止したプランがここに表示されます。",
+  "plans_load_failed": "トレーニングプランを読み込めませんでした。"
 }
