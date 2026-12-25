@@ -8,8 +8,14 @@
   >
     <template #body>
       <div class="space-y-5">
-        <div v-if="selectedItem" class="rounded-xl border border-default bg-default px-4 py-4">
-          <div class="flex flex-wrap items-center gap-2">
+        <div
+          v-if="selectedItem && (selectedItem.origin || selectedItem.severity || !isCheckin)"
+          class="space-y-3"
+        >
+          <div
+            v-if="selectedItem.origin || selectedItem.severity"
+            class="flex flex-wrap items-center gap-2"
+          >
             <UBadge v-if="selectedItem.origin" :color="badgeColor" variant="subtle">{{
               selectedItem.origin
             }}</UBadge>
@@ -17,52 +23,37 @@
               {{ t('recovery_context_severity', { value: selectedItem.severity }) }}
             </UBadge>
           </div>
-          <p class="mt-3 text-sm text-toned">
+          <p v-if="selectedItem.description || !isCheckin" class="text-sm text-toned">
             {{ selectedItem.description || t('recovery_context_no_details') }}
           </p>
         </div>
 
-        <div v-if="isImported">
-          <div class="rounded-xl border border-default bg-elevated px-4 py-4 text-sm text-default">
-            <div class="flex items-start gap-3">
-              <div
-                class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-default text-info"
-              >
-                <UIcon name="i-ph-download-simple-bold" class="size-4" />
-              </div>
-              <div>
-                <p class="font-medium">{{ t('recovery_context_imported_title') }}</p>
-                <p class="mt-1 leading-relaxed text-default">
-                  {{ t('recovery_context_imported_description') }}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
+        <UAlert
+          v-if="isImported"
+          color="neutral"
+          variant="soft"
+          icon="i-ph-download-simple-bold"
+          :title="t('recovery_context_imported_title')"
+          :description="t('recovery_context_imported_description')"
+        />
 
         <template v-else-if="isJourneyEvent || createMode">
           <div class="space-y-6">
-            <div class="rounded-xl border border-dashed border-default bg-muted px-4 py-4">
-              <p class="text-sm leading-relaxed text-default">
-                {{ t('recovery_context_log_prompt') }}
-              </p>
-            </div>
-
             <div>
               <label class="mb-2 block text-xs font-medium text-muted">
                 {{ t('recovery_context_what_happened') }}
               </label>
-              <div class="grid gap-3 sm:grid-cols-2">
+              <div class="grid grid-cols-2 gap-2 sm:gap-3">
                 <button
                   v-for="option in journeyEventOptions"
                   :key="option.id"
                   type="button"
                   :aria-pressed="isJourneyOptionActive(option)"
                   :class="[
-                    'rounded-xl border px-4 py-4 text-left transition',
+                    'rounded-xl border p-3 text-left transition sm:p-4',
                     isJourneyOptionActive(option)
-                      ? 'border-primary bg-primary/10 shadow-sm'
-                      : 'border-default bg-default shadow-sm hover:border-primary/25 hover:bg-muted'
+                      ? 'border-primary bg-primary/10'
+                      : 'border-default bg-default hover:border-primary/25 hover:bg-muted'
                   ]"
                   @click="
                     () => {
@@ -70,10 +61,10 @@
                     }
                   "
                 >
-                  <div class="flex items-start gap-3">
+                  <div class="flex items-center gap-2 sm:items-start sm:gap-3">
                     <div
                       :class="[
-                        'mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl',
+                        'flex size-8 sm:mt-0.5 sm:size-10 shrink-0 items-center justify-center rounded-xl',
                         isJourneyOptionActive(option)
                           ? 'bg-primary/10 text-primary'
                           : 'bg-elevated text-toned'
@@ -85,27 +76,13 @@
                       <p class="text-sm font-semibold text-highlighted">
                         {{ option.title }}
                       </p>
-                      <p class="mt-1 text-xs leading-relaxed text-muted">
+                      <p class="mt-1 text-xs leading-relaxed text-muted max-sm:hidden">
                         {{ option.subtitle }}
                       </p>
                     </div>
                   </div>
                 </button>
               </div>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2">
-              <UBadge color="neutral" variant="subtle" class="font-medium">
-                {{ eventTypeBadgeLabel }}
-              </UBadge>
-              <UBadge
-                v-if="selectedJourneyOption"
-                color="primary"
-                variant="subtle"
-                class="font-medium"
-              >
-                {{ selectedJourneyOption.title }}
-              </UBadge>
             </div>
 
             <div>
@@ -121,8 +98,8 @@
                   :class="[
                     'rounded-xl border px-4 py-4 text-left transition',
                     selectedSeverityId === level.id
-                      ? 'border-primary bg-primary/10 shadow-sm'
-                      : 'border-default bg-default shadow-sm hover:border-primary/25 hover:bg-muted'
+                      ? 'border-primary bg-primary/10'
+                      : 'border-default bg-default hover:border-primary/25 hover:bg-muted'
                   ]"
                   @click="
                     () => {
@@ -159,35 +136,20 @@
               <label class="mb-2 block text-xs font-medium text-muted">
                 {{ t('recovery_context_when') }}
               </label>
-              <div class="mb-3 flex flex-wrap gap-2">
-                <UButton
-                  v-for="preset in timePresets"
-                  :key="preset.id"
-                  color="neutral"
-                  :variant="selectedTimePreset === preset.id ? 'solid' : 'outline'"
-                  :aria-pressed="selectedTimePreset === preset.id"
-                  size="xs"
-                  @click="
-                    () => {
-                      void applyTimePreset(preset.id)
-                    }
-                  "
-                >
-                  {{ preset.label }}
-                </UButton>
-              </div>
+              <UTabs
+                :model-value="selectedTimePreset"
+                :items="timePresets.map(({ id, label }) => ({ label, value: id }))"
+                :content="false"
+                size="sm"
+                class="mb-3 w-full sm:w-auto"
+                @update:model-value="applyTimePreset($event as typeof selectedTimePreset)"
+              />
               <UInput
                 v-model="journeyForm.timestamp"
                 :aria-label="t('recovery_context_when')"
                 type="datetime-local"
                 class="w-full"
               />
-            </div>
-
-            <div>
-              <p class="rounded-xl bg-muted px-3 py-3 text-xs leading-relaxed text-muted">
-                {{ t('recovery_context_severity_help') }}
-              </p>
             </div>
 
             <div>
@@ -209,14 +171,10 @@
         </template>
 
         <template v-else-if="isCheckin">
-          <div class="space-y-3">
-            <div
-              v-for="question in checkinForm.questions"
-              :key="question.id"
-              class="rounded-xl border border-default px-4 py-3"
-            >
+          <div class="space-y-5">
+            <div v-for="question in checkinForm.questions" :key="question.id">
               <p class="text-sm font-medium text-highlighted">{{ question.text }}</p>
-              <div class="mt-3">
+              <div class="mt-2">
                 <URadioGroup
                   v-model="question.answer"
                   :aria-label="question.text"
@@ -260,7 +218,7 @@
       >
         {{ t('recovery_context_delete') }}
       </UButton>
-      <UButton color="neutral" variant="outline" to="/fitness">
+      <UButton v-if="!canSave" color="neutral" variant="outline" to="/fitness">
         {{ t('recovery_context_open_fitness') }}
       </UButton>
       <template v-if="canSave">
@@ -553,13 +511,6 @@
     if (journeyForm.severity <= 4) return 'mild'
     if (journeyForm.severity <= 7) return 'moderate'
     return 'severe'
-  })
-
-  const eventTypeBadgeLabel = computed(() => {
-    if (journeyForm.eventType === 'RECOVERY_NOTE') return t.value('recovery_context_logged_note')
-    if (journeyForm.eventType === 'WELLNESS_CHECK')
-      return t.value('recovery_context_logged_wellness')
-    return t.value('recovery_context_logged_symptom')
   })
 
   function setLocalDateTime(baseDate: Date, hour: number, minute: number) {

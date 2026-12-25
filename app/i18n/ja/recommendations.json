@@ -74,5 +74,7 @@
   "card_generated": "作成日：{date}",
   "card_mark_done": "完了にする",
   "card_restore": "アクティブに戻す",
-  "card_view_details": "詳細と履歴を表示"
+  "card_view_details": "詳細と履歴を表示",
+  "source_nutrition": "栄養",
+  "source_workout": "ワークアウト"
 }

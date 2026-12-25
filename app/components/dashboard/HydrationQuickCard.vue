@@ -272,8 +272,8 @@
     if (targetWaterMl.value <= 0) return 0
     return Math.round((effectiveWaterMl.value / targetWaterMl.value) * 100)
   })
-  const actualLiters = computed(() => `${(effectiveWaterMl.value / 1000).toFixed(1)}L`)
-  const targetLiters = computed(() => `${(targetWaterMl.value / 1000).toFixed(1)}L`)
+  const actualLiters = computed(() => `${(effectiveWaterMl.value / 1000).toFixed(1)} L`)
+  const targetLiters = computed(() => `${(targetWaterMl.value / 1000).toFixed(1)} L`)
   const statusLabel = computed(() => {
     if (progressPercent.value >= 100) return t.value('hydration_card_target_reached')
     if (progressPercent.value >= 70) return t.value('hydration_card_nearly_there')

@@ -143,6 +143,7 @@
                         @add="logFood"
                         @edit="editItem"
                       />
+                      <USkeleton v-else-if="dayLoading" class="h-64 w-full" />
                       <p v-else class="text-sm text-muted">{{ t('timeline_empty') }}</p>
                     </ClientOnly>
                   </section>
@@ -227,7 +228,7 @@
                       />
                       <p class="text-sm text-toned">{{ hydrationAdvice }}</p>
                       <div v-if="strategy?.showHydrationFlushPrompt" class="space-y-2">
-                        <p class="text-sm text-warning">{{ strategy.hydrationFlushPrompt }}</p>
+                        <p class="text-sm text-warning">{{ t('fluid_flush_prompt') }}</p>
                         <UButton
                           size="sm"
                           color="neutral"
@@ -288,12 +289,12 @@
                   </UiFold>
 
                   <UiFold
-                    v-if="strategy?.summary"
+                    v-if="weekOverview"
                     class="order-10"
                     :title="t('summary_header')"
-                    :summary="strategy.summary"
+                    :summary="weekOverview"
                   >
-                    <p class="max-w-prose text-base text-default">{{ strategy.summary }}</p>
+                    <p class="max-w-prose text-base text-default">{{ weekOverview }}</p>
                   </UiFold>
                 </div>
               </div>
@@ -776,6 +777,22 @@
     }
     showRecommendations.value = true
   }
+
+  // Fluid advice is left out: the fluid balance section has it.
+  const weekOverview = computed(() => {
+    const days: { state: number }[] = strategy.value?.fuelingMatrix ?? []
+    if (!days.length) return ''
+    const count = days.filter((day) => day.state >= 2).length
+    const alert = strategy.value.symptomAlert
+    // A fatigue alert raises the targets, so "no extra carbs" would contradict it.
+    const hasDays = count > 0 || alert !== 'fatigue'
+    return [
+      hasDays && t.value('week_overview', { count }),
+      alert && t.value(`week_overview_${alert}`)
+    ]
+      .filter(Boolean)
+      .join(' ')
+  })
 
   const hydrationAdvice = computed(() => {
     if (!strategy.value) return t.value('hydration_advice_unavailable')
