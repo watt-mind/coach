@@ -86,6 +86,7 @@ backfillElevationGainCommand
         WHERE w.source = ${source}
           AND w.date >= ${since}
           AND w."elevationGain" > 0
+          AND ('elevationGain' = ANY(w."manuallyEditedFields")) IS NOT TRUE
           AND (
             COALESCE(w."rawJson"->>'min_altitude','') = '-500'
             OR COALESCE(w."rawJson"->>'max_altitude','') = '-500'
