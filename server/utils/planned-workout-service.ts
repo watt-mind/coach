@@ -259,13 +259,11 @@ export async function takeOverPlannedWorkout(userId: string, workoutId: string) 
   })
   if (!workout || workout.managedBy === 'USER') return
 
-  const publishedEventId = getPublishedEventId(workout as Parameters<typeof getPublishedEventId>[0])
-  await plannedWorkoutRepository.update(workoutId, userId, {
-    managedBy: 'USER',
-    ...(publishedEventId
-      ? { publishTargets: intervalsPublishTarget(workoutId, publishedEventId) }
-      : {})
-  })
+  await plannedWorkoutRepository.update(
+    workoutId,
+    userId,
+    athleteTakeoverFields({ ...workout, id: workoutId })
+  )
 }
 
 /** Whether date changes of published workouts are sent to Intervals.icu. */

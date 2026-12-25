@@ -24,7 +24,11 @@ import { getIntraWorkoutFluidTargetByNowMl } from '../nutrition/hydration'
 import { mealRecommendationService } from '../services/mealRecommendationService'
 import { nutritionPlanService } from '../services/nutritionPlanService'
 import type { AiSettings } from '../ai-user-settings'
-import { normalizeFluidFields, recalculateNutritionTotals } from '../nutrition/totals'
+import {
+  normalizeFluidFields,
+  recalculateNutritionTotals,
+  recalculateTotalsAfterItemChange
+} from '../nutrition/totals'
 import { applyItemEdit, separateDuplicateIds } from '../nutrition/items'
 import { pickMealScheduledTime, pickSlotScheduledTime } from '../nutrition/meal-pattern'
 import {
@@ -311,12 +315,11 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
       const write = await changeNutritionDay(userId, dateUtc, (day) => {
         const meals = { [targetMealType]: [...(day?.[targetMealType] || []), ...itemsWithIds] }
-        return { data: { ...meals, ...recalculateNutritionTotals({ ...day, ...meals }) } }
+        return { data: { ...meals, ...recalculateTotalsAfterItemChange(day || {}, meals) } }
       })
       if ('rejected' in write) return write.rejected
 
       const updatedNutrition = write.saved
-      const totals = recalculateNutritionTotals(updatedNutrition)
 
       try {
         await prisma.auditLog.create({
@@ -329,7 +332,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
               date,
               meal_type,
               itemCount: items.length,
-              calories: totals.calories
+              calories: updatedNutrition.calories
             }
           }
         })
@@ -418,7 +421,11 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         }
 
         changes.snacks = [...(changes.snacks || day?.snacks || []), added]
-        const { waterMl } = recalculateNutritionTotals({ ...day, ...changes })
+        // SET is the whole amount of the day; otherwise a synced total without items stays.
+        const { waterMl } =
+          mode === 'SET'
+            ? recalculateNutritionTotals({ ...day, ...changes })
+            : recalculateTotalsAfterItemChange(day || {}, changes)
         return { data: { ...changes, waterMl } }
       })
       if ('rejected' in write) return write.rejected
@@ -553,7 +560,10 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           return { message: 'No hydration entries found to delete.' }
         }
 
-        const { waterMl } = recalculateNutritionTotals({ ...day, ...updates })
+        const { waterMl } =
+          item_id || volume_ml
+            ? recalculateTotalsAfterItemChange(day, updates)
+            : recalculateNutritionTotals({ ...day, ...updates })
         return { data: { ...updates, waterMl } }
       })
       if ('rejected' in write) return write.rejected
@@ -637,13 +647,12 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         }
 
         const meals = { [meal_type]: updatedItems }
-        return { data: { ...meals, ...recalculateNutritionTotals({ ...day, ...meals }) } }
+        return { data: { ...meals, ...recalculateTotalsAfterItemChange(day || {}, meals) } }
       })
       if ('rejected' in write) return write.rejected
       if (separatedMessage) return { message: separatedMessage }
 
       const updatedNutrition = write.saved
-      const totals = recalculateNutritionTotals(updatedNutrition)
 
       try {
         await prisma.auditLog.create({
@@ -657,7 +666,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
               meal_type,
               item_name,
               item_id,
-              calories: totals.calories
+              calories: updatedNutrition.calories
             }
           }
         })
@@ -753,7 +762,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         if (updatedCount === 0) return { message: 'No matching items found to update.' }
 
         const meals = { [meal_type]: updatedItems }
-        return { data: { ...meals, ...recalculateNutritionTotals({ ...day, ...meals }) } }
+        return { data: { ...meals, ...recalculateTotalsAfterItemChange(day || {}, meals) } }
       })
       if ('rejected' in write) return write.rejected
       if (separatedMessage) return { message: separatedMessage }
