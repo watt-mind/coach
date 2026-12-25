@@ -164,8 +164,8 @@
               />
               <div class="mt-auto pt-6">
                 <UButton
-                  v-if="offer.ctaUrl"
-                  :href="offer.ctaUrl"
+                  v-if="safeOfferCtaUrl(offer.ctaUrl)"
+                  :href="safeOfferCtaUrl(offer.ctaUrl)!"
                   target="_blank"
                   rel="noopener noreferrer"
                   color="neutral"
@@ -344,10 +344,12 @@
   import { useTranslate } from '@tolgee/vue'
   import { coachDefaultBullet, coachDefaultText } from '~/utils/coachDefaultText'
   import {
+    collectDraftProfileUrls,
     formatPublicPresenceApiError,
     getFirstValidationMessage,
     validateCoachStartPageDraft
   } from '~/utils/publicPresenceValidation'
+  import { toSafeLinkUrl } from '../../../shared/safe-url'
   import CoachStartPageEditorRail from './CoachStartPageEditorRail.vue'
   import PublicClosingBand from './PublicClosingBand.vue'
   import PublicCoachProof from './PublicCoachProof.vue'
@@ -436,6 +438,7 @@
         const response = await $fetch<any, string & {}>(privateEndpoint)
         if (request !== draftRequest) return
         editableStartPage.value = structuredClone((response as any).startPage)
+        storedStartPageUrls.value = collectDraftProfileUrls((response as any).startPage)
       } catch (error: any) {
         if (request !== draftRequest) return
         toast.add({
@@ -476,9 +479,16 @@
       startExperience.value?.coach?.coverImageUrl ||
       ''
   )
+  const safeOfferCtaUrl = (url: unknown) => toSafeLinkUrl(url)
+  const storedStartPageUrls = ref<Set<string>>(new Set())
+
   const validationErrors = computed(() =>
     attemptedSave.value && editableStartPage.value
-      ? validateCoachStartPageDraft(editableStartPage.value, validationText)
+      ? validateCoachStartPageDraft(
+          editableStartPage.value,
+          validationText,
+          storedStartPageUrls.value
+        )
       : {}
   )
 

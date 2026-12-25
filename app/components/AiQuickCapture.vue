@@ -81,7 +81,7 @@
                     : 'bg-elevated text-highlighted border border-default'
                 ]"
               >
-                <ChatMessageContent
+                <LazyChatMessageContent
                   :message="message"
                   :show-charts="true"
                   :show-approvals="false"

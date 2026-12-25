@@ -85,7 +85,7 @@ if (!config.public.sentryEnabled || !config.public.sentryDsn) {
     replaysOnErrorSampleRate: 1.0,
     integrations: [
       // Session recordings need consent: app/plugins/cookie-consent.client.ts adds them.
-      Sentry.consoleLoggingIntegration({ levels: ['log', 'warn', 'error'] })
+      Sentry.consoleLoggingIntegration({ levels: ['warn', 'error'] })
     ],
     // CW-601: see sentry.server.config.ts — PII collection is not needed
     // for triage; turning it off is the stronger fix, scrubber stays as

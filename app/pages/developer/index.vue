@@ -243,6 +243,7 @@
 
 <script setup lang="ts">
   import { z } from 'zod'
+  import { isSafeLinkUrl } from '../../../shared/safe-url'
   import { useTranslate } from '@tolgee/vue'
 
   const { serverError } = useServerMessage()
@@ -285,7 +286,11 @@
     name: z.string().min(3).max(50),
     sourceName: z.string().min(1).max(30).optional().or(z.literal('')),
     description: z.string().max(500).optional(),
-    homepageUrl: z.string().url().optional().or(z.literal('')),
+    homepageUrl: z
+      .string()
+      .refine((v) => !v.trim() || isSafeLinkUrl(v), 'Homepage URL must use http, https, or mailto')
+      .optional()
+      .or(z.literal('')),
     redirectUris: z.array(z.string().url()).min(1).max(10)
   })
 

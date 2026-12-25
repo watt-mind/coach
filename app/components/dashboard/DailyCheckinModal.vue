@@ -488,6 +488,10 @@
     }
   )
 
+  onBeforeUnmount(() => {
+    if (refreshTimer) clearTimeout(refreshTimer)
+  })
+
   function isExpanded(id: string) {
     return expandedQuestions.value.has(id)
   }
@@ -694,16 +698,17 @@
 
   watch(
     () => props.open,
-    (isOpen) => {
+    (isOpen, wasOpen) => {
       if (isOpen) {
         trackDailyCheckinStart()
         fetchToday()
         fetchHistory()
-      } else {
+      } else if (wasOpen) {
         pausePoll()
         stopMessages()
       }
-    }
+    },
+    { immediate: true }
   )
 
   function summarizeCheckin(entry: any) {

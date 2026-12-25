@@ -19,6 +19,7 @@ import {
 } from './swim-structure'
 import { IntegrationAuthError } from './integration-errors'
 import { excerptUpstreamBody } from './upstream-error'
+import { readIntervalsFitness, readIntervalsLoad } from './intervals-loads'
 
 function getIntervalsHeaders(integration: Integration): Record<string, string> {
   // If we have a scope or refresh token, it's an OAuth integration
@@ -1141,9 +1142,9 @@ export function normalizeIntervalsWorkout(activity: IntervalsActivity, userId: s
     averageSpeed: activity.average_speed || null,
 
     // Training load
-    tss: activity.tss || null,
-    trainingLoad: activity.icu_training_load || null,
-    hrLoad: activity.icu_hrss || null,
+    tss: readIntervalsLoad(activity, 'tss') || null,
+    trainingLoad: readIntervalsLoad(activity, 'icu_training_load') || null,
+    hrLoad: readIntervalsLoad(activity, 'icu_hrss') || null,
 
     // FIX: Normalize intensity to 0-1 scale
     intensity: (() => {
@@ -1155,7 +1156,7 @@ export function normalizeIntervalsWorkout(activity: IntervalsActivity, userId: s
     })(),
 
     kilojoules: activity.icu_joules ? Math.round(activity.icu_joules / 1000) : null,
-    trimp: activity.trimp || null,
+    trimp: readIntervalsLoad(activity, 'trimp') || null,
 
     // Performance metrics
     ftp: activity.icu_ftp || null,
@@ -1166,8 +1167,8 @@ export function normalizeIntervalsWorkout(activity: IntervalsActivity, userId: s
     polarizationIndex: activity.polarization_index || null,
 
     // Training status
-    ctl: activity.icu_ctl || null,
-    atl: activity.icu_atl || null,
+    ctl: readIntervalsFitness(activity.icu_ctl) || null,
+    atl: readIntervalsFitness(activity.icu_atl) || null,
 
     // Subjective metrics
     rpe: activity.perceived_exertion || activity.icu_rpe || null,
@@ -1892,8 +1893,8 @@ export function normalizeIntervalsWellness(
     menstrualPhase: wellness.menstrualPhase ? String(wellness.menstrualPhase) : null,
 
     // Training load
-    ctl: wellness.ctl || null,
-    atl: wellness.atl || null,
+    ctl: readIntervalsFitness(wellness.ctl) || null,
+    atl: readIntervalsFitness(wellness.atl) || null,
 
     // Notes
     comments: wellness.comments || null,

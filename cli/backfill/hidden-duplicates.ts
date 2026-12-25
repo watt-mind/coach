@@ -129,7 +129,7 @@ function shownByMerge(group: DuplicateGroup, workoutsById: LoadedPlan['workoutsB
 }
 
 /** The links that a merge sets. */
-function linksOfMerge(group: DuplicateGroup) {
+export function linksOfMerge(group: DuplicateGroup) {
   const visible = [
     ...(group.keepWinnerHidden ? [] : [group.bestWorkoutId]),
     ...(group.toShow ?? [])
@@ -290,7 +290,10 @@ export async function repairAccount(
 
 const hiddenDuplicatesCommand = new Command('hidden-duplicates')
 
-async function findAccountId(prisma: PrismaClient, emailOrId: string): Promise<string | null> {
+export async function findAccountId(
+  prisma: PrismaClient,
+  emailOrId: string
+): Promise<string | null> {
   const user = await prisma.user.findUnique({
     where: emailOrId.includes('@') ? { email: emailOrId } : { id: emailOrId },
     select: { id: true }
@@ -393,7 +396,7 @@ copied or moved to another workout, such as streams, metrics or the link to a pl
 not taken back: both recordings can then show the same planned workout.
 
 If a run is interrupted, the last account may keep old fitness and fatigue values. This
-recalculates them for all accounts: pnpm exec tsx scripts/recalculate-all-stress.ts [--prod]
+recalculates them for all accounts: pnpm cw:cli backfill fitness --apply [--prod]
 `
   )
   .action(async (options) => {
@@ -549,7 +552,7 @@ recalculates them for all accounts: pnpm exec tsx scripts/recalculate-all-stress
       if (staleLoads.length > 0) {
         console.error(chalk.red(`Loads still to recalculate: ${staleLoads.join(', ')}`))
         console.error(
-          `  pnpm exec tsx scripts/recalculate-all-stress.ts${isProd ? ' --prod' : ''}   # all accounts`
+          `  pnpm cw:cli backfill fitness --apply${isProd ? ' --prod' : ''}   # all accounts`
         )
       }
       if (totals.failed > 0 || staleLoads.length > 0) process.exitCode = 1
@@ -562,7 +565,7 @@ recalculates them for all accounts: pnpm exec tsx scripts/recalculate-all-stress
           'Fitness and fatigue can be out of date now. --restore recalculates them, or:'
         )
         console.error(
-          `  pnpm exec tsx scripts/recalculate-all-stress.ts${isProd ? ' --prod' : ''}   # all accounts`
+          `  pnpm cw:cli backfill fitness --apply${isProd ? ' --prod' : ''}   # all accounts`
         )
       }
       process.exitCode = 1

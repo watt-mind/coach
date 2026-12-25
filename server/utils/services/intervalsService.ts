@@ -20,6 +20,12 @@ import {
   hasInvalidIntervalsElevationMetadata,
   computeElevationGainFromAltitudeStream
 } from '../intervals'
+import {
+  hasRefusedLoad,
+  MAX_FITNESS,
+  readIntervalsFitness,
+  readIntervalsLoad
+} from '../intervals-loads'
 import { workoutRepository } from '../repositories/workoutRepository'
 import {
   attachStreamsToWorkouts,
@@ -402,6 +408,44 @@ async function isNutritionOnlyWellnessChange(userId: string, record: any) {
   return isDeepStrictEqual(relevant(imported), relevant(record))
 }
 
+type RefusedDays = { refusedDays?: Date[] }
+
+/** Remembers a day whose fitness was impossible and therefore not imported. */
+function noteRefusedFitness(record: any, context: RefusedDays) {
+  const date = parseIntervalsWellnessDate(record?.id)
+  const isRefused = [record?.ctl, record?.atl].some(
+    (value) => value != null && readIntervalsFitness(value) === null
+  )
+  if (date && isRefused) (context.refusedDays ??= []).push(date)
+}
+
+/**
+ * An import leaves a stored value alone when it has none, so impossible ones from an earlier sync
+ * have to go separately. The workouts from there on come first: if that fails, the next sync still
+ * finds the days.
+ */
+async function clearImpossibleFitness(userId: string, days: Date[] = []) {
+  if (days.length === 0) return
+  const isImpossible = (field: 'ctl' | 'atl') => [
+    { [field]: { lt: 0 } },
+    { [field]: { gt: MAX_FITNESS } }
+  ]
+  const first = await prisma.wellness.findFirst({
+    where: { userId, date: { in: days }, OR: [...isImpossible('ctl'), ...isImpossible('atl')] },
+    orderBy: { date: 'asc' },
+    select: { date: true }
+  })
+  if (!first) return
+
+  await recalculateStressAfterDate(userId, first.date)
+  for (const field of ['ctl', 'atl'] as const) {
+    await prisma.wellness.updateMany({
+      where: { userId, date: { in: days }, OR: isImpossible(field) },
+      data: { [field]: null }
+    })
+  }
+}
+
 async function upsertIntervalsWellnessSnapshot(
   userId: string,
   wellness: any,
@@ -415,7 +459,7 @@ async function upsertIntervalsWellnessSnapshot(
     localToday: Date
     /** The newest recent weight of the records so far, for `applyLatestWeight`. */
     latestWeight?: { value: number; date: Date }
-  }
+  } & RefusedDays
 ) {
   const wellnessDate = parseIntervalsWellnessDate(wellness?.id)
   if (!wellnessDate || wellnessDate > context.localToday) return false
@@ -513,8 +557,8 @@ async function upsertIntervalsFitnessSnapshot(
     rawJson: rawJsonPatch
   }
 
-  if (typeof record.ctl === 'number') patchData.ctl = record.ctl
-  if (typeof record.atl === 'number') patchData.atl = record.atl
+  if (typeof record.ctl === 'number') patchData.ctl = readIntervalsFitness(record.ctl)
+  if (typeof record.atl === 'number') patchData.atl = readIntervalsFitness(record.atl)
 
   const { isNew } = await wellnessRepository.upsert(
     userId,
@@ -654,12 +698,13 @@ function racingEventData(planned: any, normalized: any, category: string) {
 async function updateWorkoutLoad(
   userId: string,
   workoutId: string,
-  move?: { from: Date; to?: Date }
+  move?: { from: Date; to?: Date },
+  isLoadRefused = false
 ) {
   try {
     if (move?.to) await recalculateStressAfterMove(userId, move.from, move.to)
     const tssResult = await normalizeTSS(workoutId, userId)
-    if (tssResult.tss !== null) {
+    if (tssResult.tss !== null || isLoadRefused) {
       await calculateWorkoutStress(workoutId, userId)
     }
   } catch (error) {
@@ -939,7 +984,7 @@ export const IntervalsService = {
       // Normalize TSS
       try {
         const tssResult = await normalizeTSS(upsertedWorkout.id, userId)
-        if (tssResult.tss !== null) {
+        if (tssResult.tss !== null || hasRefusedLoad(activity)) {
           await calculateWorkoutStress(upsertedWorkout.id, userId)
         }
       } catch (error) {
@@ -1340,6 +1385,7 @@ export const IntervalsService = {
       for (const wellness of sortedWellness) {
         await yieldTaskHeartbeat()
 
+        noteRefusedFitness(wellness, context)
         const isChanged = await upsertIntervalsWellnessSnapshot(userId, wellness, context)
 
         if (isChanged) {
@@ -1354,6 +1400,7 @@ export const IntervalsService = {
     }
 
     await applyLatestWeight(userId, context.latestWeight)
+    await clearImpossibleFitness(userId, context.refusedDays)
 
     return totalUpsertedCount
   },
@@ -1375,6 +1422,7 @@ export const IntervalsService = {
 
     let upsertedCount = 0
     for (const record of sortedRecords) {
+      noteRefusedFitness(record, context)
       if (options.mode !== 'fitness' && (await isNutritionOnlyWellnessChange(userId, record))) {
         continue
       }
@@ -1388,6 +1436,7 @@ export const IntervalsService = {
     }
 
     await applyLatestWeight(userId, context.latestWeight)
+    await clearImpossibleFitness(userId, context.refusedDays)
 
     return upsertedCount
   },
@@ -1847,7 +1896,7 @@ export const IntervalsService = {
 
           try {
             const tssResult = await normalizeTSS(record.id, userId)
-            if (tssResult.tss !== null) {
+            if (tssResult.tss !== null || hasRefusedLoad(activity)) {
               await calculateWorkoutStress(record.id, userId)
             }
           } catch (error) {
@@ -1939,15 +1988,22 @@ export const IntervalsService = {
               deltaData.averageSpeed = activity.average_speed
             }
 
-            if (toNumberOrNull(activity.tss) !== null) deltaData.tss = activity.tss
-            if (toNumberOrNull(activity.icu_training_load) !== null) {
-              deltaData.trainingLoad = activity.icu_training_load
-              // The stored TSS came from the old load, and would keep the new one from counting.
-              deltaData.tss ??= activity.icu_training_load
+            // An impossible load clears the stored one, so that ours takes its place.
+            const timedActivity = { ...((existing.rawJson as any) || {}), ...activity }
+            if (toNumberOrNull(activity.tss) !== null) {
+              deltaData.tss = readIntervalsLoad(timedActivity, 'tss')
             }
-            if (toNumberOrNull(activity.icu_hrss) !== null) deltaData.hrLoad = activity.icu_hrss
-            if (toNumberOrNull(activity.trimp) !== null)
-              deltaData.trimp = toRoundedOrNull(activity.trimp)
+            if (toNumberOrNull(activity.icu_training_load) !== null) {
+              deltaData.trainingLoad = readIntervalsLoad(timedActivity, 'icu_training_load')
+              // The stored TSS came from the old load, and would keep the new one from counting.
+              deltaData.tss ??= deltaData.trainingLoad
+            }
+            if (toNumberOrNull(activity.icu_hrss) !== null) {
+              deltaData.hrLoad = readIntervalsLoad(timedActivity, 'icu_hrss')
+            }
+            if (toNumberOrNull(activity.trimp) !== null) {
+              deltaData.trimp = toRoundedOrNull(readIntervalsLoad(timedActivity, 'trimp'))
+            }
 
             const intensity = normalizeIntensityValue(activity)
             if (intensity !== null) deltaData.intensity = intensity
@@ -1956,8 +2012,10 @@ export const IntervalsService = {
               deltaData.kilojoules = Math.round(activity.icu_joules / 1000)
             }
 
-            if (toNumberOrNull(activity.icu_ctl) !== null) deltaData.ctl = activity.icu_ctl
-            if (toNumberOrNull(activity.icu_atl) !== null) deltaData.atl = activity.icu_atl
+            if (toNumberOrNull(activity.icu_ctl) !== null)
+              deltaData.ctl = readIntervalsFitness(activity.icu_ctl)
+            if (toNumberOrNull(activity.icu_atl) !== null)
+              deltaData.atl = readIntervalsFitness(activity.icu_atl)
             if (toNumberOrNull(activity.perceived_exertion) !== null) {
               deltaData.rpe = toRoundedOrNull(activity.perceived_exertion)
             } else if (toNumberOrNull(activity.icu_rpe) !== null) {
@@ -1992,10 +2050,12 @@ export const IntervalsService = {
                 keepManualEdits(deltaData, existing)
               )
               await discardAdherenceIfRemeasured(existing, updated)
-              await updateWorkoutLoad(userId, existing.id, {
-                from: existing.date,
-                to: deltaData.date
-              })
+              await updateWorkoutLoad(
+                userId,
+                existing.id,
+                { from: existing.date, to: deltaData.date },
+                hasRefusedLoad(timedActivity)
+              )
             }
           } else {
             // Delta-only worker mode: create a minimal local record when date exists.

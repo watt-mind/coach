@@ -40,6 +40,7 @@ function coach(coachProfileEnabled: boolean) {
     coachProfileSlug: 'coach-jane',
     coachProfileEnabled,
     coachPublicPage: null,
+    deactivatedAt: null,
     trainingPlans: []
   }
 }

@@ -264,10 +264,30 @@
     })
   })
 
-  // Fetch Categories
-  const { data: categories, refresh: refreshCategories } = await useFetch(
-    '/api/recommendations/categories'
-  )
+  // Fetch categories, pinned, active, and history recommendations in parallel
+  const [
+    { data: categories, refresh: refreshCategories },
+    { data: pinnedRecs, refresh: refreshPinned },
+    { data: activeRecs, pending: activePending, refresh: refreshActive },
+    { data: historyRecs, pending: historyPending, refresh: refreshHistory }
+  ] = await Promise.all([
+    useFetch('/api/recommendations/categories'),
+    useFetch('/api/recommendations', {
+      query: { isPinned: true, status: 'ACTIVE' },
+      key: 'pinned-recs'
+    }),
+    useFetch('/api/recommendations', {
+      query: { status: 'ACTIVE', isPinned: false, category: selectedCategory },
+      key: 'active-recs',
+      watch: [selectedCategory]
+    }),
+    useFetch('/api/recommendations', {
+      query: { status: 'CLOSED', category: selectedCategory },
+      lazy: true,
+      key: 'history-recs',
+      watch: [selectedCategory]
+    })
+  ])
 
   // Actions
   async function confirmClearAll() {
@@ -340,36 +360,6 @@
       }
     }
   }
-
-  // Fetch Pinned (Always visible at top)
-  // Only active pinned ones are shown here.
-  const { data: pinnedRecs, refresh: refreshPinned } = await useFetch('/api/recommendations', {
-    query: { isPinned: true, status: 'ACTIVE' },
-    key: 'pinned-recs'
-  })
-
-  // Fetch Active (Unpinned)
-  const {
-    data: activeRecs,
-    pending: activePending,
-    refresh: refreshActive
-  } = await useFetch('/api/recommendations', {
-    query: { status: 'ACTIVE', isPinned: false, category: selectedCategory },
-    key: 'active-recs',
-    watch: [selectedCategory]
-  })
-
-  // Fetch History (Completed/Dismissed)
-  const {
-    data: historyRecs,
-    pending: historyPending,
-    refresh: refreshHistory
-  } = await useFetch('/api/recommendations', {
-    query: { status: 'CLOSED', category: selectedCategory },
-    lazy: true,
-    key: 'history-recs',
-    watch: [selectedCategory]
-  })
 
   // Sorting Logic
   const priorityWeight = (priority: string) => {
