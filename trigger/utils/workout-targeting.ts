@@ -474,7 +474,8 @@ function clampTargetInOwnUnits(
 
 export function applyStepIntentGuard(
   step: any,
-  refs: { ftp: number; lthr: number; maxHr?: number; thresholdPace: number }
+  refs: { ftp: number; lthr: number; maxHr?: number; thresholdPace: number },
+  options: { keepTarget?: boolean } = {}
 ) {
   const explicitIntent = normalizeIntent(step?.intent)
   const intent = explicitIntent || defaultIntentForStepType(step?.type)
@@ -505,7 +506,9 @@ export function applyStepIntentGuard(
   if (factor >= band.low && factor <= band.high) return
 
   const shouldClampInferredTarget =
-    !explicitIntent && ['Warmup', 'Cooldown', 'Rest'].includes(String(step?.type || ''))
+    !options.keepTarget &&
+    !explicitIntent &&
+    ['Warmup', 'Cooldown', 'Rest'].includes(String(step?.type || ''))
 
   if (shouldClampInferredTarget) {
     const nextFactor = clamp(factor, band.low, band.high)
@@ -1151,6 +1154,7 @@ export function applyTargetPolicyToStep(
 
   if (keepsChosen && step[chosen]?.unresolved) {
     // No default value: it would stand for what the athlete typed.
+    selectedMetric = chosen
   } else if (!selectedMetric) {
     // Fallback if nothing found: use policy primary or first candidate
     selectedMetric = policyPrimary || candidateMetrics[0] || 'heartRate'

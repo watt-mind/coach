@@ -131,14 +131,17 @@ export const WorkoutParser = {
       text = text.replace(speedMatch[0], '').trim()
     }
 
-    // A swim split, "1:40/100m" or "1:40-1:50 /100yd", before its "100m" reads as an amount
-    const splitMatch = isSwim
-      ? text.match(
-          /(?:(?:\bat|@)\s*)?\b(\d{1,2}):(\d{2})(?:\s*-\s*(\d{1,2}):(\d{2}))?\s*(?:min\s*)?(?:\/|\bper\b)\s*100\s*(m(?:trs?)?|y(?:ds?)?)\b/i
-        )
-      : null
+    // A swim split "1:40/100m" or a pace "5:00/km", "4:45-5:00 min/mi", before its "100m" or
+    // its "km" reads as an amount
+    const splitMatch = text.match(
+      isSwim
+        ? /(?:(?:\bat|@)\s*)?\b(\d{1,2}):(\d{2})(?:\s*-\s*(\d{1,2}):(\d{2}))?\s*(?:min\s*)?(?:\/|\bper\b)\s*100\s*(m(?:trs?)?|y(?:ds?)?)\b/i
+        : /(?:(?:\bat|@)\s*)?\b(\d{1,2}):(\d{2})(?:\s*\/\s*(?:km|mi))?(?:\s*-\s*(\d{1,2}):(\d{2}))?\s*(?:min\s*)?(?:\/|\bper\b)\s*(km|mi(?:les?)?)\b/i
+    )
     if (splitMatch) {
-      const meters = splitMatch[5]!.toLowerCase().startsWith('y') ? 91.44 : 100
+      const unit = splitMatch[5]!.toLowerCase()
+      const meters =
+        unit === 'km' ? 1000 : unit.startsWith('mi') ? 1609.344 : unit.startsWith('y') ? 91.44 : 100
       const speed = (minutes: string, seconds: string) =>
         Number((meters / (Number(minutes) * 60 + Number(seconds))).toFixed(4))
       const speeds = [speed(splitMatch[1]!, splitMatch[2]!)]

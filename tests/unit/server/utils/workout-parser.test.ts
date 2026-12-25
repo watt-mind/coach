@@ -259,4 +259,16 @@ describe('WorkoutParser', () => {
     }
     expect(save({ pace: { value: 4, units: 'm/s' } }, 0).pace).toEqual({ value: 4, units: 'm/s' })
   })
+
+  it.each([
+    ['- 20m 5:00/km Pace', { value: 3.3333, units: 'm/s' }],
+    ['- 20m 5:00-4:45/km Pace', { range: { start: 3.3333, end: 3.5088 }, units: 'm/s' }],
+    ['- 20m 5:00/km-4:45/km', { range: { start: 3.3333, end: 3.5088 }, units: 'm/s' }],
+    ['- 20m 8:00/mi', { value: 3.3528, units: 'm/s' }]
+  ])('reads a pace in time per distance: %s', (text, pace) => {
+    const [step] = WorkoutParser.parseIntervalsICU(text, { workoutType: 'Run' }) as any[]
+    expect(step).toMatchObject({ durationSeconds: 1200, pace })
+    expect(step.distance).toBeUndefined()
+    expect(step.name || '').not.toMatch(/km|mi|:/)
+  })
 })

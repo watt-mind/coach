@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { serializeCanonicalForProvider } from '../../../../server/utils/canonical-workout-serializer'
+import { WorkoutParser } from '../../../../server/utils/workout-parser'
 import { WorkoutConverter } from '../../../../server/utils/workout-converter'
 import { buildGarminTrainingPayload } from '../../../../server/utils/garmin-push'
 import { normalizeStructuredWorkoutForPersistence } from '../../../../server/utils/structured-workout-persistence'
@@ -166,6 +167,34 @@ describe('a metric chosen by hand', () => {
     heartRate: { value: 0.85, units: 'LTHR' },
     primaryTarget: 'heartRate'
   }
+
+  // 190 bpm maximum, 160 bpm threshold, 250 W, 4 m/s; ranges are what a single value is widened to.
+  it.each([
+    ['Run', 'power', '- 20m 75-80% HR', 'heartRate', 'LTHR', 0.8906, 0.95],
+    ['Ride', 'power', '- 20m 75-80% HR', 'heartRate', 'LTHR', 0.8906, 0.95],
+    ['Run', 'power', '- Warmup 10m 60-65% HR', 'heartRate', 'LTHR', 0.7125, 0.7719],
+    ['Run', 'power', '- Cooldown 10m 45-50% LTHR', 'heartRate', 'LTHR', 0.45, 0.5],
+    ['Run', 'heartRate', '- 20m 200w', 'power', '%', 0.78, 0.82],
+    ['Run', 'heartRate', '- 20m 80% Pace', 'pace', 'm/s', 3.12, 3.28],
+    ['Run', 'heartRate', '- 20m 5:00-4:45/km Pace', 'pace', 'm/s', 3.3333, 3.5088]
+  ])(
+    'keeps what was typed for a %s with %s first: %s',
+    (type, first, text, typed, units, start, end) => {
+      const steps = WorkoutParser.parseIntervalsICU(text, { workoutType: type })
+      const saved: any = save(type, steps, [], {
+        ...settings,
+        targetPolicy: { primaryMetric: first, strictPrimary: true }
+      }).steps[0]
+
+      expect(saved.primaryTarget).toBe(typed)
+      expect(saved[typed].units).toBe(units)
+      expect(saved[typed].range.start).toBeCloseTo(start, 2)
+      expect(saved[typed].range.end).toBeCloseTo(end, 2)
+      for (const other of ['power', 'heartRate', 'pace'].filter((metric) => metric !== typed)) {
+        expect(saved[other]).toBeUndefined()
+      }
+    }
+  )
 
   it('does not send the old power of a ride as a second Garmin target', () => {
     const previous = [{ ...ride, heartRate: undefined, primaryTarget: 'power' }]

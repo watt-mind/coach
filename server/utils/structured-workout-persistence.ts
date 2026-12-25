@@ -362,6 +362,15 @@ export function estimateStepDistanceMeters(
   return Math.round(durationSec * speedMps)
 }
 
+/** The primary target a step names or, as typed text names none, the only one it has. */
+function handChosenTarget(step: any): StepMetric | undefined {
+  if (step.primaryTarget) return step.primaryTarget as StepMetric
+  const present = (['power', 'heartRate', 'pace'] as StepMetric[]).filter((metric) =>
+    hasMetricTarget(step, metric)
+  )
+  return present.length === 1 ? present[0] : undefined
+}
+
 function collectPrimaryTargets(
   steps: any[] | undefined,
   fallbackOrder: StepMetric[],
@@ -398,7 +407,7 @@ export function normalizeStructuredWorkoutForPersistence(
       if (duration) step.durationSeconds = duration
     }
 
-    const chosenTarget = manualEdit ? (step.primaryTarget as StepMetric) : undefined
+    const chosenTarget = manualEdit ? handChosenTarget(step) : undefined
 
     const primaryTarget = normalizePrimaryTarget(
       step,
@@ -431,12 +440,16 @@ export function normalizeStructuredWorkoutForPersistence(
       powerZones: context.refs.powerZones,
       paceZones: context.refs.paceZones
     })
-    applyStepIntentGuard(step, {
-      ftp: context.refs.ftp,
-      lthr: context.refs.lthr,
-      maxHr: context.refs.maxHr,
-      thresholdPace: context.refs.thresholdPace
-    })
+    applyStepIntentGuard(
+      step,
+      {
+        ftp: context.refs.ftp,
+        lthr: context.refs.lthr,
+        maxHr: context.refs.maxHr,
+        thresholdPace: context.refs.thresholdPace
+      },
+      { keepTarget: Boolean(chosenTarget) }
+    )
 
     for (const metric of ['power', 'heartRate', 'pace'] as const) {
       const target = step?.[metric]
