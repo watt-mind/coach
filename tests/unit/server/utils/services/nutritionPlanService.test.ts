@@ -1208,6 +1208,28 @@ describe('reconcileLoggedMealsForDate stale automatic completion (CW-832)', () =
     expect(meals).toEqual(snapshot)
   })
 
+  it('does not take plain water for the meal, but takes a drink with nutrients', async () => {
+    meals[0] = { ...meals[0], status: 'PLANNED', actualNutritionItemId: null, mealJson: {} }
+    const at = '2026-02-15T08:00:00Z'
+    nutrition.snacks = []
+    nutrition.breakfast = [
+      { id: 'water', entryType: 'HYDRATION', water_ml: 500, calories: 0, logged_at: at }
+    ]
+
+    await reconcile()
+    expect(meals[0]).toMatchObject({ status: 'PLANNED', actualNutritionItemId: null })
+
+    nutrition.breakfast.push({
+      id: 'shake',
+      name: 'Protein shake',
+      water_ml: 300,
+      calories: 200,
+      logged_at: at
+    })
+    await reconcile()
+    expect(meals[0]).toMatchObject({ status: 'DONE', actualNutritionItemId: 'shake' })
+  })
+
   it('preserves skipped and manual completion even when intake matches', async () => {
     meals[0].status = 'SKIPPED'
     meals.push({

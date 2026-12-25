@@ -4,7 +4,10 @@ import { prisma } from '../../../../utils/db'
 import { WorkoutParser } from '../../../../utils/workout-parser'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
 import { resolveWorkoutTargeting } from '../../../../../trigger/utils/workout-targeting'
-import { normalizeStructuredWorkoutForPersistence } from '../../../../utils/structured-workout-persistence'
+import {
+  hasKnownStepDurations,
+  normalizeStructuredWorkoutForPersistence
+} from '../../../../utils/structured-workout-persistence'
 import { normalizeStructuredStrengthWorkout } from '../../../../utils/strength-exercise-library'
 import {
   adaptStructuredWorkout,
@@ -157,6 +160,11 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const fallbackOrder = targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>
+  const calculatesDuration =
+    !rawStrengthStructure &&
+    hasKnownStepDurations(canonical, { refs, fallbackOrder, workoutType: workout.type })
+
   // 3. Update DB
   const persisted = await writeCanonicalPlannedWorkoutStructure({
     plannedWorkoutId: id,
@@ -165,11 +173,14 @@ export default defineEventHandler(async (event) => {
     zoneProfileSnapshot: canonical.zoneProfileSnapshot,
     syncStatus: workout.syncStatus,
     refs,
-    fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
+    fallbackOrder,
+    workoutType: workout.type,
     preservePlannedDuration:
       Number.isFinite(Number(providedDurationSec)) && Number(providedDurationSec) > 0
         ? Math.round(Number(providedDurationSec))
-        : workout.durationSec,
+        : calculatesDuration
+          ? null
+          : workout.durationSec,
     extra: { ...athleteTakeoverFields(workout), modifiedLocally: true }
   })
   const updatedWorkout = persisted.workout!

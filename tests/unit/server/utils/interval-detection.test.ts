@@ -813,7 +813,7 @@ describe('findPeakEfforts', () => {
     expect(peak?.end_time).toBe(60)
   })
 
-  it('does not let a peak window borrow time from across a recording pause', () => {
+  it('counts a recording pause as 0 W in power peaks', () => {
     // 15 minutes at 200W, a 10 minute pause, then 15 minutes at 400W.
     const times: number[] = []
     const watts: number[] = []
@@ -831,13 +831,12 @@ describe('findPeakEfforts', () => {
     // The best continuous 10 minutes is inside the second block.
     const peak10m = peaks.find((p) => p.duration === 600)
     expect(peak10m?.value).toBe(400)
-    expect(peak10m?.start_time).toBeGreaterThanOrEqual(1500)
-    expect(peaks.find((p) => p.duration === 300)?.start_time).toBeGreaterThanOrEqual(1500)
+    expect(peak10m?.start_time).toBeGreaterThanOrEqual(1499)
+    expect(peaks.find((p) => p.duration === 300)?.start_time).toBeGreaterThanOrEqual(1499)
 
-    // No continuous 20 minute effort exists: the activity spans 40 minutes of
-    // wall time but only two 15 minute blocks were recorded. Sample-count
-    // averaging happily reported a 20m peak of 400W here.
-    expect(peaks.find((p) => p.duration === 1200)).toBeUndefined()
+    // 20 elapsed minutes hold at most one 15 minute block plus 5 minutes of the
+    // stop. Sample-count averaging reported a 20m peak of 400W here.
+    expect(peaks.find((p) => p.duration === 1200)?.value).toBe(300)
   })
 
   it('keeps decimal precision for pace peaks and whole numbers for power', () => {

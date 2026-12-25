@@ -4,6 +4,7 @@ import { registerTaskHandler } from '../task-registry'
 import { prisma } from '../db'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
 import { isEstimatedTSS, normalizeTSS } from '../normalize-tss'
+import { hasEditedTss, keepManualEdits } from '../workout-edits'
 import { writeSyncStatus } from '../integration-sync-status'
 import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '../../../shared/garmin'
 import { toPrismaInputJsonValue } from '../prisma-json'
@@ -1421,7 +1422,16 @@ export const GarminService = {
       ...(fitMetrics?.normalizedPower && { normalizedPower: fitMetrics.normalizedPower })
     }
     if (Object.keys(workoutUpdate).length > 0) {
-      await prisma.workout.update({ where: { id: workoutId }, data: workoutUpdate })
+      const stored = replacesOtherSession
+        ? await prisma.workout.findUnique({
+            where: { id: workoutId },
+            select: { manuallyEditedFields: true }
+          })
+        : null
+      await prisma.workout.update({
+        where: { id: workoutId },
+        data: keepManualEdits(workoutUpdate, stored)
+      })
     }
 
     await workoutStreamRepository.upsert(workoutId, {
@@ -1440,12 +1450,12 @@ export const GarminService = {
     try {
       const workout = await prisma.workout.findUnique({
         where: { id: workoutId },
-        select: { tss: true, tssEstimate: true }
+        select: { tss: true, tssEstimate: true, manuallyEditedFields: true }
       })
       if (!workout) return
 
       const isEstimate = isEstimatedTSS(workout)
-      if (!workout.tss || isEstimate) {
+      if (!hasEditedTss(workout) && (!workout.tss || isEstimate)) {
         if (deviceTss && deviceTss > 0) {
           await prisma.workout.update({ where: { id: workoutId }, data: { tss: deviceTss } })
         } else {

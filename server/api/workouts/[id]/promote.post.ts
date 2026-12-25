@@ -1,5 +1,7 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { findDuplicateGroup, hideBehind } from '../../../utils/duplicate-group'
+import { pbDetectionService } from '../../../utils/services/pbDetectionService'
 import { recalculateStressAfterDate } from '../../../utils/calculate-workout-stress'
 
 defineRouteMeta({
@@ -66,13 +68,21 @@ export default defineEventHandler(async (event) => {
 
   const oldPrimaryId = workoutToPromote.duplicateOf
 
-  // Fetch the current primary workout
-  const oldPrimaryWorkout = await prisma.workout.findFirst({
+  // Fetch the current primary workout, which older merges can have left further up the links
+  let oldPrimaryWorkout = await prisma.workout.findFirst({
     where: {
       id: oldPrimaryId,
       userId
     }
   })
+  const seen = new Set([id, oldPrimaryId])
+  while (oldPrimaryWorkout?.isDuplicate && oldPrimaryWorkout.duplicateOf) {
+    if (seen.has(oldPrimaryWorkout.duplicateOf)) break
+    seen.add(oldPrimaryWorkout.duplicateOf)
+    oldPrimaryWorkout = await prisma.workout.findFirst({
+      where: { id: oldPrimaryWorkout.duplicateOf, userId }
+    })
+  }
 
   if (!oldPrimaryWorkout) {
     throw createError({
@@ -99,26 +109,19 @@ export default defineEventHandler(async (event) => {
         }
       })
 
-      // 2. Update the old primary to be a duplicate of the new one
-      await tx.workout.update({
-        where: { id: oldPrimaryId },
-        data: {
-          isDuplicate: true,
-          duplicateOf: id
-        }
-      })
+      // 2. Hide the whole group behind it: the old primary, its other copies and anything
+      // they are linked to
+      const group = await findDuplicateGroup(tx, userId, [id, oldPrimaryId])
+      await hideBehind(
+        tx,
+        userId,
+        id,
+        group.map((workout) => workout.id)
+      )
+    })
 
-      // 3. Update any OTHER duplicates that were pointing to oldPrimaryId to now point to id
-      await tx.workout.updateMany({
-        where: {
-          userId,
-          duplicateOf: oldPrimaryId,
-          id: { not: id } // Exclude the one we just promoted (though we already updated it in step 1, safe to exclude)
-        },
-        data: {
-          duplicateOf: id
-        }
-      })
+    await pbDetectionService.detectPBs(id).catch((error) => {
+      console.error('[WorkoutPromote] Failed to check personal bests:', error)
     })
 
     try {

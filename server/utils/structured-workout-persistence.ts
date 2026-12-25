@@ -444,6 +444,25 @@ export function estimateStepDurationSeconds(
   return 0
 }
 
+/** Whether the duration of a workout follows from its steps, without assumed values. */
+export function hasKnownStepDurations(
+  structuredWorkout: { steps?: any[]; exercises?: any[]; blocks?: any[] },
+  context: Parameters<typeof estimateStepDurationSeconds>[1]
+): boolean {
+  if (structuredWorkout.exercises?.length || structuredWorkout.blocks?.length) return false
+  const isRun = String(context.workoutType || '')
+    .toLowerCase()
+    .includes('run')
+  const isKnown = (step: any): boolean => {
+    if (step?.steps?.length) return step.steps.every(isKnown)
+    if (Number(step?.durationSeconds || step?.duration) > 0) return true
+    if (!isRun || !(Number(step?.distance) > 0)) return false
+    return Boolean(inferStepSpeedMps(step, context.refs, context.fallbackOrder))
+  }
+  const steps = structuredWorkout.steps || []
+  return steps.length > 0 && steps.every(isKnown)
+}
+
 export function estimateStepDistanceMeters(
   step: any,
   context: {

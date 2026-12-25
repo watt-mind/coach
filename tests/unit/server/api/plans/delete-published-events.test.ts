@@ -16,6 +16,7 @@ vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message),
 vi.mock('../../../../../server/utils/quotas/http', () => ({ assertQuotaAllowed: vi.fn() }))
 vi.mock('../../../../../server/utils/db', () => {
   const tx = {
+    $queryRaw: h.findDrafts,
     trainingWeek: { findMany: async () => [{ id: 'week-1' }] },
     trainingPlan: { delete: h.deletePlan, deleteMany: h.deletePlan },
     integration: { findFirst: async () => ({ id: 'int-1' }) },
@@ -36,7 +37,7 @@ vi.mock('../../../../../server/utils/db', () => {
         findUnique: async () => ({ id: 'goal-1', userId: 'user-1', title: 'Goal', events: [] })
       },
       user: { findUnique: async () => ({}) },
-      trainingPlan: { ...tx.trainingPlan, findMany: h.findDrafts },
+      trainingPlan: tx.trainingPlan,
       $transaction: async (run: any) => run(tx)
     }
   }

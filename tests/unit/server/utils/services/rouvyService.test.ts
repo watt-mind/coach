@@ -21,6 +21,9 @@ const {
     },
     fitFile: {
       upsert: vi.fn()
+    },
+    workout: {
+      findUnique: vi.fn()
     }
   },
   workoutRepositoryMock: {

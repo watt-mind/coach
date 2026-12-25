@@ -142,6 +142,8 @@
     state.value.carbs = food.carbs
     state.value.protein = food.protein
     state.value.fat = food.fat
+    state.value.fiber = food.fiber
+    state.value.sugar = food.sugar
   }
 
   const isEditing = computed(() => props.mode === 'edit')

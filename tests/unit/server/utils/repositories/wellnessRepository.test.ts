@@ -285,4 +285,43 @@ describe('wellnessRepository', () => {
     const call: any = vi.mocked(prisma.wellness.upsert).mock.calls[0]![0]
     expect(call.update.aiAnalysisStatus).toBe(status)
   })
+
+  describe('values the athlete corrected', () => {
+    const existing = {
+      id: '1',
+      userId,
+      date,
+      sleepSecs: 28800,
+      sleepHours: 8,
+      restingHr: 50,
+      history: [{ source: 'manual_edit', changedFields: ['sleepHours'] }]
+    }
+    const written = () => vi.mocked(prisma.wellness.upsert).mock.calls[0]![0].update as any
+    const sync = (source: string) =>
+      wellnessRepository.upsert(
+        userId,
+        date,
+        {} as any,
+        { sleepSecs: 25200, sleepHours: 7, restingHr: 52 } as any,
+        source
+      )
+
+    beforeEach(() => {
+      vi.mocked(prisma.wellness.findUnique).mockResolvedValue(existing as any)
+    })
+
+    it('stay through a provider sync, which still updates the others', async () => {
+      await sync('oura')
+
+      expect(written().restingHr).toBe(52)
+      expect(written()).not.toHaveProperty('sleepHours')
+      expect(written()).not.toHaveProperty('sleepSecs')
+    })
+
+    it('can be changed by the athlete again', async () => {
+      await sync('manual')
+
+      expect(written().sleepHours).toBe(7)
+    })
+  })
 })

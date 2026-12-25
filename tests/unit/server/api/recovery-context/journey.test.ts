@@ -1,0 +1,82 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  refresh: vi.fn(),
+  findUnique: vi.fn(),
+  update: vi.fn(),
+  body: vi.fn()
+}))
+
+vi.mock('../../../../../server/utils/auth-guard', () => ({
+  requireAuth: async () => ({ id: 'user-1' })
+}))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: {
+    athleteJourneyEvent: {
+      findUnique: mocks.findUnique,
+      update: mocks.update,
+      delete: vi.fn()
+    }
+  }
+}))
+vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../server/utils/date')>()),
+  getUserTimezone: async () => 'UTC'
+}))
+vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshStoredFuelingPlans: mocks.refresh
+}))
+
+vi.stubGlobal('defineEventHandler', (fn: unknown) => fn)
+vi.stubGlobal('getRouterParam', () => 'e1')
+vi.stubGlobal('readBody', mocks.body)
+
+const severe = {
+  id: 'e1',
+  userId: 'user-1',
+  timestamp: new Date('2026-07-21T10:00:00Z'),
+  category: 'GI_DISTRESS',
+  severity: 8
+}
+const call = async (method: 'delete' | 'patch') => {
+  const { default: handler } =
+    method === 'delete'
+      ? await import('../../../../../server/api/recovery-context/journey/[id].delete')
+      : await import('../../../../../server/api/recovery-context/journey/[id].patch')
+  return (handler as any)({})
+}
+const refreshedDays = () =>
+  mocks.refresh.mock.calls[0]![1].map((day: Date) => day.toISOString().slice(0, 10))
+
+describe('journey event changes and the stored fueling plans', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.findUnique.mockResolvedValue(severe)
+  })
+
+  it('refreshes the day and the next day of a deleted severe symptom', async () => {
+    await call('delete')
+    expect(refreshedDays()).toEqual(['2026-07-21', '2026-07-22'])
+  })
+
+  it('refreshes the old and the new days of a corrected symptom', async () => {
+    const corrected = { ...severe, timestamp: new Date('2026-07-24T10:00:00Z'), severity: 2 }
+    mocks.update.mockResolvedValue(corrected)
+    mocks.body.mockResolvedValue({
+      timestamp: corrected.timestamp.toISOString(),
+      eventType: 'SYMPTOM',
+      category: 'GI_DISTRESS',
+      severity: 2
+    })
+
+    await call('patch')
+
+    expect(refreshedDays()).toEqual(['2026-07-21', '2026-07-22', '2026-07-24', '2026-07-25'])
+  })
+
+  it('leaves the plans alone for a mild symptom', async () => {
+    mocks.findUnique.mockResolvedValue({ ...severe, severity: 3 })
+    await call('delete')
+    expect(mocks.refresh).not.toHaveBeenCalled()
+  })
+})

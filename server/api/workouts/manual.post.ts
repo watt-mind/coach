@@ -102,7 +102,8 @@ export default defineEventHandler(async (event) => {
       date: parseWorkoutInstant(body.date, await getUserTimezone(userId)),
       durationSec: parseInt(body.durationSec),
       distanceMeters: body.distanceMeters ? parseFloat(body.distanceMeters) : null,
-      tss: body.tss ? parseFloat(body.tss) : null,
+      // An entered 0 is a load of 0, not a missing one.
+      tss: body.tss || body.tss === 0 ? parseFloat(body.tss) : null,
       rpe: body.rpe ? parseInt(body.rpe) : null,
       plannedWorkoutId: body.plannedWorkoutId || null
     })

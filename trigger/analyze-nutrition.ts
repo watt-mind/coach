@@ -9,6 +9,8 @@ import {
   getUserTimezone,
   formatUserDate,
   formatDateUTC,
+  getStartOfLocalDateUTC,
+  getEndOfLocalDateUTC,
   getUserLocalDate
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
@@ -271,6 +273,14 @@ const nutritionAnalysisSchema = {
   required: ['type', 'title', 'executive_summary', 'data_completeness', 'sections', 'scores']
 }
 
+// NOT_STARTED is left out: it means the entry was reset while this run was generating
+const RESULT_STATUSES = ANALYSIS_RESULT_STATUSES.filter((status) => status !== 'NOT_STARTED')
+
+const intakeRevision = (nutrition: any) =>
+  JSON.stringify(
+    ['breakfast', 'lunch', 'dinner', 'snacks', 'waterMl', 'calories'].map((key) => nutrition[key])
+  )
+
 export async function runAnalyzeNutrition(
   payload: { nutritionId: string; source?: 'AUTOMATIC' },
   context?: TaskAttemptContext
@@ -338,10 +348,14 @@ export async function runAnalyzeNutrition(
 
     if (!hasNutritionData) {
       // Also check for workouts on this day
+      const dayKey = formatDateUTC(nutrition.date)
       const workoutCount = await prisma.workout.count({
         where: {
           userId: nutrition.userId,
-          date: nutrition.date,
+          date: {
+            gte: getStartOfLocalDateUTC(timezone, dayKey),
+            lte: getEndOfLocalDateUTC(timezone, dayKey)
+          },
           isDuplicate: false
         }
       })
@@ -445,8 +459,15 @@ export async function runAnalyzeNutrition(
       completeness: structuredAnalysis.data_completeness?.status
     })
 
+    // Food changed during the generation resets the status, so that this result is not saved
+    const current = await nutritionRepository.getByIdInternal(nutritionId)
+    if (!current || intakeRevision(current) !== intakeRevision(nutrition)) {
+      logger.log('Nutrition changed during the analysis; dropping the result', { nutritionId })
+      return SUPERSEDED_RUN_RESULT
+    }
+
     // Save both formats to the database, including scores and explanations
-    const saved = await nutritionRepository.updateAnalysis(nutritionId, ANALYSIS_RESULT_STATUSES, {
+    const saved = await nutritionRepository.updateAnalysis(nutritionId, RESULT_STATUSES, {
       aiAnalysis: markdownAnalysis,
       aiAnalysisJson: structuredAnalysis as any,
       aiAnalysisStatus: 'COMPLETED',

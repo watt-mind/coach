@@ -139,6 +139,7 @@
   "overview_other": "Otros",
   "overview_replace": "Reemplazar entrenamientos futuros desde el inicio",
   "overview_replace_desc": "Elimina los entrenamientos planificados sin completar desde la fecha elegida antes de aplicar el plan.",
+  "overview_activate_replaces": "Este plan sustituye a tu plan de entrenamiento actual. Los entrenamientos pendientes que Coach Watts planificó para él se eliminan desde la fecha de inicio. Los que añadiste o editaste tú se conservan.",
   "architect_cancel": "Cancelar",
   "architect_category": "Categoría",
   "architect_category_placeholder": "Entrenamiento",

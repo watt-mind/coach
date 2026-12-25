@@ -164,6 +164,13 @@ export default defineEventHandler(async (event) => {
       if (!workoutId) {
         throw new Error('Garmin workout created but no workoutId was returned')
       }
+      if (workoutId !== existingTarget?.externalId) {
+        // Saved before scheduling, so that a retry does not create the workout again.
+        await plannedWorkoutPublishRepository.upsert(id, provider, {
+          externalId: workoutId,
+          status: 'PENDING'
+        })
+      }
 
       const schedulePayload = {
         workoutId: Number(workoutId),

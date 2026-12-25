@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NOT_COMPLETED } from '../../../../../../server/utils/plan-logic'
 
 const mocks = vi.hoisted(() => ({
   timezone: 'UTC',
@@ -219,8 +220,7 @@ describe('clear schedule endpoints', () => {
 
   it.each([
     ['past', past],
-    ['future', future],
-    ['orphaned', orphaned]
+    ['future', future]
   ])('keeps a %s workout whose removal cannot be queued', async (name, handler) => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     mocks.deleteRemote.mockReset().mockRejectedValue(new Error('Intervals API error: 503'))
@@ -242,21 +242,19 @@ describe('clear schedule endpoints', () => {
       expect(wheres).toHaveLength(1)
     } else {
       expect(wheres.map((where) => where.id)).toEqual([{ in: [] }])
+      expect(wheres[0]).toMatchObject({ managedBy: 'COACH_WATTS', completed: false })
     }
   })
 
-  it('queues the removal of orphans the remote scan does not reach', async () => {
+  it('deletes local orphans together with the queued removals of their events', async () => {
     mocks.findIntegration.mockResolvedValue({ id: 'int-1' })
     mocks.queueMany.mockReset()
-    const orphans = [
-      published('old', '111'),
-      published('done', '222', { completedWorkouts: [{ id: 'activity-1' }] }),
-      published('local', 'ai_gen_1')
-    ]
+    mocks.deleteMany.mockResolvedValue({ count: 2 })
+    const orphans = [published('old', '111'), published('local', 'ai_gen_1')]
     mocks.findMany
       .mockResolvedValueOnce(orphans) // local orphans
       .mockResolvedValueOnce([]) // future ones without a week
-      .mockResolvedValueOnce([orphans[0]]) // candidates of the removal
+      .mockResolvedValueOnce(orphans) // candidates of the removal
       .mockResolvedValue([]) // survivors
 
     const result: any = await (await orphaned())({} as any)
@@ -264,12 +262,68 @@ describe('clear schedule endpoints', () => {
     expect(mocks.queueMany.mock.calls[0]![0].data).toEqual([
       expect.objectContaining({ operation: 'DELETE', payload: { externalId: '111' } })
     ])
-    expect(mocks.deleteMany.mock.calls.map((call) => call[0].where.id)).toEqual([
-      { in: ['old'] },
-      { in: ['done', 'local'] }
-    ])
+    // A workout edited, completed or activated during the remote scan no longer matches.
+    expect(mocks.deleteMany).toHaveBeenCalledExactlyOnceWith({
+      where: {
+        userId: 'user-1',
+        id: { in: ['old', 'local'] },
+        managedBy: 'COACH_WATTS',
+        OR: [
+          { trainingWeekId: null },
+          { trainingWeek: { block: { plan: { isTemplate: false, status: { not: 'ACTIVE' } } } } }
+        ],
+        AND: [NOT_COMPLETED]
+      }
+    })
     expect(result).toMatchObject({ localCount: 2, pendingCount: 1 })
     expect(mocks.dispatch).toHaveBeenCalledWith('process-sync-queue', {})
+  })
+
+  it("keeps the athlete's own and completed workouts that the scan of orphans finds", async () => {
+    mocks.deleteRemote.mockReset().mockResolvedValue(undefined)
+    mocks.findIntegration.mockResolvedValue({ id: 'int-1' })
+    mocks.findMany.mockResolvedValue([])
+    const rows: Record<string, object> = {
+      '111': published('own', '111', { managedBy: 'USER' }),
+      '222': published('done', '222', { completed: true }),
+      '333': published('old', '333')
+    }
+    mocks.findByTarget.mockImplementation(
+      async ({ where }: any) => rows[where.publishTargets.some.externalId]
+    )
+    mocks.fetchRemote.mockResolvedValue(
+      Object.keys(rows).map((id) => ({
+        id,
+        description: '[CoachWatts]',
+        start_date_local: '2020-01-02T00:00:00'
+      }))
+    )
+
+    await (
+      await orphaned()
+    )({} as any)
+
+    expect(mocks.deleteRemote).not.toHaveBeenCalled()
+    expect(mocks.findMany.mock.calls.at(-1)![0].where.id).toEqual({ in: ['old'] })
+  })
+
+  it("keeps the athlete's own workouts when clearing the future", async () => {
+    mocks.deleteRemote.mockReset().mockResolvedValue(undefined)
+    mocks.findIntegration.mockResolvedValue({ id: 'int-1' })
+    mocks.findMany.mockResolvedValue([published('own', '111', { managedBy: 'USER' })])
+    mocks.fetchRemote.mockResolvedValue(
+      [111, 222].map((id) => ({ id, description: '[CoachWatts]' }))
+    )
+
+    await (
+      await future()
+    )({} as any)
+
+    expect(mocks.deleteRemote.mock.calls.map((call) => call[1])).toEqual([222])
+    expect(mocks.deleteMany.mock.calls.map((call) => call[0].where)).toEqual([
+      expect.objectContaining({ managedBy: 'COACH_WATTS', ...NOT_COMPLETED }),
+      expect.objectContaining({ managedBy: 'COACH_WATTS', ...NOT_COMPLETED })
+    ])
   })
 
   it('never selects the workouts of saved plan templates', async () => {

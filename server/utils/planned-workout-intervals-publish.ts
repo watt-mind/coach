@@ -10,6 +10,7 @@ import {
   removeReplacedPlannedWorkoutsFromIntervals,
   intervalsPublishTarget
 } from './intervals-sync'
+import { PublishLockBusyError, withPlannedWorkoutPublishLock } from './planned-workout-publish-lock'
 import { plannedWorkoutPublishRepository } from './repositories/plannedWorkoutPublishRepository'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
 import { buildStructurePublishFields } from './planned-workout-structure-sync'
@@ -30,6 +31,7 @@ export type PublishPlannedWorkoutIntervalsCode =
   | 'generation_in_flight'
   | 'sync_conflict'
   | 'export_blocked'
+  | 'publish_in_progress'
   | 'publish_failed'
 
 export type PublishPlannedWorkoutToIntervalsSuccess = {
@@ -128,6 +130,20 @@ async function markIntervalsPublishSuccess(
 
 /** Shared Intervals.icu publish/update path for HTTP routes and chat tools. */
 export async function publishPlannedWorkoutToIntervals(
+  userId: string,
+  workoutId: string
+): Promise<PublishPlannedWorkoutToIntervalsResult> {
+  try {
+    return await withPlannedWorkoutPublishLock(workoutId, () =>
+      publishSavedWorkout(userId, workoutId)
+    )
+  } catch (error) {
+    if (!(error instanceof PublishLockBusyError)) throw error
+    return { success: false, code: 'publish_in_progress', error: error.message }
+  }
+}
+
+async function publishSavedWorkout(
   userId: string,
   workoutId: string
 ): Promise<PublishPlannedWorkoutToIntervalsResult> {
@@ -290,6 +306,7 @@ export function throwPublishPlannedWorkoutHttpError(
     generation_in_flight: 409,
     sync_conflict: 409,
     export_blocked: 422,
+    publish_in_progress: 409,
     publish_failed: 500
   }
 

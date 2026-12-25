@@ -12,6 +12,9 @@ import {
   normalizeTagList
 } from '../../utils/workout-tags'
 import { getStressScore } from '../../../shared/training-load'
+import { changedWorkoutFields } from '../../utils/workout-edits'
+import { normalizeTSS } from '../../utils/normalize-tss'
+import { pbDetectionService, sportCategory } from '../../utils/services/pbDetectionService'
 
 const patchSchema = z.object({
   title: z.string().optional(),
@@ -177,8 +180,56 @@ export default defineEventHandler(async (event) => {
     return { success: true, workout }
   }
 
+  // A stored TSS of 0 would hide the training load that was just entered.
+  if (trainingLoad && tss === undefined && workout.tss === 0) updateData.tss = trainingLoad
+
+  let storedEdits: string[] = workout.manuallyEditedFields ?? []
+  const isLoadCleared =
+    (tss === null && !trainingLoad) ||
+    (trainingLoad === null && tss === undefined && workout.tss === null)
+  if (isLoadCleared) {
+    // Clearing a correction gives the load back to the provider, or to our calculation.
+    const raw = workout.rawJson as { icu_training_load?: unknown } | null
+    const providerLoad = workout.source === 'intervals' ? raw?.icu_training_load : null
+    const unedited = storedEdits.includes('trainingLoad') ? null : workout.trainingLoad
+    updateData.tss = null
+    updateData.trainingLoad = typeof providerLoad === 'number' ? providerLoad : unedited
+    storedEdits = storedEdits.filter((field) => field !== 'tss' && field !== 'trainingLoad')
+  }
+
+  const editedFields = changedWorkoutFields(workout, body)
+  if (editedFields.length > 0 || isLoadCleared) {
+    updateData.manuallyEditedFields = [...new Set([...storedEdits, ...editedFields])]
+  }
+
   try {
     const updatedWorkout = await workoutRepository.update(workoutId, updateData)
+
+    if (isLoadCleared && workout.source !== 'manual') {
+      try {
+        updatedWorkout.tss = (await normalizeTSS(workoutId, userId)).tss
+      } catch (err) {
+        console.error('[WorkoutUpdate] Failed to calculate the cleared load:', err)
+      }
+    }
+
+    const isOtherSport = sportCategory(updatedWorkout.type) !== sportCategory(workout.type)
+    if (!workout.isDuplicate && (isOtherSport || editedFields.includes('elevationGain'))) {
+      await pbDetectionService.reconcileWorkout(userId, workoutId)
+    }
+
+    // Renaming or retagging leaves the analysis valid; the recorded numbers do not.
+    const analysisInputsChanged =
+      updatedWorkout.type !== workout.type ||
+      updatedWorkout.date.getTime() !== workout.date.getTime() ||
+      updatedWorkout.durationSec !== workout.durationSec ||
+      getStressScore(updatedWorkout) !== getStressScore(workout) ||
+      (updatedWorkout.distanceMeters || 0) !== (workout.distanceMeters || 0) ||
+      (updatedWorkout.calories || 0) !== (workout.calories || 0) ||
+      (updatedWorkout.elevationGain || 0) !== (workout.elevationGain || 0)
+    if (analysisInputsChanged && (await workoutRepository.markAnalysisOutdated(workoutId))) {
+      updatedWorkout.aiAnalysisStatus = 'OUTDATED'
+    }
 
     // Fitness and fatigue depend on the date and load of every non-duplicate workout
     const dateChanged = updatedWorkout.date.getTime() !== workout.date.getTime()

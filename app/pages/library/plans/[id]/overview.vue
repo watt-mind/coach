@@ -410,7 +410,11 @@
           />
         </UFormField>
 
+        <p v-if="selectedTargetUserId === 'self'" class="text-sm text-muted">
+          {{ t('overview_activate_replaces') }}
+        </p>
         <UCheckbox
+          v-else
           v-model="replaceFutureWorkouts"
           :label="t('overview_replace')"
           :description="t('overview_replace_desc')"

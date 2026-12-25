@@ -1715,6 +1715,15 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
       expect(row).toMatchObject({ tss: 55 })
     })
 
+    it('keeps a 0 that the athlete entered', async () => {
+      fit.sessions[0].training_stress_score = 55
+      await steps.summary()
+      Object.assign(row!, { tss: 0, manuallyEditedFields: ['tss', 'trainingLoad'] })
+      await steps.fit()
+      await steps.summary()
+      expect(row).toMatchObject({ tss: 0 })
+    })
+
     it('keeps one that came from elsewhere', async () => {
       await steps.summary()
       row!.tss = 70
@@ -1780,6 +1789,14 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
       Object.assign(summary, { parentSummaryId: 900 })
       await steps.summary()
       expect(row!.tss).toBeNull()
+    })
+
+    it('keeps a corrected training load when it replaces another session', async () => {
+      await steps.fit()
+      Object.assign(row!, { tss: 40, manuallyEditedFields: ['tss', 'trainingLoad'] })
+      Object.assign(summary, { parentSummaryId: 900 })
+      await steps.summary()
+      expect(row).toMatchObject({ tss: 40 })
     })
 
     it('keeps power that is already known when the file has none', async () => {

@@ -45,7 +45,9 @@ export function buildPlannedWorkoutBaseWhere(
     date: {
       gte: start,
       lte: end
-    }
+    },
+    // Saved plan templates store their workouts with placeholder dates in January 1970
+    OR: [{ trainingWeekId: null }, { trainingWeek: { block: { plan: { isTemplate: false } } } }]
   }
   const title = buildTitleFilter(keyword)
   if (title) {
@@ -200,7 +202,7 @@ export default defineEventHandler(async (event) => {
     const plannedDeleteWhere: Prisma.PlannedWorkoutWhereInput =
       body.source === 'all'
         ? plannedWorkoutWhere
-        : { userId, id: { in: await loadPlannedIdsForSource() } }
+        : { ...plannedWorkoutWhere, id: { in: await loadPlannedIdsForSource() } }
 
     const removedDates = await findPlannedWorkoutDates(plannedDeleteWhere)
 

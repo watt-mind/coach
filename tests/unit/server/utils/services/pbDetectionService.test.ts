@@ -172,3 +172,32 @@ describe('personal bests on ingestion', () => {
     await expect(save()).resolves.toMatchObject({ workoutId: 'w1' })
   })
 })
+
+describe('efforts that replaced streams no longer cover', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    db.records = [{ type: 'RUN_5K', value: 1500, unit: 's', workoutId: 'w1' }]
+  })
+
+  it('works the record out again', async () => {
+    const rebuild = vi.spyOn(pbDetectionService, 'rebuildPBs').mockResolvedValue(true)
+
+    await pbDetectionService.rebuildOutdated('user-1', 'w1', [], undefined, {
+      time: [0, 1200],
+      distance: [0, 4000]
+    })
+
+    expect(db.records).toEqual([])
+    expect(rebuild).toHaveBeenCalledWith('user-1', ['RUN_5K'])
+    rebuild.mockRestore()
+  })
+
+  it('keeps a record when the streams carry no distance at all', async () => {
+    await pbDetectionService.rebuildOutdated('user-1', 'w1', [], undefined, {
+      time: [0, 1200],
+      distance: []
+    })
+
+    expect(db.records).toHaveLength(1)
+  })
+})

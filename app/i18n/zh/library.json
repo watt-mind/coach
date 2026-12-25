@@ -139,6 +139,7 @@
   "overview_other": "其他",
   "overview_replace": "替换开始日期起的未来训练",
   "overview_replace_desc": "应用计划前，移除所选开始日期及之后未完成的计划训练。",
+  "overview_activate_replaces": "此计划将替换你当前的训练计划。从开始日期起，Coach Watts 为原计划安排的未完成训练会被移除。你自己添加或编辑的训练会保留。",
   "architect_cancel": "取消",
   "architect_category": "类别",
   "architect_category_placeholder": "训练",

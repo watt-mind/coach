@@ -2,7 +2,7 @@ import type { Integration } from '@prisma/client'
 import { prisma } from './db'
 import { fromZonedTime } from 'date-fns-tz'
 import { pickMealScheduledTime } from './nutrition/meal-pattern'
-import { mergeSyncedWaterMl } from './nutrition/totals'
+import { mergeSyncedWaterMl, recalculateNutritionTotals } from './nutrition/totals'
 import { excerptUpstreamBody } from './upstream-error'
 
 const FITBIT_API_BASE = 'https://api.fitbit.com'
@@ -960,7 +960,41 @@ export function mergeFitbitNutritionWithExisting(
   return {
     ...incomingNutrition,
     ...mergedMeals,
+    ...addOtherItemTotals(incomingNutrition, mergedMeals),
     ...keepHandLoggedWater(incomingNutrition.waterMl, mergedMeals)
+  }
+}
+
+export function hasStoredFitbitData(nutrition: any): boolean {
+  const raw = nutrition?.rawJson
+  return (
+    raw?.waterLog?.summary?.water > 0 ||
+    raw?.foodLog?.summary?.calories > 0 ||
+    MEAL_KEYS.some((mealKey) => asItemArray(nutrition?.[mealKey]).some(isFitbitItem))
+  )
+}
+
+// Fitbit's summary covers only its own foods, so items from elsewhere come on top of it
+function addOtherItemTotals(incoming: any, meals: Record<MealKey, any[] | null>) {
+  const only = (matches: (item: any) => boolean) =>
+    Object.fromEntries(
+      MEAL_KEYS.map((mealKey) => [mealKey, asItemArray(meals[mealKey]).filter(matches)])
+    )
+  const otherItems = only((item) => !isFitbitItem(item))
+  if (Object.values(otherItems).every((items) => items.length === 0)) return {}
+
+  const others = recalculateNutritionTotals(otherItems)
+  const fitbit = recalculateNutritionTotals(only(isFitbitItem))
+  const total = (key: 'calories' | 'protein' | 'carbs' | 'fat' | 'fiber' | 'sugar') =>
+    (incoming[key] ?? fitbit[key]) + others[key]
+
+  return {
+    calories: Math.round(total('calories')),
+    protein: total('protein'),
+    carbs: total('carbs'),
+    fat: total('fat'),
+    fiber: total('fiber'),
+    sugar: total('sugar')
   }
 }
 

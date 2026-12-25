@@ -15,7 +15,11 @@ export function getWeekSummary(weekDays: { activities: CalendarActivity[] }[]) {
           acc.tss += getStressScore(act)
           if (act.ctl !== null && act.ctl !== undefined) lastCTL = act.ctl
           if (act.atl !== null && act.atl !== undefined) lastATL = act.atl
-        } else if (act.source === 'planned' && act.status !== 'completed_plan') {
+        } else if (
+          act.source === 'planned' &&
+          act.status !== 'completed_plan' &&
+          act.status !== 'skipped'
+        ) {
           acc.plannedDuration += act.plannedDuration || 0
           acc.plannedDistance += act.plannedDistance || 0
           acc.plannedTss += act.plannedTss || 0

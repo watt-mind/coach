@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   extractFluidIntakeMl,
+  getCurrentHydrationDebtMl,
   getHydrationAdviceLevel,
   getHydrationAdviceSummary,
   getIntraWorkoutFluidTargetByNowMl,
@@ -83,5 +84,24 @@ describe('extractFluidIntakeMl', () => {
 
   it('does not read an implausible count as a drink tally', () => {
     expect(extractFluidIntakeMl('2026 bottles of water')).toBe(500 * 12)
+  })
+})
+
+describe('getCurrentHydrationDebtMl', () => {
+  const at = (time: string) => new Date(`2026-07-21T${time}:00.000Z`)
+  const wave = [
+    { timestamp: at('10:00').getTime(), fluidDeficit: 300 },
+    { timestamp: at('10:15').getTime(), fluidDeficit: 400 },
+    { timestamp: at('23:45').getTime(), fluidDeficit: 2600 }
+  ]
+
+  it('reads the debt of this moment, not the one projected for the evening', () => {
+    expect(getCurrentHydrationDebtMl(wave, at('10:20'))).toBe(400)
+    expect(getCurrentHydrationDebtMl(wave, at('09:00'))).toBe(0)
+  })
+
+  it('is cleared by a reset since the last step only', () => {
+    expect(getCurrentHydrationDebtMl(wave, at('10:20'), at('10:18'))).toBe(0)
+    expect(getCurrentHydrationDebtMl(wave, at('10:20'), at('08:00'))).toBe(400)
   })
 })

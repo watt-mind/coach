@@ -1,0 +1,68 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { tx, publish } = vi.hoisted(() => ({
+  tx: {
+    $queryRaw: vi.fn(),
+    workout: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn(), count: vi.fn() },
+    plannedWorkout: { update: vi.fn() }
+  },
+  publish: vi.fn()
+}))
+
+vi.stubGlobal('defineEventHandler', (fn: unknown) => fn)
+vi.stubGlobal('defineRouteMeta', () => {})
+vi.stubGlobal('readBody', async (event: any) => event.body)
+vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+
+vi.mock('../../../../../server/utils/auth-guard', () => ({
+  requireAuth: vi.fn(async () => ({ id: 'user-1' }))
+}))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: { $transaction: vi.fn(async (run: (client: unknown) => unknown) => run(tx)) }
+}))
+vi.mock('../../../../../server/utils/activity-realtime', () => ({ publishActivityEvent: publish }))
+vi.mock('../../../../../server/utils/nutrition/feature', () => ({
+  isNutritionTrackingEnabled: vi.fn(async () => false)
+}))
+vi.mock('../../../../../server/utils/services/metabolicService', () => ({ metabolicService: {} }))
+vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () => ({
+  plannedWorkoutRepository: { getById: vi.fn(async () => ({ id: 'new' })) }
+}))
+
+const complete = async () => {
+  const handler = (await import('../../../../../server/api/planned-workouts/[id]/complete.post'))
+    .default as any
+  return handler({ context: { params: { id: 'new' } }, body: { workoutId: 'activity' } })
+}
+
+describe('POST /api/planned-workouts/:id/complete', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    tx.workout.findFirst.mockResolvedValue({
+      id: 'activity',
+      userId: 'user-1',
+      duplicateOf: null,
+      plannedWorkoutId: 'old'
+    })
+    tx.workout.update.mockResolvedValue({ id: 'activity' })
+    tx.plannedWorkout.update.mockResolvedValue({ id: 'new' })
+  })
+
+  it.each([
+    [0, ['new', 'old']],
+    [1, ['new']]
+  ])(
+    'plans the previous workout again unless one of %i other activities completes it',
+    async (others, updated) => {
+      tx.workout.count.mockResolvedValue(others)
+
+      await expect(complete()).resolves.toMatchObject({
+        plannedWorkout: { id: 'new' },
+        workout: { id: 'activity' }
+      })
+
+      expect(tx.plannedWorkout.update.mock.calls.map(([args]) => args.where.id)).toEqual(updated)
+      expect(publish).toHaveBeenCalledWith('user-1', expect.objectContaining({ entityId: 'old' }))
+    }
+  )
+})

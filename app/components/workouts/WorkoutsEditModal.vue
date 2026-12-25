@@ -461,6 +461,10 @@
     )
   )
 
+  // What the form was filled with: an untouched field must not rewrite the recorded value.
+  let loadedStart = ''
+  let loadedLoad: unknown = null
+
   // Initialize state from props
   // The profile can arrive after the workout: show its values in the unit of the label.
   watch(units, () => {
@@ -478,8 +482,9 @@
         state.type = newWorkout.type || 'Ride'
         state.description = newWorkout.description || ''
         state.distanceKm = storedDistanceInput(newWorkout.distanceMeters)
-        state.trainingLoad = newWorkout.tss || newWorkout.trainingLoad || null
-        state.calories = newWorkout.calories || null
+        state.trainingLoad = newWorkout.tss ?? newWorkout.trainingLoad ?? null
+        loadedLoad = state.trainingLoad
+        state.calories = newWorkout.calories ?? null
         state.elevationGain =
           elevationInputValue(newWorkout.elevationGain || null, units.value) ?? null
 
@@ -487,6 +492,7 @@
           // Use useFormat helper to get local date and time strings
           state.date = formatUserDate(newWorkout.date, timezone.value, 'yyyy-MM-dd')
           state.startTime = formatUserDate(newWorkout.date, timezone.value, 'HH:mm')
+          loadedStart = `${state.date} ${state.startTime}`
         }
 
         // Set duration
@@ -597,6 +603,9 @@
       return
     }
 
+    const startChanged = `${state.date} ${state.startTime}` !== loadedStart
+    const enteredLoad = String(state.trainingLoad ?? '') ? Number(state.trainingLoad) : null
+
     saving.value = true
     try {
       await $fetch<any, string & {}>(`/api/workouts/${props.workout.id}`, {
@@ -604,13 +613,14 @@
         body: {
           title: state.title,
           type: normalizedType,
-          date: utcDate.toISOString(),
+          ...(startChanged ? { date: utcDate.toISOString() } : {}),
           description: state.description,
           setLocalTags: normalizedLocalTags.value,
           durationSec: totalSeconds,
           distanceMeters: distanceMeters,
-          trainingLoad: state.trainingLoad,
-          tss: state.trainingLoad, // Sync both for compatibility
+          ...(state.trainingLoad === loadedLoad
+            ? {}
+            : { trainingLoad: enteredLoad, tss: enteredLoad }), // Sync both for compatibility
           calories: state.calories,
           elevationGain: elevationInputToMeters(
             state.elevationGain,

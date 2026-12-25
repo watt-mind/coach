@@ -139,6 +139,7 @@
   "data_analysis_not_started": "Nincs elindítva",
   "data_analysis_processing": "Feldolgozás alatt",
   "data_analysis_pending": "Függőben",
+  "data_analysis_outdated": "Elavult",
   "data_admin_stats_country_chart": "Felhasználók országonkénti megoszlása kördiagramon",
   "data_admin_stats_checkins_chart": "A napi check-inek oszlopdiagramja az elmúlt 30 napban",
   "daily_checkin_title": "Napi edzői check-in",

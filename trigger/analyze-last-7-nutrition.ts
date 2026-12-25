@@ -9,7 +9,8 @@ import {
   getUserTimezone,
   formatUserDate,
   formatDateUTC,
-  getStartOfDaysAgoUTC
+  getStartOfDaysAgoUTC,
+  getUserLocalDate
 } from '../server/utils/date'
 import { formatPromptWeight } from '../server/utils/ai-prompt-format'
 import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
@@ -245,16 +246,14 @@ export const analyzeLast7NutritionTask = task({
       const startDate = getStartOfDaysAgoUTC(timezone, 7)
 
       // Fetch nutrition data
-      const recentNutrition = await nutritionRepository.getForUser(userId, {
+      // Planning rows of future days and days without intake must not take up the limit
+      const nutritionDays = await nutritionRepository.getForUser(userId, {
         startDate,
-        limit: 20, // Fetch a few more just in case, but filter by date
+        endDate: getUserLocalDate(timezone),
+        where: { calories: { gt: 0 } },
+        limit: 7,
         orderBy: { date: 'desc' }
       })
-
-      // Filter for days with calorie data and ensure we only take those >= startDate
-      const nutritionDays = recentNutrition
-        .filter((n) => n.calories != null && n.date >= startDate)
-        .slice(0, 7) // Take up to 7 days
 
       if (nutritionDays.length === 0) {
         logger.warn('No nutrition data found for analysis', { userId, startDate })

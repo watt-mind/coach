@@ -158,7 +158,7 @@ export default defineEventHandler(async (event) => {
 
   // Calculate average TSS (per workout in the period)
   const totalTSS = metrics.reduce((sum, m) => sum + m.tss, 0)
-  const workoutCount = metrics.filter((m) => m.tss > 0).length
+  const workoutCount = metrics.reduce((sum, m) => sum + (m.workoutCount ?? 0), 0)
   const avgTSS = workoutCount > 0 ? totalTSS / workoutCount : 0
 
   // Format data for chart

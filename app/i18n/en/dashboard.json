@@ -513,6 +513,7 @@
   "data_analysis_complete": "Complete",
   "data_analysis_processing": "Processing",
   "data_analysis_pending": "Pending",
+  "data_analysis_outdated": "Outdated",
   "data_analysis_failed": "Failed",
   "data_analysis_empty": "Empty",
   "data_analysis_not_started": "Not started",

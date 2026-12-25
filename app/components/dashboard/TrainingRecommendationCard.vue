@@ -239,8 +239,8 @@
           <UButton
             v-if="showAdviceButton"
             size="lg"
-            :color="checkinStore.isCompleted && !canAccept && !decision ? 'primary' : 'neutral'"
-            :variant="checkinStore.isCompleted && !canAccept && !decision ? 'solid' : 'outline'"
+            :color="checkinStore.isCompleted && !canAccept && !hasAdvice ? 'primary' : 'neutral'"
+            :variant="checkinStore.isCompleted && !canAccept && !hasAdvice ? 'solid' : 'outline'"
             :loading="recommendationStore.generating || isSyncingForAnalysis"
             :disabled="
               recommendationStore.generating ||
@@ -326,6 +326,7 @@
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
   import { formatCompactDuration } from '~/utils/duration'
+  import { isUnplannedSessionAdvice } from '~/utils/recommendation'
   import { getDefaultSportSettings, getSportSettingsForActivity } from '~/utils/sportSettings'
   import type { RecoveryContextItem, RecoveryContextSourceType } from '~/types/recovery-context'
 
@@ -422,8 +423,14 @@
   const decision = computed(() => {
     const recommendation = recommendationStore.todayRecommendation
     if (recommendation?.status !== 'COMPLETED' || !recommendation.recommendation) return ''
+    // Without a planned workout, "proceed" or "modify" has nothing to refer to.
+    if (isUnplannedSessionAdvice(recommendation)) return ''
     return getRecommendationLabel(recommendation.recommendation)
   })
+
+  const hasAdvice = computed(
+    () => !!decision.value || isUnplannedSessionAdvice(recommendationStore.todayRecommendation)
+  )
 
   const { getUserLocalTime } = useFormat()
 
@@ -443,7 +450,7 @@
 
   /** The one thing to do before the coach can give advice. */
   const nextStep = computed(() => {
-    if (decision.value) return null
+    if (hasAdvice.value) return null
     if (allDone.value) {
       return {
         title: t.value('training_recommendation_done_title'),

@@ -48,8 +48,13 @@ export const trainingPlanRepository = {
     }) as unknown as Promise<Prisma.TrainingPlanGetPayload<{ include: T }>>
   },
 
-  async update(id: string, userId: string, data: Prisma.TrainingPlanUpdateInput) {
-    return prisma.trainingPlan.update({
+  async update(
+    id: string,
+    userId: string,
+    data: Prisma.TrainingPlanUpdateInput,
+    client: Prisma.TransactionClient = prisma
+  ) {
+    return client.trainingPlan.update({
       where: { id, userId },
       data
     })

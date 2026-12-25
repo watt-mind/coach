@@ -24,6 +24,9 @@ vi.mock('../../../../../server/utils/session', () => ({
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
   recalculateStressAfterDate: vi.fn()
 }))
+vi.mock('../../../../../server/utils/normalize-tss', () => ({
+  normalizeTSS: vi.fn(async () => ({ tss: null }))
+}))
 vi.mock('../../../../../server/utils/nutrition/feature', () => ({
   isNutritionTrackingEnabled: vi.fn(async () => false)
 }))
@@ -39,7 +42,7 @@ vi.mock('../../../../../server/utils/db', () => {
   }
   const client: any = {
     fitFile: { deleteMany: vi.fn() },
-    personalBest: { findMany: vi.fn(async () => []) },
+    personalBest: { findMany: vi.fn(async () => []), updateMany: vi.fn() },
     workout: {
       findFirst: vi.fn(byId),
       findUnique: vi.fn(byId),
@@ -68,6 +71,7 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', async () =
   return {
     workoutRepository: {
       getById: (id: string) => prisma.workout.findFirst({ where: { id } }),
+      markAnalysisOutdated: vi.fn(),
       update: (id: string, data: any) => prisma.workout.update({ where: { id }, data })
     }
   }

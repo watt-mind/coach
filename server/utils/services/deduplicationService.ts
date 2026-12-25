@@ -1117,12 +1117,18 @@ export const deduplicationService = {
     )
 
     const calculatedTss = duplicatesList.find((w) => w.tss > 0 && !isEstimatedTSS(w))?.tss
-    if (calculatedTss && (!bestWorkout.tss || isEstimatedTSS(bestWorkout))) {
+    if (
+      calculatedTss &&
+      !bestWorkout.manuallyEditedFields?.includes('tss') &&
+      (!bestWorkout.tss || isEstimatedTSS(bestWorkout))
+    ) {
       updates.tss = calculatedTss
     }
 
     for (const field of mergeFields) {
       if (field in updates) continue
+      // A value the athlete cleared stays empty.
+      if (bestWorkout.manuallyEditedFields?.includes(field)) continue
       // If best workout is missing this field (null, undefined, or 0 for numbers)
       if (
         bestWorkout[field] === null ||

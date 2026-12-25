@@ -1,4 +1,5 @@
 import { prisma } from './db'
+import { athleteEditedFields } from './wellness-edits'
 import { userRepository } from './repositories/userRepository'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { calculatePowerZones, calculateHrZones, calculatePaceZones } from './zones'
@@ -7,6 +8,7 @@ import { roundToTwoDecimals } from './number'
 import { metabolicService } from './services/metabolicService'
 import { getUserLocalDate, getUserTimezone } from './date'
 import { isNutritionTrackingEnabled } from './nutrition/feature'
+import { refreshStoredFuelingPlans, upcomingFuelingDays } from './nutrition/refresh-stored-fueling'
 
 /** Whether the pace zones can be rebuilt: there are none, or they match the old pace. */
 function hasCalculatedPaceZones(profile: { paceZones?: unknown; thresholdPace?: number | null }) {
@@ -42,6 +44,19 @@ export const athleteMetricsService = {
     const { sportType, weightUpdateSource = 'manual' } = options
     const user = await userRepository.getById(userId)
     if (!user) throw new Error('User not found')
+
+    // A sync must not replace a weight the athlete corrected for that day.
+    if (weightUpdateSource === 'sync' && metrics.weight != null) {
+      const day = new Date(metrics.date || new Date())
+      day.setUTCHours(0, 0, 0, 0)
+      const stored = await prisma.wellness.findUnique({
+        where: { userId_date: { userId, date: day } },
+        select: { weight: true, history: true }
+      })
+      if (athleteEditedFields(stored?.history).has('weight')) {
+        metrics = { ...metrics, weight: stored?.weight ?? undefined }
+      }
+    }
 
     const userUpdateData: any = {}
     const sportUpdateData: any = {}
@@ -198,6 +213,13 @@ export const athleteMetricsService = {
           const timezone = await getUserTimezone(userId)
           const today = getUserLocalDate(timezone)
           await metabolicService.calculateFuelingPlanForDate(userId, today, { persist: true })
+          // A sync sends the same values again and again, so the days ahead only follow a change
+          const hasChanged =
+            updatedUser.weight !== user.weight ||
+            (metrics.ftp !== undefined && metrics.ftp !== user.ftp)
+          if (hasChanged) {
+            await refreshStoredFuelingPlans(userId, upcomingFuelingDays(today, 1), 'MetricsService')
+          }
         }
       } catch (err) {
         console.error('[MetricsService] Failed to update metabolic plan:', err)

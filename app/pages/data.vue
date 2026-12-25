@@ -1178,6 +1178,7 @@
     if (status === 'PENDING') return `${baseClass} bg-warning/10 text-warning`
     if (status === 'FAILED') return `${baseClass} bg-error/10 text-error`
     if (status === 'SKIPPED_EMPTY') return `${baseClass} bg-muted text-muted`
+    if (status === 'OUTDATED') return `${baseClass} bg-warning/10 text-warning`
     return `${baseClass} bg-muted text-muted`
   }
 
@@ -1187,6 +1188,7 @@
     if (status === 'PENDING') return `⋯ ${tr('data_analysis_pending', 'Pending')}`
     if (status === 'FAILED') return `✗ ${tr('data_analysis_failed', 'Failed')}`
     if (status === 'SKIPPED_EMPTY') return `− ${tr('data_analysis_empty', 'Empty')}`
+    if (status === 'OUTDATED') return `− ${tr('data_analysis_outdated', 'Outdated')}`
     return `− ${tr('data_analysis_not_started', 'Not Started')}`
   }
 

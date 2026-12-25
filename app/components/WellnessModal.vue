@@ -834,29 +834,31 @@
   const analyzingWellness = ref(false)
   const savingWellness = ref(false)
 
-  const localWellness = ref({
-    mood: 5,
-    stress: 5,
-    fatigue: 5,
-    soreness: 5,
-    comments: '',
-    customMetrics: {} as Record<string, any>
+  /** What the form shows for a stored record; missing scores start in the middle. */
+  const toForm = (stored?: any) => ({
+    mood: stored?.mood || 5,
+    stress: stored?.stress || 5,
+    fatigue: stored?.fatigue || 5,
+    soreness: stored?.soreness || 5,
+    comments: stored?.comments || '',
+    customMetrics: { ...stored?.customMetrics } as Record<string, any>
   })
+  const localWellness = ref(toForm())
 
   const customFieldDefinitions = ref<any[]>([])
 
-  const hasChanges = computed(() => {
-    if (!wellnessData.value) return false
-    return (
-      localWellness.value.mood !== (wellnessData.value.mood || 5) ||
-      localWellness.value.stress !== (wellnessData.value.stress || 5) ||
-      localWellness.value.fatigue !== (wellnessData.value.fatigue || 5) ||
-      localWellness.value.soreness !== (wellnessData.value.soreness || 5) ||
-      localWellness.value.comments !== (wellnessData.value.comments || '') ||
-      JSON.stringify(localWellness.value.customMetrics) !==
-        JSON.stringify(wellnessData.value.customMetrics || {})
+  /** Only these are saved: a score the athlete did not touch must not count as entered. */
+  const changedValues = computed(() => {
+    const filledWith: Record<string, unknown> = toForm(wellnessData.value)
+    return Object.fromEntries(
+      Object.entries(localWellness.value).filter(
+        ([field, value]) => JSON.stringify(value) !== JSON.stringify(filledWith[field])
+      )
     )
   })
+  const hasChanges = computed(
+    () => Boolean(wellnessData.value) && Object.keys(changedValues.value).length > 0
+  )
 
   const normalizedStress = computed(() => normalizeStressScore(wellnessData.value?.stress))
   const normalizedStressTrend = computed(() =>
@@ -921,15 +923,7 @@
 
       // Initialize local state
       if (response) {
-        const data = response as any
-        localWellness.value = {
-          mood: data.mood || 5,
-          stress: data.stress || 5,
-          fatigue: data.fatigue || 5,
-          soreness: data.soreness || 5,
-          comments: data.comments || '',
-          customMetrics: data.customMetrics ? { ...data.customMetrics } : {}
-        }
+        localWellness.value = toForm(response)
       }
 
       // Fetch 7-day trend data
@@ -962,9 +956,9 @@
     try {
       const response = await $fetch<any, string & {}>(`/api/wellness/${wellnessData.value.id}`, {
         method: 'PATCH',
-        body: localWellness.value
+        body: changedValues.value
       })
-      wellnessData.value = response
+      wellnessData.value = { ...wellnessData.value, ...response.wellness }
       toast.add({ title: t.value('wellness_modal_logs_saved'), color: 'success' })
     } catch (e) {
       toast.add({ title: t.value('wellness_modal_logs_save_failed'), color: 'error' })

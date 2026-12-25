@@ -139,6 +139,7 @@
   "data_analysis_not_started": "Niet gestart",
   "data_analysis_processing": "Bezig",
   "data_analysis_pending": "In afwachting",
+  "data_analysis_outdated": "Verouderd",
   "data_admin_stats_country_chart": "Cirkeldiagram van gebruikers per land",
   "data_admin_stats_checkins_chart": "Staafdiagram van dagelijkse check-ins over de afgelopen 30 dagen",
   "daily_checkin_title": "Dagelijkse coach-check-in",

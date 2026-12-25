@@ -381,6 +381,7 @@
   import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
   import { moveItem } from '~/utils/reorder'
   import { safeRandomUUID } from '~/utils/uuid'
+  import { getTargetForMetric, getUnconvertibleUnit } from '~/utils/step-target-units'
   import { ZONE_COLORS } from '~/utils/zone-colors'
 
   const { t } = useTranslate('planned-workout')
@@ -445,17 +446,18 @@
   )
   const indentStyle = computed(() => ({ paddingLeft: `${Math.min(props.depth, 5) * 12}px` }))
 
+  const absoluteUnit = computed(() =>
+    getUnconvertibleUnit(getTargetForMetric(props.step, props.metric), props.metric, props)
+  )
+
   const intensityUnit = computed(() => {
+    if (absoluteUnit.value) return absoluteUnit.value === 'w' ? 'W' : absoluteUnit.value
     if (props.metric === 'power') return '%'
     if (props.metric === 'hr') return '% LTHR'
     return '% PACE'
   })
 
-  const intensityUnitShort = computed(() => {
-    if (props.metric === 'power') return '%'
-    if (props.metric === 'hr') return '%'
-    return '%'
-  })
+  const intensityUnitShort = computed(() => (absoluteUnit.value ? intensityUnit.value : '%'))
 
   const cadenceUnit = computed(() => {
     return props.metric === 'pace' ? 'spm' : 'rpm'
@@ -474,6 +476,7 @@
   })
 
   const zoneName = computed(() => {
+    if (absoluteUnit.value) return '-'
     const intensity = currentIntensity.value
     let zones = []
     let refValue = 0
@@ -506,6 +509,7 @@
 
   const stepColor = computed(() => {
     if (hasNestedSteps.value) return 'transparent'
+    if (absoluteUnit.value) return chartColors.gray
     const intensity = currentIntensity.value
     let colorIdx = 0
     if (intensity <= 0.55) colorIdx = 0
@@ -564,27 +568,43 @@
     updatedStep._intensityEndPct = localIntensityEnd.value
     updatedStep._isRamp = localIsRamp.value
 
+    const intensityChanged =
+      localIntensityStart.value !== (props.step._intensityStartPct || 0) ||
+      localIntensityEnd.value !== (props.step._intensityEndPct || 0) ||
+      localIsRamp.value !== !!props.step._isRamp
+    if (intensityChanged) applyIntensity(updatedStep)
+
+    emit('update:step', updatedStep)
+    emit('update:duration')
+  }
+
+  function applyIntensity(updatedStep: any) {
+    const unit = absoluteUnit.value
+    // Without a threshold the inputs hold the absolute target itself.
+    const scale = unit ? 1 : 100
     const target: any = {}
     if (localIsRamp.value || localIntensityStart.value !== localIntensityEnd.value) {
       target.range = {
-        start: localIntensityStart.value / 100,
-        end: localIntensityEnd.value / 100
+        start: localIntensityStart.value / scale,
+        end: localIntensityEnd.value / scale
       }
       target.ramp = localIsRamp.value
     } else {
-      target.value = localIntensityStart.value / 100
+      target.value = localIntensityStart.value / scale
     }
 
     // Update the correct metric object and CLEAR others to prevent backend confusion
     if (props.metric === 'power') {
-      updatedStep.power = { ...target, units: '%' }
+      updatedStep.power = { ...target, units: unit || '%' }
       updatedStep.primaryTarget = 'power'
     } else if (props.metric === 'hr') {
-      updatedStep.heartRate = { ...target, units: 'LTHR' }
+      updatedStep.heartRate = { ...target, units: unit || 'LTHR' }
       updatedStep.primaryTarget = 'heartRate'
     } else {
       const threshold = Number(props.sportSettings?.thresholdPace || 0)
-      if (threshold <= 0) {
+      if (unit) {
+        updatedStep.pace = { ...target, units: unit }
+      } else if (threshold <= 0) {
         updatedStep.pace = { metric: 'pace', kind: 'freeform', unresolved: true }
       } else if (target.range) {
         updatedStep.pace = {
@@ -609,9 +629,6 @@
       }
       updatedStep.primaryTarget = 'pace'
     }
-
-    emit('update:step', updatedStep)
-    emit('update:duration')
   }
 
   function toggleRamp() {

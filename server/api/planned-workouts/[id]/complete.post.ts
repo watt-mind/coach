@@ -1,11 +1,14 @@
 import { z } from 'zod'
 import { requireAuth } from '../../../utils/auth-guard'
-import { prisma } from '../../../utils/db'
-import { allowAutoLinkForCopies } from '../../../utils/planned-workout-linking'
+import { publishActivityEvent } from '../../../utils/activity-realtime'
+import {
+  linkWorkoutToPlannedWorkout,
+  publishLinkEvents
+} from '../../../utils/planned-workout-linking'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
-import { workoutRepository } from '../../../utils/repositories/workoutRepository'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
+import { runSerializable } from '../../../utils/serializable-transaction'
 
 defineRouteMeta({
   openAPI: {
@@ -89,28 +92,39 @@ export default defineEventHandler(async (event) => {
     }
 
     let updatedWorkout = null
+    let updatedPlannedWorkout
 
     if (body.workoutId) {
-      const workout = await workoutRepository.getById(body.workoutId, userId)
-
-      if (!workout) {
-        throw createError({
-          statusCode: 404,
-          message: 'Workout not found'
+      const linked = await runSerializable(async (tx) => {
+        const workout = await tx.workout.findFirst({ where: { id: body.workoutId, userId } })
+        if (!workout) {
+          throw createError({
+            statusCode: 404,
+            message: 'Workout not found'
+          })
+        }
+        return {
+          previousPlannedWorkoutId: workout.plannedWorkoutId,
+          ...(await linkWorkoutToPlannedWorkout(tx, workout, plannedWorkoutId))
+        }
+      })
+      updatedWorkout = linked.workout
+      updatedPlannedWorkout = linked.plannedWorkout
+      await publishLinkEvents(userId, updatedWorkout.id, plannedWorkoutId)
+      if (linked.previousPlannedWorkoutId && linked.previousPlannedWorkoutId !== plannedWorkoutId) {
+        await publishActivityEvent(userId, {
+          scope: 'calendar',
+          entityType: 'planned_workout',
+          entityId: linked.previousPlannedWorkoutId,
+          reason: 'updated'
         })
       }
-
-      updatedWorkout = await workoutRepository.update(body.workoutId, {
-        plannedWorkout: { connect: { id: plannedWorkoutId } },
-        autoLinkDisabledAt: null
+    } else {
+      updatedPlannedWorkout = await plannedWorkoutRepository.update(plannedWorkoutId, userId, {
+        completed: true,
+        completionStatus: 'COMPLETED'
       })
-      await allowAutoLinkForCopies(prisma, userId, updatedWorkout)
     }
-
-    const updatedPlannedWorkout = await plannedWorkoutRepository.update(plannedWorkoutId, userId, {
-      completed: true,
-      completionStatus: 'COMPLETED'
-    })
 
     try {
       if (await isNutritionTrackingEnabled(userId)) {

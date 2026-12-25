@@ -42,7 +42,8 @@ vi.mock('../../../server/utils/date', () => ({
   getUserTimezone: vi.fn().mockResolvedValue('UTC'),
   formatUserDate: vi.fn((date: unknown) => String(date)),
   formatDateUTC: vi.fn(() => '2026-03-08'),
-  getStartOfDaysAgoUTC: vi.fn(() => new Date('2026-03-01T00:00:00.000Z'))
+  getStartOfDaysAgoUTC: vi.fn(() => new Date('2026-03-01T00:00:00.000Z')),
+  getUserLocalDate: vi.fn(() => new Date('2026-03-08T00:00:00.000Z'))
 }))
 
 vi.mock('../../../server/utils/gemini', () => ({
@@ -142,6 +143,14 @@ describe('nutrition report quota tracking (CW-846)', () => {
     )
     expect(reportNutritionCreateMany).toHaveBeenCalledTimes(1)
     expect(result).toMatchObject({ success: true, reportId: 'report-3' })
+    expect(nutritionGetForUser).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({
+        endDate: new Date('2026-03-08T00:00:00.000Z'),
+        where: { calories: { gt: 0 } },
+        limit: 3
+      })
+    )
   })
 
   it('tracks last-7 nutrition generation as unified_report_generation and completes the report', async () => {
@@ -179,6 +188,10 @@ describe('nutrition report quota tracking (CW-846)', () => {
     )
     expect(reportNutritionCreateMany).toHaveBeenCalledTimes(1)
     expect(result).toMatchObject({ success: true, reportId: 'report-7' })
+    expect(nutritionGetForUser).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ endDate: new Date('2026-03-08T00:00:00.000Z'), limit: 7 })
+    )
   })
 
   it('keeps daily nutrition quota mapping separate from recurring report accounting', async () => {

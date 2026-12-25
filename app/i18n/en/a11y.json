@@ -45,6 +45,7 @@
   "status_completed": "Completed",
   "status_missed": "Missed",
   "status_planned": "Planned",
+  "status_skipped": "Skipped",
   "step_type": "Step type",
   "stream_field": "Data series",
   "time_period": "Time period",

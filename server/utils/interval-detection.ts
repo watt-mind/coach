@@ -1602,15 +1602,8 @@ export const MIN_PAUSE_GAP_SEC = 30
 /** ...and also this many times the stream's typical sample spacing. */
 const PAUSE_GAP_MULTIPLE = 4
 
-/**
- * Seconds after which a gap between two consecutive samples is a recording
- * pause rather than a slow sample rate.
- *
- * Derived from the stream itself so that files recorded at 1Hz, with Garmin
- * "smart recording", or at a fixed coarse interval are all judged against their
- * own normal spacing instead of a single hardcoded number.
- */
-export function estimatePauseGapSeconds(times: number[]): number {
+/** The stream's normal sample spacing: the median step forward, 0 when there is none. */
+function sampleCadenceSeconds(times: number[]): number {
   const gaps: number[] = []
   for (let i = 1; i < times.length; i++) {
     const current = times[i]
@@ -1620,11 +1613,196 @@ export function estimatePauseGapSeconds(times: number[]): number {
     if (delta > 0) gaps.push(delta)
   }
 
-  if (gaps.length === 0) return MIN_PAUSE_GAP_SEC
+  if (gaps.length === 0) return 0
 
   gaps.sort((a, b) => a - b)
-  const median = gaps[Math.floor(gaps.length / 2)] ?? 1
-  return Math.max(MIN_PAUSE_GAP_SEC, median * PAUSE_GAP_MULTIPLE)
+  return gaps[Math.floor(gaps.length / 2)] ?? 0
+}
+
+/**
+ * Seconds after which a gap between two consecutive samples is a recording
+ * pause rather than a slow sample rate.
+ *
+ * Derived from the stream itself so that files recorded at 1Hz, with Garmin
+ * "smart recording", or at a fixed coarse interval are all judged against their
+ * own normal spacing instead of a single hardcoded number.
+ */
+export function estimatePauseGapSeconds(times: number[]): number {
+  return Math.max(MIN_PAUSE_GAP_SEC, sampleCadenceSeconds(times) * PAUSE_GAP_MULTIPLE)
+}
+
+/** False when the clock stands still or runs behind for more than a few samples. */
+function hasUsableClock(times: number[]): boolean {
+  let latest = -Infinity
+  let behind = 0
+  let stalled = 0
+  for (const value of times) {
+    if (value > latest) {
+      latest = value
+      stalled = 0
+      continue
+    }
+    if (value < latest) behind++
+    if (++stalled > 10) return false
+  }
+  return behind <= times.length * 0.01
+}
+
+/**
+ * The seconds each sample stands for, by the same rules as `findBestWindows`: the time since the
+ * previous sample, one normal step for the first and for the one that ends a pause.
+ */
+export function sampleCoverageSeconds(times: number[]): number[] {
+  if (!hasUsableClock(times)) return times.map(() => 1)
+
+  const step = sampleCadenceSeconds(times) || 1
+  const pauseAfter = estimatePauseGapSeconds(times)
+  let previous: number | null = null
+
+  return times.map((time) => {
+    if (!Number.isFinite(time) || (previous !== null && time <= previous)) return 0
+    const gap: number = previous === null ? step : time - previous
+    previous = time
+    return gap > pauseAfter ? step : gap
+  })
+}
+
+export interface BestWindow {
+  average: number
+  startTime: number
+  endTime: number
+  startIndex: number
+  endIndex: number
+}
+
+/** A stretch of the timeline holding one value. */
+interface Segment {
+  from: number
+  to: number
+  value: number
+  read: boolean
+  index: number
+}
+
+function bestWindowInBlock(
+  block: Segment[],
+  duration: number,
+  best: BestWindow | null
+): BestWindow | null {
+  const blockStart = block[0]!.from
+  const blockEnd = block[block.length - 1]!.to
+  if (blockEnd - blockStart < duration) return best
+
+  // Running totals at the start of each segment.
+  const sums = [0]
+  const reads = [0]
+  for (const segment of block) {
+    const seconds = segment.read ? segment.to - segment.from : 0
+    sums.push(sums[sums.length - 1]! + segment.value * seconds)
+    reads.push(reads[reads.length - 1]! + seconds)
+  }
+  const totalsAt = (position: number, time: number) => {
+    const segment = block[position]!
+    const seconds = segment.read ? time - segment.from : 0
+    return [sums[position]! + segment.value * seconds, reads[position]! + seconds] as const
+  }
+
+  // The average is highest when one edge of the window lies on a sample boundary, so it is
+  // enough to try windows that start where a segment starts or end where one ends.
+  for (const alignEnd of [false, true]) {
+    let first = 0
+    let last = 0
+    for (const segment of block) {
+      const start = alignEnd ? segment.to - duration : segment.from
+      const end = start + duration
+      if (start < blockStart || end > blockEnd) continue
+      while (block[first]!.to <= start) first++
+      while (block[last]!.to < end) last++
+
+      const [startSum, startRead] = totalsAt(first, start)
+      const [endSum, endRead] = totalsAt(last, end)
+      const readSeconds = endRead - startRead
+      // A window that is mostly gap says nothing about the effort.
+      if (readSeconds < duration * 0.9) continue
+
+      const average = (endSum - startSum) / readSeconds
+      if (
+        best &&
+        (average < best.average - 1e-9 ||
+          (average <= best.average + 1e-9 && start >= best.startTime))
+      ) {
+        continue
+      }
+      best = {
+        average,
+        startTime: start,
+        endTime: end,
+        startIndex: block[first]!.index,
+        endIndex: block[last]!.index
+      }
+    }
+  }
+
+  return best
+}
+
+/**
+ * The highest time-weighted average over an elapsed window of exactly each duration, `null` when
+ * the recording never covers it. This is the one definition of a best effort.
+ *
+ * A sample covers the time since the previous one; the first sample, and the one that ends a
+ * pause, cover one normal step. The rest of a pause is 0 (`pauses: 'zero'`, power), or ends the
+ * stretch a window may lie in (`'break'`, values that are unknown while stopped).
+ *
+ * Without a usable clock each sample is taken as one second.
+ */
+export function findBestWindows(
+  times: number[] | null | undefined,
+  values: number[],
+  durations: readonly number[],
+  options: { pauses: 'zero' | 'break'; isReading?: (value: number) => boolean }
+): (BestWindow | null)[] {
+  const clock =
+    Array.isArray(times) && times.length === values.length && hasUsableClock(times)
+      ? times
+      : values.map((_, index) => index)
+  const step = sampleCadenceSeconds(clock) || 1
+  const pauseAfter = estimatePauseGapSeconds(clock)
+
+  const blocks: Segment[][] = []
+  let block: Segment[] = []
+  let previous: number | null = null
+  let firstTime = 0
+
+  for (let index = 0; index < values.length; index++) {
+    const time = clock[index]
+    if (!Number.isFinite(time) || (previous !== null && time! <= previous)) continue
+    const value = Number.isFinite(values[index]) ? values[index]! : 0
+    const read = options.isReading ? options.isReading(value) : true
+
+    let from = previous ?? time! - step
+    if (previous === null) firstTime = time!
+    else if (time! - previous > pauseAfter) {
+      from = time! - step
+      if (options.pauses === 'zero') {
+        block.push({ from: previous, to: from, value: 0, read: true, index })
+      } else {
+        blocks.push(block)
+        block = []
+      }
+    }
+    block.push({ from, to: time!, value, read, index })
+    previous = time!
+  }
+  if (block.length > 0) blocks.push(block)
+
+  return durations.map((duration) => {
+    let best: BestWindow | null = null
+    for (const stretch of blocks) best = bestWindowInBlock(stretch, duration, best)
+    if (!best) return null
+    const startTime = Math.max(firstTime, best.startTime)
+    return { ...best, startTime }
+  })
 }
 
 /**
@@ -1710,10 +1888,6 @@ export const DEFAULT_PEAK_DURATIONS: readonly PeakDuration[] = [
   { sec: 3600, label: '60m' }
 ]
 
-function hasReading(value: number | undefined, metric: 'power' | 'heartrate' | 'pace') {
-  return metric !== 'heartrate' || (value ?? 0) > 0
-}
-
 /**
  * Find peak efforts for standard durations (1min, 5min, 20min, etc.).
  *
@@ -1730,94 +1904,33 @@ export function findPeakEfforts(
   if (!values || values.length === 0) return []
   if (!times || times.length < 2) return []
 
-  const peaks: PeakEffort[] = []
-
-  // Optimization: Pre-calculate prefix sums for O(1) range sum queries?
-  // Since we need max average, a simple sliding window is O(N) per duration.
-
-  const pauseGapSeconds = estimatePauseGapSeconds(times)
-
-  for (const dur of durations) {
-    const lastTime = times[times.length - 1]
-    if (lastTime === undefined || lastTime < dur.sec) continue
-
-    // Sliding window over time. The window is both advanced *and* averaged by
-    // elapsed time: each sample contributes the seconds it covers, so a file
-    // with non-1Hz sampling (or gaps) is not mis-averaged by sample count.
-
-    let maxAvg = -Infinity
-    let bestStartIdx = -1
-    let bestEndIdx = -1
-
-    // Weighted sum of value*seconds over (startPtr, endPtr], and the seconds
-    // those samples cover. `startPtr` is the window's left boundary and carries
-    // no weight of its own.
-    let weightedSum = 0
-    let windowSeconds = 0
-    // Seconds with a reading; a heart rate of 0 is a sensor gap, not a value.
-    let readSeconds = 0
-    let startPtr = 0
-
-    for (let endPtr = 1; endPtr < values.length; endPtr++) {
-      const weight = sampleWeightSeconds(times, endPtr, pauseGapSeconds)
-
-      if (weight <= 0) {
-        // Recording pause (or an unusable timestamp): a peak window may not
-        // span it, so restart the window on the far side of the break.
-        weightedSum = 0
-        windowSeconds = 0
-        readSeconds = 0
-        startPtr = endPtr
-        continue
-      }
-
-      const val = values[endPtr]
-      weightedSum += (Number.isFinite(val) ? (val as number) : 0) * weight
-      windowSeconds += weight
-      if (hasReading(val, metric)) readSeconds += weight
-
-      // Shrink from the left until the window is no longer than the target.
-      while (startPtr < endPtr && windowSeconds > dur.sec) {
-        const dropIdx = startPtr + 1
-        const dropWeight = sampleWeightSeconds(times, dropIdx, pauseGapSeconds)
-        const dropVal = values[dropIdx]
-        weightedSum -= (Number.isFinite(dropVal) ? (dropVal as number) : 0) * dropWeight
-        windowSeconds -= dropWeight
-        if (hasReading(dropVal, metric)) readSeconds -= dropWeight
-        startPtr = dropIdx
-      }
-
-      // Allow slight tolerance so coarse sampling still yields a peak.
-      // A window that is mostly gap says nothing about the effort.
-      if (windowSeconds >= dur.sec * 0.95 && readSeconds >= windowSeconds * 0.9) {
-        const avg = weightedSum / readSeconds
-        if (avg > maxAvg) {
-          maxAvg = avg
-          bestStartIdx = startPtr
-          bestEndIdx = endPtr
+  const windows = findBestWindows(
+    times,
+    values,
+    durations.map((duration) => duration.sec),
+    metric === 'power'
+      ? { pauses: 'zero' }
+      : // A heart rate of 0 is a sensor gap, not a value.
+        {
+          pauses: 'break',
+          isReading: metric === 'heartrate' ? (value) => value > 0 : undefined
         }
-      }
-    }
+  )
 
-    if (bestStartIdx !== -1 && bestEndIdx !== -1 && Number.isFinite(maxAvg)) {
-      const startTimeValue = times[bestStartIdx]
-      const endTimeValue = times[bestEndIdx]
-      if (startTimeValue !== undefined && endTimeValue !== undefined) {
-        peaks.push({
-          duration: dur.sec,
-          duration_label: dur.label,
-          start_time: startTimeValue,
-          end_time: endTimeValue,
-          // Pace is a velocity in m/s (typically 2-6), so whole-number rounding
-          // would destroy the curve. Watts and bpm stay integers.
-          value: metric === 'pace' ? Math.round(maxAvg * 100) / 100 : Math.round(maxAvg),
-          metric
-        })
-      }
+  return durations.flatMap((duration, position) => {
+    const best = windows[position]
+    if (!best) return []
+    return {
+      duration: duration.sec,
+      duration_label: duration.label,
+      start_time: best.startTime,
+      end_time: best.endTime,
+      // Pace is a velocity in m/s (typically 2-6), so whole-number rounding
+      // would destroy the curve. Watts and bpm stay integers.
+      value: metric === 'pace' ? Math.round(best.average * 100) / 100 : Math.round(best.average),
+      metric
     }
-  }
-
-  return peaks
+  })
 }
 
 // --- Helper Functions ---

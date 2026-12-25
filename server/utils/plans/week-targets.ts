@@ -57,6 +57,18 @@ export function applyRampCap(
   return Math.min(baseVolumeMinutes, cap)
 }
 
+/**
+ * Loading weeks from the current week up to `before`: the place of a new week on the ramp, counted
+ * like `recalculateUpcomingWeeks` does.
+ */
+export function countLoadingWeeks(
+  weeks: Array<{ isRecovery?: boolean | null; startDate: Date; endDate: Date }>,
+  today: Date,
+  before: Date
+): number {
+  return weeks.filter((w) => !w.isRecovery && w.endDate >= today && w.startDate < before).length
+}
+
 export interface WeekTargetOptions {
   blockType: string
   /** 1-based week number within the block. */

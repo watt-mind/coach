@@ -69,7 +69,10 @@ import {
 import {
   ATHLETE_AUTONOMY_PROMPT_BLOCK,
   attachRecommendationGuardrails,
-  buildCalendarSourceOfTruthPrompt
+  buildCalendarSourceOfTruthPrompt,
+  NOTHING_PLANNED_PROMPT_BLOCK,
+  OPEN_PLANNED_WORKOUT_WHERE,
+  withoutPlannedWorkout
 } from '../server/utils/recommendation-guardrails'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
@@ -96,6 +99,7 @@ interface RecommendationAnalysis {
   suggested_modifications?: {
     action: string
     new_title: string
+    new_type?: string
     new_tss: number
     new_duration_min: number
     zone_adjustments: string
@@ -174,6 +178,17 @@ const recommendationSchema = {
     }
   },
   required: ['recommendation', 'confidence', 'reasoning']
+}
+
+const { planned_workout: _plannedWorkout, ...unplannedProperties } = recommendationSchema.properties
+
+/** For a day without a planned workout: there is nothing to proceed with or to reduce. */
+const unplannedRecommendationSchema = {
+  ...recommendationSchema,
+  properties: {
+    ...unplannedProperties,
+    recommendation: { type: 'string', enum: ['modify', 'rest'] }
+  }
 }
 
 export async function runRecommendTodayActivity(
@@ -318,12 +333,7 @@ export async function runRecommendTodayActivity(
         where: {
           userId,
           date: today,
-          completed: {
-            not: true
-          },
-          completedWorkouts: {
-            none: {}
-          }
+          ...OPEN_PLANNED_WORKOUT_WHERE
         },
         orderBy: { tss: 'desc' } // Prioritize hardest workout
       }),
@@ -381,12 +391,7 @@ export async function runRecommendTodayActivity(
       prisma.plannedWorkout.findMany({
         where: {
           userId,
-          completed: {
-            not: true
-          },
-          completedWorkouts: {
-            none: {}
-          },
+          ...OPEN_PLANNED_WORKOUT_WHERE,
           date: {
             gt: today,
             lte: new Date(today.getTime() + 14 * 24 * 60 * 60 * 1000)
@@ -482,11 +487,11 @@ export async function runRecommendTodayActivity(
 
     // Build today's availability summary
     const availabilityContext = todayAvailability
-      ? `\nTODAY'S TRAINING AVAILABILITY:\n${availabilityRepository.formatForPrompt(todayAvailability)}\n`
+      ? `\nTODAY'S TRAINING AVAILABILITY (free time windows, NOT planned sessions):\n${availabilityRepository.formatForPrompt(todayAvailability)}\n`
       : ''
     const weeklyAvailabilityContext =
       weeklyAvailability.length > 0
-        ? `\nWEEKLY TRAINING AVAILABILITY:\n${availabilityRepository.formatForPrompt(weeklyAvailability)}\n`
+        ? `\nWEEKLY TRAINING AVAILABILITY (free time windows, NOT planned sessions):\n${availabilityRepository.formatForPrompt(weeklyAvailability)}\n`
         : ''
 
     // --- CHECK FOR AND RUN WELLNESS ANALYSIS IF MISSING ---
@@ -902,7 +907,8 @@ WORKOUT ${i + 1}${i === 0 ? ' (Primary)' : ''}:
 ${upcomingContext}
 ${eventsContext}
 ${metricsContext}
-${buildCalendarSourceOfTruthPrompt(futureWorkouts)}
+${buildCalendarSourceOfTruthPrompt([...plannedWorkouts, ...futureWorkouts])}
+${primaryPlannedWorkout ? '' : NOTHING_PLANNED_PROMPT_BLOCK}
 ${ATHLETE_AUTONOMY_PROMPT_BLOCK}
 
 TODAY'S RECOVERY METRICS:
@@ -967,7 +973,11 @@ ${zoneDefinitions}
 When suggesting modifications (e.g. "Ride in Zone 2"), target ONLY the user's defined Z2 range for this specific sport. Never use generic percentages - always reference the provided zones first.
 
 TASK:
-Analyze whether the athlete should proceed with today's planned workout or modify it based on their current recovery state, recent training load, AND FUTURE PLANS. 
+${
+  primaryPlannedWorkout
+    ? "Analyze whether the athlete should proceed with today's planned workout or modify it"
+    : 'No open workout is planned for today. Advise whether the athlete should rest or could do an optional session'
+} based on their current recovery state, recent training load, AND FUTURE PLANS. 
 
 **IMPORTANT**: Pay close attention to the "AI Analysis Insights" in the RECENT TRAINING section. If recent workouts highlight persistent technical weaknesses, fatigue-related pacing issues, or specific improvement recommendations, incorporate those insights into today's guidance.
 
@@ -1065,9 +1075,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     logger.log(`Generating recommendation with Gemini (${aiSettings.aiModelPreference})`)
 
     // Generate recommendation
-    const analysis = await generateStructuredAnalysis<RecommendationAnalysis>(
+    const generated = await generateStructuredAnalysis<RecommendationAnalysis>(
       prompt,
-      recommendationSchema,
+      primaryPlannedWorkout ? recommendationSchema : unplannedRecommendationSchema,
       aiSettings.aiModelPreference, // Use user preference
       {
         userId,
@@ -1076,6 +1086,14 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         entityId: recommendationId
       }
     )
+
+    const analysis: RecommendationAnalysis = primaryPlannedWorkout
+      ? generated
+      : withoutPlannedWorkout(generated)
+    const decisionLabel =
+      !primaryPlannedWorkout && analysis.recommendation === 'modify'
+        ? 'OPTIONAL SESSION'
+        : analysis.recommendation.toUpperCase().replace('_', ' ')
 
     logger.log('Analysis generated', { recommendation: analysis.recommendation })
 
@@ -1140,7 +1158,6 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
 
     // Inbox + Expo push for AUTOMATIC daily recommendations (companion app)
     if (source === 'AUTOMATIC') {
-      const decisionLabel = analysis.recommendation.toUpperCase().replace('_', ' ')
       const pushTitle = "Today's recommendation is ready"
       const pushBody = `Coach Watts suggests: ${decisionLabel}`
       try {
@@ -1197,11 +1214,11 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
                 eventKey: `DAILY_RECOMMENDATION_${recommendation.id}`,
                 idempotencyKey: `daily-recommendation:${userId}:${recommendationDateKey}`,
                 audience: 'ENGAGEMENT',
-                subject: `Today's Training: ${analysis.recommendation.toUpperCase().replace('_', ' ')}`,
+                subject: `Today's Training: ${decisionLabel}`,
                 props: {
                   name: fullUser.name || 'Athlete',
                   date: formatDateUTC(today, 'EEEE, MMM d'),
-                  recommendation: analysis.recommendation.toUpperCase().replace('_', ' '),
+                  recommendation: decisionLabel,
                   reasoning: analysis.reasoning,
                   unsubscribeUrl: `${process.env.NUXT_PUBLIC_SITE_URL || 'https://coachwatts.com'}/profile/settings?tab=communication`
                 }

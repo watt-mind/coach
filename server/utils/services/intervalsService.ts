@@ -44,7 +44,7 @@ import {
   analyzePacingStrategy,
   detectSurges
 } from '../pacing'
-import { getZoneIndex, DEFAULT_HR_ZONES, DEFAULT_POWER_ZONES } from '../training-metrics'
+import { calculateZoneSeconds, DEFAULT_HR_ZONES, DEFAULT_POWER_ZONES } from '../training-metrics'
 import { triggerReadinessCheckIfNeeded } from './wellness-analysis'
 import { deduplicationService } from './deduplicationService'
 import {
@@ -59,6 +59,7 @@ import { enqueueIntervalsStreamSync } from '../intervals-stream-queue'
 import { roundToTwoDecimals } from '../number'
 import { summarizePowerFromWatts } from '../power-metrics'
 import { bodyMeasurementService } from './bodyMeasurementService'
+import { keepManualEdits } from '../workout-edits'
 import { mergeWorkoutTags } from '../workout-tags'
 import { createZoneProfileSnapshot } from '../../../shared/structured-workout-contract'
 import { normalizeWorkoutSport } from '../../../shared/workout-support-matrix'
@@ -253,6 +254,8 @@ async function upsertIntervalsWellnessSnapshot(
     baselineRawReadiness: number[]
     /** The athlete's today as UTC midnight, like the wellness dates it is compared with. */
     localToday: Date
+    /** The newest recent weight of the records so far, for `applyLatestWeight`. */
+    latestWeight?: { value: number; date: Date }
   }
 ) {
   const wellnessDate = parseIntervalsWellnessDate(wellness?.id)
@@ -305,18 +308,27 @@ async function upsertIntervalsWellnessSnapshot(
   )
 
   const isRecent = new Date().getTime() - wellnessDate.getTime() < 7 * 24 * 60 * 60 * 1000
-  if (isRecent && normalizedWellness.weight) {
-    await athleteMetricsService.updateMetrics(
-      userId,
-      {
-        weight: normalizedWellness.weight,
-        date: wellnessDate
-      },
-      { weightUpdateSource: 'sync' }
-    )
+  if (
+    isRecent &&
+    normalizedWellness.weight &&
+    (!context.latestWeight || wellnessDate > context.latestWeight.date)
+  ) {
+    context.latestWeight = { value: normalizedWellness.weight, date: wellnessDate }
   }
 
   return isNew
+}
+
+/**
+ * Once per sync rather than per day: each weight change rebuilds the stored fueling plans.
+ */
+async function applyLatestWeight(userId: string, latest?: { value: number; date: Date }) {
+  if (!latest) return
+  await athleteMetricsService.updateMetrics(
+    userId,
+    { weight: latest.value, date: latest.date },
+    { weightUpdateSource: 'sync' }
+  )
 }
 
 async function upsertIntervalsFitnessSnapshot(
@@ -872,37 +884,15 @@ export const IntervalsService = {
     await yieldTaskHeartbeat()
 
     const hrZoneTimes: number[] | null =
-      heartrateData && hrZones.length > 0 ? new Array(hrZones.length).fill(0) : null
-    if (hrZoneTimes && heartrateData) {
-      for (const hr of heartrateData) {
-        if (hr !== null && hr !== undefined && hr > 0) {
-          const zoneIndex = getZoneIndex(hr, hrZones)
-          if (zoneIndex >= 0) {
-            const current = hrZoneTimes[zoneIndex]
-            if (current !== undefined) {
-              hrZoneTimes[zoneIndex] = current + 1
-            }
-          }
-        }
-      }
-    }
+      heartrateData && hrZones.length > 0
+        ? calculateZoneSeconds(timeData, heartrateData, hrZones, (hr) => hr > 0)
+        : null
     await yieldTaskHeartbeat()
 
     const powerZoneTimes: number[] | null =
-      wattsData && powerZones.length > 0 ? new Array(powerZones.length).fill(0) : null
-    if (powerZoneTimes && wattsData) {
-      for (const watts of wattsData) {
-        if (watts !== null && watts !== undefined) {
-          const zoneIndex = getZoneIndex(watts, powerZones)
-          if (zoneIndex >= 0) {
-            const current = powerZoneTimes[zoneIndex]
-            if (current !== undefined) {
-              powerZoneTimes[zoneIndex] = current + 1
-            }
-          }
-        }
-      }
-    }
+      wattsData && powerZones.length > 0
+        ? calculateZoneSeconds(timeData, wattsData, powerZones)
+        : null
     await yieldTaskHeartbeat()
 
     // Calculate pacing metrics
@@ -984,7 +974,8 @@ export const IntervalsService = {
           averageWatts: true,
           maxWatts: true,
           normalizedPower: true,
-          elevationGain: true
+          elevationGain: true,
+          manuallyEditedFields: true
         }
       })
 
@@ -1011,7 +1002,11 @@ export const IntervalsService = {
         }
 
         // Prefer stream-derived elevation when valid altitude samples exist.
-        if (streamElevationGain !== null && workout.elevationGain !== streamElevationGain) {
+        if (
+          streamElevationGain !== null &&
+          workout.elevationGain !== streamElevationGain &&
+          !workout.manuallyEditedFields?.includes('elevationGain')
+        ) {
           updateData.elevationGain = streamElevationGain
         }
 
@@ -1087,6 +1082,12 @@ export const IntervalsService = {
         .filter((v) => typeof v === 'number')
     }
 
+    const context: Parameters<typeof upsertIntervalsWellnessSnapshot>[2] = {
+      readinessScale,
+      sleepScoreScale,
+      baselineRawReadiness,
+      localToday
+    }
     let totalUpsertedCount = 0
     let currentEnd = new Date(endDay)
     const totalChunks = calculateChunkCount(startDay, endDay, 365)
@@ -1141,12 +1142,7 @@ export const IntervalsService = {
       for (const wellness of sortedWellness) {
         await yieldTaskHeartbeat()
 
-        const isNew = await upsertIntervalsWellnessSnapshot(userId, wellness, {
-          readinessScale,
-          sleepScoreScale,
-          baselineRawReadiness,
-          localToday
-        })
+        const isNew = await upsertIntervalsWellnessSnapshot(userId, wellness, context)
 
         if (isNew) {
           chunkUpsertedCount++
@@ -1166,6 +1162,8 @@ export const IntervalsService = {
       if (effectiveStart <= startDay) break
     }
 
+    await applyLatestWeight(userId, context.latestWeight)
+
     return totalUpsertedCount
   },
 
@@ -1178,7 +1176,8 @@ export const IntervalsService = {
   ) {
     if (!Array.isArray(records) || records.length === 0) return 0
 
-    const context = await buildIntervalsWellnessContext(userId)
+    const context: Parameters<typeof upsertIntervalsWellnessSnapshot>[2] =
+      await buildIntervalsWellnessContext(userId)
     const sortedRecords = [...records].sort((a, b) =>
       String(a?.id || '').localeCompare(String(b?.id || ''))
     )
@@ -1196,6 +1195,8 @@ export const IntervalsService = {
 
       if (isNew) upsertedCount++
     }
+
+    await applyLatestWeight(userId, context.latestWeight)
 
     return upsertedCount
   },
@@ -1874,7 +1875,7 @@ export const IntervalsService = {
             }
 
             if (Object.keys(deltaData).length > 0) {
-              await workoutRepository.update(existing.id, deltaData)
+              await workoutRepository.update(existing.id, keepManualEdits(deltaData, existing))
               await updateWorkoutLoad(userId, existing.id, {
                 from: existing.date,
                 to: deltaData.date

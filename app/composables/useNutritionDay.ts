@@ -2,6 +2,7 @@ import { useTranslate } from '@tolgee/vue'
 import { getCalendarActivities, getCalendarActivityDateKey } from '~/utils/calendar'
 import {
   getPlannedWorkoutsWithMissingStartTime,
+  isSkippedWorkout,
   mapNutritionToTimeline
 } from '~/utils/nutrition-timeline'
 
@@ -57,6 +58,7 @@ export const useNutritionDay = (id: () => string) => {
               (activity.source === 'completed' || activity.source === 'planned') &&
               activity.type !== 'Rest' &&
               activity.type !== 'Note' &&
+              !isSkippedWorkout(activity) &&
               // The calendar answers with a day of margin, for athletes far from UTC.
               getCalendarActivityDateKey(activity, timezone.value) === dayKey
           )

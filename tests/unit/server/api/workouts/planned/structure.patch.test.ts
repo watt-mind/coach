@@ -198,4 +198,27 @@ describe('PATCH /api/workouts/planned/:id/structure', () => {
       modifiedLocally: true
     })
   })
+
+  it.each([
+    ['the duration of the steps', '- 30m 80%', null],
+    ['the saved duration when a step has none', '- 5km 80%', 3600]
+  ])('uses %s after a text edit', async (_name, text, preservePlannedDuration) => {
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+      id: 'workout-1',
+      userId: 'user-1',
+      type: 'Ride',
+      durationSec: 3600,
+      syncStatus: 'LOCAL_ONLY',
+      structuredWorkout: {},
+      user: { ftp: 250 }
+    } as any)
+    const handler = await getHandler()
+
+    await handler({ params: { id: 'workout-1' }, body: { text } } as any)
+
+    expect(vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.calls[0]![0]).toMatchObject({
+      preservePlannedDuration,
+      workoutType: 'Ride'
+    })
+  })
 })

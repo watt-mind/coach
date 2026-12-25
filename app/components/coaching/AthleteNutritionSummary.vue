@@ -14,7 +14,11 @@
       :description="error.message || t('nutrition_error_desc')"
     />
 
-    <template v-else-if="nutrition">
+    <p v-else-if="nutrition && !nutrition.nutritionTrackingEnabled" class="text-sm text-muted">
+      {{ t('nutrition_tracking_off') }}
+    </p>
+
+    <template v-else-if="nutrition?.targets">
       <UCard :ui="mobileListCardUi">
         <dl class="grid grid-cols-2 gap-4 md:grid-cols-4">
           <div>
@@ -39,7 +43,7 @@
           <div>
             <dt class="text-xs font-medium text-muted">{{ t('nutrition_sodium_target') }}</dt>
             <dd class="text-2xl font-semibold tabular-nums">
-              {{ nutrition.targets.sodiumTargetMgPerHour ?? '–' }}
+              {{ nutrition.targets.sodiumTargetMgPerLiter ?? '–' }}
             </dd>
           </div>
           <div>
@@ -111,18 +115,19 @@
   interface NutritionSummary {
     athleteId: string
     timezone: string
+    nutritionTrackingEnabled: boolean
     targets: {
       goalProfile: string | null
       targetAdjustmentPercent: number | null
       carbsPerHour: { low: number | null; medium: number | null; high: number | null }
       currentCarbMaxPerHour: number | null
       ultimateCarbGoalPerHour: number | null
-      sodiumTargetMgPerHour: number | null
+      sodiumTargetMgPerLiter: number | null
       proteinPerKg: number | null
       fatPerKg: number | null
       preWorkoutWindowMinutes: number | null
       postWorkoutWindowMinutes: number | null
-    }
+    } | null
     upcomingFuelingPlan: Array<{
       date: string
       state: number

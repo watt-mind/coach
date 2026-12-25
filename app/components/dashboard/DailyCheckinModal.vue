@@ -539,6 +539,15 @@
     })
   })
 
+  // Question ids repeat between check-ins, so answers never carry over to another entry
+  function showCheckin(entry: any) {
+    if (entry.id !== checkin.value?.id) {
+      answers.value = {}
+      localQuestions.value = []
+    }
+    checkin.value = entry
+  }
+
   async function fetchToday(silent = false) {
     if (import.meta.server) return
     try {
@@ -548,7 +557,7 @@
       // A background refresh must not replace another entry the athlete has opened
       if (silent && checkin.value?.id && data?.id !== checkin.value.id) return data
       if (data) {
-        checkin.value = data
+        showCheckin(data)
 
         // Populate questions if available (stale-while-revalidate)
         if (data.questions && data.questions.length > 0) {
@@ -597,7 +606,7 @@
         method: 'POST',
         body: { force }
       })) as any
-      checkin.value = data
+      showCheckin(data)
 
       if (data.status === 'COMPLETED') {
         localQuestions.value = data.questions || []

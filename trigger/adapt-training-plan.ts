@@ -41,12 +41,9 @@ export async function runAdaptTrainingPlan(payload: {
     throw new Error('There are no days left to recalculate this week. Your plan was not changed.')
   }
 
-  // Same scope generate-weekly-plan cleans up: by date or by week link.
+  // Same days that generate-weekly-plan replaces.
   const existing = await prisma.plannedWorkout.findMany({
-    where: {
-      userId,
-      OR: [{ date: { gte: weekStart, lte: weekEnd } }, { trainingWeekId: currentWeek.id }]
-    }
+    where: { userId, date: { gte: weekStart, lte: weekEnd } }
   })
   const isReplaceable = (w: PlannedWorkout) =>
     w.date > today && w.completed === false && w.managedBy === 'COACH_WATTS'

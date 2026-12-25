@@ -227,6 +227,7 @@
     ) {
       return 'border-default bg-elevated'
     }
+    if (activity.status === 'skipped') return 'border-default bg-muted'
     if (activity.source === 'planned') {
       return activity.status === 'missed'
         ? 'border-error/25 bg-error/10'
@@ -245,6 +246,7 @@
     ) {
       return t.value('compliance_completed_as_planned')
     }
+    if (activity.status === 'skipped') return t.value('compliance_skipped_workout')
     if (activity.source === 'planned') {
       return activity.status === 'missed'
         ? t.value('compliance_missed_workout')
@@ -260,6 +262,7 @@
     ) {
       return 'bg-data-blue'
     }
+    if (activity.status === 'skipped') return 'bg-accented'
     if (activity.source === 'planned') {
       return activity.status === 'missed' ? 'bg-error' : 'bg-warning'
     }

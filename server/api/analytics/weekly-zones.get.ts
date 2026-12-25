@@ -6,6 +6,7 @@ import { attachStreamsToWorkouts } from '../../utils/repositories/workoutStreamR
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { calculatePowerZones, calculateHrZones } from '../../utils/zones'
 import { getZoneIndex } from '../../utils/training-metrics'
+import { sampleCoverageSeconds } from '../../utils/interval-detection'
 import { getServerSession } from '../../utils/session'
 import {
   getUserTimezone,
@@ -164,13 +165,11 @@ export default defineEventHandler(async (event) => {
     const watts = (streams.watts as number[]) || []
     const hr = (streams.heartrate as number[]) || []
 
-    for (let i = 0; i < time.length; i++) {
-      const currentTime = time[i]
-      if (currentTime === undefined || currentTime === null) continue
+    const covered = sampleCoverageSeconds(time)
 
-      const prevTime = i === 0 ? currentTime : time[i - 1]
-      const delta = i === 0 ? 0 : currentTime - (prevTime || 0)
-      if (delta <= 0 || delta > 10) continue // Skip pauses
+    for (let i = 0; i < time.length; i++) {
+      const delta = covered[i]!
+      if (delta <= 0) continue
 
       bucket.totalDuration += delta
 
