@@ -2555,12 +2555,16 @@
     }))
   })
 
-  /** When an entry takes place. A planned workout keeps its local time apart from its date. */
+  /**
+   * When an entry takes place. The date of a planned workout, goal or note is a day and not a
+   * moment; a planned workout keeps its local time apart from it.
+   */
   function getActivityTimestamp(activity: CalendarActivity) {
-    if (activity.source === 'planned') {
-      const day = String(activity.date).split('T')[0]!
-      const planned = getUserDateFromLocal(day, activity.startTime || '00:00')
-      if (!isNaN(planned.getTime())) return planned.getTime()
+    if (['planned', 'goal', 'note'].includes(activity.source)) {
+      const day = getCalendarActivityDateKey(activity, timezone.value)
+      const time = (activity.source === 'planned' && activity.startTime) || '00:00'
+      const local = getUserDateFromLocal(day, time)
+      if (!isNaN(local.getTime())) return local.getTime()
     }
 
     const date = new Date(activity.date)
@@ -2614,7 +2618,7 @@
   }
 
   function formatActivityDateForList(activity: CalendarActivity) {
-    if (activity.source === 'goal') return formatListDay(activity.date)
+    if (['goal', 'note'].includes(activity.source)) return formatListDay(activity.date)
     if (activity.source === 'planned') {
       const dateLabel = formatListDay(activity.date)
       const timeLabel = activity.startTime ? formatTime(activity.startTime) : ''

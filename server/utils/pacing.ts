@@ -81,7 +81,8 @@ export function calculateLapSplits(
 
         lastLapDistance = distance
         lastLapTime = time
-        currentLap++
+        // A gap in the recording can pass several marks at once
+        currentLap = Math.floor(distance / lapDistance) + 1
       }
     }
   }

@@ -188,6 +188,20 @@ describe('Pacing Utils', () => {
       })
     })
 
+    it('has usable halves after a gap in the recording that ends in a stop', () => {
+      const splits = calculateLapSplits([0, 900, 960, 1260, 1560], [0, 3000, 3000, 4000, 5000])
+
+      expect(splits.map(({ lap, distance }) => [lap, distance])).toEqual([
+        [1, 3000],
+        [4, 1000],
+        [5, 1000]
+      ])
+      expect(analyzePacingStrategy(splits)).toMatchObject({
+        firstHalfPace: 300,
+        secondHalfPace: 324
+      })
+    })
+
     it('weighs a partial final split by its distance', () => {
       const splits = [
         { distance: 1000, paceSeconds: 300 },
