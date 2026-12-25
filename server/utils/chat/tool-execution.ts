@@ -29,7 +29,8 @@ const RECORD_ATTEMPTS = 3
 
 /**
  * Records how a tool ended. The change itself is already made, so a failure here must not look like
- * a failed tool. The execution then stays STARTED, which blocks a repeat of the turn.
+ * a failed tool. The execution then stays STARTED, which blocks a repeat of the turn. Tells whether
+ * the record was saved.
  */
 async function recordOutcome(executionKey: { turnId: string; toolCallId: string }, data: any) {
   for (let attempt = 1; attempt <= RECORD_ATTEMPTS; attempt += 1) {
@@ -38,7 +39,7 @@ async function recordOutcome(executionKey: { turnId: string; toolCallId: string 
         where: { turnId_toolCallId: executionKey },
         data
       })
-      return
+      return true
     } catch (error) {
       if (attempt < RECORD_ATTEMPTS) continue
       console.error('[ChatTool] Recording the outcome of a tool failed:', {
@@ -47,6 +48,7 @@ async function recordOutcome(executionKey: { turnId: string; toolCallId: string 
       })
     }
   }
+  return false
 }
 
 async function recordToolEvent(turnId: string, type: string, data: Record<string, unknown>) {
@@ -68,8 +70,8 @@ export function wrapChatToolsForExecution(
   const wrapped: Record<string, ToolLike> = {}
   // The model can ask for the same change twice in one step, and the SDK runs those calls together.
   const runningChanges = new Map<string, Promise<unknown>>()
-  // Changes made here, also when recording them failed.
-  const madeChanges = new Map<string, any>()
+  // Changes made here whose record could not be saved.
+  const unrecordedChanges = new Map<string, any>()
 
   for (const [toolName, toolDef] of Object.entries(tools)) {
     if (typeof toolDef?.execute !== 'function') {
@@ -92,6 +94,8 @@ export function wrapChatToolsForExecution(
 
       const argsHash = hashToolArgs(args)
       const idempotencyKey = buildToolIdempotencyKey(context.lineageId, toolName, argsHash)
+
+      if (unrecordedChanges.has(idempotencyKey)) return unrecordedChanges.get(idempotencyKey)
 
       const existingSameCall = await prisma.chatTurnToolExecution
         .findUnique({
@@ -159,22 +163,14 @@ export function wrapChatToolsForExecution(
             }
           })
 
-          await prisma.chatTurnEvent.create({
-            data: {
-              turnId: context.turnId,
-              type: CHAT_TURN_EVENT_TYPE.TOOL_CALL_COMPLETED,
-              data: {
-                toolCallId: options.toolCallId,
-                toolName,
-                cachedResult: true
-              } as any
-            }
+          await recordToolEvent(context.turnId, CHAT_TURN_EVENT_TYPE.TOOL_CALL_COMPLETED, {
+            toolCallId: options.toolCallId,
+            toolName,
+            cachedResult: true
           })
 
           return completedExecution.result
         }
-
-        if (madeChanges.has(idempotencyKey)) return madeChanges.get(idempotencyKey)
       }
 
       await prisma.chatTurnToolExecution.upsert({
@@ -238,8 +234,7 @@ export function wrapChatToolsForExecution(
         return result
       }
 
-      if (isMutating) madeChanges.set(idempotencyKey, result)
-      await recordOutcome(
+      const isRecorded = await recordOutcome(
         { turnId, toolCallId: options.toolCallId },
         {
           status: CHAT_TOOL_EXECUTION_STATUS.COMPLETED,
@@ -247,6 +242,7 @@ export function wrapChatToolsForExecution(
           error: null
         }
       )
+      if (isMutating && !isRecorded) unrecordedChanges.set(idempotencyKey, result)
       await recordToolEvent(turnId, CHAT_TURN_EVENT_TYPE.TOOL_CALL_COMPLETED, call)
       return result
     }

@@ -123,10 +123,27 @@ class ChatTurnService {
         },
         orderBy: { createdAt: 'desc' }
       })
-      if (existing) return { turn: existing, created: false }
+      if (
+        existing &&
+        (existing.userMessageId === userMessageId || (await this.isApprovalOpen(tx, existing)))
+      ) {
+        return { turn: existing, created: false }
+      }
 
       return { turn: await this.insertTurn(tx, params), created: true }
     })
+  }
+
+  /** The result of the action replaces the approval. After a refusal it can be approved again. */
+  private async isApprovalOpen(tx: Prisma.TransactionClient, turn: { userMessageId: string }) {
+    const message = await tx.chatMessage.findUnique({
+      where: { id: turn.userMessageId },
+      select: { metadata: true }
+    })
+    const parts = getJsonObject(message?.metadata)?.toolResponse
+    return (
+      Array.isArray(parts) && parts.some((part: any) => part?.type === 'tool-approval-response')
+    )
   }
 
   private async insertTurn(tx: Prisma.TransactionClient, params: NewTurn) {

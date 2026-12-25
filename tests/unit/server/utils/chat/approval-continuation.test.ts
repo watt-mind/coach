@@ -5,7 +5,8 @@ const { prismaMock } = vi.hoisted(() => ({
     chatMessage: {
       findMany: vi.fn(),
       findFirst: vi.fn()
-    }
+    },
+    chatTurnToolExecution: { findFirst: vi.fn() }
   }
 }))
 
@@ -29,6 +30,27 @@ describe('findExistingApprovalResponseMessage', () => {
   it('recognizes an approved action after its result replaced the approval', async () => {
     stored({ type: 'tool-result', toolCallId: 'call-1', result: { success: true } })
     await expect(find()).resolves.toMatchObject({ id: 'tool-1' })
+  })
+
+  it.each([
+    ['nothing ran', null, null],
+    ['the change may be saved', { id: 'execution-1' }, { id: 'tool-1' }]
+  ])('checks the action of a failed turn: %s', async (_name, execution, expected) => {
+    prismaMock.chatMessage.findMany.mockResolvedValue([
+      {
+        id: 'tool-1',
+        turnId: 'turn-2',
+        turn: { status: 'FAILED' },
+        metadata: {
+          toolResponse: [{ type: 'tool-approval-response', toolCallId: 'call-1', approved: true }]
+        }
+      }
+    ])
+    prismaMock.chatTurnToolExecution.findFirst.mockResolvedValue(execution)
+
+    const found = await find()
+    if (expected) expect(found).toMatchObject(expected)
+    else expect(found).toBeNull()
   })
 
   it.each([
