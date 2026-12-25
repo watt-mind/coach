@@ -14,10 +14,13 @@ vi.mock('../../../../../server/utils/acting-as-athlete', () => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     workout: { findMany: h.findMany },
-    personalBest: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+    personalBest: {
+      findMany: vi.fn(async () => []),
+      deleteMany: vi.fn(async () => ({ count: 0 }))
+    },
     fitFile: { deleteMany: vi.fn(async () => ({ count: 0 })) },
     user: { update: vi.fn() },
-    $transaction: vi.fn(async () => ({ count: 1 }))
+    $transaction: vi.fn(async () => ({ workoutsDelete: { count: 1 } }))
   }
 }))
 vi.mock('../../../../../server/utils/date', () => ({
