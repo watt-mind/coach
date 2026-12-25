@@ -35,10 +35,10 @@
           <div class="text-center">
             <div class="text-xs text-muted mb-1">TSS</div>
             <div class="text-xl font-semibold text-highlighted">
-              {{ Math.round(weekData.totalTSS) }}
+              {{ formatNumber(weekData.totalTSS) }}
             </div>
             <div class="text-xs text-muted">
-              {{ t('week_zones_target', { value: Math.round(weekData.plannedTss || 0) }) }}
+              {{ t('week_zones_target', { value: formatNumber(weekData.plannedTss || 0) }) }}
             </div>
           </div>
         </div>

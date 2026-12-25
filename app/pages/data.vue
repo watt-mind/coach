@@ -133,7 +133,7 @@
 
         <!-- Data Summary -->
         <div id="summary" class="scroll-mt-20" />
-        <div class="bg-default rounded-xl ring-1 ring-default border border-default p-4 sm:p-6">
+        <div class="bg-default rounded-xl border border-default p-4 sm:p-5">
           <h2 class="text-lg font-semibold text-highlighted mb-4">
             {{ tr('data_summary_title', 'Data Summary') }}
           </h2>
@@ -179,9 +179,7 @@
 
         <!-- Fitness Data Table (WHOOP & Wellness) -->
         <div id="fitness" class="scroll-mt-20" />
-        <div
-          class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
-        >
+        <div class="bg-default rounded-xl border border-default overflow-hidden">
           <div class="px-4 py-3 border-b border-default">
             <h2 class="text-lg font-semibold text-highlighted">
               {{ tr('data_fitness_title', 'Fitness & Recovery Data') }}
@@ -265,13 +263,13 @@
                     <span v-else class="text-muted">-</span>
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ data.hrv ? Math.round(data.hrv) + ' ms' : '-' }}
+                    {{ data.hrv ? formatNumber(data.hrv) + ' ms' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ data.restingHr ? data.restingHr + ' bpm' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ data.sleepHours ? data.sleepHours + ' hrs' : '-' }}
+                    {{ data.sleepHours ? `${formatNumber(data.sleepHours, 1)} h` : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span v-if="data.sleepScore" :class="getSleepScoreClass(data.sleepScore)">
@@ -280,7 +278,7 @@
                     <span v-else class="text-muted">-</span>
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ data.spO2 ? data.spO2 + '%' : '-' }}
+                    {{ data.spO2 ? `${formatNumber(data.spO2, 1, { trimZeros: true })}%` : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <div class="flex items-center gap-2">
@@ -324,9 +322,7 @@
 
         <!-- Planned Workouts Section -->
         <div id="planned" class="scroll-mt-20" />
-        <div
-          class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
-        >
+        <div class="bg-default rounded-xl border border-default overflow-hidden">
           <div class="px-4 py-3 border-b border-default">
             <h2 class="text-lg font-semibold text-highlighted">
               {{ tr('data_planned_title', 'Upcoming Planned Workouts') }}
@@ -444,9 +440,7 @@
 
         <!-- Racing Events Section -->
         <div id="events" class="scroll-mt-20" />
-        <div
-          class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
-        >
+        <div class="bg-default rounded-xl border border-default overflow-hidden">
           <div class="px-4 py-3 border-b border-default">
             <h2 class="text-lg font-semibold text-highlighted">
               {{ tr('data_events_title', 'Racing Events') }}
@@ -514,7 +508,7 @@
                     {{ event.distance ? formatDistance(event.distance * 1000) : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned tabular-nums">
-                    {{ event.elevation ? event.elevation + ' m' : '-' }}
+                    {{ event.elevation ? formatNumber(event.elevation) + ' m' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ event.terrain ? terrainLabel(event.terrain) : '-' }}
@@ -532,9 +526,7 @@
 
         <!-- Recent Workouts Table -->
         <div id="workouts" class="scroll-mt-20" />
-        <div
-          class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
-        >
+        <div class="bg-default rounded-xl border border-default overflow-hidden">
           <div
             class="px-4 py-3 border-b border-default flex flex-wrap justify-between items-center gap-3"
           >
@@ -662,7 +654,9 @@
                     {{
                       getStressScoreUnit(workout) === 'TRIMP'
                         ? formatStressScore(workout)
-                        : Math.round(getStressScore(workout)) || '-'
+                        : getStressScore(workout)
+                          ? formatNumber(getStressScore(workout))
+                          : '-'
                     }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
@@ -738,9 +732,7 @@
 
         <!-- Nutrition Data Table -->
         <div id="nutrition" class="scroll-mt-20" />
-        <div
-          class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
-        >
+        <div class="bg-default rounded-xl border border-default overflow-hidden">
           <div class="px-4 py-3 border-b border-default">
             <div class="flex flex-wrap justify-between items-center gap-3">
               <div class="min-w-0">
@@ -851,24 +843,24 @@
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     <span v-if="nutrition.calories">
-                      {{ nutrition.calories }}
+                      {{ formatNumber(nutrition.calories) }}
                       <span v-if="nutrition.caloriesGoal" class="text-xs text-muted">
-                        / {{ nutrition.caloriesGoal }} kcal
+                        / {{ formatNumber(nutrition.caloriesGoal) }} kcal
                       </span>
                     </span>
                     <span v-else class="text-muted">-</span>
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ nutrition.protein ? Math.round(nutrition.protein) + ' g' : '-' }}
+                    {{ nutrition.protein ? formatNumber(nutrition.protein) + ' g' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ nutrition.carbs ? Math.round(nutrition.carbs) + ' g' : '-' }}
+                    {{ nutrition.carbs ? formatNumber(nutrition.carbs) + ' g' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ nutrition.fat ? Math.round(nutrition.fat) + ' g' : '-' }}
+                    {{ nutrition.fat ? formatNumber(nutrition.fat) + ' g' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ nutrition.waterMl ? (nutrition.waterMl / 1000).toFixed(1) + ' L' : '-' }}
+                    {{ nutrition.waterMl ? formatNumber(nutrition.waterMl / 1000, 1) + ' L' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span

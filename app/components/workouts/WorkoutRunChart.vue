@@ -1294,13 +1294,13 @@
     const normalizedPace = normalizeMetricTarget(target as any, 'pace')
     if (!normalizedPace) return null
     if (String(normalizedPace?.units || '').toLowerCase() === 'm/s' && normalizedPace?.range) {
-      return `${normalizedPace.range.start.toFixed(2)}-${normalizedPace.range.end.toFixed(2)} m/s`
+      return `${formatNumber(normalizedPace.range.start, 2)}-${formatNumber(normalizedPace.range.end, 2)} m/s`
     }
     if (
       String(normalizedPace?.units || '').toLowerCase() === 'm/s' &&
       typeof normalizedPace?.value === 'number'
     ) {
-      return `${normalizedPace.value.toFixed(2)} m/s`
+      return `${formatNumber(normalizedPace.value, 2)} m/s`
     }
 
     if (normalizedPace.range) {
@@ -1396,10 +1396,10 @@
     if (meters >= 1000) {
       const distanceUnits = userStore.profile?.distanceUnits
       if (usesImperialDistance(distanceUnits)) {
-        return `${Number(convertDistance(meters, distanceUnits).toFixed(2))} mi`
+        return `${formatNumber(convertDistance(meters, distanceUnits), 2, { trimZeros: true })} mi`
       }
-      if (meters % 1000 === 0) return `${meters / 1000} km`
-      return `${(meters / 1000).toFixed(1)} km`
+      if (meters % 1000 === 0) return `${formatNumber(meters / 1000)} km`
+      return `${formatNumber(meters / 1000, 1)} km`
     }
     return `${Math.round(meters)} m`
   }

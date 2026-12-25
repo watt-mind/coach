@@ -219,7 +219,7 @@
           size: 12,
           weight: 500
         },
-        formatter: (value: any) => value?.toFixed(1) ?? ''
+        formatter: (value: any) => (value == null ? '' : formatNumber(value, 1))
       },
       tooltip: {
         ...theme.colors.value.chartTooltip,
@@ -230,7 +230,7 @@
         callbacks: {
           label: (context: any) => {
             if (context.parsed.y == null) return ''
-            return `${context.dataset.label}: ${context.parsed.y.toFixed(1)}/10`
+            return `${context.dataset.label}: ${formatNumber(context.parsed.y, 1)}/10`
           }
         }
       }

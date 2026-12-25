@@ -209,8 +209,16 @@
       return t.value('ftp_statement_unchanged_days', { ftp, days })
     }
     const change = Math.round((summary.improvement ?? 0) * 10) / 10
-    if (change > 0) return t.value('ftp_statement_up', { ftp, change })
-    if (change < 0) return t.value('ftp_statement_down', { ftp, change: Math.abs(change) })
+    if (change > 0)
+      return t.value('ftp_statement_up', {
+        ftp,
+        change: formatNumber(change, 1, { trimZeros: true })
+      })
+    if (change < 0)
+      return t.value('ftp_statement_down', {
+        ftp,
+        change: formatNumber(Math.abs(change), 1, { trimZeros: true })
+      })
     return t.value('ftp_statement_same', { ftp })
   })
 

@@ -129,6 +129,7 @@
 </template>
 
 <script setup lang="ts">
+  import { currentDateLocale } from '~/utils/date-locale'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
@@ -306,7 +307,7 @@
 
   function formatConvertedValue(value: number) {
     const normalized = showVelocityAsSpeed.value ? normalizeVelocityValue(value) : value
-    return Number.isInteger(normalized) ? normalized.toString() : normalized.toFixed(1)
+    return formatNumber(normalized, Number.isInteger(normalized) ? 0 : 1)
   }
 
   const chartUnit = computed(() => {
@@ -383,7 +384,12 @@
   function parseCurrentValue(raw: string | number): number | null {
     if (typeof raw === 'number' && Number.isFinite(raw)) return raw
     if (typeof raw !== 'string') return null
-    const numeric = Number(raw.replace(/[^0-9.+-]/g, ''))
+    // The text is written the way the interface language writes numbers: 1.234,5 in German.
+    const parts = new Intl.NumberFormat(currentDateLocale().code).formatToParts(1234567.8)
+    const group = parts.find((part) => part.type === 'group')?.value ?? ','
+    const decimal = parts.find((part) => part.type === 'decimal')?.value ?? '.'
+    const plain = raw.replaceAll(group, '').replaceAll(decimal, '.')
+    const numeric = Number(plain.replace(/[^0-9.+-]/g, ''))
     return Number.isFinite(numeric) ? numeric : null
   }
 
@@ -456,7 +462,7 @@
   }
 
   function formatPercent(value: number) {
-    return `${Math.abs(value).toFixed(1)}%`
+    return `${formatNumber(Math.abs(value), 1)}%`
   }
 
   async function fetchMetricHistory() {

@@ -81,7 +81,7 @@
             <div class="shrink-0 text-xs tabular-nums text-muted sm:text-right">
               <p>
                 <span class="text-sm font-medium text-highlighted">
-                  {{ Math.round(item.nutrients_per_100g.calories_kcal) }} kcal
+                  {{ formatNumber(item.nutrients_per_100g.calories_kcal) }} kcal
                 </span>
                 / 100 g
               </p>
@@ -156,7 +156,7 @@
                 {{ t('history_table_calories') }}
               </div>
               <div class="text-base font-semibold text-highlighted">
-                {{ calculatedPortion.calories }}
+                {{ formatNumber(calculatedPortion.calories) }}
               </div>
             </div>
             <div>
@@ -164,7 +164,7 @@
                 {{ t('history_table_carbs') }}
               </div>
               <div class="text-base font-semibold text-highlighted">
-                {{ calculatedPortion.carbs_g }} g
+                {{ formatNumber(calculatedPortion.carbs_g, 1, { trimZeros: true }) }} g
               </div>
             </div>
             <div>
@@ -172,7 +172,7 @@
                 {{ t('history_table_protein') }}
               </div>
               <div class="text-base font-semibold text-highlighted">
-                {{ calculatedPortion.protein_g }} g
+                {{ formatNumber(calculatedPortion.protein_g, 1, { trimZeros: true }) }} g
               </div>
             </div>
             <div>
@@ -180,7 +180,7 @@
                 {{ t('history_table_fat') }}
               </div>
               <div class="text-base font-semibold text-highlighted">
-                {{ calculatedPortion.fat_g }} g
+                {{ formatNumber(calculatedPortion.fat_g, 1, { trimZeros: true }) }} g
               </div>
             </div>
           </div>

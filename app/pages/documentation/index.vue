@@ -40,7 +40,7 @@
         v-for="section in sections"
         :key="section"
         :to="`/documentation/${section}`"
-        class="flex flex-col rounded-xl border border-default p-4 sm:p-6 hover:border-primary"
+        class="flex flex-col rounded-xl border border-default p-4 sm:p-5 hover:border-primary"
       >
         <h2 class="text-lg font-semibold text-highlighted">{{ t(`docs_index_${section}`) }}</h2>
         <p class="mt-2 mb-4">{{ t(`docs_index_${section}_desc`) }}</p>

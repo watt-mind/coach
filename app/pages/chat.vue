@@ -76,6 +76,8 @@
   const editingContent = ref('')
   const savingEditedMessage = ref(false)
   const chatViewportHeight = ref('100dvh')
+  // The on-screen keyboard covers the "Viewing as" bar, so the chat needs no room for it then.
+  const keyboardOpen = ref(false)
   let visualViewportListener: (() => void) | null = null
   let previousDocumentOverflow = ''
   let previousBodyOverflow = ''
@@ -1025,6 +1027,7 @@
       const updateViewportHeight = () => {
         const viewportHeight = window.visualViewport?.height || window.innerHeight
         chatViewportHeight.value = `${Math.round(viewportHeight)}px`
+        keyboardOpen.value = window.innerHeight - viewportHeight > 120
       }
 
       updateViewportHeight()
@@ -2234,7 +2237,11 @@
   <UDashboardPanel
     id="chat"
     class="overflow-hidden"
-    :style="{ height: chatViewportHeight }"
+    :style="{
+      height: keyboardOpen
+        ? chatViewportHeight
+        : `calc(${chatViewportHeight} - var(--view-as-bar, 0px))`
+    }"
     :ui="{ body: 'p-0 min-h-0 overflow-hidden' }"
   >
     <template #header>
@@ -2275,7 +2282,6 @@
                 icon="i-ph-chat-circle-dots-bold"
                 :aria-label="t('nav_new_chat')"
                 size="sm"
-                class="font-semibold"
                 @click="
                   () => {
                     void createNewChat()

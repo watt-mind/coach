@@ -40,7 +40,7 @@
                 {{ t('usage_total_cost') }}
               </div>
               <div class="text-3xl font-semibold text-success mb-1">
-                ${{ (data?.summary?.totalCost ?? 0).toFixed(4) }}
+                ${{ formatDecimal(data?.summary?.totalCost ?? 0, 4) }}
               </div>
               <div class="text-sm text-success">
                 {{ t('usage_requests_count', { count: data?.summary?.totalCalls ?? 0 }) }}
@@ -59,7 +59,7 @@
                 {{ t('usage_success_rate') }}
               </div>
               <div class="text-3xl font-semibold text-highlighted mb-1">
-                {{ (data.summary.successRate ?? 0).toFixed(1) }}%
+                {{ formatDecimal(data.summary.successRate ?? 0, 1) }}%
               </div>
               <div class="text-sm text-info">
                 {{
@@ -83,7 +83,7 @@
                 {{ t('usage_avg_response') }}
               </div>
               <div class="text-3xl font-semibold text-highlighted mb-1">
-                {{ ((data.summary.avgDuration ?? 0) / 1000).toFixed(2) }}s
+                {{ formatDecimal((data.summary.avgDuration ?? 0) / 1000, 2) }} s
               </div>
               <div class="text-sm text-muted">
                 {{ t('usage_tokens_used', { tokens: formatNumber(data.summary.totalTokens) }) }}
@@ -98,6 +98,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatNumber as formatDecimal } from '~/utils/number-format'
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('settings')
@@ -128,10 +129,10 @@
   function formatNumber(num: number | null | undefined): string {
     if (!num || num === 0) return '0'
     if (num >= 1000000) {
-      return (num / 1000000).toFixed(1) + 'M'
+      return formatDecimal(num / 1000000, 1) + 'M'
     } else if (num >= 1000) {
-      return (num / 1000).toFixed(1) + 'K'
+      return formatDecimal(num / 1000, 1) + 'K'
     }
-    return num.toString()
+    return formatDecimal(num)
   }
 </script>

@@ -420,35 +420,37 @@
       return formatHeight(userStore.profile.height, userStore.profile.heightUnits)
 
     // Training load
-    if (key === 'ctl') return (pmcData.value?.summary?.currentCTL ?? 0).toFixed(0)
-    if (key === 'atl') return (pmcData.value?.summary?.currentATL ?? 0).toFixed(0)
-    if (key === 'tsb') return (pmcData.value?.summary?.currentTSB ?? 0).toFixed(0)
+    if (key === 'ctl') return formatNumber(pmcData.value?.summary?.currentCTL ?? 0)
+    if (key === 'atl') return formatNumber(pmcData.value?.summary?.currentATL ?? 0)
+    if (key === 'tsb') return formatNumber(pmcData.value?.summary?.currentTSB ?? 0)
 
     // Core performance
-    if (key === 'ftp') return (userStore.defaultProfileFtp || '?') + 'W'
-    if (key === 'rideFtp') return (userStore.rideFtp || '?') + 'W'
-    if (key === 'runFtp') return (userStore.runFtp || '?') + 'W'
-    if (key === 'swimFtp') return (userStore.swimFtp || '?') + 'W'
-    if (key === 'skiFtp') return (userStore.skiFtp || '?') + 'W'
+    if (key === 'ftp') return (userStore.defaultProfileFtp || '?') + ' W'
+    if (key === 'rideFtp') return (userStore.rideFtp || '?') + ' W'
+    if (key === 'runFtp') return (userStore.runFtp || '?') + ' W'
+    if (key === 'swimFtp') return (userStore.swimFtp || '?') + ' W'
+    if (key === 'skiFtp') return (userStore.skiFtp || '?') + ' W'
     if (key === 'weight')
-      return (userStore.displayWeight?.toFixed(1) || '?') + userStore.weightUnitLabel
+      return `${userStore.displayWeight == null ? '?' : formatNumber(userStore.displayWeight, 1)} ${userStore.weightUnitLabel}`
     if (key === 'wKg') {
       if (!userStore.currentWkg) return '?'
-      return userStore.currentWkg.toFixed(2)
+      return formatNumber(userStore.currentWkg, 2)
     }
     if (key === 'wPrime')
-      return userStore.currentWPrime ? (userStore.currentWPrime / 1000).toFixed(1) + 'kJ' : '?'
+      return userStore.currentWPrime ? formatNumber(userStore.currentWPrime / 1000, 1) + ' kJ' : '?'
     if (key === 'thresholdPace') return userStore.currentThresholdPace || '?'
 
     // Wellness
     if (key === 'sleep')
-      return userStore.profile.recentSleep ? userStore.profile.recentSleep.toFixed(1) + 'h' : '?'
+      return userStore.profile.recentSleep
+        ? formatNumber(userStore.profile.recentSleep, 1) + ' h'
+        : '?'
     if (key === 'hrv')
-      return userStore.profile.recentHRV ? Math.round(userStore.profile.recentHRV) + 'ms' : '?'
+      return userStore.profile.recentHRV ? formatNumber(userStore.profile.recentHRV) + ' ms' : '?'
     if (key === 'rhr') return (userStore.profile.restingHr || '?') + ' bpm'
     if (key === 'bodyFat')
       return userStore.profile.recentBodyFat != null
-        ? userStore.profile.recentBodyFat.toFixed(1) + '%'
+        ? formatNumber(userStore.profile.recentBodyFat, 1) + '%'
         : '?'
     if (key === 'recovery') return (userStore.profile.recentRecoveryScore || '?') + '%'
     if (key === 'readiness') return userStore.profile.recentReadiness || '?'

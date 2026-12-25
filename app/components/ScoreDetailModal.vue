@@ -13,7 +13,7 @@
         <!-- Score Display Section -->
         <div class="flex items-center gap-6">
           <div class="flex-shrink-0 text-center">
-            <div :class="['text-3xl font-semibold font-sans tracking-tight', scoreColorClass]">
+            <div class="text-3xl font-semibold tracking-tight text-highlighted">
               {{ displayScore }}
             </div>
             <div class="text-xs font-medium text-muted mt-1">
@@ -43,7 +43,7 @@
             <h3 class="text-sm font-semibold text-highlighted">
               {{ t('score_executive_summary') }}
             </h3>
-            <p class="text-sm text-default leading-relaxed font-medium">
+            <p class="text-sm text-default leading-relaxed">
               {{ analysisData.executive_summary }}
             </p>
           </div>
@@ -53,11 +53,11 @@
             <h3 class="text-sm font-semibold text-highlighted">
               {{ t('score_detailed_analysis') }}
             </h3>
-            <div class="grid gap-4">
+            <div class="divide-y divide-default">
               <div
                 v-for="(section, idx) in analysisData.sections"
                 :key="idx"
-                class="space-y-3 border-t border-default pt-4 first:border-t-0 first:pt-0"
+                class="space-y-3 py-4 first:pt-0 last:pb-0"
               >
                 <div class="flex items-center justify-between">
                   <span class="font-semibold text-highlighted">{{ section.title }}</span>
@@ -100,12 +100,12 @@
               <div
                 v-for="(rec, idx) in analysisData.recommendations"
                 :key="idx"
-                class="flex items-start gap-4"
+                class="flex items-start gap-3"
               >
                 <div>
                   <UIcon
                     :name="getPriorityIcon(rec.priority)"
-                    :class="['w-6 h-6 flex-shrink-0', getPriorityColor(rec.priority)]"
+                    :class="['mt-0.5 size-5 shrink-0', getPriorityColor(rec.priority)]"
                   />
                 </div>
                 <div class="flex-1 space-y-1">
@@ -125,7 +125,7 @@
             {{ t('score_analysis_details') }}
           </h3>
           <div class="prose prose-sm dark:prose-invert max-w-none">
-            <p class="text-default leading-relaxed whitespace-pre-line font-medium">
+            <p class="text-default leading-relaxed whitespace-pre-line">
               {{ explanation }}
             </p>
           </div>
@@ -143,7 +143,7 @@
               class="flex items-start gap-3"
             >
               <UIcon name="i-ph-seal-check-bold" class="w-5 h-5 text-primary flex-shrink-0" />
-              <span class="text-sm text-default font-medium leading-tight">{{ action }}</span>
+              <span class="text-sm text-default">{{ action }}</span>
             </div>
           </div>
         </div>
@@ -207,7 +207,7 @@
 
   const displayScore = computed(() => {
     if (props.score === null || props.score === undefined) return '--'
-    return Number.isInteger(props.score) ? props.score.toString() : props.score.toFixed(1)
+    return formatNumber(props.score, Number.isInteger(props.score) ? 0 : 1)
   })
 
   const scoreColorClass = computed(() => {

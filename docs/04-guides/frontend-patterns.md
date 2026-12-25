@@ -34,9 +34,13 @@ Change a value there, not in a page.
 - The title stands in the body, at the top left of the content, on every page that a menu leads to and on reading pages. It stands in the bar at the top only where the page is a tool that needs the whole height (calendar, map, chat, chart builder, plan architect) or a short step with a way back (connecting a service).
 - Pages with a row of tabs (settings, profile) show the name of the open tab as their title and don't center their content, so that the title stays where it is from tab to tab.
 - A title starts at the same edge as the cards below it, also on phones: no `px-1` of its own.
+- A page that a list or another page opens has `<UiBackButton to="/reports" label="…">` in the bar at the top. `history` returns to the page the reader came from, `icon-only` is for pages with their title in the bar.
 - A page has one title. Add a line under it only when it tells the reader something, such as a date.
 - Stored values without a translation go through `enumLabel()`: `IN_PROGRESS` becomes `In progress`.
-- Dates go through `useFormat()`, which follows the interface language.
+- Dates go through `useFormat()`, which follows the interface language. Numbers with decimals or thousands go through `formatNumber(value, digits)`: 7.8 in English, 7,8 in German. `toFixed()` is for charts, styles and requests only.
+- A unit has a space before it: `48 g`, `2.1 L`, `7.8 h`, `320 kcal`. Only `%` in English and `°` stand close.
+- A change is named by what it means, not by its direction: `useTrend` says "Better" when resting heart rate falls.
+- Jobs, states and ids of the system never show. `backgroundTaskLabel()` names what a job does, `backgroundTaskStatusKey()` its state.
 
 ### Order of a page
 
@@ -44,7 +48,7 @@ Change a value there, not in a page.
 - Everything after that goes into `<UiFold title summary>`. The summary holds the result, so that it can be read without opening. `open="desktop"` opens it where there is room; the content is built on first opening.
 - A number that appears twice on a page, such as a headline and the end of its chart, comes from one source.
 - Plain words and sentence case. Explain a method or a formula behind an info button, not in the page.
-- Below 1024 px, where the side menu is folded away, phones and tablets have a tab bar (`LayoutBottomNav`) with the five main entries. The round chat button (`AiQuickCapture`) only shows from 1280 px, where it does not cover the cards. Pages that need the whole height, such as the chat, hide it through `hasBottomNav` in `app/layouts/default.vue`.
+- Below 1024 px, where the side menu is folded away, phones and tablets have a tab bar (`LayoutBottomNav`) with the five main entries. The round chat button (`AiQuickCapture`) only shows from 1280 px, where it does not cover the cards. Pages that need the whole height, such as the chat, hide it through `hasBottomNav` in `app/layouts/default.vue`. The "Viewing as" bar of coaches (`app-view-as`) gets its own room there through `--view-as-bar` in `app/assets/css/main.css`, so it does not cover a text box or the end of a page. Do the same for anything else that floats at the bottom of every page.
 
 ### Surfaces
 
@@ -52,6 +56,7 @@ Change a value there, not in a page.
 - One level of cards. Group content inside a card with space, a heading or a `border-default` line. A quiet area inside a card is `bg-muted` with `rounded-lg` and no border. Only things you can pick or drag are boxes of their own.
 - The same card on phones and on large screens. `UDashboardPanel` brings the page padding; pages add none.
 - Summary numbers use `<UiStatCard>`, with `flat` inside a card.
+- One scroller per page. `overflow-x-hidden` makes a second one that cuts the page off at the bottom, so use `overflow-x-clip`.
 
 ### Colour
 
@@ -173,9 +178,9 @@ Every dialog has the same frame, drawn by Nuxt UI. `tests/unit/app/member-area-s
 
 ## Empty, Loading and Failed
 
-- **Empty:** one sentence on what will be here and one button that gets it there. No row of zeros and no chart without data.
-- **Loading:** `USkeleton` in the shape of the content; a spinning `circle-notch` only inside a button or a line.
-- **Failed:** what did not work, in plain words, and a way to try again. Never the raw error.
+- **Empty:** one sentence on what will be here and one button that gets it there. No row of zeros and no chart without data. A page with nothing to show has one card with that sentence and at most two buttons, instead of its empty charts.
+- **Loading:** `<UiPageSkeleton>` for a page, `USkeleton` in the shape of the content for a part of it; a spinning `circle-notch` only inside a button or a line.
+- **Failed:** what did not work, in plain words, and a way to try again. Never the raw error, and never the text for an empty page.
 - Too little data for a verdict is said as such, not shown as a warning.
 
 ## Services and Their Data

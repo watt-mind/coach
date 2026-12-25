@@ -5,7 +5,7 @@
       <USkeleton class="h-8 w-72 max-w-full" />
       <USkeleton class="h-6 w-40" />
     </div>
-    <div class="space-y-4 rounded-xl border border-default bg-default p-4 sm:p-6">
+    <div class="space-y-4 rounded-xl border border-default bg-default p-4 sm:p-5">
       <USkeleton class="h-4 w-28" />
       <div class="max-w-prose space-y-2">
         <USkeleton class="h-6 w-full" />

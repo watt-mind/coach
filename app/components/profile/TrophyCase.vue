@@ -47,7 +47,7 @@
   })
 
   function formatValue(pb: any) {
-    if (pb.unit === 'm') return `${elevationValue(pb.value)}`
+    if (pb.unit === 'm') return formatNumber(elevationValue(pb.value))
     if (pb.unit === 's') return personalBestTime(pb.value)
     return `${Math.round(pb.value)}`
   }

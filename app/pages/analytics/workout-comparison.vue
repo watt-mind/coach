@@ -452,7 +452,7 @@
 
   function formatDuration(seconds: number | null | undefined) {
     if (!seconds) return '—'
-    if (seconds >= 3600) return `${(seconds / 3600).toFixed(1)} h`
+    if (seconds >= 3600) return `${formatNumber(seconds / 3600, 1)} h`
     return `${Math.round(seconds / 60)} min`
   }
 
@@ -463,7 +463,7 @@
 
   function formatLoad(value: number | null | undefined, suffix?: string) {
     if (value === null || value === undefined) return '—'
-    const rounded = Math.round(value)
+    const rounded = formatNumber(value)
     return suffix ? `${rounded} ${suffix}` : t.value('load_value', { value: rounded })
   }
 
@@ -719,19 +719,7 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <div class="flex items-center gap-1">
-            <UDashboardSidebarCollapse />
-            <UButton
-              color="neutral"
-              variant="ghost"
-              icon="i-ph-arrow-left-bold"
-              to="/analytics"
-              :aria-label="t('back_to_analytics')"
-              :title="t('back_to_analytics')"
-            >
-              <span class="hidden min-[1800px]:inline">{{ t('back_to_analytics') }}</span>
-            </UButton>
-          </div>
+          <UiBackButton to="/analytics" :label="t('back_to_analytics')" icon-only />
         </template>
         <template #title>{{ t('workout_comparison') }}</template>
         <template #right>
@@ -1019,7 +1007,7 @@
                           <span v-if="getStressScore(workout)">{{
                             getStressScoreUnit(workout) === 'TRIMP'
                               ? formatStressScore(workout)
-                              : t('load_value', { value: Math.round(getStressScore(workout)) })
+                              : t('load_value', { value: formatNumber(getStressScore(workout)) })
                           }}</span>
                         </div>
                       </div>

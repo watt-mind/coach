@@ -6,10 +6,7 @@
         :title="t('upload_nav_title', 'Upload Workouts')"
       >
         <template #leading>
-          <UDashboardSidebarCollapse />
-          <UButton to="/data" color="neutral" variant="ghost" icon="i-ph-arrow-left-bold">
-            {{ t('upload_back_to_data', 'Back to Data') }}
-          </UButton>
+          <UiBackButton to="/data" :label="t('upload_back_to_data', 'Back to Data')" />
         </template>
         <template #right>
           <ClientOnly>
@@ -297,7 +294,7 @@
     const k = 1024
     const sizes = ['B', 'KB', 'MB', 'GB']
     const i = Math.floor(Math.log(bytes) / Math.log(k))
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i]
+    return formatNumber(bytes / Math.pow(k, i), 1, { trimZeros: true }) + ' ' + sizes[i]
   }
 
   const { refresh: refreshRuns } = useUserRuns()

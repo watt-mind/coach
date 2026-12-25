@@ -9,12 +9,14 @@
       <div class="space-y-4">
         <div>
           <p class="text-3xl font-semibold tabular-nums text-highlighted">
-            {{ actualLiters.toFixed(1) }} L
+            {{ formatNumber(actualLiters, 1) }} L
           </p>
           <p class="text-xs font-medium text-muted">{{ t('hydration_modal_logged') }}</p>
           <div class="mt-3 flex items-center justify-between text-sm">
             <span class="text-muted">{{ t('hydration_modal_daily_target') }}</span>
-            <span class="font-semibold text-highlighted">{{ targetLiters.toFixed(1) }} L</span>
+            <span class="font-semibold text-highlighted"
+              >{{ formatNumber(targetLiters, 1) }} L</span
+            >
           </div>
           <div class="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-accented">
             <div
@@ -120,7 +122,7 @@
       {
         label: t.value('hydration_modal_baseline'),
         description: t.value('hydration_modal_baseline_desc'),
-        value: `+${(baseHydrationMl / 1000).toFixed(1)} L`
+        value: `+${formatNumber(baseHydrationMl / 1000, 1)} L`
       }
     ]
 
@@ -131,7 +133,7 @@
           sweatRateSource.value === 'manual'
             ? t.value('hydration_modal_replacement_manual')
             : t.value('hydration_modal_replacement_estimated'),
-        value: `+${(workoutReplacementMl.value / 1000).toFixed(1)} L`
+        value: `+${formatNumber(workoutReplacementMl.value / 1000, 1)} L`
       })
     }
 
@@ -139,16 +141,16 @@
       items.push({
         label: t.value('hydration_modal_sweat_rate'),
         description: t.value('hydration_modal_sweat_rate_desc', {
-          hours: workoutDurationHours.value.toFixed(1)
+          hours: formatNumber(workoutDurationHours.value, 1)
         }),
-        value: `${impliedSweatRate.value.toFixed(2)} L/h`
+        value: `${formatNumber(impliedSweatRate.value, 2)} L/h`
       })
     }
 
     items.push({
       label: t.value('hydration_modal_intake'),
       description: t.value('hydration_modal_intake_desc'),
-      value: `${actualLiters.value.toFixed(1)} L`
+      value: `${formatNumber(actualLiters.value, 1)} L`
     })
 
     return items

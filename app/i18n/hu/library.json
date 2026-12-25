@@ -332,7 +332,6 @@
   "workout_toast_ready": "A struktúra elkészült",
   "workout_toast_ready_desc": "Az AI elkészült a struktúrával.",
   "workout_toast_submit_failed": "Nem sikerült elküldeni a módosítást",
-  "workout_back": "Vissza",
   "workout_build_ai": "Struktúra készítése AI-val",
   "workout_chat": "Csevegés",
   "workout_cancel": "Mégse",

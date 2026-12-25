@@ -622,7 +622,9 @@
                     <template v-else>
                       <div class="text-xs text-muted mb-1">W'</div>
                       <div class="text-xl font-semibold h-7">
-                        {{ item.content.wPrime ? (item.content.wPrime / 1000).toFixed(1) : '-' }}
+                        {{
+                          item.content.wPrime ? formatNumber(item.content.wPrime / 1000, 1) : '-'
+                        }}
                         <span v-if="item.content.wPrime" class="text-xs text-muted">kJ</span>
                       </div>
                       <div class="text-2xs text-muted mt-1">
@@ -1057,16 +1059,18 @@
               <div class="grid grid-cols-2 gap-2 text-xs text-toned pl-6">
                 <div v-if="sport.ftp" class="flex justify-between">
                   <span>FTP:</span>
-                  <span class="tabular-nums font-medium text-highlighted">{{ sport.ftp }}W</span>
+                  <span class="tabular-nums font-medium text-highlighted">{{ sport.ftp }} W</span>
                 </div>
                 <div v-if="sport.lthr" class="flex justify-between">
                   <span>LTHR:</span>
-                  <span class="tabular-nums font-medium text-highlighted">{{ sport.lthr }}bpm</span>
+                  <span class="tabular-nums font-medium text-highlighted"
+                    >{{ sport.lthr }} bpm</span
+                  >
                 </div>
                 <div v-if="sport.maxHr" class="flex justify-between">
                   <span>{{ t('sports_max_hr_label') }}</span>
                   <span class="tabular-nums font-medium text-highlighted"
-                    >{{ sport.maxHr }}bpm</span
+                    >{{ sport.maxHr }} bpm</span
                   >
                 </div>
                 <div v-if="sport.powerZones" class="flex justify-between col-span-2">
@@ -2403,7 +2407,7 @@
 
   function formatDetectedMetricValue(metric: string, value: number | null | undefined) {
     if (value === null || value === undefined) return '-'
-    if (metric === 'ftp') return `${Math.round(value)}W`
+    if (metric === 'ftp') return `${formatNumber(value)} W`
     if (metric === 'lthr' || metric === 'maxHr') return `${Math.round(value)} bpm`
     if (metric === 'thresholdPace') {
       const detectUnit =

@@ -19,7 +19,7 @@
     <!-- Name, sport and numbers -->
     <section
       v-else-if="template"
-      :class="pageTitle && 'rounded-xl border border-default bg-default p-4 sm:p-6'"
+      :class="pageTitle && 'rounded-xl border border-default bg-default p-4 sm:p-5'"
     >
       <h1
         v-if="pageTitle"

@@ -82,7 +82,6 @@
               icon="i-ph-link-break-bold"
               :loading="isUnlinking"
               :title="t('quick_unlink_from_plan')"
-              class="font-semibold text-2xs"
               @click="
                 () => {
                   void unlinkWorkout()
@@ -515,7 +514,11 @@
       { label: t.value('quick_avg_hr'), value: workout.averageHr, unit: 'bpm' },
       { label: t.value('quick_avg_power'), value: workout.averageWatts, unit: 'W' },
       { label: t.value('quick_norm_power'), value: workout.normalizedPower, unit: 'W' },
-      { label: t.value('quick_energy'), value: workout.kilojoules, unit: 'kJ' },
+      {
+        label: t.value('quick_energy'),
+        value: workout.kilojoules && formatNumber(workout.kilojoules),
+        unit: 'kJ'
+      },
       { label: 'RPE', value: workout.rpe, unit: '/ 10' }
     ].filter((stat) => stat.value)
   })

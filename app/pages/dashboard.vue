@@ -73,13 +73,11 @@
     <template #body>
       <div>
         <ClientOnly>
-          <!-- Loading State -->
-          <div
-            v-if="isLoading || onboardingStatusLoading"
-            class="flex justify-center items-center py-24 min-h-[60vh]"
-          >
-            <UIcon name="i-ph-circle-notch-bold" class="w-10 h-10 animate-spin text-muted" />
-          </div>
+          <template #fallback>
+            <DashboardTodaySkeleton />
+          </template>
+
+          <DashboardTodaySkeleton v-if="isLoading || onboardingStatusLoading" />
 
           <!-- Onboarding View (New User) -->
           <div
@@ -96,7 +94,7 @@
           <!-- Dashboard Grid -->
           <template v-else>
             <div class="mx-auto max-w-7xl space-y-3 sm:space-y-5">
-              <header class="px-4 pt-2 sm:px-0">
+              <header>
                 <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
                   {{ $t({ key: 'navigation_section_today', ns: 'common' }) }}
                 </h1>

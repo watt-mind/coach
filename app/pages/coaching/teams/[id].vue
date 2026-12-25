@@ -3,16 +3,7 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <div class="flex items-center gap-1">
-            <UDashboardSidebarCollapse />
-            <UButton
-              :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-              color="neutral"
-              variant="ghost"
-              icon="i-ph-arrow-left-bold"
-              to="/coaching/team"
-            />
-          </div>
+          <UiBackButton to="/coaching/team" />
         </template>
         <template #right>
           <div class="flex items-center gap-2">
@@ -217,7 +208,7 @@
               <UCard
                 v-if="canShareAthleteInvite"
                 class="overflow-hidden"
-                :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }"
+                :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }"
               >
                 <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
                   <div class="space-y-3 max-w-2xl">

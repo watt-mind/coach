@@ -12,11 +12,13 @@
       <div class="space-y-4">
         <div>
           <p class="text-3xl font-semibold tabular-nums text-highlighted">
-            {{ Math.round(actual) }} <span class="text-base text-muted">{{ unit }}</span>
+            {{ formatNumber(actual) }} <span class="text-base text-muted">{{ unit }}</span>
           </p>
           <div class="mt-3 flex items-center justify-between text-sm">
             <span class="text-muted">{{ t('total_daily_target') }}</span>
-            <span class="font-semibold text-highlighted">{{ Math.round(target) }} {{ unit }}</span>
+            <span class="font-semibold text-highlighted"
+              >{{ formatNumber(target) }} {{ unit }}</span
+            >
           </div>
           <div class="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-accented">
             <div
@@ -127,12 +129,12 @@
       items.push({
         label: t.value('item_metabolic_baseline'),
         description: t.value('item_metabolic_baseline_desc', { state: props.fuelState }),
-        value: `${base.toFixed(1)} g/kg`
+        value: `${formatNumber(base, 1)} g/kg`
       })
       items.push({
         label: t.value('item_sensitivity'),
         description: t.value('item_sensitivity_desc'),
-        value: `× ${s.fuelingSensitivity || 1.0}`
+        value: `× ${formatNumber(s.fuelingSensitivity || 1.0, 2, { trimZeros: true })}`
       })
       if (s.targetAdjustmentPercent) {
         items.push({
@@ -146,19 +148,19 @@
         items.push({
           label: t.value('item_window_alloc'),
           description: t.value('item_window_alloc_carbs_desc'),
-          value: `${Math.round(workoutAllocation)} g`
+          value: `${formatNumber(workoutAllocation)} g`
         })
         if (baseAllocation > 0) {
           items.push({
             label: t.value('item_daily_base_alloc'),
             description: t.value('item_daily_base_alloc_desc'),
-            value: `${Math.round(baseAllocation)} g`
+            value: `${formatNumber(baseAllocation)} g`
           })
         } else if (fallbackBaseAllocation > 0) {
           items.push({
             label: t.value('item_unassigned'),
             description: t.value('item_unassigned_carbs_desc'),
-            value: `${Math.round(fallbackBaseAllocation)} g`
+            value: `${formatNumber(fallbackBaseAllocation)} g`
           })
         }
       }
@@ -167,20 +169,20 @@
       items.push({
         label: t.value('item_final_intensity'),
         description: t.value('item_final_intensity_carbs_desc'),
-        value: `${finalGkg.toFixed(2)} g/kg`
+        value: `${formatNumber(finalGkg, 2)} g/kg`
       })
       items.push({
         label: t.value('item_energy'),
         description: t.value('item_energy_carbs_desc'),
-        value: `${Math.round(target * 4)} kcal`
+        value: `${formatNumber(target * 4)} kcal`
       })
       items.push({
         label: t.value('item_progress'),
         description: t.value('item_progress_desc'),
         value:
           actual >= target
-            ? t.value('grams_above', { grams: Math.round(actual - target) })
-            : t.value('grams_remaining', { grams: Math.round(target - actual) })
+            ? t.value('grams_above', { grams: formatNumber(actual - target) })
+            : t.value('grams_remaining', { grams: formatNumber(target - actual) })
       })
     } else if (props.label === 'Protein') {
       const workoutAllocation = sumWindowMacro('targetProtein', [
@@ -197,50 +199,50 @@
       items.push({
         label: t.value('item_muscle'),
         description: t.value('item_muscle_desc'),
-        value: `${s.baseProteinPerKg || 1.6} g/kg`
+        value: `${formatNumber(s.baseProteinPerKg || 1.6, 2, { trimZeros: true })} g/kg`
       })
       items.push({
         label: t.value('item_weight'),
         description: t.value('item_weight_desc'),
-        value: `${w.toFixed(1)} kg`
+        value: `${formatNumber(w, 1)} kg`
       })
       if (totalAllocation > 0) {
         items.push({
           label: t.value('item_recovery_alloc'),
           description: t.value('item_recovery_alloc_desc'),
-          value: `${Math.round(workoutAllocation)} g`
+          value: `${formatNumber(workoutAllocation)} g`
         })
         if (baseAllocation > 0) {
           items.push({
             label: t.value('item_meal_alloc'),
             description: t.value('item_meal_alloc_protein_desc'),
-            value: `${Math.round(baseAllocation)} g`
+            value: `${formatNumber(baseAllocation)} g`
           })
         } else if (fallbackBaseAllocation > 0) {
           items.push({
             label: t.value('item_unassigned'),
             description: t.value('item_unassigned_protein_desc'),
-            value: `${Math.round(fallbackBaseAllocation)} g`
+            value: `${formatNumber(fallbackBaseAllocation)} g`
           })
         }
       }
       items.push({
         label: t.value('item_final_intensity'),
         description: t.value('item_final_intensity_desc'),
-        value: `${finalGkg.toFixed(2)} g/kg`
+        value: `${formatNumber(finalGkg, 2)} g/kg`
       })
       items.push({
         label: t.value('item_energy'),
         description: t.value('item_energy_protein_desc'),
-        value: `${Math.round(target * 4)} kcal`
+        value: `${formatNumber(target * 4)} kcal`
       })
       items.push({
         label: t.value('item_progress'),
         description: t.value('item_progress_desc'),
         value:
           actual >= target
-            ? t.value('grams_above', { grams: Math.round(actual - target) })
-            : t.value('grams_remaining', { grams: Math.round(target - actual) })
+            ? t.value('grams_above', { grams: formatNumber(actual - target) })
+            : t.value('grams_remaining', { grams: formatNumber(target - actual) })
       })
     } else if (props.label === 'Fat') {
       const workoutAllocation = sumWindowMacro('targetFat', [
@@ -257,50 +259,50 @@
       items.push({
         label: t.value('item_hormonal'),
         description: t.value('item_hormonal_desc'),
-        value: `${s.baseFatPerKg || 1.0} g/kg`
+        value: `${formatNumber(s.baseFatPerKg || 1.0, 2, { trimZeros: true })} g/kg`
       })
       items.push({
         label: t.value('item_weight'),
         description: t.value('item_weight_desc'),
-        value: `${w.toFixed(1)} kg`
+        value: `${formatNumber(w, 1)} kg`
       })
       if (totalAllocation > 0) {
         items.push({
           label: t.value('item_window_alloc'),
           description: t.value('item_window_alloc_fat_desc'),
-          value: `${Math.round(workoutAllocation)} g`
+          value: `${formatNumber(workoutAllocation)} g`
         })
         if (baseAllocation > 0) {
           items.push({
             label: t.value('item_meal_alloc'),
             description: t.value('item_meal_alloc_fat_desc'),
-            value: `${Math.round(baseAllocation)} g`
+            value: `${formatNumber(baseAllocation)} g`
           })
         } else if (fallbackBaseAllocation > 0) {
           items.push({
             label: t.value('item_unassigned'),
             description: t.value('item_unassigned_fat_desc'),
-            value: `${Math.round(fallbackBaseAllocation)} g`
+            value: `${formatNumber(fallbackBaseAllocation)} g`
           })
         }
       }
       items.push({
         label: t.value('item_final_intensity'),
         description: t.value('item_final_intensity_desc'),
-        value: `${finalGkg.toFixed(2)} g/kg`
+        value: `${formatNumber(finalGkg, 2)} g/kg`
       })
       items.push({
         label: t.value('item_energy'),
         description: t.value('item_energy_fat_desc'),
-        value: `${Math.round(target * 9)} kcal`
+        value: `${formatNumber(target * 9)} kcal`
       })
       items.push({
         label: t.value('item_progress'),
         description: t.value('item_progress_desc'),
         value:
           actual >= target
-            ? t.value('grams_above', { grams: Math.round(actual - target) })
-            : t.value('grams_remaining', { grams: Math.round(target - actual) })
+            ? t.value('grams_above', { grams: formatNumber(actual - target) })
+            : t.value('grams_remaining', { grams: formatNumber(target - actual) })
       })
     } else if (props.label === 'Calories') {
       const fp = props.fuelingPlan?.dailyTotals || props.settings?.fuelingPlan?.dailyTotals || {}
@@ -326,18 +328,18 @@
         items.push({
           label: t.value('item_manual_baseline'),
           description: t.value('item_manual_baseline_desc'),
-          value: `${baseCalories} kcal`
+          value: `${formatNumber(baseCalories)} kcal`
         })
       } else {
         items.push({
           label: t.value('item_base_auto'),
           description: t.value('item_base_auto_desc'),
-          value: `${baseCalories} kcal`
+          value: `${formatNumber(baseCalories)} kcal`
         })
         items.push({
           label: t.value('item_bmr'),
           description: t.value('item_bmr_desc'),
-          value: `${bmrBase} kcal`
+          value: `${formatNumber(bmrBase)} kcal`
         })
       }
 
@@ -349,7 +351,7 @@
             label: w.title || t.value('item_training_demand'),
             description:
               sourceType === 'actual' ? t.value('item_actual_desc') : t.value('item_est_desc'),
-            value: `+${Math.round(w.calories)} kcal`,
+            value: `+${formatNumber(w.calories)} kcal`,
             badgeLabel: sourceType === 'actual' ? t.value('badge_actual') : t.value('badge_est'),
             badgeColor: sourceType === 'actual' ? 'success' : 'neutral',
             badgeTooltip:
@@ -360,7 +362,7 @@
         items.push({
           label: t.value('item_training_demand'),
           description: t.value('item_today_desc'),
-          value: `+${Math.round(fp.activityCalories)} kcal`,
+          value: `+${formatNumber(fp.activityCalories)} kcal`,
           badgeLabel: t.value('badge_est'),
           badgeColor: 'neutral',
           badgeTooltip: t.value('item_planned_tooltip')
@@ -385,7 +387,7 @@
         items.push({
           label: t.value('item_goal_adjustment'),
           description: t.value('item_goal_applied_desc'),
-          value: `${adjustmentValue > 0 ? '+' : ''}${Math.round(adjustmentValue)} kcal`
+          value: `${adjustmentValue > 0 ? '+' : ''}${formatNumber(adjustmentValue)} kcal`
         })
       }
 
@@ -398,7 +400,7 @@
         items.push({
           label: t.value('item_macro_floor'),
           description: t.value('item_macro_floor_desc'),
-          value: `+${macroFloor} kcal`
+          value: `+${formatNumber(macroFloor)} kcal`
         })
       }
     }

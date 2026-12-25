@@ -156,7 +156,6 @@
   "history_filter_over_goal": "超过目标",
   "history_filter_under_goal": "低于目标",
   "history_filter_met_goal": "达成目标（±50 kcal）",
-  "detail_back": "返回",
   "detail_regenerate_plan": "重新生成计划",
   "detail_chat_about": "就此聊天",
   "detail_data_error": "数据错误",

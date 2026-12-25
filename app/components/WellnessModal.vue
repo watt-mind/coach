@@ -68,7 +68,7 @@
               }}</span>
             </div>
             <div class="text-2xl font-semibold text-highlighted">
-              {{ wellnessData.hoursSlept.toFixed(1) }}
+              {{ formatNumber(wellnessData.hoursSlept, 1) }}
               <span class="text-xs font-medium text-muted">{{
                 t('wellness_modal_hours_unit')
               }}</span>
@@ -175,7 +175,7 @@
               <span class="text-xs font-semibold text-default">SpO2</span>
             </div>
             <div class="text-2xl font-semibold text-highlighted">
-              {{ wellnessData.spO2.toFixed(0) }}
+              {{ formatNumber(wellnessData.spO2) }}
               <span class="text-xs font-medium text-muted">%</span>
             </div>
             <div v-if="trendData.length > 0" class="mt-2">
@@ -278,7 +278,7 @@
               color="neutral"
               variant="link"
               size="xs"
-              class="p-0 text-muted hover:text-primary transition-colors font-medium"
+              class="p-0 text-muted hover:text-primary transition-colors"
               :loading="analyzingWellness"
               :disabled="analyzingWellness"
               @click="
@@ -418,13 +418,13 @@
                     <span
                       class="absolute -top-5 left-1/2 -translate-x-1/2 text-2xs font-semibold text-toned whitespace-nowrap"
                     >
-                      {{ day.hrv ? Math.round(day.hrv) + 'ms' : '—' }}
+                      {{ day.hrv ? formatNumber(day.hrv) + ' ms' : '—' }}
                     </span>
                     <div
                       class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
                       {{ formatShortDate(day.date) }}:
-                      {{ day.hrv ? Math.round(day.hrv) + 'ms' : 'N/A' }}
+                      {{ day.hrv ? formatNumber(day.hrv) + ' ms' : 'N/A' }}
                     </div>
                   </div>
                 </div>
@@ -462,13 +462,13 @@
                     <span
                       class="absolute -top-5 left-1/2 -translate-x-1/2 text-2xs font-semibold text-toned whitespace-nowrap"
                     >
-                      {{ day.hoursSlept ? day.hoursSlept.toFixed(1) + 'h' : '—' }}
+                      {{ day.hoursSlept ? formatNumber(day.hoursSlept, 1) + ' h' : '—' }}
                     </span>
                     <div
                       class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
                       {{ formatShortDate(day.date) }}:
-                      {{ day.hoursSlept ? day.hoursSlept.toFixed(1) + 'h' : 'N/A' }}
+                      {{ day.hoursSlept ? formatNumber(day.hoursSlept, 1) + ' h' : 'N/A' }}
                     </div>
                   </div>
                 </div>
@@ -506,13 +506,13 @@
                     <span
                       class="absolute -top-5 left-1/2 -translate-x-1/2 text-2xs font-semibold text-toned whitespace-nowrap"
                     >
-                      {{ day.restingHr ? day.restingHr + 'bpm' : '—' }}
+                      {{ day.restingHr ? day.restingHr + ' bpm' : '—' }}
                     </span>
                     <div
                       class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
                       {{ formatShortDate(day.date) }}:
-                      {{ day.restingHr ? day.restingHr + 'bpm' : 'N/A' }}
+                      {{ day.restingHr ? day.restingHr + ' bpm' : 'N/A' }}
                     </div>
                   </div>
                 </div>

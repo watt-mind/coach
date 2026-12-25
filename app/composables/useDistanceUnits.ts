@@ -14,7 +14,7 @@ export function useDistanceUnits() {
   const elevationUnit = computed(() => getElevationUnitLabel(units.value))
 
   function distanceValue(meters: number | null | undefined, decimals = 1): string {
-    return convertDistance(meters || 0, units.value).toFixed(decimals)
+    return formatNumber(convertDistance(meters || 0, units.value), decimals)
   }
 
   function distanceText(meters: number | null | undefined, decimals = 1): string {

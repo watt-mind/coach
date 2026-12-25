@@ -3,19 +3,7 @@
     <template #header>
       <UDashboardNavbar :ui="{ title: 'hidden!' }">
         <template #leading>
-          <UButton
-            color="neutral"
-            variant="ghost"
-            icon="i-ph-arrow-left-bold"
-            class="hidden sm:flex"
-            @click="
-              () => {
-                void goBack()
-              }
-            "
-          >
-            {{ t('detail_back') }}
-          </UButton>
+          <UiBackButton to="/activities" history />
         </template>
         <template #right>
           <TriggerMonitorButton />
@@ -194,7 +182,7 @@
             </template>
           </UAlert>
           <!-- What the session is, why, and how hard -->
-          <section class="rounded-xl border border-default bg-default p-4 sm:p-6">
+          <section class="rounded-xl border border-default bg-default p-4 sm:p-5">
             <div class="flex items-center gap-1 text-sm text-muted">
               <UButton
                 :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
@@ -2987,7 +2975,7 @@
   }
 
   function goBack() {
-    router.back()
+    void goBackOr('/activities')
   }
 
   function navigateToNeighbor(direction: 'previous' | 'next') {

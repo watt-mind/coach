@@ -332,7 +332,6 @@
   "workout_toast_ready": "Структура готова",
   "workout_toast_ready_desc": "ИИ закончил создавать структуру.",
   "workout_toast_submit_failed": "Не удалось отправить изменение",
-  "workout_back": "Назад",
   "workout_build_ai": "Создать структуру с ИИ",
   "workout_chat": "Чат",
   "workout_cancel": "Отмена",

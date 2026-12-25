@@ -3,27 +3,14 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <div class="flex items-center gap-1">
-            <UDashboardSidebarCollapse />
-            <UButton
-              :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-              color="neutral"
-              variant="ghost"
-              icon="i-ph-caret-left-bold"
-              @click="
-                () => {
-                  void navigateTo('/library/plans')
-                }
-              "
-            />
-          </div>
+          <UiBackButton to="/library/plans" icon-only />
         </template>
 
         <template #title>
           <ClientOnly>
             <span class="max-lg:sr-only">{{ draftPlan?.name || t('architect_title') }}</span>
             <template #fallback>
-              <span>{{ t('architect_title') }}</span>
+              <span class="max-lg:sr-only">{{ t('architect_title') }}</span>
             </template>
           </ClientOnly>
         </template>
@@ -219,7 +206,7 @@
 
               <!-- Table / Board View Switcher Area -->
               <section v-if="viewMode === 'table'" class="space-y-6">
-                <div class="grid gap-4 2xl:grid-cols-[minmax(860px,1fr)_320px]">
+                <div class="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_320px]">
                   <PlanArchitectBlockTable
                     :block-analytics="blockAnalytics"
                     :week-analytics="weekAnalytics"
@@ -298,8 +285,8 @@
                         <div class="">
                           <div class="text-xs font-medium text-muted">TSS</div>
                           <div class="mt-1 text-sm font-semibold text-highlighted">
-                            {{ selectedWeekAnalytics.scheduledTss }} /
-                            {{ selectedWeekAnalytics.targetTss }}
+                            {{ formatNumber(selectedWeekAnalytics.scheduledTss) }} /
+                            {{ formatNumber(selectedWeekAnalytics.targetTss) }}
                           </div>
                         </div>
                       </div>
@@ -1069,7 +1056,7 @@
       value: formatStrategy(draftPlan.value?.strategy)
     },
     { label: t.value('architect_target_time'), value: formatMinutes(totalTargetMinutes.value) },
-    { label: t.value('architect_target_load'), value: `${totalTargetTss.value} TSS` }
+    { label: t.value('architect_target_load'), value: `${formatNumber(totalTargetTss.value)} TSS` }
   ])
 
   const utilityPanelStats = computed(() => {

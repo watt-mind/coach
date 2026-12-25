@@ -843,7 +843,7 @@
 
   const scoreSummary = (score?: number | null) =>
     score
-      ? `${t.value('fold_overall_score', { score: Math.round(score * 10) / 10 })} · ${periodLabel.value}`
+      ? `${t.value('fold_overall_score', { score: formatNumber(score, 1, { trimZeros: true }) })} · ${periodLabel.value}`
       : periodLabel.value
 
   function openProfileModal(key: string) {

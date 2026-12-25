@@ -3,17 +3,7 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <div class="flex items-center gap-1">
-            <UDashboardSidebarCollapse />
-            <UButton
-              :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-              icon="i-ph-arrow-left-bold"
-              color="neutral"
-              variant="ghost"
-              to="/coaching/athletes"
-              class="mr-2"
-            />
-          </div>
+          <UiBackButton to="/coaching/athletes" />
         </template>
         <template #right>
           <div class="flex items-center gap-2">
@@ -955,13 +945,13 @@
   }
 
   function formatMetricNumber(value: number | null | undefined) {
-    return value === null || value === undefined ? '–' : Math.round(value).toString()
+    return formatNumber(value)
   }
 
   function formatSignedMetricNumber(value: number | null | undefined) {
     if (value === null || value === undefined) return '–'
     const rounded = Math.round(value)
-    return rounded > 0 ? `+${rounded}` : `${rounded}`
+    return rounded > 0 ? `+${formatNumber(rounded)}` : formatNumber(rounded)
   }
 
   function formatDayShort(date: string) {
@@ -988,7 +978,7 @@
 
   function formatTss(tss: number | null | undefined) {
     if (tss === null || tss === undefined) return '–'
-    return `${Math.round(tss)} TSS`
+    return `${formatNumber(tss)} TSS`
   }
 
   function getDaysUntil(date: string) {

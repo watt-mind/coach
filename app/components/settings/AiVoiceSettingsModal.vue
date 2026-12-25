@@ -118,10 +118,6 @@
     }))
   )
 
-  const selectedGeminiVoice = computed(
-    () => geminiVoices.find((voice) => voice.name === geminiVoiceName.value) || geminiVoices[0]
-  )
-
   const selectedVoicePreset = computed(
     () => ttsPresets.value.find((preset) => preset.key === voiceStyle.value) || ttsPresets.value[0]!
   )
@@ -259,14 +255,6 @@
               class="w-full"
               :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
             />
-            <div class="text-sm text-muted">
-              {{
-                t('voice_selected', {
-                  name: selectedGeminiVoice.name,
-                  description: descriptorLabel(selectedGeminiVoice.descriptor)
-                })
-              }}
-            </div>
           </div>
         </div>
 
@@ -290,12 +278,7 @@
               :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
             />
             <div class="text-sm text-muted">
-              {{
-                t('voice_selected', {
-                  name: selectedVoicePreset.label,
-                  description: selectedVoicePreset.description
-                })
-              }}
+              {{ selectedVoicePreset.description }}
             </div>
           </div>
         </div>
@@ -334,9 +317,7 @@
           </div>
         </div>
 
-        <div
-          class="flex items-center justify-between gap-4 rounded-xl border border-default bg-default px-4 py-3"
-        >
+        <div class="flex items-center justify-between gap-4 border-t border-default pt-4">
           <div>
             <div class="text-sm font-medium text-highlighted">
               {{ t('voice_auto_read') }}
@@ -348,9 +329,7 @@
           <USwitch v-model="autoReadMessages" :aria-label="t('voice_auto_read')" />
         </div>
 
-        <div
-          class="flex items-center justify-between gap-4 rounded-xl border border-default bg-default px-4 py-3"
-        >
+        <div class="flex items-center justify-between gap-4 border-t border-default pt-4">
           <div>
             <div class="text-sm font-medium text-highlighted">
               {{ t('voice_test') }}
@@ -376,26 +355,15 @@
     </template>
 
     <template #footer>
-      <div class="flex w-full items-center justify-between gap-3">
-        <div class="text-sm text-muted">
-          {{
-            t('voice_current_default', {
-              name: selectedGeminiVoice.name,
-              style: selectedVoicePreset.label,
-              speed: t(`voice_speed_value_${voiceSpeed}`)
-            })
-          }}
-        </div>
-        <UButton
-          color="primary"
-          :label="t('voice_done')"
-          @click="
-            () => {
-              open = false
-            }
-          "
-        />
-      </div>
+      <UButton
+        color="primary"
+        :label="t('voice_done')"
+        @click="
+          () => {
+            open = false
+          }
+        "
+      />
     </template>
   </UModal>
 </template>

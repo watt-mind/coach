@@ -27,7 +27,7 @@
     { key: 'fat', label: 'Fat', unit: 'g' }
   ]
 
-  const liters = (ml: number) => (ml / 1000).toFixed(1)
+  const liters = (ml: number) => formatNumber(ml / 1000, 1)
 
   const rows = computed(() => {
     const macros = MACROS.map(({ key, label, unit }) => {
@@ -41,8 +41,8 @@
         target,
         title: t.value(`history_table_${key}`),
         isLogged: isFoodLogged.value,
-        actualText: String(Math.round(actual)),
-        targetText: String(Math.round(target))
+        actualText: formatNumber(actual),
+        targetText: formatNumber(target)
       }
     })
 

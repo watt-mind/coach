@@ -92,7 +92,7 @@
         v-for="plan in displayedPlans"
         :key="plan.key"
         :class="[
-          'relative flex flex-col overflow-hidden rounded-xl border bg-default p-4 sm:p-6',
+          'relative flex flex-col overflow-hidden rounded-xl border bg-default p-4 sm:p-5',
           getCardClass(plan),
           getPlanOrderClass(plan)
         ]"

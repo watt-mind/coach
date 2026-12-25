@@ -1,0 +1,32 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { setDateLanguageSource } from '../../../../app/utils/date-locale'
+import { formatNumber } from '../../../../app/utils/number-format'
+
+describe('formatNumber', () => {
+  afterEach(() => setDateLanguageSource(() => 'en'))
+
+  it.each([
+    ['en', '1,234.5'],
+    ['de', '1.234,5'],
+    ['fr', '1 234,5'],
+    ['hu', '1234,5'],
+    ['ja', '1,234.5']
+  ])('writes a number the %s way', (language, text) => {
+    setDateLanguageSource(() => language)
+    expect(formatNumber(1234.5, 1).replace(/\s/g, ' ')).toBe(text)
+  })
+
+  it('keeps the digits asked for, or drops trailing zeros', () => {
+    setDateLanguageSource(() => 'en')
+    expect(formatNumber(8, 1)).toBe('8.0')
+    expect(formatNumber(8, 1, { trimZeros: true })).toBe('8')
+    expect(formatNumber('7.25', 1)).toBe('7.3')
+    expect(formatNumber(-0.3)).toBe('0')
+    expect(formatNumber(-5)).toBe('-5')
+  })
+
+  it('shows a dash when there is no number', () => {
+    expect(formatNumber(null)).toBe('–')
+    expect(formatNumber(undefined, 1)).toBe('–')
+  })
+})

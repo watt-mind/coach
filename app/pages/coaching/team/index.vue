@@ -133,7 +133,7 @@
         <UCard
           v-if="loading || coaches.length"
           class="overflow-hidden"
-          :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }"
+          :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }"
         >
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div class="space-y-1">

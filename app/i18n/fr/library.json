@@ -332,7 +332,6 @@
   "workout_toast_ready": "Structure prête",
   "workout_toast_ready_desc": "L'IA a terminé de générer la structure.",
   "workout_toast_submit_failed": "Impossible d'envoyer l'ajustement",
-  "workout_back": "Retour",
   "workout_build_ai": "Créer la structure avec l'IA",
   "workout_chat": "Discussion",
   "workout_cancel": "Annuler",

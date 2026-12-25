@@ -3,17 +3,7 @@
     <template #header>
       <UDashboardNavbar :title="app?.name || t('loading')">
         <template #leading>
-          <UButton
-            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-ph-arrow-left-bold"
-            color="neutral"
-            variant="ghost"
-            @click="
-              () => {
-                void navigateTo('/developer')
-              }
-            "
-          />
+          <UiBackButton to="/developer" icon-only />
         </template>
         <template #right>
           <UButton
@@ -32,12 +22,9 @@
     </template>
 
     <template #body>
-      <div v-if="pending" class="space-y-8">
-        <USkeleton class="h-64 w-full" />
-        <USkeleton class="h-64 w-full" />
-      </div>
+      <UiPageSkeleton v-if="pending" class="mx-auto w-full max-w-4xl" />
 
-      <div v-else-if="app" class="p-4 sm:p-6 space-y-8 max-w-4xl mx-auto">
+      <div v-else-if="app" class="mx-auto w-full max-w-4xl space-y-4 sm:space-y-6">
         <!-- App Info & Logo -->
         <UCard>
           <template #header>

@@ -22,7 +22,7 @@
   "meta_description": "Detailed analysis of your athletic performance, including FTP evolution, training load, nutrition quality, and workout execution.",
   "nav_customize": "Customize",
   "nav_generate_insights": "Generate insights",
-  "no_insights_available": "No insights available. Click \"Generate Insights\" to create them.",
+  "no_insights_available": "There is no analysis yet.",
   "nutrition_adherence_full": "Goal adherence",
   "nutrition_adherence_title": "Adherence",
   "nutrition_header": "Nutrition quality",

@@ -69,6 +69,8 @@
   // The API writes these two titles in English.
   const title = computed(() => {
     if (props.item.type === 'wellness') return t.value('activity_wellness_check')
+    if (props.item.type === 'nutrition' && props.item.title === 'Nutrition')
+      return t.value('activity_nutrition')
     const meals =
       props.item.type === 'nutrition' && /^Nutrition \((\d+) meals?\)$/.exec(props.item.title)
     return meals
@@ -92,32 +94,39 @@
     return source.charAt(0).toUpperCase() + source.slice(1)
   })
 
+  // Heart rate, power, calories and time say what they are by their unit.
+  const DETAIL_LABELS: Record<string, string> = {
+    Sleep: 'activity_metric_sleep',
+    Stress: 'activity_metric_stress',
+    Fatigue: 'activity_metric_fatigue',
+    Mood: 'activity_metric_mood',
+    Recovery: 'activity_metric_recovery',
+    Protein: 'data_col_protein',
+    Carbs: 'data_col_carbs',
+    Fat: 'data_col_fat'
+  }
+  const WITHOUT_LABEL = ['Avg HR', 'Avg Power', 'Calories', 'Duration']
+
+  const detailLabel = (label: string) => {
+    const key = DETAIL_LABELS[label]
+    if (key) return t.value(key)
+    return WITHOUT_LABEL.includes(label) ? '' : label
+  }
+
+  /** The API sends "7.9h" and "185W". Readers get "7,9 h" in German and "185 W". */
+  const detailValue = (label: string, value: string) => {
+    const [, number, unit = label === 'Calories' ? 'kcal' : ''] =
+      /^(\d+(?:\.\d+)?)\s?(h|g|W|bpm|ms)?$/.exec(value) ?? []
+    if (!number) return value
+    return `${formatNumber(number, number.split('.')[1]?.length ?? 0)} ${unit}`.trim()
+  }
+
   const compactDetails = computed(() => {
-    // Map long labels to short ones or keep as is
-    // e.g. Protein -> P, Carbs -> C, Avg HR -> HR
-    if (!props.item.details || !Array.isArray(props.item.details)) return []
-
-    return props.item.details
-      .map((d: any) => {
-        let shortLabel = d.label
-        const value = d.value
-
-        if (d.label === 'Sleep') shortLabel = t.value('activity_metric_sleep')
-        if (d.label === 'Protein') shortLabel = 'P'
-        if (d.label === 'Carbs') shortLabel = 'C'
-        if (d.label === 'Fat') shortLabel = 'F'
-        if (d.label === 'Calories') shortLabel = '' // Usually implied 876 kcal
-        if (d.label === 'Avg HR') shortLabel = 'HR'
-        if (d.label === 'Avg Power') shortLabel = 'Pwr'
-        if (d.label === 'Duration') shortLabel = '' // Implied 52m
-        if (d.label === 'TSS') shortLabel = 'TSS'
-
-        return {
-          ...d,
-          shortLabel,
-          value
-        }
-      })
-      .slice(0, 3) as any[] // Limit to 3 metrics
+    if (!Array.isArray(props.item.details)) return []
+    return props.item.details.slice(0, 3).map((detail: any) => ({
+      ...detail,
+      shortLabel: detailLabel(detail.label),
+      value: detailValue(detail.label, String(detail.value))
+    }))
   })
 </script>

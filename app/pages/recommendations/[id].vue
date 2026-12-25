@@ -3,13 +3,7 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <UButton
-            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-ph-arrow-left-bold"
-            color="neutral"
-            variant="ghost"
-            to="/recommendations"
-          />
+          <UiBackButton to="/recommendations" />
         </template>
         <template #right>
           <div v-if="rec" class="flex items-center gap-2">
@@ -18,7 +12,6 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-semibold"
               @click="
                 () => {
                   void chatAboutRecommendation()
@@ -50,9 +43,7 @@
 
     <template #body>
       <div class="mx-auto w-full max-w-4xl">
-        <div v-if="pending" class="flex justify-center py-12">
-          <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
-        </div>
+        <UiPageSkeleton v-if="pending" title :cards="1" />
 
         <div v-else-if="rec" class="space-y-6 sm:space-y-8">
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">

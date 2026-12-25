@@ -770,7 +770,7 @@
 
   function formatDuration(seconds: number | null | undefined) {
     if (!seconds) return '—'
-    if (seconds >= 3600) return `${(seconds / 3600).toFixed(1)} h`
+    if (seconds >= 3600) return `${formatNumber(seconds / 3600, 1)} h`
     return `${Math.round(seconds / 60)} min`
   }
 
@@ -787,14 +787,13 @@
   function formatLoad(workout: WorkoutLoad) {
     const load = getStressScore(workout)
     if (!load) return '—'
-    if (getStressScoreUnit(workout) === 'TRIMP') return `${Math.round(load)} TRIMP`
-    return t.value('load_value', { value: Math.round(load) })
+    if (getStressScoreUnit(workout) === 'TRIMP') return `${formatNumber(load)} TRIMP`
+    return t.value('load_value', { value: formatNumber(load) })
   }
 
   function formatNumberWithUnit(value: number | null | undefined, unit = '') {
     if (value === null || value === undefined) return '—'
-    const rounded =
-      Math.abs(value) >= 100 || Number.isInteger(value) ? Math.round(value) : value.toFixed(1)
+    const rounded = formatNumber(value, Math.abs(value) >= 100 || Number.isInteger(value) ? 0 : 1)
     return `${rounded}${unit ? ` ${unit}` : ''}`
   }
 
@@ -943,19 +942,7 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <div class="flex items-center gap-1">
-            <UDashboardSidebarCollapse />
-            <UButton
-              color="neutral"
-              variant="ghost"
-              icon="i-ph-arrow-left-bold"
-              to="/analytics"
-              :aria-label="t('back_to_analytics')"
-              :title="t('back_to_analytics')"
-            >
-              <span class="hidden min-[1800px]:inline">{{ t('back_to_analytics') }}</span>
-            </UButton>
-          </div>
+          <UiBackButton to="/analytics" :label="t('back_to_analytics')" icon-only />
         </template>
         <template #title>{{ t('workout_explorer') }}</template>
         <template #right>
@@ -1243,7 +1230,7 @@
 
         <div class="min-w-0 flex-1 overflow-y-auto bg-canvas">
           <div class="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 sm:p-6">
-            <div class="rounded-xl border border-default bg-default p-4 sm:p-6">
+            <div class="rounded-xl border border-default bg-default p-4 sm:p-5">
               <div class="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
                 <div class="space-y-3">
                   <div class="flex flex-wrap items-center gap-2">

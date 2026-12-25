@@ -6,15 +6,7 @@
       <template #header>
         <UDashboardNavbar>
           <template #leading>
-            <UButton
-              icon="i-ph-arrow-left-bold"
-              color="neutral"
-              variant="ghost"
-              to="/events"
-              :aria-label="t('page_detail_back')"
-            >
-              <span class="hidden sm:inline">{{ t('page_detail_back') }}</span>
-            </UButton>
+            <UiBackButton to="/events" />
           </template>
 
           <template #right>
@@ -54,9 +46,7 @@
 
       <template #body>
         <div class="max-w-4xl mx-auto w-full space-y-4 sm:space-y-6">
-          <div v-if="loading" class="flex items-center justify-center py-24">
-            <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-muted" />
-          </div>
+          <UiPageSkeleton v-if="loading" title />
 
           <div v-else-if="error" class="p-6 text-center">
             <UAlert
@@ -97,21 +87,23 @@
                       v-if="event.distance"
                       flat
                       :label="t('page_detail_distance')"
-                      :value="eventDistanceValue(event.distance)"
+                      :value="
+                        formatNumber(eventDistanceValue(event.distance), 1, { trimZeros: true })
+                      "
                       :unit="distanceUnit"
                     />
                     <UiStatCard
                       v-if="event.elevation"
                       flat
                       :label="t('page_detail_elevation')"
-                      :value="elevationValue(event.elevation)"
+                      :value="formatNumber(elevationValue(event.elevation))"
                       :unit="elevationUnit"
                     />
                     <UiStatCard
                       v-if="event.expectedDuration"
                       flat
                       :label="t('page_detail_duration')"
-                      :value="event.expectedDuration"
+                      :value="formatNumber(event.expectedDuration, 2, { trimZeros: true })"
                       unit="h"
                     />
                     <UiStatCard

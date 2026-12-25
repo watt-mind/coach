@@ -21,7 +21,7 @@
                 emit('open-metric', {
                   key: 'Aerobic Decoupling',
                   label: t('advanced_decoupling'),
-                  value: data.advanced.decoupling.toFixed(1),
+                  value: formatNumber(data.advanced.decoupling, 1),
                   unit: '%'
                 })
             }
@@ -54,7 +54,7 @@
 
           <div v-if="data.advanced.decoupling !== null">
             <div class="text-2xl font-semibold text-highlighted tracking-tight">
-              {{ (data.advanced.decoupling || 0).toFixed(1) }}%
+              {{ formatNumber(data.advanced.decoupling || 0, 1) }}%
             </div>
             <div class="text-xs font-medium mt-1">
               <span v-if="data.advanced.decoupling < 5" class="text-success">{{
@@ -199,7 +199,7 @@
               <div class="flex justify-between text-xs font-semibold">
                 <span class="text-muted">{{ t('advanced_quadrant_sprint') }}</span>
                 <span class="text-highlighted"
-                  >{{ (data.advanced.quadrants.distribution.q1 || 0).toFixed(1) }}%</span
+                  >{{ formatNumber(data.advanced.quadrants.distribution.q1 || 0, 1) }}%</span
                 >
               </div>
               <div class="w-full bg-accented rounded-full h-1">
@@ -215,7 +215,7 @@
               <div class="flex justify-between text-xs font-semibold">
                 <span class="text-muted">{{ t('advanced_quadrant_grind') }}</span>
                 <span class="text-highlighted"
-                  >{{ (data.advanced.quadrants.distribution.q2 || 0).toFixed(1) }}%</span
+                  >{{ formatNumber(data.advanced.quadrants.distribution.q2 || 0, 1) }}%</span
                 >
               </div>
               <div class="w-full bg-accented rounded-full h-1">
@@ -231,7 +231,7 @@
               <div class="flex justify-between text-xs font-semibold">
                 <span class="text-muted">{{ t('advanced_quadrant_spin') }}</span>
                 <span class="text-highlighted"
-                  >{{ (data.advanced.quadrants.distribution.q4 || 0).toFixed(1) }}%</span
+                  >{{ formatNumber(data.advanced.quadrants.distribution.q4 || 0, 1) }}%</span
                 >
               </div>
               <div class="w-full bg-accented rounded-full h-1">
@@ -245,7 +245,7 @@
             <div class="text-xs font-medium text-muted text-right pt-2">
               {{
                 t('advanced_quadrant_recovery', {
-                  value: (data.advanced.quadrants.distribution.q3 || 0).toFixed(1)
+                  value: formatNumber(data.advanced.quadrants.distribution.q3 || 0, 1)
                 })
               }}
             </div>
@@ -266,7 +266,7 @@
                 emit('open-metric', {
                   key: 'Coasting Efficiency',
                   label: t('advanced_coasting_title'),
-                  value: data.advanced.coasting.percentTime.toFixed(1),
+                  value: formatNumber(data.advanced.coasting.percentTime, 1),
                   unit: '%'
                 })
             }
@@ -301,7 +301,7 @@
                 {{ formatDuration(data.advanced.coasting.totalTime) }}
               </span>
               <span class="text-sm font-normal text-muted">
-                ({{ (data.advanced.coasting.percentTime || 0).toFixed(1) }}%)
+                ({{ formatNumber(data.advanced.coasting.percentTime || 0, 1) }}%)
               </span>
             </div>
 
@@ -395,7 +395,7 @@
                 emit('open-metric', {
                   key: 'Durability (Late Fade)',
                   label: t('advanced_fade_title'),
-                  value: data.advanced.fatigueSensitivity.decay.toFixed(1),
+                  value: formatNumber(data.advanced.fatigueSensitivity.decay, 1),
                   unit: '%'
                 })
             }
@@ -426,7 +426,7 @@
 
           <div v-if="data.advanced.fatigueSensitivity">
             <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
-              {{ data.advanced.fatigueSensitivity.decay.toFixed(1) }}%
+              {{ formatNumber(data.advanced.fatigueSensitivity.decay, 1) }}%
             </div>
             <div class="text-xs font-medium mt-1">
               <span v-if="data.advanced.fatigueSensitivity.decay < 5" class="text-success">{{
@@ -472,7 +472,7 @@
             <div class="flex items-baseline gap-8">
               <div v-if="data.advanced.powerStability">
                 <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
-                  {{ data.advanced.powerStability.overallCoV.toFixed(1) }}%
+                  {{ formatNumber(data.advanced.powerStability.overallCoV, 1) }}%
                 </div>
                 <div class="text-xs font-medium text-muted mt-1">
                   {{ t('advanced_stability_power') }}
@@ -480,7 +480,7 @@
               </div>
               <div v-if="data.advanced.paceStability">
                 <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
-                  {{ data.advanced.paceStability.overallCoV.toFixed(1) }}%
+                  {{ formatNumber(data.advanced.paceStability.overallCoV, 1) }}%
                 </div>
                 <div class="text-xs font-medium text-muted mt-1">
                   {{ t('advanced_stability_pace') }}
@@ -496,7 +496,9 @@
                 :key="i.index"
                 class="flex-1 cursor-help rounded-t-sm bg-data-blue"
                 :style="{ height: `${Math.min(100, Math.max(8, i.cov * 5))}%` }"
-                :title="t('advanced_stability_bar', { label: i.label, value: i.cov.toFixed(1) })"
+                :title="
+                  t('advanced_stability_bar', { label: i.label, value: formatNumber(i.cov, 1) })
+                "
               />
             </div>
             <div class="text-xs font-medium text-muted mt-2">
@@ -730,7 +732,7 @@
           mode: 'index' as const,
           intersect: false,
           callbacks: {
-            label: (ctx: any) => `${label}: ${ctx.parsed.y.toFixed(precision)}`
+            label: (ctx: any) => `${label}: ${formatNumber(ctx.parsed.y, precision)}`
           }
         }
       },

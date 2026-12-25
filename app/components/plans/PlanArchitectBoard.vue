@@ -107,7 +107,7 @@
                   <p v-if="week.focus" class="mt-0.5 text-sm text-toned">{{ week.focus }}</p>
                   <p class="mt-0.5 text-sm tabular-nums text-muted">
                     {{ formatMinutes(getWeekSummary(week).scheduledMinutes) }} ·
-                    {{ getWeekSummary(week).scheduledTss }} TSS
+                    {{ formatNumber(getWeekSummary(week).scheduledTss) }} TSS
                   </p>
                 </div>
 
@@ -345,7 +345,7 @@
                         {{
                           metric === 'minutes'
                             ? formatMinutes(getWeekSummary(week).scheduledMinutes)
-                            : getWeekSummary(week).scheduledTss
+                            : formatNumber(getWeekSummary(week).scheduledTss)
                         }}
                       </div>
                     </div>

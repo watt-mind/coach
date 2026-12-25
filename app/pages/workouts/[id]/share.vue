@@ -3,19 +3,7 @@
     <template #header>
       <UDashboardNavbar :title="pageTitle">
         <template #leading>
-          <UButton
-            icon="i-ph-arrow-left-bold"
-            :aria-label="t('share_back')"
-            color="neutral"
-            variant="ghost"
-            @click="
-              () => {
-                void navigateTo(`/workouts/${workoutId}`)
-              }
-            "
-          >
-            <span class="hidden sm:inline">{{ t('share_back') }}</span>
-          </UButton>
+          <UiBackButton :to="`/workouts/${workoutId}`" :label="t('intervals_back')" icon-only />
         </template>
 
         <template #right>

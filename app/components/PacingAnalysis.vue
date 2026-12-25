@@ -475,7 +475,7 @@
   function formatSpeedFromMps(metersPerSecond: number | null | undefined): string {
     if (!metersPerSecond) return 'N/A'
     const converted = convertVelocity(metersPerSecond, distanceUnits.value)
-    return `${converted.toFixed(1)} ${speedUnit.value}`
+    return `${formatNumber(converted, 1)} ${speedUnit.value}`
   }
 
   function formatHalfMetric(paceSeconds: number | null | undefined): string {
@@ -484,21 +484,26 @@
   }
 
   function formatDifference(paceDifference: number | null | undefined): string {
-    if (!paceDifference) return isRideWorkout.value ? `0.0 ${speedUnit.value}` : '0 s'
-    if (!isRideWorkout.value) return `${paceDifference > 0 ? '+' : ''}${paceDifference} s`
+    if (!paceDifference)
+      return isRideWorkout.value ? `${formatNumber(0, 1)} ${speedUnit.value}` : '0 s'
+    if (!isRideWorkout.value)
+      return `${paceDifference > 0 ? '+' : ''}${formatNumber(paceDifference, 1, { trimZeros: true })} s`
 
     const secondHalfSpeed = paceSecondsToMps(streams.value?.pacingStrategy?.secondHalfPace)
     const firstHalfSpeed = paceSecondsToMps(streams.value?.pacingStrategy?.firstHalfPace)
     if (!secondHalfSpeed || !firstHalfSpeed) return 'N/A'
 
     const delta = convertVelocity(secondHalfSpeed - firstHalfSpeed, distanceUnits.value)
-    return `${delta > 0 ? '+' : ''}${delta.toFixed(1)} ${speedUnit.value}`
+    return `${delta > 0 ? '+' : ''}${formatNumber(delta, 1)} ${speedUnit.value}`
   }
 
   function formatSurgeIncrease(increase: number | null | undefined): string {
-    if (!increase) return isRideWorkout.value ? `0.0 ${speedUnit.value}` : '0.0 m/s'
-    if (!isRideWorkout.value) return `${increase.toFixed(1)} m/s`
-    return `${convertVelocity(increase, distanceUnits.value).toFixed(1)} ${speedUnit.value}`
+    if (!increase)
+      return isRideWorkout.value
+        ? `${formatNumber(0, 1)} ${speedUnit.value}`
+        : `${formatNumber(0, 1)} m/s`
+    if (!isRideWorkout.value) return `${formatNumber(increase, 1)} m/s`
+    return `${formatNumber(convertVelocity(increase, distanceUnits.value), 1)} ${speedUnit.value}`
   }
 
   function resolveSplitSpeedMps(split: {
@@ -533,7 +538,7 @@
 
     const metersPerSecond = paceMinPerKmToMps(streams.value.avgPacePerKm)
     if (!metersPerSecond) return 'N/A'
-    return convertVelocity(metersPerSecond, distanceUnits.value).toFixed(1)
+    return formatNumber(convertVelocity(metersPerSecond, distanceUnits.value), 1)
   })
 
   // Without a distance or speed recording there is nothing to show here.
@@ -556,8 +561,8 @@
 
   const formattedVariabilityValue = computed(() => {
     if (!streams.value?.paceVariability && streams.value?.paceVariability !== 0) return 'N/A'
-    if (!isRideWorkout.value) return streams.value.paceVariability.toFixed(2)
-    return convertVelocity(streams.value.paceVariability, distanceUnits.value).toFixed(2)
+    if (!isRideWorkout.value) return formatNumber(streams.value.paceVariability, 2)
+    return formatNumber(convertVelocity(streams.value.paceVariability, distanceUnits.value), 2)
   })
 
   function formatTime(seconds: number): string {
@@ -574,7 +579,7 @@
   function formatDistance(meters: number): string {
     if (meters < 1000 && !usesImperialDistance(distanceUnits.value))
       return `${Math.round(meters)} m`
-    if (usesImperialDistance(distanceUnits.value)) return `${(meters / 1609.344).toFixed(2)} mi`
+    if (usesImperialDistance(distanceUnits.value)) return `${formatNumber(meters / 1609.344, 2)} mi`
     return distanceText(meters, 2)
   }
 

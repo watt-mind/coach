@@ -21,8 +21,7 @@
           />
         </div>
 
-        <div class="flex items-center justify-between">
-          <p class="text-sm text-muted">{{ t('training_load_desc_90') }}</p>
+        <div class="flex justify-end">
           <USelect
             v-model="selectedPeriod"
             :aria-label="$t({ key: 'time_period', ns: 'a11y' })"

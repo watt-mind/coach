@@ -17,7 +17,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold"
               :aria-label="t('nav_history')"
             >
               <span class="hidden md:inline">{{ t('nav_history') }}</span>
@@ -28,7 +27,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold"
               :loading="loading"
               :aria-label="t('nav_refresh')"
               @click="refresh"
@@ -42,7 +40,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold"
             >
               <span class="hidden md:inline">{{ t('nav_new_chat') }}</span>
               <span class="md:hidden">{{ t('nav_chat') }}</span>
@@ -839,7 +836,7 @@
       strategy.value.hydrationStatus as string
     ]
     if (!level) return t.value('hydration_level_balanced')
-    return `${t.value('hydration_status_debt')}: ${(debt / 1000).toFixed(1)} L`
+    return `${t.value('hydration_status_debt')}: ${formatNumber(debt / 1000, 1)} L`
   })
 
   const recentSummary = computed(() => {

@@ -140,7 +140,7 @@
                 v-if="localType !== 'Rest'"
                 variant="ghost"
                 size="xs"
-                class="p-0 h-auto text-2xs font-semibold"
+                class="p-0 h-auto"
                 :color="localIsRamp ? 'primary' : 'neutral'"
                 @click="
                   () => {
@@ -289,7 +289,7 @@
               v-if="localType !== 'Rest'"
               variant="ghost"
               size="xs"
-              class="p-0 h-auto text-2xs font-semibold"
+              class="p-0 h-auto"
               :color="localIsRamp ? 'primary' : 'neutral'"
               @click="
                 () => {

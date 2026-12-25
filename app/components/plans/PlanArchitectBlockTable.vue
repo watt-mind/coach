@@ -85,10 +85,10 @@
                 {{ formatMinutes(block.scheduledMinutes) }}
               </td>
               <td class="px-3 py-2.5 text-xs text-highlighted whitespace-nowrap">
-                {{ block.targetTss }}
+                {{ formatNumber(block.targetTss) }}
               </td>
               <td class="px-3 py-2.5 text-xs text-highlighted whitespace-nowrap">
-                {{ block.scheduledTss }}
+                {{ formatNumber(block.scheduledTss) }}
               </td>
               <td class="px-3 py-2.5 text-xs text-highlighted whitespace-nowrap text-right pr-4">
                 {{ block.workoutCount }}
@@ -192,7 +192,9 @@
                               @click.stop
                             />
                           </td>
-                          <td class="px-3 py-2 text-highlighted">{{ week.scheduledTss }}</td>
+                          <td class="px-3 py-2 text-highlighted">
+                            {{ formatNumber(week.scheduledTss) }}
+                          </td>
                           <td class="px-3 py-2 text-right font-semibold text-highlighted pr-4">
                             {{ week.workoutCount }}
                           </td>

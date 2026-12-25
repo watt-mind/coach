@@ -95,4 +95,39 @@ describe('member area styles', () => {
 
     expect(found).toEqual([])
   })
+
+  it('leaves the size, weight and corner of a button to the theme', () => {
+    const own = /^(?:components\/events\/PublicEventLanding\.vue|pages\/share\/|pages\/index\.vue)/
+    const look =
+      /(?<![\w:-])(?:font-(?:medium|semibold)|text-(?:2xs|xs|sm)|rounded-(?:md|lg|xl)|shadow-\w+)(?![\w-])/
+    const found = files
+      .filter((file) => !own.test(file))
+      .flatMap((file) =>
+        (readFileSync(join(APP, file), 'utf8').match(/<UButton\b(?:[^>"]|"[^"]*")*>/g) ?? [])
+          .map((button) => button.match(/\sclass="([^"]*)"/)?.[1] ?? '')
+          .filter((classes) => look.test(classes))
+          .map((classes) => `${file} ${classes}`)
+      )
+
+    expect(found).toEqual([])
+  })
+
+  it('gives a page one edge: titles start where the cards start', () => {
+    const found = files.filter((file) =>
+      readFileSync(join(APP, file), 'utf8').includes('px-1 sm:px-0')
+    )
+
+    expect(found).toEqual([])
+  })
+
+  it('writes numbers the way the interface language does', () => {
+    // toFixed() always writes a point. Text goes through formatNumber().
+    const found = files.filter((file) =>
+      (readFileSync(join(APP, file), 'utf8').match(/\{\{(?:(?!\}\})[\s\S])*\}\}/g) ?? []).some(
+        (interpolation) => interpolation.includes('.toFixed(')
+      )
+    )
+
+    expect(found).toEqual([])
+  })
 })

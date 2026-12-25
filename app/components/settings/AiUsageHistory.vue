@@ -101,6 +101,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatNumber as formatDecimal } from '~/utils/number-format'
   import { h, resolveComponent } from 'vue'
   import type { TableColumn } from '@nuxt/ui'
   import { useTranslate } from '@tolgee/vue'
@@ -285,7 +286,7 @@
         return h(
           'div',
           { class: 'text-right text-muted' },
-          `${((duration ?? 0) / 1000).toFixed(2)}s`
+          `${formatDecimal((duration ?? 0) / 1000, 2)} s`
         )
       }
     },
@@ -346,10 +347,10 @@
   function formatNumber(num: number | null | undefined): string {
     if (!num || num === 0) return '0'
     if (num >= 1000000) {
-      return (num / 1000000).toFixed(1) + 'M'
+      return formatDecimal(num / 1000000, 1) + 'M'
     } else if (num >= 1000) {
-      return (num / 1000).toFixed(1) + 'K'
+      return formatDecimal(num / 1000, 1) + 'K'
     }
-    return num.toString()
+    return formatDecimal(num)
   }
 </script>

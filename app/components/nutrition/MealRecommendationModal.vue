@@ -37,22 +37,30 @@
             <div class="mt-2 grid grid-cols-3 gap-2 text-xs">
               <div>
                 <p class="text-xs text-muted">{{ t('col_target') }}</p>
-                <p class="font-semibold">{{ dayTargetCarbs }} g</p>
+                <p class="font-semibold">
+                  {{ formatNumber(dayTargetCarbs, 1, { trimZeros: true }) }} g
+                </p>
               </div>
               <div>
                 <p class="text-xs text-muted">{{ t('planned_now') }}</p>
-                <p class="font-semibold">{{ dayPlannedCarbs }} g</p>
+                <p class="font-semibold">
+                  {{ formatNumber(dayPlannedCarbs, 1, { trimZeros: true }) }} g
+                </p>
               </div>
               <div>
                 <p class="text-xs text-muted">
                   {{ t('horizon_legend_projected') }}
                 </p>
-                <p class="font-semibold">{{ projectedDayCarbs }} g</p>
+                <p class="font-semibold">
+                  {{ formatNumber(projectedDayCarbs, 1, { trimZeros: true }) }} g
+                </p>
               </div>
             </div>
             <p class="mt-1 text-2xs text-muted">
               {{ t('remaining_after') }}
-              <span class="font-semibold">{{ projectedRemainingCarbs }} g</span>
+              <span class="font-semibold"
+                >{{ formatNumber(projectedRemainingCarbs, 1, { trimZeros: true }) }} g</span
+              >
               <span v-if="isMergedAssignment" class="ml-1">{{
                 t('split_across', { count: assignmentCount })
               }}</span>

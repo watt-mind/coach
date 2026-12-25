@@ -332,7 +332,6 @@
   "workout_toast_ready": "Struktur bereit",
   "workout_toast_ready_desc": "Die KI hat die Struktur fertig generiert.",
   "workout_toast_submit_failed": "Anpassung konnte nicht gesendet werden",
-  "workout_back": "Zurück",
   "workout_build_ai": "Struktur mit KI erstellen",
   "workout_chat": "Chat",
   "workout_cancel": "Abbrechen",

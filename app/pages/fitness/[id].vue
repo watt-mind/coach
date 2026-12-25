@@ -3,7 +3,7 @@
     <template #header>
       <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="navTitle">
         <template #leading>
-          <UDashboardSidebarCollapse />
+          <UiBackButton to="/fitness" history />
         </template>
         <template #right>
           <div class="flex items-center gap-2">
@@ -63,9 +63,7 @@
     </template>
 
     <template #body>
-      <div v-if="loading" class="flex items-center justify-center py-24">
-        <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-muted" />
-      </div>
+      <UiPageSkeleton v-if="loading" title />
 
       <div v-else-if="error" class="p-6 text-center">
         <div class="p-4 bg-error/5 rounded-xl">
@@ -290,7 +288,7 @@
               <WellnessMetricRow
                 v-if="wellness.sleepHours"
                 :label="t('detail_duration')"
-                :value="`${wellness.sleepHours.toFixed(1)} h`"
+                :value="`${formatNumber(wellness.sleepHours, 1)} h`"
               />
               <WellnessMetricRow
                 v-if="wellness.sleepQuality"
@@ -363,22 +361,22 @@
             <WellnessMetricRow
               v-if="wellness.hrv"
               label="HRV (rMSSD)"
-              :value="`${Math.round(wellness.hrv)} ms`"
+              :value="`${formatNumber(wellness.hrv)} ms`"
             />
             <WellnessMetricRow
               v-if="wellness.hrvSdnn"
               label="HRV SDNN"
-              :value="`${Math.round(wellness.hrvSdnn)} ms`"
+              :value="`${formatNumber(wellness.hrvSdnn)} ms`"
             />
             <WellnessMetricRow
               v-if="wellness.spO2"
               :label="t('detail_spo2')"
-              :value="`${wellness.spO2.toFixed(1)}%`"
+              :value="`${formatNumber(wellness.spO2, 1)}%`"
             />
             <WellnessMetricRow
               v-if="wellness.respiration"
               :label="t('detail_respiration_rate')"
-              :value="`${wellness.respiration.toFixed(1)} br/min`"
+              :value="`${formatNumber(wellness.respiration, 1)} br/min`"
             />
             <WellnessMetricRow
               v-if="wellness.systolic && wellness.diastolic"
@@ -398,7 +396,7 @@
             <WellnessMetricRow
               v-if="wellness.bodyFat"
               :label="t('detail_body_fat')"
-              :value="`${wellness.bodyFat.toFixed(1)}%`"
+              :value="`${formatNumber(wellness.bodyFat, 1)}%`"
             />
             <WellnessMetricRow
               v-if="wellness.abdomen"
@@ -408,7 +406,7 @@
             <WellnessMetricRow
               v-if="wellness.vo2max"
               label="VO2 Max"
-              :value="`${wellness.vo2max.toFixed(1)}`"
+              :value="formatNumber(wellness.vo2max, 1)"
             />
             <WellnessMetricRow
               v-if="wellness.skinTemp"
@@ -616,7 +614,7 @@
       {
         key: 'sleepHours',
         label: t.value('detail_sleep'),
-        value: w.sleepHours?.toFixed(1),
+        value: formatNumber(w.sleepHours, 1),
         unit: 'h'
       },
       { key: 'hrv', label: 'HRV', value: w.hrv && Math.round(w.hrv), unit: 'ms' }

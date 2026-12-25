@@ -205,7 +205,8 @@
           displayColors: true,
           boxPadding: 4,
           callbacks: {
-            label: (context: any) => ` ${context.dataset.label}: ${context.parsed.y.toFixed(1)} h`
+            label: (context: any) =>
+              ` ${context.dataset.label}: ${formatNumber(context.parsed.y, 1)} h`
           }
         }
       },
