@@ -134,51 +134,38 @@ export default defineEventHandler(async (event) => {
     workoutsByDay.set(key, [...(workoutsByDay.get(key) || []), workout])
   }
 
-  // Initialize with the first available non-zero value to avoid starting at 0
-  // If no data exists in the period, it defaults to 0
-  let lastOverall = workouts.find((w) => w.overallScore)?.overallScore || 0
-  let lastTechnical = workouts.find((w) => w.technicalScore)?.technicalScore || 0
-  let lastEffort = workouts.find((w) => w.effortScore)?.effortScore || 0
-  let lastPacing = workouts.find((w) => w.pacingScore)?.pacingScore || 0
-  let lastExecution = workouts.find((w) => w.executionScore)?.executionScore || 0
+  const noScores = {
+    overallScore: null,
+    technicalScore: null,
+    effortScore: null,
+    pacingScore: null,
+    executionScore: null
+  }
 
   for (const day of allDays) {
     const workoutsOnDay = workoutsByDay.get(day) || []
 
     for (const workout of workoutsOnDay) {
-      // If the workout has a score, update the running "last" value
-      // If it doesn't (null/0), keep the previous value (carry forward)
-      lastOverall = workout.overallScore || lastOverall
-      lastTechnical = workout.technicalScore || lastTechnical
-      lastEffort = workout.effortScore || lastEffort
-      lastPacing = workout.pacingScore || lastPacing
-      lastExecution = workout.executionScore || lastExecution
-
-      // Push a new object with the potentially backfilled scores
-      // limiting to the fields we need to avoid circular refs or massive payloads (Fixes COACH-WATTS-6)
+      // A missing score stays missing: it was not analyzed, or was cleared to be redone.
+      // Only these fields, to avoid circular refs or massive payloads (Fixes COACH-WATTS-6)
       filledWorkouts.push({
         id: workout.id,
         date: workout.date,
-        overallScore: lastOverall,
-        technicalScore: lastTechnical,
-        effortScore: lastEffort,
-        pacingScore: lastPacing,
-        executionScore: lastExecution,
+        overallScore: workout.overallScore,
+        technicalScore: workout.technicalScore,
+        effortScore: workout.effortScore,
+        pacingScore: workout.pacingScore,
+        executionScore: workout.executionScore,
         isGhost: false
       })
     }
 
     if (workoutsOnDay.length === 0) {
-      // Create a "ghost" workout entry for charting continuity
-      // We only include the scores for the trend line
+      // A day without a workout still has its place on the time axis
       filledWorkouts.push({
         // Noon of that day, so the chart labels it with the same date
         date: parseWorkoutInstant(day, timezone),
-        overallScore: lastOverall,
-        technicalScore: lastTechnical,
-        effortScore: lastEffort,
-        pacingScore: lastPacing,
-        executionScore: lastExecution,
+        ...noScores,
         isGhost: true // Flag to identify synthesized data
       })
     }

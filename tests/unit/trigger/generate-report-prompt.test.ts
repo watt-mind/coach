@@ -29,6 +29,7 @@ vi.mock('../../../server/utils/db', () => {
         )
       },
       report,
+      goal: { findMany: vi.fn(async () => []) },
       $transaction: (run: (client: unknown) => unknown) => run({ report })
     }
   }
@@ -52,4 +53,26 @@ it("adds the athlete's name to a prompt from a stored template (CW-764)", async 
   expect(prompt).toContain('Analyze this week. FTP: 250')
   expect(prompt).toContain('- Name: Alex Example\n- Nickname: Lex\n')
   expect(prompt).toContain('use only "Lex"')
+})
+
+it('stores the range that was analyzed', async () => {
+  vi.mocked(prisma.report.findUnique).mockResolvedValue({
+    id: 'report-2',
+    status: 'PENDING',
+    template: {
+      id: 'template-2',
+      name: 'Weekly Training Analysis',
+      inputConfig: { sources: [{ entity: 'goal' }, { range: { type: 'days', value: 7 } }] },
+      outputConfig: { promptTemplate: '', schema: {} }
+    }
+  } as any)
+  vi.mocked(prisma.report.update).mockClear()
+
+  await runGenerateReport({ userId: 'user-1', reportId: 'report-2' })
+
+  expect(vi.mocked(prisma.report.update).mock.calls.at(-1)![0].data).toMatchObject({
+    status: 'COMPLETED',
+    dateRangeStart: expect.any(Date),
+    dateRangeEnd: expect.any(Date)
+  })
 })

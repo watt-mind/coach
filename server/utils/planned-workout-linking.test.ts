@@ -80,6 +80,7 @@ describe('planned workout linking', () => {
     ] as any)
 
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
       workout: {
         findFirst: vi.fn().mockResolvedValue({ plannedWorkoutId: null }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 })
@@ -347,6 +348,7 @@ describe('planned workout linking', () => {
   it('lets an unlink that lands before the transaction win', async () => {
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([runPlan] as any)
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
       workout: {
         findFirst: vi
           .fn()
@@ -369,6 +371,7 @@ describe('planned workout linking', () => {
     ['leaves an unlinked activity and its plan alone', 0]
   ])('provider pairing %s', async (_name, count) => {
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
       workout: {
         findFirst: vi.fn().mockResolvedValue(null),
         updateMany: vi.fn().mockResolvedValue({ count })
