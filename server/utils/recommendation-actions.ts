@@ -7,7 +7,10 @@ import {
 import { isIntervalsEventId } from './intervals'
 import { buildStructureClearFields } from './planned-workout-structure-sync'
 import { supersedeActiveStructureGenerationRuns } from './structure-generation-run'
-import { validateRecommendationAcceptanceTarget } from './recommendation-guardrails'
+import {
+  OPEN_PLANNED_WORKOUT_WHERE,
+  validateRecommendationAcceptanceTarget
+} from './recommendation-guardrails'
 import { enqueuePlannedWorkoutStructureGeneration } from './planned-workout-structure-trigger'
 import { recommendationRepository } from './repositories/recommendationRepository'
 import { activityRecommendationRepository } from './repositories/activityRecommendationRepository'
@@ -63,8 +66,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
     where: {
       userId,
       date: recommendation.date,
-      completed: { not: true },
-      completedWorkouts: { none: {} }
+      ...OPEN_PLANNED_WORKOUT_WHERE
     }
   })
 

@@ -44,7 +44,7 @@ import {
   analyzePacingStrategy,
   detectSurges
 } from '../pacing'
-import { getZoneIndex, DEFAULT_HR_ZONES, DEFAULT_POWER_ZONES } from '../training-metrics'
+import { calculateZoneSeconds, DEFAULT_HR_ZONES, DEFAULT_POWER_ZONES } from '../training-metrics'
 import { triggerReadinessCheckIfNeeded } from './wellness-analysis'
 import { deduplicationService } from './deduplicationService'
 import {
@@ -872,37 +872,15 @@ export const IntervalsService = {
     await yieldTaskHeartbeat()
 
     const hrZoneTimes: number[] | null =
-      heartrateData && hrZones.length > 0 ? new Array(hrZones.length).fill(0) : null
-    if (hrZoneTimes && heartrateData) {
-      for (const hr of heartrateData) {
-        if (hr !== null && hr !== undefined && hr > 0) {
-          const zoneIndex = getZoneIndex(hr, hrZones)
-          if (zoneIndex >= 0) {
-            const current = hrZoneTimes[zoneIndex]
-            if (current !== undefined) {
-              hrZoneTimes[zoneIndex] = current + 1
-            }
-          }
-        }
-      }
-    }
+      heartrateData && hrZones.length > 0
+        ? calculateZoneSeconds(timeData, heartrateData, hrZones, (hr) => hr > 0)
+        : null
     await yieldTaskHeartbeat()
 
     const powerZoneTimes: number[] | null =
-      wattsData && powerZones.length > 0 ? new Array(powerZones.length).fill(0) : null
-    if (powerZoneTimes && wattsData) {
-      for (const watts of wattsData) {
-        if (watts !== null && watts !== undefined) {
-          const zoneIndex = getZoneIndex(watts, powerZones)
-          if (zoneIndex >= 0) {
-            const current = powerZoneTimes[zoneIndex]
-            if (current !== undefined) {
-              powerZoneTimes[zoneIndex] = current + 1
-            }
-          }
-        }
-      }
-    }
+      wattsData && powerZones.length > 0
+        ? calculateZoneSeconds(timeData, wattsData, powerZones)
+        : null
     await yieldTaskHeartbeat()
 
     // Calculate pacing metrics

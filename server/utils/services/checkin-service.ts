@@ -84,6 +84,7 @@ export type GenerateDailyCheckinPayload = {
   date?: Date | string
   checkinId?: string
   source?: DailyCheckinSource
+  force?: boolean
 }
 
 /**
@@ -204,7 +205,16 @@ export async function runGenerateDailyCheckin(
         : getUserLocalDate(await getUserTimezone(userId))
 
     if (!checkinId) {
-      checkinId = (await dailyCheckinRepository.getByDate(userId, today))?.id
+      const existing = await dailyCheckinRepository.getByDate(userId, today)
+      checkinId = existing?.id
+
+      // A second request for the same day: replacing the questions would drop given answers.
+      if (existing && !payload.force && !isRetryAttempt(context)) {
+        const isHandled =
+          existing.status === 'COMPLETED' ||
+          (existing.status === 'PROCESSING' && Date.now() - existing.updatedAt.getTime() < 60_000)
+        if (isHandled) return { success: true, skipped: true, reason: 'ALREADY_GENERATED' }
+      }
     }
 
     if (source === 'auto' && !(await userAllowsAutomaticAi(userId))) {

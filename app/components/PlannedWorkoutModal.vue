@@ -1217,7 +1217,7 @@
           date: formatDateUTC(props.plannedWorkout.date, 'yyyy-MM-dd'),
           durationSec,
           distanceMeters,
-          tss: manualWorkout.value.tss ? parseFloat(manualWorkout.value.tss) : null,
+          tss: String(manualWorkout.value.tss ?? '') ? Number(manualWorkout.value.tss) : null,
           rpe: manualWorkout.value.rpe ? parseInt(manualWorkout.value.rpe) : null,
           description: manualWorkout.value.description || null,
           plannedWorkoutId: props.plannedWorkout.id

@@ -212,7 +212,8 @@ export const workoutRepository = {
           { aiAnalysisStatus: null },
           { aiAnalysisStatus: 'NOT_STARTED' },
           { aiAnalysisStatus: 'PENDING' },
-          { aiAnalysisStatus: 'FAILED' }
+          { aiAnalysisStatus: 'FAILED' },
+          { aiAnalysisStatus: 'OUTDATED' }
         ]
       },
       select: {
@@ -319,6 +320,26 @@ export const workoutRepository = {
       reason: 'updated'
     })
     return true
+  },
+
+  /**
+   * The workout changed in a way its analysis describes. The text stays readable, its scores no
+   * longer count, and a run still working from the old version cannot save its result.
+   */
+  async markAnalysisOutdated(id: string): Promise<boolean> {
+    return this.updateAnalysis(id, ['COMPLETED', 'PROCESSING'], {
+      aiAnalysisStatus: 'OUTDATED',
+      overallScore: null,
+      technicalScore: null,
+      effortScore: null,
+      pacingScore: null,
+      executionScore: null,
+      overallQualityExplanation: null,
+      technicalExecutionExplanation: null,
+      effortManagementExplanation: null,
+      pacingStrategyExplanation: null,
+      executionConsistencyExplanation: null
+    })
   },
 
   /**

@@ -15,6 +15,8 @@ export interface PMCMetrics {
   atl: number
   tsb: number
   tss: number
+  /** Completed workouts with a load on this day; only set for recorded days. */
+  workoutCount?: number
 }
 
 export interface FormStatus {
@@ -203,12 +205,15 @@ export async function calculatePMCForDateRange(
   const results: PMCMetrics[] = []
 
   const dailyTSS = new Map<string, number>()
+  const dailyWorkouts = new Map<string, number>()
   // "Known" CTL/ATL: wellness is the source of truth, the day's last workout the fallback
   const knownMetrics = new Map<string, { ctl: number; atl: number }>()
 
   for (const workout of workouts) {
     const dateKey = formatDateUTC(getUserLocalDate(timezone, workout.date))
-    dailyTSS.set(dateKey, (dailyTSS.get(dateKey) || 0) + getStressScore(workout))
+    const load = getStressScore(workout)
+    dailyTSS.set(dateKey, (dailyTSS.get(dateKey) || 0) + load)
+    if (load > 0) dailyWorkouts.set(dateKey, (dailyWorkouts.get(dateKey) || 0) + 1)
     if (workout.ctl !== null && workout.atl !== null) {
       knownMetrics.set(dateKey, { ctl: workout.ctl, atl: workout.atl })
     }
@@ -237,7 +242,8 @@ export async function calculatePMCForDateRange(
       atl = calculateATL(atl, tss)
     }
 
-    results.push({ date: day, ctl, atl, tsb: calculateTSB(ctl, atl)!, tss })
+    const workoutCount = dailyWorkouts.get(dateKey) || 0
+    results.push({ date: day, ctl, atl, tsb: calculateTSB(ctl, atl)!, tss, workoutCount })
   }
 
   return results

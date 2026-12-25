@@ -180,6 +180,19 @@ export default defineEventHandler(async (event) => {
   try {
     const updatedWorkout = await workoutRepository.update(workoutId, updateData)
 
+    // Renaming or retagging leaves the analysis valid; the recorded numbers do not.
+    const analysisInputsChanged =
+      updatedWorkout.type !== workout.type ||
+      updatedWorkout.date.getTime() !== workout.date.getTime() ||
+      updatedWorkout.durationSec !== workout.durationSec ||
+      getStressScore(updatedWorkout) !== getStressScore(workout) ||
+      (updatedWorkout.distanceMeters || 0) !== (workout.distanceMeters || 0) ||
+      (updatedWorkout.calories || 0) !== (workout.calories || 0) ||
+      (updatedWorkout.elevationGain || 0) !== (workout.elevationGain || 0)
+    if (analysisInputsChanged && (await workoutRepository.markAnalysisOutdated(workoutId))) {
+      updatedWorkout.aiAnalysisStatus = 'OUTDATED'
+    }
+
     // Fitness and fatigue depend on the date and load of every non-duplicate workout
     const dateChanged = updatedWorkout.date.getTime() !== workout.date.getTime()
     if (

@@ -65,6 +65,13 @@ export function buildRecommendationTargetSnapshot(
   }
 }
 
+/** Planned workouts still open on their day: not done, not skipped, no activity linked. */
+export const OPEN_PLANNED_WORKOUT_WHERE = {
+  completed: { not: true },
+  completionStatus: { not: 'SKIPPED' },
+  completedWorkouts: { none: {} }
+}
+
 export function attachRecommendationGuardrails(
   analysis: Record<string, unknown>,
   primaryWorkout: WorkoutPromptSnapshot | null | undefined,
@@ -114,6 +121,14 @@ export function validateRecommendationAcceptanceTarget({
       ok: false as const,
       message:
         'This recommendation targets a workout that is already completed. Refresh today’s guidance before applying changes.'
+    }
+  }
+
+  if (currentWorkout.completionStatus === 'SKIPPED') {
+    return {
+      ok: false as const,
+      message:
+        'This recommendation targets a workout you skipped. Refresh today’s guidance before applying changes.'
     }
   }
 

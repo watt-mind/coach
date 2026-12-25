@@ -118,4 +118,14 @@ describe('DailyCheckinModal notes', () => {
       body: { questions: [{ id: 'q', text: 'Rested?', answer: 'YES' }] }
     })
   })
+
+  it('does not carry answers from a history entry over to today', async () => {
+    const today = { ...checkin, status: 'COMPLETED', questions: [{ id: 'q', text: 'Rested?' }] }
+    const { vm, sentBody } = await openWith(today)
+
+    vm.loadCheckinIntoEditor({ ...checkin, id: 'old', status: 'COMPLETED' })
+    await vm.fetchToday()
+
+    expect(await sentBody()).toMatchObject({ checkinId: 'c1', answers: {} })
+  })
 })
