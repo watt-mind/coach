@@ -244,4 +244,54 @@ describe('summarize-chat incremental summary', () => {
     await expect(run(false)).rejects.toThrow('blocked by a content filter')
     expect(prisma.chatRoom.update).not.toHaveBeenCalled()
   })
+
+  it('runs summary, title, and memory extraction in parallel with abort signals', async () => {
+    newMessages(batch(12))
+    let inFlight = 0
+    let maxInFlight = 0
+    const seenSignals: unknown[] = []
+
+    const deferred = () => {
+      let resolve!: () => void
+      const promise = new Promise<void>((r) => {
+        resolve = r
+      })
+      return { promise, resolve }
+    }
+    const gate = deferred()
+
+    vi.mocked(generateText).mockImplementation((async (opts: any) => {
+      seenSignals.push(opts.abortSignal)
+      inFlight++
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      if (maxInFlight >= 3) gate.resolve()
+      await gate.promise
+      inFlight--
+      return {
+        text: opts.instructions.includes('title') ? 'Race Prep' : 'Summary text',
+        usage: { inputTokens: 10, outputTokens: 5 }
+      }
+    }) as any)
+
+    vi.mocked(extractMemoryCandidatesFromConversation).mockImplementation((async () => {
+      inFlight++
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      if (maxInFlight >= 3) gate.resolve()
+      await gate.promise
+      inFlight--
+      return { candidates: [{ content: 'Trains in mornings' }] }
+    }) as any)
+
+    const result = await run(true)
+    expect(result).toMatchObject({
+      success: true,
+      summary: 'Summary text',
+      newTitle: 'Race Prep'
+    })
+    expect(maxInFlight).toBe(3)
+    expect(seenSignals).toHaveLength(2)
+    for (const signal of seenSignals) {
+      expect(signal).toBeInstanceOf(AbortSignal)
+    }
+  })
 })

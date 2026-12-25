@@ -36,6 +36,7 @@ interface BatchedAnalysisResponse {
 const PERIODS = [7, 14, 30, 90] // Days to analyze
 const NUTRITION_METRICS = ['overall', 'macroBalance', 'quality', 'adherence', 'hydration']
 const WORKOUT_METRICS = ['overall', 'technical', 'effort', 'pacing', 'execution']
+const PERIOD_CONCURRENCY = 4
 
 // Cache expiration: explanations are valid for 24 hours
 const EXPIRATION_HOURS = 24
@@ -112,36 +113,20 @@ function getMetricDisplayName(type: string, metric: string): string {
   return (type === 'nutrition' ? nutritionNames[metric] : workoutNames[metric]) ?? metric
 }
 
+type ExplanationUserProfile = {
+  language?: string | null
+  name?: string | null
+  nickname?: string | null
+} | null
+
 async function generateUnifiedNutritionAnalysis(
   userId: string,
   period: number,
   summary: any,
-  timezone: string,
+  nutrition: any[],
+  user: ExplanationUserProfile,
   unit: RunUnit
 ): Promise<{ analysis: BatchedAnalysisResponse; usageId?: string }> {
-  // Fetch recent nutrition data for context
-  const startDate = getStartOfDaysAgoUTC(timezone, period)
-
-  const [nutrition, user] = await Promise.all([
-    nutritionRepository.getForUser(userId, {
-      startDate,
-      limit: 15, // Increased context slightly for batching
-      orderBy: { date: 'desc' },
-      select: {
-        date: true,
-        calories: true,
-        protein: true,
-        carbs: true,
-        fat: true,
-        waterMl: true
-      }
-    }),
-    prisma.user.findUnique({
-      where: { id: userId },
-      select: { language: true, name: true, nickname: true }
-    })
-  ])
-
   const prompt = `Analyze these nutrition trends for an endurance athlete over the last ${period} days.
 
 SUMMARY STATS:
@@ -198,40 +183,11 @@ async function generateUnifiedWorkoutAnalysis(
   userId: string,
   period: number,
   summary: any,
+  workouts: any[],
+  user: ExplanationUserProfile,
   timezone: string,
   unit: RunUnit
 ): Promise<{ analysis: BatchedAnalysisResponse; usageId?: string }> {
-  // Fetch recent workout data for context
-  const startDate = getStartOfDaysAgoUTC(timezone, period)
-
-  const [workouts, user] = await Promise.all([
-    workoutRepository.getForUser(userId, {
-      startDate,
-      limit: 15,
-      orderBy: { date: 'desc' },
-      select: {
-        date: true,
-        title: true,
-        type: true,
-        durationSec: true,
-        ...WORKOUT_LOAD_SELECT,
-        averageWatts: true,
-        averageHr: true,
-        rpe: true,
-        feel: true,
-        overallScore: true,
-        technicalScore: true,
-        effortScore: true,
-        pacingScore: true,
-        executionScore: true
-      }
-    }),
-    prisma.user.findUnique({
-      where: { id: userId },
-      select: { language: true, name: true, nickname: true }
-    })
-  ])
-
   const prompt = `Analyze these workout trends for an endurance athlete over the last ${period} days.
 
 SUMMARY STATS:
@@ -280,19 +236,7 @@ For each metric, provide:
   return { analysis, usageId }
 }
 
-async function calculateNutritionSummary(userId: string, period: number, timezone: string) {
-  const startDate = getStartOfDaysAgoUTC(timezone, period)
-  const allNutrition = await nutritionRepository.getForUser(userId, {
-    startDate,
-    select: {
-      overallScore: true,
-      macroBalanceScore: true,
-      qualityScore: true,
-      adherenceScore: true,
-      hydrationScore: true
-    }
-  })
-
+function summarizeNutrition(allNutrition: any[]) {
   const nutrition = allNutrition.filter((n: any) => n.overallScore != null)
   if (nutrition.length === 0) return null
 
@@ -307,19 +251,7 @@ async function calculateNutritionSummary(userId: string, period: number, timezon
   }
 }
 
-async function calculateWorkoutSummary(userId: string, period: number, timezone: string) {
-  const startDate = getStartOfDaysAgoUTC(timezone, period)
-  const allWorkouts = await workoutRepository.getForUser(userId, {
-    startDate,
-    select: {
-      overallScore: true,
-      technicalScore: true,
-      effortScore: true,
-      pacingScore: true,
-      executionScore: true
-    }
-  })
-
+function summarizeWorkouts(allWorkouts: any[]) {
   const workouts = allWorkouts.filter((w: any) => w.overallScore != null)
   if (workouts.length === 0) return null
 
@@ -337,6 +269,14 @@ type GenerateScoreExplanationsPayload = { userId: string; force?: boolean; reque
 
 /** One run takes one unit of the allowance, however many batches it generates. */
 type RunUnit = { runId?: string; isTaken: boolean }
+
+type PendingPeriodTask = {
+  type: 'nutrition' | 'workout'
+  period: number
+  summary: Record<string, number>
+  recentItems: any[]
+  metrics: string[]
+}
 
 export async function runGenerateScoreExplanations(
   payload: GenerateScoreExplanationsPayload,
@@ -376,160 +316,228 @@ export async function runGenerateScoreExplanations(
 
   const timezone = await getUserTimezone(userId)
   const results = { generated: 0, skipped: 0, failed: 0, details: [] as any[] }
-  const expiresAt = new Date()
+  const now = new Date()
+  const expiresAt = new Date(now)
   expiresAt.setHours(expiresAt.getHours() + EXPIRATION_HOURS)
 
-  // --- NUTRITION ---
+  const maxPeriod = Math.max(...PERIODS)
+  const maxStartDate = getStartOfDaysAgoUTC(timezone, maxPeriod)
+
+  // Fetch the 90-day datasets, user profile, and valid cached explanations once up front.
+  const [allNutrition, allWorkouts, user, validCachedExplanations] = await Promise.all([
+    nutritionRepository.getForUser(userId, {
+      startDate: maxStartDate,
+      orderBy: { date: 'desc' },
+      select: {
+        date: true,
+        calories: true,
+        protein: true,
+        carbs: true,
+        fat: true,
+        waterMl: true,
+        overallScore: true,
+        macroBalanceScore: true,
+        qualityScore: true,
+        adherenceScore: true,
+        hydrationScore: true
+      }
+    }),
+    workoutRepository.getForUser(userId, {
+      startDate: maxStartDate,
+      orderBy: { date: 'desc' },
+      select: {
+        date: true,
+        title: true,
+        type: true,
+        durationSec: true,
+        ...WORKOUT_LOAD_SELECT,
+        averageWatts: true,
+        averageHr: true,
+        rpe: true,
+        feel: true,
+        overallScore: true,
+        technicalScore: true,
+        effortScore: true,
+        pacingScore: true,
+        executionScore: true
+      }
+    }),
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { language: true, name: true, nickname: true }
+    }),
+    !force
+      ? prisma.scoreTrendExplanation.findMany({
+          where: {
+            userId,
+            type: { in: ['nutrition', 'workout'] },
+            period: { in: PERIODS },
+            expiresAt: { gt: now }
+          },
+          select: { type: true, period: true, metric: true }
+        })
+      : Promise.resolve([])
+  ])
+
+  const cachedMetricsByKey = new Map<string, Set<string>>()
+  for (const row of validCachedExplanations) {
+    const key = `${row.type}:${row.period}`
+    let set = cachedMetricsByKey.get(key)
+    if (!set) {
+      set = new Set<string>()
+      cachedMetricsByKey.set(key, set)
+    }
+    set.add(row.metric)
+  }
+
+  const pendingTasks: PendingPeriodTask[] = []
+
   logger.log('\n📊 Processing Nutrition...')
   for (const period of PERIODS) {
-    const summary = await calculateNutritionSummary(userId, period, timezone)
+    const startMs = getStartOfDaysAgoUTC(timezone, period).getTime()
+    const periodNutrition = allNutrition.filter((n: any) => new Date(n.date).getTime() >= startMs)
+    const summary = summarizeNutrition(periodNutrition)
     if (!summary) {
       logger.log(`  ⏭️  Skipping ${period}d - no data`)
       results.skipped += NUTRITION_METRICS.length
       continue
     }
 
-    // Check if ALL metrics for this period are already valid
-    // Optimization: If we have valid caches for all, skip the batch call
-    if (!force) {
-      const existingCount = await prisma.scoreTrendExplanation.count({
-        where: {
-          userId,
-          type: 'nutrition',
-          period,
-          expiresAt: { gt: new Date() }
-        }
-      })
-      if (existingCount === NUTRITION_METRICS.length) {
-        logger.log(`  ⏭️  ${period}d Nutrition - all cached`)
-        results.skipped += NUTRITION_METRICS.length
-        continue
-      }
+    if (
+      !force &&
+      (cachedMetricsByKey.get(`nutrition:${period}`)?.size ?? 0) >= NUTRITION_METRICS.length
+    ) {
+      logger.log(`  ⏭️  ${period}d Nutrition - all cached`)
+      results.skipped += NUTRITION_METRICS.length
+      continue
     }
 
-    logger.log(`  🔄 Generating ${period}d Nutrition Batch...`)
-    try {
-      const { analysis, usageId } = await generateUnifiedNutritionAnalysis(
-        userId,
-        period,
-        summary,
-        timezone,
-        unit
-      )
-
-      // Save results
-      for (const metric of NUTRITION_METRICS) {
-        if (!analysis[metric]) continue
-
-        const score = summary[
-          `avg${metric.charAt(0).toUpperCase() + metric.slice(1)}` as keyof typeof summary
-        ] as number
-
-        const explanation = await prisma.scoreTrendExplanation.upsert({
-          where: {
-            userId_type_period_metric: { userId, type: 'nutrition', period, metric }
-          },
-          create: {
-            userId,
-            type: 'nutrition',
-            period,
-            metric,
-            score,
-            analysisData: analysis[metric] as any,
-            expiresAt,
-            llmUsageId: usageId
-          },
-          update: {
-            score,
-            analysisData: analysis[metric] as any,
-            generatedAt: new Date(),
-            expiresAt,
-            llmUsageId: usageId
-          }
-        })
-        results.generated++
-      }
-      logger.log(`  ✅ ${period}d Nutrition Batch Complete`)
-    } catch (error) {
-      stopAtDeadline()
-      logger.error(`  ❌ ${period}d Nutrition Batch Failed:`, { error })
-      results.failed += NUTRITION_METRICS.length
-    }
+    pendingTasks.push({
+      type: 'nutrition',
+      period,
+      summary,
+      recentItems: periodNutrition.slice(0, 15),
+      metrics: NUTRITION_METRICS
+    })
   }
 
-  // --- WORKOUT ---
   logger.log('\n💪 Processing Workouts...')
   for (const period of PERIODS) {
-    const summary = await calculateWorkoutSummary(userId, period, timezone)
+    const startMs = getStartOfDaysAgoUTC(timezone, period).getTime()
+    const periodWorkouts = allWorkouts.filter((w: any) => new Date(w.date).getTime() >= startMs)
+    const summary = summarizeWorkouts(periodWorkouts)
     if (!summary) {
       logger.log(`  ⏭️  Skipping ${period}d - no data`)
       results.skipped += WORKOUT_METRICS.length
       continue
     }
 
-    if (!force) {
-      const existingCount = await prisma.scoreTrendExplanation.count({
-        where: {
-          userId,
-          type: 'workout',
-          period,
-          expiresAt: { gt: new Date() }
-        }
-      })
-      if (existingCount === WORKOUT_METRICS.length) {
-        logger.log(`  ⏭️  ${period}d Workouts - all cached`)
-        results.skipped += WORKOUT_METRICS.length
-        continue
-      }
+    if (
+      !force &&
+      (cachedMetricsByKey.get(`workout:${period}`)?.size ?? 0) >= WORKOUT_METRICS.length
+    ) {
+      logger.log(`  ⏭️  ${period}d Workouts - all cached`)
+      results.skipped += WORKOUT_METRICS.length
+      continue
     }
 
-    logger.log(`  🔄 Generating ${period}d Workout Batch...`)
+    pendingTasks.push({
+      type: 'workout',
+      period,
+      summary,
+      recentItems: periodWorkouts.slice(0, 15),
+      metrics: WORKOUT_METRICS
+    })
+  }
+
+  const runPeriodTask = async (taskItem: PendingPeriodTask) => {
+    const label = taskItem.type === 'nutrition' ? 'Nutrition' : 'Workout'
+    logger.log(`  🔄 Generating ${taskItem.period}d ${label} Batch...`)
     try {
-      const { analysis, usageId } = await generateUnifiedWorkoutAnalysis(
-        userId,
-        period,
-        summary,
-        timezone,
-        unit
-      )
+      const { analysis, usageId } =
+        taskItem.type === 'nutrition'
+          ? await generateUnifiedNutritionAnalysis(
+              userId,
+              taskItem.period,
+              taskItem.summary,
+              taskItem.recentItems,
+              user,
+              unit
+            )
+          : await generateUnifiedWorkoutAnalysis(
+              userId,
+              taskItem.period,
+              taskItem.summary,
+              taskItem.recentItems,
+              user,
+              timezone,
+              unit
+            )
 
-      for (const metric of WORKOUT_METRICS) {
-        if (!analysis[metric]) continue
+      const metricsToSave = taskItem.metrics.filter((metric) => Boolean(analysis[metric]))
+      await Promise.all(
+        metricsToSave.map((metric) => {
+          const score = taskItem.summary[`avg${metric.charAt(0).toUpperCase() + metric.slice(1)}`]!
 
-        const score = summary[
-          `avg${metric.charAt(0).toUpperCase() + metric.slice(1)}` as keyof typeof summary
-        ] as number
-
-        await prisma.scoreTrendExplanation.upsert({
-          where: {
-            userId_type_period_metric: { userId, type: 'workout', period, metric }
-          },
-          create: {
-            userId,
-            type: 'workout',
-            period,
-            metric,
-            score,
-            analysisData: analysis[metric] as any,
-            expiresAt,
-            llmUsageId: usageId
-          },
-          update: {
-            score,
-            analysisData: analysis[metric] as any,
-            generatedAt: new Date(),
-            expiresAt,
-            llmUsageId: usageId
-          }
+          return prisma.scoreTrendExplanation.upsert({
+            where: {
+              userId_type_period_metric: {
+                userId,
+                type: taskItem.type,
+                period: taskItem.period,
+                metric
+              }
+            },
+            create: {
+              userId,
+              type: taskItem.type,
+              period: taskItem.period,
+              metric,
+              score,
+              analysisData: analysis[metric] as any,
+              expiresAt,
+              llmUsageId: usageId
+            },
+            update: {
+              score,
+              analysisData: analysis[metric] as any,
+              generatedAt: new Date(),
+              expiresAt,
+              llmUsageId: usageId
+            }
+          })
         })
-        results.generated++
-      }
-      logger.log(`  ✅ ${period}d Workout Batch Complete`)
+      )
+      results.generated += metricsToSave.length
+      logger.log(`  ✅ ${taskItem.period}d ${label} Batch Complete`)
     } catch (error) {
       stopAtDeadline()
-      logger.error(`  ❌ ${period}d Workout Batch Failed:`, { error })
-      results.failed += WORKOUT_METRICS.length
+      logger.error(`  ❌ ${taskItem.period}d ${label} Batch Failed:`, { error })
+      results.failed += taskItem.metrics.length
     }
+  }
+
+  // Acquire the single quota unit with a leader call first so parallel calls never double-count
+  // and a failed leader still lets the next period take the single unit.
+  let nextIndex = 0
+  while (!unit.isTaken && nextIndex < pendingTasks.length) {
+    stopAtDeadline()
+    await runPeriodTask(pendingTasks[nextIndex++]!)
+  }
+
+  if (nextIndex < pendingTasks.length) {
+    const remaining = pendingTasks.slice(nextIndex)
+    let cursor = 0
+    const workerCount = Math.min(PERIOD_CONCURRENCY, remaining.length)
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (cursor < remaining.length) {
+          stopAtDeadline()
+          const taskItem = remaining[cursor++]!
+          await runPeriodTask(taskItem)
+        }
+      })
+    )
   }
 
   // --- TRIGGER RECOMMENDATIONS ---

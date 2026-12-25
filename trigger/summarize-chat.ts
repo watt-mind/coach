@@ -125,12 +125,11 @@ export const summarizeChatTask = task({
       }))
       .filter((message) => message.content.length > 0)
 
-    // 3. Call AI to summarize and potentially rename
+    // 3. Call AI to summarize, rename, and extract memories in parallel
     const google = createGeminiProvider()
+    const LLM_CALL_TIMEOUT_MS = 60_000
 
     const existingSummary = metadata.historySummary || ''
-    let summary = existingSummary
-    let summarizedNewMessages = false
 
     // Summarize when we have meaningful new context.
     const shouldSummarizeInitially =
@@ -141,108 +140,126 @@ export const summarizeChatTask = task({
       Boolean(lastId) &&
       (messages.length >= INCREMENTAL_SUMMARY_MIN_MESSAGES ||
         estimatedNewTokens >= INCREMENTAL_SUMMARY_MIN_TOKENS)
+    const shouldSummarize = shouldSummarizeInitially || shouldSummarizeIncrementally
+    const shouldGenerateTitle = shouldRename && hasEnoughContextForRename
 
-    if (shouldSummarizeInitially || shouldSummarizeIncrementally) {
-      logger.info(`Generating summary for ${messages.length} messages`)
-      const {
-        text: newSummary,
-        usage: summaryUsage,
-        finishReason
-      } = await generateText({
-        model: google('gemini-flash-lite-latest'),
-        instructions: `You are an expert at condensing training conversations. 
+    const summaryPromise = shouldSummarize
+      ? (async () => {
+          logger.info(`Generating summary for ${messages.length} messages`)
+          const {
+            text: newSummary,
+            usage: summaryUsage,
+            finishReason
+          } = await generateText({
+            model: google('gemini-flash-lite-latest'),
+            instructions: `You are an expert at condensing training conversations. 
         Summarize the chat between an athlete and their AI coach.
         ${existingSummary ? `IMPORTANT: Here is the PREVIOUS summary of earlier parts of this conversation: "${existingSummary}". Incorporate its key points into the new summary so no vital context is lost.` : ''}
         Focus on: Key achievements, current injuries/pains, recent workout feedback, and any specific goals discussed. Keep it under 250 words.`,
-        prompt: `NEW MESSAGES IN CONVERSATION:\n${conversationText}`
-      })
+            prompt: `NEW MESSAGES IN CONVERSATION:\n${conversationText}`,
+            abortSignal: AbortSignal.timeout(LLM_CALL_TIMEOUT_MS)
+          })
 
-      // An empty answer must not replace the stored summary or mark the messages as covered.
-      assertGeminiText(newSummary, finishReason)
-      summary = newSummary
-      summarizedNewMessages = true
+          // An empty answer must not replace the stored summary or mark the messages as covered.
+          assertGeminiText(newSummary, finishReason)
 
-      // Log Summary Usage
-      const summaryPromptTokens = summaryUsage.inputTokens || 0
-      const summaryCompletionTokens = summaryUsage.outputTokens || 0
-      await prisma.llmUsage.create({
-        data: {
-          userId,
-          provider: 'google',
-          model: 'gemini-flash-lite-latest',
-          operation: 'summarize-chat',
-          entityType: 'ChatRoom',
-          entityId: roomId,
-          promptTokens: summaryPromptTokens,
-          completionTokens: summaryCompletionTokens,
-          totalTokens: summaryPromptTokens + summaryCompletionTokens,
-          estimatedCost: calculateLlmCost(
-            'gemini-flash-lite-latest',
-            summaryPromptTokens,
-            summaryCompletionTokens
-          ),
-          success: true
-        }
-      })
-    }
+          // Log Summary Usage
+          const summaryPromptTokens = summaryUsage.inputTokens || 0
+          const summaryCompletionTokens = summaryUsage.outputTokens || 0
+          await prisma.llmUsage.create({
+            data: {
+              userId,
+              provider: 'google',
+              model: 'gemini-flash-lite-latest',
+              operation: 'summarize-chat',
+              entityType: 'ChatRoom',
+              entityId: roomId,
+              promptTokens: summaryPromptTokens,
+              completionTokens: summaryCompletionTokens,
+              totalTokens: summaryPromptTokens + summaryCompletionTokens,
+              estimatedCost: calculateLlmCost(
+                'gemini-flash-lite-latest',
+                summaryPromptTokens,
+                summaryCompletionTokens
+              ),
+              success: true
+            }
+          })
 
-    let newTitle = null
-    if (shouldRename && hasEnoughContextForRename) {
-      logger.info(`Generating title for room ${roomId}`)
-      const { text: title, usage: titleUsage } = await generateText({
-        model: google('gemini-flash-lite-latest'),
-        instructions:
-          'Generate a 2-4 word catchy title for this conversation based on the user prompt. No quotes, just the title.',
-        prompt: titleContext
-      })
-      newTitle = title.trim().replace(/^"|"$/g, '')
+          return { summary: newSummary, summarizedNewMessages: true }
+        })()
+      : Promise.resolve({ summary: existingSummary, summarizedNewMessages: false })
 
-      // Log Title Usage
-      const titlePromptTokens = titleUsage.inputTokens || 0
-      const titleCompletionTokens = titleUsage.outputTokens || 0
-      await prisma.llmUsage.create({
-        data: {
-          userId,
-          provider: 'google',
-          model: 'gemini-flash-lite-latest',
-          operation: 'rename-chat',
-          entityType: 'ChatRoom',
-          entityId: roomId,
-          promptTokens: titlePromptTokens,
-          completionTokens: titleCompletionTokens,
-          totalTokens: titlePromptTokens + titleCompletionTokens,
-          estimatedCost: calculateLlmCost(
-            'gemini-flash-lite-latest',
-            titlePromptTokens,
-            titleCompletionTokens
-          ),
-          success: true
-        }
-      })
-    }
+    const titlePromise = shouldGenerateTitle
+      ? (async () => {
+          logger.info(`Generating title for room ${roomId}`)
+          const { text: title, usage: titleUsage } = await generateText({
+            model: google('gemini-flash-lite-latest'),
+            instructions:
+              'Generate a 2-4 word catchy title for this conversation based on the user prompt. No quotes, just the title.',
+            prompt: titleContext,
+            abortSignal: AbortSignal.timeout(LLM_CALL_TIMEOUT_MS)
+          })
+          const generatedTitle = title.trim().replace(/^"|"$/g, '')
+
+          // Log Title Usage
+          const titlePromptTokens = titleUsage.inputTokens || 0
+          const titleCompletionTokens = titleUsage.outputTokens || 0
+          await prisma.llmUsage.create({
+            data: {
+              userId,
+              provider: 'google',
+              model: 'gemini-flash-lite-latest',
+              operation: 'rename-chat',
+              entityType: 'ChatRoom',
+              entityId: roomId,
+              promptTokens: titlePromptTokens,
+              completionTokens: titleCompletionTokens,
+              totalTokens: titlePromptTokens + titleCompletionTokens,
+              estimatedCost: calculateLlmCost(
+                'gemini-flash-lite-latest',
+                titlePromptTokens,
+                titleCompletionTokens
+              ),
+              success: true
+            }
+          })
+
+          return generatedTitle
+        })()
+      : Promise.resolve<string | null>(null)
 
     // Memories only come from new messages
-    let memoryCandidates: Awaited<
-      ReturnType<typeof extractMemoryCandidatesFromConversation>
-    >['candidates'] = []
-    const { aiMemoryEnabled } = await getUserAiSettings(userId)
-    if (messages.length > 0 && aiMemoryEnabled) {
-      const existingMemories = await userMemoryService.listMemories({ userId })
-      const memoryExtraction = await extractMemoryCandidatesFromConversation({
-        userId,
-        roomId,
-        messages: extractionMessages,
-        existingMemories: existingMemories.map((memory) => ({
-          id: memory.id,
-          scope: memory.scope,
-          content: memory.content
-        })),
-        operation: 'summarize-chat-memory',
-        entityType: 'ChatRoom',
-        entityId: roomId
-      })
-      memoryCandidates = memoryExtraction.candidates
-    }
+    const memoryPromise =
+      messages.length > 0
+        ? (async () => {
+            const { aiMemoryEnabled } = await getUserAiSettings(userId)
+            if (!aiMemoryEnabled) return []
+            const existingMemories = await userMemoryService.listMemories({ userId })
+            const memoryExtraction = await extractMemoryCandidatesFromConversation({
+              userId,
+              roomId,
+              messages: extractionMessages,
+              existingMemories: existingMemories.map((memory) => ({
+                id: memory.id,
+                scope: memory.scope,
+                content: memory.content
+              })),
+              operation: 'summarize-chat-memory',
+              entityType: 'ChatRoom',
+              entityId: roomId
+            })
+            return memoryExtraction.candidates
+          })()
+        : Promise.resolve<
+            Awaited<ReturnType<typeof extractMemoryCandidatesFromConversation>>['candidates']
+          >([])
+
+    const [{ summary, summarizedNewMessages }, newTitle, memoryCandidates] = await Promise.all([
+      summaryPromise,
+      titlePromise,
+      memoryPromise
+    ])
 
     // 4. Update ChatRoom metadata and name, unless the conversation changed meanwhile. The memories
     // are saved with them: once the cursor has moved, these messages are not read again.
