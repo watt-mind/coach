@@ -38,6 +38,7 @@ vi.mock('../../../../../server/utils/db', () => {
     })
   const client: any = {
     workout: {
+      findUnique: vi.fn(async ({ where }) => db.workouts.find((w) => matches(w, where)) ?? null),
       findFirst: vi.fn(async ({ where }) => db.workouts.find((w) => matches(w, where)) ?? null),
       findMany: vi.fn(async ({ where }) => db.workouts.filter((w) => matches(w, where))),
       count: vi.fn(async ({ where }) => db.workouts.filter((w) => matches(w, where)).length),
@@ -54,8 +55,10 @@ vi.mock('../../../../../server/utils/db', () => {
       })
     },
     personalBest: { updateMany: vi.fn() },
+    planAdherence: { deleteMany: vi.fn() },
     plannedWorkout: {
       findMany: vi.fn(async () => (db.planned.completed ? [] : [db.planned])),
+      findUnique: vi.fn(async () => db.planned),
       update: vi.fn(async ({ data }) => Object.assign(db.planned, data)),
       updateMany: vi.fn(async ({ data }) => {
         Object.assign(db.planned, data)
@@ -63,6 +66,7 @@ vi.mock('../../../../../server/utils/db', () => {
       })
     }
   }
+  client.$queryRaw = vi.fn(async () => [])
   client.$transaction = vi.fn(async (fn: any) => fn(client))
   return { prisma: client }
 })
@@ -138,6 +142,28 @@ describe('POST /api/workouts/[id]/unlink', () => {
     expect(db.planned).toMatchObject({ completed: false, completionStatus: 'PENDING' })
   })
 
+  it('locks the plan before it counts what is still linked', async () => {
+    db.workouts = [workout('a', 'plan-1')]
+    vi.mocked(prisma.$queryRaw).mockClear()
+    vi.mocked(prisma.workout.count).mockClear()
+
+    await unlink('a')
+
+    expect(vi.mocked(prisma.$queryRaw).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(prisma.workout.count).mock.invocationCallOrder[0]!
+    )
+  })
+
+  it('drops the comparison with the plan', async () => {
+    db.workouts = [workout('a', 'plan-1')]
+
+    await unlink('a')
+
+    expect(prisma.planAdherence.deleteMany).toHaveBeenCalledWith({
+      where: { workoutId: 'a', plannedWorkoutId: 'plan-1' }
+    })
+  })
+
   it('keeps the plan completed while another visible workout is linked', async () => {
     db.workouts = [workout('a', 'plan-1'), workout('b', 'plan-1')]
 
@@ -198,6 +224,34 @@ describe('POST /api/workouts/[id]/unlink', () => {
       await unlink('garmin')
 
       await link(db.workouts[1])
+
+      expect(db.workouts[1].plannedWorkoutId).toBeNull()
+      expect(db.planned.completed).toBe(false)
+    })
+
+    it.each([
+      ['takes over', null, 'plan-1'],
+      ['keeps its own plan before', 'plan-0', 'plan-0']
+    ])('the visible copy %s the pairing of a hidden one', async (_n, own, expected) => {
+      const hidden = { ...strava(), isDuplicate: true, duplicateOf: 'garmin' }
+      db.workouts = [{ ...garmin(), plannedWorkoutId: own }, hidden]
+      Object.assign(db.planned, { completed: false, completionStatus: 'PENDING' })
+
+      await linkWorkoutToPairedPlannedWorkout('user-1', 'strava', 'plan-1')
+
+      expect(db.workouts.map((w) => w.plannedWorkoutId)).toEqual([expected, null])
+      expect(db.planned.completed).toBe(own === null)
+    })
+
+    it.each([true, false])('matching leaves a hidden copy alone (known: %s)', async (known) => {
+      db.workouts = [
+        { ...garmin(), plannedWorkoutId: 'plan-0' },
+        { ...strava(), isDuplicate: true, duplicateOf: 'garmin' }
+      ]
+      Object.assign(db.planned, { completed: false, completionStatus: 'PENDING' })
+
+      // Hidden while the match was looked for, if the caller does not know it yet.
+      await linkWorkoutToMatchingPlannedWorkout({ ...db.workouts[1], isDuplicate: known })
 
       expect(db.workouts[1].plannedWorkoutId).toBeNull()
       expect(db.planned.completed).toBe(false)

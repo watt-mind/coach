@@ -126,6 +126,7 @@
   )
 
   const toast = useToast()
+  const { getUserLocalDate } = useFormat()
   const loading = ref(true)
   const events = ref<any[]>([])
   const isEventFormOpen = ref(false)
@@ -151,7 +152,7 @@
 
   // The next race comes first; past events follow, most recent first.
   function sortUpcomingFirst(items: any[]) {
-    const today = new Date().toISOString().slice(0, 10)
+    const today = getUserLocalDate().toISOString().slice(0, 10)
     const day = (event: any) => String(event.date).slice(0, 10)
     const upcoming = items.filter((event) => eventLastDay(event) >= today)
     const past = items.filter((event) => eventLastDay(event) < today)

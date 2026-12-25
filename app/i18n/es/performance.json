@@ -229,5 +229,6 @@
   "scope_tags": "Etiquetas",
   "generation_failed": "Error al generar",
   "zones_empty": "No hay datos de entrenamiento en este periodo.",
-  "highlights_too_little_data": "Datos insuficientes"
+  "highlights_too_little_data": "Datos insuficientes",
+  "insights_unavailable_selection": "Los análisis detallados de IA están disponibles para los últimos 7, 14, 30 o 90 días, con todos los deportes y sin filtros de etiquetas."
 }

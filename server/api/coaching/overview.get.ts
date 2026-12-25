@@ -1,5 +1,6 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
+import { PLANNED_SESSION_WHERE } from '../../utils/planned-sessions'
 import { coachingRepository } from '../../utils/repositories/coachingRepository'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { getWorkoutIcon } from '../../utils/activity-types'
@@ -77,7 +78,7 @@ export default defineEventHandler(async (event) => {
       where: {
         userId: { in: athleteIds },
         date: { gte: weekStartUtc, lte: weekEndUtc },
-        category: 'WORKOUT'
+        ...PLANNED_SESSION_WHERE
       },
       select: {
         id: true,

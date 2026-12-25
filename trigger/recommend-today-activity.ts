@@ -31,7 +31,8 @@ import {
 import {
   addOpenLoad,
   calculateProjectedPMC,
-  getCurrentFitnessSummary
+  getCurrentFitnessSummary,
+  correctWorkoutLoads
 } from '../server/utils/training-stress'
 import { analyzeWellness } from '../server/utils/services/wellness-analysis'
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
@@ -46,7 +47,10 @@ import {
   formatPromptHeight,
   formatPromptDistance
 } from '../server/utils/ai-prompt-format'
-import { isWithinPreferredEmailTime } from '../server/utils/email-schedule'
+import {
+  emailNewRecommendation,
+  getDecisionLabel
+} from '../server/utils/daily-recommendation-email'
 import { createUserNotification } from '../server/utils/notifications'
 import { sendExpoPushToUser } from '../server/utils/expo-push'
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
@@ -76,7 +80,6 @@ import {
 } from '../server/utils/recommendation-guardrails'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
-import { dispatchTask } from '../server/utils/task-dispatcher'
 import {
   BACKGROUND_AI_RETRY,
   isRetryAttempt,
@@ -198,10 +201,19 @@ export async function runRecommendTodayActivity(
     recommendationId?: string
     userFeedback?: string
     source?: 'AUTOMATIC' | 'MANUAL'
+    /** For the daily email of this day (yyyy-MM-dd): starts only that day, is sent when it ends. */
+    emailForDay?: string
   },
   context?: TaskAttemptContext
 ) {
-  const { userId, date: payloadDate, recommendationId, userFeedback, source = 'MANUAL' } = payload
+  const {
+    userId,
+    date: payloadDate,
+    recommendationId,
+    userFeedback,
+    source = 'MANUAL',
+    emailForDay
+  } = payload
 
   logger.log("Starting today's activity recommendation", { userId, payloadDate, source })
 
@@ -278,6 +290,10 @@ export async function runRecommendTodayActivity(
     // 3. Calculate Effective Today based on User's Timezone
     // This fixes issues where server time (UTC) might be ahead/behind user's local "Today"
     const effectiveDate = getUserLocalDate(userTimezone)
+    if (emailForDay && emailForDay !== formatDateUTC(effectiveDate, 'yyyy-MM-dd')) {
+      logger.log('EXIT: The day of the email is over.', { userId, emailForDay })
+      return { success: true, skipped: true, reason: 'EMAIL_DAY_OVER' }
+    }
     const payloadDateObj = new Date(payloadDate)
 
     logger.log('Timezone Context', {
@@ -943,10 +959,10 @@ ${mealTargetContextText}
 ${checkinsSummary}
 
 TODAY'S COMPLETED TRAINING:
-${todaysWorkouts.length > 0 ? buildWorkoutSummary(todaysWorkouts, userTimezone, user?.distanceUnits) : 'None so far'}
+${todaysWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, todaysWorkouts), userTimezone, user?.distanceUnits) : 'None so far'}
 
 RECENT TRAINING (Last 7 days):
-${pastWorkouts.length > 0 ? buildWorkoutSummary(pastWorkouts, userTimezone, user?.distanceUnits) : 'No recent workouts'}
+${pastWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, pastWorkouts), userTimezone, user?.distanceUnits) : 'No recent workouts'}
 
 ${
   userFeedback
@@ -1090,10 +1106,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     const analysis: RecommendationAnalysis = primaryPlannedWorkout
       ? generated
       : withoutPlannedWorkout(generated)
-    const decisionLabel =
-      !primaryPlannedWorkout && analysis.recommendation === 'modify'
-        ? 'OPTIONAL SESSION'
-        : analysis.recommendation.toUpperCase().replace('_', ' ')
+    const decisionLabel = getDecisionLabel(analysis.recommendation, !!primaryPlannedWorkout)
 
     logger.log('Analysis generated', { recommendation: analysis.recommendation })
 
@@ -1183,73 +1196,17 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       }
     }
 
-    // TRIGGER EMAIL (Only if AUTOMATIC and preferences allow)
-    if (
-      source === 'AUTOMATIC' &&
-      emailPrefs &&
-      emailPrefs.dailyCoach &&
-      !emailPrefs.globalUnsubscribe
-    ) {
-      const todayDayName = formatDateUTC(today, 'EEEE').toUpperCase()
-      const isScheduledDay = emailPrefs.dailyCoachDays.includes(todayDayName)
-      const isWithinPreferredTime = isWithinPreferredEmailTime({
-        timezone: userTimezone,
-        preferredTime: emailPrefs.dailyCoachTime
-      })
-
-      if (isScheduledDay && isWithinPreferredTime) {
-        logger.log(`Triggering daily recommendation email for ${todayDayName}`)
-        try {
-          const fullUser = await prisma.user.findUnique({
-            where: { id: userId },
-            select: { name: true, email: true }
-          })
-          if (fullUser) {
-            const recommendationDateKey = today.toISOString().slice(0, 10)
-            await dispatchTask(
-              'send-email',
-              {
-                userId,
-                templateKey: 'DailyRecommendation',
-                eventKey: `DAILY_RECOMMENDATION_${recommendation.id}`,
-                idempotencyKey: `daily-recommendation:${userId}:${recommendationDateKey}`,
-                audience: 'ENGAGEMENT',
-                subject: `Today's Training: ${decisionLabel}`,
-                props: {
-                  name: fullUser.name || 'Athlete',
-                  date: formatDateUTC(today, 'EEEE, MMM d'),
-                  recommendation: decisionLabel,
-                  reasoning: analysis.reasoning,
-                  unsubscribeUrl: `${process.env.NUXT_PUBLIC_SITE_URL || 'https://coachwatts.com'}/profile/settings?tab=communication`
-                }
-              },
-              {
-                id: `daily-recommendation:${userId}:${recommendationDateKey}`,
-                concurrencyKey: userId,
-                tags: [`user:${userId}`],
-                retry: { maxAttempts: 3 }
-              }
-            )
-          }
-        } catch (emailError) {
-          logger.warn('Failed to trigger daily recommendation email', {
-            recommendationId: recommendation.id,
-            error: emailError
-          })
-        }
-      } else {
-        logger.log('Skipping email: not in scheduled day/time window.', {
-          todayDayName,
-          scheduledDays: emailPrefs.dailyCoachDays,
-          preferredTime: emailPrefs.dailyCoachTime
-        })
-      }
-    } else {
-      logger.log('Skipping email trigger: Source is MANUAL or preferences disabled.', {
-        source,
-        dailyCoachEnabled: emailPrefs?.dailyCoach
-      })
-    }
+    await emailNewRecommendation({
+      userId,
+      today,
+      eventKey: `DAILY_RECOMMENDATION_${recommendation.id}`,
+      decision: decisionLabel,
+      reasoning: analysis.reasoning,
+      source,
+      timezone: userTimezone,
+      preferences: emailPrefs,
+      emailForDay
+    })
 
     return {
       success: true,
@@ -1301,6 +1258,7 @@ export const recommendTodayActivityTask = task({
       recommendationId?: string
       userFeedback?: string
       source?: 'AUTOMATIC' | 'MANUAL'
+      emailForDay?: string
     },
     context
   ) => {

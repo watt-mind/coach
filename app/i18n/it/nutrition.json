@@ -606,6 +606,7 @@
   "grocery_week_hint": "L'intervallo Settimana copre la settimana del piano visualizzata ({start} – {end}).",
   "grocery_forward_hint": "Gli altri intervalli partono da oggi. Scegli Settimana per la settimana visualizzata.",
   "grocery_rows_note": "La lista include solo ingredienti dei pasti pianificati, non target o proposte.",
+  "grocery_excluded_meals": "Non in questa lista: questi pasti pianificati citano un alimento che ora escludi. Sostituiscili nel tuo piano.",
   "tasks": "Operazioni",
   "event_fallback": "Evento",
   "logged_manually": "Registrato manualmente",
@@ -693,5 +694,6 @@
   "fueling_suggestion_light": "Basta poco: un frutto o 1 gel energetico.",
   "fueling_suggestion_light_generic": "Basta poco: un piccolo spuntino con carboidrati.",
   "prep_carbs": "{grams} g di carboidrati",
-  "prep_protein": "{grams} g di proteine"
+  "prep_protein": "{grams} g di proteine",
+  "explanation_period_unavailable": "Le analisi IA dettagliate sono disponibili per gli ultimi 7, 14, 30 o 90 giorni."
 }

@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { analyzeWorkoutTask } from '../../../trigger/analyze-workout'
 import { runWorkoutAnalysis } from '../../../server/utils/services/workoutAnalysisService'
+import { queueWorkoutInsightEmail } from '../../../server/utils/workout-insight-email'
 
 const FTP = 250
 const mocks = vi.hoisted(() => ({
   generate: vi.fn(),
   save: vi.fn(),
   checkQuota: vi.fn(),
+  findUser: vi.fn(),
   workout: null as any
 }))
 
@@ -22,7 +24,8 @@ vi.mock('../../../server/utils/db', () => {
   return {
     prisma: {
       workout: { findUnique: async () => mocks.workout },
-      user: table,
+      user: { findUnique: mocks.findUser },
+      planAdherence: table,
       emailPreference: table,
       athleteJourneyEvent: table
     }
@@ -217,5 +220,27 @@ describe.each(entryPoints)('execution score against the interval hit rate: %s', 
 
     expect(mocks.generate).toHaveBeenCalledTimes(1)
     expect(stored().executionScore).toBe(2)
+  })
+})
+
+describe.each([
+  [
+    'task',
+    () => (analyzeWorkoutTask as any).run({ workoutId: 'workout', source: 'AUTOMATIC' }, undefined)
+  ],
+  ['service', () => runWorkoutAnalysis({ workoutId: 'workout', source: 'AUTOMATIC' })]
+])('analysis email without a stored email preference: %s', (_name, run) => {
+  it('leaves the decision to the email helper', async () => {
+    vi.clearAllMocks()
+    mocks.save.mockResolvedValue(true)
+    mocks.findUser.mockResolvedValue({ aiAutoAnalyzeWorkouts: true, aiConsentGranted: true })
+    mocks.generate.mockReset().mockResolvedValue(answer(8))
+    mocks.workout = ride(5, 5)
+
+    await run()
+
+    expect(queueWorkoutInsightEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ workoutId: 'workout', triggerType: 'on-analysis-ready' })
+    )
   })
 })

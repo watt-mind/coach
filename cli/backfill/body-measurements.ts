@@ -7,6 +7,7 @@ import {
   bodyMeasurementService,
   extractWellnessBodyMeasurements
 } from '../../server/utils/services/bodyMeasurementService'
+import { clearedBodyMetrics } from '../../server/utils/wellness-edits'
 
 const backfillBodyMeasurementsCommand = new Command('body-measurements')
 const DEFAULT_BATCH_SIZE = 1000
@@ -41,21 +42,25 @@ async function recordWellnessMetrics(
     bodyFat: number | null
     lastSource: string | null
     rawJson: unknown
+    history: unknown
   }
 ) {
   const source = row.lastSource || 'wellness'
-  const writes = extractWellnessBodyMeasurements(row).map((measurement) =>
-    recordEntry(prisma, {
-      userId: row.userId,
-      recordedAt: row.date,
-      metricKey: measurement.metricKey,
-      value: measurement.value,
-      unit: measurement.unit,
-      source,
-      sourceRefType: 'wellness',
-      sourceRefId: row.id
-    })
-  )
+  const cleared = new Set<string>(clearedBodyMetrics(row))
+  const writes = extractWellnessBodyMeasurements(row)
+    .filter((measurement) => !cleared.has(measurement.metricKey))
+    .map((measurement) =>
+      recordEntry(prisma, {
+        userId: row.userId,
+        recordedAt: row.date,
+        metricKey: measurement.metricKey,
+        value: measurement.value,
+        unit: measurement.unit,
+        source,
+        sourceRefType: 'wellness',
+        sourceRefId: row.id
+      })
+    )
 
   await Promise.all(writes)
 }
@@ -138,7 +143,8 @@ backfillBodyMeasurementsCommand
             weight: true,
             bodyFat: true,
             lastSource: true,
-            rawJson: true
+            rawJson: true,
+            history: true
           },
           orderBy: { id: 'asc' },
           take: batchSize,

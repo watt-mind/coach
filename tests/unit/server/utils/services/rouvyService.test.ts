@@ -174,7 +174,13 @@ describe('rouvyService', () => {
       'rouvy_activity_789.fit'
     )
 
-    expect(workoutRepositoryMock.update).toHaveBeenCalledWith('workout_456', mockNormalizedWorkout)
+    // ROUVY's own title and sport stay.
+    const {
+      title: _title,
+      type: _type,
+      ...fitDetails
+    } = mockNormalizedWorkout as Record<string, unknown>
+    expect(workoutRepositoryMock.update).toHaveBeenCalledWith('workout_456', fitDetails)
 
     expect(workoutStreamRepositoryMock.upsert).toHaveBeenCalledWith('workout_456', {
       ...mockStreams,

@@ -1,5 +1,27 @@
-import { describe, expect, it } from 'vitest'
-import { calculateSegmentMetricsFromStreams, findRangeIndices } from './segment-summary'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  calculateSegmentMetricsFromStreams,
+  calculateSegmentSummary,
+  findRangeIndices
+} from './segment-summary'
+
+const streams = vi.hoisted(() => ({ current: {} as Record<string, number[]> }))
+vi.mock('../db', () => ({
+  prisma: { workout: { findUnique: async () => ({ type: 'Ride' }) } }
+}))
+vi.mock('../repositories/workoutStreamRepository', () => ({
+  workoutStreamRepository: { findByWorkoutId: async () => streams.current }
+}))
+vi.mock('../repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: {
+    getForActivityType: async () => ({
+      powerZones: [
+        { name: 'Low', min: 0, max: 199 },
+        { name: 'High', min: 200, max: 500 }
+      ]
+    })
+  }
+}))
 
 describe('calculateSegmentMetricsFromStreams', () => {
   it('calculates power and elevation metrics for a selected segment', () => {
@@ -15,7 +37,8 @@ describe('calculateSegmentMetricsFromStreams', () => {
     )
 
     expect(metrics.averageWatts).toBe(300)
-    expect(metrics.normalizedPower).toBe(300)
+    // Each of the 21 seconds counts: 200 W for 10 s, 300 W for 10 s, then 400 W
+    expect(metrics.normalizedPower).toBe(257)
     expect(metrics.distanceMeters).toBe(200)
     expect(metrics.elevationGain).toBe(25)
     expect(metrics.gradientPercent).toBe(10)
@@ -72,5 +95,36 @@ describe('findRangeIndices', () => {
     [15, 90, 2, 3]
   ])('resolves %i-%i to samples %i-%i', (start, end, startIdx, endIdx) => {
     expect(findRangeIndices(stream, start, end)).toEqual({ startIdx, endIdx })
+  })
+})
+
+describe('calculateSegmentSummary by time (not by sample)', () => {
+  it('weights zones by the time each sample covers', async () => {
+    // 60 s at 100 W every second, then 60 s at 300 W every 5 s
+    const low = Array.from({ length: 60 }, (_, i) => i + 1)
+    const high = Array.from({ length: 12 }, (_, i) => 65 + i * 5)
+    streams.current = {
+      time: [...low, ...high],
+      watts: [...low.map(() => 100), ...high.map(() => 300)]
+    }
+
+    const summary = await calculateSegmentSummary('u1', 'w1', {
+      start: 0,
+      end: 200,
+      alignment: 'elapsed_time'
+    })
+
+    expect(summary.zoneDistribution!.power.zones.map((z: any) => z.timeSeconds)).toEqual([60, 60])
+  })
+
+  it('computes normalized power from seconds, not samples', async () => {
+    const time = Array.from({ length: 24 }, (_, i) => i * 5)
+    const metrics = calculateSegmentMetricsFromStreams(
+      { time, watts: time.map((_, i) => (i < 12 ? 100 : 400)) },
+      0,
+      23
+    )
+
+    expect(metrics.normalizedPower).toBeGreaterThan(300)
   })
 })

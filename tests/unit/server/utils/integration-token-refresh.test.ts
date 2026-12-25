@@ -1,0 +1,210 @@
+import type { Integration } from '@prisma/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { fetchUltrahumanDaily } from '../../../../server/utils/ultrahuman'
+import { fetchWahooWorkouts } from '../../../../server/utils/wahoo'
+import { fetchRouvyActivities } from '../../../../server/utils/rouvy'
+import { fetchWhoopRecoveryBySleepId, fetchWhoopWorkouts } from '../../../../server/utils/whoop'
+import { fetchOuraData } from '../../../../server/utils/oura'
+import { IntegrationAuthError } from '../../../../server/utils/integration-errors'
+
+const db = vi.hoisted(() => ({ row: {} as Record<string, unknown>, lockWaitMs: 0 }))
+
+vi.mock('../../../../server/utils/db', () => {
+  const integration = {
+    findUnique: async () => ({ ...db.row }),
+    update: async ({ data }: { data: Record<string, unknown> }) => {
+      Object.assign(db.row, data)
+      return { ...db.row }
+    }
+  }
+  let queue: Promise<unknown> = Promise.resolve()
+  return {
+    prisma: {
+      integration,
+      // One transaction at a time, as with the row lock.
+      $transaction: (run: (tx: unknown) => Promise<unknown>) => {
+        const $queryRaw = async () => {
+          if (db.lockWaitMs) vi.setSystemTime(Date.now() + db.lockWaitMs)
+          return []
+        }
+        const result = queue.then(() => run({ $queryRaw, integration }))
+        queue = result.catch(() => undefined)
+        return result
+      }
+    }
+  }
+})
+
+const start = new Date('2026-12-01')
+const end = new Date('2026-12-20')
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+const stale = () => ({ ...db.row }) as unknown as Integration
+
+/** A provider that accepts each refresh token once and only the newest access token. */
+function rotatingProvider(respond: (url: URL) => Response) {
+  let count = 0
+  const refreshes: string[] = []
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    if (url.pathname.endsWith('/token')) {
+      const body = String(init.body)
+      const token = body.startsWith('{')
+        ? JSON.parse(body).refresh_token
+        : new URLSearchParams(body).get('refresh_token')
+      refreshes.push(token)
+      if (token !== `refresh-${count}`) return json({ error: 'invalid_grant' }, 400)
+      count++
+      return json({
+        access_token: `access-${count}`,
+        refresh_token: `refresh-${count}`,
+        expires_in: 3600
+      })
+    }
+    const { Authorization } = init.headers as Record<string, string>
+    return Authorization === `Bearer access-${count}` && count > 0 ? respond(url) : json({}, 401)
+  })
+  return refreshes
+}
+
+beforeEach(() => {
+  db.lockWaitMs = 0
+  db.row = {
+    id: 'integration-1',
+    accessToken: 'access-0',
+    refreshToken: 'refresh-0',
+    expiresAt: new Date(0),
+    scope: null,
+    syncStatus: 'SUCCESS'
+  }
+  for (const name of ['WHOOP', 'WAHOO', 'ROUVY', 'ULTRAHUMAN', 'OURA']) {
+    vi.stubEnv(`${name}_CLIENT_ID`, 'id')
+    vi.stubEnv(`${name}_CLIENT_SECRET`, 'secret')
+  }
+  for (const method of ['log', 'warn', 'error'] as const) {
+    vi.spyOn(console, method).mockImplementation(() => {})
+  }
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
+
+describe('providers with rotating refresh tokens', () => {
+  const requests: Array<[string, (integration: Integration) => Promise<unknown>]> = [
+    ['whoop', (i) => fetchWhoopWorkouts(i, start, end)],
+    ['wahoo', (i) => fetchWahooWorkouts(i)],
+    ['rouvy', (i) => fetchRouvyActivities(i)],
+    ['ultrahuman', (i) => fetchUltrahumanDaily(i, start)]
+  ]
+
+  it.each(requests)('%s uses a refresh token once', async (_name, request) => {
+    const refreshes = rotatingProvider(() => json({ records: [], workouts: [], activities: [] }))
+    const integration = stale()
+
+    await Promise.all([request(integration), request(integration)])
+    await request(integration)
+
+    expect(refreshes).toEqual(['refresh-0'])
+    expect(db.row).toMatchObject({ refreshToken: 'refresh-1', syncStatus: 'SUCCESS' })
+  })
+
+  it('imports the recovery of a WHOOP sleep after the token expired', async () => {
+    rotatingProvider((url) =>
+      url.pathname.includes('/sleep/')
+        ? json({ id: 's1', start: '2026-12-10T22:00:00Z' })
+        : json({ records: [{ sleep_id: 's1' }] })
+    )
+
+    await expect(fetchWhoopRecoveryBySleepId(stale(), 's1')).resolves.toEqual({ sleep_id: 's1' })
+  })
+
+  it('sends no refresh after a long wait for the lock', async () => {
+    const refreshes = rotatingProvider(() => json({}))
+    vi.useFakeTimers({ toFake: ['Date'] })
+    db.lockWaitMs = 11_000
+
+    await expect(fetchUltrahumanDaily(stale(), start)).rejects.toThrow('Not enough time')
+    expect(refreshes).toEqual([])
+    vi.useRealTimers()
+  })
+
+  it('records a revoked authorization', async () => {
+    rotatingProvider(() => json({}))
+    db.row.refreshToken = 'revoked'
+
+    await expect(fetchUltrahumanDaily(stale(), start)).rejects.toBeInstanceOf(IntegrationAuthError)
+    expect(db.row).toMatchObject({
+      syncStatus: 'FAILED',
+      errorMessage: expect.stringContaining('reconnect')
+    })
+  })
+})
+
+describe('an unexpired token that the provider rejects', () => {
+  beforeEach(() => {
+    db.row.expiresAt = new Date('2100-01-01')
+  })
+
+  it.each([
+    ['oura', () => fetchOuraData(stale(), 'daily_sleep', start, end)],
+    ['ultrahuman', () => fetchUltrahumanDaily(stale(), start)],
+    ['whoop', () => fetchWhoopWorkouts(stale(), start, end)]
+  ])('%s refreshes it once and goes on', async (_name, request) => {
+    const refreshes = rotatingProvider(() => json({ data: [], records: [] }))
+
+    await request()
+    expect(refreshes).toEqual(['refresh-0'])
+  })
+
+  it.each([
+    ['oura', () => fetchOuraData(stale(), 'daily_sleep', start, end)],
+    ['ultrahuman', () => fetchUltrahumanDaily(stale(), start)]
+  ])('%s reports a revoked authorization', async (_name, request) => {
+    rotatingProvider(() => json({}))
+    db.row.refreshToken = 'revoked'
+
+    await expect(request()).rejects.toBeInstanceOf(IntegrationAuthError)
+  })
+
+  it('skips an Oura endpoint that stays closed, and does not refresh for an ungranted scope', async () => {
+    const refreshes = rotatingProvider(() => json({}, 401))
+    const denied = new Set<string>()
+
+    await expect(fetchOuraData(stale(), 'workout', start, end, denied)).resolves.toEqual([])
+    db.row.scope = 'daily'
+    await expect(fetchOuraData(stale(), 'workout', start, end, denied)).resolves.toEqual([])
+
+    expect([...denied]).toEqual(['workout'])
+    expect(refreshes).toHaveLength(1)
+  })
+})
+
+describe('fetchWhoopWorkouts', () => {
+  beforeEach(() => {
+    db.row.expiresAt = new Date('2100-01-01')
+  })
+
+  it('returns the pages before a failing one together with the error', async () => {
+    rotatingProvider((url) =>
+      url.searchParams.has('nextToken')
+        ? json({}, 429)
+        : json({ records: [{ id: 'w1' }], next_token: 'page-2' })
+    )
+
+    const result = await fetchWhoopWorkouts(stale(), start, end)
+
+    expect(result.workouts).toEqual([{ id: 'w1' }])
+    expect(result.error).toMatchObject({ statusCode: 429 })
+  })
+
+  it('tells a missing scope from a failure', async () => {
+    rotatingProvider(() => json({}, 403))
+
+    await expect(fetchWhoopWorkouts(stale(), start, end)).resolves.toEqual({
+      workouts: [],
+      denied: true
+    })
+  })
+})

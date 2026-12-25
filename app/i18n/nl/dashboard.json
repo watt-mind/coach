@@ -852,6 +852,7 @@
   "store_workout_failed_desc": "De training kon niet worden gemaakt.",
   "store_plan_updated": "Plan bijgewerkt",
   "store_plan_updated_desc": "De training is aangepast volgens de aanbeveling.",
+  "store_plan_updated_no_steps_desc": "De training is aangepast, maar de stappen konden niet worden gemaakt. Genereer ze op de trainingspagina.",
   "store_accept_failed_desc": "De aanbeveling kon niet worden geaccepteerd.",
   "data_status_none": "Geen gegevens",
   "data_status_current": "Actueel",
@@ -892,5 +893,7 @@
   "today_ready_strained": "Herstel onder normaal",
   "today_ready_unknown": "Nog geen meting van vandaag",
   "today_also": "Ook vandaag",
-  "today_see_result": "Bekijk hoe het ging"
+  "today_see_result": "Bekijk hoe het ging",
+  "today_skipped": "Overgeslagen",
+  "today_workout_load_failed": "De training van vandaag kon niet worden geladen."
 }

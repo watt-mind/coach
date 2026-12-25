@@ -246,7 +246,7 @@
             :aria-label="t('quick_delete_label')"
             @click="
               () => {
-                showDeleteConfirm = true
+                confirmDelete()
               }
             "
           />
@@ -365,6 +365,7 @@
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
+  import { readWorkoutEnergy } from '~~/shared/workout-energy'
 
   const { activityTypeLabel } = useEnumLabel()
 
@@ -395,7 +396,17 @@
   const isUnlinking = ref(false)
   const showDeleteConfirm = ref(false)
   const showUnlinkConfirm = ref(false)
+  /** The workout a confirmation was opened for. */
+  const confirmTargetId = ref<string | null>(null)
   const toast = useToast()
+
+  watch(
+    () => props.workout?.id,
+    () => {
+      showDeleteConfirm.value = false
+      showUnlinkConfirm.value = false
+    }
+  )
 
   function closeModal() {
     isOpen.value = false
@@ -414,15 +425,23 @@
 
   function unlinkWorkout() {
     if (!props.workout?.id) return
+    confirmTargetId.value = props.workout.id
     showUnlinkConfirm.value = true
   }
 
-  async function executeUnlink() {
+  function confirmDelete() {
     if (!props.workout?.id) return
+    confirmTargetId.value = props.workout.id
+    showDeleteConfirm.value = true
+  }
+
+  async function executeUnlink() {
+    const id = confirmTargetId.value
+    if (!id) return
 
     isUnlinking.value = true
     try {
-      await $fetch<any, string & {}>(`/api/workouts/${props.workout.id}/unlink`, {
+      await $fetch<any, string & {}>(`/api/workouts/${id}/unlink`, {
         method: 'POST'
       })
 
@@ -432,8 +451,9 @@
         color: 'success'
       })
 
-      emit('updated', props.workout.id)
-      closeModal()
+      emit('updated', id)
+      // The athlete may be looking at another workout by now
+      if (props.workout?.id === id) closeModal()
     } catch (error) {
       console.error('Failed to unlink workout:', error)
       toast.add({
@@ -443,16 +463,17 @@
       })
     } finally {
       isUnlinking.value = false
-      showUnlinkConfirm.value = false
+      if (props.workout?.id === id) showUnlinkConfirm.value = false
     }
   }
 
   async function deleteWorkout() {
-    if (!props.workout?.id) return
+    const id = confirmTargetId.value
+    if (!id) return
 
     isDeleting.value = true
     try {
-      await $fetch<any, string & {}>(`/api/workouts/${props.workout.id}`, {
+      await $fetch<any, string & {}>(`/api/workouts/${id}`, {
         method: 'DELETE'
       })
 
@@ -461,9 +482,11 @@
         color: 'success'
       })
 
-      showDeleteConfirm.value = false
-      emit('deleted', props.workout.id)
-      closeModal()
+      emit('deleted', id)
+      if (props.workout?.id === id) {
+        showDeleteConfirm.value = false
+        closeModal()
+      }
     } catch (error) {
       console.error('Failed to delete workout:', error)
       toast.add({
@@ -495,6 +518,7 @@
   const stats = computed(() => {
     const workout = props.workout
     if (!workout) return []
+    const { kilojoules } = readWorkoutEnergy(workout)
     return [
       {
         label: t.value('quick_duration'),
@@ -516,7 +540,7 @@
       { label: t.value('quick_norm_power'), value: workout.normalizedPower, unit: 'W' },
       {
         label: t.value('quick_energy'),
-        value: workout.kilojoules && formatNumber(workout.kilojoules),
+        value: kilojoules && formatNumber(kilojoules),
         unit: 'kJ'
       },
       { label: 'RPE', value: workout.rpe, unit: '/ 10' }

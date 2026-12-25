@@ -464,9 +464,14 @@ test.describe('Nutrition fueling plan', () => {
     )
     await expect(cell).toBeVisible({ timeout: 20000 })
 
-    // The dot used to be parsed out of the intra window's description, so a gym day showed none.
+    // The state used to be parsed out of the intra window's description, so a gym day showed none.
     await expect(cell).not.toHaveAttribute('data-fuel-state', '', { timeout: 20000 })
-    await expect(cell.locator('[title^="Fuel state"]')).toBeVisible()
+
+    // The month shows the workouts, the fuel state is in the opened day.
+    await cell.getByRole('button', { name: /Open day/ }).click()
+    await expect(
+      authedPage.getByTestId('calendar-day-panel').getByText(/^Fuel state \d: /)
+    ).toBeVisible()
   })
 
   test('never reports absorbing more carbohydrate than was logged', async ({ authedPage }) => {

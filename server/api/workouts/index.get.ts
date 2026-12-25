@@ -40,6 +40,15 @@ defineRouteMeta({
               tss: { type: 'number', nullable: true },
               intensity: { type: 'number', nullable: true },
               kilojoules: { type: 'integer', nullable: true },
+              plannedMatchDisabled: {
+                type: 'boolean',
+                description: 'The athlete unlinked it, so nothing should match it to a planned one'
+              },
+              analysisOutdated: {
+                type: 'boolean',
+                description:
+                  'Details only: new data invalidated the analysis, and no new one succeeded yet'
+              },
               createdAt: { type: 'string', format: 'date-time' },
               updatedAt: { type: 'string', format: 'date-time' }
             }
@@ -177,6 +186,8 @@ export default defineEventHandler(async (event) => {
       },
       aiAnalysisStatus: true,
       isDuplicate: true,
+      plannedWorkoutId: true,
+      autoLinkDisabledAt: true,
       summaryPolyline: true
     }
   })
@@ -214,11 +225,12 @@ export default defineEventHandler(async (event) => {
   const usageMap = new Map(llmUsages.map((u) => [u.entityId, u]))
 
   // Attach usage data to workouts
-  return workouts.map((workout) => {
+  return workouts.map(({ autoLinkDisabledAt, ...workout }) => {
     const usage = usageMap.get(workout.id)
     const stream = streamPresence.get(workout.id)
     return {
       ...workout,
+      plannedMatchDisabled: Boolean(autoLinkDisabledAt),
       streams: stream ? { id: stream.id } : null,
       llmUsageId: usage?.id,
       feedback: usage?.feedback,

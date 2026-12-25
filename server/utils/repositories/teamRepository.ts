@@ -1,4 +1,3 @@
-import { notEndedEventWhere, startOfUtcToday } from '../event-schedule'
 import { prisma } from '../db'
 import { slugifyPublicName } from '../../../shared/public-plans'
 import type { TeamRole } from '@prisma/client'
@@ -372,111 +371,66 @@ export const teamRepository = {
             name: true,
             email: true,
             image: true,
-            teamVisibility: true,
-            currentFitnessScore: true,
-            profileLastUpdated: true,
-            recommendations: {
-              orderBy: { generatedAt: 'desc' },
-              take: 1
-            },
-            wellness: {
-              orderBy: { date: 'desc' },
-              take: 1
-            },
-            plannedWorkouts: {
-              where: {
-                date: { gte: new Date(new Date().setHours(0, 0, 0, 0)) },
-                category: 'WORKOUT'
-              },
-              orderBy: { date: 'asc' },
-              take: 2
-            },
-            events: {
-              where: {
-                ...notEndedEventWhere(startOfUtcToday()),
-                priority: 'A'
-              },
-              orderBy: { date: 'asc' },
-              take: 1
-            }
+            teamVisibility: true
           }
         }
       }
     })
 
-    const viewingCoachId = options.viewingCoachId
+    const { viewingCoachId } = options
+    const coached = viewingCoachId
+      ? await coachingRepository.getAthletesForCoach(
+          viewingCoachId,
+          memberships.map((m: any) => m.user.id)
+        )
+      : []
+    const coachedAthletes = new Map(coached.map(({ athlete }) => [athlete.id, athlete]))
 
-    return await Promise.all(
-      memberships.map(async (m: any) => {
-        // The raw user relation contains private metrics; return only membership metadata.
-        const { user, ...membership } = m
-        const shouldMask = options.maskSensitiveData && user.teamVisibility === 'COACHES_ONLY'
+    return memberships.map((m: any) => {
+      // The raw user relation contains private metrics; return only membership metadata.
+      const { user, ...membership } = m
+      const shouldMask = options.maskSensitiveData && user.teamVisibility === 'COACHES_ONLY'
 
-        if (shouldMask) {
-          return {
-            ...membership,
-            canViewDetails: false,
-            athlete: {
-              id: user.id,
-              name: user.name,
-              image: user.image,
-              isMasked: true,
-              canViewDetails: false
-            }
-          }
-        }
-
-        const hasDirectCoaching = viewingCoachId
-          ? await coachingRepository.checkRelationship(viewingCoachId, user.id)
-          : false
-
-        if (hasDirectCoaching && viewingCoachId) {
-          const athlete = await coachingRepository.getEnrichedAthleteForCoach(
-            viewingCoachId,
-            user.id
-          )
-
-          return {
-            ...membership,
-            canViewDetails: true,
-            athlete: athlete
-              ? {
-                  ...athlete,
-                  canViewDetails: true
-                }
-              : {
-                  id: user.id,
-                  name: user.name,
-                  email: user.email,
-                  image: user.image,
-                  canViewDetails: true,
-                  stats: {
-                    adherence7d: null,
-                    completedCount: 0,
-                    plannedCount: 0
-                  }
-                }
-          }
-        }
-
+      if (shouldMask) {
         return {
           ...membership,
           canViewDetails: false,
           athlete: {
             id: user.id,
             name: user.name,
-            ...(options.maskSensitiveData ? {} : { email: user.email }),
             image: user.image,
-            canViewDetails: false,
-            stats: {
-              adherence7d: null,
-              completedCount: 0,
-              plannedCount: 0
-            }
+            isMasked: true,
+            canViewDetails: false
           }
         }
-      })
-    )
+      }
+
+      const athlete = coachedAthletes.get(user.id)
+      if (athlete) {
+        return {
+          ...membership,
+          canViewDetails: true,
+          athlete: { ...athlete, canViewDetails: true }
+        }
+      }
+
+      return {
+        ...membership,
+        canViewDetails: false,
+        athlete: {
+          id: user.id,
+          name: user.name,
+          ...(options.maskSensitiveData ? {} : { email: user.email }),
+          image: user.image,
+          canViewDetails: false,
+          stats: {
+            adherence7d: null,
+            completedCount: 0,
+            plannedCount: 0
+          }
+        }
+      }
+    })
   },
 
   // --- Team Invitation Management ---

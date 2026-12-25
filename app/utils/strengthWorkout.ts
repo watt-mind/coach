@@ -356,11 +356,9 @@ function normalizeLegacyExerciseToStep(exercise: StrengthExercise): StrengthBloc
       ? exercise.setRows.some((row: any) => String(row?.restOverride || '').trim())
       : false,
     setRows: normalizeStrengthSetRows(
-      Array.from({ length: setCount }, () => ({
-        value,
-        loadValue
-      })),
-      setCount,
+      exercise?.setRows,
+      // Listed sets decide the count; `sets` only expands a summary.
+      exercise?.setRows?.length ? undefined : setCount,
       { value, loadValue }
     )
   })
@@ -574,6 +572,7 @@ function estimateSetRowDurationSec(step: StrengthBlockStep, row: StrengthSetRow)
   const restText = String(row?.restOverride || step?.defaultRest || '')
     .trim()
     .toLowerCase()
+    .replace(',', '.')
   let restDurationSec = 90
   if (restText) {
     if (restText.includes('m') && !restText.includes('ms')) {

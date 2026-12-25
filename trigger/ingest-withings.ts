@@ -26,7 +26,6 @@ import {
   writeSyncStatus
 } from '../server/utils/integration-sync-status'
 import { shouldIngestActivities, shouldIngestWellness } from '../server/utils/integration-settings'
-import { isSleepFromOtherDevice } from '../server/utils/wellness-edits'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { workoutStreamRepository } from '../server/utils/repositories/workoutStreamRepository'
@@ -95,7 +94,6 @@ export const ingestWithingsTask = task({
     let skippedCount = 0
     let sleepUpsertCount = 0
     let workoutUpsertCount = 0
-    let sleepSkippedCount = 0
     let failedMeasureCount = 0
     let failedSleepCount = 0
     let failedWorkoutCount = 0
@@ -146,7 +144,6 @@ export const ingestWithingsTask = task({
 
           const day = await resolveWithingsMeasureDay(userId, group, wellness.date)
 
-          // Fetch existing for rawJson merging
           const existingWellness = await prisma.wellness.findUnique({
             where: {
               userId_date: {
@@ -171,7 +168,7 @@ export const ingestWithingsTask = task({
           const cleanWellness: any = {
             userId,
             date: day,
-            rawJson: { ...existingRaw, withings: reading.withings }
+            rawJson: { withings: reading.withings }
           }
           if (reading.weight) cleanWellness.weight = roundToTwoDecimals(reading.weight)
           if (reading.spO2 !== null) cleanWellness.spO2 = reading.spO2
@@ -200,29 +197,11 @@ export const ingestWithingsTask = task({
                   muscleMass: reading.muscleMass,
                   boneMass: reading.boneMass
                 }
-              }
+              },
+              stored: record
             },
             'withings'
           )
-
-          const entries = [
-            ['body_fat_pct', reading.fatRatio, 'pct'],
-            ['muscle_mass_kg', reading.muscleMass, 'kg'],
-            ['bone_mass_kg', reading.boneMass, 'kg']
-          ] as const
-          for (const [metricKey, value, unit] of entries) {
-            if (value === null) continue
-            await bodyMeasurementService.recordEntry({
-              userId,
-              recordedAt: record.date,
-              metricKey,
-              value,
-              unit,
-              source: 'withings',
-              sourceRefType: 'wellness',
-              sourceRefId: record.id
-            })
-          }
 
           // Also update the User profile weight if this is the most recent measurement
           const isRecent = new Date().getTime() - record.date.getTime() < 7 * 24 * 60 * 60 * 1000 // within 7 days
@@ -271,31 +250,6 @@ export const ingestWithingsTask = task({
 
               cleanWellness.userId = userId
               cleanWellness.date = wellness.date
-
-              const existingWellness = await prisma.wellness.findUnique({
-                where: {
-                  userId_date: {
-                    userId,
-                    date: wellness.date
-                  }
-                }
-              })
-
-              // A night that another device recorded stays as it is.
-              const hasSleep = existingWellness?.sleepSecs || existingWellness?.sleepHours
-              if (hasSleep && isSleepFromOtherDevice(existingWellness.history, 'withings')) {
-                sleepSkippedCount++
-                skippedCount++
-                continue
-              }
-
-              if (existingWellness && existingWellness.rawJson) {
-                const existingRaw = existingWellness.rawJson as any
-                cleanWellness.rawJson = {
-                  ...existingRaw,
-                  ...cleanWellness.rawJson
-                }
-              }
 
               await wellnessRepository.upsert(
                 userId,
@@ -478,7 +432,7 @@ export const ingestWithingsTask = task({
       // window. When several of a kind fail and none is saved, the import itself is broken.
       for (const [kind, failed, handled] of [
         ['measurements', failedMeasureCount, upsertedCount],
-        ['sleep records', failedSleepCount, sleepUpsertCount + sleepSkippedCount],
+        ['sleep records', failedSleepCount, sleepUpsertCount],
         ['workouts', failedWorkoutCount, workoutUpsertCount]
       ] as const) {
         if (failed > 1 && handled === 0) {

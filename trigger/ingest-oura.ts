@@ -21,6 +21,7 @@ import { wellnessRepository } from '../server/utils/repositories/wellnessReposit
 import { normalizeTSS } from '../server/utils/normalize-tss'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
 import { buildAuthFailureResult } from '../server/utils/ingestion-failure'
+import { IntegrationAuthError } from '../server/utils/integration-errors'
 import type { IngestionResult } from './types'
 import { registerTaskHandler } from '../server/utils/task-registry'
 
@@ -64,12 +65,14 @@ export async function runIngestOura(payload: IngestOuraPayload): Promise<Ingesti
     const settings = (integration.settings as Record<string, any> | null) || {}
     const wellnessEnabled = shouldIngestWellness(settings)
 
+    const denied = new Set<string>()
+
     const [sleepData, sleepPeriodsData, activityData, readinessData] = wellnessEnabled
       ? await Promise.all([
-          fetchOuraDailySleep(integration, start, end),
-          fetchOuraSleepPeriods(integration, start, end),
-          fetchOuraDailyActivity(integration, start, end),
-          fetchOuraDailyReadiness(integration, start, end)
+          fetchOuraDailySleep(integration, start, end, denied),
+          fetchOuraSleepPeriods(integration, start, end, denied),
+          fetchOuraDailyActivity(integration, start, end, denied),
+          fetchOuraDailyReadiness(integration, start, end, denied)
         ])
       : [[], [], [], []]
 
@@ -163,7 +166,7 @@ export async function runIngestOura(payload: IngestOuraPayload): Promise<Ingesti
       // Re-fetch integration so subsequent requests use any token rotated during wellness fetch.
       const latestIntegration =
         (await prisma.integration.findUnique({ where: { id: integration.id } })) || integration
-      const workouts = await fetchOuraWorkouts(latestIntegration, start, end)
+      const workouts = await fetchOuraWorkouts(latestIntegration, start, end, denied)
       logger.log(`[Oura Ingest] Fetched ${workouts.length} workout records`)
 
       for (const workout of workouts) {
@@ -198,6 +201,17 @@ export async function runIngestOura(payload: IngestOuraPayload): Promise<Ingesti
       logger.log('[Oura Ingest] Workouts Disabled - Skipping')
     }
 
+    const requested = (wellnessEnabled ? 4 : 0) + (OURA_WORKOUTS_ENABLED ? 1 : 0)
+    if (denied.size > 0 && denied.size === requested) {
+      throw new IntegrationAuthError({
+        provider: 'oura',
+        integrationId: integration.id,
+        statusCode: 403,
+        message:
+          'Oura does not allow access to your data. Check that your Oura membership is active, then reconnect Oura.'
+      })
+    }
+
     await writeSyncStatus(integration.id, {
       syncStatus: 'SUCCESS',
       lastSyncAt: new Date(),
@@ -224,7 +238,12 @@ export async function runIngestOura(payload: IngestOuraPayload): Promise<Ingesti
         code: authFailure.error?.code,
         statusCode: authFailure.error?.statusCode
       })
-      // refreshOuraToken already marked the integration FAILED with a reconnect message.
+      // The error can come from a data request, which writes no status itself.
+      await writeSyncStatus(
+        integration.id,
+        { syncStatus: 'FAILED', errorMessage: authFailure.message },
+        { ingestionFailed: true }
+      )
       return authFailure
     }
 

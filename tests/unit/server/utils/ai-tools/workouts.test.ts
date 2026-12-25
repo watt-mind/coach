@@ -170,6 +170,29 @@ describe('workoutTools', () => {
       })
     })
 
+    it.each([
+      ['Run', 83, { averageCadence: 166, maxCadence: 190, cadenceUnit: 'spm' }],
+      ['Run', 166, { averageCadence: 166, maxCadence: 190, cadenceUnit: 'spm' }],
+      ['Ride', 83, { averageCadence: 83, maxCadence: 95 }]
+    ])('gives %s cadence %i in its own convention', async (type, averageCadence, expected) => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        userId,
+        date: new Date('2023-01-01'),
+        type,
+        averageCadence,
+        maxCadence: 95
+      } as any)
+
+      const result: any = await tools.get_workout_details.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject(expected)
+      if (type === 'Ride') expect(result).not.toHaveProperty('cadenceUnit')
+    })
+
     it('should return planned workout when completed workout not found but planned exists', async () => {
       vi.mocked(workoutRepository.getById).mockResolvedValue(null)
       const mockPlanned = {
@@ -534,6 +557,31 @@ describe('workoutTools', () => {
 
       expect(result).toMatchObject({ outdated: true, message: expect.stringContaining('edited') })
       expect(dispatchTask).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['is waiting', 'PENDING'],
+      ['failed and is queued again', 'FAILED']
+    ])('says so too while a new analysis %s', async (_name, aiAnalysisStatus) => {
+      vi.mocked(prisma.workout.updateMany).mockResolvedValue({ count: 1 })
+      vi.mocked(dispatchTask).mockResolvedValue({ id: 'run-1' } as any)
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        date: new Date('2026-07-18T12:00:00Z'),
+        aiAnalysisJson: { executive_summary: 'Strong.', scores: { overall: 9 } },
+        aiAnalysisStatus,
+        updatedAt: new Date()
+      } as any)
+
+      const result = await tools.get_workout_analysis.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject({
+        outdated: true,
+        message: expect.stringContaining('old values')
+      })
     })
 
     it('queues an analysis that an edit had stopped', async () => {

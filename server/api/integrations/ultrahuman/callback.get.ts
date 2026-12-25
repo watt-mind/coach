@@ -117,7 +117,6 @@ export default defineEventHandler(async (event) => {
           accessToken,
           refreshToken,
           expiresAt,
-          lastSyncAt: new Date(),
           syncStatus: 'SUCCESS'
         }
       })
@@ -130,7 +129,6 @@ export default defineEventHandler(async (event) => {
           refreshToken,
           expiresAt,
           syncStatus: 'SUCCESS',
-          lastSyncAt: new Date(),
           ingestWorkouts: false, // Ultrahuman is primarily wellness
           settings: {
             autoSync: true,

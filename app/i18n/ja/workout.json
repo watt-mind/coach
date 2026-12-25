@@ -1371,5 +1371,6 @@
   "result_harder": "予定よりきつめ",
   "result_planned": "予定 {value}",
   "result_target": "目標 {value}",
-  "result_intervals": "{count, plural, other {インターバル#本}}"
+  "result_intervals": "{count, plural, other {インターバル#本}}",
+  "index_period_unavailable": "詳しいAI分析は、直近7日・14日・30日・90日について利用できます。"
 }

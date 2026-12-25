@@ -851,13 +851,13 @@
                     <span v-else class="text-muted">-</span>
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ nutrition.protein ? formatNumber(nutrition.protein) + ' g' : '-' }}
+                    {{ formatMacro(nutrition, 'protein') }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ nutrition.carbs ? formatNumber(nutrition.carbs) + ' g' : '-' }}
+                    {{ formatMacro(nutrition, 'carbs') }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ nutrition.fat ? formatNumber(nutrition.fat) + ' g' : '-' }}
+                    {{ formatMacro(nutrition, 'fat') }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ nutrition.waterMl ? formatNumber(nutrition.waterMl / 1000, 1) + ' L' : '-' }}
@@ -923,6 +923,7 @@
 </template>
 
 <script setup lang="ts">
+  import { knownIntake } from '~~/shared/nutrition-intake'
   import { formatStressScore, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
@@ -1151,6 +1152,11 @@
       day: 'numeric',
       timeZone: 'UTC'
     })
+  }
+
+  function formatMacro(day: any, field: 'protein' | 'carbs' | 'fat') {
+    const value = knownIntake(day, field)
+    return value === null ? '-' : `${formatNumber(value)} g`
   }
 
   function formatDuration(seconds: number) {

@@ -4,6 +4,7 @@ import { assertWorkoutComparisonAccess } from '../../../utils/analyticsScope'
 import { prisma } from '../../../utils/db'
 import { attachStreamsToWorkouts } from '../../../utils/repositories/workoutStreamRepository'
 import { getLapMetricValues } from '../../../utils/analytics/lap-metrics'
+import { formatUserDate } from '../../../utils/date'
 
 const schema = z.object({
   comparison: z.object({
@@ -41,7 +42,7 @@ export default defineEventHandler(async (event) => {
       id: true,
       title: true,
       date: true,
-      user: { select: { name: true } }
+      user: { select: { name: true, timezone: true } }
     }
   })
 
@@ -56,7 +57,7 @@ export default defineEventHandler(async (event) => {
       if (values.length === 0) return null
 
       return {
-        label: `${new Date(workout.date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })} · ${workout.title} · ${workout.user?.name || 'Athlete'}`,
+        label: `${formatUserDate(workout.date, workout.user?.timezone || 'UTC', 'MMM d')} · ${workout.title} · ${workout.user?.name || 'Athlete'}`,
         values
       }
     })

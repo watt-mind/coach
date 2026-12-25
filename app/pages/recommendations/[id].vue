@@ -312,6 +312,7 @@
 
   const { recommendationTopic } = useRecommendationTopic()
   const { t } = useTranslate('recommendations')
+  const { serverError } = useServerMessage()
   const { t: tGoals } = useTranslate('goals')
   const route = useRoute()
   const recId = route.params.id as string
@@ -472,14 +473,22 @@
 
       await $fetch<any, string & {}>(`/api/recommendations/${recId}`, {
         method: 'PATCH',
-        body: { status }
+        body: {
+          status,
+          ...(status === 'COMPLETED' ? { generatedAt: rec.value.generatedAt } : {})
+        }
       })
 
       toast.add({ title: t.value('detail_toast_status_updated'), color: 'success' })
-    } catch (e) {
+    } catch (e: any) {
       // Revert on error
       rec.value.status = oldStatus
-      toast.add({ title: t.value('detail_toast_error'), color: 'error' })
+      toast.add({
+        title: t.value('detail_toast_error'),
+        description: serverError(e),
+        color: 'error'
+      })
+      if ((e?.statusCode ?? e?.status) === 409) await refresh()
     }
   }
 </script>

@@ -283,6 +283,10 @@ export default defineNuxtConfig({
     logging: { compressedSizes: process.env.SOURCEMAP !== 'false' },
     routeRules: {
       '/stories': { redirect: { to: '/', statusCode: 301 } },
+      // The list of plans is part of the plan library since December 2026.
+      // Onboarding reminders already sent link here
+      '/settings/integrations': { redirect: '/settings/apps' },
+      '/plans': { redirect: { to: '/library/plans', statusCode: 301 } },
       '/media/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
       '/images/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
       '/_nuxt/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } }
@@ -359,7 +363,8 @@ export default defineNuxtConfig({
       type: 'authjs'
     },
     sessionRefresh: {
-      enablePeriodically: true,
+      // Milliseconds: `true` means every second. Navigation and window focus refresh it too.
+      enablePeriodically: 5 * 60 * 1000,
       enableOnWindowFocus: true
     }
   },

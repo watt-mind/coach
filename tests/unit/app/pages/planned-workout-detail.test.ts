@@ -2,7 +2,7 @@
 
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
-import { nextTick, ref } from 'vue'
+import { nextTick, proxyRefs, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import PlannedWorkoutDetailPage from '../../../../app/pages/workouts/planned/[id]/index.vue'
@@ -22,6 +22,7 @@ vi.mock('@tolgee/vue', async () => {
 // before mounting so we can simulate the page mounting (e.g. after a reload)
 // while a structure generation/adjustment run is already in flight.
 const activeRuns = ref<any[]>([])
+const completed: Record<string, (run: any) => Promise<void>> = {}
 
 mockNuxtImport('useRoute', () => () => ({ params: { id: 'workout-1' }, query: {} }))
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
@@ -39,7 +40,9 @@ mockNuxtImport('usePlannedWorkoutNeighbors', () => () => ({
 mockNuxtImport('useUserRuns', () => () => ({ refresh: vi.fn() }))
 mockNuxtImport('useUserRunsState', () => () => ({
   runs: activeRuns,
-  onTaskCompleted: vi.fn(),
+  onTaskCompleted: (task: string, handler: (run: any) => Promise<void>) => {
+    completed[task] = handler
+  },
   onTaskFailed: vi.fn()
 }))
 mockNuxtImport('useUpgradeModal', () => () => ({
@@ -206,6 +209,139 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
 
     expect(fetchMock).toHaveBeenCalledWith(`/api/workouts/planned/${WORKOUT_ID}/unlink`, {
       method: 'POST'
+    })
+  })
+
+  describe('saving a structure', () => {
+    const structured = (structureRevision: number, name = 'Loaded') =>
+      buildWorkoutResponse({
+        workout: {
+          id: WORKOUT_ID,
+          type: 'Ride',
+          structureRevision,
+          structuredWorkout: { steps: [{ name }] }
+        }
+      })
+    const url = `/api/workouts/planned/${WORKOUT_ID}`
+    const respond = (routes: Record<string, () => unknown>) =>
+      fetchMock.mockImplementation(async (path: string) => {
+        if (routes[path]) return routes[path]()
+        throw new Error(`Unhandled fetch in test: ${path}`)
+      })
+    const conflict = () => {
+      throw Object.assign(new Error('409'), { data: { data: { code: 'structure_changed' } } })
+    }
+    const patches = () => fetchMock.mock.calls.filter(([path]) => path === `${url}/structure`)
+
+    const mountState = async () => proxyRefs(((await mountPage()) as any).setupState) as any
+
+    it('closes the text editor when the current structure cannot be loaded', async () => {
+      respond({ [url]: () => structured(4) })
+      const page = await mountState()
+
+      const loading = page.editStructure()
+      expect(page.showStructureModal).toBe(true)
+      expect(page.isLoadingStructureText).toBe(true)
+      await loading
+      expect(page.showStructureModal).toBe(false)
+    })
+
+    it('keeps the typed text when the workout was changed elsewhere', async () => {
+      respond({
+        [url]: () => structured(4),
+        [`${url}/intervals-preview`]: () => ({
+          intervalsDescription: '- 10m 60%',
+          structureRevision: 5
+        }),
+        [`${url}/structure`]: conflict
+      })
+      const page = await mountState()
+      await page.editStructure()
+      page.structureText = '- 20m 60%'
+      await page.saveStructure()
+
+      expect(patches()[0]![1].body).toEqual({ text: '- 20m 60%', structureRevision: 5 })
+      expect(page.showStructureChangedModal).toBe(true)
+      expect(page.showStructureModal).toBe(true)
+      expect(page.structureText).toBe('- 20m 60%')
+
+      await page.reloadChangedStructure()
+      expect(page.structureText).toBe('- 10m 60%')
+    })
+
+    it('sends a double click on save only once', async () => {
+      respond({ [url]: () => structured(4), [`${url}/structure`]: () => ({}) })
+      const page = await mountState()
+      page.activeStepsTab = 'edit'
+
+      await Promise.all([page.handleSaveStructure([]), page.handleSaveStructure([])])
+
+      expect(patches()).toHaveLength(1)
+      expect(page.isSavingStructure).toBe(false)
+      await page.handleSaveStructure([])
+      expect(patches()).toHaveLength(2)
+    })
+
+    it('keeps open edits when messages are ready or the fueling strategy changes', async () => {
+      let revision = 4
+      respond({
+        [url]: () => structured(revision, `Revision ${revision}`),
+        [`/api/planned-workouts/${WORKOUT_ID}`]: () => ({})
+      })
+      const page = await mountState()
+      page.activeStepsTab = 'edit'
+      page.generatingMessages = true
+      fetchMock.mockClear()
+
+      await completed['generate-workout-messages']!({ tags: ['planned-workout:other'] })
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(page.generatingMessages).toBe(true)
+
+      revision = 5
+      await completed['generate-workout-messages']!({ tags: [`planned-workout:${WORKOUT_ID}`] })
+      expect(page.generatingMessages).toBe(false)
+      expect(page.workout.structureRevision).toBe(5)
+      expect(page.editedWorkout.structureRevision).toBe(4)
+
+      await page.updateFuelingStrategy('HIGH_CARB')
+      expect(page.editedWorkout.structureRevision).toBe(4)
+    })
+
+    it('keeps the shown workout when a background refresh fails', async () => {
+      respond({ [url]: () => structured(4) })
+      const page = await mountState()
+      respond({})
+
+      await page.fetchWorkout({ silent: true })
+      expect(page.workout.id).toBe(WORKOUT_ID)
+      expect(page.loadError).toBeNull()
+
+      await page.fetchWorkout()
+      expect(page.workout).toBeNull()
+      expect(page.loadError).not.toBeNull()
+    })
+
+    it('saves step edits against the revision they started from', async () => {
+      let revision = 4
+      respond({
+        [url]: () => structured(revision, `Revision ${revision}`),
+        [`${url}/structure`]: conflict
+      })
+      const page = await mountState()
+      page.activeStepsTab = 'edit'
+
+      // A background refresh brings a newer workout.
+      revision = 5
+      await page.fetchWorkout({ silent: true })
+      expect(page.editedWorkout.structuredWorkout.steps[0].name).toBe('Revision 4')
+      await page.handleSaveStructure([{ name: 'Mine' }])
+
+      expect(patches()[0]![1].body).toEqual({ steps: [{ name: 'Mine' }], structureRevision: 4 })
+      expect(page.activeStepsTab).toBe('edit')
+      expect(page.showStructureChangedModal).toBe(true)
+
+      await page.reloadChangedStructure()
+      expect(page.editedWorkout.structureRevision).toBe(5)
     })
   })
 })

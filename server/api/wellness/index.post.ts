@@ -218,7 +218,7 @@ export default defineEventHandler(async (event) => {
   )
 
   // Only measurements sent in this request belong to this source; the merged record
-  // also holds values from other sources.
+  // also holds values from other sources. A value the athlete cleared stays cleared there.
   await bodyMeasurementService.recordWellnessMetrics(
     user.id,
     {
@@ -226,7 +226,10 @@ export default defineEventHandler(async (event) => {
       date: record.date,
       weight: data.weight,
       bodyFat: data.bodyFat,
-      rawJson
+      rawJson,
+      stored: record,
+      // A script with an API key writes as 'manual' too, but only the web app is the athlete.
+      athleteEntry: athleteEntry || event.context.authType === 'session'
     },
     writeSource
   )

@@ -23,6 +23,9 @@ const HR_NAMES = [
   'Z7 Anaerobic'
 ]
 
+const PACE_PCT = [0.78, 0.88, 0.95, 1.02, 1.08, 1.15]
+const PACE_NAMES = ['Z1 Easy', 'Z2 Endurance', 'Z3 Tempo', 'Z4 Threshold', 'Z5 VO2', 'Z6 Fast']
+
 export function buildPowerZonesFromFtp(ftp: number) {
   const zones = POWER_PCT.map((pct, i) => {
     const prevPct = i === 0 ? 0 : (POWER_PCT[i - 1] ?? 0)
@@ -57,4 +60,13 @@ export function buildHrZonesFromThreshold(lthr?: number | null, maxHrInput?: num
       max: i === HR_PCT.length - 1 ? maxHr : Math.round(threshold * pct)
     }
   })
+}
+
+/** Threshold and zone bounds in meters per second. */
+export function buildPaceZonesFromThreshold(thresholdPace: number) {
+  return PACE_PCT.map((pct, i) => ({
+    name: PACE_NAMES[i]!,
+    min: Number((thresholdPace * (i === 0 ? 0.6 : PACE_PCT[i - 1]!)).toFixed(2)),
+    max: Number((thresholdPace * pct).toFixed(2))
+  }))
 }

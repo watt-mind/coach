@@ -22,7 +22,6 @@ import enSupport from '../i18n/en/support.json'
 import enChangelog from '../i18n/en/changelog.json'
 import enPartners from '../i18n/en/partners.json'
 import enWorksWith from '../i18n/en/works-with.json'
-import enLegend from '../i18n/en/legend.json'
 import enOnboarding from '../i18n/en/onboarding.json'
 import enTestDynamic from '../i18n/en/test-dynamic.json'
 import enWorkoutTooltips from '../i18n/en/workout-tooltips.json'
@@ -104,7 +103,6 @@ const ENGLISH_MESSAGES = {
   'en:changelog': enChangelog,
   'en:partners': enPartners,
   'en:works-with': enWorksWith,
-  'en:legend': enLegend,
   'en:onboarding': enOnboarding,
   'en:test-dynamic': enTestDynamic,
   'en:workout-tooltips': enWorkoutTooltips,

@@ -1,6 +1,12 @@
 /** History sources of writes the athlete made, as opposed to imports. */
 const ATHLETE_SOURCES = ['manual', 'manual_edit']
 
+/**
+ * Raw data of Withings and WHOOP. Their keys never occur in an Intervals.icu day, which replaces
+ * the rest of the raw data of a record.
+ */
+export const PROVIDER_RAW_KEYS = ['withings', 'withings_sleep', 'recovery', 'sleep']
+
 export function isAthleteWrite(source: string) {
   return ATHLETE_SOURCES.includes(source)
 }
@@ -12,14 +18,31 @@ export const ATHLETE_EDITED_WHERE = {
   }))
 }
 
-/** The wellness fields the athlete has entered or corrected, read from the record's history. */
-export function athleteEditedFields(history: unknown): Set<string> {
+function isAthleteEntry(entry: any): boolean {
+  return Boolean(entry?.athleteEntry) || isAthleteWrite(entry?.source)
+}
+
+/**
+ * The wellness fields the athlete has entered or corrected, read from the record's history.
+ * Days the athlete created before the history named the fields need the stored values too.
+ */
+export function athleteEditedFields(
+  history: unknown,
+  record?: Record<string, any> | null
+): Set<string> {
   const fields = new Set<string>()
   if (!Array.isArray(history)) return fields
 
   for (const entry of history) {
-    if (!entry?.athleteEntry && !isAthleteWrite(entry?.source)) continue
+    if (!isAthleteEntry(entry)) continue
     const changes = typeof entry.changes === 'object' ? entry.changes : null
+    if (entry.changes === 'created' && !entry.changedFields) {
+      // Whatever no later write touched is still what the athlete entered.
+      for (const [field, value] of Object.entries(record ?? {})) {
+        if (value === null || value === undefined || typeof value === 'object') continue
+        if (!history.some((write) => write?.changes?.[field])) fields.add(field)
+      }
+    }
     for (const field of entry.changedFields ?? Object.keys(changes ?? {})) fields.add(field)
   }
 
@@ -31,15 +54,129 @@ export function athleteEditedFields(history: unknown): Set<string> {
   return fields
 }
 
+/** The body measurements that the athlete removed from a stored wellness record. */
+export function clearedBodyMetrics(record: {
+  weight?: number | null
+  bodyFat?: number | null
+  history?: unknown
+}): Array<'weight' | 'body_fat_pct'> {
+  const edited = athleteEditedFields(record.history)
+  const cleared: Array<'weight' | 'body_fat_pct'> = []
+  if (record.weight == null && edited.has('weight')) cleared.push('weight')
+  if (record.bodyFat == null && edited.has('bodyFat')) cleared.push('body_fat_pct')
+  return cleared
+}
+
 /**
- * Whether the sleep of a wellness record that has one was last recorded by another source.
- * Corrections by the athlete don't count: the import keeps those fields on its own.
+ * The value a field has without the writes of one source: what another source stored before them,
+ * or null. A value that another source wrote last is returned as it is.
  */
-export function isSleepFromOtherDevice(history: unknown, source: string): boolean {
-  const writes = (Array.isArray(history) ? history : []).filter(
-    ({ changes }) => changes === 'created' || changes?.sleepSecs || changes?.sleepHours
+export function valueWithoutSource(
+  history: unknown,
+  field: string,
+  current: unknown,
+  source: string
+): unknown {
+  let value = current
+  for (const entry of (Array.isArray(history) ? history : []).toReversed()) {
+    const isCreation = entry?.changes === 'created'
+    const change = isCreation ? undefined : entry?.changes?.[field]
+    if (!isCreation && !change) continue
+    if (entry.source !== source) return value
+    value = change?.old ?? null
+  }
+  return value
+}
+
+export const SLEEP_DETAILS = [
+  'sleepScore',
+  'sleepDeepSecs',
+  'sleepRemSecs',
+  'sleepLightSecs',
+  'sleepAwakeSecs',
+  'avgSleepingHr'
+]
+
+/** Two durations this close come from the same recording. */
+const SAME_NIGHT_TOLERANCE_SECS = 10 * 60
+
+/** Sources that pass on what another app or device recorded. */
+function isForwarder(source: string) {
+  return (
+    ['intervals', 'healthkit', 'health_connect'].includes(source) || source.startsWith('oauth:')
   )
-  const device = writes.findLast((entry) => !entry.athleteEntry && !isAthleteWrite(entry.source))
-  // Sleep without any history is an old import; Withings saved none before it kept one.
-  return device ? device.source !== source : writes.length === 0
+}
+
+function sleepDuration(values: Record<string, any>): number | null {
+  return values.sleepSecs || (values.sleepHours ?? 0) * 3600 || null
+}
+
+/** The source of the stored night, or null when no device recorded one. */
+export function sleepSource(history: unknown): string | null {
+  const entries: any[] = Array.isArray(history) ? history : []
+  // A null marker: the night's owner went away and nobody took over.
+  const released = entries.findLastIndex((entry) => entry?.sleepSource === null)
+  const since = entries.slice(released + 1)
+  for (const entry of [...since].reverse()) {
+    if (entry?.sleepSource) return entry.sleepSource
+    const isCreated = entry?.changes === 'created'
+    const duration = entry?.changes?.sleepSecs ?? entry?.changes?.sleepHours
+    if (!isCreated && !duration) continue
+    if (!isAthleteEntry(entry)) return entry.source
+    if (isCreated || duration.old == null) break
+  }
+  // The athlete entered the duration, so the details tell which device was worn.
+  const details = since.findLast(
+    (entry) => !isAthleteEntry(entry) && SLEEP_DETAILS.some((field) => entry?.changes?.[field])
+  )
+  if (details) return details.source
+  // Sleep without any history is an old import.
+  return released >= 0 || entries.some(isAthleteEntry) ? null : 'unknown'
+}
+
+/**
+ * Keeps the duration, stages and score of a night from one source. The first device to record it
+ * keeps it, and only a device may replace what a forwarder such as Intervals.icu passed on.
+ * Another source can still fill in details the night lacks when its duration is the same.
+ * Changes the sleep fields of `incoming`: null means that the stored value goes.
+ * Returns whether the night now belongs to `source` instead of another one.
+ */
+export function mergeSleep(
+  existing: Record<string, any>,
+  incoming: Record<string, any>,
+  source: string,
+  isDurationEdited: boolean
+): { isTakenOver: boolean; cleared: string[] } {
+  const unchanged = { isTakenOver: false, cleared: [] }
+  const fields = ['sleepSecs', 'sleepHours', ...SLEEP_DETAILS]
+  if (!fields.some((field) => incoming[field] != null)) return unchanged
+
+  const owner = sleepSource(existing.history)
+  const stored = sleepDuration(existing)
+  const sent = sleepDuration(incoming)
+  const isSameNight =
+    stored !== null && sent !== null && Math.abs(stored - sent) <= SAME_NIGHT_TOLERANCE_SECS
+  const hasNight = stored !== null || isDurationEdited
+  const mayWrite =
+    !hasNight ||
+    owner === null ||
+    owner === source ||
+    (sent !== null && isForwarder(owner) && !isForwarder(source))
+
+  if (!mayWrite) {
+    for (const field of fields) {
+      const fillsGap = isSameNight && SLEEP_DETAILS.includes(field) && existing[field] == null
+      if (!fillsGap) Reflect.deleteProperty(incoming, field)
+    }
+    return unchanged
+  }
+  if (owner === null || sent === null) return unchanged
+
+  // Details that this source does not send described the night it replaces.
+  const isReplaced = !isDurationEdited && !isSameNight && (owner !== source || stored !== null)
+  const cleared = isReplaced
+    ? SLEEP_DETAILS.filter((field) => incoming[field] == null && existing[field] != null)
+    : []
+  for (const field of cleared) incoming[field] = null
+  return { isTakenOver: owner !== source, cleared }
 }

@@ -147,6 +147,48 @@ describe('WorkoutStepsEditor durations', () => {
   })
 })
 
+describe('WorkoutStepsEditor scaling', () => {
+  const scale = async (wrapper: ReturnType<typeof mountEditor>, factor: number) => {
+    const vm = wrapper.vm as any
+    vm.durationFactor = factor
+    vm.applyScaling()
+    await nextTick()
+  }
+
+  it('keeps what was renamed, added and removed at another scale', async () => {
+    const wrapper = mountEditor()
+    await scale(wrapper, 1.5)
+    await nameInputs(wrapper)[0]!.setValue('Renamed')
+    ;(wrapper.vm as any).removeStep(1)
+    ;(wrapper.vm as any).addStep()
+    await scale(wrapper, 1.6)
+
+    const saved = await save(wrapper)
+    expect(saved.map(({ name }) => name)).toEqual(['Renamed', 'Set', 'Steady', 'New Step'])
+    expect(saved[0].durationSeconds).toBe(32)
+
+    ;(wrapper.vm as any).resetSteps()
+    expect((await save(wrapper)).map(({ name }) => name)).toHaveLength(4)
+    expect((await save(wrapper))[0].durationSeconds).toBe(20)
+  })
+})
+
+describe('WorkoutStepsEditor nested heart rate steps', () => {
+  it.each(['add-after', 'add-nested'])('saves a target for a step from %s', async (event) => {
+    const wrapper = mountEditor({ preference: 'hr' })
+    const child = wrapper
+      .findAllComponents(WorkoutStepRow)
+      .find((row) => (row.props() as any).step.name === 'Over')!
+    child.vm.$emit(event)
+    await nextTick()
+
+    const [first, second] = (await save(wrapper))[2].steps
+    const added = event === 'add-after' ? second : first.steps[0]
+    expect(added).toMatchObject({ heartRate: { units: 'LTHR' }, primaryTarget: 'heartRate' })
+    expect(added).not.toHaveProperty('hr')
+  })
+})
+
 describe('WorkoutStepsEditor targets without a threshold', () => {
   const watts = { value: 200, units: 'w' }
   const mountWatts = () =>

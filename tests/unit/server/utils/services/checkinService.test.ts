@@ -207,3 +207,42 @@ describe('a second generation request for the same day', () => {
     expect(dailyCheckinRepository.update).not.toHaveBeenCalled()
   })
 })
+
+describe('logged symptoms in the check-in prompt', () => {
+  it("shows the severity out of ten on the athlete's day", async () => {
+    vi.clearAllMocks()
+    const { prisma } = await import('../../../../../server/utils/db')
+    const { formatUserDate } = await import('../../../../../server/utils/date')
+    const { generateStructuredAnalysis } = await import('../../../../../server/utils/gemini')
+    const { getCurrentFitnessSummary, calculateProjectedPMC } =
+      await import('../../../../../server/utils/training-stress')
+    vi.mocked(getCurrentFitnessSummary).mockResolvedValue({ ctl: 0, atl: 0 } as any)
+    vi.mocked(calculateProjectedPMC).mockReturnValue([])
+    vi.mocked(formatUserDate).mockReturnValue('2026-03-14')
+    const { getUserTimezone } = await import('../../../../../server/utils/date')
+    vi.mocked(getUserTimezone).mockResolvedValue('UTC')
+    for (const model of ['goal', 'event', 'calendarNote'] as const) {
+      vi.mocked(prisma[model].findMany).mockResolvedValue([])
+    }
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    const timestamp = new Date('2026-03-15T03:30:00Z')
+    vi.mocked(prisma.athleteJourneyEvent.findMany).mockResolvedValue([
+      { timestamp, category: 'FATIGUE', eventType: 'SYMPTOM', severity: 8 }
+    ] as any)
+    vi.mocked(dailyCheckinRepository.getHistory).mockResolvedValue([])
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({ questions: [] } as any)
+    vi.mocked(dailyCheckinRepository.updateIfStatus).mockResolvedValue(true)
+
+    await runGenerateDailyCheckin({
+      userId: 'user',
+      checkinId: 'checkin',
+      source: 'auto',
+      date: new Date('2026-03-15')
+    })
+
+    expect(formatUserDate).toHaveBeenCalledWith(timestamp, 'UTC', 'yyyy-MM-dd')
+    expect(vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]).toContain(
+      '[2026-03-14] [FATIGUE] SYMPTOM (Severity: 8/10)'
+    )
+  })
+})

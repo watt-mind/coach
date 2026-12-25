@@ -150,6 +150,28 @@ describe('canonical planned workout write', () => {
     expect(prisma.plannedWorkout.update).not.toHaveBeenCalled()
   })
 
+  it('writes only over the structure revision it was given', async () => {
+    vi.mocked(computeStructuredWorkoutMetrics).mockReturnValue({ durationSec: 600, tss: 5 } as any)
+    vi.mocked(prisma.plannedWorkout.update).mockRejectedValue(
+      Object.assign(new Error('No record was found for an update.'), { code: 'P2025' })
+    )
+    const options = {
+      plannedWorkoutId: 'pw-1',
+      source: 'AI_GENERATION' as const,
+      structure: { steps: [{ type: 'Active', durationSeconds: 600 }] }
+    }
+
+    await expect(
+      writeCanonicalPlannedWorkoutStructure({ ...options, expectedStructureRevision: 3 })
+    ).resolves.toMatchObject({ stale: true })
+    expect(vi.mocked(prisma.plannedWorkout.update).mock.calls.at(-1)![0].where).toEqual({
+      id: 'pw-1',
+      structureRevision: 3
+    })
+    // Without a revision, a missing workout is still an error.
+    await expect(writeCanonicalPlannedWorkoutStructure(options)).rejects.toThrow('No record')
+  })
+
   it('upserts Intervals planned workouts by userId and externalId', async () => {
     vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue(null)
     vi.mocked(prisma.plannedWorkout.upsert).mockResolvedValue({ id: 'pw-1' } as any)
