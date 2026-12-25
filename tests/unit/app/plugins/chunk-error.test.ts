@@ -20,13 +20,17 @@ mockNuxtImport('useRouter', () => () => ({
 
 async function start(isHydrating = false) {
   const { default: plugin } = await import('../../../../app/plugins/chunk-error.client')
-  let onChunkError: (payload: { error: Error }) => void = () => {}
+  const hooks: Record<string, (payload: any) => void> = {}
   await (plugin as any)({
     isHydrating,
     $tolgee: { t: ({ key }: { key: string }) => key },
-    hook: (_name: string, callback: typeof onChunkError) => (onChunkError = callback)
+    hook: (name: string, callback: (payload: any) => void) => (hooks[name] = callback)
   })
-  return () => onChunkError({ error: new Error('Failed to fetch dynamically imported module') })
+  return ({ prefetch = false } = {}) => {
+    const error = new Error('Failed to fetch dynamically imported module')
+    hooks['app:chunkError']!({ error })
+    if (!prefetch) hooks['vue:error']!(error)
+  }
 }
 
 describe('chunk error plugin', () => {
@@ -62,6 +66,12 @@ describe('chunk error plugin', () => {
     fail()
 
     expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('stays silent when only a link could not be prefetched', async () => {
+    const fail = await start()
+    fail({ prefetch: true })
+
     expect(addToast).not.toHaveBeenCalled()
   })
 })
