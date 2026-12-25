@@ -93,7 +93,6 @@ const ACCOUNT_ROUTES = [
   'plans/workouts/orphaned.delete.ts',
   'user/consent.post.ts',
   'user/ai-consent.put.ts',
-  'oauth/consents.get.ts',
   'mobile/devices/preferences.put.ts',
   'partners/[slug]/redeem.post.ts',
   'system-messages/share-reward/claim.post.ts',

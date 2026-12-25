@@ -124,14 +124,14 @@ describe('GET /api/admin/stats/llm/quotas', () => {
 
     const freeChat = res.nearLimits.find((g: any) => g.tier === 'FREE' && g.operation === 'chat')
     expect(freeChat).toBeDefined()
-    expect(freeChat.users.map((u: any) => u.userId)).toEqual(['free-1'])
+    expect(freeChat!.users.map((u: any) => u.userId)).toEqual(['free-1'])
 
     const freeCheckin = res.nearLimits.find(
       (g: any) => g.tier === 'FREE' && g.operation === 'daily_checkin'
     )
     expect(freeCheckin).toBeDefined()
-    expect(freeCheckin.window).toBe('calendar day')
-    expect(freeCheckin.users.map((u: any) => u.userId)).toEqual(['cal-today'])
+    expect(freeCheckin!.window).toBe('calendar day')
+    expect(freeCheckin!.users.map((u: any) => u.userId)).toEqual(['cal-today'])
 
     vi.useRealTimers()
   })

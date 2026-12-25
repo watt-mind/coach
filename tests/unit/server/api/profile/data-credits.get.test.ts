@@ -48,7 +48,7 @@ describe('GET /api/profile/data-credits', () => {
 
     expect(requireAuthMock).toHaveBeenCalledWith(event, ['profile:read'])
     expect(getEffectiveUserIdMock).toHaveBeenCalledWith(event)
-    expect(result).toEqual({ garmin: true })
+    expect(result).toEqual({ garmin: true, strava: true })
   })
 
   it('propagates 403 when an OAuth token lacks profile:read', async () => {
