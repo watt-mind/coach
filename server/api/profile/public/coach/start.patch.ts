@@ -4,6 +4,7 @@ import { rejectWhileActingAsAthlete } from '../../../../utils/acting-as-athlete'
 import { prisma } from '../../../../utils/db'
 import { toPrismaNullableJsonValue } from '../../../../utils/prisma-json'
 import {
+  collectStoredProfileUrls,
   normalizeCoachPublicProfile,
   resolveCoachPublicProfile
 } from '../../../../utils/public-presence'
@@ -42,13 +43,16 @@ export default defineEventHandler(async (event) => {
     }
 
     const profile = resolveCoachPublicProfile(existingUser)
-    const updatedProfile = normalizeCoachPublicProfile({
-      ...profile,
-      startPage: {
-        ...profile.startPage,
-        ...(body || {})
-      }
-    })
+    const updatedProfile = normalizeCoachPublicProfile(
+      {
+        ...profile,
+        startPage: {
+          ...profile.startPage,
+          ...(body || {})
+        }
+      },
+      { allowedLegacyUrls: collectStoredProfileUrls(profile) }
+    )
 
     await tx.user.update({
       where: { id: user.id },

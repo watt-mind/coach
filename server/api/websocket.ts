@@ -13,6 +13,7 @@ import {
 import type { PeerContext } from '../utils/ws-state'
 import { chatService } from '../utils/services/chatService'
 import { chatTurnService } from '../utils/services/chatTurnService'
+import { coachingRepository } from '../utils/repositories/coachingRepository'
 import { formatErrorForLog } from '../utils/errorFormatter'
 
 export default defineWebSocketHandler({
@@ -117,18 +118,22 @@ export default defineWebSocketHandler({
 
 const REFUSALS = {
   ACCOUNT_DEACTIVATED: 'This account is no longer active',
-  ACCESS_REVOKED: 'This app no longer has access to the account'
+  ACCESS_REVOKED: 'This app no longer has access to the account',
+  COACHING_ACCESS_REVOKED: 'Coaching access to this athlete is no longer active'
 }
 type Refusal = keyof typeof REFUSALS
 
 /** Why the socket may no longer act for this user, or null if it may. */
 async function findRefusal(
   userId: string,
-  { actorId, appId }: Pick<PeerContext, 'actorId' | 'appId'>
+  { actorId, appId, isCoaching }: Pick<PeerContext, 'actorId' | 'appId' | 'isCoaching'>
 ): Promise<Refusal | null> {
   if (actorId && !(await isAccountActive(actorId))) return 'ACCOUNT_DEACTIVATED'
   if (!(await isAccountActive(userId))) return 'ACCOUNT_DEACTIVATED'
   if (appId && !(await hasAppToken(userId, appId))) return 'ACCESS_REVOKED'
+  if (isCoaching && actorId && !(await coachingRepository.checkRelationship(actorId, userId))) {
+    return 'COACHING_ACCESS_REVOKED'
+  }
   return null
 }
 
@@ -151,14 +156,17 @@ async function isAccountActive(userId: string): Promise<boolean> {
 
 function rejectPeer(peer: any, code: Refusal) {
   peer.send(JSON.stringify({ type: 'error', code, message: REFUSALS[code] }))
-  disconnectPeer(peer, code === 'ACCESS_REVOKED' ? 'Access revoked' : undefined)
+  disconnectPeer(
+    peer,
+    code === 'ACCESS_REVOKED' || code === 'COACHING_ACCESS_REVOKED' ? 'Access revoked' : undefined
+  )
 }
 
 async function authenticatePeer(peer: any, ctx: PeerContext, auth: WsAuthResult) {
   // Known before the lookup, so that a revocation or deactivation meanwhile still closes the
   // socket. Without scopes it receives nothing else yet.
-  const { userId, actorId, appId, scopes } = auth
-  Object.assign(ctx, { userId, actorId, appId, scopes: undefined })
+  const { userId, actorId, appId, isCoaching, scopes } = auth
+  Object.assign(ctx, { userId, actorId, appId, isCoaching, scopes: undefined })
   let refusal: Refusal | null
   try {
     refusal = await findRefusal(userId, auth)
@@ -175,7 +183,7 @@ async function authenticatePeer(peer: any, ctx: PeerContext, auth: WsAuthResult)
     rejectPeer(peer, refusal)
     return
   }
-  Object.assign(ctx, { userId, actorId, appId, scopes })
+  Object.assign(ctx, { userId, actorId, appId, isCoaching, scopes })
   peer.send(JSON.stringify({ type: 'authenticated', userId }))
 }
 

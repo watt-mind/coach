@@ -18,6 +18,8 @@ type WsTokenPayload = {
   act?: string
   /** App whose OAuth token minted this one. */
   app?: string
+  /** Whether the session is a coach acting as an athlete. */
+  coach?: boolean
 }
 
 export type WsAuthResult = {
@@ -28,6 +30,8 @@ export type WsAuthResult = {
   actorId?: string
   /** App whose OAuth token opened the socket. */
   appId?: string
+  /** True when the socket belongs to a coach acting as `userId`. */
+  isCoaching?: boolean
 }
 
 function getWsAuthSecret() {
@@ -47,7 +51,8 @@ export function generateWsToken(
   userId: string,
   scopes: string[] | null = null,
   actorId?: string,
-  appId?: string
+  appId?: string,
+  isCoaching?: boolean
 ): string {
   const secret = getWsAuthSecret()
   if (!secret) {
@@ -61,7 +66,8 @@ export function generateWsToken(
     nonce: randomBytes(8).toString('hex'),
     scopes,
     ...(actorId ? { act: actorId } : {}),
-    ...(appId ? { app: appId } : {})
+    ...(appId ? { app: appId } : {}),
+    ...(isCoaching ? { coach: true } : {})
   }
 
   const payloadB64 = Buffer.from(JSON.stringify(payload)).toString('base64url')
@@ -106,7 +112,8 @@ export function verifyWsToken(token: string): WsAuthResult | null {
       userId: payload.sub,
       scopes: scopes === null ? null : Array.isArray(scopes) ? scopes : [],
       ...(payload.act ? { actorId: payload.act } : {}),
-      ...(payload.app ? { appId: payload.app } : {})
+      ...(payload.app ? { appId: payload.app } : {}),
+      ...(payload.coach ? { isCoaching: true } : {})
     }
   } catch {
     return null

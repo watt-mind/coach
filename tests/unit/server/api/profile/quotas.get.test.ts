@@ -77,3 +77,18 @@ it.each([
     else expect(nextTier).toBeFalsy()
   }
 })
+
+it('includes feature codes for PRO users as well as FREE and SUPPORTER users', async () => {
+  const result = await quotasOf({
+    subscriptionTier: 'PRO',
+    subscriptionStatus: 'ACTIVE',
+    subscriptionPeriodEnd: later,
+    trialEndsAt: null
+  })
+
+  expect(result.effectiveTier).toBe('PRO')
+  const chatQuota = result.quotas.find((q: any) => q.operation === 'chat')
+  const workoutQuota = result.quotas.find((q: any) => q.operation === 'workout_analysis')
+  expect(chatQuota?.feature).toBe('COACH_CHAT')
+  expect(workoutQuota?.feature).toBe('ACTIVITY_ANALYSIS')
+})

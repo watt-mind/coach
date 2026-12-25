@@ -85,4 +85,40 @@ describe('redirect URIs of developer apps (CW-979)', () => {
     h.getApp.mockResolvedValue({ id: 'app-1', ownerId: 'someone-else', redirectUris: [] })
     await expect(patch({ redirectUris: refused })).rejects.toMatchObject({ statusCode: 403 })
   })
+
+  it('validates homepageUrl schemes on create and update while keeping unchanged stored values', async () => {
+    const postWithHomepage = async (homepageUrl: string) =>
+      ((await import('../../../../../server/api/developer/apps/index.post')) as any).default({
+        context: {},
+        body: { name: 'My app', homepageUrl, redirectUris: ['https://client.example/cb'] }
+      })
+
+    await expect(postWithHomepage('javascript:void(0)')).rejects.toMatchObject({ statusCode: 400 })
+    await expect(postWithHomepage('ftp://client.example')).rejects.toMatchObject({
+      statusCode: 400
+    })
+
+    await postWithHomepage('mailto:support@client.example')
+    expect(h.createApp).toHaveBeenCalledWith(
+      'owner-1',
+      expect.objectContaining({ homepageUrl: 'mailto:support@client.example' })
+    )
+
+    h.getApp.mockResolvedValue({
+      id: 'app-1',
+      ownerId: 'owner-1',
+      isPublic: false,
+      homepageUrl: 'ftp://legacy.example',
+      redirectUris: ['https://client.example/cb']
+    })
+
+    // Unchanged stored value does not block saving other fields
+    await patch({ name: 'Renamed', homepageUrl: 'ftp://legacy.example' })
+    expect(h.updateApp).toHaveBeenCalled()
+
+    // New unsupported scheme is rejected
+    await expect(patch({ homepageUrl: 'javascript:void(0)' })).rejects.toMatchObject({
+      statusCode: 400
+    })
+  })
 })

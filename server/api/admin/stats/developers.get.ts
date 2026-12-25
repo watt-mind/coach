@@ -45,9 +45,25 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  // 4. Detailed OAuth Apps List
+  // 4. Detailed OAuth Apps List (omit secret fields)
   const oauthAppsList = await prisma.oAuthApp.findMany({
-    include: {
+    select: {
+      id: true,
+      name: true,
+      sourceName: true,
+      description: true,
+      homepageUrl: true,
+      logoUrl: true,
+      clientId: true,
+      redirectUris: true,
+      isTrusted: true,
+      isOfficial: true,
+      isPublic: true,
+      isPublicClient: true,
+      registrationType: true,
+      ownerId: true,
+      createdAt: true,
+      updatedAt: true,
       owner: {
         select: {
           name: true,

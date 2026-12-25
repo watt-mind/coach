@@ -20,6 +20,7 @@ export function requiredScopesForWsEvent(data: any): string[] | null {
     case 'account_deactivated':
     case 'access_reset':
     case 'app_access_revoked':
+    case 'coaching_access_revoked':
       return []
     // GET /api/runs/** takes no OAuth tokens: output, error and tags can hold data of any area.
     case 'run_update':

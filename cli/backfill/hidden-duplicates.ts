@@ -129,7 +129,7 @@ function shownByMerge(group: DuplicateGroup, workoutsById: LoadedPlan['workoutsB
 }
 
 /** The links that a merge sets. */
-function linksOfMerge(group: DuplicateGroup) {
+export function linksOfMerge(group: DuplicateGroup) {
   const visible = [
     ...(group.keepWinnerHidden ? [] : [group.bestWorkoutId]),
     ...(group.toShow ?? [])
@@ -290,7 +290,10 @@ export async function repairAccount(
 
 const hiddenDuplicatesCommand = new Command('hidden-duplicates')
 
-async function findAccountId(prisma: PrismaClient, emailOrId: string): Promise<string | null> {
+export async function findAccountId(
+  prisma: PrismaClient,
+  emailOrId: string
+): Promise<string | null> {
   const user = await prisma.user.findUnique({
     where: emailOrId.includes('@') ? { email: emailOrId } : { id: emailOrId },
     select: { id: true }

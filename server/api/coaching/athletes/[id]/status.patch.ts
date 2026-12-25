@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { requireAuth } from '../../../../utils/auth-guard'
+import { COACHING_ACCESS_REVOKED_EVENT, sendToUser } from '../../../../utils/ws-state'
 
 const statusSchema = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED']) })
 
@@ -82,6 +83,12 @@ export default defineEventHandler(async (event) => {
       statusCode: 403,
       message: 'Only the person who suspended this coaching relationship can reactivate it'
     })
+  }
+
+  if (result.status === 'SUSPENDED') {
+    await sendToUser(athleteId, { type: COACHING_ACCESS_REVOKED_EVENT, actorId: user.id }).catch(
+      () => undefined
+    )
   }
 
   return { status: result.status }

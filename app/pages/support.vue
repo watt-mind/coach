@@ -81,6 +81,7 @@
               <UTextarea
                 v-model="form.message"
                 :rows="5"
+                :maxlength="5000"
                 :placeholder="t('form.message_placeholder')"
                 size="xl"
                 class="w-full"

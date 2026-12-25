@@ -1,3 +1,4 @@
+import { requireAuth } from '../../utils/auth-guard'
 import { getEffectiveUserId } from '../../utils/coaching'
 
 defineRouteMeta({
@@ -24,6 +25,7 @@ defineRouteMeta({
 })
 
 export default defineEventHandler(async (event) => {
+  await requireAuth(event, ['profile:read'])
   const userId = await getEffectiveUserId(event)
 
   // Garmin has to be credited however its data arrived, so the device name counts too.

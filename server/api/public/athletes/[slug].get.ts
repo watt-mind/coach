@@ -17,7 +17,8 @@ export default defineEventHandler(async (event) => {
   const user = await prisma.user.findFirst({
     where: {
       athleteProfileSlug: slug,
-      athleteProfileEnabled: true
+      athleteProfileEnabled: true,
+      deactivatedAt: null
     },
     select: {
       id: true,
@@ -26,7 +27,8 @@ export default defineEventHandler(async (event) => {
       athleteProfileEnabled: true,
       athleteProfileSlug: true,
       athletePublicPage: true,
-      visibility: true
+      visibility: true,
+      deactivatedAt: true
     }
   })
 

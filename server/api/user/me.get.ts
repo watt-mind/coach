@@ -25,6 +25,8 @@ export default defineEventHandler(async (event) => {
       subscriptionTier: true,
       subscriptionStatus: true,
       subscriptionPeriodEnd: true,
+      pendingSubscriptionTier: true,
+      pendingSubscriptionPeriodEnd: true,
       trialEndsAt: true,
       shareRewardClaimedAt: true,
       shareRewardDaysGranted: true,
@@ -59,6 +61,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...user,
+    isAdmin: session.user.isCoaching ? false : user.isAdmin,
     entitlements,
     coachingRole: {
       coachedAthletesCount,

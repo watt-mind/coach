@@ -5,13 +5,14 @@ import { oauthRepository } from '../../../utils/repositories/oauthRepository'
 import { getEffectiveUserId } from '../../../utils/coaching'
 import { logAction } from '../../../utils/audit'
 import { getServerSession } from '../../../utils/session'
+import { isSafeLinkUrl } from '../../../../shared/safe-url'
 import { z } from 'zod/v3'
 
 const updateAppSchema = z.object({
   name: z.string().min(3).max(50).optional(),
   sourceName: z.string().min(1).max(30).optional().nullable().or(z.literal('')),
   description: z.string().max(500).optional(),
-  homepageUrl: z.string().url().optional().or(z.literal('')),
+  homepageUrl: z.string().max(2048).optional().or(z.literal('')),
   redirectUris: z.array(z.string().url()).min(1).max(10).optional(),
   webhookSecret: z.string().max(100).optional().nullable(),
   isPublic: z.boolean().optional()
@@ -102,6 +103,17 @@ export default defineEventHandler(async (event) => {
 
   if (existingApp.ownerId !== userId) {
     throw createError({ statusCode: 403, message: 'You do not own this application' })
+  }
+
+  if (
+    validatedData.homepageUrl &&
+    validatedData.homepageUrl !== existingApp.homepageUrl &&
+    !isSafeLinkUrl(validatedData.homepageUrl)
+  ) {
+    throw createError({
+      statusCode: 400,
+      message: 'Homepage URL must use http, https, or mailto'
+    })
   }
 
   if (validatedData.redirectUris) {

@@ -4,7 +4,10 @@ import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { prisma } from '../../../utils/db'
 import { toPrismaNullableJsonValue } from '../../../utils/prisma-json'
 import { lockCoachPublicProfile } from '../../../utils/coach-public-page'
-import { normalizeCoachPublicProfile } from '../../../utils/public-presence'
+import {
+  collectStoredProfileUrls,
+  normalizeCoachPublicProfile
+} from '../../../utils/public-presence'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['profile:write'])
@@ -14,8 +17,12 @@ export default defineEventHandler(async (event) => {
   try {
     const profile = await prisma.$transaction(async (tx) => {
       // The start and join pages have their own forms; the copies sent here may be out of date.
-      const { startPage, joinPage } = await lockCoachPublicProfile(tx, user.id)
-      const updated = normalizeCoachPublicProfile({ ...body, startPage, joinPage })
+      const stored = await lockCoachPublicProfile(tx, user.id)
+      const { startPage, joinPage } = stored
+      const updated = normalizeCoachPublicProfile(
+        { ...body, startPage, joinPage },
+        { allowedLegacyUrls: collectStoredProfileUrls(stored) }
+      )
 
       await tx.user.update({
         where: { id: user.id },

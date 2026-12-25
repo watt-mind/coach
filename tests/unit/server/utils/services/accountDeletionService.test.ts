@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   expire: vi.fn(),
   readSession: vi.fn(),
   accounts: vi.fn(),
+  updateCustomer: vi.fn(),
   client: vi.fn(),
   garmin: vi.fn(),
   email: vi.fn(),
@@ -31,6 +32,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('stripe', () => ({
   default: class {
+    customers = { update: mocks.updateCustomer }
     subscriptions = { list: mocks.list, retrieve: mocks.retrieve, cancel: mocks.cancel }
     checkout = {
       sessions: { list: mocks.sessions, expire: mocks.expire, retrieve: mocks.readSession }
@@ -143,6 +145,9 @@ describe('runDeleteUserAccount and Stripe', () => {
       await expect(run()).resolves.toEqual({ success: true, userId: 'user-1' })
 
       expect(mocks.cancel).toHaveBeenCalledWith('sub_1', { invoice_now: false, prorate: false })
+      expect(mocks.updateCustomer).toHaveBeenCalledWith('cus_1', {
+        metadata: { coachWattsDeletedUserId: 'user-1' }
+      })
       expect(mocks.cancel.mock.invocationCallOrder[0]!).toBeLessThan(
         mocks.deleteUser.mock.invocationCallOrder[0]!
       )
