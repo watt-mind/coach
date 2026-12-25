@@ -1,4 +1,5 @@
 import { shallowRef } from 'vue'
+import type { ChartColor } from '~~/shared/colors/chart-color'
 import tokens from '~~/shared/colors/tokens.json'
 
 /**
@@ -9,7 +10,7 @@ import tokens from '~~/shared/colors/tokens.json'
  * a chart gets its new colours when the mode changes. A constant would keep the colour it started
  * with.
  */
-export type ChartColor = keyof typeof tokens.light.data
+export type { ChartColor }
 
 const isDark = shallowRef(false)
 

@@ -139,6 +139,11 @@ ${formatAthleteIdentity(context.user)}`
           markdown: markdownAnalysis,
           analysisJson: structuredAnalysis as any,
           modelVersion: modelPreference,
+          // The range that was analyzed, which a count of records cannot know up front
+          ...(context.dateRange && {
+            dateRangeStart: context.dateRange.start,
+            dateRangeEnd: context.dateRange.end
+          }),
           // Extract scores if they follow the standard schema
           overallScore: structuredAnalysis.scores?.overall ?? null,
           trainingLoadScore: structuredAnalysis.scores?.training_load ?? null,

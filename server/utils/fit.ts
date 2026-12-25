@@ -1,5 +1,6 @@
 import FitParser from 'fit-file-parser'
 import { normalizeSnowSport } from './activity-mapping'
+import { MAX_COASTING_SEC, sampleSeconds, type PowerReadings } from './power-metrics'
 import {
   calculateLapSplits,
   calculatePaceVariability,
@@ -132,6 +133,38 @@ function summarizeObjectKeys(items: any[], limit = 80): Array<{ key: string; cou
  * Extract non-stream FIT metadata for debugging/UI feature expansion.
  * This is intentionally compact and avoids storing full record payloads.
  */
+/** What the streams can't tell about the power meter; null without one. */
+function measurePowerReadings(records: any[]): PowerReadings | null {
+  const samples = records.filter((record) => record.timestamp)
+  if (!samples.some((record) => record.power != null)) return null
+
+  const seconds = sampleSeconds(
+    samples.map((record) => new Date(record.timestamp).getTime() / 1000)
+  )
+  const sum = (isCounted: (record: any) => boolean) =>
+    samples.reduce((total, record, i) => (isCounted(record) ? total + seconds[i]! : total), 0)
+  const isMoving = (record: any) => (recordSpeed(record) ?? 0) > MOVING_THRESHOLD
+  // Without any movement, as on a trainer, a speed of zero does not mean that the athlete stopped.
+  const hasMovement = samples.some(isMoving)
+  const isStopped = (record: any) => hasMovement && recordSpeed(record) != null && !isMoving(record)
+
+  let stoppedSec = 0
+  let coastingSec = 0
+  let silentSec = 0
+  const endSilence = () => {
+    if (silentSec < MAX_COASTING_SEC) coastingSec += silentSec
+    silentSec = 0
+  }
+  samples.forEach((record, i) => {
+    if (record.power != null) endSilence()
+    else if (record.cadence) return
+    else if (isStopped(record)) stoppedSec += seconds[i]!
+    else silentSec += seconds[i]!
+  })
+  endSilence()
+  return { readingSec: sum((record) => record.power != null), stoppedSec, coastingSec }
+}
+
 export function extractFitExtrasMeta(fitData: FitData) {
   const sessions = Array.isArray(fitData?.sessions) ? fitData.sessions : []
   const laps = Array.isArray(fitData?.laps) ? fitData.laps : []
@@ -151,6 +184,7 @@ export function extractFitExtrasMeta(fitData: FitData) {
 
   return {
     parsedAt: new Date().toISOString(),
+    powerReadings: measurePowerReadings(records),
     protocolVersion: fitData?.protocolVersion ?? null,
     profileVersion: fitData?.profileVersion ?? null,
     counts: {
@@ -211,6 +245,7 @@ export function extractFitExtrasMeta(fitData: FitData) {
 // fit-file-parser keys the wider FIT fields separately; same units as the legacy ones,
 // and absent when the file holds no valid value.
 const recordSpeed = (record: any) => record.enhanced_speed ?? record.speed
+const MOVING_THRESHOLD = 0.5 // m/s
 const recordAltitude = (record: any) => record.enhanced_altitude ?? record.altitude
 
 /**
@@ -301,7 +336,6 @@ export function extractFitStreams(records: any[]) {
 
   // Moving: If missing, calculate based on speed/velocity
   if (streams.moving.length === 0 && streams.velocity.length === numRecords) {
-    const MOVING_THRESHOLD = 0.5 // m/s
     streams.moving = streams.velocity.map((v) => v > MOVING_THRESHOLD)
   } else if (streams.moving.length === 0 && streams.cadence.length === numRecords) {
     // Fallback to cadence if velocity is missing (e.g. indoor trainer)

@@ -132,6 +132,62 @@ export function normalizeWhoopSport(sportId: number): string {
   return WHOOP_SPORT_MAP[sportId] || 'Other'
 }
 
+/** The workout types of https://cloud-api.wahooligan.com/#workout-types. Others become `Other`. */
+const WAHOO_SPORT_MAP: Record<number, string> = {
+  0: 'Ride',
+  1: 'Run',
+  2: 'Workout', // Fitness equipment
+  3: 'Run', // Track
+  4: 'Run', // Trail
+  5: 'Run', // Treadmill
+  6: 'Walk',
+  7: 'Walk', // Speed walking
+  8: 'Walk', // Nordic walking
+  9: 'Hike',
+  10: 'Hike', // Mountaineering
+  11: 'Ride', // Cyclocross
+  12: 'VirtualRide', // Indoor
+  13: 'MountainBikeRide',
+  14: 'Ride', // Recumbent
+  15: 'Ride', // Road
+  16: 'Ride', // Track
+  18: 'Workout', // Fitness equipment
+  19: 'Run', // Treadmill
+  20: 'Elliptical',
+  21: 'VirtualRide', // Exercise bike
+  22: 'Rowing', // Rowing machine
+  23: 'StairStepper', // Climber
+  25: 'Swim', // Lap
+  26: 'Swim', // Open water
+  27: 'Snowboard',
+  28: 'AlpineSki',
+  29: 'AlpineSki', // Downhill
+  30: 'NordicSki',
+  32: 'IceSkate',
+  33: 'InlineSkate',
+  38: 'Kayaking',
+  39: 'Rowing',
+  40: 'Kitesurf',
+  41: 'StandUpPaddling',
+  42: 'Workout',
+  43: 'Workout', // Cardio class
+  44: 'StairStepper',
+  46: 'Golf',
+  49: 'VirtualRide', // Indoor cycling class
+  56: 'Walk', // Treadmill
+  61: 'VirtualRide', // Trainer
+  64: 'Ride', // E-bike
+  66: 'Yoga',
+  67: 'Run', // Race
+  68: 'VirtualRide',
+  70: 'Ride', // Handcycling
+  71: 'Run' // Indoor virtual
+}
+
+export function normalizeWahooSport(workoutTypeId: number): string {
+  return WAHOO_SPORT_MAP[workoutTypeId] || 'Other'
+}
+
 /**
  * The skiing or snowboarding type of a provider's sport name, such as `CROSS_COUNTRY_SKIING_WS`,
  * `downhillSkiing` or `snowboarding`. Null for any other sport.

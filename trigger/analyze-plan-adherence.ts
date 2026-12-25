@@ -23,6 +23,12 @@ import {
   getOwnedAnalysisStatuses,
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
+import {
+  formatCadenceWithUnit,
+  isRunningCadenceFamily,
+  resolveCadenceUnit,
+  toCanonicalCadence
+} from '../shared/cadence'
 
 interface AdherenceAnalysis {
   overallScore: number
@@ -155,7 +161,11 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
       - Duration: ${Math.round(workout.durationSec / 60)}m
       - Training load: ${formatStressScore(workout) || 'N/A'}
       - Avg Power: ${workout.averageWatts || 'N/A'}W
-      - Avg Cadence: ${workout.averageCadence || 'N/A'}rpm
+      - Avg Cadence: ${formatCadenceWithUnit(
+        toCanonicalCadence(workout.averageCadence || null, isRunningCadenceFamily(workout.type)),
+        workout.type,
+        ''
+      )}
       - Norm Power: ${workout.normalizedPower || 'N/A'}W
       - Avg HR: ${workout.averageHr || 'N/A'}bpm
       - Description: ${workout.description || 'N/A'}
@@ -173,6 +183,7 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
       - Cadence Assessable: ${adherenceFacts.cadenceAssessable ? 'Yes' : 'No'}
       - Structure Matched: ${adherenceFacts.structureMatched ? 'Yes' : 'No'}
       - Execution Classification: ${adherenceFacts.executionClassification}
+      - Note: ${adherenceFacts.adherenceReason ?? 'None'}
       ${zoneDefinitions}
       USER CONTEXT:
 ${formatAthleteIdentity(workout.user)}
@@ -187,7 +198,7 @@ ${formatAthleteIdentity(workout.user)}
       5. For planned intensity, trust numeric structured values (power/hr/pace) as source of truth. Do NOT infer targets from step names/titles.
       6. If actual intervals come from stream-detected fallback, treat them as the best available execution evidence rather than assuming the workout was unstructured.
       7. Cadence adherence is a first-class scoring dimension when cadence is prescribed. Score cadence directly using the detected cadence facts and actual interval cadence values, not the whole-workout average cadence alone.
-      8. For steady cadence targets, treat +/- 5 rpm as on-target. For warmup/cooldown ramps, use a looser judgement based on average cadence and trend consistency.
+      8. For steady cadence targets, treat +/- 5 ${resolveCadenceUnit(workout.type)} as on-target. For warmup/cooldown ramps, use a looser judgement based on average cadence and trend consistency.
       9. Weight the final adherence score approximately as: duration 25%, intensity 30%, execution 25%, cadence 20% when cadence is prescribed and Cadence Assessable is Yes. Otherwise leave cadence out of the score and weight the other three proportionally; if it was prescribed, say it could not be assessed rather than that it was missed.
       10. "impact" should describe how the deviation affects the training stimulus (e.g. "Reduced aerobic benefit", "Excessive fatigue risk").
       
@@ -205,38 +216,34 @@ export const analyzePlanAdherenceTask = task({
   ) => {
     const { workoutId, plannedWorkoutId } = payload
 
-    // Fetch data
-    const [workoutRecord, plan] = await Promise.all([
+    const [linkedWorkout, plan] = await Promise.all([
       prisma.workout.findUnique({
         where: { id: workoutId },
-        include: {
-          user: {
-            select: { ftp: true, aiPersona: true, language: true, name: true, nickname: true }
-          }
-        }
+        select: { plannedWorkoutId: true }
       }),
       prisma.plannedWorkout.findUnique({
         where: { id: plannedWorkoutId }
       })
     ])
 
-    if (!workoutRecord || !plan) throw new AbortTaskRunError('Workout or Plan not found')
+    if (!linkedWorkout || !plan) throw new AbortTaskRunError('Workout or Plan not found')
+    if (linkedWorkout.plannedWorkoutId !== plannedWorkoutId) {
+      logger.log('Activity no longer belongs to the plan', { workoutId, plannedWorkoutId })
+      return SUPERSEDED_RUN_RESULT
+    }
 
-    const workout = await attachStreamToWorkout(workoutRecord)
-
-    // Fetch Sport Specific Settings
-    const sportSettings = await sportSettingsRepository.getForActivityType(
-      workout.userId,
-      workout.type || ''
-    )
-
-    const owned = isRetryAttempt(context)
-      ? await prisma.planAdherence.updateMany({
-          where: { workoutId, analysisStatus: { in: getOwnedAnalysisStatuses(context) } },
-          data: { analysisStatus: 'PROCESSING' }
+    let [record] = isRetryAttempt(context)
+      ? await prisma.planAdherence.updateManyAndReturn({
+          where: {
+            workoutId,
+            plannedWorkoutId,
+            analysisStatus: { in: getOwnedAnalysisStatuses(context) }
+          },
+          data: { analysisStatus: 'PROCESSING' },
+          select: { id: true }
         })
-      : { count: 0 }
-    if (owned.count === 0) {
+      : []
+    if (!record) {
       // Without a record, the earlier attempt failed before it created one.
       if (
         isRetryAttempt(context) &&
@@ -246,8 +253,13 @@ export const analyzePlanAdherenceTask = task({
         return SUPERSEDED_RUN_RESULT
       }
 
+      // Results for an earlier plan must not show up as this one's
+      await prisma.planAdherence.deleteMany({
+        where: { workoutId, plannedWorkoutId: { not: plannedWorkoutId } }
+      })
+
       // Create/Update initial adherence record
-      await prisma.planAdherence.upsert({
+      record = await prisma.planAdherence.upsert({
         where: { workoutId },
         create: {
           workoutId,
@@ -256,11 +268,33 @@ export const analyzePlanAdherenceTask = task({
         },
         update: {
           analysisStatus: 'PROCESSING'
-        }
+        },
+        select: { id: true }
       })
     }
+    // A correction of the activity deletes the record, and a later run creates another one. This run
+    // only writes to its own, so it cannot bring back a result for the old values.
+    const recordId = record.id
 
     try {
+      // Read after the record exists, so that a correction is either read here or deletes the record.
+      const workoutRecord = await prisma.workout.findUnique({
+        where: { id: workoutId },
+        include: {
+          user: {
+            select: { ftp: true, aiPersona: true, language: true, name: true, nickname: true }
+          }
+        }
+      })
+      if (!workoutRecord) throw new AbortTaskRunError('Workout or Plan not found')
+      const workout = await attachStreamToWorkout(workoutRecord)
+
+      // Fetch Sport Specific Settings
+      const sportSettings = await sportSettingsRepository.getForActivityType(
+        workout.userId,
+        workout.type || ''
+      )
+
       // A run takes one unit, also when it is retried after the model has answered.
       const isQuotaCounted = await hasRetriedRunUsage({
         userId: workout.userId,
@@ -277,8 +311,8 @@ export const analyzePlanAdherenceTask = task({
             userId: workout.userId,
             workoutId
           })
-          await prisma.planAdherence.update({
-            where: { workoutId },
+          await prisma.planAdherence.updateMany({
+            where: { id: recordId, workoutId, plannedWorkoutId },
             data: {
               analysisStatus: 'QUOTA_EXCEEDED',
               summary: 'Workout analysis quota exceeded.'
@@ -306,8 +340,15 @@ export const analyzePlanAdherenceTask = task({
       )
 
       // Save results
+      // Only while the activity still belongs to the analyzed plan and was not corrected since
       const saved = await prisma.planAdherence.updateMany({
-        where: { workoutId, analysisStatus: { in: ANALYSIS_RESULT_STATUSES } },
+        where: {
+          id: recordId,
+          workoutId,
+          plannedWorkoutId,
+          workout: { plannedWorkoutId },
+          analysisStatus: { in: ANALYSIS_RESULT_STATUSES }
+        },
         data: {
           overallScore: analysis.overallScore,
           intensityScore: analysis.intensityScore,
@@ -323,6 +364,26 @@ export const analyzePlanAdherenceTask = task({
         }
       })
       if (saved.count === 0) {
+        // Moved to another plan while the model answered: an unfinished record is of no use
+        await prisma.planAdherence.deleteMany({
+          where: {
+            workoutId,
+            plannedWorkoutId,
+            workout: {
+              OR: [{ plannedWorkoutId: null }, { plannedWorkoutId: { not: plannedWorkoutId } }]
+            }
+          }
+        })
+        // Nothing else will write a result, so the run must not end as completed. No retry either:
+        // the athlete may have deleted the analyses.
+        const isDiscarded = await prisma.workout.count({
+          where: { id: workoutId, plannedWorkoutId, planAdherence: { is: null } }
+        })
+        if (isDiscarded) {
+          throw new AbortTaskRunError(
+            'The activity changed during the analysis. Start the comparison again.'
+          )
+        }
         logger.log('Plan adherence analysis was taken over by a newer run', { workoutId })
         return SUPERSEDED_RUN_RESULT
       }
@@ -348,7 +409,12 @@ export const analyzePlanAdherenceTask = task({
 
       const analysisStatus = getFailedAttemptStatus(error, context)
       await prisma.planAdherence.updateMany({
-        where: { workoutId, analysisStatus: { in: getOwnedAnalysisStatuses(context) } },
+        where: {
+          id: recordId,
+          workoutId,
+          plannedWorkoutId,
+          analysisStatus: { in: getOwnedAnalysisStatuses(context) }
+        },
         data: {
           analysisStatus,
           ...(analysisStatus === 'FAILED' ? { summary: 'Analysis failed: ' + error.message } : {})

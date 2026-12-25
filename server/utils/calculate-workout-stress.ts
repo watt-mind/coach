@@ -10,6 +10,8 @@ import {
   calculateATL,
   correctLoads,
   correctStoredLoads,
+  readEnteredLoads,
+  findLatestLoads,
   getLoadTimezone,
   LOAD_HISTORY_DAYS,
   readIntervalsLoads,
@@ -19,7 +21,11 @@ import { getUserLocalDate } from './date'
 import { userRepository } from './repositories/userRepository'
 import { normalizeTSS } from './normalize-tss'
 import { hasEditedTss } from './workout-edits'
-import { calculateNormalizedPower, resampleToSeconds } from './power-metrics'
+import {
+  calculateNormalizedPower,
+  coversWorkoutWithPower,
+  resampleToSeconds
+} from './power-metrics'
 import { dispatchTask } from './task-dispatcher'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 
@@ -51,7 +57,8 @@ function loadDay(date: Date, timezone: string): number {
  * and store each day's values on all of its non-duplicate workouts.
  *
  * Loads advance once per calendar day of the athlete from the summed TSS; days without workouts decay.
- * Raw Intervals loads replace the calculated values of their day, corrected as in the chart.
+ * Stored wellness loads, or else raw Intervals loads, replace the calculated values of their day,
+ * corrected as in the chart.
  */
 async function updateDailyLoads(
   userId: string,
@@ -69,18 +76,10 @@ async function updateDailyLoads(
       // Serialize per athlete, so an older recalculation cannot overwrite a newer one.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`training-load:${userId}`}))`
 
-      const baseline = await tx.workout.findFirst({
-        where: {
-          userId,
-          date: { lt: startOf(firstDay) },
-          isDuplicate: false,
-          ctl: { not: null },
-          atl: { not: null }
-        },
-        orderBy: [{ date: 'desc' }, { id: 'desc' }],
-        select: { date: true, ctl: true, atl: true }
+      const baseline = await findLatestLoads(userId, tx, timezone, {
+        beforeDay: new Date(firstDay)
       })
-      const baselineDay = baseline && loadDay(baseline.date, timezone)
+      const baselineDay = baseline && baseline.day.getTime()
 
       // Start at the baseline day: workouts after it that have no loads yet still count.
       // The days before it are the history that stored loads are checked against.
@@ -112,6 +111,20 @@ async function updateDailyLoads(
         workouts.filter((w) => baselineDay === null || loadDay(w.date, timezone) >= baselineDay)
       )
 
+      const wellness = await tx.wellness.findMany({
+        where: {
+          userId,
+          date: {
+            ...(baselineDay !== null && { gte: new Date(baselineDay) }),
+            ...(lastDay !== undefined && { lte: new Date(lastDay) })
+          },
+          ctl: { not: null },
+          atl: { not: null }
+        },
+        orderBy: { date: 'asc' },
+        select: { date: true, ctl: true, atl: true }
+      })
+
       const workoutsByDay = new Map<number, typeof workouts>()
       for (const workout of workouts) {
         const day = loadDay(workout.date, timezone)
@@ -122,9 +135,7 @@ async function updateDailyLoads(
 
       const dailyTSS = new Map<number, number>()
       const storedLoads = new Map<number, { ctl: number; atl: number }>()
-      if (baselineDay !== null) {
-        storedLoads.set(baselineDay, { ctl: baseline!.ctl!, atl: baseline!.atl! })
-      }
+      if (baseline) storedLoads.set(baseline.day.getTime(), baseline.loads)
       for (const [day, dayWorkouts] of workoutsByDay) {
         dailyTSS.set(
           day,
@@ -135,7 +146,16 @@ async function updateDailyLoads(
           .findLast((load) => load)
         if (intervalsLoad) storedLoads.set(day, intervalsLoad)
       }
+      for (const { date, ctl, atl } of wellness) {
+        storedLoads.set(loadDay(date, 'UTC'), { ctl: ctl!, atl: atl! })
+      }
       const knownLoads = await correctStoredLoads(userId, tx, storedLoads, dailyTSS)
+      const enteredLoads = await readEnteredLoads(
+        userId,
+        tx,
+        baselineDay === null ? undefined : new Date(baselineDay),
+        lastDay === undefined ? undefined : new Date(lastDay)
+      )
 
       let ctl = 0
       let atl = 0
@@ -155,15 +175,20 @@ async function updateDailyLoads(
       const changed: { id: string; ctl: number; atl: number }[] = []
       let workoutCount = 0
 
-      for (const [day, dayWorkouts] of workoutsByDay) {
+      const days = [
+        ...new Set([...workoutsByDay.keys(), ...storedLoads.keys(), ...enteredLoads.keys()])
+      ]
+      for (const day of days.sort((a, b) => a - b)) {
         if (baselineDay !== null && day < baselineDay) continue
 
-        advanceTo(day, dailyTSS.get(day)!)
+        advanceTo(day, dailyTSS.get(day) ?? 0)
         const known = knownLoads.get(day)
         if (known) ({ ctl, atl } = known)
+        ;({ ctl, atl } = { ctl, atl, ...enteredLoads.get(day) })
 
         if (day < firstDay) continue
 
+        const dayWorkouts = workoutsByDay.get(day) ?? []
         workoutCount += dayWorkouts.length
         for (const workout of dayWorkouts) {
           if (workout.ctl !== ctl || workout.atl !== atl) changed.push({ id: workout.id, ctl, atl })
@@ -198,7 +223,9 @@ async function updateDailyLoads(
  */
 export async function calculateWorkoutStress(
   workoutId: string,
-  userId: string
+  userId: string,
+  /** Throws when the load could not be worked out, instead of leaving the workout without one. */
+  options: { requireLoad?: boolean } = {}
 ): Promise<{ ctl: number; atl: number }> {
   // Get the workout
   const workout = await prisma.workout.findUnique({
@@ -226,7 +253,7 @@ export async function calculateWorkoutStress(
   const intervalsLoad = getIntervalsSourceLoad(workout)
 
   // Intervals raw loads do not depend on the workout's TSS.
-  if (!intervalsLoad) await ensureStressScore(workout, userId)
+  if (!intervalsLoad) await ensureStressScore(workout, userId, options.requireLoad)
 
   const { ctl, atl } = await updateDailyLoads(userId, workout.date, workout.date)
   if (!workout.isDuplicate) {
@@ -254,12 +281,12 @@ async function ensureStressScore(
     normalizedPower: number | null
     manuallyEditedFields: string[]
   },
-  userId: string
+  userId: string,
+  requireLoad = false
 ): Promise<void> {
   const workoutId = workout.id
 
   // A 0 the athlete entered stays; elsewhere it means that the source had no data.
-  if (workout.source === 'manual' && workout.tss === 0) return
   if (hasEditedTss(workout)) return
 
   // Calculate stress score
@@ -286,7 +313,11 @@ async function ensureStressScore(
     if (ftp) {
       const streams = await workoutStreamRepository.findByWorkoutId(workoutId)
 
-      if (streams?.watts && Array.isArray(streams.watts) && streams.watts.length > 0) {
+      if (
+        streams?.watts &&
+        Array.isArray(streams.watts) &&
+        coversWorkoutWithPower(streams, workout.durationSec)
+      ) {
         // TSS = (sec * NP * IF) / (FTP * 3600) * 100
         const watts = resampleToSeconds(streams.watts, streams.time)
         const np = workout.normalizedPower || calculateNormalizedPower(watts)
@@ -337,6 +368,7 @@ async function ensureStressScore(
           }
         }
       } catch (error) {
+        if (requireLoad) throw error
         console.error(
           `[calculateWorkoutStress] normalizeTSS fallback failed for workout ${workoutId}:`,
           error

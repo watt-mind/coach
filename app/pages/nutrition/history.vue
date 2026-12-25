@@ -465,13 +465,13 @@
                       <span v-else class="text-muted">-</span>
                     </td>
                     <td class="px-4 py-4 whitespace-nowrap text-sm text-toned">
-                      {{ nutrition.protein ? formatNumber(nutrition.protein) + ' g' : '-' }}
+                      {{ formatMacro(nutrition, 'protein') }}
                     </td>
                     <td class="px-4 py-4 whitespace-nowrap text-sm text-toned">
-                      {{ nutrition.carbs ? formatNumber(nutrition.carbs) + ' g' : '-' }}
+                      {{ formatMacro(nutrition, 'carbs') }}
                     </td>
                     <td class="px-4 py-4 whitespace-nowrap text-sm text-toned">
-                      {{ nutrition.fat ? formatNumber(nutrition.fat) + ' g' : '-' }}
+                      {{ formatMacro(nutrition, 'fat') }}
                     </td>
                     <td class="px-4 py-4 whitespace-nowrap text-sm text-toned">
                       {{
@@ -569,6 +569,8 @@
 </template>
 
 <script setup lang="ts">
+  import { hasExplanationPeriod } from '~/utils/score-explanations'
+  import { knownIntake } from '~~/shared/nutrition-intake'
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import {
@@ -866,6 +868,11 @@
     })
   }
 
+  function formatMacro(day: any, field: 'protein' | 'carbs' | 'fat') {
+    const value = knownIntake(day, field)
+    return value === null ? '-' : `${formatNumber(value)} g`
+  }
+
   function getScoreBadgeClass(score: number) {
     const baseClass = 'px-2 py-1 rounded text-xs font-semibold'
     if (score >= 8) return `${baseClass} bg-success/10 text-success`
@@ -967,6 +974,9 @@
     }
   }
 
+  // The modal is shared: only the score opened last may fill it
+  let latestModalRequest = 0
+
   // Handle nutrition aggregate score click - fetch from database or trigger generation
   async function openNutritionModal(metric: string, score: number | null, color?: string) {
     if (!score || !nutritionTrendsData.value) return
@@ -981,6 +991,14 @@
     showModal.value = true
     loadingExplanation.value = true
     let isGenerating = false
+    const request = ++latestModalRequest
+    const period = selectedPeriod.value
+
+    if (!hasExplanationPeriod(period)) {
+      modalData.value.explanation = t.value('explanation_period_unavailable')
+      loadingExplanation.value = false
+      return
+    }
 
     const cacheKey = `${selectedPeriod.value}-${metric}`
 
@@ -1002,6 +1020,8 @@
         }
       })
 
+      if (request !== latestModalRequest) return
+
       if (response.cached && response.analysis) {
         // Explanation was found in database
         nutritionExplanations.value[cacheKey] = response.analysis
@@ -1016,8 +1036,9 @@
         setTimeout(async () => {
           try {
             const retryResponse: any = await $fetch<any, string & {}>('/api/scores/explanation', {
-              query: { type: 'nutrition', period: selectedPeriod.value, metric }
+              query: { type: 'nutrition', period, metric }
             })
+            if (request !== latestModalRequest) return
 
             if (retryResponse.cached && retryResponse.analysis) {
               nutritionExplanations.value[cacheKey] = retryResponse.analysis
@@ -1034,10 +1055,11 @@
         modalData.value.explanation = response.message || t.value('no_insights')
       }
     } catch (error) {
+      if (request !== latestModalRequest) return
       console.error('Error fetching nutrition explanation:', error)
       modalData.value.explanation = t.value('explanation_failed')
     } finally {
-      if (!isGenerating) {
+      if (!isGenerating && request === latestModalRequest) {
         loadingExplanation.value = false
       }
     }
@@ -1082,8 +1104,10 @@
   })
 
   const macroDistributionData = computed(() => {
-    const withMacros = allNutrition.value.filter((n) => n.protein && n.carbs && n.fat)
-    if (withMacros.length === 0) {
+    const known = (field: 'protein' | 'carbs' | 'fat') =>
+      allNutrition.value.map((n) => knownIntake(n, field)).filter((value) => value !== null)
+    const macros = [known('protein'), known('carbs'), known('fat')]
+    if (macros.every((values) => values.length === 0)) {
       return {
         labels: [
           t.value('history_table_protein'),
@@ -1099,10 +1123,6 @@
       }
     }
 
-    const avgProtein = withMacros.reduce((sum, n) => sum + n.protein, 0) / withMacros.length
-    const avgCarbs = withMacros.reduce((sum, n) => sum + n.carbs, 0) / withMacros.length
-    const avgFat = withMacros.reduce((sum, n) => sum + n.fat, 0) / withMacros.length
-
     return {
       labels: [
         t.value('history_table_protein'),
@@ -1111,7 +1131,9 @@
       ],
       datasets: [
         {
-          data: [Math.round(avgProtein), Math.round(avgCarbs), Math.round(avgFat)],
+          data: macros.map((values) =>
+            Math.round(values.reduce((sum, value) => sum + value, 0) / (values.length || 1))
+          ),
           backgroundColor: [chartColors.blue, chartColors.amber, chartColors.green],
           borderWidth: 0
         }
@@ -1218,19 +1240,25 @@
     return t.value(keys[metric]!)
   }
 
+  let latestRecommendationsRequest = 0
+
   async function fetchAllRecommendations() {
+    const request = ++latestRecommendationsRequest
+    const period = selectedPeriod.value
     const recommendations: any[] = []
     const metrics = ['overall', 'macroBalance', 'quality', 'adherence', 'hydration']
 
-    for (const metric of metrics) {
+    for (const metric of hasExplanationPeriod(period) ? metrics : []) {
       try {
         const response: any = await $fetch<any, string & {}>('/api/scores/explanation', {
           query: {
             type: 'nutrition',
-            period: selectedPeriod.value,
+            period,
             metric
           }
         })
+        // Another period was chosen while this one was loading
+        if (request !== latestRecommendationsRequest) return
 
         if (response.cached && response.analysis?.recommendations) {
           // Add metric name to each recommendation
@@ -1255,7 +1283,7 @@
       )
     })
 
-    allRecommendations.value = recommendations
+    if (request === latestRecommendationsRequest) allRecommendations.value = recommendations
   }
 
   // Watch for period changes and refetch nutrition trends

@@ -221,4 +221,21 @@ describe('GET /api/performance/pmc', () => {
       expect(getCurrentFitnessSummary).not.toHaveBeenCalled()
     }
   )
+
+  it('starts the year to date on January 1 of the athlete calendar', async () => {
+    const handler = await getHandler()
+    const { calculatePMCForDateRange, getInitialPMCValues } =
+      await import('../../../../../server/utils/training-stress')
+    vi.mocked(getCurrentFitnessSummary).mockResolvedValue({ formStatus: {} } as any)
+    vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 0, atl: 0 })
+    vi.mocked(calculatePMCForDateRange).mockResolvedValue([])
+    // Midnight of January 1 in Tokyo, as an instant
+    vi.mocked(getStartOfYearUTC).mockReturnValue(new Date('2025-12-31T15:00:00Z'))
+
+    await handler({ query: { days: 'YTD' } } as any)
+
+    expect(vi.mocked(calculatePMCForDateRange).mock.calls[0]![0]).toEqual(
+      new Date('2026-01-01T00:00:00Z')
+    )
+  })
 })

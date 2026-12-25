@@ -68,6 +68,18 @@ describe('WorkoutParser', () => {
     expect(step?.power).toMatchObject({ value: 0.65, units: '%' })
   })
 
+  it.each(['4x', '- 4x', '- 4 x'])('reads %j as a repeat of the steps below it', (header) => {
+    const steps = WorkoutParser.parseIntervalsICU(
+      `- Warmup 10m 50%\n${header}\n  - 1m 100%\n  - 1m 50%\n- Cooldown 5m 40%`
+    )
+
+    expect(steps).toHaveLength(3)
+    expect(steps[1]).toMatchObject({
+      reps: 4,
+      steps: [{ durationSeconds: 60 }, { durationSeconds: 60 }]
+    })
+  })
+
   it('parses watt ranges', () => {
     const [step] = WorkoutParser.parseIntervalsICU('- Tempo 20m 200-220w 90rpm')
 

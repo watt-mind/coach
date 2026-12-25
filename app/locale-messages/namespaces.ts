@@ -18,7 +18,6 @@ export const I18N_NAMESPACES = [
   'goals',
   'integrations',
   'landing',
-  'legend',
   'library',
   'nutrition',
   'onboarding',

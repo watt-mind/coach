@@ -7,7 +7,7 @@ import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
 export const COMPLETION_FIELDS = {
   completed: true,
   completionStatus: true,
-  completedWorkouts: { select: { id: true }, take: 1 }
+  completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
 } as const
 
 /** The event of a completed workout stays, next to its activity. */

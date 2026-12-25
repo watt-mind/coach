@@ -21,6 +21,7 @@
     editingMessageId?: string | null
     editingContent?: string
     savingEditedMessage?: boolean
+    restartingTurnId?: string | null
   }>()
 
   const emit = defineEmits([
@@ -1112,6 +1113,7 @@
                 color="neutral"
                 variant="ghost"
                 :label="t('msg_resume')"
+                :disabled="Boolean(restartingTurnId)"
                 @click="
                   () => {
                     resumeTurn(getMessageTurnId(message))
@@ -1124,6 +1126,7 @@
                 color="neutral"
                 variant="ghost"
                 :label="t('msg_retry')"
+                :disabled="Boolean(restartingTurnId)"
                 @click="
                   () => {
                     retryTurn(getMessageTurnId(message))

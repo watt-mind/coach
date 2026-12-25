@@ -77,8 +77,7 @@ export function getAppNavigation(options: AppNavOptions, path = ''): AppNavSecti
           labelKey: 'navigation_training_plan',
           label: 'Training plan',
           icon: 'i-ph-calendar-check-bold',
-          to: '/plan',
-          match: ['/plans']
+          to: '/plan'
         },
         {
           labelKey: 'navigation_goals',

@@ -11,7 +11,7 @@ defineRouteMeta({
       {
         name: 'status',
         in: 'query',
-        schema: { type: 'string', enum: ['ACTIVE', 'COMPLETED', 'DISMISSED', 'ALL'] }
+        schema: { type: 'string', enum: ['ACTIVE', 'COMPLETED', 'DISMISSED', 'CLOSED', 'ALL'] }
       },
       { name: 'isPinned', in: 'query', schema: { type: 'boolean' } },
       { name: 'metric', in: 'query', schema: { type: 'string' } },

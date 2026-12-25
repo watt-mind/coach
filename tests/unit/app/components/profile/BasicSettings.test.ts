@@ -180,3 +180,32 @@ describe('BasicSettings Apple login (CW-1177)', () => {
     await vi.waitFor(() => expect(useRouter().currentRoute.value.query).toEqual({ tab: 'basic' }))
   })
 })
+
+describe('BasicSettings save', () => {
+  const profile = { ...base, weight: 70, weightUnits: 'Pounds', teamVisibility: 'TEAMMATES' }
+  const save = (form: Awaited<ReturnType<typeof mountForm>>) => {
+    ;(form.vm as any).saveProfile()
+    return form.emitted('update:modelValue')!.at(-1)![0]
+  }
+
+  it('sends only the fields that were changed', async () => {
+    const form = await mountForm(profile)
+    ;(form.vm as any).localProfile.city = 'Berlin'
+
+    expect(save(form)).toEqual({ city: 'Berlin' })
+  })
+
+  it('keeps the stored weight when only its unit changes, also after a reload', async () => {
+    const form = await mountForm(profile)
+    ;(form.vm as any).localProfile.weightUnits = 'Kilograms'
+    await nextTick()
+    expect(save(form)).toEqual({ weightUnits: 'Kilograms' })
+
+    await form.setProps({ modelValue: { ...profile, weightUnits: 'Kilograms' } })
+    await nextTick()
+    expect(save(form)).toEqual({})
+
+    ;(form.vm as any).localProfile.weight = 71
+    expect(save(form)).toEqual({ weight: 71, weightUnits: 'Kilograms' })
+  })
+})

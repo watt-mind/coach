@@ -6,6 +6,7 @@ import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import {
   detectIntervals,
+  hasReadings,
   findPeakEfforts,
   calculateHeartRateRecovery,
   calculateAerobicDecoupling
@@ -265,7 +266,7 @@ const intervalsDebugCommand = new Command('intervals')
       let detected: any[] = []
       let metric = ''
 
-      if (watts && watts.length > 0) {
+      if (hasReadings(watts)) {
         metric = 'power'
         detected = detectIntervals(
           time,
@@ -276,11 +277,7 @@ const intervalsDebugCommand = new Command('intervals')
           undefined,
           cadence
         )
-      } else if (
-        velocity &&
-        velocity.length > 0 &&
-        (workout.type === 'Run' || workout.type === 'Swim')
-      ) {
+      } else if (hasReadings(velocity) && (workout.type === 'Run' || workout.type === 'Swim')) {
         metric = 'pace'
         detected = detectIntervals(
           time,

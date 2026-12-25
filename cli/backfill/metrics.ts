@@ -4,6 +4,7 @@ import 'dotenv/config'
 import { Prisma, PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
+import { keepManualEdits } from '../../server/utils/workout-edits'
 
 const backfillMetricsCommand = new Command('metrics')
   .description('Backfill advanced metrics (strain, work, etc.) from raw JSON')
@@ -52,7 +53,8 @@ const backfillMetricsCommand = new Command('metrics')
           wBalDepletion: true,
           wPrime: true,
           carbsUsed: true,
-          tss: true // Added for comparison
+          tss: true, // Added for comparison
+          manuallyEditedFields: true
         }
       })
 
@@ -62,7 +64,7 @@ const backfillMetricsCommand = new Command('metrics')
 
       for (const workout of workouts) {
         const raw = workout.rawJson as any
-        const updates: any = {}
+        let updates: any = {}
 
         if (!raw) continue
 
@@ -104,6 +106,8 @@ const backfillMetricsCommand = new Command('metrics')
           // Carbs (g)
           if (raw.carbs_used !== undefined) updates.carbsUsed = raw.carbs_used
         }
+
+        updates = keepManualEdits(updates, workout)
 
         // Check if update is needed
         let hasChanges = false

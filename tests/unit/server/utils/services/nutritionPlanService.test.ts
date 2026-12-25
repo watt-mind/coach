@@ -3,6 +3,7 @@ import { nutritionPlanService } from '../../../../../server/utils/services/nutri
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 import { prisma } from '../../../../../server/utils/db'
 import { getUserTimezone } from '../../../../../server/utils/date'
+import { dailyBaseWindowKey } from '../../../../../shared/window-keys'
 import { slugifySlot } from '../../../../../server/utils/nutrition-domain/day-plan'
 import { buildDayFuelingPlan } from '../../../../../server/utils/nutrition-domain'
 import { getUserNutritionSettings } from '../../../../../server/utils/nutrition/settings'
@@ -296,6 +297,28 @@ describe('nutritionPlanService', () => {
         expect(result.items[0]?.quantity).toBe(ratio === 0 ? 0 : ratio === 0.25 ? 25 : 100)
       }
     )
+
+    it('leaves out meals that name a food excluded since, and says which', async () => {
+      vi.mocked(prisma.userNutritionSettings.findUnique).mockResolvedValueOnce({
+        foodAllergies: ['PEANUTS']
+      } as any)
+      mockPlan([
+        mealWith([{ item: 'Peanut butter', quantity: 25, unit: 'g' }], 'meal-1'),
+        mealWith([{ item: 'Oats', quantity: 40, unit: 'g' }], 'meal-2', 'DAILY_BASE:lunch')
+      ])
+
+      const result = await nutritionPlanService.getGroceryList(
+        'user-1',
+        new Date('2026-02-15T00:00:00.000Z'),
+        new Date('2026-02-15T23:59:59.999Z')
+      )
+
+      expect(result.items.map((item: any) => item.ingredient)).toEqual(['Oats'])
+      expect(result.excludedMeals).toEqual([
+        { mealId: 'meal-1', date: '2026-02-15', title: 'Porridge' }
+      ])
+      expect(result.totals).toEqual({ ingredients: 1, meals: 1 })
+    })
 
     it('sums quantities of the same ingredient and unit', async () => {
       mockPlan([
@@ -813,6 +836,126 @@ describe('nutritionPlanService', () => {
       ).toBe(item)
     })
 
+    describe('a slot named in the words of the athlete', () => {
+      const slot = (slotName: string, windowKey: string) => ({
+        type: 'DAILY_BASE',
+        windowKey,
+        slotName,
+        startTime: '2026-02-15T07:00:00.000Z',
+        endTime: '2026-02-15T08:00:00.000Z'
+      })
+      const reggeli = slot('Reggeli', 'DAILY_BASE:reggeli')
+      const oats = (at: string) => ({
+        id: 'oats',
+        mealType: 'breakfast',
+        name: 'Oats',
+        at: new Date(at)
+      })
+      const match = (windows: any[], at = '2026-02-15T07:15:00.000Z') =>
+        nutritionPlanService.matchLoggedItemToPlanMeal(
+          { windowType: 'DAILY_BASE:reggeli' },
+          windows,
+          [oats(at)],
+          new Set()
+        )
+
+      it('takes the meal logged in its hour', () => {
+        expect(match([reggeli])).toMatchObject({ id: 'oats' })
+        expect(match([reggeli], '2026-02-15T12:00:00.000Z')).toBeNull()
+      })
+
+      it('leaves the meal to a slot of that hour that carries its name', () => {
+        expect(match([reggeli, slot('Breakfast', 'DAILY_BASE:breakfast')])).toBeNull()
+      })
+    })
+
+    it('gives a meal logged when the next slot starts to that slot only', () => {
+      const slot = (slotName: string, from: string, to: string) => ({
+        type: 'DAILY_BASE',
+        windowKey: `DAILY_BASE:${slotName.toLowerCase()}`,
+        slotName,
+        startTime: `2026-02-15T${from}:00.000Z`,
+        endTime: `2026-02-15T${to}:00.000Z`
+      })
+      const windows = [slot('Délutáni', '17:00', '18:00'), slot('Vacsi', '18:00', '19:00')]
+      const dinner = {
+        id: 'dinner',
+        mealType: 'dinner',
+        name: 'Pasta',
+        at: new Date('2026-02-15T18:00:00.000Z')
+      }
+      const match = (window: any) =>
+        nutritionPlanService.matchLoggedItemToPlanMeal(
+          { windowType: window.windowKey },
+          windows,
+          [dinner],
+          new Set()
+        )
+
+      expect(match(windows[0])).toBeNull()
+      expect(match(windows[1])).toMatchObject({ id: 'dinner' })
+    })
+
+    it.each([
+      ['17:45', 'dinner', 'Pasta', 'Kisétkezés'],
+      ['18:10', 'dinner', 'Pasta', 'Vacsora'],
+      ['18:10', 'snacks', '[kisétkezés] Alma', 'Kisétkezés'],
+      ['18:25', 'snacks', 'Apple', 'Snack'],
+      ['18:25', 'dinner', 'Pasta', 'Vacsora']
+    ])('gives what is logged at %s as %s (%s) to %s alone', (at, mealType, name, expected) => {
+      const slot = (slotName: string, from: string, to: string) => ({
+        type: 'DAILY_BASE',
+        windowKey: dailyBaseWindowKey(slotName),
+        slotName,
+        startTime: `2026-02-15T${from}:00.000Z`,
+        endTime: `2026-02-15T${to}:00.000Z`
+      })
+      const windows = [
+        slot('Kisétkezés', '17:30', '18:30'),
+        slot('Vacsora', '18:00', '19:00'),
+        slot('Snack', '18:20', '18:40')
+      ]
+      const item = { id: 'item', mealType, name, at: new Date(`2026-02-15T${at}:00.000Z`) }
+      const taken = windows.filter((window) =>
+        nutritionPlanService.matchLoggedItemToPlanMeal(
+          { windowType: window.windowKey },
+          windows,
+          [item],
+          new Set()
+        )
+      )
+      expect(taken.map((window) => window.slotName)).toEqual([expected])
+    })
+
+    it('gives a dinner to Dinner while the snack after it is open', () => {
+      const slot = (slotName: string, from: string, to: string) => ({
+        type: 'DAILY_BASE',
+        windowKey: dailyBaseWindowKey(slotName),
+        slotName,
+        startTime: `2026-02-15T${from}:00.000Z`,
+        endTime: `2026-02-15T${to}:00.000Z`
+      })
+      const windows = [
+        slot('Dinner', '18:00', '19:00'),
+        slot('After dinner snack', '18:30', '19:30')
+      ]
+      const pasta = {
+        id: 'pasta',
+        mealType: 'dinner',
+        name: 'Pasta',
+        at: new Date('2026-02-15T18:40:00.000Z')
+      }
+      const taken = windows.filter((window) =>
+        nutritionPlanService.matchLoggedItemToPlanMeal(
+          { windowType: window.windowKey },
+          windows,
+          [pasta],
+          new Set()
+        )
+      )
+      expect(taken.map((window) => window.slotName)).toEqual(['Dinner'])
+    })
+
     it('still rejects items outside the window or of an unrelated meal type', () => {
       const planMeal = { windowType: 'DAILY_BASE:snack' }
       const outsideWindow = {
@@ -916,6 +1059,69 @@ describe('nutritionPlanService', () => {
       const upsertArgs = vi.mocked(prisma.nutritionPlanMeal.upsert).mock.calls[0]?.[0] as any
       expect(upsertArgs.create.scheduledAt).toEqual(new Date('2026-02-15T09:30:00.000Z'))
       expect(upsertArgs.update.scheduledAt).toEqual(new Date('2026-02-15T09:30:00.000Z'))
+    })
+  })
+
+  describe('a meal saved under the former key of its slot', () => {
+    const date = new Date('2026-02-09T00:00:00.000Z')
+    const window = {
+      type: 'DAILY_BASE',
+      windowKey: 'DAILY_BASE:朝食',
+      slotName: '朝食',
+      startTime: '2026-02-09T07:00:00.000Z',
+      endTime: '2026-02-09T08:00:00.000Z'
+    }
+    beforeEach(() => {
+      vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({
+        id: 'plan-1',
+        startDate: date,
+        meals: [
+          {
+            id: 'oats',
+            date,
+            windowType: 'DAILY_BASE:slot',
+            scheduledAt: new Date(window.startTime),
+            mealJson: { totals: {} }
+          }
+        ]
+      } as any)
+      vi.mocked(prisma.nutritionPlan.findMany).mockResolvedValue([])
+    })
+    const expectRenamed = () =>
+      expect(prisma.nutritionPlanMeal.update).toHaveBeenCalledWith({
+        where: { id: 'oats' },
+        data: { windowType: 'DAILY_BASE:朝食' }
+      })
+
+    it('stays the only one when the draft is generated again', async () => {
+      vi.mocked(bodyMetricResolver.resolveEffectiveWeight).mockResolvedValue({ value: 75 } as any)
+      vi.mocked(metabolicService.getNutritionDay).mockResolvedValue({
+        fuelingPlan: { windows: [window] },
+        targets: {}
+      } as any)
+
+      await nutritionPlanService.generateDraftPlan('user-1', date, date)
+
+      expectRenamed()
+      expect(prisma.nutritionPlanMeal.createMany).not.toHaveBeenCalled()
+    })
+
+    it('is replaced by one that the athlete locks', async () => {
+      vi.mocked(prisma.nutrition.findUnique).mockResolvedValue({
+        id: 'nutrition-1',
+        fuelingPlan: { windows: [window] }
+      } as any)
+      vi.mocked(prisma.nutritionPlanMeal.upsert).mockResolvedValue({ id: 'oats' } as any)
+
+      await nutritionPlanService.lockMeal(
+        'user-1',
+        '2026-02-09',
+        'DAILY_BASE',
+        { title: 'Rice', totals: {} },
+        '朝食'
+      )
+
+      expectRenamed()
     })
   })
 

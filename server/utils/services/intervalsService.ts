@@ -24,6 +24,7 @@ import {
   workoutStreamRepository
 } from '../repositories/workoutStreamRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
+import { PROVIDER_RAW_KEYS } from '../wellness-edits'
 import { eventRepository } from '../repositories/eventRepository'
 import { calendarNoteRepository } from '../repositories/calendarNoteRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
@@ -48,6 +49,7 @@ import { calculateZoneSeconds, DEFAULT_HR_ZONES, DEFAULT_POWER_ZONES } from '../
 import { triggerReadinessCheckIfNeeded } from './wellness-analysis'
 import { deduplicationService } from './deduplicationService'
 import {
+  completeLinkedPlan,
   linkWorkoutToPairedPlannedWorkout,
   resetPlanWithoutActivities
 } from '../planned-workout-linking'
@@ -59,6 +61,7 @@ import { enqueueIntervalsStreamSync } from '../intervals-stream-queue'
 import { roundToTwoDecimals } from '../number'
 import { summarizePowerFromWatts } from '../power-metrics'
 import { bodyMeasurementService } from './bodyMeasurementService'
+import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adherence'
 import { keepManualEdits } from '../workout-edits'
 import { mergeWorkoutTags } from '../workout-tags'
 import { createZoneProfileSnapshot } from '../../../shared/structured-workout-contract'
@@ -237,7 +240,14 @@ async function isNutritionOnlyWellnessChange(userId: string, record: any) {
   const imported = existing?.rawJson as Record<string, any> | null | undefined
   if (!imported) return false
 
-  const ignored = ['updated', 'kcalConsumed', 'carbohydrates', 'protein', 'fatTotal']
+  const ignored = [
+    'updated',
+    'kcalConsumed',
+    'carbohydrates',
+    'protein',
+    'fatTotal',
+    ...PROVIDER_RAW_KEYS
+  ]
   const relevant = (source: Record<string, any>) =>
     Object.fromEntries(
       Object.entries(source).filter(([key, value]) => value != null && !ignored.includes(key))
@@ -302,7 +312,8 @@ async function upsertIntervalsWellnessSnapshot(
       date: record.date,
       weight: normalizedWellness.weight,
       bodyFat: normalizedWellness.bodyFat,
-      rawJson: normalizedWellness.rawJson
+      rawJson: normalizedWellness.rawJson,
+      stored: record
     },
     'intervals'
   )
@@ -452,6 +463,30 @@ async function deleteFormerRacingEvent(userId: string, externalId: string) {
   })
 }
 
+/**
+ * The local event of a race on Intervals.icu. What Intervals.icu does not send is left out,
+ * so that an import keeps the athlete's own value. It has no virtual or public flag.
+ */
+function racingEventData(planned: any, normalized: any, category: string) {
+  const timePart = planned.start_date_local?.split('T')[1]
+  const priorities: Record<string, string> = { RACE_A: 'A', RACE_B: 'B', RACE_C: 'C' }
+
+  return {
+    title: normalized.title,
+    description: planned.description || '',
+    date: new Date(planned.start_date_local),
+    startTime: timePart && timePart.length >= 5 ? timePart.substring(0, 5) : null,
+    type: planned.type || 'Other',
+    priority: priorities[category] ?? null,
+    distance: normalized.distanceMeters ? normalized.distanceMeters / 1000 : undefined,
+    expectedDuration: normalized.durationSec
+      ? parseFloat((normalized.durationSec / 3600).toFixed(2))
+      : undefined,
+    location: planned.location || undefined,
+    syncStatus: 'SYNCED'
+  }
+}
+
 /** Loads of a workout stored from a partial payload. Never fails the webhook. */
 async function updateWorkoutLoad(
   userId: string,
@@ -503,13 +538,18 @@ export const IntervalsService = {
 
     const profile = await fetchIntervalsAthleteProfile(integration)
 
-    // Update Basic Settings via Service to sync goals/zones
-    await athleteMetricsService.updateMetrics(userId, {
-      weight: profile.weight,
-      maxHr: profile.maxHR,
-      lthr: profile.lthr,
-      ftp: profile.ftp
-    })
+    // Update Basic Settings via Service to sync goals/zones.
+    // A value the provider does not have is left out: null would clear the athlete's own.
+    await athleteMetricsService.updateMetrics(
+      userId,
+      {
+        weight: profile.weight ?? undefined,
+        maxHr: profile.maxHR ?? undefined,
+        lthr: profile.lthr ?? undefined,
+        ftp: profile.ftp ?? undefined
+      },
+      { weightUpdateSource: 'sync' }
+    )
 
     // Update restingHr if available (not currently in updateMetrics)
     if (profile.restingHR) {
@@ -930,6 +970,10 @@ export const IntervalsService = {
     }
     await yieldTaskHeartbeat()
 
+    const hadPower =
+      wattsData !== null &&
+      (await workoutStreamRepository.findWattsByWorkoutIds([workoutId])).has(workoutId)
+
     // Store in database
     await workoutStreamRepository.upsert(workoutId, {
       time: timeData,
@@ -971,9 +1015,8 @@ export const IntervalsService = {
       const workout = await prisma.workout.findUnique({
         where: { id: workoutId },
         select: {
-          averageWatts: true,
+          ...MEASURED_SELECT,
           maxWatts: true,
-          normalizedPower: true,
           elevationGain: true,
           manuallyEditedFields: true
         }
@@ -1011,10 +1054,12 @@ export const IntervalsService = {
         }
 
         if (Object.keys(updateData).length > 0) {
-          await prisma.workout.update({
+          const updated = await prisma.workout.update({
             where: { id: workoutId },
             data: updateData
           })
+          // A sync can empty the summary each time, so only power from a new stream is news.
+          if (!hadPower) await discardAdherenceIfRemeasured(workout, updated)
           await yieldTaskHeartbeat()
         }
       }
@@ -1490,38 +1535,7 @@ export const IntervalsService = {
 
       // Handle Racing Events (EVENT, RACE_A, RACE_B, RACE_C)
       if (['EVENT', 'RACE_A', 'RACE_B', 'RACE_C'].includes(planned.category || '')) {
-        let startTime = null
-        if (planned.start_date_local && planned.start_date_local.includes('T')) {
-          const timePart = planned.start_date_local.split('T')[1]
-          if (timePart && timePart.length >= 5) {
-            startTime = timePart.substring(0, 5)
-          }
-        }
-
-        // Map category back to priority
-        let priority = null
-        if (planned.category === 'RACE_A') priority = 'A'
-        else if (planned.category === 'RACE_B') priority = 'B'
-        else if (planned.category === 'RACE_C') priority = 'C'
-
-        const eventData = {
-          title: normalizedPlanned.title,
-          description: planned.description || '',
-          date: new Date(planned.start_date_local),
-          startTime,
-          type: planned.type || 'Other',
-          priority,
-          isVirtual: false,
-          isPublic: false,
-          distance: normalizedPlanned.distanceMeters
-            ? Math.round(normalizedPlanned.distanceMeters / 1000)
-            : null,
-          expectedDuration: normalizedPlanned.durationSec
-            ? parseFloat((normalizedPlanned.durationSec / 3600).toFixed(1))
-            : null,
-          location: planned.location || null,
-          syncStatus: 'SYNCED'
-        }
+        const eventData = racingEventData(planned, normalizedPlanned, planned.category!)
 
         await eventRepository.upsertExternal(userId, 'intervals', planned.id.toString(), eventData)
         eventsUpserted++
@@ -1569,17 +1583,8 @@ export const IntervalsService = {
     await prisma.$transaction(async (tx) => {
       // If the workout has duplicates, we need to promote one of them
       if (duplicatesWithStreams.length > 0) {
-        // Calculate scores for all duplicates to find the best one to promote
-        const scoredDuplicates = duplicatesWithStreams.map((d) => ({
-          ...d,
-          score: deduplicationService.calculateCompletenessScore(d)
-        }))
-
-        // Sort by score descending
-        scoredDuplicates.sort((a, b) => b.score - a.score)
-
-        const newPrimary = scoredDuplicates[0]
-        const remainingDuplicates = scoredDuplicates.slice(1)
+        const [newPrimary, ...remainingDuplicates] =
+          deduplicationService.rankCopies(duplicatesWithStreams)
 
         if (newPrimary) {
           if (newPrimary.date < earliestDate) earliestDate = newPrimary.date
@@ -1594,6 +1599,10 @@ export const IntervalsService = {
               plannedWorkoutId: newPrimary.plannedWorkoutId || workoutToDelete.plannedWorkoutId
             }
           })
+          await completeLinkedPlan(
+            tx,
+            newPrimary.plannedWorkoutId || workoutToDelete.plannedWorkoutId
+          )
 
           // 2. Update all OTHER duplicates to point to the new primary
           if (remainingDuplicates.length > 0) {
@@ -1875,7 +1884,11 @@ export const IntervalsService = {
             }
 
             if (Object.keys(deltaData).length > 0) {
-              await workoutRepository.update(existing.id, keepManualEdits(deltaData, existing))
+              const updated = await workoutRepository.update(
+                existing.id,
+                keepManualEdits(deltaData, existing)
+              )
+              await discardAdherenceIfRemeasured(existing, updated)
               await updateWorkoutLoad(userId, existing.id, {
                 from: existing.date,
                 to: deltaData.date
@@ -2164,37 +2177,7 @@ export const IntervalsService = {
             ])
 
             if (['EVENT', 'RACE_A', 'RACE_B', 'RACE_C'].includes(category)) {
-              let startTime = null
-              if (planned.start_date_local && planned.start_date_local.includes('T')) {
-                const timePart = planned.start_date_local.split('T')[1]
-                if (timePart && timePart.length >= 5) {
-                  startTime = timePart.substring(0, 5)
-                }
-              }
-
-              let priority = null
-              if (category === 'RACE_A') priority = 'A'
-              else if (category === 'RACE_B') priority = 'B'
-              else if (category === 'RACE_C') priority = 'C'
-
-              const eventData = {
-                title: normalizedPlanned.title,
-                description: planned.description || '',
-                date: new Date(planned.start_date_local),
-                startTime,
-                type: planned.type || 'Other',
-                priority,
-                isVirtual: false,
-                isPublic: false,
-                distance: normalizedPlanned.distanceMeters
-                  ? Math.round(normalizedPlanned.distanceMeters / 1000)
-                  : null,
-                expectedDuration: normalizedPlanned.durationSec
-                  ? parseFloat((normalizedPlanned.durationSec / 3600).toFixed(1))
-                  : null,
-                location: planned.location || null,
-                syncStatus: 'SYNCED'
-              }
+              const eventData = racingEventData(planned, normalizedPlanned, category)
 
               await eventRepository.upsertExternal(
                 userId,

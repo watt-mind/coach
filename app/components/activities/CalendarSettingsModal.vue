@@ -87,6 +87,7 @@
           <h3 class="pb-2 text-sm font-semibold text-highlighted">
             {{ t('calendar_settings_cell_info') }}
           </h3>
+          <p class="py-2 text-xs text-muted">{{ t('calendar_settings_cell_info_desc') }}</p>
 
           <div class="flex items-center justify-between gap-4 py-3">
             <div class="text-sm font-medium text-highlighted">
@@ -152,37 +153,23 @@
   import { useTranslate } from '@tolgee/vue'
 
   import { useDebounceFn } from '@vueuse/core'
+  import { resolveCalendarSettings } from '~/utils/calendar-settings'
 
   const { t } = useTranslate('activities')
 
   const isOpen = defineModel<boolean>('open', { default: false })
   const userStore = useUserStore()
 
-  const defaultSettings = {
-    showMetabolicWave: false,
-    showFuelState: true,
-    showWeekSeparator: true,
-    reverseWeekOrder: false,
-    alignActivitiesByTime: false,
-    showWellness: true,
-    showNutrition: true,
-    showTrainingStress: false
-  }
-
   // Local state for the form, initialized from store
-  const settings = ref(
-    JSON.parse(
-      JSON.stringify(userStore.user?.dashboardSettings?.activityCalendar || defaultSettings)
-    )
-  )
+  const settings = ref(resolveCalendarSettings(userStore.user?.dashboardSettings?.activityCalendar))
 
   // Update local state when modal opens or user store changes
   watch(
     () => isOpen.value,
     (open) => {
       if (open) {
-        settings.value = JSON.parse(
-          JSON.stringify(userStore.user?.dashboardSettings?.activityCalendar || defaultSettings)
+        settings.value = resolveCalendarSettings(
+          userStore.user?.dashboardSettings?.activityCalendar
         )
       }
     }
@@ -208,6 +195,6 @@
   )
 
   function resetDefaults() {
-    settings.value = JSON.parse(JSON.stringify(defaultSettings))
+    settings.value = resolveCalendarSettings()
   }
 </script>

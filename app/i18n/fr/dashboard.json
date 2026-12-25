@@ -852,6 +852,7 @@
   "store_workout_failed_desc": "Impossible de créer la séance.",
   "store_plan_updated": "Plan mis à jour",
   "store_plan_updated_desc": "La séance a été modifiée selon la recommandation.",
+  "store_plan_updated_no_steps_desc": "La séance a été modifiée, mais ses étapes n’ont pas pu être créées. Générez-les sur la page de la séance.",
   "store_accept_failed_desc": "Impossible d’accepter la recommandation.",
   "data_status_none": "Aucune donnée",
   "data_status_current": "À jour",
@@ -892,5 +893,7 @@
   "today_ready_strained": "Récupération sous la normale",
   "today_ready_unknown": "Pas encore de mesure aujourd’hui",
   "today_also": "Aussi aujourd’hui",
-  "today_see_result": "Voir le résultat"
+  "today_see_result": "Voir le résultat",
+  "today_skipped": "Ignoré",
+  "today_workout_load_failed": "Impossible de charger la séance d'aujourd'hui."
 }

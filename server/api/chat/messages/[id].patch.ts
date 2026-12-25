@@ -1,42 +1,11 @@
 import { z } from 'zod'
-import type { Prisma } from '@prisma/client'
 import { deleteChatFiles, filesOfMessages } from '../../../utils/chat-files'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { checkQuota } from '../../../utils/quotas/engine'
+import { dropStaleSummary } from '../../../utils/chat/stale-summary'
 import { ACTIVE_CHAT_TURN_STATUSES } from '../../../utils/chat/turns'
 import { chatTurnService } from '../../../utils/services/chatTurnService'
-
-/**
- * Room metadata without the history summary, or null when the summary can stay: it
- * only stays if its cursor message still exists and is older than the edited one.
- */
-async function dropStaleSummary(
-  tx: Prisma.TransactionClient,
-  roomMetadata: unknown,
-  editedMessage: { id: string; createdAt: Date }
-) {
-  const {
-    historySummary,
-    lastSummarizedMessageId,
-    summarizedCount,
-    lastSummarizedAt,
-    lastSummarizedTokenEstimate,
-    ...rest
-  } = (roomMetadata as Record<string, any> | null) || {}
-
-  if (!historySummary && !lastSummarizedMessageId) return null
-
-  if (lastSummarizedMessageId && lastSummarizedMessageId !== editedMessage.id) {
-    const cursor = await tx.chatMessage.findUnique({
-      where: { id: lastSummarizedMessageId },
-      select: { createdAt: true }
-    })
-    if (cursor && cursor.createdAt < editedMessage.createdAt) return null
-  }
-
-  return rest as Prisma.InputJsonObject
-}
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)

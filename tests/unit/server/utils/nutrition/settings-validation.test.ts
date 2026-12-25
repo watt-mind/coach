@@ -27,6 +27,19 @@ describe('validateMealPattern', () => {
     expect(issues[0]?.message).toContain('duplicates meal 1')
   })
 
+  it.each([
+    ['朝食', '昼食'],
+    ['早餐', '午餐'],
+    ['Завтрак', 'Обед']
+  ])('accepts %s next to %s', (first, second) => {
+    const pattern = (name: string) => [
+      { name: first, time: '07:00' },
+      { name, time: '12:00' }
+    ]
+    expect(validateMealPattern(pattern(second))).toEqual([])
+    expect(paths(validateMealPattern(pattern(first)))).toEqual(['mealPattern.1.name'])
+  })
+
   it('rejects names that only differ by case or punctuation', () => {
     // These collapse to the same window key, which is what actually collides.
     expect(

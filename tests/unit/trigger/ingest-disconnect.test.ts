@@ -133,8 +133,10 @@ beforeEach(() => {
   mocks.update.mockResolvedValue(integration)
   mocks.wellnessEnabled.mockReturnValue(false)
   mocks.nutritionEnabled.mockReturnValue(false)
-  // The Wahoo task has nothing to sync without workouts
-  mocks.activitiesEnabled.mockImplementation((provider: string) => provider === 'wahoo')
+  // The Wahoo and ROUVY tasks have nothing to sync without workouts
+  mocks.activitiesEnabled.mockImplementation((provider: string) =>
+    ['wahoo', 'rouvy'].includes(provider)
+  )
 })
 
 /** Make the run reach its final status write. */

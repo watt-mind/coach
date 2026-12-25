@@ -2,6 +2,8 @@ import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
 import { getAccessibleWorkout } from '../../../utils/analyticsScope'
 import { attachStreamToWorkout } from '../../../utils/repositories/workoutStreamRepository'
+import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
+import { getCadenceStreamScale } from '../../../../shared/cadence'
 
 const schema = z.object({
   analysis: z.object({
@@ -66,7 +68,7 @@ export default defineEventHandler(async (event) => {
   // CW-379: `streams` is the legacy V1 relation only -- the density heatmap
   // 404'd for every athlete whose series are in WorkoutStreamV2.
   const workoutRecord = await getAccessibleWorkout(user.id, analysis.workoutId, {
-    select: { id: true }
+    select: { id: true, type: true }
   })
 
   const workout = workoutRecord ? await attachStreamToWorkout(workoutRecord) : null
@@ -109,7 +111,7 @@ export default defineEventHandler(async (event) => {
       analysis.range.alignment === 'distance'
         ? distance
         : analysis.range.alignment === 'percent_complete'
-          ? xRaw.map((_, i) => (i / (xRaw.length - 1)) * 100)
+          ? percentCompleteAxis(time, xRaw.length)
           : time
 
     if (alignment.length === xRaw.length) {
@@ -127,11 +129,14 @@ export default defineEventHandler(async (event) => {
         nextY.push(yValues[index] ?? 0)
       })
 
-      if (nextX.length > 0) {
-        xRaw.splice(0, xRaw.length, ...nextX)
-        yValues = nextY
-      }
+      xRaw.splice(0, xRaw.length, ...nextX)
+      yValues = nextY
     }
+  }
+
+  if (analysis.xField === 'cadence') {
+    const scale = getCadenceStreamScale(workout.streams.cadence, workoutRecord!.type)
+    xRaw.forEach((value, i) => (xRaw[i] = value * scale))
   }
 
   const xAllowsNonPositive = allowsNonPositive(analysis.xField)

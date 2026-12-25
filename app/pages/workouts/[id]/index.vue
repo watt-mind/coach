@@ -356,6 +356,7 @@
             id="timeline"
             class="scroll-mt-20"
             :workout-id="workout.id"
+            :activity-type="workout.type"
             :metric="executionMetric"
             :planned-blocks="plannedBlocks"
             :intervals="intervalAnalysis?.intervals ?? []"
@@ -850,8 +851,15 @@
 </template>
 
 <script setup lang="ts">
+  import {
+    formatCadenceWithUnit,
+    isRunningCadenceFamily,
+    resolveCadenceUnit,
+    toCanonicalCadence
+  } from '#shared/cadence'
   import { hasIntervalSection, hasZoneSection } from '~/utils/workout-sections'
   import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
+  import { getExerciseCalories, readWorkoutEnergy } from '~~/shared/workout-energy'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useNow } from '@vueuse/core'
@@ -1296,14 +1304,21 @@
         key: 'cadence',
         label: t.value('metrics_avg_cadence'),
         metricKey: 'Avg Cadence',
-        value: `${workout.value.averageCadence} rpm`
+        value: formatCadenceWithUnit(
+          toCanonicalCadence(
+            workout.value.averageCadence,
+            isRunningCadenceFamily(workout.value.type)
+          ),
+          workout.value.type
+        )
       })
-    if (workout.value.calories)
+    const { calories, kilojoules } = readWorkoutEnergy(workout.value)
+    if (calories)
       metrics.push({
         key: 'calories',
         label: t.value('metrics_calories'),
         metricKey: 'Calories',
-        value: `${formatNumber(workout.value.calories)} kcal`
+        value: `${formatNumber(calories)} kcal`
       })
     if (workout.value.elevationGain)
       metrics.push({
@@ -1312,12 +1327,12 @@
         metricKey: 'Elevation',
         value: formatElevation(workout.value.elevationGain)
       })
-    if (workout.value.kilojoules)
+    if (kilojoules)
       metrics.push({
         key: 'kj',
         label: t.value('detail_work_kj'),
         metricKey: 'Work (kJ)',
-        value: `${formatNumber(workout.value.kilojoules)} kJ`
+        value: `${formatNumber(kilojoules)} kJ`
       })
     if (workout.value.strainScore)
       metrics.push({
@@ -1555,7 +1570,11 @@
       },
       velocity: { label: velocityLabel, color: chartColors.blue, unit: velocityUnit },
       heartrate: { label: t.value('detail_heart_rate'), color: chartColors.red, unit: 'bpm' },
-      cadence: { label: t.value('detail_cadence'), color: chartLineColor('amber'), unit: 'rpm' },
+      cadence: {
+        label: t.value('detail_cadence'),
+        color: chartLineColor('amber'),
+        unit: resolveCadenceUnit(workout.value?.type)
+      },
       watts: { label: t.value('metrics_avg_power'), color: chartColors.purple, unit: 'W' },
       altitude: {
         label: t.value('detail_altitude'),
@@ -1610,7 +1629,9 @@
       'training-impact': hasTrainingMetrics(currentWorkout),
       exercises: shouldShowExercises(currentWorkout),
       nutrition: Boolean(
-        nutritionEnabled.value && (currentWorkout?.kilojoules || currentWorkout?.plannedWorkout)
+        nutritionEnabled.value &&
+        currentWorkout &&
+        (getExerciseCalories(currentWorkout) > 0 || currentWorkout.plannedWorkout)
       ),
       analysis: Boolean(currentWorkout),
       'power-curve': Boolean(currentWorkout?.streams?.watts?.length),
@@ -1805,7 +1826,8 @@
         }
       })) as { success: boolean; workout: any }
 
-      workout.value = response.workout
+      // The answer holds no streams or other relations: take over only what was saved
+      workout.value.tags = response.workout.tags
       syncLocalTagDraft()
 
       toast.add({
@@ -2270,6 +2292,7 @@
   const keyNumbers = computed(() => {
     const w = workout.value
     if (!w) return []
+    const energy = readWorkoutEnergy(w)
     const [, speed, speedUnit] = averageSpeedText.value.match(/^([\d:.,]+|–)\s*(.*)$/) ?? []
     const speedNumber = speed && {
       key: 'speed',
@@ -2331,19 +2354,19 @@
       w.averageCadence && {
         key: 'cadence',
         label: t.value('metrics_avg_cadence'),
-        value: w.averageCadence,
-        unit: 'rpm'
+        value: toCanonicalCadence(w.averageCadence, isRunningCadenceFamily(w.type)),
+        unit: resolveCadenceUnit(w.type)
       },
-      w.kilojoules && {
+      energy.kilojoules && {
         key: 'work',
         label: t.value('metrics_work'),
-        value: formatNumber(w.kilojoules),
+        value: formatNumber(energy.kilojoules),
         unit: 'kJ'
       },
-      w.calories && {
+      energy.calories && {
         key: 'calories',
         label: t.value('metrics_calories'),
-        value: formatNumber(w.calories),
+        value: formatNumber(energy.calories),
         unit: 'kcal'
       },
       w.rpe && { key: 'rpe', label: 'RPE', value: w.rpe, unit: '/10' }
@@ -2616,11 +2639,7 @@
   })
 
   const nutritionEstimate = computed(() => {
-    const caloriesFromWorkout = Number(workout.value?.calories || 0)
-    const kilojoules = Number(workout.value?.kilojoules || 0)
-    const estimatedCalories = Math.round(
-      caloriesFromWorkout > 0 ? caloriesFromWorkout : kilojoules > 0 ? kilojoules / 4.184 : 0
-    )
+    const estimatedCalories = Math.round(getExerciseCalories(workout.value ?? {}))
 
     if (estimatedCalories <= 0) return null
 

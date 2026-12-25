@@ -1,6 +1,6 @@
 import type { Integration } from '@prisma/client'
-import { prisma } from './db'
 import { normalizePolarSport } from './activity-mapping'
+import { IntegrationAuthError, IntegrationProviderError } from './integration-errors'
 
 export interface PolarTokenResponse {
   access_token: string
@@ -106,11 +106,11 @@ export interface PolarNightlyRecharge {
   heart_rate_avg: number
   breathing_rate_avg: number
   ans_charge: number
-  ans_charge_status: string
-  nightly_recharge_status: string
-  sleep_charge: number
-  sleep_charge_status: string
-  score_state: string
+  ans_charge_status: number | string
+  nightly_recharge_status: number | string
+  sleep_charge?: number
+  sleep_charge_status?: string
+  score_state?: string
 }
 
 /**
@@ -191,20 +191,38 @@ export async function deRegisterPolarUser(token: string, polarUserId: string): P
   }
 }
 
-export async function listPolarExercises(integration: Integration): Promise<PolarExercise[]> {
-  const response = await fetch('https://www.polaraccesslink.com/v3/exercises', {
+/** Fetches a list from Polar, or null when Polar has no data. Any other failure throws. */
+async function fetchPolarList(integration: Integration, path: string) {
+  const response = await fetch(`https://www.polaraccesslink.com/v3/${path}`, {
     headers: {
       Accept: 'application/json',
       Authorization: `Bearer ${integration.accessToken}`
     }
   })
 
+  if (response.status === 204 || response.status === 404) return null
+  if (response.status === 401) {
+    throw new IntegrationAuthError({
+      provider: 'polar',
+      integrationId: integration.id,
+      statusCode: response.status,
+      message: 'Polar authorization expired or was revoked. Please reconnect Polar.'
+    })
+  }
   if (!response.ok) {
-    console.error(`Failed to list Polar exercises: ${response.status}`)
-    return []
+    throw new IntegrationProviderError({
+      provider: 'polar',
+      integrationId: integration.id,
+      statusCode: response.status,
+      message: `Polar API error: ${response.status} ${response.statusText}`
+    })
   }
 
   return await response.json()
+}
+
+export async function listPolarExercises(integration: Integration): Promise<PolarExercise[]> {
+  return (await fetchPolarList(integration, 'exercises')) || []
 }
 
 export async function getPolarExercise(
@@ -225,20 +243,16 @@ export async function getPolarExercise(
   return await response.json()
 }
 
-export async function listPolarSleeps(integration: Integration): Promise<PolarSleepListEntry[]> {
-  const response = await fetch('https://www.polaraccesslink.com/v3/users/sleep', {
-    headers: {
-      Accept: 'application/json',
-      Authorization: `Bearer ${integration.accessToken}`
-    }
-  })
+export async function listPolarSleeps(
+  integration: Integration
+): Promise<Array<PolarSleep | PolarSleepListEntry>> {
+  const data = await fetchPolarList(integration, 'users/sleep')
+  return data?.nights || []
+}
 
-  if (!response.ok) {
-    return []
-  }
-
-  const data = await response.json()
-  return data.nights || []
+/** The list normally holds complete nights; an entry with only a link has to be fetched. */
+export function isCompletePolarSleep(entry: PolarSleep | PolarSleepListEntry): entry is PolarSleep {
+  return 'sleep_score' in entry || 'light_sleep' in entry
 }
 
 export async function fetchPolarSleep(
@@ -284,19 +298,8 @@ export async function fetchPolarSleep(
 export async function listPolarNightlyRecharges(
   integration: Integration
 ): Promise<PolarNightlyRecharge[]> {
-  const response = await fetch('https://www.polaraccesslink.com/v3/users/nightly-recharge', {
-    headers: {
-      Accept: 'application/json',
-      Authorization: `Bearer ${integration.accessToken}`
-    }
-  })
-
-  if (!response.ok) {
-    return []
-  }
-
-  const data = await response.json()
-  return data.recharges || []
+  const data = await fetchPolarList(integration, 'users/nightly-recharge')
+  return data?.recharges || []
 }
 
 function parseDuration(duration: string): number {
@@ -312,11 +315,20 @@ function parseDuration(duration: string): number {
   return hours * 3600 + minutes * 60 + Math.round(seconds)
 }
 
+/** Polar sends the local start time without a zone, next to its offset from UTC in minutes. */
+function parsePolarStartTime({
+  start_time: startTime,
+  start_time_utc_offset: offset
+}: PolarExercise) {
+  if (/(Z|[+-]\d{2}:?\d{2})$/i.test(startTime)) return new Date(startTime)
+  return new Date(new Date(`${startTime}Z`).getTime() - (offset || 0) * 60_000)
+}
+
 export function normalizePolarExercise(exercise: PolarExercise, userId: string) {
   const type = normalizePolarSport(exercise.sport, exercise.detailed_sport_info)
 
   const durationSec = parseDuration(exercise.duration)
-  const date = new Date(exercise.start_time)
+  const date = parsePolarStartTime(exercise)
 
   return {
     userId,
@@ -344,7 +356,8 @@ export function normalizePolarSleep(sleep: PolarSleep, userId: string) {
 
   const start = new Date(sleep.sleep_start_time)
   const end = new Date(sleep.sleep_end_time)
-  const sleepSecs = Math.round((end.getTime() - start.getTime()) / 1000)
+  const awakeSecs = sleep.total_interruption_duration
+  const sleepSecs = Math.round((end.getTime() - start.getTime()) / 1000) - (awakeSecs || 0)
   const sleepHours = Math.round((sleepSecs / 3600) * 10) / 10
 
   return {
@@ -354,9 +367,29 @@ export function normalizePolarSleep(sleep: PolarSleep, userId: string) {
     sleepSecs,
     sleepHours,
     sleepScore: sleep.sleep_score,
-    sleepQuality: sleep.sleep_rating,
+    sleepQuality: sleep.sleep_rating || null, // 0 means that the athlete gave no rating
+    sleepDeepSecs: sleep.deep_sleep,
+    sleepRemSecs: sleep.rem_sleep,
+    sleepLightSecs: sleep.light_sleep,
+    sleepAwakeSecs: awakeSecs,
     rawJson: sleep as any
   }
+}
+
+/** The scale is 1 (very poor) to 6 (very good). The names are of an older response format. */
+const RECHARGE_STATUS_SCORES: Record<string | number, number> = {
+  1: 10,
+  2: 30,
+  3: 50,
+  4: 75,
+  5: 85,
+  6: 95,
+  VERY_POOR: 10,
+  POOR: 30,
+  COMPROMISED: 50,
+  OK: 75,
+  GOOD: 85,
+  VERY_GOOD: 95
 }
 
 export function normalizePolarNightlyRecharge(recharge: PolarNightlyRecharge, userId: string) {
@@ -369,21 +402,8 @@ export function normalizePolarNightlyRecharge(recharge: PolarNightlyRecharge, us
     hrv: recharge.heart_rate_variability_avg,
     restingHr: recharge.heart_rate_avg ? Math.round(recharge.heart_rate_avg) : null,
     recoveryScore:
-      recharge.nightly_recharge_status === 'VERY_GOOD'
-        ? 95
-        : recharge.nightly_recharge_status === 'GOOD'
-          ? 85
-          : recharge.nightly_recharge_status === 'OK'
-            ? 75
-            : recharge.nightly_recharge_status === 'COMPROMISED'
-              ? 50
-              : recharge.nightly_recharge_status === 'POOR'
-                ? 30
-                : recharge.nightly_recharge_status === 'VERY_POOR'
-                  ? 10
-                  : recharge.ans_charge !== undefined
-                    ? Math.round((recharge.ans_charge + 10) * 5)
-                    : null,
+      RECHARGE_STATUS_SCORES[recharge.nightly_recharge_status] ??
+      (recharge.ans_charge != null ? Math.round((recharge.ans_charge + 10) * 5) : null),
 
     sleepScore:
       recharge.sleep_charge_status === 'VERY_GOOD'

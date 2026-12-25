@@ -1,6 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
+import { isAnalysisOutdated } from '../../../shared/analysis-status'
 import { withSportRecordTypes } from '../../../shared/personal-best-types'
 import { withLapPaceUnits } from '../../utils/pacing'
 import {
@@ -264,6 +265,8 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...workout,
+    plannedMatchDisabled: Boolean(workout.autoLinkDisabledAt),
+    analysisOutdated: isAnalysisOutdated(workout),
     personalBests: withSportRecordTypes(workout.personalBests ?? []),
     streams,
     analysisFacts,

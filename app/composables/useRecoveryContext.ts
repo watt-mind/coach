@@ -18,9 +18,19 @@ export function useRecoveryContextLabels() {
     )
 }
 
+/** The day an item belongs to: events have a time, everything else is stored as a calendar day. */
+export function recoveryItemDay(
+  item: Pick<RecoveryContextItem, 'kind' | 'startAt'>,
+  timezone: string
+) {
+  return item.kind === 'journey_event'
+    ? formatUserDate(item.startAt, timezone)
+    : item.startAt.slice(0, 10)
+}
+
 export function useRecoveryContext(period: Ref<string | number> | ComputedRef<string | number>) {
   const normalizedPeriod = computed(() => unref(period))
-  const { getUserLocalDate } = useFormat()
+  const { getUserLocalDate, timezone } = useFormat()
 
   const { data, pending, refresh, error } = (useFetch as any)('/api/recovery-context', {
     query: computed(() => ({
@@ -35,7 +45,11 @@ export function useRecoveryContext(period: Ref<string | number> | ComputedRef<st
   const activeToday = computed(() => {
     const today = getUserLocalDate().toISOString().slice(0, 10)
     return (items.value as RecoveryContextItem[]).filter(
-      (item) => item.startAt.slice(0, 10) <= today && item.endAt.slice(0, 10) >= today
+      (item) =>
+        recoveryItemDay(item, timezone.value) <= today &&
+        (item.kind === 'journey_event'
+          ? recoveryItemDay(item, timezone.value)
+          : item.endAt.slice(0, 10)) >= today
     )
   })
 

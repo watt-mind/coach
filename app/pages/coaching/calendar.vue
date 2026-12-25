@@ -512,7 +512,7 @@
         :show-completion-actions="false"
         :show-structure-actions="false"
         :show-save-to-library="false"
-        @completed="refreshAffectedPanel(selectedPlannedWorkoutAthleteId)"
+        @completed="refreshPanelOfPlannedWorkout"
         @deleted="handlePlannedWorkoutDeleted"
       />
 
@@ -1234,24 +1234,39 @@
     }
   }
 
+  let latestActivityRequest = 0
+  // A slow change can finish after a workout of another athlete was opened
+  const plannedWorkoutAthletes = new Map<string, string>()
+
+  function refreshPanelOfPlannedWorkout(plannedWorkoutId: string) {
+    return refreshAffectedPanel(plannedWorkoutAthletes.get(plannedWorkoutId) ?? null)
+  }
+
   async function onActivityClick(athleteId: string, activity: any) {
+    const request = ++latestActivityRequest
     try {
       if (activity.source === 'planned') {
-        selectedPlannedWorkoutAthleteId.value = athleteId
-        selectedPlannedWorkout.value = await $fetch<any, string & {}>(
+        const plannedWorkout = await $fetch<any, string & {}>(
           `/api/coaching/athletes/${athleteId}/planned-workouts/${activity.id}`
         )
+        if (request !== latestActivityRequest) return
+        plannedWorkoutAthletes.set(plannedWorkout.id, athleteId)
+        selectedPlannedWorkoutAthleteId.value = athleteId
+        selectedPlannedWorkout.value = plannedWorkout
         showPlannedWorkoutModal.value = true
         return
       }
 
       if (activity.source === 'completed') {
-        selectedWorkout.value = await $fetch<any, string & {}>(
+        const workout = await $fetch<any, string & {}>(
           `/api/coaching/athletes/${athleteId}/workouts/${activity.id}`
         )
+        if (request !== latestActivityRequest) return
+        selectedWorkout.value = workout
         showWorkoutPreviewModal.value = true
       }
     } catch (error: any) {
+      if (request !== latestActivityRequest) return
       console.error('Failed to load calendar activity:', error)
       toast.add({
         title: tr('calendar_failed_load_activity', 'Failed to load activity'),
@@ -1266,9 +1281,11 @@
     }
   }
 
-  function handlePlannedWorkoutDeleted() {
-    showPlannedWorkoutModal.value = false
-    void refreshAffectedPanel(selectedPlannedWorkoutAthleteId.value)
+  function handlePlannedWorkoutDeleted(plannedWorkoutId: string) {
+    if (selectedPlannedWorkout.value?.id === plannedWorkoutId) {
+      showPlannedWorkoutModal.value = false
+    }
+    void refreshPanelOfPlannedWorkout(plannedWorkoutId)
   }
 
   function toggleDrawer() {
