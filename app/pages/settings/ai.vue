@@ -70,6 +70,7 @@
       ]"
     />
 
+    <!-- Settings first, then what was used of them. -->
     <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
       <div class="flex min-w-0 flex-col gap-6">
         <SettingsAiCoachSettings
@@ -83,26 +84,19 @@
           :settings="aiSettings"
           @save="saveAiSettings"
         />
-        <ClientOnly>
-          <SettingsAiUsageCharts />
-        </ClientOnly>
       </div>
 
-      <div class="flex min-w-0 flex-col gap-6">
-        <SettingsAiAutomationSettings
-          v-if="aiSettings"
-          :settings="aiSettings as any"
-          :force-unlocked="hasSuccessBypass"
-          @save="saveAiSettings"
-        />
-        <ClientOnly>
-          <SettingsAiQuotas />
-        </ClientOnly>
-      </div>
+      <SettingsAiAutomationSettings
+        v-if="aiSettings"
+        :settings="aiSettings as any"
+        :force-unlocked="hasSuccessBypass"
+        @save="saveAiSettings"
+      />
     </div>
 
-    <!-- Full-width history table below -->
     <ClientOnly>
+      <SettingsAiQuotas />
+      <SettingsAiUsageCharts />
       <SettingsAiUsageHistory />
     </ClientOnly>
   </div>

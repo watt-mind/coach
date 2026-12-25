@@ -46,15 +46,15 @@
             </h2>
           </template>
 
-          <div class="flex flex-col md:flex-row gap-8">
-            <div class="flex flex-col items-center gap-4">
+          <div class="space-y-6">
+            <div class="flex items-center gap-4">
               <UAvatar
                 :src="app.logoUrl || undefined"
                 :alt="app.name"
                 size="3xl"
                 icon="i-ph-package-bold"
               />
-              <div class="text-center">
+              <div class="min-w-0">
                 <UButton
                   color="neutral"
                   :label="t('change_logo')"
@@ -67,7 +67,7 @@
                     }
                   "
                 />
-                <p class="text-2xs text-muted mt-2 max-w-[120px]">
+                <p class="text-2xs text-muted mt-2">
                   {{ t('logo_hint') }}
                 </p>
               </div>
@@ -83,7 +83,7 @@
             <UForm
               :schema="updateAppSchema"
               :state="updateForm"
-              class="flex-1 space-y-4"
+              class="space-y-4"
               @submit="onUpdateSubmit"
             >
               <UFormField :label="t('name')" name="name" required>
@@ -106,11 +106,7 @@
                 <UInput v-model="updateForm.homepageUrl" class="w-full" />
               </UFormField>
 
-              <UFormField
-                :label="t('visibility')"
-                name="isPublic"
-                :help="isAdmin ? t('visibility_admin_help') : t('visibility_locked_help')"
-              >
+              <UFormField :label="t('visibility')" name="isPublic">
                 <div class="flex items-center justify-between gap-4">
                   <div>
                     <p class="text-sm font-medium text-highlighted">
@@ -263,7 +259,7 @@
           </template>
 
           <div class="space-y-6">
-            <p class="text-sm text-toned font-medium">
+            <p class="text-sm text-toned">
               {{ t('webhook_intro') }}
             </p>
 

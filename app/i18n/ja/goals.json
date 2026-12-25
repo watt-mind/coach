@@ -15,7 +15,7 @@
   "card_event_date": "イベント: {date}",
   "card_event_completed": "イベント完了！",
   "card_edit": "目標を編集",
-  "card_target_weight": "目標: {value}kg",
+  "card_progress": "現在 {current}、目標 {target}",
   "description": "表彰台、パワー目標、減量など、どんな目標でも、Coach Wattsがあなた向けのアダプティブコーチングで着実に導きます。",
   "event_badge": "期限：10月12日",
   "event_example": "グランフォンド・ニューヨーク",

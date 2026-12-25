@@ -16,7 +16,7 @@
     </template>
 
     <template #body>
-      <div class="space-y-8">
+      <div class="space-y-4 sm:space-y-6">
         <!-- 1. Header & Utility Bar -->
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 px-1 sm:px-0">
           <div>
@@ -69,7 +69,7 @@
         <!-- CoachingBanner is mounted once in app/app.vue (CW-541) -->
 
         <!-- Loading State -->
-        <div v-if="loading" class="grid grid-cols-1 lg:grid-cols-3 gap-3 lg:gap-8 px-0">
+        <div v-if="loading" class="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-3">
           <USkeleton class="lg:col-span-2 h-[400px] rounded-xl" />
           <USkeleton class="h-[400px] rounded-xl" />
         </div>
@@ -106,78 +106,18 @@
         </UiEmptyState>
 
         <!-- 2. Main Strategic Grid -->
-        <div v-else class="space-y-8">
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 lg:gap-8 items-start">
-            <!-- Weekly Compliance (2/3) -->
-            <div class="lg:col-span-2">
-              <CoachingWeeklyCompliance
-                :athletes="overviewData.athletes"
-                :week-days="overviewData.weekDays"
-              />
-            </div>
-
-            <!-- Recent Activity (1/3) -->
-            <div class="h-full">
-              <CoachingActivityFeed :feed="overviewData.feed" />
-            </div>
+        <div v-else class="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-3">
+          <!-- Weekly Compliance (2/3) -->
+          <div class="lg:col-span-2">
+            <CoachingWeeklyCompliance
+              :athletes="overviewData.athletes"
+              :week-days="overviewData.weekDays"
+            />
           </div>
 
-          <!-- 3. Full Roster Grid (Original Element) -->
-          <div class="space-y-4">
-            <div class="flex items-center justify-between px-1 sm:px-0">
-              <h2 class="text-lg font-semibold text-highlighted">
-                {{ tr('index_roster_title', 'Your Roster') }}
-              </h2>
-              <UButton
-                variant="link"
-                color="primary"
-                to="/coaching/athletes"
-                :label="tr('index_manage_roster', 'Manage Roster')"
-                icon="i-ph-arrow-right-bold"
-                trailing
-              />
-            </div>
-
-            <div
-              class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4"
-            >
-              <UCard
-                v-for="athlete in overviewData.athletes.slice(0, 8)"
-                :key="athlete.id"
-                v-press
-                class="hover:ring-2 hover:ring-primary transition-all cursor-pointer group"
-                :ui="mobileStatCardUi"
-                @click="
-                  () => {
-                    void router.push(`/coaching/athletes/${athlete.id}`)
-                  }
-                "
-              >
-                <div class="flex items-center gap-3">
-                  <UAvatar :src="athlete.image" :alt="athlete.name" size="md" />
-                  <div class="flex-1 min-w-0">
-                    <p
-                      class="line-clamp-2 break-words text-sm font-semibold transition-colors group-hover:text-primary"
-                    >
-                      {{ athlete.name }}
-                    </p>
-                    <div
-                      class="flex gap-1 mt-1"
-                      role="img"
-                      :aria-label="athlete.compliance.slice(-5).map(getStatusText).join(', ')"
-                    >
-                      <div
-                        v-for="(day, idx) in athlete.compliance.slice(-5)"
-                        :key="idx"
-                        class="w-1.5 h-1.5 rounded-full"
-                        :class="getMiniStatusClass(day.status)"
-                      />
-                    </div>
-                  </div>
-                  <UIcon name="i-ph-caret-right-bold" class="w-4 h-4 text-dimmed" />
-                </div>
-              </UCard>
-            </div>
+          <!-- Recent Activity (1/3) -->
+          <div class="h-full">
+            <CoachingActivityFeed :feed="overviewData.feed" />
           </div>
         </div>
       </div>
@@ -187,7 +127,6 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { mobileStatCardUi } from '~/utils/mobile-surface-ui'
 
   const { tr } = useCoachingI18n()
   const { t } = useTranslate('coaching')
@@ -211,7 +150,6 @@
     ]
   })
 
-  const router = useRouter()
   const toast = useToast()
   const loading = ref(true)
   const pendingRequestCount = ref(0)
@@ -267,23 +205,6 @@
     } finally {
       loading.value = false
     }
-  }
-
-  function getStatusText(day: { status: string }) {
-    if (day.status === 'completed') return t.value('compliance_completed_as_planned')
-    if (day.status === 'partially_completed') return t.value('compliance_partially_completed')
-    if (day.status === 'unscheduled_completed') return t.value('compliance_unscheduled')
-    if (day.status === 'missed') return t.value('compliance_missed_workout')
-    if (day.status === 'planned') return t.value('compliance_planned_workout')
-    return t.value('compliance_no_activity')
-  }
-
-  function getMiniStatusClass(status: string) {
-    if (status === 'completed' || status === 'unscheduled_completed') return 'bg-success'
-    if (status === 'partially_completed') return 'bg-data-amber'
-    if (status === 'missed') return 'bg-data-orange'
-    if (status === 'planned') return 'bg-data-blue'
-    return 'bg-accented'
   }
 
   onMounted(fetchData)
