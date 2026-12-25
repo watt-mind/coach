@@ -203,7 +203,7 @@
   const { formatLocalizedDate } = useLocalizedDate()
   const { enumLabel } = useEnumLabel()
 
-  const { formatWeight, timezone } = useFormat()
+  const { formatWeight } = useFormat()
 
   // Public share page - accessible to everyone
   definePageMeta({
@@ -240,7 +240,7 @@
       month: 'long',
       day: 'numeric',
       year: 'numeric',
-      timeZone: timezone.value
+      timeZone: 'UTC'
     })
   }
 

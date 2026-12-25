@@ -78,12 +78,15 @@ export default defineEventHandler(async (event) => {
     if (!isOwner) {
       throw createError({ statusCode: 403, message: 'Only owners can demote other owners' })
     }
-    const ownerCount = await teamRepository.countActiveMembersWithRole(teamId, 'OWNER')
-    if (ownerCount <= 1) {
-      throw createError({ statusCode: 400, message: 'Cannot demote the last team owner' })
-    }
   }
 
-  const membership = await teamRepository.updateMemberRole(teamId, targetUserId, nextRole)
-  return membership
+  const outcome = await teamRepository.updateMemberRoleSafely(teamId, targetUserId, nextRole)
+  if (!outcome.ok) {
+    if (outcome.reason === 'LAST_OWNER') {
+      throw createError({ statusCode: 400, message: 'Cannot demote the last team owner' })
+    }
+    throw createError({ statusCode: 404, message: 'Team member not found' })
+  }
+
+  return outcome.membership
 })

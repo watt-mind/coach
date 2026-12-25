@@ -32,9 +32,7 @@ export const eventRepository = {
    */
   async getForUser(userId: string, options: { includePublic?: boolean } = {}) {
     const events = await prisma.event.findMany({
-      where: {
-        OR: [{ userId }, options.includePublic ? { isPublic: true } : {}]
-      },
+      where: options.includePublic ? { OR: [{ userId }, { isPublic: true }] } : { userId },
       orderBy: {
         date: 'asc'
       },

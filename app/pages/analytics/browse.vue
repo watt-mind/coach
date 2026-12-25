@@ -56,7 +56,9 @@
   const selectedOverlayIds = ref<string[]>(ANALYTICS_SYSTEM_PRESETS[0]?.defaultOverlays || [])
 
   const { data: roster, error: rosterError } = await useFetch<any[]>('/api/coaching/athletes', {
-    key: 'analytics-browse-roster'
+    key: 'analytics-browse-roster',
+    // A coach who views as an athlete sees that athlete's charts only
+    immediate: !useCoachingStore().isCoachingMode
   })
   athletes.value = roster.value || []
   // Without athletes of their own there is nobody to choose, so the charts come first.

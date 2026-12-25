@@ -106,6 +106,18 @@ describe('eventRepository goal ownership', () => {
       [{ id: 'foreign', title: 'Theirs', status: 'ACTIVE' }]
     ])
   })
+
+  it('getForUser filters strictly by userId when includePublic is not set', async () => {
+    vi.mocked(prisma.event.findMany).mockResolvedValue([] as any)
+
+    await eventRepository.getForUser('user-1')
+
+    expect(prisma.event.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'user-1' }
+      })
+    )
+  })
 })
 
 describe('eventRepository events over several days (CW-1219)', () => {
