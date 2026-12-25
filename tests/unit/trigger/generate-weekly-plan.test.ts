@@ -1134,6 +1134,27 @@ describe('generateWeeklyPlan task', () => {
         expect(prompt).toContain('less the load of the sessions already done this week')
       })
 
+      it('counts a completed session that was corrected to no load as 0 TSS', async () => {
+        const { workoutRepository } =
+          await import('../../../server/utils/repositories/workoutRepository')
+        const done = { date: new Date('2026-03-17T08:00:00Z'), durationSec: 3000 }
+        vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
+          { ...done, title: 'Recorded', tss: 0, plannedWorkoutId: 'tuesday' },
+          { ...done, title: 'Unknown', tss: null, plannedWorkoutId: 'monday' },
+          { ...done, title: 'Walk', tss: 0, plannedWorkoutId: null }
+        ] as any)
+        const completed = { tss: 80, completedWorkouts: [{ id: 'activity' }] }
+
+        const { prompt } = await generate([
+          session('monday', '2026-03-16', completed),
+          session('tuesday', '2026-03-17', completed)
+        ])
+
+        expect(prompt).toContain('tuesday (Run, 50min, 0 TSS) - KEEP THIS.')
+        expect(prompt).toContain('monday (Run, 50min, 80 TSS) - KEEP THIS.')
+        expect(prompt).toContain('Walk (0 TSS, 50min)')
+      })
+
       it('keeps past days and what the athlete skipped, and plans the rest', async () => {
         const { prompt, created } = await generate([
           session('monday', '2026-03-16', { completionStatus: 'SKIPPED' }),
