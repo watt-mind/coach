@@ -2,14 +2,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   finishQueuedWebhook,
   logWebhookRequest,
-  updateWebhookStatus
+  updateWebhookStatus,
+  WEBHOOK_PENDING_SIGNAL
 } from '../../../../server/utils/webhook-logger'
 import { buildWebhookJob } from '../../../../cli/worker/start'
 
-const { row, createSpy, updateSpy } = vi.hoisted(() => ({
+const { row, createSpy, updateSpy, publishRealtimeSignal } = vi.hoisted(() => ({
   row: new Map<string, unknown>(),
   createSpy: vi.fn(),
-  updateSpy: vi.fn()
+  updateSpy: vi.fn(),
+  publishRealtimeSignal: vi.fn().mockResolvedValue(undefined)
+}))
+
+vi.mock('../../../../server/utils/realtime-bus', () => ({
+  publishRealtimeSignal
 }))
 
 vi.mock('../../../../server/utils/db', () => ({
@@ -95,5 +101,23 @@ describe('finishQueuedWebhook', () => {
     row.set('status', before)
     await finishQueuedWebhook('log-1', 'FAILED', 'The job was lost repeatedly')
     expect(row.get('status')).toBe(after)
+  })
+})
+
+describe('logWebhookRequest wake-up signal', () => {
+  beforeEach(() => {
+    publishRealtimeSignal.mockClear()
+    createSpy.mockClear()
+  })
+
+  it('publishes a webhook_pending signal when inserting a PENDING webhook', async () => {
+    await logWebhookRequest({ provider: 'strava', eventType: 'activity:create', payload: {} })
+    expect(publishRealtimeSignal).toHaveBeenCalledExactlyOnceWith(WEBHOOK_PENDING_SIGNAL)
+  })
+
+  it('does not publish a wake-up signal for QUEUED or resend webhook logs', async () => {
+    await logWebhookRequest({ provider: 'strava', status: 'QUEUED', payload: {} })
+    await logWebhookRequest({ provider: 'resend', payload: {} })
+    expect(publishRealtimeSignal).not.toHaveBeenCalled()
   })
 })

@@ -242,4 +242,38 @@ describe('records with missing fields', () => {
     expect(streams.time).toEqual([0, 2])
     expect(streams.watts).toEqual([100, 200])
   })
+
+  it('handles empty records and records without elapsed_time without fabricating grade/moving', () => {
+    expect(extractFitStreams([])).toEqual({
+      time: [],
+      distance: [],
+      velocity: [],
+      heartrate: [],
+      cadence: [],
+      watts: [],
+      altitude: [],
+      latlng: [],
+      grade: [],
+      moving: [],
+      leftRightBalance: [],
+      targetPower: []
+    })
+
+    const noTime = extractFitStreams([
+      { timestamp: new Date('2026-01-01T10:00:00Z'), heart_rate: 120 },
+      { timestamp: new Date('2026-01-01T10:00:01Z'), heart_rate: 130 }
+    ])
+    expect(noTime.time).toEqual([])
+    expect(noTime.heartrate).toEqual([120, 130])
+    expect(noTime.grade).toEqual([])
+    expect(noTime.moving).toEqual([])
+  })
+
+  it('derives moving from cadence or watts when velocity is absent', () => {
+    const byCadence = extractFitStreams([record(0, { cadence: 0 }), record(1, { cadence: 85 })])
+    expect(byCadence.moving).toEqual([false, true])
+
+    const byPower = extractFitStreams([record(0, { power: 0 }), record(1, { power: 210 })])
+    expect(byPower.moving).toEqual([false, true])
+  })
 })

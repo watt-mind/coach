@@ -582,4 +582,17 @@ describe('multisession FIT files', () => {
 
     expect(db.workouts).toMatchObject([{ externalId: `fit_${start}_race_fit`, type: 'Activity' }])
   })
+
+  it('uses select: { id: true } when linking the fitFile without mutating the stored file row', async () => {
+    vi.mocked(parseFitFile).mockResolvedValue(fit([swim], recordsOf([swim], true)))
+
+    await run()
+
+    expect(prisma.fitFile.update).toHaveBeenCalledWith({
+      where: { id: 'file-1' },
+      data: { workoutId: db.workouts[0].id },
+      select: { id: true }
+    })
+    expect(db.files[0].fileData).toBeInstanceOf(Buffer)
+  })
 })
