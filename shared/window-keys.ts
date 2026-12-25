@@ -10,13 +10,22 @@
 /** A name with no usable characters at all still needs a key it can be found by. */
 export const FALLBACK_SLOT_SLUG = 'slot'
 
-export function slugifySlot(name: string) {
-  const slug = (name || '')
-    .trim()
+const slugOf = (name: string, separators: RegExp) =>
+  name
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
+    .replace(separators, '-')
     .replace(/^-+|-+$/g, '')
-  return slug || FALLBACK_SLOT_SLUG
+
+/**
+ * Slots are named in every script, but stored keys were built from Latin letters and digits alone.
+ * A name that has any keeps that key; only one without them is told apart by its own letters.
+ */
+export function slugifySlot(name: string) {
+  return (
+    slugOf(name || '', /[^a-z0-9]+/g) ||
+    slugOf((name || '').normalize('NFKC'), /[^\p{L}\p{N}\p{M}]+/gu).replace(/^\p{M}+$/u, '') ||
+    FALLBACK_SLOT_SLUG
+  )
 }
 
 /** Key for a DAILY_BASE window; windows with no slot at all keep the legacy bare key. */
@@ -42,6 +51,19 @@ export function resolveWindowKey(
     return dailyBaseWindowKey(String(window.slotName || window.label || ''))
   }
   return `${type}#1`
+}
+
+/**
+ * Whether a saved meal belongs to this slot under the fallback key, which slots named in another
+ * script had before their letters counted. Its time tells which of them it was saved for.
+ */
+export function isMealOfFormerSlotKey(planMeal: any, window: any) {
+  return (
+    window?.type === 'DAILY_BASE' &&
+    planMeal?.windowType === `DAILY_BASE:${FALLBACK_SLOT_SLUG}` &&
+    !/[a-z0-9]/i.test(window.slotName || window.label || '') &&
+    new Date(planMeal.scheduledAt).getTime() === new Date(window.startTime).getTime()
+  )
 }
 
 /** Sessions a workout window serves; empty for baseline windows. */

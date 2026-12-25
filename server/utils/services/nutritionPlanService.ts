@@ -6,6 +6,7 @@ import { prisma } from '../db'
 import { getUserTimezone, parseDateTimeInTimezone } from '../date'
 import {
   dailyBaseWindowKey,
+  isMealOfFormerSlotKey,
   mealMatchesWindowSession,
   windowWorkoutIds
 } from '../../../shared/window-keys'
@@ -54,27 +55,43 @@ function toDateKey(value: unknown) {
   return parsed.toISOString().slice(0, 10)
 }
 
-/** Whether a slot that is open at this time carries the name of the meal. */
-function isNamedAfterMeal(windows: any[], mealType: string, at: Date) {
-  return windows.some(
-    (window) =>
-      window?.type === 'DAILY_BASE' &&
-      mealTypeForSlotName(window.slotName) === mealType &&
-      at >= new Date(window.startTime) &&
-      at <= new Date(window.endTime)
-  )
+/** How well a slot fits a logged item by its name; 0 when it is the slot of another meal. */
+function slotFit(window: any, item: any) {
+  const key = String(window.windowKey || dailyBaseWindowKey(window.slotName || window.label))
+  const slug = key.split(':')[1] || ''
+  const name = String(window.slotName || slug.replace(/-/g, ' ')).toLowerCase()
+  const itemName = String(item.name || '')
+    .trim()
+    .toLowerCase()
+  if (name && [name, slug.replace(/-/g, ' ')].some((slot) => itemName.startsWith(`[${slot}]`))) {
+    return 3
+  }
+
+  // The logged meal is one of the plural Nutrition arrays ('snacks'), slots are singular ('snack').
+  const mealType = String(item.mealType || '').toLowerCase()
+  const slotMealType = mealTypeForSlotName(name)
+  if (slotMealType === mealType) return 2
+  if (mealType && slug.includes(mealType.replace(/s$/, ''))) return 2
+  // Athletes name slots in their own words. A name that tells no meal leaves it to the time.
+  return slotMealType ? 0 : 1
 }
 
-/** Whether another slot that is named in the athlete's words starts at this time. */
-function isStartOfOtherSlot(windows: any[], own: any, at: Date) {
-  const startsNow = (window: any) => new Date(window.startTime).getTime() === at.getTime()
-  return (
-    !startsNow(own) &&
-    windows.some(
+/**
+ * The one daily slot that a logged item belongs to: of those open at its time the one whose name
+ * fits best, and of equal ones the one that started last.
+ */
+function slotOfLoggedItem(windows: any[], item: any) {
+  const startOf = (window: any) => new Date(window.startTime).getTime()
+  return windows
+    .filter(
       (window) =>
-        window?.type === 'DAILY_BASE' && !mealTypeForSlotName(window.slotName) && startsNow(window)
+        window?.type === 'DAILY_BASE' &&
+        item.at >= new Date(window.startTime) &&
+        item.at <= new Date(window.endTime)
     )
-  )
+    .map((window) => ({ window, fit: slotFit(window, item) }))
+    .filter(({ fit }) => fit > 0)
+    .sort((a, b) => b.fit - a.fit || startOf(b.window) - startOf(a.window))[0]?.window
 }
 
 function normalizeIngredientName(value: unknown) {
@@ -252,6 +269,7 @@ export const nutritionPlanService = {
   matchPlanMealToWindowKey(planMeal: any, window: any) {
     const expectedWindowType = this.resolveWindowKey(window)
     if (planMeal.windowType === expectedWindowType) return true
+    if (isMealOfFormerSlotKey(planMeal, window)) return true
 
     // Rows written before stable keys existed stored the bare type. Those can only have referred
     // to the first window of that type on the day, so match them there and nowhere else.
@@ -850,12 +868,6 @@ export const nutritionPlanService = {
     })
   },
 
-  inferDailyBaseSlotFromMeal(planMeal: any) {
-    const raw = String(planMeal?.windowType || '')
-    if (!raw.startsWith('DAILY_BASE:')) return ''
-    return raw.split(':')[1] || ''
-  },
-
   buildLoggedItems(nutrition: any, timezone: string, date: Date) {
     const mealTypes = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
     return mealTypes.flatMap((mealType) => {
@@ -883,8 +895,6 @@ export const nutritionPlanService = {
     const end = parseDateTimeInTimezone(relevantWindow.endTime, 'UTC')
     if (!start || !end) return null
 
-    const dailyBaseSlot = this.inferDailyBaseSlotFromMeal(planMeal)
-
     return (
       loggedItems.find((item: any) => {
         if (!item?.id || usedIds.has(item.id)) return false
@@ -896,31 +906,9 @@ export const nutritionPlanService = {
         )
         if (!hasNutrients && isHydrationLikeItem(item)) return false
 
-        if (!dailyBaseSlot) return true
-
-        // Logged items come from the plural Nutrition arrays ('snacks') while slot slugs are
-        // singular ('snack'), so the raw includes() check never matched a logged snack.
-        const normalizedMealType = String(item.mealType || '').toLowerCase()
-        const singularMealType = normalizedMealType.replace(/s$/, '')
-        if (dailyBaseSlot.includes(normalizedMealType)) return true
-        if (singularMealType && dailyBaseSlot.includes(singularMealType)) return true
-
-        // Athletes name slots in their own words. When a name does not tell the meal, the time
-        // does, unless another slot of that hour is named after the logged meal.
-        const slotMealType = mealTypeForSlotName(relevantWindow.slotName || dailyBaseSlot)
-        if (slotMealType === normalizedMealType) return true
-        if (
-          !slotMealType &&
-          !isNamedAfterMeal(windows, normalizedMealType, item.at) &&
-          !isStartOfOtherSlot(windows, relevantWindow, item.at)
-        ) {
-          return true
-        }
-
-        const itemName = String(item.name || '')
-          .trim()
-          .toLowerCase()
-        return itemName.startsWith(`[${dailyBaseSlot.replace(/-/g, ' ')}]`)
+        return (
+          relevantWindow.type !== 'DAILY_BASE' || slotOfLoggedItem(windows, item) === relevantWindow
+        )
       }) || null
     )
   },

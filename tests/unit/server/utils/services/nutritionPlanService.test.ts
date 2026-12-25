@@ -3,6 +3,7 @@ import { nutritionPlanService } from '../../../../../server/utils/services/nutri
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 import { prisma } from '../../../../../server/utils/db'
 import { getUserTimezone } from '../../../../../server/utils/date'
+import { dailyBaseWindowKey } from '../../../../../shared/window-keys'
 import { slugifySlot } from '../../../../../server/utils/nutrition-domain/day-plan'
 import { buildDayFuelingPlan } from '../../../../../server/utils/nutrition-domain'
 import { getUserNutritionSettings } from '../../../../../server/utils/nutrition/settings'
@@ -871,6 +872,37 @@ describe('nutritionPlanService', () => {
 
       expect(match(windows[0])).toBeNull()
       expect(match(windows[1])).toMatchObject({ id: 'dinner' })
+    })
+
+    it.each([
+      ['17:45', 'dinner', 'Pasta', 'Kisétkezés'],
+      ['18:10', 'dinner', 'Pasta', 'Vacsora'],
+      ['18:10', 'snacks', '[kisétkezés] Alma', 'Kisétkezés'],
+      ['18:25', 'snacks', 'Apple', 'Snack'],
+      ['18:25', 'dinner', 'Pasta', 'Vacsora']
+    ])('gives what is logged at %s as %s (%s) to %s alone', (at, mealType, name, expected) => {
+      const slot = (slotName: string, from: string, to: string) => ({
+        type: 'DAILY_BASE',
+        windowKey: dailyBaseWindowKey(slotName),
+        slotName,
+        startTime: `2026-02-15T${from}:00.000Z`,
+        endTime: `2026-02-15T${to}:00.000Z`
+      })
+      const windows = [
+        slot('Kisétkezés', '17:30', '18:30'),
+        slot('Vacsora', '18:00', '19:00'),
+        slot('Snack', '18:20', '18:40')
+      ]
+      const item = { id: 'item', mealType, name, at: new Date(`2026-02-15T${at}:00.000Z`) }
+      const taken = windows.filter((window) =>
+        nutritionPlanService.matchLoggedItemToPlanMeal(
+          { windowType: window.windowKey },
+          windows,
+          [item],
+          new Set()
+        )
+      )
+      expect(taken.map((window) => window.slotName)).toEqual([expected])
     })
 
     it('still rejects items outside the window or of an unrelated meal type', () => {
