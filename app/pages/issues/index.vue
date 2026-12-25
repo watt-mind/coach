@@ -140,7 +140,6 @@
             variant="solid"
             icon="i-ph-plus-bold"
             size="sm"
-            class="font-semibold"
             @click="
               () => {
                 showReportModal = true
@@ -157,7 +156,7 @@
     <template #body>
       <div class="space-y-6">
         <!-- Branding Header -->
-        <div class="px-1 sm:px-0">
+        <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ tr('issues_header', 'Issues') }}
           </h1>
@@ -171,7 +170,7 @@
         </div>
 
         <!-- Toolbar -->
-        <div class="flex gap-2 px-1 sm:justify-between sm:px-0">
+        <div class="flex gap-2 sm:justify-between">
           <USelect
             v-model="filterStatus"
             :items="statusOptions"
@@ -313,10 +312,7 @@
           </div>
 
           <!-- Pagination -->
-          <div
-            v-if="reportsData && reportsData.totalPages > 1"
-            class="flex justify-center mt-8 px-1 sm:px-0"
-          >
+          <div v-if="reportsData && reportsData.totalPages > 1" class="flex justify-center mt-8">
             <UPagination v-model:page="page" :items-per-page="limit" :total="reportsData.total" />
           </div>
         </div>

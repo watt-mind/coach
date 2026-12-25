@@ -193,7 +193,6 @@
                     variant="link"
                     size="xs"
                     icon="i-ph-sparkle-bold"
-                    class="font-semibold text-xs"
                     @click="
                       () => {
                         void estimateTSS()
@@ -224,7 +223,6 @@
                     variant="link"
                     size="xs"
                     icon="i-ph-sparkle-bold"
-                    class="font-semibold text-xs"
                     @click="
                       () => {
                         void estimateCalories()

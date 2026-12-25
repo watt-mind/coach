@@ -17,7 +17,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold text-xs"
               @click="
                 () => {
                   isShareModalOpen = true
@@ -34,7 +33,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold text-xs"
               @click="
                 () => {
                   isEditModalOpen = true
@@ -50,7 +48,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold text-xs"
               @click="
                 () => {
                   void chatAboutWellness()
@@ -81,7 +78,7 @@
 
       <div v-else-if="wellness" class="space-y-4 sm:space-y-6 pb-24">
         <!-- Dashboard Branding -->
-        <div class="px-1 sm:px-0">
+        <div>
           <div class="flex items-center gap-2 text-xs font-medium text-muted mb-1">
             <UIcon name="i-ph-calendar-blank-bold" class="size-3" />
             {{ formatLongDate(wellness.date) }}
@@ -130,7 +127,6 @@
                 color="neutral"
                 variant="ghost"
                 size="xs"
-                class="font-semibold text-xs"
                 :loading="analyzingWellness"
                 @click="
                   () => {
@@ -274,13 +270,9 @@
                 }}
               </p>
             </div>
-            <UButton
-              color="primary"
-              variant="solid"
-              class="font-semibold"
-              @click="analyzeWellness"
-              >{{ t('detail_analyze') }}</UButton
-            >
+            <UButton color="primary" variant="solid" @click="analyzeWellness">{{
+              t('detail_analyze')
+            }}</UButton>
           </div>
         </UCard>
 
@@ -441,7 +433,7 @@
         </section>
 
         <!-- 6. Raw Technical Data -->
-        <div class="space-y-4 px-1 sm:px-0">
+        <div class="space-y-4">
           <JsonViewer
             v-if="wellness.rawJson"
             :title="t('detail_raw_data')"

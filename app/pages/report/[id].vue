@@ -20,7 +20,7 @@
       <div class="w-full max-w-4xl mx-auto space-y-4 sm:space-y-6">
         <div v-if="pending && !report" class="space-y-4 sm:space-y-6">
           <!-- Header Skeleton -->
-          <div class="mb-6 px-1 sm:px-0">
+          <div class="mb-6">
             <div class="space-y-2 mb-4">
               <USkeleton class="h-8 w-64" />
               <div class="flex items-center gap-2">
@@ -46,7 +46,7 @@
 
         <div v-else-if="report" class="space-y-4 sm:space-y-6">
           <!-- Header -->
-          <div class="mb-6 px-1 sm:px-0">
+          <div class="mb-6">
             <div class="mb-4">
               <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
                 {{ reportTitle }}

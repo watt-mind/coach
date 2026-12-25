@@ -743,7 +743,6 @@
               variant="solid"
               icon="i-ph-push-pin-bold"
               size="sm"
-              class="font-semibold"
               :aria-label="t('pin_to_dashboard')"
               :loading="saving"
               :disabled="workoutIds.length < 2"
@@ -861,7 +860,7 @@
                     variant="outline"
                     size="sm"
                     icon="i-ph-plus-bold"
-                    class="w-full font-semibold"
+                    class="w-full"
                     @click="
                       () => {
                         leftRailTab = 'workouts'
@@ -904,7 +903,7 @@
                     variant="outline"
                     size="sm"
                     icon="i-ph-sparkle-bold"
-                    class="shrink-0 font-semibold"
+                    class="shrink-0"
                     @click="
                       () => {
                         void applySimilarWorkoutFilters()
@@ -945,7 +944,6 @@
                   color="neutral"
                   variant="outline"
                   size="sm"
-                  class="font-semibold"
                   @click="
                     () => {
                       void resetWorkoutFilters()

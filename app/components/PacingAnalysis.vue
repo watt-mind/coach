@@ -303,7 +303,7 @@
           color="neutral"
           variant="ghost"
           size="xs"
-          class="mt-6 font-semibold text-xs"
+          class="mt-6"
           @click="
             () => {
               showAllSurges = true

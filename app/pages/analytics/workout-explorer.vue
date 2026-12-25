@@ -962,7 +962,6 @@
               variant="outline"
               icon="i-ph-git-diff-bold"
               size="sm"
-              class="font-semibold"
               to="/analytics/workout-comparison"
               :aria-label="t('explorer_comparison_mode')"
               :title="t('explorer_comparison_mode')"
@@ -974,7 +973,6 @@
               variant="solid"
               icon="i-ph-push-pin-bold"
               size="sm"
-              class="font-semibold"
               :loading="saving"
               :disabled="!selectedWorkoutId"
               :aria-label="t('pin_to_dashboard')"
@@ -1261,7 +1259,7 @@
                       variant="subtle"
                       size="xs"
                       icon="i-ph-git-diff-bold"
-                      class="ml-auto font-semibold"
+                      class="ml-auto"
                       @click="
                         () => {
                           void toggleComparison(selectedWorkout)

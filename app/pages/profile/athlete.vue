@@ -33,7 +33,6 @@
               variant="outline"
               icon="i-ph-share-network-bold"
               size="sm"
-              class="font-semibold"
               @click="
                 () => {
                   isShareModalOpen = true
@@ -50,7 +49,6 @@
                 variant="outline"
                 icon="i-ph-calendar-blank-bold"
                 size="sm"
-                class="font-semibold"
               >
                 <span class="hidden sm:inline">{{ selectedDateLabel }}</span>
               </UButton>
@@ -92,7 +90,7 @@
 
         <div v-else-if="profile" class="space-y-4 sm:space-y-6">
           <!-- Header -->
-          <div class="mb-6 px-1 sm:px-0">
+          <div class="mb-6">
             <div class="flex items-center justify-between mb-4">
               <div>
                 <h2 class="text-lg font-semibold text-highlighted">

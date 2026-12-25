@@ -18,7 +18,6 @@
         color="neutral"
         variant="ghost"
         size="sm"
-        class="font-semibold text-xs"
         @click="
           () => {
             void startEditing()
@@ -32,7 +31,6 @@
           icon="i-ph-check-bold"
           color="primary"
           size="sm"
-          class="font-semibold text-xs"
           :loading="saving"
           :disabled="saving"
           @click="
@@ -48,7 +46,6 @@
           color="neutral"
           variant="ghost"
           size="sm"
-          class="font-semibold text-xs"
           :disabled="saving"
           @click="
             () => {
@@ -73,7 +70,7 @@
         size="xs"
         color="neutral"
         variant="outline"
-        class="mt-3 font-semibold text-xs"
+        class="mt-3"
         @click="
           () => {
             void startEditing()
