@@ -33,12 +33,19 @@ export function changedWorkoutFields(current: any, update: Record<string, any>):
   return changed
 }
 
-/** Whether the athlete entered the stored TSS, so that no calculation may replace it, even a 0. */
+/**
+ * Whether the athlete entered the stored TSS, so that no calculation may replace it, even a 0. On a
+ * workout they created that is any TSS that we did not estimate.
+ */
 export function hasEditedTss(workout: {
   tss: number | null
+  tssEstimate?: number | null
+  source?: string
   manuallyEditedFields?: string[] | null
 }): boolean {
-  return workout.tss !== null && Boolean(workout.manuallyEditedFields?.includes('tss'))
+  if (workout.tss === null) return false
+  if (workout.manuallyEditedFields?.includes('tss')) return true
+  return workout.source === 'manual' && workout.tss !== workout.tssEstimate
 }
 
 /** An import's update without the values the athlete corrected on the stored workout. */

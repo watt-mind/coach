@@ -83,7 +83,7 @@ export async function buildPlannedWorkoutOperationalContext(
  * Queues an edit of a workout whose earlier change has not reached Intervals.icu. That change may
  * still be on its way without this edit, or wait in the queue, which skips it for a newer revision.
  */
-async function requeuePendingPublication(
+export async function requeuePendingPublication(
   userId: string,
   workoutId: string,
   workout: { externalId?: unknown; structureRevision?: number }

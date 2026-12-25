@@ -1,6 +1,9 @@
 import { prisma } from '../db'
 import { logger } from '@trigger.dev/sdk/v3'
-import { findMatchingPlannedWorkoutForWorkout } from '../planned-workout-linking'
+import {
+  findMatchingPlannedWorkoutForWorkout,
+  resetPlanWithoutActivities
+} from '../planned-workout-linking'
 import { isEstimatedTSS } from '../normalize-tss'
 import { pbDetectionService } from './pbDetectionService'
 
@@ -1181,7 +1184,14 @@ export const deduplicationService = {
       }
     }
 
-    const isLinked = Boolean(bestWorkout.plannedWorkoutId || updates.plannedWorkoutId)
+    const plannedWorkoutId = updates.plannedWorkoutId || bestWorkout.plannedWorkoutId
+    const isLinked = Boolean(plannedWorkoutId)
+    const newlyHidden = group.workouts.filter(
+      (w) => group.toDelete.includes(w.id) && !w.isDuplicate
+    )
+    const displacedPlanIds = [...new Set(newlyHidden.map((w) => w.plannedWorkoutId))]
+      .filter((id) => id && id !== plannedWorkoutId)
+      .sort()
 
     updates.completenessScore = this.calculateCompletenessScore({ ...bestWorkout, ...updates })
 
@@ -1320,6 +1330,11 @@ export const deduplicationService = {
               where: { id: { in: group.toShow }, duplicateOf: { in: group.wholeCopyIds } },
               data: { isDuplicate: false, duplicateOf: null }
             })
+          }
+
+          // 8. A plan that only a copy hidden here had completed is planned again
+          for (const plannedWorkoutId of displacedPlanIds) {
+            await resetPlanWithoutActivities(tx, plannedWorkoutId)
           }
         }, MERGE_TRANSACTION_OPTIONS)
       )

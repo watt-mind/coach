@@ -63,6 +63,7 @@ vi.mock('../../../../../server/utils/db', () => {
       })
     }
   }
+  client.$queryRaw = vi.fn(async () => [])
   client.$transaction = vi.fn(async (fn: any) => fn(client))
   return { prisma: client }
 })

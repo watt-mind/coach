@@ -38,6 +38,7 @@ function formatActivityRecommendation(rec: {
   recommendation: string
   confidence: number
   reasoning: string
+  userAccepted?: boolean | null
   analysisJson?: unknown
   plannedWorkout?: {
     id: string
@@ -51,6 +52,36 @@ function formatActivityRecommendation(rec: {
   const analysis = (rec.analysisJson || {}) as Record<string, any>
   const planned = rec.plannedWorkout
   const modifications = analysis.suggested_modifications
+
+  // Once accepted, the changes are in the planned workout itself.
+  if (planned && rec.recommendation !== 'proceed' && !rec.userAccepted) {
+    const isRest = rec.recommendation === 'rest'
+    if (isRest || (modifications && typeof modifications === 'object')) {
+      const { new_title, new_type, new_duration_min, new_tss, description } = modifications ?? {}
+      const kept = isRest
+        ? { title: 'Rest day', type: 'Rest', duration: undefined, tss: undefined }
+        : {
+            title: planned.title,
+            type: planned.type,
+            duration: planned.durationSec ? Math.round(planned.durationSec / 60) : undefined,
+            tss: planned.tss ?? undefined
+          }
+      return {
+        source: 'activity_recommendation' as const,
+        recommendation_id: rec.id,
+        title: new_title || kept.title,
+        type: normalizeSportType(new_type || kept.type),
+        duration_minutes: new_duration_min ?? kept.duration,
+        tss: new_tss ?? kept.tss,
+        description: description || rec.recommendation,
+        decision: rec.recommendation,
+        confidence: rec.confidence,
+        reasoning: rec.reasoning,
+        planned_workout_id: planned.id,
+        replaces: planned.title
+      }
+    }
+  }
 
   if (planned) {
     return {
@@ -150,7 +181,9 @@ export const recommendationTools = (userId: string, timezone: string) => ({
             note: 'The user has to stay indoors: say how to do this workout there, for example on a trainer or a treadmill.'
           }),
           next_action:
-            'This is only a recommendation. To put it on the calendar or publish it to Intervals.icu, call create_planned_workout with these details.',
+            'replaces' in recommendation
+              ? 'This is only a recommendation. To change the planned workout this way, call accept_recommendation with the recommendation_id.'
+              : 'This is only a recommendation. To put it on the calendar or publish it to Intervals.icu, call create_planned_workout with these details.',
           recommendation
         }
       }

@@ -99,18 +99,22 @@ export default defineEventHandler(async (event) => {
         secondaryWorkoutId
       ])
 
-      // If primary needs a planned workout link and secondary has one, take it
-      if (!primaryWorkout.plannedWorkoutId && secondaryWorkout.plannedWorkoutId) {
+      // If primary needs a planned workout link and secondary has one, or the workout that the
+      // secondary was a copy of, take it
+      const copiedPlanId =
+        secondaryWorkout.plannedWorkoutId ??
+        copies.find((w) => !w.isDuplicate && w.plannedWorkoutId)?.plannedWorkoutId
+      if (!primaryWorkout.plannedWorkoutId && copiedPlanId) {
         await tx.workout.update({
           where: { id: primaryWorkoutId },
           data: {
-            plannedWorkoutId: secondaryWorkout.plannedWorkoutId
+            plannedWorkoutId: copiedPlanId
           }
         })
 
         // Ensure the planned workout is marked as completed
         await tx.plannedWorkout.update({
-          where: { id: secondaryWorkout.plannedWorkoutId },
+          where: { id: copiedPlanId },
           data: {
             completed: true,
             completionStatus: 'COMPLETED'
@@ -120,18 +124,13 @@ export default defineEventHandler(async (event) => {
 
       // An unlink of either copy applies to both, unless the merged activity has a plan
       const autoLinkDisabledAt =
-        primaryWorkout.plannedWorkoutId || secondaryWorkout.plannedWorkoutId
+        primaryWorkout.plannedWorkoutId || copiedPlanId
           ? null
           : (primaryWorkout.autoLinkDisabledAt ?? secondaryWorkout.autoLinkDisabledAt)
 
-      // Mark secondary as duplicate
       await tx.workout.update({
         where: { id: secondaryWorkoutId },
-        data: {
-          isDuplicate: true,
-          duplicateOf: primaryWorkoutId,
-          autoLinkDisabledAt
-        }
+        data: { autoLinkDisabledAt }
       })
 
       // Merging by hand lifts an earlier separation of these activities and their copies
@@ -155,7 +154,8 @@ export default defineEventHandler(async (event) => {
         }
       })
 
-      // Copies of either side must not stay behind a workout that is now hidden
+      // Mark the secondary as duplicate. Copies of either side must not stay behind a workout that
+      // is now hidden.
       await hideBehind(tx, primaryWorkout.userId, primaryWorkoutId, [...copyIds])
     })
 

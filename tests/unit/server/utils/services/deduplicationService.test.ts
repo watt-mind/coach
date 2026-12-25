@@ -592,6 +592,27 @@ function buildGroup(
   }
 }
 
+describe('deduplicationService.mergeDuplicateGroup with two planned workouts', () => {
+  it.each([
+    [false, ['planned-other']],
+    [true, []]
+  ])('plans the one of a copy again (hidden before: %s)', async (isDuplicate, expected) => {
+    const { tx } = installTransactionDouble({ liveWorkoutIds: ['garmin', 'strava'] })
+    const update = vi.fn()
+    Object.assign(tx, {
+      $queryRaw: vi.fn(async () => []),
+      plannedWorkout: { update },
+      workout: { ...tx.workout, count: vi.fn(async () => 0) }
+    })
+
+    await deduplicationService.mergeDuplicateGroup(
+      buildGroup('garmin', 'strava', { plannedWorkoutId: 'planned-other', isDuplicate })
+    )
+
+    expect(update.mock.calls.map(([args]) => args.where.id)).toEqual(expected)
+  })
+})
+
 describe('deduplicationService.mergeDuplicateGroup concurrent deletion', () => {
   beforeEach(() => {
     vi.clearAllMocks()

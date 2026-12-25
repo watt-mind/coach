@@ -13,6 +13,8 @@ const state = vi.hoisted(() => ({
     hrLoad?: number
     trimp?: number
     trainingLoad?: number
+    tssEstimate?: number
+    source?: string
     manuallyEditedFields?: string[]
   }
 }))
@@ -139,4 +141,22 @@ describe('normalizeTSS power load', () => {
     expect((await normalizeTSS('w-1', 'user-1', true)).tss).toBe(tss)
     expect(prisma.workout.update).not.toHaveBeenCalled()
   })
+
+  it.each([
+    [0, undefined, 0],
+    [55, undefined, 55],
+    // One hour at the FTP
+    [36, 36, 100]
+  ])(
+    'when forced, turns %s on a workout the athlete created (estimate: %s) into %s',
+    async (tss, tssEstimate, expected) => {
+      Object.assign(state, {
+        watts: Array(3600).fill(200),
+        datedFtp: 200,
+        loads: { source: 'manual', tss, tssEstimate }
+      })
+
+      expect((await normalizeTSS('w-1', 'user-1', true)).tss).toBe(expected)
+    }
+  )
 })
