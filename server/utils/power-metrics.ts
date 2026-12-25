@@ -60,12 +60,15 @@ export type PowerReadings = {
   readingSec: number
   /** Time without a reading in which the athlete stood still. */
   stoppedSec: number
-  /** Time without a reading in which the athlete moved without pedalling: some meters go silent. */
-  coastingSec: number
+  /**
+   * Other short times without a reading and without pedalling: some meters go silent then. Missing
+   * on rows from before it was measured.
+   */
+  coastingSec?: number
 }
 
 /** Longer without any power, a ride is taken for one whose meter was off, not for a descent. */
-const MAX_COASTING_SEC = 10 * 60
+export const MAX_COASTING_SEC = 10 * 60
 
 /**
  * Whether the power stream tells the load of the whole workout, or the power meter was off for so
@@ -84,8 +87,9 @@ export function coversWorkoutWithPower(
     const { readingSec, stoppedSec, coastingSec } = readings
     const totalSec = durationSec || readingSec
     // The load counts for the whole duration, so little of it may be left without an explanation.
-    const knownSec = readingSec + stoppedSec + coastingSec
-    return readingSec >= (totalSec - stoppedSec) / 2 && knownSec >= (totalSec * 3) / 4
+    const isExplained =
+      coastingSec === undefined || readingSec + stoppedSec + coastingSec >= (totalSec * 3) / 4
+    return isExplained && readingSec >= (totalSec - stoppedSec) / 2
   }
 
   // Other streams don't tell a missing reading from coasting. But descents have short stretches of

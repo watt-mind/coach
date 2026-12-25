@@ -512,8 +512,11 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
           ? {
               analysis_queued: true,
               analysis_run_id: queueResult.runId,
+              ...(isOutdated && !wasDropped ? { outdated: true } : {}),
               message:
-                'Deep analysis was missing, so it has been queued. Summarize the available metrics now and tell the athlete to ask again shortly for the full breakdown.'
+                isOutdated && !wasDropped
+                  ? 'The workout was edited after this analysis, so it describes the old values. A new one has been queued. Say so, take the current numbers from get_workout_details, and tell the athlete to ask again shortly for the full breakdown.'
+                  : 'Deep analysis was missing, so it has been queued. Summarize the available metrics now and tell the athlete to ask again shortly for the full breakdown.'
             }
           : isOutdated && !queueResult
             ? {

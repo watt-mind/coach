@@ -207,10 +207,24 @@ describe('calculate-workout-stress', () => {
         expect(await derive(rideOf([...half, ...seconds(1800, {})]), hour)).toBeNull()
       })
 
+      it('does not take a meter that died on the road for one that is silent downhill', async () => {
+        const half = seconds(1810, { power: 200, cadence: 85, speed: 9 })
+        expect(await derive(rideOf([...half, ...seconds(1790, { speed: 9 })]), hour)).toBeNull()
+      })
+
+      it.each([{ speed: 15 }, {}])('allows silence without pedalling (%o)', async (rest) => {
+        const part = [...seconds(400, { power: 200, cadence: 85 }), ...seconds(200, rest)]
+        const ride = rideOf(Array(6).fill(part).flat())
+        expect(await derive(ride, hour)).toBeGreaterThan(0)
+      })
+
+      it('goes by the readings alone when only those were stored', async () => {
+        const extrasMeta = { powerReadings: { readingSec: 3600, stoppedSec: 0 } }
+        expect(await derive({ ...everyFiveSeconds, extrasMeta } as any, hour)).toBe(100)
+      })
+
       it.each([
         ['coasting', seconds(3000, { power: 0, speed: 12 })],
-        // Some meters go silent when the cranks stand still
-        ['silent descents', seconds(1500, { speed: 15 })],
         ['silent stops', seconds(3000, { speed: 0 })]
       ])('goes by the power of a ride with much %s', async (_name, rest) => {
         const pedalling = seconds(3600 - rest.length, { power: 200, speed: 8, cadence: 85 })
