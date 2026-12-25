@@ -454,7 +454,7 @@ describe('Webhook poller failures (CW-554)', () => {
   const add = vi.fn()
   const release = vi.fn()
   const requestRestart = vi.fn()
-  let poll: () => Promise<void>
+  let poll: ReturnType<typeof createWebhookPoller>
   const pollTimes = async (times: number) => {
     for (let i = 0; i < times; i++) await poll()
   }

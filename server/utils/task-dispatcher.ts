@@ -98,28 +98,7 @@ function extractUserIdsFromTags(tags?: string[]): string[] {
 }
 
 function getUserRunIndexClient(): UserRunIndexRedis | null {
-  try {
-    if (typeof getRedisConnection !== 'function') return null
-    const client = getRedisConnection() as unknown as UserRunIndexRedis | null
-    if (
-      client &&
-      typeof client.get === 'function' &&
-      typeof client.set === 'function' &&
-      typeof client.zadd === 'function' &&
-      typeof client.zrevrange === 'function' &&
-      typeof client.zrem === 'function' &&
-      typeof client.zremrangebyrank === 'function' &&
-      typeof client.expire === 'function' &&
-      typeof client.sadd === 'function' &&
-      typeof client.srem === 'function' &&
-      typeof client.smembers === 'function'
-    ) {
-      return client
-    }
-    return null
-  } catch {
-    return null
-  }
+  return getRedisConnection() as unknown as UserRunIndexRedis | null
 }
 
 async function touchUserRunsSince(client: UserRunIndexRedis, nowMs: number): Promise<void> {
@@ -891,7 +870,7 @@ async function listActiveRedisRuns(
   // The list below is limited, and in a long queue the job in question may be beyond it.
   const jobId = buildRedisJobId(taskIdentifier, requestedId)
   const job = jobId && (await mainTaskQueue.getJob(jobId))
-  if (job && redisJobTags(job).includes(`user:${userId}`)) {
+  if (job) {
     const run = await redisJobToRun(job)
     if (ACTIVE_RUN_STATUSES.has(run.status)) return [run]
   }

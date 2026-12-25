@@ -319,7 +319,6 @@ export const DEDUPLICATE_WORKOUT_SELECT = {
   averageCadence: true,
   maxCadence: true,
   averageSpeed: true,
-  maxSpeed: true,
   distanceMeters: true,
   elevationGain: true,
   calories: true,
