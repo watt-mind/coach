@@ -87,14 +87,16 @@
                       v-if="event.distance"
                       flat
                       :label="t('page_detail_distance')"
-                      :value="eventDistanceValue(event.distance)"
+                      :value="
+                        formatNumber(eventDistanceValue(event.distance), 1, { trimZeros: true })
+                      "
                       :unit="distanceUnit"
                     />
                     <UiStatCard
                       v-if="event.elevation"
                       flat
                       :label="t('page_detail_elevation')"
-                      :value="elevationValue(event.elevation)"
+                      :value="formatNumber(elevationValue(event.elevation))"
                       :unit="elevationUnit"
                     />
                     <UiStatCard

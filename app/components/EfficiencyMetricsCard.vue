@@ -19,7 +19,7 @@
             emit('open-metric', {
               key: 'Variability Index',
               label: t('efficiency_vi'),
-              value: metrics.variabilityIndex!.toFixed(2),
+              value: formatNumber(metrics.variabilityIndex, 2),
               rating: getVIRating(metrics.variabilityIndex),
               ratingColor: getVIColor(metrics.variabilityIndex)
             })
@@ -54,7 +54,7 @@
           </div>
         </div>
         <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
-          {{ metrics.variabilityIndex.toFixed(2) }}
+          {{ formatNumber(metrics.variabilityIndex, 2) }}
         </div>
         <p class="text-xs text-muted mt-1">
           {{ t('efficiency_vi_hint') }}
@@ -71,7 +71,7 @@
             emit('open-metric', {
               key: 'Efficiency Factor',
               label: t('efficiency_ef'),
-              value: metrics.efficiencyFactor!.toFixed(2)
+              value: formatNumber(metrics.efficiencyFactor, 2)
             })
           }
         "
@@ -94,7 +94,7 @@
           </UTooltip>
         </div>
         <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
-          {{ metrics.efficiencyFactor.toFixed(2) }}
+          {{ formatNumber(metrics.efficiencyFactor, 2) }}
         </div>
         <p class="text-xs text-muted mt-1">
           {{ t('efficiency_ef_hint') }}
@@ -111,7 +111,7 @@
             emit('open-metric', {
               key: 'Aerobic Decoupling',
               label: t('efficiency_decoupling'),
-              value: metrics.decoupling!.toFixed(1),
+              value: formatNumber(metrics.decoupling, 1),
               unit: '%',
               rating: getDecouplingRating(metrics.decoupling),
               ratingColor: getDecouplingColor(metrics.decoupling)
@@ -147,7 +147,8 @@
           </div>
         </div>
         <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
-          {{ metrics.decoupling.toFixed(1) }}<span class="text-xs font-medium text-muted">%</span>
+          {{ formatNumber(metrics.decoupling, 1)
+          }}<span class="text-xs font-medium text-muted">%</span>
         </div>
         <p class="text-xs text-muted mt-1">
           {{ t('efficiency_decoupling_hint') }}
@@ -164,7 +165,7 @@
             emit('open-metric', {
               key: 'Power/HR Ratio',
               label: t('efficiency_phr'),
-              value: metrics.powerHrRatio!.toFixed(2)
+              value: formatNumber(metrics.powerHrRatio, 2)
             })
           }
         "
@@ -187,7 +188,7 @@
           </UTooltip>
         </div>
         <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
-          {{ metrics.powerHrRatio.toFixed(2) }}
+          {{ formatNumber(metrics.powerHrRatio, 2) }}
         </div>
         <p class="text-xs text-muted mt-1">
           {{ t('efficiency_phr_hint') }}
@@ -204,7 +205,7 @@
             emit('open-metric', {
               key: 'Polarization Index',
               label: t('efficiency_pi'),
-              value: metrics.polarizationIndex!.toFixed(2)
+              value: formatNumber(metrics.polarizationIndex, 2)
             })
           }
         "
@@ -227,7 +228,7 @@
           </UTooltip>
         </div>
         <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
-          {{ metrics.polarizationIndex.toFixed(2) }}
+          {{ formatNumber(metrics.polarizationIndex, 2) }}
         </div>
         <p class="text-xs text-muted mt-1">
           {{ t('efficiency_pi_hint') }}
@@ -244,7 +245,7 @@
             emit('open-metric', {
               key: 'L/R Balance',
               label: t('efficiency_lr'),
-              value: metrics.lrBalance!.toFixed(1),
+              value: formatNumber(metrics.lrBalance, 1),
               unit: '%',
               rating: getLRBalanceRating(metrics.lrBalance),
               ratingColor: getLRBalanceColor(metrics.lrBalance)
@@ -280,7 +281,8 @@
           </div>
         </div>
         <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
-          {{ metrics.lrBalance.toFixed(1) }}<span class="text-xs font-medium text-muted">%</span>
+          {{ formatNumber(metrics.lrBalance, 1)
+          }}<span class="text-xs font-medium text-muted">%</span>
         </div>
         <p class="text-xs text-muted mt-1">
           {{ t('efficiency_lr_hint') }}

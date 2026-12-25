@@ -77,13 +77,15 @@
               <div>
                 <div class="text-sm text-muted mb-1">{{ t('ai_logs_cost') }}</div>
                 <div class="font-semibold font-mono">
-                  ${{ (data.estimatedCost ?? 0).toFixed(4) }}
+                  ${{ formatDecimal(data.estimatedCost ?? 0, 4) }}
                 </div>
               </div>
 
               <div>
                 <div class="text-sm text-muted mb-1">{{ t('ai_logs_duration') }}</div>
-                <div class="font-semibold">{{ ((data.durationMs ?? 0) / 1000).toFixed(2) }}s</div>
+                <div class="font-semibold">
+                  {{ formatDecimal((data.durationMs ?? 0) / 1000, 2) }} s
+                </div>
                 <div v-if="data.retryCount > 0" class="text-xs text-muted mt-1">
                   {{ data.retryCount }} {{ data.retryCount === 1 ? 'retry' : 'retries' }}
                 </div>
@@ -190,6 +192,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatNumber as formatDecimal } from '~/utils/number-format'
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('common')
@@ -250,11 +253,11 @@
   function formatNumber(num: number | null | undefined): string {
     if (!num || num === 0) return '0'
     if (num >= 1000000) {
-      return (num / 1000000).toFixed(1) + 'M'
+      return formatDecimal(num / 1000000, 1) + 'M'
     } else if (num >= 1000) {
-      return (num / 1000).toFixed(1) + 'K'
+      return formatDecimal(num / 1000, 1) + 'K'
     }
-    return num.toLocaleString()
+    return formatDecimal(num)
   }
 
   const { operationName } = useOperationName()

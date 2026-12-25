@@ -109,8 +109,8 @@
                 class="px-6 py-3.5 text-right font-semibold text-highlighted tabular-nums text-xs"
               >
                 <span v-if="set.distanceMeters"
-                  >{{ set.distanceMeters
-                  }}<span class="text-xs ml-0.5 text-muted font-medium">m</span></span
+                  >{{ formatNumber(set.distanceMeters, 1, { trimZeros: true }) }}
+                  <span class="text-xs text-muted font-medium">m</span></span
                 >
               </td>
               <td

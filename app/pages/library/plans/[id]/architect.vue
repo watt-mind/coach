@@ -284,8 +284,8 @@
                         <div class="">
                           <div class="text-xs font-medium text-muted">TSS</div>
                           <div class="mt-1 text-sm font-semibold text-highlighted">
-                            {{ selectedWeekAnalytics.scheduledTss }} /
-                            {{ selectedWeekAnalytics.targetTss }}
+                            {{ formatNumber(selectedWeekAnalytics.scheduledTss) }} /
+                            {{ formatNumber(selectedWeekAnalytics.targetTss) }}
                           </div>
                         </div>
                       </div>

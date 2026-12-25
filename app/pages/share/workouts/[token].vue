@@ -488,7 +488,7 @@
       {
         key: 'load',
         label: t.value('workout_training_load'),
-        value: w.trainingLoad && Math.round(w.trainingLoad),
+        value: w.trainingLoad && formatNumber(w.trainingLoad),
         hint: tt.value('training_load')
       },
       {
@@ -560,12 +560,12 @@
 
     // Power metrics
     if (w.averageWatts)
-      metrics.push({ key: 'avgPower', label: 'Average Power', value: `${w.averageWatts}W` })
-    if (w.maxWatts) metrics.push({ key: 'maxPower', label: 'Max Power', value: `${w.maxWatts}W` })
+      metrics.push({ key: 'avgPower', label: 'Average Power', value: `${w.averageWatts} W` })
+    if (w.maxWatts) metrics.push({ key: 'maxPower', label: 'Max Power', value: `${w.maxWatts} W` })
     if (w.normalizedPower)
-      metrics.push({ key: 'np', label: 'Normalized Power', value: `${w.normalizedPower}W` })
+      metrics.push({ key: 'np', label: 'Normalized Power', value: `${w.normalizedPower} W` })
     if (w.weightedAvgWatts)
-      metrics.push({ key: 'wap', label: 'Weighted Avg Power', value: `${w.weightedAvgWatts}W` })
+      metrics.push({ key: 'wap', label: 'Weighted Avg Power', value: `${w.weightedAvgWatts} W` })
 
     // Heart rate metrics
     if (w.maxHr) metrics.push({ key: 'maxHr', label: 'Max HR', value: `${w.maxHr} bpm` })
@@ -578,26 +578,34 @@
 
     // Advanced metrics
     if (w.variabilityIndex)
-      metrics.push({ key: 'vi', label: 'Variability Index', value: w.variabilityIndex.toFixed(3) })
+      metrics.push({
+        key: 'vi',
+        label: 'Variability Index',
+        value: formatNumber(w.variabilityIndex, 3)
+      })
     if (w.powerHrRatio)
-      metrics.push({ key: 'phr', label: 'Power/HR Ratio', value: w.powerHrRatio.toFixed(2) })
+      metrics.push({ key: 'phr', label: 'Power/HR Ratio', value: formatNumber(w.powerHrRatio, 2) })
     if (w.efficiencyFactor)
-      metrics.push({ key: 'ef', label: 'Efficiency Factor', value: w.efficiencyFactor.toFixed(2) })
+      metrics.push({
+        key: 'ef',
+        label: 'Efficiency Factor',
+        value: formatNumber(w.efficiencyFactor, 2)
+      })
     if (w.decoupling)
-      metrics.push({ key: 'dec', label: 'Decoupling', value: `${w.decoupling.toFixed(1)}%` })
+      metrics.push({ key: 'dec', label: 'Decoupling', value: `${formatNumber(w.decoupling, 1)}%` })
     if (w.polarizationIndex)
       metrics.push({
         key: 'pi',
         label: 'Polarization Index',
-        value: w.polarizationIndex.toFixed(2)
+        value: formatNumber(w.polarizationIndex, 2)
       })
     if (w.lrBalance)
-      metrics.push({ key: 'lr', label: 'L/R Balance', value: `${w.lrBalance.toFixed(1)}%` })
+      metrics.push({ key: 'lr', label: 'L/R Balance', value: `${formatNumber(w.lrBalance, 1)}%` })
 
     // Training status
-    if (w.ctl) metrics.push({ key: 'ctl', label: 'CTL (Fitness)', value: w.ctl.toFixed(1) })
-    if (w.atl) metrics.push({ key: 'atl', label: 'ATL (Fatigue)', value: w.atl.toFixed(1) })
-    if (w.ftp) metrics.push({ key: 'ftp', label: 'FTP at Time', value: `${w.ftp}W` })
+    if (w.ctl) metrics.push({ key: 'ctl', label: 'CTL (Fitness)', value: formatNumber(w.ctl, 1) })
+    if (w.atl) metrics.push({ key: 'atl', label: 'ATL (Fatigue)', value: formatNumber(w.atl, 1) })
+    if (w.ftp) metrics.push({ key: 'ftp', label: 'FTP at Time', value: `${w.ftp} W` })
 
     // Subjective metrics
     if (w.rpe) metrics.push({ key: 'rpe', label: 'RPE', value: `${w.rpe}/10` })
@@ -607,7 +615,11 @@
 
     // Environment
     if (w.avgTemp !== null && w.avgTemp !== undefined)
-      metrics.push({ key: 'temp', label: 'Avg Temperature', value: `${w.avgTemp.toFixed(1)}°C` })
+      metrics.push({
+        key: 'temp',
+        label: 'Avg Temperature',
+        value: `${formatNumber(w.avgTemp, 1)}°C`
+      })
     if (w.trainer !== null && w.trainer !== undefined)
       metrics.push({
         key: 'trainer',

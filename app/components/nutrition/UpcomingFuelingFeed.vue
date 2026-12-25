@@ -42,16 +42,18 @@
                 <span class="text-primary">
                   {{
                     t('grams_carbs', {
-                      grams: window.isLocked ? window.lockedMeal.totals.carbs : window.targetCarbs
+                      grams: formatGrams(
+                        window.isLocked ? window.lockedMeal.totals.carbs : window.targetCarbs
+                      )
                     })
                   }}
                 </span>
                 <span class="text-toned">
                   {{
                     t('grams_prot', {
-                      grams: window.isLocked
-                        ? window.lockedMeal.totals.protein
-                        : window.targetProtein
+                      grams: formatGrams(
+                        window.isLocked ? window.lockedMeal.totals.protein : window.targetProtein
+                      )
                     })
                   }}
                 </span>
@@ -99,17 +101,21 @@
           </div>
           <div class="mt-1 flex items-center gap-2">
             <span class="text-xs font-semibold text-primary">{{
-              t('grams_carbs', { grams: day.totalCarbs })
+              t('grams_carbs', { grams: formatGrams(day.totalCarbs) })
             }}</span>
             <span class="text-2xs text-muted">•</span>
             <span class="text-xs font-semibold text-default">{{
-              t('grams_protein', { grams: day.totalProtein })
+              t('grams_protein', { grams: formatGrams(day.totalProtein) })
             }}</span>
           </div>
           <div class="mt-1 text-2xs text-muted">
             {{ t('n_windows', { count: day.windows.length }) }} •
-            {{ t('grams_planned', { grams: day.plannedCarbs }) }} •
-            {{ t('grams_remaining', { grams: Math.max(0, day.totalCarbs - day.plannedCarbs) }) }}
+            {{ t('grams_planned', { grams: formatGrams(day.plannedCarbs) }) }} •
+            {{
+              t('grams_remaining', {
+                grams: formatGrams(Math.max(0, day.totalCarbs - day.plannedCarbs))
+              })
+            }}
           </div>
         </div>
       </div>
@@ -196,7 +202,11 @@
                       class="text-xs font-semibold"
                       :class="window.isLocked ? 'text-success' : 'text-default'"
                       >{{
-                        window.isLocked ? window.lockedMeal.totals.carbs : window.targetCarbs
+                        formatNumber(
+                          window.isLocked ? window.lockedMeal.totals.carbs : window.targetCarbs,
+                          1,
+                          { trimZeros: true }
+                        )
                       }}
                       g</span
                     >
@@ -208,7 +218,11 @@
                   <div class="flex flex-col items-start">
                     <span class="text-xs font-semibold text-default"
                       >{{
-                        window.isLocked ? window.lockedMeal.totals.protein : window.targetProtein
+                        formatNumber(
+                          window.isLocked ? window.lockedMeal.totals.protein : window.targetProtein,
+                          1,
+                          { trimZeros: true }
+                        )
                       }}
                       g</span
                     >
@@ -253,11 +267,11 @@
               <td class="px-4 py-3">
                 <div class="mx-auto grid w-[168px] grid-cols-[72px_24px_72px] items-center">
                   <span class="text-right text-xs font-semibold text-primary">{{
-                    t('grams_carbs', { grams: day.totalCarbs })
+                    t('grams_carbs', { grams: formatGrams(day.totalCarbs) })
                   }}</span>
                   <span class="text-center text-2xs text-muted">•</span>
                   <span class="text-left text-xs font-semibold text-default">{{
-                    t('grams_protein', { grams: day.totalProtein })
+                    t('grams_protein', { grams: formatGrams(day.totalProtein) })
                   }}</span>
                 </div>
               </td>
@@ -265,10 +279,10 @@
                 <div class="flex flex-col gap-0.5">
                   <span>{{ t('n_windows', { count: day.windows.length }) }}</span>
                   <span class="text-xs">
-                    {{ t('grams_planned', { grams: day.plannedCarbs }) }} •
+                    {{ t('grams_planned', { grams: formatGrams(day.plannedCarbs) }) }} •
                     {{
                       t('grams_remaining', {
-                        grams: Math.max(0, day.totalCarbs - day.plannedCarbs)
+                        grams: formatGrams(Math.max(0, day.totalCarbs - day.plannedCarbs))
                       })
                     }}
                   </span>
@@ -339,6 +353,10 @@
 
     return Array.from(groups.values())
   })
+
+  function formatGrams(value: number) {
+    return formatNumber(value, 1, { trimZeros: true })
+  }
 
   function formatTime(dateStr: string) {
     return format(parseISO(dateStr), 'HH:mm')

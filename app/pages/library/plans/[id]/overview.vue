@@ -241,7 +241,7 @@
                             t('overview_week_workouts', { count: week.workouts?.length || 0 })
                           }}</span>
                           <span>{{ getWeekDuration(week) }}</span>
-                          <span>{{ getWeekTss(week) }} TSS</span>
+                          <span>{{ formatNumber(getWeekTss(week)) }} TSS</span>
                         </div>
                       </div>
                     </div>

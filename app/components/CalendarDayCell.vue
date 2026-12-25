@@ -67,7 +67,7 @@
           </span>
           <span v-if="dayWellness.hoursSlept != null" class="flex items-center gap-0.5">
             <UIcon name="i-ph-moon-bold" class="w-2.5 h-2.5" />
-            <span class="font-medium">{{ dayWellness.hoursSlept.toFixed(1) }}</span>
+            <span class="font-medium">{{ formatNumber(dayWellness.hoursSlept, 1) }}</span>
           </span>
         </button>
       </div>
@@ -173,13 +173,13 @@
                     <UTooltip v-if="activity.ctl" :text="t('calendar_cell_ctl')">
                       <span class="flex items-center gap-0.5">
                         <span class="text-muted font-semibold">CTL</span>
-                        <span>{{ activity.ctl.toFixed(0) }}</span>
+                        <span>{{ formatNumber(activity.ctl) }}</span>
                       </span>
                     </UTooltip>
                     <UTooltip v-if="activity.atl" :text="t('calendar_cell_atl')">
                       <span class="flex items-center gap-0.5">
                         <span class="text-muted font-semibold">ATL</span>
-                        <span>{{ activity.atl.toFixed(0) }}</span>
+                        <span>{{ formatNumber(activity.atl) }}</span>
                       </span>
                     </UTooltip>
                     <UTooltip
@@ -194,7 +194,7 @@
                         <span class="font-semibold">TSB</span>
                         <span :class="getTSBColor(activity.ctl - activity.atl)">
                           {{ activity.ctl - activity.atl > 0 ? '+' : ''
-                          }}{{ (activity.ctl - activity.atl).toFixed(0) }}
+                          }}{{ formatNumber(activity.ctl - activity.atl) }}
                         </span>
                       </span>
                     </UTooltip>
@@ -462,7 +462,9 @@
     [
       t.value('calendar_cell_view_wellness'),
       dayWellness.value?.hrv != null ? `HRV ${Math.round(dayWellness.value.hrv)}` : null,
-      dayWellness.value?.hoursSlept != null ? `${dayWellness.value.hoursSlept.toFixed(1)} h` : null
+      dayWellness.value?.hoursSlept != null
+        ? `${formatNumber(dayWellness.value.hoursSlept, 1)} h`
+        : null
     ]
       .filter(Boolean)
       .join(', ')

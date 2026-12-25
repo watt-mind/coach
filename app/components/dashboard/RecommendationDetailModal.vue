@@ -13,7 +13,7 @@
           <p class="text-sm text-muted">
             {{
               t('recommendation_modal_confidence', {
-                percent: (recommendation.confidence * 100).toFixed(0)
+                percent: formatNumber(recommendation.confidence * 100)
               })
             }}
           </p>

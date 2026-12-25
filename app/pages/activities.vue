@@ -382,9 +382,11 @@
                       >
                         <span class="text-muted">TSS</span>
                         <span class="font-semibold text-muted text-right">{{
-                          Math.round(summary.tss + summary.plannedTss)
+                          formatNumber(summary.tss + summary.plannedTss)
                         }}</span>
-                        <span class="font-semibold text-right">{{ Math.round(summary.tss) }}</span>
+                        <span class="font-semibold text-right">{{
+                          formatNumber(summary.tss)
+                        }}</span>
                       </div>
 
                       <!-- Training Stress Trends -->
@@ -481,7 +483,7 @@
                       <span>{{ formatWeekDistance(getWeekSummary(week).distance) }}</span>
                       <span class="font-semibold text-highlighted"
                         >{{
-                          Math.round(getWeekSummary(week).tss || getWeekSummary(week).plannedTss)
+                          formatNumber(getWeekSummary(week).tss || getWeekSummary(week).plannedTss)
                         }}
                         TSS</span
                       >
@@ -705,7 +707,7 @@
                             "
                           >
                             {{
-                              Math.round(
+                              formatNumber(
                                 day.activities.find((a) => a.nutrition)?.nutrition?.calories || 0
                               )
                             }}
@@ -837,7 +839,7 @@
 
                 <template #intensity-cell="{ row }">
                   <span v-if="row.original.intensity != null">
-                    {{ (row.original.intensity * 100).toFixed(0) }}%
+                    {{ formatNumber(row.original.intensity * 100) }}%
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
@@ -856,7 +858,7 @@
 
                 <template #trainingLoad-cell="{ row }">
                   <span v-if="row.original.trainingLoad">
-                    {{ Math.round(row.original.trainingLoad) }}
+                    {{ formatNumber(row.original.trainingLoad) }}
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
@@ -881,35 +883,35 @@
                 </template>
                 <template #averageWatts-cell="{ row }">
                   <span v-if="row.original.averageWatts" class="font-medium">
-                    {{ Math.round(row.original.averageWatts) }}W
+                    {{ Math.round(row.original.averageWatts) }} W
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #normalizedPower-cell="{ row }">
                   <span v-if="row.original.normalizedPower" class="font-medium">
-                    {{ Math.round(row.original.normalizedPower) }}W
+                    {{ Math.round(row.original.normalizedPower) }} W
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #weightedAvgWatts-cell="{ row }">
                   <span v-if="row.original.weightedAvgWatts" class="font-medium">
-                    {{ Math.round(row.original.weightedAvgWatts) }}W
+                    {{ Math.round(row.original.weightedAvgWatts) }} W
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #kilojoules-cell="{ row }">
                   <span v-if="row.original.kilojoules">
-                    {{ Math.round(row.original.kilojoules) }} kJ
+                    {{ formatNumber(row.original.kilojoules) }} kJ
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #calories-cell="{ row }">
                   <span v-if="row.original.calories">
-                    {{ Math.round(row.original.calories) }} kcal
+                    {{ formatNumber(row.original.calories) }} kcal
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
@@ -1236,7 +1238,11 @@
     getStructuredWorkoutObject,
     hasStructuredWorkoutPreviewData
   } from '~/utils/structuredWorkout'
-  import { formatDistance as formatDist } from '~/utils/metrics'
+  import {
+    convertDistance,
+    formatDistance as formatDist,
+    getDistanceUnitLabel
+  } from '~/utils/metrics'
 
   const { activityTypeLabel } = useEnumLabel()
   const { serverError } = useServerMessage()
@@ -1960,16 +1966,17 @@
   }
 
   function formatDuration(seconds: number): string {
-    if (!seconds) return '0.0h'
+    if (!seconds) return `${formatNumber(0, 1)} h`
     const hours = seconds / 3600
-    return `${hours.toFixed(1)}h`
+    return `${formatNumber(hours, 1)} h`
   }
 
   // The week column is narrow: "109 km", not "108.78 km". Short weeks keep a decimal: "2.5 km".
   function formatWeekDistance(meters: number): string {
-    const [value, unit] = formatDistance(meters).split(' ')
-    const distance = Number(value)
-    return `${distance < 10 ? Number(distance.toFixed(1)) : Math.round(distance)} ${unit}`
+    const units = userStore.profile?.distanceUnits || 'Kilometers'
+    const distance = convertDistance(meters, units)
+    const value = formatNumber(distance, distance < 10 ? 1 : 0, { trimZeros: true })
+    return `${value} ${getDistanceUnitLabel(units)}`
   }
 
   function formatDistance(meters: number): string {

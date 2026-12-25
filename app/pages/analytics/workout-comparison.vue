@@ -451,7 +451,7 @@
 
   function formatDuration(seconds: number | null | undefined) {
     if (!seconds) return '—'
-    if (seconds >= 3600) return `${(seconds / 3600).toFixed(1)} h`
+    if (seconds >= 3600) return `${formatNumber(seconds / 3600, 1)} h`
     return `${Math.round(seconds / 60)} min`
   }
 
@@ -462,7 +462,7 @@
 
   function formatLoad(value: number | null | undefined, suffix?: string) {
     if (value === null || value === undefined) return '—'
-    const rounded = Math.round(value)
+    const rounded = formatNumber(value)
     return suffix ? `${rounded} ${suffix}` : t.value('load_value', { value: rounded })
   }
 
@@ -1007,7 +1007,7 @@
                           <span>{{ formatDuration(workout.durationSec) }}</span>
                           <span>{{ formatDistance(workout.distanceMeters) }}</span>
                           <span v-if="workout.trainingLoad">{{
-                            t('load_value', { value: Math.round(workout.trainingLoad) })
+                            t('load_value', { value: formatNumber(workout.trainingLoad) })
                           }}</span>
                         </div>
                       </div>

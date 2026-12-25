@@ -1237,8 +1237,8 @@
       },
       formatter: (value: any) => {
         if (value === null || value === undefined) return ''
-        if (key === 'sleep' || key === 'weight') return value.toFixed(1)
-        return Math.round(value)
+        if (key === 'sleep' || key === 'weight') return formatNumber(value, 1)
+        return formatNumber(value)
       }
     }
 
@@ -1253,16 +1253,16 @@
       if (key === 'recovery') unit = '%'
       else if (key === 'readinessEstimate') unit = '%'
       else if (key === 'sleep') {
-        unit = 'h'
+        unit = ' h'
         fixed = 1
-      } else if (key === 'hrv') unit = 'ms'
+      } else if (key === 'hrv') unit = ' ms'
       else if (key === 'restingHr') unit = ' bpm'
       else if (key === 'weight') {
         unit = ' ' + userStore.weightUnitLabel
         fixed = 1
       }
 
-      return `${label}: ${value.toFixed(fixed)}${unit}`
+      return `${label}: ${formatNumber(value, fixed)}${unit}`
     }
 
     opts.plugins.tooltip.callbacks = {
@@ -1365,9 +1365,9 @@
 
   const hrvNote = computed(() => {
     if (avgHRV.value === null) return ''
-    const average = t.value('hrv_chart_average', { value: avgHRV.value.toFixed(0) })
+    const average = t.value('hrv_chart_average', { value: formatNumber(avgHRV.value) })
     if (!hrvTrend.value) return average
-    const change = `${hrvTrend.value > 0 ? '+' : ''}${hrvTrend.value.toFixed(1)}`
+    const change = `${hrvTrend.value > 0 ? '+' : ''}${formatNumber(hrvTrend.value, 1)}`
     return `${average}, ${t.value('summary_vs_baseline', { change })}`
   })
 
@@ -1375,7 +1375,7 @@
     const values = periodWellness.value.flatMap((w) => (w.sleepHours ? [w.sleepHours] : []))
     if (!values.length) return ''
     const average = values.reduce((sum, value) => sum + value, 0) / values.length
-    return t.value('sleep_average', { value: average.toFixed(1) })
+    return t.value('sleep_average', { value: formatNumber(average, 1) })
   })
 
   // Latest reading and average of a chart, readable while it is folded.
@@ -1386,8 +1386,8 @@
     if (!values.length) return ''
     const average = values.reduce((sum, value) => sum + value, 0) / values.length
     return t.value('chart_summary', {
-      latest: `${values.at(-1)!.toFixed(digits)}${unit}`,
-      average: `${average.toFixed(digits)}${unit}`
+      latest: `${formatNumber(values.at(-1), digits)}${unit}`,
+      average: `${formatNumber(average, digits)}${unit}`
     })
   }
 

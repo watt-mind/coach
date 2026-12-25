@@ -479,7 +479,7 @@
                   }}</span>
                   <span class="text-sm font-medium">{{
                     event.elevation
-                      ? `${elevationValue(event.elevation)} ${elevationUnit}`
+                      ? `${formatNumber(elevationValue(event.elevation))} ${elevationUnit}`
                       : t('wizard_not_available')
                   }}</span>
                 </div>
@@ -734,7 +734,7 @@
     const distance = event.distance ?? props.goal?.distance
     return distance == null
       ? t.value('wizard_not_available')
-      : `${eventDistanceValue(distance)} ${distanceUnit.value}`
+      : `${formatNumber(eventDistanceValue(distance), 1, { trimZeros: true })} ${distanceUnit.value}`
   }
 
   // Proxy to handle unified date input in Step 3

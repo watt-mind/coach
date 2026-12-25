@@ -1458,7 +1458,7 @@
   }
 
   function formatNullablePercent(value: unknown) {
-    return typeof value === 'number' && Number.isFinite(value) ? `${value.toFixed(1)}%` : '-'
+    return typeof value === 'number' && Number.isFinite(value) ? `${formatNumber(value, 1)}%` : '-'
   }
 
   function formatPace(metersPerSecond: number) {

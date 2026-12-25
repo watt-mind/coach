@@ -196,14 +196,18 @@
       eventTypeLabel(t.value, event.type),
       event.subType ? eventTypeLabel(t.value, event.subType) : null,
       event.isVirtual ? t.value('table_virtual') : null,
-      event.distance ? `${eventDistanceValue(event.distance)} ${distanceUnit.value}` : null,
+      event.distance
+        ? `${formatNumber(eventDistanceValue(event.distance), 1, { trimZeros: true })} ${distanceUnit.value}`
+        : null,
       event.elevation
         ? t.value('table_elevation', {
-            value: elevationValue(event.elevation),
+            value: formatNumber(elevationValue(event.elevation)),
             unit: elevationUnit.value
           })
         : null,
-      event.expectedDuration ? `${event.expectedDuration} h` : null,
+      event.expectedDuration
+        ? `${formatNumber(event.expectedDuration, 2, { trimZeros: true })} h`
+        : null,
       formatLocation(event)
     ]
       .filter(Boolean)

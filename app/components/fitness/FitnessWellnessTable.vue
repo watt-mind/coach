@@ -82,7 +82,7 @@
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
               <div class="font-semibold tabular-nums">
-                {{ item.sleepHours ? item.sleepHours.toFixed(1) + ' h' : '-' }}
+                {{ item.sleepHours ? formatNumber(item.sleepHours, 1) + ' h' : '-' }}
               </div>
               <div v-if="item.sleepScore" class="text-xs font-medium text-muted">
                 {{ t('table_sleep_quality', { score: item.sleepScore }) }}

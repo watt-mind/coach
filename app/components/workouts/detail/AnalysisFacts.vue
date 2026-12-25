@@ -507,8 +507,8 @@
   function formatFactValue(value: unknown, key: string) {
     if (typeof value === 'boolean') return value ? t.value('trainer_yes') : t.value('trainer_no')
     if (typeof value === 'number') {
-      if (key.endsWith('Ratio')) return `${Number((value * 100).toFixed(1))}%`
-      const number = Number.isInteger(value) ? String(value) : value.toFixed(1)
+      if (key.endsWith('Ratio')) return `${formatNumber(value * 100, 1, { trimZeros: true })}%`
+      const number = formatNumber(value, Number.isInteger(value) ? 0 : 1)
       return key.endsWith('Pct') ? `${number}%` : number
     }
     return enumLabel(String(value))

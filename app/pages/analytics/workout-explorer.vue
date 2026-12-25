@@ -769,7 +769,7 @@
 
   function formatDuration(seconds: number | null | undefined) {
     if (!seconds) return '—'
-    if (seconds >= 3600) return `${(seconds / 3600).toFixed(1)} h`
+    if (seconds >= 3600) return `${formatNumber(seconds / 3600, 1)} h`
     return `${Math.round(seconds / 60)} min`
   }
 
@@ -785,13 +785,12 @@
 
   function formatLoad(value: number | null | undefined) {
     if (value === null || value === undefined) return '—'
-    return t.value('load_value', { value: Math.round(value) })
+    return t.value('load_value', { value: formatNumber(value) })
   }
 
   function formatNumberWithUnit(value: number | null | undefined, unit = '') {
     if (value === null || value === undefined) return '—'
-    const rounded =
-      Math.abs(value) >= 100 || Number.isInteger(value) ? Math.round(value) : value.toFixed(1)
+    const rounded = formatNumber(value, Math.abs(value) >= 100 || Number.isInteger(value) ? 0 : 1)
     return `${rounded}${unit ? ` ${unit}` : ''}`
   }
 

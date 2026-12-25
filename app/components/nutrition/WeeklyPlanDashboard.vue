@@ -129,7 +129,8 @@
           {{ t('planned_target') }}
         </p>
         <p class="text-lg font-semibold">
-          {{ weeklyStats.plannedCarbs }} / {{ weeklyStats.targetCarbs }} g
+          {{ formatNumber(weeklyStats.plannedCarbs) }} /
+          {{ formatNumber(weeklyStats.targetCarbs) }} g
         </p>
       </div>
       <div>
@@ -239,7 +240,7 @@
                     >{{ Math.round(sumDurationSec(day.workouts) / 60) }} min</span
                   >
                   <span v-if="sumTss(day.workouts) > 0"
-                    >{{ Math.round(sumTss(day.workouts)) }} TSS</span
+                    >{{ formatNumber(sumTss(day.workouts)) }} TSS</span
                   >
                   <span>{{ day.trainingSourceLabel }}</span>
                 </div>
@@ -305,10 +306,10 @@
             <td class="text-right align-top max-sm:order-2 max-sm:p-0 sm:p-3 sm:pr-5">
               <p v-if="!day.totalCarbs" class="text-sm text-muted">–</p>
               <p v-else class="text-sm font-semibold tabular-nums text-highlighted">
-                {{ Math.round(day.totalCarbs) }} g
+                {{ formatNumber(day.totalCarbs) }} g
               </p>
               <p v-if="day.totalCarbs" class="text-xs font-medium tabular-nums text-muted">
-                {{ t('grams_planned', { grams: Math.round(day.plannedCarbs) }) }}
+                {{ t('grams_planned', { grams: formatNumber(day.plannedCarbs) }) }}
               </p>
               <UProgress
                 v-if="day.totalCarbs"
@@ -404,7 +405,7 @@
                   </p>
                   <p class="text-xs font-medium text-muted">
                     {{ t('item_macros', { carbs: win.targetCarbs, protein: win.targetProtein }) }}
-                    · {{ win.targetKcal }} kcal
+                    · {{ formatNumber(win.targetKcal) }} kcal
                   </p>
                 </div>
                 <UBadge
@@ -437,12 +438,16 @@
                 <div v-if="hasMealDetails(win) && isMealExpanded(win, idx)" class="mt-2">
                   <div class="grid grid-cols-3 gap-2 text-xs font-medium text-muted">
                     <span>{{
-                      t('grams_carbs', { grams: Number(win.meal?.totals?.carbs || 0) })
+                      t('grams_carbs', {
+                        grams: formatNumber(win.meal?.totals?.carbs || 0, 1, { trimZeros: true })
+                      })
                     }}</span>
                     <span>{{
-                      t('grams_protein', { grams: Number(win.meal?.totals?.protein || 0) })
+                      t('grams_protein', {
+                        grams: formatNumber(win.meal?.totals?.protein || 0, 1, { trimZeros: true })
+                      })
                     }}</span>
-                    <span>{{ Number(win.meal?.totals?.kcal || 0) }} kcal</span>
+                    <span>{{ formatNumber(win.meal?.totals?.kcal || 0) }} kcal</span>
                   </div>
                   <p
                     v-if="Number(win.meal?.prepMinutes || 0) > 0 || win.meal?.absorptionType"

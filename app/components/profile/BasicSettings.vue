@@ -531,9 +531,9 @@
               >
                 <UiSportIcon :type="sport.types[0]" size="xs" />
                 <span class="font-medium text-default">{{ sport.types.join(', ') }}</span>
-                <span v-if="sport.ftp" class="ml-auto">{{ sport.ftp }}W</span>
+                <span v-if="sport.ftp" class="ml-auto">{{ sport.ftp }} W</span>
                 <span v-if="sport.lthr" :class="{ 'ml-auto': !sport.ftp }"
-                  >{{ sport.lthr }}bpm</span
+                  >{{ sport.lthr }} bpm</span
                 >
               </div>
             </div>
@@ -812,10 +812,10 @@
     if (!effectiveWeight) return tr('basic_not_set', 'Not set')
 
     if (localProfile.value.weightUnits === 'Pounds') {
-      return `${(effectiveWeight / LBS_TO_KG).toFixed(1)} lbs`
+      return `${formatNumber(effectiveWeight / LBS_TO_KG, 1)} lbs`
     }
 
-    return `${effectiveWeight.toFixed(1)} kg`
+    return `${formatNumber(effectiveWeight, 1)} kg`
   })
 
   const effectiveWeightSummary = computed(() => {

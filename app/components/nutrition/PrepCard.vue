@@ -49,7 +49,7 @@
           {{ t('target_fluid') }}
         </div>
         <div class="text-xl font-semibold text-highlighted">
-          {{ (intraWindow?.targetFluid / 1000).toFixed(1) }} L
+          {{ formatNumber(intraWindow?.targetFluid / 1000, 1) }} L
         </div>
       </div>
       <div class="">
@@ -292,11 +292,11 @@
     return Math.max(0.01, resolvedSettings.value.fuelState1Trigger - 0.01)
   })
 
-  const intensityDisplay = computed(() => resolvedIntensity.value.toFixed(2))
+  const intensityDisplay = computed(() => formatNumber(resolvedIntensity.value, 2))
 
   const thresholdsDisplay = computed(
     () =>
-      `S1<${resolvedSettings.value.fuelState1Trigger.toFixed(2)}\nS2<${resolvedSettings.value.fuelState2Trigger.toFixed(2)}\nS3>${resolvedSettings.value.fuelState2Trigger.toFixed(2)}`
+      `S1<${formatNumber(resolvedSettings.value.fuelState1Trigger, 2)}\nS2<${formatNumber(resolvedSettings.value.fuelState2Trigger, 2)}\nS3>${formatNumber(resolvedSettings.value.fuelState2Trigger, 2)}`
   )
 
   const selectedRule = computed(() => {
@@ -304,19 +304,25 @@
     const s1 = resolvedSettings.value.fuelState1Trigger
     const s2 = resolvedSettings.value.fuelState2Trigger
     if (intensity > s2)
-      return t.value('rule_state3', { intensity: intensity.toFixed(2), s2: s2.toFixed(2) })
+      return t.value('rule_state3', {
+        intensity: formatNumber(intensity, 2),
+        s2: formatNumber(s2, 2)
+      })
     if (intensity > s1)
       return t.value('rule_state2', {
-        intensity: intensity.toFixed(2),
-        s1: s1.toFixed(2),
-        s2: s2.toFixed(2)
+        intensity: formatNumber(intensity, 2),
+        s1: formatNumber(s1, 2),
+        s2: formatNumber(s2, 2)
       })
-    return t.value('rule_state1', { intensity: intensity.toFixed(2), s1: s1.toFixed(2) })
+    return t.value('rule_state1', {
+      intensity: formatNumber(intensity, 2),
+      s1: formatNumber(s1, 2)
+    })
   })
 
   const workoutContextDisplay = computed(() => {
     const hours = Math.max(0, Number(props.durationSec || 0) / 3600)
-    const durationLabel = `${hours.toFixed(1)} h`
+    const durationLabel = `${formatNumber(hours, 1)} h`
     const strategy = props.strategyOverride
       ? String(props.strategyOverride).replaceAll('_', ' ')
       : 'STANDARD'
@@ -327,6 +333,6 @@
     const carbs = Math.round(Number(intraWindow.value?.targetCarbs || 0))
     const fluid = Math.round(Number(intraWindow.value?.targetFluid || 0))
     const sodium = Math.round(Number(intraWindow.value?.targetSodium || 0))
-    return `${carbs} g • ${fluid} ml • ${sodium} mg`
+    return `${formatNumber(carbs)} g • ${formatNumber(fluid)} ml • ${formatNumber(sodium)} mg`
   })
 </script>

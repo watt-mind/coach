@@ -214,14 +214,14 @@
                 "
               >
                 <template v-if="metric.key === 'ctl'">
-                  {{ (pmcData.summary.currentCTL ?? 0).toFixed(0) }}
+                  {{ formatNumber(pmcData.summary.currentCTL ?? 0) }}
                 </template>
                 <template v-else-if="metric.key === 'atl'">
-                  {{ (pmcData.summary.currentATL ?? 0).toFixed(0) }}
+                  {{ formatNumber(pmcData.summary.currentATL ?? 0) }}
                 </template>
                 <template v-else-if="metric.key === 'tsb'">
                   {{ (pmcData.summary.currentTSB ?? 0) > 0 ? '+' : ''
-                  }}{{ (pmcData.summary.currentTSB ?? 0).toFixed(0) }}
+                  }}{{ formatNumber(pmcData.summary.currentTSB ?? 0) }}
                 </template>
               </div>
               <TrendIndicator
@@ -323,7 +323,7 @@
                 </template>
                 <template v-else-if="metric.key === 'weight'">
                   <template v-if="userStore.displayWeight">
-                    {{ userStore.displayWeight.toFixed(1) }}
+                    {{ formatNumber(userStore.displayWeight, 1) }}
                     <span class="text-xs font-normal text-muted">{{
                       userStore.weightUnitLabel
                     }}</span>
@@ -342,7 +342,7 @@
                 </template>
                 <template v-else-if="metric.key === 'wKg'">
                   <template v-if="userStore.currentWkg">
-                    {{ userStore.currentWkg.toFixed(2) }}
+                    {{ formatNumber(userStore.currentWkg, 2) }}
                   </template>
                   <UButton
                     v-else
@@ -359,7 +359,7 @@
                 <template v-else-if="metric.key === 'wPrime'">
                   {{
                     userStore.currentWPrime
-                      ? (userStore.currentWPrime / 1000).toFixed(1) + 'kJ'
+                      ? formatNumber(userStore.currentWPrime / 1000, 1) + ' kJ'
                       : 'N/A'
                   }}
                 </template>
@@ -453,7 +453,7 @@
               <div class="whitespace-nowrap text-sm font-semibold tabular-nums text-highlighted">
                 <template v-if="metric.key === 'sleep'">
                   <template v-if="userStore.profile.recentSleep">
-                    {{ userStore.profile.recentSleep.toFixed(1) }}
+                    {{ formatNumber(userStore.profile.recentSleep, 1) }}
                     <span class="text-xs font-normal text-muted">h</span>
                     <span
                       v-if="
@@ -483,7 +483,7 @@
                 </template>
                 <template v-else-if="metric.key === 'bodyFat'">
                   <template v-if="userStore.profile.recentBodyFat != null">
-                    {{ userStore.profile.recentBodyFat.toFixed(1) }}
+                    {{ formatNumber(userStore.profile.recentBodyFat, 1) }}
                     <span class="text-xs font-normal text-muted">%</span>
                   </template>
                   <template v-else>N/A</template>
@@ -530,7 +530,7 @@
                 </template>
                 <template v-else-if="metric.key === 'skinTemp'">
                   <template v-if="userStore.profile.recentSkinTemp != null">
-                    {{ userStore.profile.recentSkinTemp.toFixed(2) }}
+                    {{ formatNumber(userStore.profile.recentSkinTemp, 2) }}
                     <span class="text-xs font-normal text-muted">°C</span>
                   </template>
                   <template v-else>N/A</template>

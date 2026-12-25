@@ -17,22 +17,24 @@
       <UiStatCard
         flat
         :label="t('summary_fitness_ctl')"
-        :value="pmcData?.summary?.currentCTL?.toFixed(0) || '-'"
+        :value="
+          pmcData?.summary?.currentCTL == null ? '-' : formatNumber(pmcData.summary.currentCTL)
+        "
         :loading="loadingPMC"
       >
         <span v-if="ctlChange !== 0" class="text-muted">
-          {{ t('summary_ctl_change', { change: signed(ctlChange.toFixed(1)) }) }}
+          {{ t('summary_ctl_change', { change: signed(ctlChange) }) }}
         </span>
       </UiStatCard>
 
       <UiStatCard
         flat
         :label="t('summary_weekly_tss')"
-        :value="Math.round(currentWeekTss)"
+        :value="formatNumber(currentWeekTss)"
         :loading="loadingPMC"
       >
         <span class="text-muted">{{
-          t('summary_avg_tss_week', { tss: Math.round(avgWeeklyTss) })
+          t('summary_avg_tss_week', { tss: formatNumber(avgWeeklyTss) })
         }}</span>
       </UiStatCard>
     </div>
@@ -54,5 +56,5 @@
     avgWeeklyTss: number
   }>()
 
-  const signed = (value: number | string) => `${Number(value) > 0 ? '+' : ''}${value}`
+  const signed = (value: number) => `${value > 0 ? '+' : ''}${formatNumber(value, 1)}`
 </script>

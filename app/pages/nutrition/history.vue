@@ -115,13 +115,13 @@
             />
             <UiStatCard
               :label="t('history_stat_avg_score')"
-              :value="avgScore !== null ? avgScore.toFixed(1) : '-'"
+              :value="avgScore !== null ? formatNumber(avgScore, 1) : '-'"
               icon="i-ph-star-bold"
               :loading="loading"
             />
             <UiStatCard
               :label="t('history_stat_avg_calories')"
-              :value="avgCalories ? Math.round(avgCalories) : '-'"
+              :value="avgCalories ? formatNumber(avgCalories) : '-'"
               icon="i-ph-fire-bold"
               :loading="loading"
             />
@@ -457,24 +457,26 @@
                     </td>
                     <td class="px-4 py-4 whitespace-nowrap text-sm text-toned">
                       <span v-if="nutrition.calories">
-                        {{ nutrition.calories }}
+                        {{ formatNumber(nutrition.calories) }}
                         <span v-if="nutrition.caloriesGoal" class="text-xs text-muted">
-                          / {{ nutrition.caloriesGoal }} kcal
+                          / {{ formatNumber(nutrition.caloriesGoal) }} kcal
                         </span>
                       </span>
                       <span v-else class="text-muted">-</span>
                     </td>
                     <td class="px-4 py-4 whitespace-nowrap text-sm text-toned">
-                      {{ nutrition.protein ? Math.round(nutrition.protein) + ' g' : '-' }}
+                      {{ nutrition.protein ? formatNumber(nutrition.protein) + ' g' : '-' }}
                     </td>
                     <td class="px-4 py-4 whitespace-nowrap text-sm text-toned">
-                      {{ nutrition.carbs ? Math.round(nutrition.carbs) + ' g' : '-' }}
+                      {{ nutrition.carbs ? formatNumber(nutrition.carbs) + ' g' : '-' }}
                     </td>
                     <td class="px-4 py-4 whitespace-nowrap text-sm text-toned">
-                      {{ nutrition.fat ? Math.round(nutrition.fat) + ' g' : '-' }}
+                      {{ nutrition.fat ? formatNumber(nutrition.fat) + ' g' : '-' }}
                     </td>
                     <td class="px-4 py-4 whitespace-nowrap text-sm text-toned">
-                      {{ nutrition.waterMl ? (nutrition.waterMl / 1000).toFixed(1) + ' L' : '-' }}
+                      {{
+                        nutrition.waterMl ? formatNumber(nutrition.waterMl / 1000, 1) + ' L' : '-'
+                      }}
                     </td>
                     <td class="px-4 py-4 whitespace-nowrap text-sm">
                       <span

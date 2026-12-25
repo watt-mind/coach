@@ -937,7 +937,7 @@
   "modal_promote_title": "Promuovi allenamento",
   "modal_share_desc": "Crea un link di sola lettura a questo allenamento e condividilo direttamente sulle piattaforme social.",
   "modal_share_title": "Condividi allenamento",
-  "nutrition_adjustment_desc": "Sessione significativamente più dura del previsto (+{delta}% kJ). Si consigliano {carbs}g di carboidrati aggiuntivi nelle prossime 4 ore.",
+  "nutrition_adjustment_desc": "Sessione significativamente più dura del previsto (+{delta}% kJ). Si consigliano {carbs} g di carboidrati aggiuntivi nelle prossime 4 ore.",
   "nutrition_digestion_great": "Ottima",
   "nutrition_digestion_header": "Digestione e benessere dello stomaco",
   "nutrition_digestion_poor": "Scarsa",

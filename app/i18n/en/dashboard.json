@@ -129,7 +129,7 @@
   "hydration_modal_replacement_manual": "Added from your configured sweat rate setting.",
   "hydration_modal_replacement_estimated": "Estimated from planned workout intensity and temperature via sweat-rate table.",
   "hydration_modal_sweat_rate": "Implied sweat rate",
-  "hydration_modal_sweat_rate_desc": "Replacement / planned training duration ({hours}h).",
+  "hydration_modal_sweat_rate_desc": "Replacement / planned training duration ({hours} h).",
   "hydration_card_of_target": "of {target} target",
   "hydration_card_on_track": "Hydration is on track. Keep intake steady across the rest of the day.",
   "hydration_card_quick_add": "Quick add",

@@ -78,7 +78,7 @@
 
   const displayScore = computed(() => {
     if (!props.score) return '–'
-    return Number.isInteger(props.score) ? props.score.toString() : props.score.toFixed(1)
+    return formatNumber(props.score, Number.isInteger(props.score) ? 0 : 1)
   })
 
   // Colour only where it asks for attention: a good score needs none.

@@ -70,7 +70,7 @@
             <span class="text-xs font-medium text-muted">TSS</span>
             <div class="flex items-baseline gap-1">
               <span class="text-xl sm:text-2xl font-semibold tabular-nums text-highlighted">
-                {{ Math.round(workout.tss) }}
+                {{ formatNumber(workout.tss) }}
               </span>
             </div>
           </div>
@@ -125,7 +125,7 @@
             }}</span>
             <div class="flex items-baseline gap-1 truncate">
               <span class="text-base sm:text-lg font-semibold text-highlighted tabular-nums">{{
-                elevationGainValue(workout.elevationGain)
+                formatNumber(elevationGainValue(workout.elevationGain))
               }}</span>
               <span class="text-xs font-medium text-muted">{{ elevationUnitLabel }}</span>
             </div>

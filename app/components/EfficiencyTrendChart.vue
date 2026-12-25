@@ -123,7 +123,7 @@
         anchor: 'end' as const,
         offset: 4,
         font: { size: 12, weight: 500 },
-        formatter: (value: any) => value?.y?.toFixed(2) ?? ''
+        formatter: (value: any) => (value?.y == null ? '' : formatNumber(value.y, 2))
       },
       tooltip: {
         ...theme.colors.value.chartTooltip,
@@ -140,7 +140,7 @@
             return timestamp ? formatDateTime(timestamp, 'MMM d, yyyy h:mm a') : ''
           },
           label: function (context: any) {
-            return t.value('chart_efficiency_value', { value: context.parsed.y.toFixed(2) })
+            return t.value('chart_efficiency_value', { value: formatNumber(context.parsed.y, 2) })
           }
         }
       }

@@ -376,9 +376,9 @@
               }
 
               if (p.eventFluid > 0) {
-                lines.push(t.value('chart_fluid_intake', { ml: p.eventFluid }))
+                lines.push(t.value('chart_fluid_intake', { ml: formatNumber(p.eventFluid) }))
               } else if (p.fluidDeficit > 0) {
-                lines.push(t.value('chart_fluid_debt', { ml: Math.round(p.fluidDeficit) }))
+                lines.push(t.value('chart_fluid_debt', { ml: formatNumber(p.fluidDeficit) }))
               }
 
               return lines

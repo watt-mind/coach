@@ -116,7 +116,7 @@
             :class="percentDiff >= 0 ? 'text-success' : 'text-warning'"
           >
             <UIcon :name="diffIcon" class="size-4" />
-            {{ Math.abs(percentDiff).toFixed(1) }}%
+            {{ formatNumber(Math.abs(percentDiff), 1) }}%
           </dd>
         </div>
       </dl>
@@ -355,7 +355,7 @@
   const formatValue = (val: number) => {
     if (val === null || val === undefined) return '0'
     // Whole numbers, except for small ones: a month with little training still needs its scale.
-    return val.toLocaleString(undefined, { maximumFractionDigits: Math.abs(val) < 10 ? 1 : 0 })
+    return formatNumber(val, Math.abs(val) < 10 ? 1 : 0, { trimZeros: true })
   }
 
   // Chart Logic

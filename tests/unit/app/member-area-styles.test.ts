@@ -119,4 +119,15 @@ describe('member area styles', () => {
 
     expect(found).toEqual([])
   })
+
+  it('writes numbers the way the interface language does', () => {
+    // toFixed() always writes a point. Text goes through formatNumber().
+    const found = files.filter((file) =>
+      (readFileSync(join(APP, file), 'utf8').match(/\{\{(?:(?!\}\})[\s\S])*\}\}/g) ?? []).some(
+        (interpolation) => interpolation.includes('.toFixed(')
+      )
+    )
+
+    expect(found).toEqual([])
+  })
 })

@@ -327,7 +327,7 @@
       {
         label: (context: any) => {
           const sleep = context.dataset.yAxisID === 'y2'
-          return `${context.dataset.label}: ${context.parsed.y.toFixed(sleep ? 1 : 0)}${sleep ? 'h' : 'ms'}`
+          return `${context.dataset.label}: ${formatNumber(context.parsed.y, sleep ? 1 : 0)} ${sleep ? 'h' : 'ms'}`
         },
         afterBody: (items: any[]) => {
           const hrvItem = items.find((i) => i.dataset.label === t.value('chart_hrv_title'))

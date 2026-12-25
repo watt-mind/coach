@@ -599,7 +599,7 @@
                   class="text-center"
                 >
                   <div class="text-2xl font-semibold text-primary">
-                    {{ Math.round(report.analysisJson.metrics_summary.total_duration_minutes) }}
+                    {{ formatNumber(report.analysisJson.metrics_summary.total_duration_minutes) }}
                   </div>
                   <div class="text-sm text-toned mt-1">
                     {{ tr('minutes', 'Minutes') }}
@@ -608,7 +608,7 @@
 
                 <div v-if="report.analysisJson.metrics_summary.total_tss" class="text-center">
                   <div class="text-2xl font-semibold text-primary">
-                    {{ Math.round(report.analysisJson.metrics_summary.total_tss) }}
+                    {{ formatNumber(report.analysisJson.metrics_summary.total_tss) }}
                   </div>
                   <div class="text-sm text-toned mt-1">
                     {{ tr('total_tss', 'Total TSS') }}
@@ -617,7 +617,7 @@
 
                 <div v-if="report.analysisJson.metrics_summary.avg_power" class="text-center">
                   <div class="text-2xl font-semibold text-primary">
-                    {{ Math.round(report.analysisJson.metrics_summary.avg_power) }}W
+                    {{ Math.round(report.analysisJson.metrics_summary.avg_power) }} W
                   </div>
                   <div class="text-sm text-toned mt-1">
                     {{ tr('avg_power', 'Avg Power') }}
@@ -700,7 +700,9 @@
                   <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-2 text-sm text-toned">
                     <span v-if="rn.nutrition.calories">
                       {{
-                        tr('nutrition_calories', '{value} cal', { value: rn.nutrition.calories })
+                        tr('nutrition_calories', '{value} cal', {
+                          value: formatNumber(rn.nutrition.calories)
+                        })
                       }}
                       <span v-if="rn.nutrition.caloriesGoal" class="text-xs">
                         ({{
@@ -710,17 +712,27 @@
                     </span>
                     <span v-if="rn.nutrition.protein">
                       {{
-                        tr('nutrition_protein', '{value}g protein', { value: rn.nutrition.protein })
+                        tr('nutrition_protein', '{value} g protein', {
+                          value: formatNumber(rn.nutrition.protein, 1, { trimZeros: true })
+                        })
                       }}
                       <span v-if="rn.nutrition.proteinGoal" class="text-xs">
                         ({{ Math.round((rn.nutrition.protein / rn.nutrition.proteinGoal) * 100) }}%)
                       </span>
                     </span>
                     <span v-if="rn.nutrition.carbs">
-                      {{ tr('nutrition_carbs', '{value}g carbs', { value: rn.nutrition.carbs }) }}
+                      {{
+                        tr('nutrition_carbs', '{value} g carbs', {
+                          value: formatNumber(rn.nutrition.carbs, 1, { trimZeros: true })
+                        })
+                      }}
                     </span>
                     <span v-if="rn.nutrition.fat">
-                      {{ tr('nutrition_fat', '{value}g fat', { value: rn.nutrition.fat }) }}
+                      {{
+                        tr('nutrition_fat', '{value} g fat', {
+                          value: formatNumber(rn.nutrition.fat, 1, { trimZeros: true })
+                        })
+                      }}
                     </span>
                   </div>
                 </div>
@@ -778,7 +790,7 @@
                     </span>
                     <span v-if="rw.workout.averageWatts">
                       {{
-                        tr('workout_avg_watts', '{value}W avg', { value: rw.workout.averageWatts })
+                        tr('workout_avg_watts', '{value} W avg', { value: rw.workout.averageWatts })
                       }}
                     </span>
                     <span v-if="rw.workout.tss"> {{ Math.round(rw.workout.tss) }} TSS </span>
@@ -821,7 +833,7 @@
               <div class="flex items-center justify-between text-sm text-toned">
                 <span>{{
                   tr('confidence', 'Confidence: {value}%', {
-                    value: (report.suggestions.confidence * 100).toFixed(0)
+                    value: formatNumber(report.suggestions.confidence * 100)
                   })
                 }}</span>
                 <span>{{ tr('model', 'Model: {version}', { version: report.modelVersion }) }}</span>

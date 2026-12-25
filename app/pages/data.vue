@@ -263,7 +263,7 @@
                     <span v-else class="text-muted">-</span>
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ data.hrv ? Math.round(data.hrv) + ' ms' : '-' }}
+                    {{ data.hrv ? formatNumber(data.hrv) + ' ms' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ data.restingHr ? data.restingHr + ' bpm' : '-' }}
@@ -508,7 +508,7 @@
                     {{ event.distance ? formatDistance(event.distance * 1000) : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned tabular-nums">
-                    {{ event.elevation ? event.elevation + ' m' : '-' }}
+                    {{ event.elevation ? formatNumber(event.elevation) + ' m' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ event.terrain ? terrainLabel(event.terrain) : '-' }}
@@ -651,7 +651,7 @@
                     {{ formatDuration(workout.durationSec) }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ workout.trainingLoad ? Math.round(workout.trainingLoad) : '-' }}
+                    {{ workout.trainingLoad ? formatNumber(workout.trainingLoad) : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span
@@ -837,24 +837,24 @@
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     <span v-if="nutrition.calories">
-                      {{ nutrition.calories }}
+                      {{ formatNumber(nutrition.calories) }}
                       <span v-if="nutrition.caloriesGoal" class="text-xs text-muted">
-                        / {{ nutrition.caloriesGoal }} kcal
+                        / {{ formatNumber(nutrition.caloriesGoal) }} kcal
                       </span>
                     </span>
                     <span v-else class="text-muted">-</span>
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ nutrition.protein ? Math.round(nutrition.protein) + ' g' : '-' }}
+                    {{ nutrition.protein ? formatNumber(nutrition.protein) + ' g' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ nutrition.carbs ? Math.round(nutrition.carbs) + ' g' : '-' }}
+                    {{ nutrition.carbs ? formatNumber(nutrition.carbs) + ' g' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ nutrition.fat ? Math.round(nutrition.fat) + ' g' : '-' }}
+                    {{ nutrition.fat ? formatNumber(nutrition.fat) + ' g' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ nutrition.waterMl ? (nutrition.waterMl / 1000).toFixed(1) + ' L' : '-' }}
+                    {{ nutrition.waterMl ? formatNumber(nutrition.waterMl / 1000, 1) + ' L' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span

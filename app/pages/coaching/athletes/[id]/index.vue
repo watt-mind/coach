@@ -942,13 +942,13 @@
   }
 
   function formatMetricNumber(value: number | null | undefined) {
-    return value === null || value === undefined ? '–' : Math.round(value).toString()
+    return formatNumber(value)
   }
 
   function formatSignedMetricNumber(value: number | null | undefined) {
     if (value === null || value === undefined) return '–'
     const rounded = Math.round(value)
-    return rounded > 0 ? `+${rounded}` : `${rounded}`
+    return rounded > 0 ? `+${formatNumber(rounded)}` : formatNumber(rounded)
   }
 
   function formatDayShort(date: string) {
@@ -975,7 +975,7 @@
 
   function formatTss(tss: number | null | undefined) {
     if (tss === null || tss === undefined) return '–'
-    return `${Math.round(tss)} TSS`
+    return `${formatNumber(tss)} TSS`
   }
 
   function getDaysUntil(date: string) {

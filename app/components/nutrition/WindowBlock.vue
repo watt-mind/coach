@@ -31,10 +31,12 @@
         >
           <span class="block text-sm tabular-nums text-muted">
             <template v-if="hasLogged">
-              <span class="font-semibold text-highlighted">{{ Math.round(carbsLogged) }}</span>
-              {{ carbsPlanned > 0 ? `/ ${Math.round(carbsPlanned)} g` : 'g' }}
+              <span class="font-semibold text-highlighted">{{ formatNumber(carbsLogged) }}</span>
+              {{ carbsPlanned > 0 ? `/ ${formatNumber(carbsPlanned)} g` : 'g' }}
             </template>
-            <span v-else class="font-semibold text-default">{{ Math.round(carbsPlanned) }} g</span>
+            <span v-else class="font-semibold text-default"
+              >{{ formatNumber(carbsPlanned) }} g</span
+            >
           </span>
           <span class="block text-xs text-muted">{{ t('tab_carbs') }}</span>
         </component>
@@ -85,7 +87,7 @@
         <div v-if="showIntraScript" class="text-sm text-default">
           <p>
             <span class="font-medium">
-              {{ t('carbs_per_hour', { grams: Math.round(targetCarbs / windowHours) }) }}
+              {{ t('carbs_per_hour', { grams: formatNumber(targetCarbs / windowHours) }) }}
             </span>
             <span class="text-muted">({{ getGelCountLabel(targetCarbs) }})</span>
           </p>
@@ -97,8 +99,9 @@
         </div>
 
         <p v-if="showHydration" class="text-sm tabular-nums text-muted">
-          {{ t('fluid_target') }}: {{ (targetFluid || 0) / 1000 }} L · {{ t('sodium_target') }}:
-          {{ targetSodium || 0 }} mg
+          {{ t('fluid_target') }}:
+          {{ formatNumber((targetFluid || 0) / 1000, 2, { trimZeros: true }) }} L ·
+          {{ t('sodium_target') }}: {{ formatNumber(targetSodium || 0) }} mg
         </p>
 
         <p v-if="showSuggestion" class="max-w-prose text-sm text-toned">
@@ -152,7 +155,7 @@
       <div class="space-y-4">
         <div>
           <p class="text-3xl font-semibold tabular-nums text-highlighted">
-            {{ Math.round(targetCarbs) }} <span class="text-base text-muted">g</span>
+            {{ formatNumber(targetCarbs) }} <span class="text-base text-muted">g</span>
           </p>
           <p class="text-xs font-medium text-muted">{{ t('window_target') }}</p>
         </div>
@@ -160,12 +163,12 @@
         <div class="divide-y divide-default">
           <div class="flex items-center justify-between gap-3 py-3 text-sm">
             <span class="text-muted">{{ t('logged_window') }}</span>
-            <span class="font-semibold text-highlighted">{{ Math.round(carbsLogged) }} g</span>
+            <span class="font-semibold text-highlighted">{{ formatNumber(carbsLogged) }} g</span>
           </div>
           <div class="flex items-center justify-between gap-3 py-3 text-sm">
             <span class="text-muted">{{ t('remaining_window') }}</span>
             <span class="font-semibold text-highlighted"
-              >{{ Math.round(windowRemainingCarbs) }} g</span
+              >{{ formatNumber(windowRemainingCarbs) }} g</span
             >
           </div>
           <div class="flex items-center justify-between gap-3 py-3 text-sm">
@@ -274,17 +277,17 @@
   const emit = defineEmits(['add', 'addAi', 'edit'])
 
   function formatMacro(val: number | string | undefined) {
-    if (val === undefined || val === null) return 0
+    if (val === undefined || val === null) return '0'
     const num = typeof val === 'string' ? parseFloat(val) : val
-    if (isNaN(num)) return 0
-    return Math.round(num * 10) / 10
+    if (isNaN(num)) return '0'
+    return formatNumber(num, 1, { trimZeros: true })
   }
 
   function formatKcal(val: number | string | undefined) {
-    if (val === undefined || val === null) return 0
+    if (val === undefined || val === null) return '0'
     const num = typeof val === 'string' ? parseFloat(val) : val
-    if (isNaN(num)) return 0
-    return Math.round(num)
+    if (isNaN(num)) return '0'
+    return formatNumber(num)
   }
 
   const start = computed(() => new Date(props.startTime))

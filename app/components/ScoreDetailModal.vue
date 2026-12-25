@@ -207,7 +207,7 @@
 
   const displayScore = computed(() => {
     if (props.score === null || props.score === undefined) return '--'
-    return Number.isInteger(props.score) ? props.score.toString() : props.score.toFixed(1)
+    return formatNumber(props.score, Number.isInteger(props.score) ? 0 : 1)
   })
 
   const scoreColorClass = computed(() => {

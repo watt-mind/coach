@@ -1162,7 +1162,7 @@
           label: personalBestLabel(tProfile.value, pb.type),
           text: isTime
             ? personalBestTime(pb.value)
-            : `${pb.unit === 'm' ? elevationValue(pb.value) : Math.round(pb.value)} ${
+            : `${pb.unit === 'm' ? formatNumber(elevationValue(pb.value)) : formatNumber(pb.value)} ${
                 pb.unit === 'm' ? elevationUnit.value : (pb.unit ?? '')
               }`.trim()
         }
@@ -1215,21 +1215,21 @@
         key: 'tss',
         label: t.value('metrics_tss'),
         metricKey: 'TSS (Load)',
-        value: workout.value.tss.toFixed(1)
+        value: formatNumber(workout.value.tss, 1)
       })
     if (workout.value.intensity)
       metrics.push({
         key: 'intensity',
         label: t.value('detail_intensity_if'),
         metricKey: 'Intensity (IF)',
-        value: workout.value.intensity.toFixed(2)
+        value: formatNumber(workout.value.intensity, 2)
       })
     if (workout.value.trainingLoad)
       metrics.push({
         key: 'load',
         label: t.value('detail_training_load'),
         metricKey: 'Training Load',
-        value: workout.value.trainingLoad.toFixed(0)
+        value: formatNumber(workout.value.trainingLoad, 0)
       })
 
     // Heart Rate
@@ -1275,14 +1275,14 @@
         key: 'vi',
         label: t.value('detail_vi'),
         metricKey: 'Variability Index (VI)',
-        value: workout.value.variabilityIndex.toFixed(2)
+        value: formatNumber(workout.value.variabilityIndex, 2)
       })
     if (workout.value.efficiencyFactor)
       metrics.push({
         key: 'ef',
         label: t.value('detail_ef'),
         metricKey: 'Efficiency Factor (EF)',
-        value: workout.value.efficiencyFactor.toFixed(2)
+        value: formatNumber(workout.value.efficiencyFactor, 2)
       })
 
     // Others
@@ -1298,7 +1298,7 @@
         key: 'calories',
         label: t.value('metrics_calories'),
         metricKey: 'Calories',
-        value: `${workout.value.calories} kcal`
+        value: `${formatNumber(workout.value.calories)} kcal`
       })
     if (workout.value.elevationGain)
       metrics.push({
@@ -1312,48 +1312,48 @@
         key: 'kj',
         label: t.value('detail_work_kj'),
         metricKey: 'Work (kJ)',
-        value: `${workout.value.kilojoules} kJ`
+        value: `${formatNumber(workout.value.kilojoules)} kJ`
       })
     if (workout.value.strainScore)
       metrics.push({
         key: 'strain',
         label: t.value('detail_strain_score'),
         metricKey: 'Strain Score',
-        value: workout.value.strainScore.toFixed(1)
+        value: formatNumber(workout.value.strainScore, 1)
       })
     if (workout.value.hrLoad)
       metrics.push({
         key: 'hrLoad',
         label: t.value('detail_hr_load'),
         metricKey: 'HR Load',
-        value: workout.value.hrLoad.toFixed(0)
+        value: formatNumber(workout.value.hrLoad, 0)
       })
     if (workout.value.workAboveFtp)
       metrics.push({
         key: 'workAboveFtp',
         label: t.value('metrics_work') + ' > FTP',
         metricKey: 'Work > FTP',
-        value: `${(workout.value.workAboveFtp / 1000).toFixed(1)} kJ`
+        value: `${formatNumber(workout.value.workAboveFtp / 1000, 1)} kJ`
       })
     if (workout.value.wBalDepletion)
       metrics.push({
         key: 'wBal',
         label: t.value('detail_wbal_depletion'),
         metricKey: "W' Bal Depletion",
-        value: `${(workout.value.wBalDepletion / 1000).toFixed(1)} kJ`
+        value: `${formatNumber(workout.value.wBalDepletion / 1000, 1)} kJ`
       })
     if (workout.value.wPrime)
       metrics.push({
         key: 'wPrime',
         label: "W'",
-        value: `${(workout.value.wPrime / 1000).toFixed(1)} kJ`
+        value: `${formatNumber(workout.value.wPrime / 1000, 1)} kJ`
       })
     if (workout.value.carbsUsed)
       metrics.push({
         key: 'carbs',
         label: t.value('metrics_carbs'),
         metricKey: 'Carbs Used',
-        value: `${workout.value.carbsUsed} g`
+        value: `${formatNumber(workout.value.carbsUsed)} g`
       })
 
     // Training status
@@ -1362,14 +1362,14 @@
         key: 'ctl',
         label: t.value('detail_ctl_fitness'),
         metricKey: 'CTL (Fitness)',
-        value: workout.value.ctl.toFixed(1)
+        value: formatNumber(workout.value.ctl, 1)
       })
     if (workout.value.atl)
       metrics.push({
         key: 'atl',
         label: t.value('detail_atl_fatigue'),
         metricKey: 'ATL (Fatigue)',
-        value: workout.value.atl.toFixed(1)
+        value: formatNumber(workout.value.atl, 1)
       })
     if (workout.value.ftp)
       metrics.push({
@@ -1471,7 +1471,7 @@
           key: 'fitTotalCalories',
           label: t.value('metrics_calories'),
           metricKey: 'Calories',
-          value: `${Math.round(sessionSummary.totalCalories)} kcal`,
+          value: `${formatNumber(sessionSummary.totalCalories)} kcal`,
           source: 'fit'
         })
 
@@ -1522,7 +1522,7 @@
           key: 'fitTss',
           label: t.value('metrics_tss'),
           metricKey: 'TSS',
-          value: Number(sessionSummary.trainingStressScore).toFixed(1),
+          value: formatNumber(sessionSummary.trainingStressScore, 1),
           source: 'fit'
         })
     }
@@ -2300,7 +2300,7 @@
       },
       (w.tss || w.trainingLoad) && {
         label: t.value('detail_tss_load'),
-        value: Math.round(w.tss || w.trainingLoad)
+        value: formatNumber(w.tss || w.trainingLoad)
       },
       isPaceSport.value && speedNumber,
       w.averageWatts && { label: t.value('metrics_avg_power'), value: w.averageWatts, unit: 'W' },
@@ -2308,11 +2308,11 @@
       w.averageHr && { label: t.value('metrics_avg_hr'), value: w.averageHr, unit: 'bpm' },
       w.elevationGain && {
         label: t.value('detail_gain'),
-        value: Math.round(convertElevation(w.elevationGain, units.value)),
+        value: formatNumber(convertElevation(w.elevationGain, units.value)),
         unit: getElevationUnitLabel(units.value)
       },
       !isPaceSport.value && speedNumber,
-      w.intensity && { label: t.value('metrics_if'), value: w.intensity.toFixed(2) },
+      w.intensity && { label: t.value('metrics_if'), value: formatNumber(w.intensity, 2) },
       w.maxWatts && { label: t.value('metrics_max_power'), value: w.maxWatts, unit: 'W' },
       w.maxHr && { label: t.value('metrics_max_hr'), value: w.maxHr, unit: 'bpm' },
       w.averageCadence && {
@@ -2320,8 +2320,16 @@
         value: w.averageCadence,
         unit: 'rpm'
       },
-      w.kilojoules && { label: t.value('metrics_work'), value: w.kilojoules, unit: 'kJ' },
-      w.calories && { label: t.value('metrics_calories'), value: w.calories, unit: 'kcal' },
+      w.kilojoules && {
+        label: t.value('metrics_work'),
+        value: formatNumber(w.kilojoules),
+        unit: 'kJ'
+      },
+      w.calories && {
+        label: t.value('metrics_calories'),
+        value: formatNumber(w.calories),
+        unit: 'kcal'
+      },
       w.rpe && { label: 'RPE', value: w.rpe, unit: '/10' }
     ].filter(Boolean) as { label: string; value: string | number; unit?: string }[]
   })
@@ -2370,7 +2378,7 @@
         label: t.value('detail_load_tss'),
         help: tt.value('tss_load'),
         metric: load,
-        value: load
+        value: formatNumber(load)
       }
     ]
   })
@@ -2388,7 +2396,7 @@
   const fuelingSummary = computed(() => {
     const [calories, carbs] = nutritionEstimate.value ?? []
     return joinSummary(
-      calories && `${calories.value} ${calories.unit}`,
+      calories && `${formatNumber(calories.value)} ${calories.unit}`,
       carbs && `${carbs.label} ${carbs.value} ${carbs.unit}`
     )
   })
@@ -2404,7 +2412,7 @@
   const decouplingSummary = computed(() => {
     const decoupling = intervalAnalysis.value?.advanced?.decoupling
     return typeof decoupling === 'number'
-      ? `${t.value('metrics_decoupling')} ${decoupling.toFixed(1)}%`
+      ? `${t.value('metrics_decoupling')} ${formatNumber(decoupling, 1)}%`
       : undefined
   })
 
@@ -2428,8 +2436,8 @@
   const efficiencySummary = computed(() => {
     const { variabilityIndex, efficiencyFactor } = workout.value ?? {}
     return joinSummary(
-      variabilityIndex && `${t.value('metrics_vi')} ${variabilityIndex.toFixed(2)}`,
-      efficiencyFactor && `${t.value('metrics_efficiency')} ${efficiencyFactor.toFixed(2)}`
+      variabilityIndex && `${t.value('metrics_vi')} ${formatNumber(variabilityIndex, 2)}`,
+      efficiencyFactor && `${t.value('metrics_efficiency')} ${formatNumber(efficiencyFactor, 2)}`
     )
   })
 

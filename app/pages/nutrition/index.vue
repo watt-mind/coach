@@ -807,7 +807,7 @@
       strategy.value.hydrationStatus as string
     ]
     if (!level) return t.value('hydration_level_balanced')
-    return `${t.value('hydration_status_debt')}: ${(debt / 1000).toFixed(1)} L`
+    return `${t.value('hydration_status_debt')}: ${formatNumber(debt / 1000, 1)} L`
   })
 
   const recentSummary = computed(() => {

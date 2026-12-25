@@ -17,13 +17,13 @@
       <UiStatCard
         flat
         :label="t('highlights_training_load')"
-        :value="Math.round(data?.period.totalTSS || 0)"
+        :value="formatNumber(data?.period.totalTSS || 0)"
         :unit="t('highlights_points')"
       />
       <UiStatCard
         flat
         :label="t('highlights_load_ratio')"
-        :value="hasRatio ? data!.load.workloadRatio.toFixed(2) : '–'"
+        :value="hasRatio ? formatNumber(data!.load.workloadRatio, 2) : '–'"
       >
         <template #badge>
           <UBadge :color="ratio.color" size="sm" variant="subtle" class="ml-1">
@@ -74,9 +74,7 @@
 
   const formatDuration = (seconds: number | undefined) => {
     if (!seconds) return '0'
-    const hours = Math.floor(seconds / 3600)
-    const minutes = Math.floor((seconds % 3600) / 60)
-    return `${hours}:${minutes.toString().padStart(2, '0')}`
+    return formatNumber(seconds / 3600, 1)
   }
 
   // After one or two weeks the long-term load is still near zero, and any session looks risky.

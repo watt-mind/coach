@@ -141,7 +141,7 @@
                   <span class="text-muted ml-1"
                     >({{
                       totalTime > 0
-                        ? (((timeInZones[Number(index)] || 0) / totalTime) * 100).toFixed(1)
+                        ? formatNumber(((timeInZones[Number(index)] || 0) / totalTime) * 100, 1)
                         : 0
                     }}%)</span
                   >
@@ -286,9 +286,9 @@
         type: 'HIIT',
         description: t.value('zone_desc_hiit'),
         distribution: t.value('zone_dist_hiit', {
-          high: z4z5.toFixed(0),
-          tempo: z3.toFixed(0),
-          easy: z1z2.toFixed(0)
+          high: formatNumber(z4z5),
+          tempo: formatNumber(z3),
+          easy: formatNumber(z1z2)
         }),
         confidence: Math.min(100, z4z5 * 2)
       }
@@ -299,9 +299,9 @@
         type: 'Threshold',
         description: t.value('zone_desc_threshold'),
         distribution: t.value('zone_dist_threshold', {
-          tempo: (z3 + (percentages[3] || 0)).toFixed(0),
-          easy: z1z2.toFixed(0),
-          hard: (percentages[4] || 0).toFixed(0)
+          tempo: formatNumber(z3 + (percentages[3] || 0)),
+          easy: formatNumber(z1z2),
+          hard: formatNumber(percentages[4] || 0)
         }),
         confidence: Math.min(100, (z3 + (percentages[3] || 0)) * 1.5)
       }
@@ -312,9 +312,9 @@
         type: 'Polarized',
         description: t.value('zone_desc_polarized'),
         distribution: t.value('zone_dist_standard', {
-          easy: z1z2.toFixed(0),
-          tempo: z3.toFixed(0),
-          hard: z4z5.toFixed(0)
+          easy: formatNumber(z1z2),
+          tempo: formatNumber(z3),
+          hard: formatNumber(z4z5)
         }),
         confidence: Math.min(100, (z1z2 + z4z5) / 2)
       }
@@ -325,9 +325,9 @@
         type: 'Base',
         description: t.value('zone_desc_base'),
         distribution: t.value('zone_dist_base', {
-          easy: z1z2.toFixed(0),
-          tempo: z3.toFixed(0),
-          hard: z4z5.toFixed(0)
+          easy: formatNumber(z1z2),
+          tempo: formatNumber(z3),
+          hard: formatNumber(z4z5)
         }),
         confidence: Math.min(100, z1z2)
       }
@@ -341,9 +341,9 @@
         type: 'Pyramidal',
         description: t.value('zone_desc_pyramidal'),
         distribution: t.value('zone_dist_standard', {
-          easy: z1z2.toFixed(0),
-          tempo: z3.toFixed(0),
-          hard: z4z5.toFixed(0)
+          easy: formatNumber(z1z2),
+          tempo: formatNumber(z3),
+          hard: formatNumber(z4z5)
         }),
         confidence: 70
       }
@@ -354,9 +354,9 @@
         type: 'Mixed',
         description: t.value('zone_desc_mixed'),
         distribution: t.value('zone_dist_standard', {
-          easy: z1z2.toFixed(0),
-          tempo: z3.toFixed(0),
-          hard: z4z5.toFixed(0)
+          easy: formatNumber(z1z2),
+          tempo: formatNumber(z3),
+          hard: formatNumber(z4z5)
         }),
         confidence: 60
       }

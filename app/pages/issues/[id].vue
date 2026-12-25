@@ -2,11 +2,7 @@
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
   import IssueFormModal from '~/components/issues/IssueFormModal.vue'
-  import {
-    ISSUE_COMMENT_MAX_LENGTH,
-    ISSUE_COMMENT_MAX_LENGTH_LABEL,
-    ISSUE_COMMENT_WARNING_LENGTH
-  } from '~/utils/issue-constants'
+  import { ISSUE_COMMENT_MAX_LENGTH, ISSUE_COMMENT_WARNING_LENGTH } from '~/utils/issue-constants'
 
   const { enumLabel } = useEnumLabel()
   const { serverError } = useServerMessage()
@@ -708,8 +704,8 @@
                   >
                     {{
                       tr('issues_detail_characters', '{count}/{max} characters', {
-                        count: newCommentLength.toLocaleString(),
-                        max: ISSUE_COMMENT_MAX_LENGTH_LABEL
+                        count: formatNumber(newCommentLength),
+                        max: formatNumber(ISSUE_COMMENT_MAX_LENGTH)
                       })
                     }}
                   </p>
@@ -856,8 +852,8 @@
             >
               {{
                 tr('issues_detail_characters', '{count}/{max} characters', {
-                  count: editingCommentLength.toLocaleString(),
-                  max: ISSUE_COMMENT_MAX_LENGTH_LABEL
+                  count: formatNumber(editingCommentLength),
+                  max: formatNumber(ISSUE_COMMENT_MAX_LENGTH)
                 })
               }}
             </p>

@@ -58,7 +58,8 @@ export function useMilestoneText() {
   function milestoneValue(milestone: CalendarActivity, value: number | null | undefined): string {
     if (value === null || value === undefined) return ''
     const metric = milestone.metric || ''
-    if (metric === 'ELEVATION_GAIN') return `${elevationValue(value)} ${elevationUnit.value}`
+    if (metric === 'ELEVATION_GAIN')
+      return `${formatNumber(elevationValue(value))} ${elevationUnit.value}`
     if (metric === 'THRESHOLD_PACE') return `${clock(value)} /km`
     if (metric.includes('HR')) return `${Math.round(value)} bpm`
     if (metric === 'FTP') return `${Math.round(value)} W`

@@ -937,7 +937,7 @@
   "modal_promote_title": "Promote workout",
   "modal_share_desc": "Create a read-only link to this workout and share it directly to social platforms.",
   "modal_share_title": "Share workout",
-  "nutrition_adjustment_desc": "Session was significantly harder than planned (+{delta}% kJ). Recommending {carbs}g additional carbohydrates over the next 4 hours.",
+  "nutrition_adjustment_desc": "Session was significantly harder than planned (+{delta}% kJ). Recommending {carbs} g additional carbohydrates over the next 4 hours.",
   "nutrition_digestion_great": "Great",
   "nutrition_digestion_header": "Digestion & stomach feel",
   "nutrition_digestion_poor": "Poor",

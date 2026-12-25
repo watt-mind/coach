@@ -64,7 +64,7 @@
     if (!zone) return ''
 
     const suffix = ` ${t.value(zoneType.value === 'hr' ? 'zone_suffix_hr' : 'zone_suffix_power')}`
-    return `${zone.name}: ${segment.percentage.toFixed(1)}%${suffix}`
+    return `${zone.name}: ${formatNumber(segment.percentage, 1)}%${suffix}`
   }
 
   const zoneSegments = computed(() => {
