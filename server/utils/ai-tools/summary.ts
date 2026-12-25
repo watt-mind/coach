@@ -97,6 +97,7 @@ export const summaryTools = (userId: string, timezone: string) => ({
               hrv: true,
               restingHr: true,
               sleepHours: true,
+              sleepSecs: true,
               sleepScore: true,
               readiness: true,
               lastSource: true,
@@ -157,6 +158,9 @@ export const summaryTools = (userId: string, timezone: string) => ({
         wellness: wellness
           ? {
               ...wellness,
+              sleepHours:
+                wellness.sleepHours ??
+                (wellness.sleepSecs != null ? round(wellness.sleepSecs / 3600) : null),
               readiness:
                 wellness.readiness == null
                   ? null
@@ -164,6 +168,7 @@ export const summaryTools = (userId: string, timezone: string) => ({
                       ...wellness,
                       readinessScale: await getReadinessScale(userId)
                     }),
+              sleepSecs: undefined,
               // Only needed for the scale above
               history: undefined
             }

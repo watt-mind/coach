@@ -383,6 +383,7 @@ export function normalizeStructuredWorkoutForPersistence(
     applyStepIntentGuard(step, {
       ftp: context.refs.ftp,
       lthr: context.refs.lthr,
+      maxHr: context.refs.maxHr,
       thresholdPace: context.refs.thresholdPace
     })
 

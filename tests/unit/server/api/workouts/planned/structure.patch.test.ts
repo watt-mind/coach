@@ -39,9 +39,15 @@ vi.mock('../../../../../../server/utils/structure-generation-run', () => ({
   hasActiveStructureGenerationRun: vi.fn().mockResolvedValue(false)
 }))
 
-vi.mock('../../../../../../server/utils/planned-workout-manual-structure-edit', () => ({
-  syncManualPlannedWorkoutStructureToIntervalsIfSynced: vi.fn()
-}))
+vi.mock(
+  '../../../../../../server/utils/planned-workout-manual-structure-edit',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('../../../../../../server/utils/planned-workout-manual-structure-edit')
+    >()),
+    syncManualPlannedWorkoutStructureToIntervalsIfSynced: vi.fn()
+  })
+)
 
 vi.mock('../../../../../../server/utils/canonical-planned-workout-write', () => ({
   writeCanonicalPlannedWorkoutStructure: vi.fn()

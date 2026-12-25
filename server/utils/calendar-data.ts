@@ -430,8 +430,14 @@ export async function getCalendarDataForUser(
     }
   }
 
+  // From a workout they carry its start time, which can be midnight UTC. Others have a day or a time.
+  const milestoneDateKey = (milestone: { date: Date; workoutId: string | null }) =>
+    milestone.workoutId
+      ? getTimestampDateKey(milestone.date, timezone)
+      : formatStoredDay(milestone.date, timezone)
+
   for (const m of metricHistory) {
-    const dateKey = m.date.toISOString().split('T')[0] ?? ''
+    const dateKey = milestoneDateKey(m)
     if (!activitiesByDate.has(dateKey)) activitiesByDate.set(dateKey, [])
     const existing = activitiesByDate.get(dateKey)!
     if (
@@ -479,7 +485,7 @@ export async function getCalendarDataForUser(
     existing.push({
       id: m.id,
       title,
-      date: m.date.toISOString(),
+      date: `${dateKey}T00:00:00.000Z`,
       type: 'Threshold',
       source: 'threshold',
       status: 'completed',
@@ -492,7 +498,7 @@ export async function getCalendarDataForUser(
   }
 
   for (const pb of withSportRecordTypes(personalBests)) {
-    const dateKey = pb.date.toISOString().split('T')[0] ?? ''
+    const dateKey = milestoneDateKey(pb)
     if (!activitiesByDate.has(dateKey)) activitiesByDate.set(dateKey, [])
     const existing = activitiesByDate.get(dateKey)!
     if (
@@ -526,7 +532,7 @@ export async function getCalendarDataForUser(
     existing.push({
       id: pb.id,
       title: `${displayType} (${displayValue})`,
-      date: pb.date.toISOString(),
+      date: `${dateKey}T00:00:00.000Z`,
       type: 'PB',
       source: 'pb',
       status: 'completed',

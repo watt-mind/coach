@@ -227,6 +227,21 @@ describe('profileTools', () => {
       expect(userRepository.update).toHaveBeenCalledWith(userId, { city: 'Boulder' })
       expect(result).toMatchObject({ updated_fields: ['ftp', 'weight', 'city'] })
     })
+
+    it('rounds fractional integer physiology metrics before saving', async () => {
+      findUser.mockResolvedValue({ weight: 75, height: 180 })
+
+      await tools.update_user_profile.execute(
+        { ftp: 254.6, maxHr: 188.4, restingHr: 51.7, lthr: 169.5 },
+        { toolCallId: '6b', messages: [], context: {} }
+      )
+
+      expect(updateMetrics).toHaveBeenCalledWith(
+        userId,
+        { ftp: 255, weight: undefined, maxHr: 188, lthr: 170, restingHr: 52 },
+        { weightUpdateSource: 'manual' }
+      )
+    })
   })
 
   describe('update_sport_settings', () => {
@@ -333,6 +348,22 @@ describe('profileTools', () => {
       const [first, ...others] = buildPaceZonesFromThreshold(4.5)
       expect(moved.paceZones).toEqual([{ ...first, name: 'Mine' }, ...others])
       expect(kept).not.toHaveProperty('paceZones')
+    })
+
+    it('rounds fractional integer thresholds when updating sport settings', async () => {
+      sportSettings.getByUserId.mockResolvedValue([{ id: 'ride', ftp: 250 }])
+
+      await run({ id: 'ride', ftp: 264.6, maxHr: 189.2, lthr: 171.8, restingHr: 49.6 })
+
+      expect(sportSettings.upsertSettings).toHaveBeenCalledWith(userId, [
+        expect.objectContaining({
+          id: 'ride',
+          ftp: 265,
+          maxHr: 189,
+          lthr: 172,
+          restingHr: 50
+        })
+      ])
     })
   })
 })

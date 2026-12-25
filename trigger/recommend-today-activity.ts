@@ -10,6 +10,7 @@ import {
 import { eventDayCount } from '../shared/event-dates'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
+import { attachZoneTimesToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import {
   activityRecommendationRepository,
@@ -389,21 +390,17 @@ export async function runRecommendTodayActivity(
       wellnessRepository.getByDate(userId, today),
 
       // Last 7 days of workouts for context
-      workoutRepository.getForUser(userId, {
-        startDate: recentWorkoutsStartDate,
-        endDate: recentWorkoutsEndDate,
-        orderBy: { date: 'desc' },
-        includeDuplicates: false,
-        include: {
-          streams: {
-            select: {
-              hrZoneTimes: true,
-              powerZoneTimes: true
-            }
-          },
-          plannedWorkout: true
-        }
-      }),
+      workoutRepository
+        .getForUser(userId, {
+          startDate: recentWorkoutsStartDate,
+          endDate: recentWorkoutsEndDate,
+          orderBy: { date: 'desc' },
+          includeDuplicates: false,
+          include: {
+            plannedWorkout: true
+          }
+        })
+        .then((workouts) => attachZoneTimesToWorkouts(workouts)),
 
       // Latest athlete profile
       prisma.report.findFirst({

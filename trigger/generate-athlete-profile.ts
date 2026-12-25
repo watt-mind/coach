@@ -8,6 +8,7 @@ import { correctWorkoutLoads } from '../server/utils/training-stress'
 import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../server/utils/event-schedule'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
+import { attachZoneTimesToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
@@ -526,30 +527,26 @@ export async function runGenerateAthleteProfile(
           distanceUnits: true
         }
       }),
-      workoutRepository.getForUser(userId, {
-        startDate: thirtyDaysAgo,
-        endDate: todayEnd,
-        limit: 20,
-        orderBy: { date: 'desc' },
-        includeDuplicates: false,
-        select: {
-          id: true,
-          date: true,
-          title: true,
-          type: true,
-          durationSec: true,
-          ...WORKOUT_LOAD_SELECT,
-          calories: true,
-          averageWatts: true,
-          aiAnalysisJson: true,
-          streams: {
-            select: {
-              hrZoneTimes: true,
-              powerZoneTimes: true
-            }
+      workoutRepository
+        .getForUser(userId, {
+          startDate: thirtyDaysAgo,
+          endDate: todayEnd,
+          limit: 20,
+          orderBy: { date: 'desc' },
+          includeDuplicates: false,
+          select: {
+            id: true,
+            date: true,
+            title: true,
+            type: true,
+            durationSec: true,
+            ...WORKOUT_LOAD_SELECT,
+            calories: true,
+            averageWatts: true,
+            aiAnalysisJson: true
           }
-        }
-      }),
+        })
+        .then((workouts) => attachZoneTimesToWorkouts(workouts)),
       wellnessRepository.getForUser(userId, {
         startDate: thirtyDaysAgo,
         endDate: todayEnd,

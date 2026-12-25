@@ -4,6 +4,7 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
+import { attachZoneTimesToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { userReportsQueue } from './queues'
 import {
@@ -186,21 +187,17 @@ export const analyzeLast3WorkoutsTask = task({
         orderBy: { date: 'desc' },
         includeDuplicates: false,
         include: {
-          streams: {
-            select: {
-              hrZoneTimes: true,
-              powerZoneTimes: true
-            }
-          },
           plannedWorkout: true
         }
       })
 
-      const workouts = recentWorkouts
-        .filter(
-          (w) => ['Ride', 'VirtualRide', 'Cycling'].includes(w.type || '') && w.durationSec > 0
-        )
-        .slice(0, 3)
+      const workouts = await attachZoneTimesToWorkouts(
+        recentWorkouts
+          .filter(
+            (w) => ['Ride', 'VirtualRide', 'Cycling'].includes(w.type || '') && w.durationSec > 0
+          )
+          .slice(0, 3)
+      )
 
       if (workouts.length === 0) {
         logger.warn('No cycling workouts found for analysis', { userId })

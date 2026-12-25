@@ -526,6 +526,13 @@ export async function refreshWithingsToken(integration: Integration): Promise<In
     }
   })
 
+  // Keep sequential callers sharing the same integration object in sync with the rotated tokens.
+  Object.assign(integration, {
+    accessToken: updatedIntegration.accessToken,
+    refreshToken: updatedIntegration.refreshToken,
+    expiresAt: updatedIntegration.expiresAt
+  })
+
   return updatedIntegration
 }
 
@@ -563,51 +570,70 @@ export async function fetchWithingsMeasures(
   measureTypes: number[] = [WITHINGS_MEASURE_TYPES.WEIGHT, WITHINGS_MEASURE_TYPES.FAT_RATIO]
 ): Promise<WithingsMeasureGroup[]> {
   // Ensure we have a valid token before making the request
-  const validIntegration = await ensureValidToken(integration)
-
-  const url = new URL('https://wbsapi.withings.net/measure')
-  url.searchParams.set('action', 'getmeas')
-  url.searchParams.set('access_token', validIntegration.accessToken)
-  url.searchParams.set('startdate', Math.floor(startDate.getTime() / 1000).toString())
-  url.searchParams.set('enddate', Math.floor(endDate.getTime() / 1000).toString())
-  url.searchParams.set('category', '1') // 1: Real measures, 2: User objectives
-
-  if (measureTypes.length > 0) {
-    url.searchParams.set('meastypes', measureTypes.join(','))
-  }
+  let validIntegration = await ensureValidToken(integration)
 
   console.log('[Withings] Fetching measures:', {
     startDate: startDate.toISOString(),
     endDate: endDate.toISOString()
   })
 
-  const response = await withingsFetch(url.toString())
-  const data: WithingsMeasureResponse = await response.json()
+  const allGroups: WithingsMeasureGroup[] = []
+  let offset: number | undefined
+  const seenOffsets = new Set<number>()
 
-  if (data.status !== 0) {
-    throwIfWithingsRateLimited(data.status, validIntegration.id, response.headers)
-
-    // 401: Invalid access token
-    if (data.status === 401) {
-      console.log('[Withings] Token invalid (401), attempting refresh...')
-      const refreshedIntegration = await refreshWithingsToken(validIntegration)
-      // Retry with new token
-      url.searchParams.set('access_token', refreshedIntegration.accessToken)
-      const retryResponse = await withingsFetch(url.toString())
-      const retryData: WithingsMeasureResponse = await retryResponse.json()
-
-      if (retryData.status !== 0) {
-        throwIfWithingsRateLimited(retryData.status, refreshedIntegration.id, retryResponse.headers)
-        throw new Error(`Withings API error after refresh: Status ${retryData.status}`)
-      }
-
-      return retryData.body.measuregrps || []
+  while (true) {
+    const url = new URL('https://wbsapi.withings.net/measure')
+    url.searchParams.set('action', 'getmeas')
+    url.searchParams.set('access_token', validIntegration.accessToken)
+    url.searchParams.set('startdate', Math.floor(startDate.getTime() / 1000).toString())
+    url.searchParams.set('enddate', Math.floor(endDate.getTime() / 1000).toString())
+    url.searchParams.set('category', '1') // 1: Real measures, 2: User objectives
+    if (measureTypes.length > 0) {
+      url.searchParams.set('meastypes', measureTypes.join(','))
+    }
+    if (offset !== undefined) {
+      url.searchParams.set('offset', String(offset))
     }
 
-    throw new Error(`Withings API error: Status ${data.status}`)
+    const response = await withingsFetch(url.toString())
+    let data: WithingsMeasureResponse = await response.json()
+
+    if (data.status !== 0) {
+      throwIfWithingsRateLimited(data.status, validIntegration.id, response.headers)
+
+      // 401: Invalid access token
+      if (data.status === 401) {
+        console.log('[Withings] Token invalid (401), attempting refresh...')
+        validIntegration = await refreshWithingsToken(validIntegration)
+        // Retry with new token
+        url.searchParams.set('access_token', validIntegration.accessToken)
+        const retryResponse = await withingsFetch(url.toString())
+        data = await retryResponse.json()
+
+        if (data.status !== 0) {
+          throwIfWithingsRateLimited(data.status, validIntegration.id, retryResponse.headers)
+          throw new Error(`Withings API error after refresh: Status ${data.status}`)
+        }
+      } else {
+        throw new Error(`Withings API error: Status ${data.status}`)
+      }
+    }
+
+    allGroups.push(...(data.body?.measuregrps || []))
+    const nextOffset = Number(data.body?.offset)
+    if (
+      !data.body?.more ||
+      !Number.isFinite(nextOffset) ||
+      nextOffset <= 0 ||
+      seenOffsets.has(nextOffset)
+    ) {
+      break
+    }
+    seenOffsets.add(nextOffset)
+    offset = nextOffset
   }
 
-  return data.body.measuregrps || []
+  return allGroups
 }
 
 /**
@@ -905,44 +931,66 @@ export async function fetchWithingsWorkouts(
   endDate: Date,
   timezone: string = 'UTC'
 ): Promise<WithingsWorkout[]> {
-  const validIntegration = await ensureValidToken(integration)
-
-  const url = new URL('https://wbsapi.withings.net/v2/measure')
-  url.searchParams.set('action', 'getworkouts')
-  url.searchParams.set('access_token', validIntegration.accessToken)
-  url.searchParams.set('startdateymd', formatUserDate(startDate, timezone, 'yyyy-MM-dd'))
-  url.searchParams.set('enddateymd', formatUserDate(endDate, timezone, 'yyyy-MM-dd'))
-  url.searchParams.set(
-    'data_fields',
-    'steps,distance,elevation,calories,hr_average,hr_min,hr_max,hr_zone_0,hr_zone_1,hr_zone_2,hr_zone_3,manual_calories,algo_pause_duration'
-  )
+  let validIntegration = await ensureValidToken(integration)
 
   console.log('[Withings] Fetching workouts:', {
     startDate: startDate.toISOString().split('T')[0],
     endDate: endDate.toISOString().split('T')[0]
   })
 
-  const response = await withingsFetch(url.toString())
-  const data: WithingsWorkoutResponse = await response.json()
+  const allSeries: WithingsWorkout[] = []
+  let offset: number | undefined
+  const seenOffsets = new Set<number>()
 
-  if (data.status !== 0) {
-    throwIfWithingsRateLimited(data.status, validIntegration.id, response.headers)
-
-    if (data.status === 401) {
-      const refreshedIntegration = await refreshWithingsToken(validIntegration)
-      url.searchParams.set('access_token', refreshedIntegration.accessToken)
-      const retryResponse = await withingsFetch(url.toString())
-      const retryData: WithingsWorkoutResponse = await retryResponse.json()
-      if (retryData.status !== 0) {
-        throwIfWithingsRateLimited(retryData.status, refreshedIntegration.id, retryResponse.headers)
-        throw new Error(`Withings API error after refresh: Status ${retryData.status}`)
-      }
-      return retryData.body.series || []
+  while (true) {
+    const url = new URL('https://wbsapi.withings.net/v2/measure')
+    url.searchParams.set('action', 'getworkouts')
+    url.searchParams.set('access_token', validIntegration.accessToken)
+    url.searchParams.set('startdateymd', formatUserDate(startDate, timezone, 'yyyy-MM-dd'))
+    url.searchParams.set('enddateymd', formatUserDate(endDate, timezone, 'yyyy-MM-dd'))
+    url.searchParams.set(
+      'data_fields',
+      'steps,distance,elevation,calories,hr_average,hr_min,hr_max,hr_zone_0,hr_zone_1,hr_zone_2,hr_zone_3,manual_calories,algo_pause_duration'
+    )
+    if (offset !== undefined) {
+      url.searchParams.set('offset', String(offset))
     }
-    throw new Error(`Withings API error: Status ${data.status}`)
+
+    const response = await withingsFetch(url.toString())
+    let data: WithingsWorkoutResponse = await response.json()
+
+    if (data.status !== 0) {
+      throwIfWithingsRateLimited(data.status, validIntegration.id, response.headers)
+
+      if (data.status === 401) {
+        validIntegration = await refreshWithingsToken(validIntegration)
+        url.searchParams.set('access_token', validIntegration.accessToken)
+        const retryResponse = await withingsFetch(url.toString())
+        data = await retryResponse.json()
+        if (data.status !== 0) {
+          throwIfWithingsRateLimited(data.status, validIntegration.id, retryResponse.headers)
+          throw new Error(`Withings API error after refresh: Status ${data.status}`)
+        }
+      } else {
+        throw new Error(`Withings API error: Status ${data.status}`)
+      }
+    }
+
+    allSeries.push(...(data.body?.series || []))
+    const nextOffset = Number(data.body?.offset)
+    if (
+      !data.body?.more ||
+      !Number.isFinite(nextOffset) ||
+      nextOffset <= 0 ||
+      seenOffsets.has(nextOffset)
+    ) {
+      break
+    }
+    seenOffsets.add(nextOffset)
+    offset = nextOffset
   }
 
-  return data.body.series || []
+  return allSeries
 }
 
 /**
@@ -1122,45 +1170,67 @@ export async function fetchWithingsSleep(
   endDate: Date,
   timezone: string = 'UTC'
 ): Promise<WithingsSleepSummary[]> {
-  const validIntegration = await ensureValidToken(integration)
-
-  const url = new URL('https://wbsapi.withings.net/v2/sleep')
-  url.searchParams.set('action', 'getsummary')
-  url.searchParams.set('access_token', validIntegration.accessToken)
-  url.searchParams.set('startdateymd', formatUserDate(startDate, timezone, 'yyyy-MM-dd'))
-  url.searchParams.set('enddateymd', formatUserDate(endDate, timezone, 'yyyy-MM-dd'))
-  // Request all useful fields
-  url.searchParams.set(
-    'data_fields',
-    'total_timeinbed,total_sleep_time,asleepduration,lightsleepduration,remsleepduration,deepsleepduration,sleep_efficiency,sleep_latency,wakeup_latency,wakeupduration,wakeupcount,waso,nb_rem_episodes,out_of_bed_count,hr_average,hr_min,hr_max,rr_average,rr_min,rr_max,breathing_quality_assessment,breathing_disturbances_intensity,snoring,snoringepisodecount,sleep_score,apnea_hypopnea_index'
-  )
+  let validIntegration = await ensureValidToken(integration)
 
   console.log('[Withings] Fetching sleep:', {
     startDate: startDate.toISOString().split('T')[0],
     endDate: endDate.toISOString().split('T')[0]
   })
 
-  const response = await withingsFetch(url.toString())
-  const data: WithingsSleepResponse = await response.json()
+  const allSeries: WithingsSleepSummary[] = []
+  let offset: number | undefined
+  const seenOffsets = new Set<number>()
 
-  if (data.status !== 0) {
-    throwIfWithingsRateLimited(data.status, validIntegration.id, response.headers)
-
-    if (data.status === 401) {
-      const refreshedIntegration = await refreshWithingsToken(validIntegration)
-      url.searchParams.set('access_token', refreshedIntegration.accessToken)
-      const retryResponse = await withingsFetch(url.toString())
-      const retryData: WithingsSleepResponse = await retryResponse.json()
-      if (retryData.status !== 0) {
-        throwIfWithingsRateLimited(retryData.status, refreshedIntegration.id, retryResponse.headers)
-        throw new Error(`Withings API error after refresh: Status ${retryData.status}`)
-      }
-      return retryData.body.series || []
+  while (true) {
+    const url = new URL('https://wbsapi.withings.net/v2/sleep')
+    url.searchParams.set('action', 'getsummary')
+    url.searchParams.set('access_token', validIntegration.accessToken)
+    url.searchParams.set('startdateymd', formatUserDate(startDate, timezone, 'yyyy-MM-dd'))
+    url.searchParams.set('enddateymd', formatUserDate(endDate, timezone, 'yyyy-MM-dd'))
+    // Request all useful fields
+    url.searchParams.set(
+      'data_fields',
+      'total_timeinbed,total_sleep_time,asleepduration,lightsleepduration,remsleepduration,deepsleepduration,sleep_efficiency,sleep_latency,wakeup_latency,wakeupduration,wakeupcount,waso,nb_rem_episodes,out_of_bed_count,hr_average,hr_min,hr_max,rr_average,rr_min,rr_max,breathing_quality_assessment,breathing_disturbances_intensity,snoring,snoringepisodecount,sleep_score,apnea_hypopnea_index'
+    )
+    if (offset !== undefined) {
+      url.searchParams.set('offset', String(offset))
     }
-    throw new Error(`Withings API error: Status ${data.status}`)
+
+    const response = await withingsFetch(url.toString())
+    let data: WithingsSleepResponse = await response.json()
+
+    if (data.status !== 0) {
+      throwIfWithingsRateLimited(data.status, validIntegration.id, response.headers)
+
+      if (data.status === 401) {
+        validIntegration = await refreshWithingsToken(validIntegration)
+        url.searchParams.set('access_token', validIntegration.accessToken)
+        const retryResponse = await withingsFetch(url.toString())
+        data = await retryResponse.json()
+        if (data.status !== 0) {
+          throwIfWithingsRateLimited(data.status, validIntegration.id, retryResponse.headers)
+          throw new Error(`Withings API error after refresh: Status ${data.status}`)
+        }
+      } else {
+        throw new Error(`Withings API error: Status ${data.status}`)
+      }
+    }
+
+    allSeries.push(...(data.body?.series || []))
+    const nextOffset = Number(data.body?.offset)
+    if (
+      !data.body?.more ||
+      !Number.isFinite(nextOffset) ||
+      nextOffset <= 0 ||
+      seenOffsets.has(nextOffset)
+    ) {
+      break
+    }
+    seenOffsets.add(nextOffset)
+    offset = nextOffset
   }
 
-  return data.body.series || []
+  return allSeries
 }
 
 /**

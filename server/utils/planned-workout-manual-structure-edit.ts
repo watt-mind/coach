@@ -4,6 +4,7 @@ import { isIntervalsEventId } from './intervals'
 import { queueSyncOperation, syncPlannedWorkoutToIntervals } from './intervals-sync'
 import { serializeCanonicalForIntervals } from './canonical-workout-serializer'
 import { buildStructurePublishFields } from './planned-workout-structure-sync'
+import { hasKnownStepDurations } from './structured-workout-persistence'
 import { hasActiveStructureGenerationRun } from './structure-generation-run'
 import { dispatchTask } from './task-dispatcher'
 import {
@@ -42,6 +43,33 @@ export function resolveManualEditZoneProfileSnapshot(options: {
     (options.existingStructuredWorkout as any)?.zoneProfileSnapshot ||
     createZoneProfileSnapshot(options.sportSettings)
   )
+}
+
+export function resolvePreservedPlannedDurationSec(options: {
+  canonical: { steps?: any[]; exercises?: any[]; blocks?: any[] }
+  existingDurationSec: number | null | undefined
+  providedDurationSec?: unknown
+  isStrengthStructure?: boolean
+  refs: { ftp: number; lthr: number; maxHr: number; thresholdPace: number }
+  fallbackOrder: Array<'power' | 'heartRate' | 'pace' | 'rpe'>
+  workoutType?: string | null
+}): number | null {
+  if (
+    Number.isFinite(Number(options.providedDurationSec)) &&
+    Number(options.providedDurationSec) > 0
+  ) {
+    return Math.round(Number(options.providedDurationSec))
+  }
+
+  const calculatesDuration =
+    !options.isStrengthStructure &&
+    hasKnownStepDurations(options.canonical, {
+      refs: options.refs,
+      fallbackOrder: options.fallbackOrder,
+      workoutType: options.workoutType
+    })
+
+  return calculatesDuration ? null : (options.existingDurationSec ?? null)
 }
 
 export async function buildPlannedWorkoutOperationalContext(

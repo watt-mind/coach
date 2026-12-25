@@ -22,7 +22,8 @@ vi.mock('../../../../../server/utils/db', () => {
     $queryRaw: vi.fn(),
     metricHistory: {
       create: vi.fn(),
-      createMany: vi.fn()
+      createMany: vi.fn(),
+      deleteMany: vi.fn()
     },
     recommendation: {
       findMany: vi.fn(),
@@ -1638,6 +1639,116 @@ describe('thresholdDetectionService', () => {
       })
 
       expect(description).toBe('We detected your FTP: 265W.')
+    })
+  })
+
+  describe('metricHistory idempotency on re-analysis', () => {
+    it('replaces the automatic rows it writes again', async () => {
+      const { time, values: watts } = steadyEffortStream({
+        warmupSec: 300,
+        warmupValue: 180,
+        effortSec: 1200,
+        effortValue: 300
+      })
+
+      const workout = {
+        id: 'w-reanalyze',
+        userId: 'u-1',
+        title: 'FTP Test',
+        type: 'Ride',
+        date: new Date('2026-06-15T08:00:00Z'),
+        durationSec: 1500,
+        user: { id: 'u-1', ftp: 250, lthr: 170, maxHr: 190 },
+        streams: { time, watts }
+      }
+
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+        name: 'Cycling',
+        ftp: 250,
+        lthr: 170,
+        maxHr: 190
+      } as any)
+
+      await thresholdDetectionService.detectThresholdIncreases(workout, { noNotify: true })
+
+      const deleted = vi
+        .mocked(prisma.metricHistory.deleteMany)
+        .mock.calls.flatMap(([args]) => (args!.where!.type as { in: string[] }).in)
+      const created = [
+        ...vi.mocked(prisma.metricHistory.create).mock.calls.map(([args]) => args.data.type),
+        ...vi
+          .mocked(prisma.metricHistory.createMany)
+          .mock.calls.flatMap(([args]) => (args!.data as { type: string }[]).map((d) => d.type))
+      ]
+      expect(created).toContain('FTP')
+      expect(deleted.sort()).toEqual(created.sort())
+      expect(prisma.metricHistory.deleteMany).toHaveBeenCalledWith({
+        where: {
+          userId: 'u-1',
+          workoutId: 'w-reanalyze',
+          source: 'AUTOMATIC',
+          type: { in: ['FTP'] }
+        }
+      })
+    })
+
+    it('keeps the row of a threshold the athlete accepted since', async () => {
+      const { time, values: watts } = steadyEffortStream({
+        warmupSec: 300,
+        warmupValue: 180,
+        effortSec: 1200,
+        effortValue: 300
+      })
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+        name: 'Cycling',
+        ftp: 285,
+        lthr: 170,
+        maxHr: 190
+      } as any)
+
+      await thresholdDetectionService.detectThresholdIncreases(
+        {
+          id: 'w-accepted',
+          userId: 'u-1',
+          title: 'FTP Test',
+          type: 'Ride',
+          date: new Date('2026-06-15T08:00:00Z'),
+          durationSec: 1500,
+          user: { id: 'u-1', ftp: 285, lthr: 170, maxHr: 190 },
+          streams: { time, watts }
+        },
+        { noNotify: true }
+      )
+
+      const deleted = vi
+        .mocked(prisma.metricHistory.deleteMany)
+        .mock.calls.flatMap(([args]) => (args!.where!.type as { in: string[] }).in)
+      expect(deleted).not.toContain('FTP')
+    })
+
+    it('does not delete metricHistory rows during dryRun', async () => {
+      const { time, values: watts } = steadyEffortStream({
+        warmupSec: 300,
+        warmupValue: 180,
+        effortSec: 1200,
+        effortValue: 300
+      })
+
+      await thresholdDetectionService.detectThresholdIncreases(
+        {
+          id: 'w-dry',
+          userId: 'u-1',
+          title: 'Dry Run',
+          type: 'Ride',
+          date: new Date('2026-06-15T08:00:00Z'),
+          durationSec: 1500,
+          user: { id: 'u-1', ftp: 250, lthr: 170, maxHr: 190 },
+          streams: { time, watts }
+        },
+        { dryRun: true, noNotify: true }
+      )
+
+      expect(prisma.metricHistory.deleteMany).not.toHaveBeenCalled()
     })
   })
 })

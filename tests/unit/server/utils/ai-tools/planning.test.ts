@@ -870,6 +870,78 @@ describe('planningTools', () => {
       expect(result).toMatchObject({ success: false, structure_job_in_flight: true })
       expect(writeCanonicalPlannedWorkoutStructure).not.toHaveBeenCalled()
     })
+
+    it('recomputes planned duration when steps have known durations and preserves it for strength', async () => {
+      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+        id: 'pw-timed',
+        title: 'Intervals',
+        syncStatus: 'LOCAL_ONLY',
+        type: 'Ride',
+        durationSec: 3600,
+        structuredWorkout: null,
+        user: { ftp: 250, lthr: 168, maxHr: 185 }
+      } as any)
+      vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
+        workout: { id: 'pw-timed', type: 'Ride', durationSec: 2400, structuredWorkout: {} }
+      } as any)
+      vi.mocked(syncManualPlannedWorkoutStructureToIntervalsIfSynced).mockResolvedValue({
+        synced: false,
+        sync_status: 'LOCAL_ONLY'
+      })
+
+      await tools.set_planned_workout_structure.execute(
+        {
+          workout_id: 'pw-timed',
+          structured_workout: {
+            steps: [
+              { type: 'Warmup', durationSeconds: 600, power: { value: 60, units: '%' } },
+              { type: 'Active', durationSeconds: 1200, power: { value: 95, units: '%' } },
+              { type: 'Cooldown', durationSeconds: 600, power: { value: 55, units: '%' } }
+            ]
+          }
+        },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(writeCanonicalPlannedWorkoutStructure).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          plannedWorkoutId: 'pw-timed',
+          workoutType: 'Ride',
+          preservePlannedDuration: null
+        })
+      )
+
+      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+        id: 'pw-strength',
+        title: 'Lift',
+        syncStatus: 'LOCAL_ONLY',
+        type: 'WeightTraining',
+        durationSec: 1800,
+        structuredWorkout: null,
+        user: { ftp: 250, lthr: 168, maxHr: 185 }
+      } as any)
+      vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
+        workout: { id: 'pw-strength', type: 'WeightTraining', durationSec: 1800 }
+      } as any)
+
+      await tools.set_planned_workout_structure.execute(
+        {
+          workout_id: 'pw-strength',
+          structured_workout: {
+            exercises: [{ name: 'Squat', sets: 3, reps: 8 }]
+          }
+        },
+        { toolCallId: '2', messages: [], context: {} }
+      )
+
+      expect(writeCanonicalPlannedWorkoutStructure).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          plannedWorkoutId: 'pw-strength',
+          workoutType: 'WeightTraining',
+          preservePlannedDuration: 1800
+        })
+      )
+    })
   })
 
   describe('patch_planned_workout_structure', () => {
@@ -899,6 +971,47 @@ describe('planningTools', () => {
 
       const call = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall
       expect((call?.[0] as any).structure.steps[0].power.units).toBe('%')
+    })
+
+    it('recomputes planned duration when patched steps have known durations', async () => {
+      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+        id: 'pw-patch-timed',
+        title: 'Patch duration test',
+        syncStatus: 'LOCAL_ONLY',
+        type: 'Ride',
+        durationSec: 1800,
+        structuredWorkout: {
+          steps: [
+            { type: 'Warmup', durationSeconds: 600, power: { value: 60, units: '%' } },
+            { type: 'Active', durationSeconds: 1200, power: { value: 90, units: '%' } }
+          ]
+        },
+        user: { ftp: 250, lthr: 168, maxHr: 185 }
+      } as any)
+      vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
+        workout: { id: 'pw-patch-timed', type: 'Ride', durationSec: 2100, structuredWorkout: {} }
+      } as any)
+      vi.mocked(syncManualPlannedWorkoutStructureToIntervalsIfSynced).mockResolvedValue({
+        synced: false,
+        sync_status: 'LOCAL_ONLY'
+      })
+
+      const result = await tools.patch_planned_workout_structure.execute(
+        {
+          workout_id: 'pw-patch-timed',
+          operations: [{ op: 'replace', path: 'steps.0.durationSeconds', value: 900 }]
+        },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject({ success: true })
+      expect(writeCanonicalPlannedWorkoutStructure).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          plannedWorkoutId: 'pw-patch-timed',
+          workoutType: 'Ride',
+          preservePlannedDuration: null
+        })
+      )
     })
 
     it('replaces a nested step field', async () => {

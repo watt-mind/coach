@@ -203,6 +203,17 @@ export async function attachStreamsToWorkouts<T extends { id: string }>(
   }))
 }
 
+/** The times in heart rate and power zones only, without the per-second series. */
+export async function attachZoneTimesToWorkouts<T extends { id: string }>(
+  workouts: T[]
+): Promise<Array<T & { streams: NormalizedStream | null }>> {
+  const streams = await workoutStreamRepository.findSeriesByWorkoutIds(
+    workouts.map(({ id }) => id),
+    ['hrZoneTimes', 'powerZoneTimes']
+  )
+  return workouts.map((workout) => ({ ...workout, streams: streams.get(workout.id) ?? null }))
+}
+
 /**
  * Optional, non-mandatory NormalizedStream fields that a caller of
  * findManyByWorkoutIds/attachStreamsToWorkouts can opt into fetching on top of
@@ -847,7 +858,9 @@ export const workoutStreamRepository = {
    */
   async findSeriesByWorkoutIds(
     workoutIds: string[],
-    series: ReadonlyArray<'time' | 'watts' | 'distance' | 'heartrate'>
+    series: ReadonlyArray<
+      'time' | 'watts' | 'distance' | 'heartrate' | 'hrZoneTimes' | 'powerZoneTimes'
+    >
   ): Promise<Map<string, NormalizedStream>> {
     if (workoutIds.length === 0) return new Map()
 

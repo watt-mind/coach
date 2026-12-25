@@ -43,6 +43,7 @@ export const wellnessTools = (userId: string, timezone: string) => ({
           hrv: true,
           restingHr: true,
           sleepHours: true,
+          sleepSecs: true,
           sleepScore: true,
           spO2: true,
           readiness: true,
@@ -77,7 +78,9 @@ export const wellnessTools = (userId: string, timezone: string) => ({
               w.readiness == null ? null : formatReadiness(w.readiness, { ...w, readinessScale })
           },
           sleep: {
-            hours: w.sleepHours,
+            hours:
+              w.sleepHours ??
+              (w.sleepSecs != null ? Math.round((w.sleepSecs / 3600) * 10) / 10 : null),
             score: w.sleepScore,
             spo2: w.spO2
           },

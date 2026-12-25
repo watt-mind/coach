@@ -1296,6 +1296,7 @@ OUTPUT JSON matching the schema.`
           applyStepIntentGuard(step, {
             ftp,
             lthr,
+            maxHr,
             thresholdPace: Number(sportSettings?.thresholdPace || 0)
           })
           if (step.distance) step.distance = Number(step.distance)
@@ -1324,6 +1325,7 @@ OUTPUT JSON matching the schema.`
           applyStepIntentGuard(step, {
             ftp,
             lthr,
+            maxHr,
             thresholdPace: Number(sportSettings?.thresholdPace || 0)
           })
         }
