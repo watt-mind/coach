@@ -170,6 +170,21 @@ describe('GET /api/scores/athlete-profile', () => {
     expect(result.personalBests).toEqual(refreshedPersonalBests)
   })
 
+  it('leaves the backfill open for an account without workouts', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      id: 'user-1',
+      personalBestsBackfilledAt: null,
+      personalBests: []
+    } as any)
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.personalBest.findMany).mockResolvedValue([])
+
+    const handler = await getHandler()
+    await handler({} as any)
+
+    expect(prisma.user.update).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['FAILED', true],
     ['COMPLETED', false]

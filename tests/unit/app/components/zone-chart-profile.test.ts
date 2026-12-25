@@ -40,3 +40,31 @@ describe('zone chart of an older Ski workout (CW-1189)', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('Nordic'))
   })
 })
+
+describe('zone times of the zone chart', () => {
+  const open = async (streamData: Record<string, unknown>) => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn(async () => ({ profile }))
+    )
+    const wrapper = await mountSuspended(ZoneChart, {
+      props: { workoutId: 'w1', activityType: 'Ride', streamData }
+    })
+    await flushPromises()
+    return wrapper.vm as any
+  }
+
+  it("keeps the server's zone times", async () => {
+    const vm = await open({ time: [0, 1], heartrate: [120, 121], hrZoneTimes: [3600] })
+
+    await vi.waitFor(() => expect(vm.timeInZones).toEqual([3600]))
+    expect(vm.totalTime).toBe(3600)
+  })
+
+  it('sums every sample and skips pauses without them', async () => {
+    const vm = await open({ time: [0, 1, 2, 600, 610], heartrate: [120, 120, 120, 120, 120] })
+
+    await vi.waitFor(() => expect(vm.timeInZones).toEqual([12]))
+    expect(vm.totalTime).toBe(12)
+  })
+})

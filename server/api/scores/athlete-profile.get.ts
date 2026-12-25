@@ -40,6 +40,8 @@ async function ensurePersonalBestsBackfilled(userId: string) {
       maxCadence: true
     }
   })
+  // Nothing to look at yet: an import may still bring the history.
+  if (workouts.length === 0) return
 
   // detectPBs reads only these series. Fetching more for a whole history is slow (CW-224).
   const streams = await workoutStreamRepository.findSeriesByWorkoutIds(

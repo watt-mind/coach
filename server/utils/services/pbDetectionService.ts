@@ -72,6 +72,55 @@ export const pbDetectionService = {
   },
 
   /**
+   * Check a workout for records as soon as its streams are saved, AI analysis or not.
+   * Imports run this for every workout, so only candidates that can change a record are
+   * written. Never throws: ingestion must not fail over records.
+   */
+  async detectFromSavedStreams(workoutId: string, streams: any): Promise<void> {
+    try {
+      const workout = await globalPrisma.workout.findUnique({
+        where: { id: workoutId },
+        select: {
+          userId: true,
+          type: true,
+          date: true,
+          isDuplicate: true,
+          elevationGain: true,
+          averageHr: true,
+          averageCadence: true,
+          maxHr: true,
+          maxCadence: true
+        }
+      })
+      if (!workout || workout.isDuplicate) return
+
+      const candidates = this.collectCandidates({ ...workout, streams })
+      if (candidates.length === 0) return
+
+      const records = await globalPrisma.personalBest.findMany({
+        where: { userId: workout.userId, type: { in: candidates.map((c) => c.type) } },
+        select: { type: true, value: true, date: true, workoutId: true }
+      })
+
+      for (const candidate of candidates) {
+        const record = records.find((r) => r.type === candidate.type)
+        const cannotChange =
+          record &&
+          record.workoutId !== workoutId &&
+          !isBetter(candidate, record.value) &&
+          !(candidate.value === record.value && workout.date < record.date)
+        if (cannotChange) continue
+        await this.processCandidate(workout.userId, workoutId, workout.date, candidate)
+      }
+    } catch (error) {
+      console.error('[PBDetection] Failed to check a saved workout for personal bests', {
+        workoutId,
+        error
+      })
+    }
+  },
+
+  /**
    * Best efforts a single workout (with streams loaded) has to offer
    */
   collectCandidates(workout: any): PersonalBestCandidate[] {
@@ -291,11 +340,14 @@ export const pbDetectionService = {
 
     const isValueImprovement = !existing || isBetter(candidate, existing.value)
 
+    // The same effort in an older workout: the record dates from then, imports run in any order
+    const isEarlierTie = !!existing && candidate.value === existing.value && date < existing.date
+
     // Also update if it's the SAME workout but metadata is missing (backfill case)
     const isSameWorkoutBackfill =
       existing && existing.workoutId === workoutId && (!existing.metadata || candidate.metadata)
 
-    if (isValueImprovement || isSameWorkoutBackfill) {
+    if (isValueImprovement || isEarlierTie || isSameWorkoutBackfill) {
       await prisma.personalBest.upsert({
         where: {
           userId_type: {
@@ -323,7 +375,8 @@ export const pbDetectionService = {
         }
       })
 
-      // Log achievement to MetricHistory
+      // Log achievement to MetricHistory. Checking the same workout again is not one.
+      if (!isValueImprovement) return false
       if (!recordHistory) return true
       await prisma.metricHistory.create({
         data: {
