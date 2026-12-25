@@ -738,7 +738,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
   patch_nutrition_items: tool({
     description:
-      'Update specific properties (name, quantity, amount/unit, calories, macros, hydration, or time) of one or more existing food items. Use this for corrections instead of deleting and re-logging. You MUST provide the item_id for each update.',
+      'Update specific properties (name, quantity, amount/unit, calories, macros, hydration, or time) of one or more existing food items. Use this for corrections instead of deleting and re-logging. A new amount or quantity in the same unit scales the calories, macros and fluid you leave out; in another unit, pass the new values as well. You MUST provide the item_id for each update.',
     inputSchema: z.object({
       date: z.string().describe('Date in ISO format (YYYY-MM-DD)'),
       meal_type: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']).describe('The meal category'),

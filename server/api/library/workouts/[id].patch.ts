@@ -4,7 +4,7 @@ import {
   computeStructuredWorkoutDurationSec,
   computeStrengthExerciseMetrics
 } from '../../../utils/structured-workout-persistence'
-import { recalculateTemplateLoad } from '../../../utils/template-load'
+import { markHandSetLoad, recalculateTemplateLoad } from '../../../utils/template-load'
 import { z } from 'zod/v3'
 import {
   annotateLibraryOwner,
@@ -112,6 +112,7 @@ export default defineEventHandler(async (event) => {
 
   // The editors send the whole template back, so only a changed load is one set in this request.
   const setsLoad = data.tss !== undefined && data.tss !== existing.tss
+  const isSentLoadHandSet = setsLoad && Boolean(data.tss)
   const setsIntensity =
     data.workIntensity !== undefined && data.workIntensity !== existing.workIntensity
 
@@ -133,7 +134,7 @@ export default defineEventHandler(async (event) => {
   }
 
   if (data.structuredWorkout) {
-    const load = await recalculateTemplateLoad(
+    const { isHandSet, load } = await recalculateTemplateLoad(
       existing,
       { type: data.type ?? existing.type, structuredWorkout: data.structuredWorkout },
       [ownerUserId, context.effectiveUserId]
@@ -142,6 +143,12 @@ export default defineEventHandler(async (event) => {
       if (!setsLoad) data.tss = load.tss
       if (!setsIntensity) data.workIntensity = load.workIntensity
     }
+    data.structuredWorkout = markHandSetLoad(
+      data.structuredWorkout,
+      setsLoad ? isSentLoadHandSet : isHandSet
+    )
+  } else if (setsLoad && data.structuredWorkout === undefined && existing.structuredWorkout) {
+    data.structuredWorkout = markHandSetLoad(existing.structuredWorkout, isSentLoadHandSet)
   }
 
   const template = await (prisma as any).workoutTemplate.update({

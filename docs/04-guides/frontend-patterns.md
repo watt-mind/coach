@@ -214,6 +214,7 @@ Every dialog has the same frame, drawn by Nuxt UI. `tests/unit/app/member-area-s
 - A logo stands on white with a `ring-1 ring-default`, beside the name. It is never faded or recoloured.
 - A service that takes no new connections is left out of lists to choose from.
 - Pages with Garmin data credit the device: `UiDataAttribution` or `UiGarminCredit`.
+- Today credits Garmin and Strava on the right of the title, from `useDataCredits()`. Strava's "Powered by" logo is black on light and white on dark, never larger than our own logo, and kept apart from it.
 
 ## Drawings
 

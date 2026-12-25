@@ -114,6 +114,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { z } from 'zod'
   import { ABSORPTION_PROFILES, normalizeAbsorptionType } from '~/utils/nutrition-absorption'
+  import { portionFactor, portionOf, scaleNutrient } from '#shared/food-portion'
   import type { FoodItemPayload } from './FoodSearchModal.vue'
 
   const { serverError } = useServerMessage()
@@ -144,6 +145,31 @@
     state.value.fat = food.fat
     state.value.fiber = food.fiber
     state.value.sugar = food.sugar
+    // The fluid belonged to the food that was there before
+    delete state.value.water_ml
+    replaced.value = true
+    portionBase = { ...state.value }
+    filledIn = {}
+  }
+
+  const PORTION_FIELDS = ['calories', 'carbs', 'protein', 'fat']
+  // The food as it was opened or picked, and the nutrients the form filled in for its amount
+  let portionBase: Record<string, any> = {}
+  let filledIn: Record<string, any> = {}
+
+  /** Brings the nutrients to a new amount of the same unit, except those the athlete typed. */
+  function fillInNutrients() {
+    const factor = portionFactor(portionOf(portionBase), {
+      amount: Number(state.value.amount),
+      unit: state.value.unit || ''
+    })
+    const fields = replaced.value ? [...PORTION_FIELDS, 'fiber', 'sugar'] : PORTION_FIELDS
+
+    for (const field of fields) {
+      const base = portionBase[field]
+      if (base == null || Number(state.value[field]) !== Number(filledIn[field] ?? base)) continue
+      state.value[field] = filledIn[field] = factor ? scaleNutrient(Number(base), factor) : base
+    }
   }
 
   const isEditing = computed(() => props.mode === 'edit')
@@ -191,13 +217,17 @@
     absorptionType: 'BALANCED'
   })
 
+  watch(() => [state.value.amount, state.value.unit], fillInNutrients)
+
   const currentItemId = ref<string | null>(null)
   // The item as it was opened, so that the server can tell what was changed here
   const openedItem = ref<any>(null)
   const openedTime = ref<string | null>(null)
+  const replaced = ref(false)
 
   watch(isOpen, (newValue) => {
     if (newValue) {
+      replaced.value = false
       const { formatDate, getUserLocalTime } = useFormat()
       if (props.initialData && props.mode === 'edit') {
         currentItemId.value = props.initialData.id
@@ -233,6 +263,8 @@
           absorptionType: 'BALANCED'
         }
       }
+      portionBase = isEditing.value ? { ...state.value } : {}
+      filledIn = {}
     }
   })
 
@@ -271,7 +303,9 @@
           ...(openedItem.value
             ? {
                 original: openedItem.value,
-                originalMealType: openedItem.value.meal || openedItem.value.mealType
+                nutrientsMatchAmount: true,
+                originalMealType: openedItem.value.meal || openedItem.value.mealType,
+                ...(replaced.value ? { replaced: true } : {})
               }
             : {})
         }

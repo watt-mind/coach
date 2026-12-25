@@ -24,6 +24,9 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     dailyMetric: {
       findMany: vi.fn()
+    },
+    integration: {
+      findUnique: vi.fn()
     }
   }
 }))
@@ -181,6 +184,32 @@ describe('GET /api/wellness/trend', () => {
         readiness: 90
       }
     ])
+  })
+
+  it('names the scale of a small readiness, without its history', async () => {
+    const handler = await getHandler()
+    vi.mocked(prisma.integration.findUnique).mockResolvedValue({
+      settings: { readinessScale: 'HRV4TRAINING' }
+    } as any)
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+      {
+        date: new Date('2026-03-10'),
+        readiness: 9,
+        history: [{ source: 'garmin', changes: 'created' }]
+      },
+      {
+        date: new Date('2026-03-11'),
+        readiness: 8,
+        history: [{ source: 'manual', changes: 'created' }]
+      }
+    ] as any)
+
+    const result = await handler({
+      query: { startDate: '2026-03-05', endDate: '2026-03-11' }
+    } as any)
+
+    expect(result.map((day: any) => day.readinessOutOf)).toEqual([10, 100])
+    expect(result[0]).not.toHaveProperty('history')
   })
 
   it('returns the fields the wellness indicators compare against', async () => {

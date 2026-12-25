@@ -101,6 +101,7 @@ export const summaryTools = (userId: string, timezone: string) => ({
               sleepScore: true,
               readiness: true,
               lastSource: true,
+              history: true,
               fatigue: true,
               soreness: true,
               stress: true,
@@ -155,20 +156,22 @@ export const summaryTools = (userId: string, timezone: string) => ({
           priority: rec.priority
         })),
         wellness: wellness
-          ? await (async () => {
-              const { sleepSecs, ...rest } = wellness
-              return {
-                ...rest,
-                sleepHours: rest.sleepHours ?? (sleepSecs != null ? round(sleepSecs / 3600) : null),
-                readiness:
-                  rest.readiness == null
-                    ? null
-                    : formatReadiness(rest.readiness, {
-                        readinessScale: await getReadinessScale(userId),
-                        lastSource: rest.lastSource
-                      })
-              }
-            })()
+          ? {
+              ...wellness,
+              sleepHours:
+                wellness.sleepHours ??
+                (wellness.sleepSecs != null ? round(wellness.sleepSecs / 3600) : null),
+              readiness:
+                wellness.readiness == null
+                  ? null
+                  : formatReadiness(wellness.readiness, {
+                      ...wellness,
+                      readinessScale: await getReadinessScale(userId)
+                    }),
+              sleepSecs: undefined,
+              // Only needed for the scale above
+              history: undefined
+            }
           : null,
         training_load: {
           ctl: loads ? round(loads.ctl) : null,

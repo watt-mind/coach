@@ -1,3 +1,4 @@
+import { readinessOutOf } from '../../../shared/readiness'
 import { prisma } from '../db'
 import { Prisma, type Wellness } from '@prisma/client'
 import { getWellnessAnalysisInputs, WELLNESS_ANALYSIS_INPUT_FIELDS } from '../wellness'
@@ -78,6 +79,12 @@ function mergeWellness(
     finalUpdateData = {}
     const clearFields = new Set(options.clearFields || [])
     const replaceRawJson = options.replaceRawJson === true
+    // The athlete enters a percentage, so the same number as a device's score out of 10 is new.
+    const isRescaled = (key: string, value: unknown) =>
+      isAthlete &&
+      key === 'readiness' &&
+      existing.readiness === value &&
+      readinessOutOf(existing.readiness!, existing) === 10
     for (const [key, value] of Object.entries(sanitizedUpdateData)) {
       // A value the provider never had was entered in Coach Watts and stays.
       const shouldClearField =
@@ -102,7 +109,7 @@ function mergeWellness(
         // Track changes (skip rawJson, updatedAt, history, createdAt)
         if (
           !['rawJson', 'updatedAt', 'createdAt', 'history'].includes(key) &&
-          !areEquivalentValues((existing as any)[key], value)
+          (!areEquivalentValues((existing as any)[key], value) || isRescaled(key, value))
         ) {
           changes[key] = {
             old: (existing as any)[key],

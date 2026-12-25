@@ -733,7 +733,7 @@
   import { isMultiDayEventRunning } from '#shared/event-dates'
   import { countries } from '~/utils/countries'
   import { formatHeight, LBS_TO_KG } from '~/utils/metrics'
-  import { normalizeStressScore } from '~/utils/wellness'
+  import { normalizeStressScore, withSleepHours } from '~/utils/wellness'
 
   const { t } = useTranslate('dashboard')
   const { t: tEvents } = useTranslate('events')
@@ -1118,8 +1118,7 @@
   }
 
   const readinessOrigin = computed(() => ({
-    readinessScale: userStore.profile?.readinessScale,
-    lastSource: userStore.profile?.wellnessSource
+    readinessOutOf: userStore.profile?.recentReadinessOutOf
   }))
 
   function getValueForKey(key: string) {
@@ -1147,7 +1146,9 @@
   function getHistoryForKey(key: string) {
     if (!wellnessHistory.value.length) return []
     if (key === 'sleep')
-      return wellnessHistory.value.map((d: any) => d.sleepHours).filter((v: any) => v != null)
+      return wellnessHistory.value
+        .map((d: any) => withSleepHours(d).sleepHours)
+        .filter((v: any) => v != null)
     if (key === 'hrv')
       return wellnessHistory.value.map((d: any) => d.hrv).filter((v: any) => v != null)
     if (key === 'rhr')
@@ -1159,9 +1160,7 @@
     if (key === 'readiness')
       return wellnessHistory.value
         .filter((d: any) => d.readiness != null)
-        .map((d: any) =>
-          readinessPercent(d.readiness, { readinessScale: readinessOrigin.value.readinessScale })
-        )
+        .map((d: any) => readinessPercent(d.readiness, d))
     if (key === 'fatigue')
       return wellnessHistory.value.map((d: any) => d.fatigue).filter((v: any) => v != null)
     if (key === 'stress')

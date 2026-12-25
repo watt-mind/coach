@@ -102,6 +102,6 @@ describe('get_daily_summary training load', () => {
 
     const today = await summary()
     expect(today.wellness.sleepHours).toBe(7.5)
-    expect(today.wellness).not.toHaveProperty('sleepSecs')
+    expect(today.wellness.sleepSecs).toBeUndefined()
   })
 })

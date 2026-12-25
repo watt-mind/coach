@@ -889,11 +889,7 @@
 
   // Devices store readiness out of 10 and the edit form out of 100, so compare percentages.
   const readinessTrend = computed(() =>
-    trendData.value
-      .filter((d) => d.readiness != null)
-      .map((d) =>
-        readinessPercent(d.readiness, { readinessScale: wellnessData.value?.readinessScale })
-      )
+    trendData.value.filter((d) => d.readiness != null).map((d) => readinessPercent(d.readiness, d))
   )
 
   // Background Task Monitoring

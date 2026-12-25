@@ -889,6 +889,44 @@ export const workoutStreamRepository = {
   },
 
   /**
+   * The workouts that have a power series, each with a mark that changes when its streams are
+   * written, so that values worked out from the series can be kept. Reads no series.
+   */
+  async findPowerVersionsByWorkoutIds(workoutIds: string[]): Promise<Map<string, string>> {
+    const result = new Map<string, string>()
+    const collect = (rows: Array<{ workoutId: string; updatedAt: Date }>) => {
+      for (const row of rows) result.set(row.workoutId, String(row.updatedAt.getTime()))
+    }
+    if (workoutIds.length === 0) return result
+
+    const v2Chunks = await Promise.all(
+      chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
+        prisma.$queryRaw<Array<{ workoutId: string; updatedAt: Date }>>(Prisma.sql`
+          SELECT "workoutId", "updatedAt" FROM "WorkoutStreamV2"
+          WHERE "workoutId" IN (${Prisma.join(chunk)}) AND cardinality("watts") > 0
+        `)
+      )
+    )
+    collect(v2Chunks.flat())
+
+    const missingIds = workoutIds.filter((id) => !result.has(id))
+    if (missingIds.length === 0) return result
+
+    const v1Chunks = await Promise.all(
+      chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
+        prisma.$queryRaw<Array<{ workoutId: string; updatedAt: Date }>>(Prisma.sql`
+          SELECT "workoutId", "updatedAt" FROM "WorkoutStream"
+          WHERE "workoutId" IN (${Prisma.join(chunk)})
+            AND jsonb_typeof("watts") = 'array' AND "watts" <> '[]'::jsonb
+        `)
+      )
+    )
+    collect(v1Chunks.flat())
+
+    return result
+  },
+
+  /**
    * Power and time bulk read for aggregate power analytics.
    *
    * findManyByWorkoutIds() always fetches the REQUIRED_V2_SELECT baseline so

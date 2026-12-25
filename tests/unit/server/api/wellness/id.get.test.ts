@@ -58,6 +58,20 @@ describe('GET /api/wellness/:date', () => {
     expect(trends.readiness).toMatchObject({ value: 80, previous: 60, avg7: 70 })
   })
 
+  it('compares a low readiness that was entered as a percentage', async () => {
+    const entered = (date: string, value: number) => ({
+      date: new Date(date),
+      readiness: value,
+      lastSource: 'manual_edit',
+      history: [{ source: 'manual_edit', changes: { readiness: { old: null, new: value } } }]
+    })
+    h.findFirst.mockResolvedValue({ id: 'w1', ...entered('2026-03-08', 8) })
+    h.getForUser.mockResolvedValue([entered('2026-03-07', 6)])
+
+    expect((await handler({})).trends.readiness).toMatchObject({ value: 8, previous: 6 })
+    expect(h.getForUser.mock.calls[0]![1].select.history).toBe(true)
+  })
+
   it('names the scale that a small stored readiness is read with', async () => {
     h.integration.mockResolvedValue({ settings: { readinessScale: 'HRV4TRAINING' } })
     h.findFirst.mockResolvedValue({ id: 'w1', readiness: 7, lastSource: 'intervals' })

@@ -19,7 +19,13 @@
         @click="$emit('settings')"
       />
     </div>
-    <WeeklyZoneChart :weeks="period" :sport="sport" :tags="tags" :settings="settings" />
+    <WeeklyZoneChart
+      v-model:type="zoneType"
+      :weeks="period"
+      :sport="sport"
+      :tags="tags"
+      :settings="settings"
+    />
   </UiFold>
 </template>
 
@@ -50,10 +56,14 @@
     }))
   }) as { data: Ref<{ weeks?: Array<{ powerZones: number[]; hrZones: number[] }> } | null> }
 
-  // Share of the time spent in zones 1 and 2, from power or else heart rate.
+  const zoneType = ref<'power' | 'hr' | null>(null)
+
+  // Share of the time spent in zones 1 and 2, of the measurement the chart shows: the picked one,
+  // or else power, or else heart rate.
   const easyShare = computed(() => {
-    for (const key of ['powerZones', 'hrZones'] as const) {
-      const zones = (data.value?.weeks ?? []).map((week) => week[key])
+    const types = zoneType.value ? [zoneType.value] : (['power', 'hr'] as const)
+    for (const type of types) {
+      const zones = (data.value?.weeks ?? []).map((week) => week[`${type}Zones`])
       const total = zones.flat().reduce((sum, value) => sum + value, 0)
       if (!total) continue
       const easy = zones.reduce((sum, week) => sum + (week[0] || 0) + (week[1] || 0), 0)
