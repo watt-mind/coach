@@ -472,13 +472,18 @@
       : {}
   )
 
-  const { data, pending, refresh } = await useFetch(publicEndpoint, {
+  const {
+    data,
+    pending,
+    error: publicError,
+    refresh
+  } = await useFetch(publicEndpoint, {
     key: () => `${props.role}-public-profile-${slug.value}`
   })
 
   if (import.meta.server && !(data.value as any)?.profile) {
     const event = useRequestEvent()
-    if (event) setResponseStatus(event, 404)
+    if (event) setResponseStatus(event, publicError.value?.statusCode ?? 404)
   }
 
   const notFoundTitle = computed(() =>

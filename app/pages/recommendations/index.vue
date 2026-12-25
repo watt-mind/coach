@@ -282,7 +282,7 @@
   const [
     { data: categories, refresh: refreshCategories },
     { data: pinnedRecs, refresh: refreshPinned },
-    { data: activeRecs, pending: activePending, refresh: refreshActive },
+    { data: activeRecs, pending: activePending, error: activeError, refresh: refreshActive },
     { data: historyRecs, pending: historyPending, refresh: refreshHistory }
   ] = await Promise.all([
     useFetch('/api/recommendations/categories'),

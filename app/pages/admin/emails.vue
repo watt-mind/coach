@@ -74,7 +74,7 @@
     } catch (err: any) {
       toast.add({
         title: 'Error',
-        description: err.message || 'Failed to send email',
+        description: err.data?.message || err.message || 'Failed to send email',
         color: 'error'
       })
     } finally {
@@ -305,7 +305,7 @@
               class="bg-gray-50 dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 overflow-hidden"
             >
               <iframe
-                sandbox=""
+                sandbox="allow-popups allow-popups-to-escape-sandbox"
                 :srcdoc="selectedEmail.htmlBody || ''"
                 title="Email preview"
                 class="h-[500px] w-full border-0 bg-white"

@@ -28,7 +28,7 @@
 
   if (import.meta.server && (!chatData.value || fetchError.value)) {
     const event = useRequestEvent()
-    if (event) setResponseStatus(event, 404)
+    if (event) setResponseStatus(event, fetchError.value?.statusCode ?? 404)
   }
 
   const error = computed(() => {

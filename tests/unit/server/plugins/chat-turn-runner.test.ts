@@ -37,7 +37,7 @@ vi.mock('../../../../server/utils/chat/turn-runner', () => ({
 }))
 vi.mock('../../../../server/utils/realtime-bus', () => ({
   isRealtimeBusEnabled: () => isRealtimeBusEnabledMock(),
-  startRealtimeSubscription: (...args: any[]) => startRealtimeSubscriptionMock(...args),
+  startRealtimeSubscription: (...args: any[]) => (startRealtimeSubscriptionMock as any)(...args),
   stopRealtimeSubscription: () => stopRealtimeSubscriptionMock()
 }))
 vi.mock('../../../../server/utils/queue', () => ({

@@ -54,7 +54,7 @@ export default defineEventHandler(async (event) => {
           model: body.model,
           modelId: body.modelId,
           thinkingBudget: body.thinkingBudget,
-          thinkingLevel: body.thinkingLevel,
+          thinkingLevel: body.thinkingLevel ?? undefined,
           maxSteps: body.maxSteps
         }
       })

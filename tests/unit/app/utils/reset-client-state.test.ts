@@ -87,7 +87,8 @@ describe('resetClientState', () => {
     expect(clearAllComparisonMock).toHaveBeenCalledTimes(1)
     expect(forgetConnectLaterMock).toHaveBeenCalledTimes(1)
     expect(clearNuxtStateMock).toHaveBeenCalledWith(
-      expect.arrayContaining(['onboarding-status', 'profileQuotaSummary'])
+      expect.arrayContaining(['onboarding-status', 'profileQuotaSummary']),
+      { reset: true }
     )
     expect(clearNuxtDataMock).toHaveBeenCalledTimes(1)
 

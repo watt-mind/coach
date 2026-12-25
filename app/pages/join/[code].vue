@@ -29,13 +29,13 @@
     data: invite,
     pending: loading,
     error: fetchError
-  } = await useFetch<any>(() => `/api/join/${code.value}`, {
+  } = await useFetch<any>((() => `/api/join/${code.value}`) as any, {
     key: () => `join-invite-${code.value}`
   })
 
   if (import.meta.server && (!invite.value || fetchError.value)) {
     const event = useRequestEvent()
-    if (event) setResponseStatus(event, 404)
+    if (event) setResponseStatus(event, fetchError.value?.statusCode ?? 404)
   }
 
   const error = computed(() =>
@@ -65,7 +65,10 @@
         : error.value
           ? t.value('join_not_found_title', 'Invitation not found')
           : invite.value
-            ? `${inviteTitle.value}: ${invite.value.name}`
+            ? // An athlete without a name is shown by email address, which must not reach link previews.
+              invite.value.type === 'COACHING'
+              ? inviteTitle.value
+              : `${inviteTitle.value}: ${invite.value.name}`
             : undefined
   })
   const signupUrl = computed(

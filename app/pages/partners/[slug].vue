@@ -40,7 +40,7 @@
 
   if (import.meta.server && (!campaignData.value?.campaign || fetchError.value)) {
     const event = useRequestEvent()
-    if (event) setResponseStatus(event, 404)
+    if (event) setResponseStatus(event, fetchError.value?.statusCode ?? 404)
   }
 
   const error = computed(() => (fetchError.value ? t.value('error_offer_not_found') : null))

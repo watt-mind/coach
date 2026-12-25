@@ -1,4 +1,5 @@
 import { EmailDeliveryService } from '../../../../utils/services/emailDeliveryService'
+import { EmailNotSendableError } from '../../../../utils/integration-errors'
 import { getServerSession } from '../../../../utils/session'
 
 export default defineEventHandler(async (event) => {
@@ -21,11 +22,15 @@ export default defineEventHandler(async (event) => {
     return { success: updated.status === 'SENT', data: updated }
   } catch (error: any) {
     if (error?.statusCode && error.statusCode < 500) throw error
+    if (error instanceof EmailNotSendableError) {
+      throw createError({ statusCode: 409, message: error.message })
+    }
     console.error('Failed to manually send email:', error)
 
     throw createError({
       statusCode: 500,
-      statusMessage: 'Failed to send email'
+      // Admins only, and they need the reason (missing body, Resend not set up).
+      message: error?.message || 'Failed to send email'
     })
   }
 })

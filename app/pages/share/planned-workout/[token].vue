@@ -128,7 +128,7 @@
 
   if (import.meta.server && (!data.value?.data || error.value)) {
     const event = useRequestEvent()
-    if (event) setResponseStatus(event, 404)
+    if (event) setResponseStatus(event, error.value?.statusCode ?? 404)
   }
 
   const workout = computed(() => data.value?.data)

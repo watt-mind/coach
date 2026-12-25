@@ -104,7 +104,7 @@
 
   if (import.meta.server && (!shareData.value?.data || fetchError.value)) {
     const event = useRequestEvent()
-    if (event) setResponseStatus(event, 404)
+    if (event) setResponseStatus(event, fetchError.value?.statusCode ?? 404)
   }
 
   const nutrition = computed(() => shareData.value?.data)

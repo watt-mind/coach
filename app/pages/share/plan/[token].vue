@@ -127,7 +127,7 @@
 
   if (import.meta.server && (!data.value?.plan || error.value)) {
     const event = useRequestEvent()
-    if (event) setResponseStatus(event, 404)
+    if (event) setResponseStatus(event, error.value?.statusCode ?? 404)
   }
 
   const plan = computed(() => data.value?.plan)

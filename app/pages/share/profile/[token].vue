@@ -323,7 +323,7 @@
 
   if (import.meta.server && (!sharedData.value || error.value)) {
     const event = useRequestEvent()
-    if (event) setResponseStatus(event, 404)
+    if (event) setResponseStatus(event, error.value?.statusCode ?? 404)
   }
 
   const profile = computed(() => {

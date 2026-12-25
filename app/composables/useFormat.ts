@@ -105,6 +105,13 @@ export const useFormat = () => {
     return (data.value?.user as any)?.timezone || tzCookie.value || 'UTC'
   })
 
+  // "Today" is mostly read once, in setup, so it can't wait for the cookie like the formatted dates do.
+  const nowZoned = () => {
+    const known = (data.value?.user as any)?.timezone || tzCookie.value
+    const browser = import.meta.client && Intl.DateTimeFormat().resolvedOptions().timeZone
+    return toZonedTime(new Date(), known || browser || 'UTC')
+  }
+
   // Helper to convert date to Zoned Date
   const toZoned = (date: string | Date) => {
     return toZonedTime(new Date(date), timezone.value)
@@ -172,7 +179,7 @@ export const useFormat = () => {
    */
   const getUserLocalDate = (): Date => {
     try {
-      const dateStr = format(toZoned(new Date()), 'yyyy-MM-dd')
+      const dateStr = format(nowZoned(), 'yyyy-MM-dd')
       return new Date(`${dateStr}T00:00:00Z`)
     } catch (e) {
       const now = new Date()
@@ -185,7 +192,7 @@ export const useFormat = () => {
    */
   const getUserLocalTime = (): string => {
     try {
-      return format(toZoned(new Date()), 'HH:mm')
+      return format(nowZoned(), 'HH:mm')
     } catch (e) {
       const now = new Date()
       return `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`

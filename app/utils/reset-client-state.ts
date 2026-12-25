@@ -115,7 +115,8 @@ export function resetClientState() {
 
   useWorkoutComparisonStore().clearAll()
 
-  clearNuxtState(LOGOUT_NUXT_STATE_KEYS)
+  // Back to the initial values: the page stays mounted until the redirect.
+  clearNuxtState(LOGOUT_NUXT_STATE_KEYS, { reset: true })
   clearNuxtData()
 
   clearLogoutScopedLocalStorage()
