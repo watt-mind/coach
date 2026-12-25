@@ -135,7 +135,6 @@ export default defineEventHandler(async (event) => {
           accessToken,
           externalUserId: String(polarUserId),
           expiresAt,
-          lastSyncAt: new Date(),
           syncStatus: 'SUCCESS',
           errorMessage: null
         }
@@ -150,7 +149,6 @@ export default defineEventHandler(async (event) => {
           externalUserId: String(polarUserId),
           expiresAt,
           syncStatus: 'SUCCESS',
-          lastSyncAt: new Date(),
           ingestWorkouts: true // Default to true
         }
       })
