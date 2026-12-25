@@ -111,12 +111,15 @@ adapter.getUserByEmail = async (email: string) => {
   if (event?.context.providerLinkNeedsSession) throw linkNeedsSessionError()
   return originalGetUserByEmail!(email)
 }
+const originalGetSessionAndUser = adapter.getSessionAndUser
 adapter.getSessionAndUser = async (sessionToken: string) => {
   const event = await currentEvent()
   if (event?.context.providerStartsNewSession) {
     await prisma.session.deleteMany({ where: { sessionToken } })
     return null
   }
+  // A provider sign-in works on the whole user, read now. Reading a session needs far less.
+  if (event?.context.providerLogin) return originalGetSessionAndUser!(sessionToken)
   const cached = getCachedSessionLookup(event, sessionToken)
   const row = cached ? cached.row : await lookupSessionByToken(sessionToken)
   if (!row) return null
