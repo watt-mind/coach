@@ -403,7 +403,8 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
       const write = await changeNutritionDay(userId, dateUtc, (day) => {
         const changes: Record<string, any> = {}
-        let added = hydrationItem
+        let added: Record<string, any> =
+          mode === 'ADD' ? { ...hydrationItem, addsToSyncedTotal: true } : hydrationItem
 
         // SET clears the hydration items; the new total covers everything else logged so far
         if (day && mode === 'SET') {

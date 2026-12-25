@@ -5,6 +5,7 @@ import chalk from 'chalk'
 import http from 'http'
 import v8 from 'node:v8'
 import { WORKER_MAX_OLD_SPACE_SIZE_MB } from './ensure-heap'
+import { acquireExclusiveLock } from './exclusive-lock'
 import { IntervalsService } from '../../server/utils/services/intervalsService'
 import { GarminService, type GarminAdminEvents } from '../../server/utils/services/garminService'
 import { WhoopService } from '../../server/utils/services/whoopService'
@@ -882,8 +883,12 @@ export const FULL_USER_QUEUE_DELAY_MS = 5_000
 /**
  * Runs at most `limit` pieces of work at a time for each key, within this process. Work that finds
  * no free slot waits for one, or is handed to `onFull` when that is given.
+ *
+ * With `acquireLock`, a limit of one holds across all worker processes for work that has an `onFull`.
  */
-export function createKeyedLimiter() {
+export function createKeyedLimiter(
+  acquireLock?: (key: string) => Promise<(() => Promise<void>) | null>
+) {
   const states = new Map<string, { active: number; waiters: Array<() => void> }>()
   return async <T>(
     key: string | undefined,
@@ -904,7 +909,14 @@ export function createKeyedLimiter() {
       state.active++
     }
     try {
-      return await work()
+      if (limit > 1 || !onFull || !acquireLock) return await work()
+      const release = await acquireLock(key)
+      if (!release) return await onFull()
+      try {
+        return await work()
+      } finally {
+        await release()
+      }
     } finally {
       const next = state.waiters.shift()
       if (next) next()
@@ -1076,7 +1088,7 @@ export const startCommand = new Command('start')
     const concurrency = parseInt(process.env.CW_WORKER_QUEUE_WEBHOOK_CONCURRENCY || '5')
     const streamConcurrency = parseInt(process.env.CW_WORKER_QUEUE_STREAM_CONCURRENCY || '2')
     let restartRequested = false
-    const runWithConcurrencyKey = createKeyedLimiter()
+    const runWithConcurrencyKey = createKeyedLimiter((key) => acquireExclusiveLock(connection, key))
 
     const requestRestart = (reason: string, error?: unknown) => {
       if (restartRequested) return

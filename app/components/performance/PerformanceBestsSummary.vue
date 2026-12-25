@@ -49,7 +49,7 @@
 
   // The first type that exists stands for its sport.
   const PREFERRED: Record<string, string[]> = {
-    RUN: ['RUN_5K', 'RUN_1K'],
+    RUN: ['RUN_5K', 'RUN_1K', 'RUN_POWER_20M'],
     CYCLE: ['POWER_20M', 'POWER_60M'],
     SWIM: []
   }

@@ -289,8 +289,8 @@
     "id": "deduplicate-workouts",
     "maxDuration": 300,
     "queue": {
-      "name": "user-background",
-      "concurrencyLimit": 5
+      "name": "user-deduplication",
+      "concurrencyLimit": 1
     }
   },
   {

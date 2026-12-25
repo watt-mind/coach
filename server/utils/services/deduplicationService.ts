@@ -154,6 +154,25 @@ function findVisiblePrimary(workout: any, workoutsById: Map<string, any>): any {
   return last.isDuplicate ? undefined : last
 }
 
+/**
+ * The visible workout at the end of the stored duplicate links. Undefined if there is none: older
+ * data has copies that point at each other.
+ */
+async function findStoredPrimary(tx: any, workoutId: string): Promise<string | undefined> {
+  const visited = new Set<string>()
+  let nextId: string | null = workoutId
+  while (nextId && !visited.has(nextId)) {
+    visited.add(nextId)
+    const workout: { isDuplicate: boolean; duplicateOf: string | null } | null =
+      await tx.workout.findUnique({
+        where: { id: nextId },
+        select: { isDuplicate: true, duplicateOf: true }
+      })
+    if (workout && !workout.isDuplicate) return nextId
+    nextId = workout?.duplicateOf ?? null
+  }
+}
+
 type SeparationCheck = (w1: any, w2: any) => boolean
 
 /**
@@ -1107,11 +1126,10 @@ export const deduplicationService = {
 
           // 5. Records of the copies move to the visible workout. A whole copy also covers the
           //    other parts, so its records are worked out again after the merge.
+          const visibleId = group.keepWinnerHidden && (await findStoredPrimary(tx, bestWorkout.id))
           await tx.personalBest.updateMany({
             where: { workoutId: { in: group.toDelete.filter(isDonor) } },
-            data: {
-              workoutId: (group.keepWinnerHidden && bestWorkout.duplicateOf) || bestWorkout.id
-            }
+            data: { workoutId: visibleId || bestWorkout.id }
           })
           pbTypes = []
           for (const id of group.wholeCopyIds ?? []) {

@@ -2,6 +2,7 @@ import { requireAuth } from '../../../../../utils/auth-guard'
 import { z } from 'zod/v3'
 import { requireCoachAccessToAthlete } from '../../../../../utils/coaching-auth'
 import { workoutRepository } from '../../../../../utils/repositories/workoutRepository'
+import { withSportRecordTypes } from '../../../../../../shared/personal-best-types'
 import { attachStreamToWorkout } from '../../../../../utils/repositories/workoutStreamRepository'
 
 const paramsSchema = z.object({
@@ -28,5 +29,8 @@ export default defineEventHandler(async (event) => {
 
   const workout = await attachStreamToWorkout(workoutRecord)
 
-  return workout
+  return {
+    ...workout,
+    personalBests: withSportRecordTypes((workoutRecord as any).personalBests ?? [])
+  }
 })

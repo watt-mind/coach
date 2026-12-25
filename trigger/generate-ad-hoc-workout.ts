@@ -25,6 +25,7 @@ import { sortGoalsByPriority } from '../server/utils/goal-priority'
 import { enqueuePlannedWorkoutStructureGeneration } from '../server/utils/planned-workout-structure-trigger'
 import { autoUploadPlannedWorkoutToIntervalsIfEnabled } from '../server/utils/intervals-sync'
 import { registerTaskHandler } from '../server/utils/task-registry'
+import { refreshStoredFuelingPlans } from '../server/utils/nutrition/refresh-stored-fueling'
 import { isQuotaExceededError } from '../server/utils/quotas/engine'
 
 const adHocWorkoutSchema = {
@@ -296,6 +297,7 @@ export async function runGenerateAdHocWorkout(
   }
 
   logger.log('Created planned workout', { id: plannedWorkout.id })
+  await refreshStoredFuelingPlans(userId, [plannedWorkout.date], 'GenerateAdHocWorkout')
 
   try {
     await autoUploadPlannedWorkoutToIntervalsIfEnabled({

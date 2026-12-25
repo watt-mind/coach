@@ -328,6 +328,26 @@ export function recalculateNutritionTotals(nutrition: Record<string, any>): {
 }
 
 /**
+ * The water total of a day after a sync. The synced total and the fluid logged here are floors for
+ * each other, since the same drink may be in both. Water the athlete added as such comes on top of
+ * the synced total, and a total set by hand wins. Worked out from the items, so a repeated sync
+ * gives the same result.
+ */
+export function mergeSyncedWaterMl(
+  syncedWaterMl: number | null,
+  meals: Record<string, any[] | null>
+): number {
+  const items = MEAL_KEYS.flatMap((meal) => meals[meal] || [])
+  const { waterMl } = recalculateNutritionTotals(meals)
+  if (items.some((item) => item?.setsHydrationTotal)) return waterMl
+
+  const added = items
+    .filter((item) => item?.addsToSyncedTotal)
+    .reduce((sum, item) => sum + getItemHydrationContributionMl(item), 0)
+  return Math.round(Math.max(waterMl, toNumber(syncedWaterMl) + added))
+}
+
+/**
  * Day totals after logged items were added, edited or deleted. A stored total can hold more than
  * its items (a sync or an API upload without items); that surplus is kept, per field.
  */

@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   create: vi.fn(),
   find: vi.fn(),
   dispatched: vi.fn(),
+  refresh: vi.fn(),
   upload: vi.fn()
 }))
 
@@ -51,6 +52,9 @@ vi.mock('../../../server/utils/planned-workout-structure-trigger', () => ({
 vi.mock('../../../server/utils/intervals-sync', () => ({
   autoUploadPlannedWorkoutToIntervalsIfEnabled: h.upload
 }))
+vi.mock('../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshStoredFuelingPlans: h.refresh
+}))
 vi.mock('../../../server/utils/task-registry', () => ({ registerTaskHandler: vi.fn() }))
 
 const run = () => runGenerateAdHocWorkout({ userId: 'user-1', date: new Date() })
@@ -68,6 +72,13 @@ describe('ad-hoc workout structure allowance (CW-1150)', () => {
     } as any)
     await run()
     expect(h.create.mock.calls[0]![0].data.startTime).toBe('06:15')
+  })
+
+  it('refreshes the stored day targets of the new workout (CW-1277)', async () => {
+    const date = new Date('2027-01-04T00:00:00Z')
+    h.create.mockResolvedValueOnce({ id: 'pw-1', date })
+    await run()
+    expect(h.refresh).toHaveBeenCalledWith('user-1', [date], 'GenerateAdHocWorkout')
   })
 
   it("gives the AI the athlete's name (CW-764)", async () => {

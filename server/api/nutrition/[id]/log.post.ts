@@ -11,6 +11,7 @@ import { metabolicService } from '../../../utils/services/metabolicService'
 import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
 import { getUserNutritionSettings } from '../../../utils/nutrition/settings'
 import {
+  estimateDrinkMl,
   extractFluidIntakeMl,
   getIntraWorkoutFluidTargetByNowMl,
   MEAL_LINKED_WATER_ML
@@ -86,7 +87,9 @@ const FoodItemSchema = z.object({
       waterMl: z
         .number()
         .optional()
-        .describe('Fluid intake in ml for hydration logs (convert oz/L to ml)'),
+        .describe(
+          'Fluid volume in ml of every drink, whatever its entryType (convert oz/L; estimate a serving when none is given). Omit for solid food.'
+        ),
       mealType: z
         .enum(['breakfast', 'lunch', 'dinner', 'snacks'])
         .optional()
@@ -163,6 +166,8 @@ export default defineEventHandler(async (event) => {
        - 'DENSE' for items high in protein/fat/fiber (meat, nuts, avocado, whole grains).
        - 'HYPER_LOAD' for very large, high-calorie meals (pizza, Thanksgiving dinner, big pasta party).
     7. Detect hydration entries (water, coffee, tea, sports drink, bottles, oz/ml/L) and mark them as entryType='HYDRATION' with waterMl in milliliters.
+       Every drink needs waterMl, in whatever language it is written, also a drink that belongs to a meal.
+       If no volume is given, estimate it (a glass is 250, a cup 240, a bottle 500).
     8. Keep hydration entries separate from food logs. Only return mealType for FOOD entries.
     9. Return a JSON object with an 'items' array matching the schema.
   `
@@ -233,19 +238,24 @@ export default defineEventHandler(async (event) => {
     const isHydrationItem = item.entryType === 'HYDRATION'
 
     if (isHydrationItem) {
+      // The model marked this as a drink, so it holds fluid even when the volume was left out
+      const fluidMl = Math.round(
+        Number(item.waterMl) ||
+          normalizeFluidFields({ ...item, water_ml: undefined }).fluidMl ||
+          estimateDrinkMl(item)
+      )
       const hydrationItem = normalizeFluidFields({
         ...item,
         mealType: undefined,
         id: crypto.randomUUID(),
         name: item.name || 'Water',
-        water_ml: Math.round(Number(item.waterMl || 0)),
+        water_ml: fluidMl,
         entryType: 'HYDRATION',
         logged_at: typeof normalizedLoggedAt === 'string' ? normalizedLoggedAt : undefined,
         source: 'ai'
       })
       itemsByDate[targetDateStr]!.items.push(hydrationItem)
       itemsByDate[targetDateStr]!.mealTypes.add('snacks')
-      const fluidMl = Math.round(Number(item.waterMl || hydrationItem.water_ml || 0))
       if (fluidMl > 0) {
         itemsByDate[targetDateStr]!.hydrationMl += fluidMl
         if (!itemsByDate[targetDateStr]!.hydrationLoggedAt && normalizedLoggedAt) {

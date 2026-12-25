@@ -7,7 +7,11 @@ import {
   isEncryptedCredential
 } from './credential-encryption'
 import { getProfileForItem } from './nutrition-domain/absorption'
-import { isHydrationLikeItem, recalculateNutritionTotals } from './nutrition/totals'
+import {
+  isHydrationLikeItem,
+  mergeSyncedWaterMl,
+  recalculateNutritionTotals
+} from './nutrition/totals'
 
 export interface YazioDailySummary {
   steps?: number
@@ -420,20 +424,13 @@ export function mergeYazioNutritionWithExisting(
   }
 }
 
-// Yazio's own water total stands. Fluid logged here, also on an item from Yazio, is a floor, since the same drink may also
-// be in Yazio; a total set by hand wins.
+// Without any fluid logged, Yazio's total is taken as it is
 function mergeWaterMl(
   yazioWaterMl: number | null,
   meals: Record<MealGroupKey, any[] | null>
 ): number | null {
-  const logged = Object.values(meals)
-    .flatMap((meal) => meal || [])
-    .filter((item) => isHydrationLikeItem(item))
-  if (logged.length === 0) return yazioWaterMl
-
-  const { waterMl } = recalculateNutritionTotals(meals)
-  if (logged.some((item) => item.setsHydrationTotal)) return waterMl
-  return Math.max(waterMl, yazioWaterMl ?? 0)
+  const hasFluid = Object.values(meals).some((meal) => meal?.some(isHydrationLikeItem))
+  return hasFluid ? mergeSyncedWaterMl(yazioWaterMl, meals) : yazioWaterMl
 }
 
 export function hasStoredYazioItems(nutrition: any): boolean {

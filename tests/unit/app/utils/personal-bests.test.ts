@@ -4,6 +4,7 @@ import {
   personalBestOrder,
   personalBestTime
 } from '../../../../app/utils/personal-bests'
+import { withSportRecordTypes } from '../../../../shared/personal-best-types'
 
 const t = (key: string, params?: Record<string, any>) =>
   params ? `${key}:${Object.values(params).join()}` : key
@@ -16,6 +17,8 @@ describe('personal bests', () => {
     expect(personalBestLabel(t, 'RUN_5K')).toBe('5 km')
     expect(personalBestLabel(t, 'RUN_HM')).toBe('trophy_half_marathon')
     expect(personalBestLabel(t, 'ELEVATION_GAIN')).toBe('trophy_max_climb')
+    expect(personalBestLabel(t, 'RUN_POWER_20M')).toBe('trophy_peak_power:20 min')
+    expect(personalBestLabel(t, 'OTHER_ELEVATION_GAIN')).toBe('trophy_max_climb')
     expect(personalBestLabel(t, 'SOMETHING_NEW')).toBe('SOMETHING NEW')
   })
 
@@ -28,6 +31,36 @@ describe('personal bests', () => {
       'RUN_1MI',
       'RUN_10K',
       'ELEVATION_GAIN'
+    ])
+  })
+
+  it('orders the efforts of other sports like those of cycling', () => {
+    const types = ['RUN_ELEVATION_GAIN', 'RUN_5K', 'RUN_POWER_20M', 'RUN_POWER_5S']
+    expect(types.sort((a, b) => personalBestOrder(a) - personalBestOrder(b))).toEqual([
+      'RUN_POWER_5S',
+      'RUN_POWER_20M',
+      'RUN_5K',
+      'RUN_ELEVATION_GAIN'
+    ])
+  })
+
+  it('shows older records of other sports under their own sport', () => {
+    const record = (type: string, category: string) => ({ type, category })
+    expect(
+      withSportRecordTypes([
+        record('POWER_5S', 'RUN'),
+        record('POWER_20M', 'CYCLE'),
+        record('ELEVATION_GAIN', 'OTHER'),
+        record('RUN_5K', 'RUN'),
+        record('POWER_1M', 'RUN'),
+        record('RUN_POWER_1M', 'RUN')
+      ])
+    ).toEqual([
+      record('RUN_POWER_5S', 'RUN'),
+      record('POWER_20M', 'CYCLE'),
+      record('OTHER_ELEVATION_GAIN', 'OTHER'),
+      record('RUN_5K', 'RUN'),
+      record('RUN_POWER_1M', 'RUN')
     ])
   })
 

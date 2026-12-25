@@ -120,6 +120,30 @@ function inferContainerMl(container: string): number {
   return 0
 }
 
+/**
+ * A serving for a logged drink that came without a volume. Only for items already known to be
+ * drinks: "1 cup" is also how rice is measured.
+ */
+export function estimateDrinkMl(item: {
+  amount?: unknown
+  unit?: unknown
+  quantity?: unknown
+}): number {
+  const text = item.unit ? `${item.amount ?? ''} ${item.unit}` : String(item.quantity ?? '')
+  const [, count = '', unit = ''] = text
+    .trim()
+    .toLowerCase()
+    .match(/^([\d.,]*)\s*(.*)$/)!
+  const metric = /^(dl|cl)\b/.exec(unit)
+  if (metric && count) {
+    return Math.round(Number(count.replace(',', '.')) * (metric[1] === 'dl' ? 100 : 10)) || 250
+  }
+  // The amount of any other unit, such as grams of powder, is no number of servings.
+  const containerMl = inferContainerMl(unit)
+  if (unit && !containerMl) return 250
+  return (containerMl || 250) * parseCount(count || String(item.amount ?? ''))
+}
+
 const EXPLICIT_VOLUME_PATTERN =
   /(\d+(?:\.\d+)?)\s*(ml|milliliters?|millilitres?|l|liters?|litres?|oz|fl\s?oz)\b/gi
 
