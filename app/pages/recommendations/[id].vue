@@ -310,6 +310,10 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
+  definePageMeta({
+    middleware: 'auth'
+  })
+
   const { recommendationTopic } = useRecommendationTopic()
   const { t } = useTranslate('recommendations')
   const { t: tGoals } = useTranslate('goals')

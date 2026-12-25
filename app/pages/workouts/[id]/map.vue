@@ -610,6 +610,10 @@
   import { moveItem } from '~/utils/reorder'
   import StreamChart from '~/components/charts/streams/BaseStreamChart.vue'
 
+  definePageMeta({
+    middleware: 'auth'
+  })
+
   const { errorText } = useServerMessage()
 
   const { t } = useTranslate('workout')
