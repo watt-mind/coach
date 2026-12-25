@@ -501,3 +501,87 @@ describe('zone range targets', () => {
     expect(save({ type: 'Active', power: unknown }).power).toEqual(unknown)
   })
 })
+
+describe('pace unit conversions in applyTargetFormatPolicyToStep', () => {
+  const basePolicy = (mode: 'absolutePace' | 'percentPace') => ({
+    heartRate: { mode: 'percentLthr' as const, preferRange: false },
+    power: { mode: 'percentFtp' as const, preferRange: false },
+    pace: { mode, preferRange: false },
+    cadence: { mode: 'rpm' as const }
+  })
+
+  it('converts %pace percentages (e.g. 95% of 4.0 m/s) instead of dividing by thresholdPace', () => {
+    const step: any = {
+      type: 'Active',
+      primaryTarget: 'pace',
+      pace: { value: 95, units: '%pace' }
+    }
+
+    applyTargetFormatPolicyToStep(step, basePolicy('absolutePace'), {
+      ftp: 250,
+      lthr: 168,
+      maxHr: 185,
+      thresholdPace: 4,
+      hrZones: [],
+      powerZones: [],
+      paceZones: []
+    })
+
+    // 95% of 4.0 m/s = 3.8 m/s = 263.16 s/km = 4.39 min/km (not 23.75 m/s = 0.70 min/km)
+    expect(step.pace.units).toBe('/km')
+    expect(step.pace.value).toBeCloseTo(1000 / (0.95 * 4) / 60, 2)
+  })
+
+  it('converts /km, /mi, and /100m pace targets accurately in both percentPace and absolutePace modes', () => {
+    // 5:00/km = 3.333 m/s; thresholdPace = 4.0 m/s => 0.8333
+    const kmStep: any = {
+      type: 'Active',
+      primaryTarget: 'pace',
+      pace: { value: 5, units: '/km' }
+    }
+    applyTargetFormatPolicyToStep(kmStep, basePolicy('percentPace'), {
+      ftp: 0,
+      lthr: 0,
+      maxHr: 0,
+      thresholdPace: 4,
+      hrZones: [],
+      powerZones: [],
+      paceZones: []
+    })
+    expect(kmStep.pace.value).toBeCloseTo(1000 / 300 / 4, 3)
+
+    // 8:00/mi = 1609.344 / 480 = 3.3528 m/s; thresholdPace = 4.0 m/s => 0.8382
+    const miStep: any = {
+      type: 'Active',
+      primaryTarget: 'pace',
+      pace: { value: 8, units: '/mi' }
+    }
+    applyTargetFormatPolicyToStep(miStep, basePolicy('percentPace'), {
+      ftp: 0,
+      lthr: 0,
+      maxHr: 0,
+      thresholdPace: 4,
+      hrZones: [],
+      powerZones: [],
+      paceZones: []
+    })
+    expect(miStep.pace.value).toBeCloseTo(1609.344 / 480 / 4, 3)
+
+    // 1:45/100m = 1.75 min/100m = 100 / 105 = 0.9524 m/s; CSS = 1.0 m/s => 0.9524
+    const swimStep: any = {
+      type: 'Active',
+      primaryTarget: 'pace',
+      pace: { value: 1.75, units: '/100m' }
+    }
+    applyTargetFormatPolicyToStep(swimStep, basePolicy('percentPace'), {
+      ftp: 0,
+      lthr: 0,
+      maxHr: 0,
+      thresholdPace: 1.0,
+      hrZones: [],
+      powerZones: [],
+      paceZones: []
+    })
+    expect(swimStep.pace.value).toBeCloseTo(100 / 105 / 1.0, 3)
+  })
+})

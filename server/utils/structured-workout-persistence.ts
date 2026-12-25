@@ -205,8 +205,20 @@ function inferStepSpeedMps(
       .trim()
       .toLowerCase()
     if (units === 'm/s') return value
+    if (units.includes('/100m')) {
+      const secondsPer100m = value > 10 ? value : value * 60
+      if (secondsPer100m > 0) return 100 / secondsPer100m
+    }
+    if (units.includes('/500m')) {
+      const secondsPer500m = value > 10 ? value : value * 60
+      if (secondsPer500m > 0) return 500 / secondsPer500m
+    }
+    if (units.includes('/mi')) {
+      const secondsPerMile = value > 30 ? value : value * 60
+      if (secondsPerMile > 0) return 1609.344 / secondsPerMile
+    }
     if (units.includes('/')) {
-      const secondsPerKm = value * 60
+      const secondsPerKm = value > 20 ? value : value * 60
       if (secondsPerKm > 0) return 1000 / secondsPerKm
     }
     if ((units === 'pace' || units === 'relative') && refs.thresholdPace > 0)
@@ -317,13 +329,31 @@ export function toIntensityFactorFromTarget(
   const paceValueToMps = (paceValue: number) => {
     if (!Number.isFinite(paceValue) || paceValue <= 0) return null
     if (units === 'm/s') return paceValue
+    if (units.includes('/100m')) {
+      const secondsPer100m = paceValue > 10 ? paceValue : paceValue * 60
+      return secondsPer100m > 0 ? 100 / secondsPer100m : null
+    }
+    if (units.includes('/500m')) {
+      const secondsPer500m = paceValue > 10 ? paceValue : paceValue * 60
+      return secondsPer500m > 0 ? 500 / secondsPer500m : null
+    }
+    if (units.includes('/mi')) {
+      const secondsPerMile = paceValue > 30 ? paceValue : paceValue * 60
+      return secondsPerMile > 0 ? 1609.344 / secondsPerMile : null
+    }
     if (units.includes('/')) {
-      const secondsPerKm = paceValue * 60
+      const secondsPerKm = paceValue > 20 ? paceValue : paceValue * 60
       return secondsPerKm > 0 ? 1000 / secondsPerKm : null
+    }
+    if (units === '%pace' || units === 'percentpace') {
+      if (refs.thresholdPace > 0) {
+        return (paceValue > 3 ? paceValue / 100 : paceValue) * refs.thresholdPace
+      }
+      return null
     }
     if (paceValue > 1.5 && paceValue < 8) return paceValue
     if (refs.thresholdPace > 0) {
-      if (paceValue > 3) return paceValue / refs.thresholdPace
+      if (paceValue > 3) return (paceValue / 100) * refs.thresholdPace
       return paceValue * refs.thresholdPace
     }
     return null

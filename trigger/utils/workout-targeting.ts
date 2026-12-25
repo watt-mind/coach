@@ -568,15 +568,35 @@ function paceValueToMps(
   const normalizedUnits = String(units || '')
     .trim()
     .toLowerCase()
+  const isSecondsUnit = normalizedUnits.startsWith('s/') || normalizedUnits.startsWith('sec')
+
+  if (normalizedUnits.includes('/100m')) {
+    const secondsPer100m = isSecondsUnit || value > 10 ? value : value * 60
+    return secondsPer100m > 0 ? 100 / secondsPer100m : null
+  }
+
+  if (normalizedUnits.includes('/500m')) {
+    const secondsPer500m = isSecondsUnit || value > 10 ? value : value * 60
+    return secondsPer500m > 0 ? 500 / secondsPer500m : null
+  }
+
+  if (normalizedUnits.includes('/mi')) {
+    const secondsPerMile = isSecondsUnit || value > 30 ? value : value * 60
+    return secondsPerMile > 0 ? 1609.344 / secondsPerMile : null
+  }
 
   if (normalizedUnits.includes('/km')) {
-    const secondsPerKm = value > 20 ? value : value * 60
+    const secondsPerKm = isSecondsUnit || value > 20 ? value : value * 60
     return secondsPerKm > 0 ? 1000 / secondsPerKm : null
   }
 
   if (normalizedUnits === '%pace' || normalizedUnits === 'percentpace') {
     if (value > 150) return 1000 / value
     if (value > 2 && value <= 20) return 1000 / (value * 60)
+    if (thresholdPace > 0) {
+      return (value > 3 ? value / 100 : value) * thresholdPace
+    }
+    return null
   }
 
   if (normalizedUnits === 'm/s') return value
@@ -585,7 +605,7 @@ function paceValueToMps(
   if (looksLikeAbsolutePaceMps(value, thresholdPace)) return value
 
   if (thresholdPace > 0) {
-    if (value > 3) return value / thresholdPace
+    if (value > 3) return (value / 100) * thresholdPace
     return value * thresholdPace
   }
 
@@ -890,8 +910,16 @@ function normalizePaceTarget(
 
   // percentPace
   if (thresholdPace > 0) {
+    const normalizedUnits = String(target.units || '')
+      .trim()
+      .toLowerCase()
+    const hasExplicitPaceUnit =
+      normalizedUnits.includes('/') ||
+      normalizedUnits === '%pace' ||
+      normalizedUnits === 'percentpace' ||
+      normalizedUnits === 'm/s'
     const toRelative = (value: number) => {
-      if (looksLikeAbsolutePaceMps(value, thresholdPace, refs.paceZones)) {
+      if (!hasExplicitPaceUnit && looksLikeAbsolutePaceMps(value, thresholdPace, refs.paceZones)) {
         return value / thresholdPace
       }
       const metersPerSecond = paceValueToMps(value, target.units, thresholdPace)

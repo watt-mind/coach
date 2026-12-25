@@ -58,6 +58,7 @@ interface WorkoutData {
     intervalsHrRangeTolerancePct?: number | null
     lthr?: number | null
     hrZones?: Array<{ name?: string; min?: number; max?: number }> | null
+    powerZones?: Array<{ name?: string; min?: number; max?: number }> | null
     thresholdPace?: number | null
     paceZones?: Array<{ name?: string; min?: number; max?: number }> | null
   }
@@ -65,10 +66,12 @@ interface WorkoutData {
     loadPreference?: string | null
     targetPolicy?: any
     thresholds?: {
+      ftp?: number | null
       lthr?: number | null
       thresholdPace?: number | null
     } | null
     zones?: {
+      power?: Array<{ name?: string; min?: number; max?: number }> | null
       heartRate?: Array<{ name?: string; min?: number; max?: number }> | null
       pace?: Array<{ name?: string; min?: number; max?: number }> | null
     } | null
@@ -77,15 +80,63 @@ interface WorkoutData {
 
 // Download formats express power either as FTP fractions or absolute watts.
 // Keep relative targets (including legacy omitted units) in their existing representation.
-// null means the target cannot be expressed (zone number, or no FTP to convert with)
-function downloadPower(power: WorkoutStep['power'], ftp: number | undefined, absolute: boolean) {
+// null means the target cannot be expressed (unresolved zone number, or no FTP to convert with)
+function downloadPower(
+  power: WorkoutStep['power'],
+  ftp: number | undefined,
+  absolute: boolean,
+  workout?: WorkoutData
+) {
   const target = power || { value: 0 }
-  const inWatts = target.units === 'w' || target.units === 'watts'
-  if (String(target.units || '').includes('zone')) return null
+  const units = String(target.units || '')
+    .trim()
+    .toLowerCase()
+  const effectiveFtp = ftp || Number(workout?.generationSettingsSnapshot?.thresholds?.ftp) || 0
+
+  if (units.includes('zone')) {
+    const snapshotZones = workout?.generationSettingsSnapshot?.zones?.power
+    const zones = snapshotZones?.length ? snapshotZones : workout?.sportSettings?.powerZones || []
+    const from = Number(target.range ? target.range.start : target.value)
+    const to = Number(target.range ? target.range.end : target.value)
+    if (!Number.isFinite(from) || !Number.isFinite(to) || zones.length === 0) return null
+
+    const lowZone = zones[Math.round(Math.min(from, to)) - 1]
+    const highZone = zones[Math.round(Math.max(from, to)) - 1]
+    const lowWatts = Number(lowZone?.min)
+    const highWatts = Number(highZone?.max)
+    if (!lowZone || !highZone || !Number.isFinite(lowWatts) || !(highWatts > 0)) return null
+
+    const wattsStart = target.ramp === true && from > to ? highWatts : lowWatts
+    const wattsEnd = target.ramp === true && from > to ? lowWatts : highWatts
+
+    if (absolute) {
+      return {
+        ...target,
+        units: 'w',
+        value: undefined,
+        range: { start: wattsStart, end: wattsEnd }
+      }
+    }
+    if (!effectiveFtp) return null
+    return {
+      ...target,
+      units: '%',
+      value: undefined,
+      range: { start: wattsStart / effectiveFtp, end: wattsEnd / effectiveFtp }
+    }
+  }
+
+  const inWatts = units === 'w' || units === 'watts'
   const hasTarget = Boolean(target.value || target.range?.start || target.range?.end)
-  if (hasTarget && absolute !== inWatts && !ftp) return null
+  if (hasTarget && absolute !== inWatts && !effectiveFtp) return null
   const convert = (value: number) =>
-    absolute ? (inWatts ? value : value * (ftp || 0)) : inWatts && value ? value / ftp! : value
+    absolute
+      ? inWatts
+        ? value
+        : value * effectiveFtp
+      : inWatts && value
+        ? value / effectiveFtp
+        : value
   return {
     ...target,
     value: convert(target.value ?? 0),
@@ -279,7 +330,7 @@ export const WorkoutConverter = {
 
     expandRepeats(workout.steps).forEach((step) => {
       // Safely access power
-      const power = downloadPower(step.power, workout.ftp, false)
+      const power = downloadPower(step.power, workout.ftp, false, workout)
       const duration = downloadSeconds(step, workout)
       // Without a power target, a power of 0 would tell the trainer to drop all resistance.
       if (!power || (!step.power && step.heartRate)) {
@@ -368,7 +419,7 @@ export const WorkoutConverter = {
     // 3. Workout Steps
     steps.forEach((step, index) => {
       // Safely access power
-      const converted = downloadPower(step.power, workout.ftp, true)
+      const converted = downloadPower(step.power, workout.ftp, true, workout)
       const power = converted || { value: 0, range: undefined }
 
       // Target Value: Power
@@ -682,14 +733,31 @@ export const WorkoutConverter = {
       const normalizedUnits = String(units || '')
         .trim()
         .toLowerCase()
-      if (normalizedUnits.includes('/')) {
-        const secondsPerKm = value * 60
+      const isSecondsUnit = normalizedUnits.startsWith('s/') || normalizedUnits.startsWith('sec')
+      if (normalizedUnits.includes('/100m')) {
+        const secondsPer100m = isSecondsUnit || value > 10 ? value : value * 60
+        return secondsPer100m > 0 ? 100 / secondsPer100m : null
+      }
+      if (normalizedUnits.includes('/500m')) {
+        const secondsPer500m = isSecondsUnit || value > 10 ? value : value * 60
+        return secondsPer500m > 0 ? 500 / secondsPer500m : null
+      }
+      if (normalizedUnits.includes('/mi')) {
+        const secondsPerMile = isSecondsUnit || value > 30 ? value : value * 60
+        return secondsPerMile > 0 ? 1609.344 / secondsPerMile : null
+      }
+      if (normalizedUnits.includes('/km') || normalizedUnits.includes('/')) {
+        const secondsPerKm = isSecondsUnit || value > 20 ? value : value * 60
         return secondsPerKm > 0 ? 1000 / secondsPerKm : null
+      }
+      if (normalizedUnits === '%pace' || normalizedUnits === 'percentpace') {
+        if (thresholdPace > 0) return (value > 3 ? value / 100 : value) * thresholdPace
+        return null
       }
       if (normalizedUnits === 'm/s') return value
       if (value > 1.5 && value < 8) return value
       if (thresholdPace > 0) {
-        if (value > 3) return value / thresholdPace
+        if (value > 3) return (value / 100) * thresholdPace
         return value * thresholdPace
       }
       return null
