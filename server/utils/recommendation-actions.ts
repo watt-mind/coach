@@ -17,6 +17,7 @@ import {
   TARGET_WORKOUT_CHANGED_MESSAGE,
   validateRecommendationAcceptanceTarget
 } from './recommendation-guardrails'
+import { plannedSession, type RecommendationAcceptance } from './recommendation-inputs'
 import { enqueuePlannedWorkoutStructureGeneration } from './planned-workout-structure-trigger'
 import { recommendationRepository } from './repositories/recommendationRepository'
 import { activityRecommendationRepository } from './repositories/activityRecommendationRepository'
@@ -185,9 +186,14 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
         })
       }
 
+      const acceptance: RecommendationAcceptance = {
+        plannedWorkoutId: workout.id,
+        before: targetWorkout && plannedSession(targetWorkout),
+        after: plannedSession(workout)
+      }
       await tx.activityRecommendation.update({
         where: { id: recommendationId },
-        data: { plannedWorkoutId: workout.id }
+        data: { plannedWorkoutId: workout.id, analysisJson: { ...analysis, acceptance } }
       })
       return workout
     })
