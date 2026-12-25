@@ -63,17 +63,23 @@ export default defineEventHandler(async (event) => {
   })
 
   // Trigger the background job with per-user concurrency
-  const handle = await dispatchTask(
-    'generate-athlete-profile',
-    {
-      userId,
-      reportId: report.id
-    },
-    {
-      concurrencyKey: userId,
-      tags: [`user:${userId}`, `report:${report.id}`]
-    }
-  )
+  let handle: { id: string }
+  try {
+    handle = await dispatchTask(
+      'generate-athlete-profile',
+      {
+        userId,
+        reportId: report.id
+      },
+      {
+        concurrencyKey: userId,
+        tags: [`user:${userId}`, `report:${report.id}`]
+      }
+    )
+  } catch (error) {
+    await prisma.report.update({ where: { id: report.id }, data: { status: 'FAILED' } })
+    throw error
+  }
 
   await publishTaskRunStartedEvent(userId, 'generate-athlete-profile', handle)
 

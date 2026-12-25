@@ -31,7 +31,9 @@
           <div
             class="flex flex-col justify-between text-xs text-muted w-8 sm:w-12 pr-1 sm:pr-2 text-right h-[140px] sm:h-[200px]"
           >
-            <span v-for="(label, i) in yAxisLabels" :key="i">{{ label }}%</span>
+            <span v-for="(label, i) in yAxisLabels" :key="i"
+              >{{ label }}{{ isAbsoluteScale ? '' : '%' }}</span
+            >
           </div>
 
           <!-- Chart area -->
@@ -295,6 +297,7 @@
             :user-ftp="userFtp"
             :sport-settings="sportSettings"
             :preference="chartPreference"
+            :saving="saving"
             @update:steps="handleStepsUpdate"
             @save="$emit('save', $event)"
             @cancel="activeStepsTab = 'view'"
@@ -345,7 +348,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { getStepRepeats } from '~/utils/workout-analytics'
   import { moveTargetTop, targetTop } from '~/utils/workout-step-draft'
-  import { isZoneTarget } from '~/utils/workout-target-share'
+  import { isZoneTarget, toThresholdShare, type WorkoutTarget } from '~/utils/workout-target-share'
   import { stepTypeRepeatsName } from '~/utils/step-type-label'
   import { formatCompactDuration } from '~/utils/duration'
   import { ZONE_COLORS } from '~/utils/zone-colors'
@@ -368,6 +371,7 @@
       preference?: 'hr' | 'power' | 'pace'
       sportSettings?: any
       allowEdit?: boolean
+      saving?: boolean
       stepsTab?: 'view' | 'edit'
     }>(),
     {
@@ -486,7 +490,7 @@
     }
   }
 
-  function getPreferredRenderTarget(step: any) {
+  function getPreferredRenderTarget(step: any): WorkoutTarget | null | undefined {
     if (!step) return null
 
     const orderedMetrics =
@@ -501,9 +505,26 @@
     return metric ? toChartTarget(step[metric], metric) : null
   }
 
+  /** Power as a share of FTP. Watts stay as they are for an athlete without one. */
+  function toPowerShare(target: any): WorkoutTarget | undefined {
+    const power = normalizeTarget(target)
+    if (!power) return undefined
+    const settings = effectiveSportSettings.value
+    const references = {
+      ftp: Number(settings?.ftp || props.userFtp || 0),
+      lthr: 0,
+      maxHr: 0,
+      thresholdPace: 0
+    }
+    return toThresholdShare(power, 'power', references, settings?.powerZones)
+  }
+
   /** The target as a share of the threshold, which is what the axis and the bars show. */
-  function toChartTarget(target: any, metric: 'power' | 'heartRate' | 'pace') {
-    if (metric === 'power') return target
+  function toChartTarget(
+    target: any,
+    metric: 'power' | 'heartRate' | 'pace'
+  ): WorkoutTarget | undefined {
+    if (metric === 'power') return toPowerShare(target)
     if (metric === 'heartRate') return { ramp: target.ramp, ...normalizeMetricTarget(target, 'hr') }
     if (!(Number(effectiveSportSettings.value?.thresholdPace) > 0)) {
       return normalizeMetricTarget(target, 'pace') || target
@@ -635,8 +656,11 @@
         }
 
         const factor = dragFactor.value
-        // Watts, bpm and percentages are whole numbers.
-        moveTargetTop(step[metric], factor > 10 ? Math.round(newValue * factor) : newValue * factor)
+        const top = newValue * factor
+        // Watts, bpm and percentages are whole numbers, also where 1 stands for 100%.
+        const isShare = factor <= 10 && top <= 3
+        const rounded = isShare ? Math.round(top * 100) / 100 : Math.round(top)
+        moveTargetTop(step[metric], metric === 'pace' && factor <= 10 ? top : rounded)
         debugLog('step:updateIntensity', {
           uid,
           metric,
@@ -703,7 +727,7 @@
 
   function getStepIntensity(step: any): number {
     const hr = getTargetValue(normalizeMetricTarget(step.heartRate, 'hr'))
-    const pwr = getTargetValue(step.power)
+    const pwr = getTargetValue(toPowerShare(step.power))
     const pace = getTargetValue(getRelativePaceTarget(step.pace))
 
     if (chartPreference.value === 'hr' && hr !== undefined) return hr
@@ -854,11 +878,16 @@
     return Math.max(1.2, maxTarget * 1.1)
   })
 
+  // Watts have no share of the threshold when the athlete has no FTP.
+  const isAbsoluteScale = computed(() =>
+    normalizedSteps.value.some((step: any) => getPreferredRenderTarget(step)?.absolute)
+  )
+
   const yAxisLabels = computed(() => {
     const labels = []
     const step = chartMaxPower.value / 5
     for (let i = 5; i >= 0; i--) {
-      labels.push(Math.round(i * step * 100))
+      labels.push(Math.round(i * step * (isAbsoluteScale.value ? 1 : 100)))
     }
     return labels
   })
@@ -908,7 +937,7 @@
       }))
     }
 
-    if (!normalizedSteps.value.length) return distribution
+    if (!normalizedSteps.value.length || isAbsoluteScale.value) return distribution
 
     normalizedSteps.value.forEach((step: any) => {
       const intensity = getStepIntensity(step)
@@ -1303,12 +1332,12 @@
     }
 
     if (metric === 'power') {
-      if (target.range) {
-        return `${Math.round(target.range.start * 100)}-${Math.round(target.range.end * 100)}% FTP`
-      }
-      if (typeof target.value === 'number') {
-        return `${Math.round(target.value * 100)}% FTP`
-      }
+      const power = toPowerShare(target)
+      const scale = power?.absolute ? 1 : 100
+      const label = (value: number) => Math.round(value * scale)
+      const suffix = power?.absolute ? ' W' : '% FTP'
+      if (power?.range) return `${label(power.range.start)}-${label(power.range.end)}${suffix}`
+      if (typeof power?.value === 'number') return `${label(power.value)}${suffix}`
       return null
     }
 
@@ -1354,7 +1383,6 @@
   function estimateStepSpeedMps(step: any): number {
     const thresholdPace = Number(effectiveSportSettings.value?.thresholdPace || 0)
     const lthr = Number(effectiveSportSettings.value?.lthr || 0)
-    const ftp = Number(effectiveSportSettings.value?.ftp || 0)
 
     const paceMid = getTargetValue(normalizeMetricTarget(step.pace, 'pace'))
     if (paceMid !== undefined) {
@@ -1375,15 +1403,10 @@
       return Math.max(1.4, Math.min(7.5, Math.max(0.5, Math.min(1.3, factor)) * thresholdPace))
     }
 
-    const powerMid = getTargetValue(step.power)
-    if (powerMid !== undefined && thresholdPace > 0) {
-      const units = String(step.power?.units || '')
-        .trim()
-        .toLowerCase()
-      let factor = powerMid
-      if ((units === 'w' || units === 'watts') && ftp > 0) factor = powerMid / ftp
-      else if (powerMid > 3) factor = powerMid / 100
-      return Math.max(1.4, Math.min(7.5, Math.max(0.5, Math.min(1.4, factor)) * thresholdPace))
+    const power = toPowerShare(step.power)
+    const powerMid = getTargetValue(power)
+    if (powerMid !== undefined && !power?.absolute && thresholdPace > 0) {
+      return Math.max(1.4, Math.min(7.5, Math.max(0.5, Math.min(1.4, powerMid)) * thresholdPace))
     }
 
     return step.type === 'Rest' ? 2.2 : 2.7
@@ -1449,7 +1472,7 @@
   }
 
   function getInferredIntensity(step: any): number {
-    const power = getTargetValue(step.power)
+    const power = getTargetValue(toPowerShare(step.power))
     if (power !== undefined) return power
 
     const hr = getTargetValue(normalizeMetricTarget(step.heartRate, 'hr'))
@@ -1463,6 +1486,7 @@
   }
 
   function getStepColor(intensity: number): string {
+    if (isAbsoluteScale.value) return chartColors.gray
     const zone =
       zoneDistribution.value.find((z) => intensity <= z.max) ||
       zoneDistribution.value[zoneDistribution.value.length - 1]

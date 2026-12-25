@@ -88,7 +88,10 @@ export async function enqueueWorkoutAnalysis(input: {
   }
 }
 
-export async function enqueueAutomaticWorkoutAnalysesForUser(userId: string) {
+export async function enqueueAutomaticWorkoutAnalysesForUser(
+  userId: string,
+  options: { createdBefore?: Date } = {}
+) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { aiAutoAnalyzeWorkouts: true, aiConsentGranted: true }
@@ -101,6 +104,7 @@ export async function enqueueAutomaticWorkoutAnalysesForUser(userId: string) {
     where: {
       userId,
       date: { gte: thirtyDaysAgo },
+      ...(options.createdBefore ? { createdAt: { lt: options.createdBefore } } : {}),
       isDuplicate: false,
       OR: [
         { aiAnalysisStatus: null },

@@ -281,6 +281,7 @@
             :user-ftp="userFtp"
             :sport-settings="sportSettings"
             :preference="chartPreference"
+            :saving="saving"
             @update:steps="handleStepsUpdate"
             @save="$emit('save', $event)"
             @cancel="activeStepsTab = 'view'"
@@ -396,6 +397,7 @@
     userFtp?: number
     sportSettings?: any
     allowEdit?: boolean
+    saving?: boolean
     stepsTab?: 'view' | 'edit'
   }>()
 

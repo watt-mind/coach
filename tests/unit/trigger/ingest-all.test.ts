@@ -6,7 +6,12 @@ import { getUserAiSettings } from '../../../server/utils/ai-user-settings'
 
 const h = vi.hoisted(() => ({
   integrations: vi.fn(),
-  deduplicate: vi.fn()
+  deduplicate: vi.fn(),
+  report: {
+    findFirst: vi.fn(async () => null),
+    create: vi.fn(async () => ({ id: 'report-1' })),
+    update: vi.fn()
+  }
 }))
 
 vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => ({
@@ -18,6 +23,7 @@ vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     integration: { findMany: h.integrations },
+    report: h.report,
     user: { findUnique: vi.fn(async () => ({ timezone: 'Pacific/Auckland' })) }
   }
 }))
@@ -27,6 +33,7 @@ vi.mock('../../../server/utils/trigger-workout-deduplication', () => ({
 vi.mock('../../../server/utils/workout-analysis-enqueue', () => ({
   enqueueAutomaticWorkoutAnalysesForUser: vi.fn()
 }))
+vi.mock('../../../server/utils/ai-consent', () => ({ userAllowsAutomaticAi: async () => true }))
 vi.mock('../../../server/utils/ai-user-settings', () => ({ getUserAiSettings: vi.fn() }))
 vi.mock('../../../server/utils/repositories/auditLogRepository', () => ({
   auditLogRepository: { log: vi.fn() }
@@ -87,12 +94,28 @@ describe('ingest-all', () => {
 
   it('leaves the analysis scan to a pending deduplication', async () => {
     h.deduplicate.mockResolvedValueOnce(true)
+    const before = Date.now()
     await run()
-    expect(enqueueAutomaticWorkoutAnalysesForUser).not.toHaveBeenCalled()
+    // Only workouts that an earlier deduplication should have handled, in case it was killed.
+    const [userId, options] = vi.mocked(enqueueAutomaticWorkoutAnalysesForUser).mock.calls[0]!
+    expect(userId).toBe('user-1')
+    expect(options!.createdBefore!.getTime()).toBeLessThan(before - 30 * 60 * 1000)
 
     h.deduplicate.mockResolvedValueOnce(false)
     await run()
-    expect(enqueueAutomaticWorkoutAnalysesForUser).toHaveBeenCalledOnce()
+    expect(enqueueAutomaticWorkoutAnalysesForUser).toHaveBeenLastCalledWith('user-1', undefined)
+  })
+
+  it('marks the profile report as failed when its job cannot be started', async () => {
+    outputs['ingest-oura'] = { success: true, counts: { workouts: 1 } }
+    vi.mocked(dispatchTask).mockRejectedValueOnce(new Error('queue down'))
+
+    expect(await run()).toMatchObject({ success: true })
+
+    expect(h.report.update).toHaveBeenCalledWith({
+      where: { id: 'report-1' },
+      data: { status: 'FAILED' }
+    })
   })
 
   it("keys the automatic recommendation by the athlete's calendar day", async () => {

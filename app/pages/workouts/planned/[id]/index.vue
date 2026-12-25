@@ -300,6 +300,7 @@
               :user-ftp="userFtp"
               :sport-settings="sportSettings"
               :generating="generating"
+              :saving="isSavingStructure"
               :allow-edit="true"
               class="rounded-xl"
               @add-messages="openMessageModal"
@@ -1554,15 +1555,18 @@
     }
   }
 
+  function isRunForWorkout(run: { tags?: string[] }, workoutId?: string | null) {
+    return (
+      !!workoutId && Array.isArray(run.tags) && run.tags.includes(`planned-workout:${workoutId}`)
+    )
+  }
+
   function isStructureRunForWorkout(
     run: { taskIdentifier?: string; tags?: string[] },
     workoutId?: string | null
   ) {
-    if (!workoutId) return false
     return (
-      STRUCTURE_TASK_IDENTIFIERS.has(run.taskIdentifier || '') &&
-      Array.isArray(run.tags) &&
-      run.tags.includes(`planned-workout:${workoutId}`)
+      STRUCTURE_TASK_IDENTIFIERS.has(run.taskIdentifier || '') && isRunForWorkout(run, workoutId)
     )
   }
 
@@ -1798,7 +1802,9 @@
 
   // Listeners
   onTaskCompleted('generate-workout-messages', async (run) => {
-    await fetchWorkout()
+    if (!isRunForWorkout(run, workout.value?.id)) return
+
+    await fetchWorkout({ silent: true })
     generatingMessages.value = false
     toast.add({
       title: t.value('detail_messages_ready'),
@@ -2457,7 +2463,7 @@
   }
 
   async function saveStructure() {
-    if (!workout.value?.id) return
+    if (!workout.value?.id || isSavingStructure.value) return
     isSavingStructure.value = true
     try {
       await ($fetch as any)(`/api/workouts/planned/${workout.value.id}/structure`, {
@@ -2493,7 +2499,7 @@
   )
 
   async function handleSaveStructure(payload: any) {
-    if (!workout.value?.id) return
+    if (!workout.value?.id || isSavingStructure.value) return
     isSavingStructure.value = true
     try {
       const isStrength = ['Gym', 'WeightTraining'].includes(String(workout.value?.type || ''))
@@ -2540,12 +2546,35 @@
     }
   })
 
+  /** Nutrition for the workout date. */
+  async function fetchWorkoutNutrition() {
+    if (!nutritionEnabled.value || !workout.value?.date) return
+    try {
+      const dateStr = formatDateUTC(new Date(workout.value.date), 'yyyy-MM-dd')
+      const [nData, sData, wFueling] = (await Promise.all([
+        ($fetch as any)(`/api/nutrition/${dateStr}`),
+        ($fetch as any)('/api/profile/nutrition'),
+        ($fetch as any)(`/api/workouts/planned/${workout.value.id}/fueling`)
+      ])) as [any, any, any]
+
+      if (nData) {
+        dayNutrition.value = nData
+      }
+      if (sData) {
+        nutritionSettings.value = sData.settings
+      }
+      workoutFuelingPlan.value = wFueling?.fuelingPlan || null
+    } catch (e) {
+      console.error('Failed to fetch nutrition or settings for workout date', e)
+    }
+  }
+
   async function fetchWorkout(options: { silent?: boolean } = {}) {
     if (!options.silent) {
       loading.value = true
     }
-    loadError.value = null
     if (!options.silent) {
+      loadError.value = null
       workoutFuelingPlan.value = null
       dayNutrition.value = null
       nutritionSettings.value = null
@@ -2553,6 +2582,7 @@
     try {
       const data: any = await ($fetch as any)(`/api/workouts/planned/${route.params.id}`)
       workout.value = data.workout
+      loadError.value = null
       // The page was cleared for this load, so the editor starts again from the new workout.
       if (!options.silent && editedWorkout.value) editedWorkout.value = data.workout
       userFtp.value = data.userFtp
@@ -2564,29 +2594,7 @@
       structureGenerationInFlight.value = Boolean(data.structureGenerationInFlight)
       workoutHasRenderableStructure.value = data.hasRenderableStructure !== false
 
-      // Fetch nutrition for the workout date
-      if (!options.silent && nutritionEnabled.value && workout.value?.date) {
-        try {
-          const dateStr = formatDateUTC(new Date(workout.value.date), 'yyyy-MM-dd')
-          const [nData, sData, wFueling] = (await Promise.all([
-            ($fetch as any)(`/api/nutrition/${dateStr}`),
-            ($fetch as any)('/api/profile/nutrition'),
-            ($fetch as any)(`/api/workouts/planned/${workout.value.id}/fueling`)
-          ])) as [any, any, any]
-
-          if (nData) {
-            dayNutrition.value = nData
-          }
-          if (sData) {
-            nutritionSettings.value = sData.settings
-          }
-          if (wFueling?.fuelingPlan) {
-            workoutFuelingPlan.value = wFueling.fuelingPlan
-          }
-        } catch (e) {
-          console.error('Failed to fetch nutrition or settings for workout date', e)
-        }
-      }
+      if (!options.silent) await fetchWorkoutNutrition()
 
       // Init form
       if (!options.silent && workout.value) {
@@ -2607,6 +2615,7 @@
       ensureStructurePolling()
     } catch (error) {
       console.error('Failed to fetch workout', error)
+      if (options.silent && workout.value) return
       workout.value = null
       const statusCode = (error as any)?.statusCode || (error as any)?.data?.statusCode
       const message = errorText(error)
@@ -3037,7 +3046,8 @@
       })
 
       workout.value.fuelingStrategy = strategy
-      await fetchWorkout()
+      await fetchWorkout({ silent: true })
+      await fetchWorkoutNutrition()
 
       toast.add({
         title: t.value('detail_toast_strategy_updated'),

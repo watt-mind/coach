@@ -5,6 +5,7 @@ import { nextTick, proxyRefs } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 
 import WorkoutStepsEditor from '../../../../../app/components/workouts/planned/WorkoutStepsEditor.vue'
+import SwimView from '../../../../../app/components/workouts/planned/SwimView.vue'
 import WorkoutChart from '../../../../../app/components/workouts/WorkoutChart.vue'
 import WorkoutRunChart from '../../../../../app/components/workouts/WorkoutRunChart.vue'
 
@@ -128,6 +129,31 @@ describe('dragging a chart bar', () => {
     expect(byHeart.heartRate.value).toBeLessThan(165)
   })
 
+  it.each([
+    ['percent', { value: 75, units: '%' }, 75, 1, '%'],
+    ['a share', { value: 0.75, units: '%' }, 0.75, 0.01, '%'],
+    ['watts', { value: 200, units: 'W' }, 200, 2.5, '%'],
+    ['watts without an FTP', { value: 200, units: 'W' }, 200, 1, '']
+  ])('writes the power of a run in %s', async (name, power, before, perPercent, unit) => {
+    const settings = name.includes('without') ? { ...sportSettings, ftp: 0 } : sportSettings
+    const chart = await mountChart(
+      WorkoutRunChart,
+      [{ name: 'A', type: 'Active', durationSeconds: 600, power }],
+      settings
+    )
+    const top = chart.state.yAxisLabels[0]
+    expect(top).toBeGreaterThan(unit ? 100 : 200)
+    expect(top).toBeLessThan(unit ? 150 : 250)
+    expect(chart.state.isAbsoluteScale).toBe(!unit)
+
+    await drag(chart, 0, 0.1)
+    const { value } = (await save(chart.wrapper))[0].power
+    expect(value).toBeGreaterThan(before)
+    expect(value).toBeLessThan(before * 1.25)
+    expect(perPercent < 1 ? value : Math.round(value)).toBeCloseTo(value, 9)
+    expect(perPercent < 1 ? Math.round(value * 100) / 100 : value).toBe(value)
+  })
+
   it('does not drag a zone', async () => {
     const zone = { value: 2, units: 'hr_zone' }
     const { state } = await mountChart(
@@ -142,6 +168,21 @@ describe('dragging a chart bar', () => {
       }
     )
     expect(state.canDrag(state.normalizedSteps[0])).toBe(false)
+  })
+})
+
+describe('while a structure is being saved', () => {
+  const steps = [{ name: 'A', type: 'Active', durationSeconds: 600 }]
+  it.each([
+    ['chart', WorkoutChart, { steps }],
+    ['run chart', WorkoutRunChart, { steps }],
+    ['swim view', SwimView, { structuredWorkout: { steps } }]
+  ])('the %s tells its editor', async (_name, component: any, workout) => {
+    const wrapper = await mountSuspended(component, {
+      props: { workout, allowEdit: true, stepsTab: 'edit', saving: true },
+      shallow: true
+    } as any)
+    expect((wrapper.findComponent(WorkoutStepsEditor) as any).props('saving')).toBe(true)
   })
 })
 

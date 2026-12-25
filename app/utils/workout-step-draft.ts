@@ -104,7 +104,8 @@ export function moveTargetTop(target: any, top: number) {
     target.value = top
     return
   }
-  range.start = Math.max(0, Number(range.start) + top - (Number(range.end) || 0))
+  const start = Number(range.start) + top - (Number(range.end) || 0)
+  range.start = Math.max(0, Math.round(start * 1e4) / 1e4)
   range.end = top
 
   // A saved pace carries its speed three times, and the server reads `rangeMps`.

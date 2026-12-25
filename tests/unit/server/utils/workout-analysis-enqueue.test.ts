@@ -199,4 +199,19 @@ describe('workout analysis enqueue', () => {
       queued
     })
   })
+
+  it('can be limited to workouts that were imported earlier', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      aiAutoAnalyzeWorkouts: true,
+      aiConsentGranted: true
+    } as any)
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([])
+    const createdBefore = new Date('2026-03-01T00:00:00Z')
+
+    await enqueueAutomaticWorkoutAnalysesForUser('user-1', { createdBefore })
+
+    expect(vi.mocked(prisma.workout.findMany).mock.calls[0]![0]!.where).toMatchObject({
+      createdAt: { lt: createdBefore }
+    })
+  })
 })

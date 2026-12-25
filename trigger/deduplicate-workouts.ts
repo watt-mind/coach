@@ -23,10 +23,11 @@ export const deduplicateWorkoutsTask = task({
       targetBestWorkoutIdsCount: targetBestWorkoutIds?.length
     })
 
-    try {
-      // Resolve userId - it might be an email, so look up the actual user ID
-      let actualUserId = userId
+    // Resolve userId - it might be an email, so look up the actual user ID
+    let actualUserId = userId
+    let analysisScanned = false
 
+    try {
       // Check if userId looks like an email
       if (userId.includes('@')) {
         logger.log('userId appears to be an email, looking up user record')
@@ -195,6 +196,7 @@ export const deduplicateWorkoutsTask = task({
         await recalculateStressAfterDate(actualUserId, earliestDate)
       }
 
+      analysisScanned = true
       const analysis = await enqueueAutomaticWorkoutAnalysesForUser(actualUserId)
       logger.log('🤖 [Auto-Analyze] Enqueue complete', analysis)
 
@@ -207,6 +209,14 @@ export const deduplicateWorkoutsTask = task({
       }
     } catch (error) {
       logger.error('Error deduplicating workouts', { error })
+      // The import left the analysis scan to this task, so it must not depend on the outcome.
+      if (!dryRun && !analysisScanned && !actualUserId.includes('@')) {
+        try {
+          await enqueueAutomaticWorkoutAnalysesForUser(actualUserId)
+        } catch (scanError) {
+          logger.error('Failed to enqueue automatic workout analysis', { error: scanError })
+        }
+      }
       throw error
     }
   }
