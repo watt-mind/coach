@@ -90,15 +90,22 @@
   })
 
   const route = useRoute()
-  const token = route.params.token as string
+  const token = computed(() => String(route.params.token || ''))
 
   const {
     data: shareData,
     pending: loading,
     error: fetchError
-  } = (await useAsyncData<any>(`share-resource-nutrition-${token}`, () =>
-    ($fetch as any)(`/api/share/${token}`)
+  } = (await useAsyncData<any>(
+    () => `share-resource-nutrition-${token.value}`,
+    () => ($fetch as any)(`/api/share/${token.value}`),
+    { watch: [token] }
   )) as any
+
+  if (import.meta.server && (!shareData.value?.data || fetchError.value)) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, 404)
+  }
 
   const nutrition = computed(() => shareData.value?.data)
   const user = computed(() => shareData.value?.user)

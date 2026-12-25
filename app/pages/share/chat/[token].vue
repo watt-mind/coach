@@ -14,15 +14,22 @@
   })
 
   const route = useRoute()
-  const token = route.params.token as string
+  const token = computed(() => String(route.params.token || ''))
 
   const {
     data: chatData,
     pending: loading,
     error: fetchError
-  } = (await useAsyncData<any>(`share-chat-${token}`, () =>
-    ($fetch as any)(`/api/share/chat/${token}`)
+  } = (await useAsyncData<any>(
+    () => `share-chat-${token.value}`,
+    () => ($fetch as any)(`/api/share/chat/${token.value}`),
+    { watch: [token] }
   )) as any
+
+  if (import.meta.server && (!chatData.value || fetchError.value)) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, 404)
+  }
 
   const error = computed(() => {
     if (fetchError.value) {

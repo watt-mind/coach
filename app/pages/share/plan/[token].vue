@@ -117,11 +117,18 @@
 
   const NuxtLink = resolveComponent('NuxtLink')
   const route = useRoute()
-  const token = route.params.token as string
+  const token = computed(() => String(route.params.token || ''))
 
-  const { data, pending, error } = (await useAsyncData<any>(`public-plan-${token}`, () =>
-    ($fetch as any)(`/api/public/plans/access/${token}`)
+  const { data, pending, error } = (await useAsyncData<any>(
+    () => `public-plan-${token.value}`,
+    () => ($fetch as any)(`/api/public/plans/access/${token.value}`),
+    { watch: [token] }
   )) as any
+
+  if (import.meta.server && (!data.value?.plan || error.value)) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, 404)
+  }
 
   const plan = computed(() => data.value?.plan)
   const user = computed(() => data.value?.plan?.author)

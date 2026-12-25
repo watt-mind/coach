@@ -24,9 +24,26 @@
   })
 
   const code = computed(() => (route.params.code as string)?.toUpperCase())
-  const invite = ref<any>(null)
-  const loading = ref(true)
-  const error = ref<string | null>(null)
+  // Read-only GET during SSR so link previews get metadata without consuming or accepting the invite.
+  const {
+    data: invite,
+    pending: loading,
+    error: fetchError
+  } = await useFetch<any>(() => `/api/join/${code.value}`, {
+    key: () => `join-invite-${code.value}`
+  })
+
+  if (import.meta.server && (!invite.value || fetchError.value)) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, 404)
+  }
+
+  const error = computed(() =>
+    fetchError.value
+      ? serverError(fetchError.value) ||
+        t.value('join_error_default', 'Invalid or expired invitation code.')
+      : null
+  )
   const joining = ref(false)
   // Deliberately not reactive: one automatic attempt per visit, so a failure can't retrigger it.
   let autoAcceptAttempted = false
@@ -57,19 +74,6 @@
   const loginUrl = computed(
     () => `/login?callbackUrl=${encodeURIComponent(`/join/${code.value}?accept=1`)}`
   )
-
-  async function fetchInvite() {
-    loading.value = true
-    error.value = null
-    try {
-      invite.value = await $fetch<any, string & {}>(`/api/join/${code.value}`)
-    } catch (err: any) {
-      error.value =
-        serverError(err) || t.value('join_error_default', 'Invalid or expired invitation code.')
-    } finally {
-      loading.value = false
-    }
-  }
 
   async function acceptJoin() {
     if (!session.value) {
@@ -111,8 +115,6 @@
       joining.value = false
     }
   }
-
-  onMounted(fetchInvite)
 
   watchEffect(() => {
     if (

@@ -384,6 +384,11 @@
     key: () => `coach-start-${slug.value}`
   })
 
+  if (import.meta.server && !(data.value as any)?.start) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, 404)
+  }
+
   const startExperience = computed(() => {
     const value = (data.value as any)?.start || null
     if (!value) return null

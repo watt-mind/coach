@@ -293,7 +293,7 @@
   const { formatLocalizedDate } = useLocalizedDate()
 
   const route = useRoute()
-  const token = route.params.token as string
+  const token = computed(() => String(route.params.token || ''))
 
   const { timezone } = useFormat()
 
@@ -315,9 +315,16 @@
     data: sharedData,
     pending,
     error
-  } = (await useAsyncData<any>(`share-resource-profile-${token}`, () =>
-    ($fetch as any)(`/api/share/${token}`)
+  } = (await useAsyncData<any>(
+    () => `share-resource-profile-${token.value}`,
+    () => ($fetch as any)(`/api/share/${token.value}`),
+    { watch: [token] }
   )) as any
+
+  if (import.meta.server && (!sharedData.value || error.value)) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, 404)
+  }
 
   const profile = computed(() => {
     if (

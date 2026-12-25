@@ -106,6 +106,11 @@
     return join
   })
 
+  if (import.meta.server && !joinExperience.value) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, 404)
+  }
+
   useSeoMeta({
     title: () => (joinExperience.value ? undefined : t.value('join_unavailable_title'))
   })
