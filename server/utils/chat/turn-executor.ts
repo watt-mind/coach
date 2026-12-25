@@ -73,8 +73,11 @@ function createAbortError(message: string) {
 const DRAFT_PERSIST_INTERVAL_MS = 250
 /** Coalesce streaming text deltas for at most 50 ms to reduce WebSocket/Redis chatter. */
 export const TEXT_DELTA_COALESCE_MS = 50
-/** Periodic full-draft upsert cadence during pure streaming so dropped frames still self-heal. */
-const STREAMING_DRAFT_BROADCAST_INTERVAL_MS = 1_500
+const TERMINAL_PERSIST_STATUSES = new Set<string>([
+  CHAT_TURN_STATUS.COMPLETED,
+  CHAT_TURN_STATUS.FAILED,
+  CHAT_TURN_STATUS.INTERRUPTED
+])
 
 /** Shown to the athlete. The technical error goes to the log and the usage record only. */
 const TOOL_FAILED_MESSAGE = 'This step could not be completed.'
@@ -1293,7 +1296,6 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       let assistantText = ''
       let persistedText = draft.content || ' '
       let lastPersistAt = 0
-      let lastDraftBroadcastAt = 0
       let pendingTextDelta = ''
       let pendingTextDeltaStatus: string = CHAT_TURN_STATUS.STREAMING
       let firstDeltaSent = false
@@ -1747,6 +1749,10 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         const now = Date.now()
         if (!force && now - lastPersistAt < DRAFT_PERSIST_INTERVAL_MS) return
 
+        // Flush any buffered delta before saving and broadcasting the full draft so clients that
+        // append deltas blindly never receive a buffered piece again after the draft upsert.
+        await flushPendingTextDelta()
+
         const toolCallsUsed = buildPersistedToolCalls(
           Array.from(currentTurnToolCalls.values()),
           allToolResults
@@ -1769,8 +1775,14 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         persistedText = assistantText || ' '
         lastPersistAt = now
 
-        // Single heartbeat both verifies ownership before writing the draft and updates status.
-        const lease = await chatTurnService.heartbeat(activeTurn.id, status as any, ownedRunId)
+        const isTerminalStatus = TERMINAL_PERSIST_STATUSES.has(status)
+        // Terminal statuses keep the two-step order (lease check -> save draft -> status) so a
+        // crash in between can never mark a turn finished with partial text.
+        const lease = await chatTurnService.heartbeat(
+          activeTurn.id,
+          isTerminalStatus ? undefined : (status as any),
+          ownedRunId
+        )
         if (lease.count === 0) {
           throw createAbortError('Turn ownership changed while persisting the response.')
         }
@@ -1800,20 +1812,21 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           } as any
         })
 
-        // Always broadcast forced transitions (start, tool steps, slow, terminal). During pure
-        // streaming, text deltas carry live updates while the DB draft is still persisted every
-        // 250 ms for reconnects and periodic upserts self-heal any dropped frames.
-        const shouldBroadcastDraft =
-          force ||
-          status !== CHAT_TURN_STATUS.STREAMING ||
-          now - lastDraftBroadcastAt >= STREAMING_DRAFT_BROADCAST_INTERVAL_MS
-        if (shouldBroadcastDraft) {
-          lastDraftBroadcastAt = now
-          await broadcastAssistantMessage(updatedDraft, status, {
-            failureReason:
-              typeof extraMetadata.failureReason === 'string' ? extraMetadata.failureReason : null
-          })
+        if (isTerminalStatus) {
+          const statusHeartbeat = await chatTurnService.heartbeat(
+            activeTurn.id,
+            status as any,
+            ownedRunId
+          )
+          if (statusHeartbeat.count === 0) {
+            throw createAbortError('Turn ownership changed while updating response status.')
+          }
         }
+
+        await broadcastAssistantMessage(updatedDraft, status, {
+          failureReason:
+            typeof extraMetadata.failureReason === 'string' ? extraMetadata.failureReason : null
+        })
         return updatedDraft
       }
 
@@ -2343,7 +2356,6 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           assistantText = ''
           persistedText = draft.content || ' '
           lastPersistAt = 0
-          lastDraftBroadcastAt = 0
           pendingTextDelta = ''
           firstDeltaSent = false
           latestUsage = null

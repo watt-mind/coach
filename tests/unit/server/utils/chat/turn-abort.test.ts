@@ -17,6 +17,7 @@ const h = vi.hoisted(() => {
     tools: {} as Record<string, any>,
     toolResponses: [] as any[],
     sent: [] as any[],
+    persistOps: [] as string[],
     maxSteps: 5,
     messages: undefined as any[] | undefined,
     summary: vi.fn()
@@ -58,7 +59,10 @@ vi.mock('../../../../../server/utils/services/chatTurnService', () => {
       tryStartExecution: async () => true,
       recordEvent: async () => ({}),
       heartbeatWithTelemetry: lease,
-      heartbeat: lease,
+      heartbeat: async (_id: string, status?: string) => {
+        h.persistOps.push(`heartbeat:${status ?? 'lease'}`)
+        return lease()
+      },
       startLlmUsage: async () => ({ id: 'usage-1' }),
       createAssistantDraft: async () => ({
         id: 'draft-1',
@@ -70,6 +74,7 @@ vi.mock('../../../../../server/utils/services/chatTurnService', () => {
         h.toolResponses = toolResponses
       },
       updateAssistantDraft: async ({ content, metadata }: any) => {
+        h.persistOps.push(`draft:${metadata?.turnStatus ?? ''}`)
         h.drafts.push({ content, metadata })
         return { id: 'draft-1', content, createdAt: new Date(), metadata }
       },
@@ -611,6 +616,7 @@ describe('the answer of a chat turn with several steps (CW-1270)', () => {
     h.executions = []
     h.usage = []
     h.sent = []
+    h.persistOps = []
     h.toolResponses = []
     h.maxSteps = 5
     h.tools = {}
@@ -735,5 +741,79 @@ describe('the answer of a chat turn with several steps (CW-1270)', () => {
     expect(deltas.at(-1)!.textLength).toBe('One two three four five.'.length)
     // DB draft holds the full text so reconnecting mid-answer or at completion sees it.
     expect(h.drafts.at(-1)!.content).toBe('One two three four five.')
+  })
+
+  it('flushes pending deltas before every 250 ms draft broadcast so an append-only client never sees doubled text', async () => {
+    const pieces = [
+      { delayMs: 0, text: 'Alpha ' },
+      { delayMs: 10, text: 'beta ' },
+      { delayMs: 120, text: 'gamma ' },
+      { delayMs: 130, text: 'delta ' },
+      { delayMs: 10, text: 'epsilon.' }
+    ]
+    const expectedFull = pieces.map((p) => p.text).join('')
+
+    h.model = new MockLanguageModelV4({
+      doStream: async () => ({
+        stream: new ReadableStream({
+          async start(controller) {
+            controller.enqueue({ type: 'stream-start', warnings: [] })
+            controller.enqueue({ type: 'text-start', id: '1' })
+            for (const piece of pieces) {
+              if (piece.delayMs > 0) {
+                await new Promise((resolve) => setTimeout(resolve, piece.delayMs))
+              }
+              controller.enqueue({ type: 'text-delta', id: '1', delta: piece.text })
+            }
+            controller.enqueue({ type: 'text-end', id: '1' })
+            controller.enqueue({
+              type: 'finish',
+              finishReason: { unified: 'stop', raw: 'stop' },
+              usage
+            })
+            controller.close()
+          }
+        })
+      })
+    } as any)
+
+    await expect(executeChatTurn('turn-1', 'run-1')).resolves.toMatchObject({ success: true })
+
+    // Simulate a client that ignores textLength: appends every delta and replaces on draft upsert.
+    let clientText = ''
+    let streamingUpserts = 0
+    for (const event of h.sent) {
+      if (event.type === 'chat_assistant_text_delta') {
+        clientText += event.textDelta
+      } else if (event.type === 'chat_message_upsert') {
+        const text = event.message.content === ' ' ? '' : event.message.content
+        if (event.message.metadata?.turnStatus === 'STREAMING') streamingUpserts++
+        clientText = text
+      } else {
+        continue
+      }
+      expect(expectedFull.startsWith(clientText)).toBe(true)
+    }
+
+    expect(streamingUpserts).toBeGreaterThanOrEqual(2)
+    expect(clientText).toBe(expectedFull)
+  })
+
+  it('persists terminal statuses in lease -> draft -> status order so crashes never mark partial text finished', async () => {
+    h.model = scriptedModel(answer('Done cleanly.'))
+    await expect(executeChatTurn('turn-1', 'run-1')).resolves.toMatchObject({ success: true })
+
+    expect(h.persistOps.slice(-3)).toEqual([
+      'heartbeat:lease',
+      'draft:COMPLETED',
+      'heartbeat:COMPLETED'
+    ])
+
+    // Same ordering for FAILED terminal persistence.
+    h.persistOps = []
+    h.model = scriptedModel([...say('Partial answer'), failure])
+    await expect(executeChatTurn('turn-1', 'run-1')).rejects.toThrow('provider unavailable')
+
+    expect(h.persistOps.slice(-3)).toEqual(['heartbeat:lease', 'draft:FAILED', 'heartbeat:FAILED'])
   })
 })
