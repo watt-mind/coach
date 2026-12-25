@@ -4,6 +4,7 @@ import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { subscribeFitbitWebhooks } from '../../../utils/fitbit-subscriptions'
 import { excerptUpstreamBody } from '../../../utils/upstream-error'
 import { startImportAfterConnect } from '../../../utils/deferred-provider-ingest'
+import { oauthCallbackErrorParam } from '../../../utils/integration-conflict'
 
 defineRouteMeta({
   openAPI: {
@@ -124,7 +125,8 @@ export default defineEventHandler(async (event) => {
           expiresAt,
           scope,
           externalUserId: externalUserId ? String(externalUserId) : null,
-          syncStatus: 'SUCCESS'
+          syncStatus: 'SUCCESS',
+          errorMessage: null
         }
       })
     } else {
@@ -137,7 +139,8 @@ export default defineEventHandler(async (event) => {
           expiresAt,
           scope,
           externalUserId: externalUserId ? String(externalUserId) : null,
-          syncStatus: 'SUCCESS'
+          syncStatus: 'SUCCESS',
+          errorMessage: null
         }
       })
     }
@@ -165,7 +168,7 @@ export default defineEventHandler(async (event) => {
     console.error('Failed to connect Fitbit:', error)
     return sendRedirect(
       event,
-      '/settings?fitbit_error=' + encodeURIComponent(error.message || 'connection_failed')
+      '/settings?fitbit_error=' + encodeURIComponent(oauthCallbackErrorParam(error))
     )
   }
 })
