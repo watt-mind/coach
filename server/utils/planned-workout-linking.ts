@@ -92,6 +92,17 @@ export async function allowAutoLinkForCopies(
   })
 }
 
+/** An adherence analysis compares with one plan: it goes when the activity gets another. */
+async function discardOtherAdherence(
+  db: Prisma.TransactionClient,
+  workoutId: string,
+  plannedWorkoutId: string
+) {
+  await db.planAdherence.deleteMany({
+    where: { workoutId, plannedWorkoutId: { not: plannedWorkoutId } }
+  })
+}
+
 export async function publishLinkEvents(
   userId: string,
   workoutId: string,
@@ -258,6 +269,7 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
         `Failed to link workout ${workout.id} to planned workout ${plannedWorkout.id}`
       )
     }
+    await discardOtherAdherence(tx, workout.id, plannedWorkout.id)
 
     return true
   })
@@ -283,16 +295,24 @@ export async function linkWorkoutToPairedPlannedWorkout(
   const linked = await prisma.$transaction(async (tx) => {
     if (await hasUnlinkedCopy(tx, userId, workoutId)) return false
 
+    const current = await tx.workout.findFirst({
+      where: { id: workoutId, userId },
+      select: { plannedWorkoutId: true }
+    })
     const workoutUpdate = await tx.workout.updateMany({
       where: { id: workoutId, userId, autoLinkDisabledAt: null },
       data: { plannedWorkoutId }
     })
     if (workoutUpdate.count !== 1) return false
+    await discardOtherAdherence(tx, workoutId, plannedWorkoutId)
 
     await tx.plannedWorkout.update({
       where: { id: plannedWorkoutId },
       data: { completed: true, completionStatus: 'COMPLETED' }
     })
+    if (current?.plannedWorkoutId !== plannedWorkoutId) {
+      await resetPlanWithoutActivities(tx, current?.plannedWorkoutId)
+    }
     return true
   })
 
@@ -314,6 +334,7 @@ export async function linkWorkoutToPlannedWorkout(
     data: { plannedWorkoutId, autoLinkDisabledAt: null }
   })
   await allowAutoLinkForCopies(tx, workout.userId, workout)
+  await discardOtherAdherence(tx, workout.id, plannedWorkoutId)
   const plannedWorkout = await tx.plannedWorkout.update({
     where: { id: plannedWorkoutId },
     data: { completed: true, completionStatus: 'COMPLETED' }
@@ -322,6 +343,18 @@ export async function linkWorkoutToPlannedWorkout(
     await resetPlanWithoutActivities(tx, workout.plannedWorkoutId)
   }
   return { workout: updatedWorkout, plannedWorkout }
+}
+
+/** After a hidden copy becomes visible again, completes the plan that it is linked to. */
+export async function completeLinkedPlan(
+  tx: Prisma.TransactionClient,
+  plannedWorkoutId: string | null | undefined
+) {
+  if (!plannedWorkoutId) return
+  await tx.plannedWorkout.update({
+    where: { id: plannedWorkoutId },
+    data: { completed: true, completionStatus: 'COMPLETED' }
+  })
 }
 
 /**

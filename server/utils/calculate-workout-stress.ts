@@ -10,6 +10,7 @@ import {
   calculateATL,
   correctLoads,
   correctStoredLoads,
+  findLatestLoads,
   getLoadTimezone,
   LOAD_HISTORY_DAYS,
   readIntervalsLoads,
@@ -51,7 +52,8 @@ function loadDay(date: Date, timezone: string): number {
  * and store each day's values on all of its non-duplicate workouts.
  *
  * Loads advance once per calendar day of the athlete from the summed TSS; days without workouts decay.
- * Raw Intervals loads replace the calculated values of their day, corrected as in the chart.
+ * Stored wellness loads, or else raw Intervals loads, replace the calculated values of their day,
+ * corrected as in the chart.
  */
 async function updateDailyLoads(
   userId: string,
@@ -69,18 +71,10 @@ async function updateDailyLoads(
       // Serialize per athlete, so an older recalculation cannot overwrite a newer one.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`training-load:${userId}`}))`
 
-      const baseline = await tx.workout.findFirst({
-        where: {
-          userId,
-          date: { lt: startOf(firstDay) },
-          isDuplicate: false,
-          ctl: { not: null },
-          atl: { not: null }
-        },
-        orderBy: [{ date: 'desc' }, { id: 'desc' }],
-        select: { date: true, ctl: true, atl: true }
+      const baseline = await findLatestLoads(userId, tx, timezone, {
+        beforeDay: new Date(firstDay)
       })
-      const baselineDay = baseline && loadDay(baseline.date, timezone)
+      const baselineDay = baseline && baseline.day.getTime()
 
       // Start at the baseline day: workouts after it that have no loads yet still count.
       // The days before it are the history that stored loads are checked against.
@@ -112,6 +106,20 @@ async function updateDailyLoads(
         workouts.filter((w) => baselineDay === null || loadDay(w.date, timezone) >= baselineDay)
       )
 
+      const wellness = await tx.wellness.findMany({
+        where: {
+          userId,
+          date: {
+            ...(baselineDay !== null && { gte: new Date(baselineDay) }),
+            ...(lastDay !== undefined && { lte: new Date(lastDay) })
+          },
+          ctl: { not: null },
+          atl: { not: null }
+        },
+        orderBy: { date: 'asc' },
+        select: { date: true, ctl: true, atl: true }
+      })
+
       const workoutsByDay = new Map<number, typeof workouts>()
       for (const workout of workouts) {
         const day = loadDay(workout.date, timezone)
@@ -122,9 +130,7 @@ async function updateDailyLoads(
 
       const dailyTSS = new Map<number, number>()
       const storedLoads = new Map<number, { ctl: number; atl: number }>()
-      if (baselineDay !== null) {
-        storedLoads.set(baselineDay, { ctl: baseline!.ctl!, atl: baseline!.atl! })
-      }
+      if (baseline) storedLoads.set(baseline.day.getTime(), baseline.loads)
       for (const [day, dayWorkouts] of workoutsByDay) {
         dailyTSS.set(
           day,
@@ -134,6 +140,9 @@ async function updateDailyLoads(
           .map((workout) => intervalsLoads.get(workout.id))
           .findLast((load) => load)
         if (intervalsLoad) storedLoads.set(day, intervalsLoad)
+      }
+      for (const { date, ctl, atl } of wellness) {
+        storedLoads.set(loadDay(date, 'UTC'), { ctl: ctl!, atl: atl! })
       }
       const knownLoads = await correctStoredLoads(userId, tx, storedLoads, dailyTSS)
 
@@ -155,15 +164,17 @@ async function updateDailyLoads(
       const changed: { id: string; ctl: number; atl: number }[] = []
       let workoutCount = 0
 
-      for (const [day, dayWorkouts] of workoutsByDay) {
+      const days = [...new Set([...workoutsByDay.keys(), ...storedLoads.keys()])]
+      for (const day of days.sort((a, b) => a - b)) {
         if (baselineDay !== null && day < baselineDay) continue
 
-        advanceTo(day, dailyTSS.get(day)!)
+        advanceTo(day, dailyTSS.get(day) ?? 0)
         const known = knownLoads.get(day)
         if (known) ({ ctl, atl } = known)
 
         if (day < firstDay) continue
 
+        const dayWorkouts = workoutsByDay.get(day) ?? []
         workoutCount += dayWorkouts.length
         for (const workout of dayWorkouts) {
           if (workout.ctl !== ctl || workout.atl !== atl) changed.push({ id: workout.id, ctl, atl })
@@ -262,7 +273,6 @@ async function ensureStressScore(
   const workoutId = workout.id
 
   // A 0 the athlete entered stays; elsewhere it means that the source had no data.
-  if (workout.source === 'manual' && workout.tss === 0) return
   if (hasEditedTss(workout)) return
 
   // Calculate stress score

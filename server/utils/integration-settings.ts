@@ -9,7 +9,8 @@ const ACTIVITY_DEFAULT_ON_PROVIDERS = new Set([
   'hevy',
   'liftosaur',
   'strava',
-  'ultrahuman'
+  'ultrahuman',
+  'rouvy'
 ])
 
 export function isIntegrationSettingEnabled(

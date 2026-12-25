@@ -1,6 +1,8 @@
 import { Prisma, type Workout } from '@prisma/client'
 import { prisma } from '../db'
 import { teamRepository } from './teamRepository'
+import { LOAD_FIELDS, queryLoadSeries } from '../analytics/pmc-series'
+import { rangeDays, timestampRange, usableTimezone } from '../analytics/local-days'
 
 export interface AnalyticsQueryOptions {
   source: 'workouts' | 'wellness' | 'nutrition'
@@ -215,6 +217,9 @@ function toFieldExpression(
     })
   }
 
+  // The form is not stored; it follows from fitness and fatigue.
+  if (field === 'tsb') return Prisma.raw('("ctl" - "atl")')
+
   return Prisma.raw(`"${field}"`)
 }
 
@@ -277,7 +282,20 @@ export const analyticsRepository = {
       return await this.queryAthleteComparison(userId, userIds, options)
     }
 
-    const results = (await this.executeAggregatedQuery(userId, userIds, options)) as any[]
+    // The athlete's own fitness chart shows the same loads as the Performance page.
+    const ownLoads =
+      options.scope.target === 'self' &&
+      options.source === 'wellness' &&
+      !options.filters?.length &&
+      options.metrics.every(
+        (metric) =>
+          metric.aggregation !== 'count' &&
+          (LOAD_FIELDS as readonly string[]).includes(metric.field)
+      )
+
+    const results = ownLoads
+      ? await queryLoadSeries(userId, options)
+      : ((await this.executeAggregatedQuery(userId, userIds, options)) as any[])
     return this.formatChartData(results, options)
   },
 
@@ -628,11 +646,45 @@ export const analyticsRepository = {
 
     const dateFieldSql = Prisma.raw(`"${dateField}"`)
     const tableNameSql = Prisma.raw(`"${tableName}"`)
-    const conditions: Prisma.Sql[] = [
-      Prisma.sql`"userId" IN (${Prisma.join(userIds)})`,
-      Prisma.sql`${dateFieldSql} >= ${options.timeRange.startDate}`,
-      Prisma.sql`${dateFieldSql} <= ${options.timeRange.endDate}`
-    ]
+
+    // Range and buckets follow each athlete's own calendar; only workouts are stored as instants.
+    const athletes = await prisma.user.findMany({
+      where: { id: { in: userIds } },
+      select: { id: true, timezone: true }
+    })
+    const zones = new Map(athletes.map((athlete) => [athlete.id, athlete.timezone]))
+    const byZone = new Map<string, string[]>()
+    for (const id of userIds) {
+      const zone = usableTimezone(zones.get(id))
+      byZone.set(zone, [...(byZone.get(zone) || []), id])
+    }
+
+    const { startDate, endDate } = options.timeRange
+    const rangeClauses = Array.from(byZone, ([zone, ids]) => {
+      let range
+      if (options.source === 'workouts') {
+        range = timestampRange(startDate, endDate, zone)
+      } else {
+        const { first, last } = rangeDays(startDate, endDate, zone)
+        range = { gte: first, lte: last }
+      }
+      return Prisma.sql`("userId" IN (${Prisma.join(ids)}) AND ${dateFieldSql} >= ${range.gte} AND ${dateFieldSql} <= ${range.lte})`
+    })
+
+    let bucketSource: Prisma.Sql = dateFieldSql
+    if (options.source === 'workouts') {
+      const cases = Array.from(
+        byZone,
+        ([zone, ids]) => Prisma.sql`WHEN "userId" IN (${Prisma.join(ids)}) THEN ${zone}::text`
+      )
+      const zoneSql =
+        byZone.size === 1
+          ? Prisma.sql`${[...byZone.keys()][0]}::text`
+          : Prisma.sql`(CASE ${Prisma.join(cases, ' ')} END)`
+      bucketSource = Prisma.sql`(${dateFieldSql} AT TIME ZONE 'UTC') AT TIME ZONE ${zoneSql}`
+    }
+
+    const conditions: Prisma.Sql[] = [Prisma.sql`(${Prisma.join(rangeClauses, ' OR ')})`]
 
     if (options.source === 'workouts') {
       conditions.push(Prisma.sql`"isDuplicate" = false`)
@@ -654,7 +706,7 @@ export const analyticsRepository = {
     return await prisma.$queryRaw(
       Prisma.sql`
         SELECT
-          date_trunc(${interval}, ${dateFieldSql}) AS bucket,
+          date_trunc(${interval}, ${bucketSource}) AS bucket,
           ${metricListSql}
         FROM ${tableNameSql}
         WHERE ${whereClauseSql}

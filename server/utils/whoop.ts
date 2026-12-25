@@ -1,10 +1,10 @@
 import { getUserLocalDate } from './date'
 import { resolveWellnessDay } from './wellness-day'
 import type { Integration } from '@prisma/client'
-import { prisma } from './db'
 import { normalizeWhoopSport } from './activity-mapping'
 import { IntegrationAuthError, IntegrationProviderError } from './integration-errors'
 import { excerptUpstreamBody } from './upstream-error'
+import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
 
 interface WhoopTokenResponse {
   access_token: string
@@ -18,15 +18,6 @@ interface WhoopTokenResponse {
  * Refreshes an expired Whoop access token using the refresh token
  */
 export async function refreshWhoopToken(integration: Integration): Promise<Integration> {
-  if (!integration.refreshToken) {
-    throw new IntegrationAuthError({
-      provider: 'whoop',
-      integrationId: integration.id,
-      code: 'AUTH_MISSING',
-      message: 'No refresh token available for Whoop integration'
-    })
-  }
-
   const clientId = process.env.WHOOP_CLIENT_ID
   const clientSecret = process.env.WHOOP_CLIENT_SECRET
 
@@ -34,69 +25,65 @@ export async function refreshWhoopToken(integration: Integration): Promise<Integ
     throw new Error('WHOOP credentials not configured')
   }
 
-  console.log('Refreshing Whoop token for integration:', integration.id)
-
-  const response = await fetch('https://api.prod.whoop.com/oauth/oauth2/token', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded'
-    },
-    body: new URLSearchParams({
-      grant_type: 'refresh_token',
-      refresh_token: integration.refreshToken,
-      client_id: clientId,
-      client_secret: clientSecret,
-      scope: 'offline'
-    }).toString()
-  })
-
-  if (!response.ok) {
-    const errorText = await response.text()
-    console.error('Whoop token refresh failed:', excerptUpstreamBody(errorText))
-
-    if (response.status === 400 || response.status === 401) {
-      await prisma.integration.update({
-        where: { id: integration.id },
-        data: {
-          syncStatus: 'FAILED',
-          errorMessage: `Refresh token revoked or invalid (Status ${response.status})`
-        }
-      })
-
+  return refreshRotatingToken(integration, async ({ id: integrationId, refreshToken }, signal) => {
+    if (!refreshToken) {
       throw new IntegrationAuthError({
         provider: 'whoop',
-        integrationId: integration.id,
-        statusCode: response.status,
-        message: 'Whoop authorization expired or was revoked. Please reconnect Whoop.'
+        integrationId,
+        code: 'AUTH_MISSING',
+        message: 'No refresh token available for Whoop integration'
       })
     }
 
-    if (response.status >= 500) {
-      throw new IntegrationProviderError({
-        provider: 'whoop',
-        integrationId: integration.id,
-        statusCode: response.status,
-        message: `Whoop token refresh unavailable: ${response.status} ${response.statusText}`
-      })
+    console.log('Refreshing Whoop token for integration:', integrationId)
+
+    const response = await fetch('https://api.prod.whoop.com/oauth/oauth2/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+        client_id: clientId,
+        client_secret: clientSecret,
+        scope: 'offline'
+      }).toString(),
+      signal
+    })
+
+    if (!response.ok) {
+      const errorText = await response.text()
+      console.error('Whoop token refresh failed:', excerptUpstreamBody(errorText))
+
+      if (response.status === 400 || response.status === 401) {
+        throw new IntegrationAuthError({
+          provider: 'whoop',
+          integrationId,
+          statusCode: response.status,
+          message: 'Whoop authorization expired or was revoked. Please reconnect Whoop.'
+        })
+      }
+
+      if (response.status >= 500) {
+        throw new IntegrationProviderError({
+          provider: 'whoop',
+          integrationId,
+          statusCode: response.status,
+          message: `Whoop token refresh unavailable: ${response.status} ${response.statusText}`
+        })
+      }
+
+      throw new Error(`Failed to refresh Whoop token: ${response.status} ${response.statusText}`)
     }
 
-    throw new Error(`Failed to refresh Whoop token: ${response.status} ${response.statusText}`)
-  }
-
-  const tokenData: WhoopTokenResponse = await response.json()
-  const expiresAt = new Date(Date.now() + tokenData.expires_in * 1000)
-
-  // Update the integration in the database
-  const updatedIntegration = await prisma.integration.update({
-    where: { id: integration.id },
-    data: {
+    const tokenData: WhoopTokenResponse = await response.json()
+    return {
       accessToken: tokenData.access_token,
       refreshToken: tokenData.refresh_token,
-      expiresAt
+      expiresAt: new Date(Date.now() + tokenData.expires_in * 1000)
     }
   })
-
-  return updatedIntegration
 }
 
 /**
@@ -116,11 +103,7 @@ function isTokenExpired(integration: Integration): boolean {
  * Ensures the integration has a valid access token, refreshing if necessary
  */
 async function ensureValidToken(integration: Integration): Promise<Integration> {
-  if (isTokenExpired(integration)) {
-    console.log('Whoop token expired or expiring soon, refreshing...')
-    return await refreshWhoopToken(integration)
-  }
-  return integration
+  return ensureCurrentToken(integration, isTokenExpired, refreshWhoopToken)
 }
 
 interface WhoopSleep {
@@ -258,13 +241,18 @@ export async function fetchWhoopRecovery(
   return allRecords
 }
 
+/**
+ * Fetches the workouts of a date range. When a page fails, `error` is set next to the workouts of
+ * the pages before it. `denied` means that a valid token has no access to workouts.
+ */
 export async function fetchWhoopWorkouts(
   integration: Integration,
   startDate: Date,
   endDate: Date
-): Promise<WhoopWorkout[]> {
+): Promise<{ workouts: WhoopWorkout[]; denied?: boolean; error?: Error }> {
   // Ensure we have a valid token before making the request
-  const validIntegration = await ensureValidToken(integration)
+  let validIntegration = await ensureValidToken(integration)
+  let refreshed = false
 
   // Use V2 API for workouts
   const url = new URL('https://api.prod.whoop.com/developer/v2/activity/workout')
@@ -280,7 +268,7 @@ export async function fetchWhoopWorkouts(
   const allWorkouts: WhoopWorkout[] = []
   let nextToken: string | undefined
 
-  do {
+  while (true) {
     if (nextToken) {
       url.searchParams.set('nextToken', nextToken)
     }
@@ -292,14 +280,32 @@ export async function fetchWhoopWorkouts(
     })
 
     if (!response.ok) {
+      if ((response.status === 401 || response.status === 403) && allWorkouts.length === 0) {
+        // The refresh fails for a revoked authorization, so a denial after it is a missing scope.
+        if (refreshed) {
+          console.warn('[Whoop] No access to workouts (check scopes).')
+          return { workouts: [], denied: true }
+        }
+        validIntegration = await refreshWhoopToken(validIntegration)
+        refreshed = true
+        continue
+      }
+
       const errorText = await response.text()
       console.error('[Whoop] Workout API Error:', {
         status: response.status,
         statusText: response.statusText,
         error: excerptUpstreamBody(errorText)
       })
-      // Don't throw here, just return what we have so far or empty array to avoid blocking recovery sync
-      return allWorkouts
+      return {
+        workouts: allWorkouts,
+        error: new IntegrationProviderError({
+          provider: 'whoop',
+          integrationId: integration.id,
+          statusCode: response.status,
+          message: `Whoop API error: ${response.status} ${response.statusText}`
+        })
+      }
     }
 
     const data: WhoopWorkoutResponse = await response.json()
@@ -307,9 +313,8 @@ export async function fetchWhoopWorkouts(
 
     allWorkouts.push(...(data.records || []))
     nextToken = data.next_token
-  } while (nextToken)
-
-  return allWorkouts
+    if (!nextToken) return { workouts: allWorkouts }
+  }
 }
 
 export async function fetchWhoopWorkout(
@@ -535,8 +540,9 @@ export function normalizeWhoopWorkout(workout: WhoopWorkout, userId: string) {
     averageHr: Math.round(workout.score.average_heart_rate),
     maxHr: Math.round(workout.score.max_heart_rate),
 
-    // Power/Energy
-    kilojoules: workout.score.kilojoule ? Math.round(workout.score.kilojoule) : null,
+    // WHOOP states the energy burned in kilojoules, which is not the mechanical work.
+    calories: workout.score.kilojoule ? Math.round(workout.score.kilojoule / 4.184) : null,
+    kilojoules: null,
 
     // Whoop specific metrics mapped to generic fields where possible
     // Whoop Strain (0-21) -> Intensity Factor? Not direct map.

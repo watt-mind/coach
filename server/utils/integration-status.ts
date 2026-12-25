@@ -82,7 +82,6 @@ export async function getUserIntegrationStatus(userId: string) {
             externalUserId: account.providerAccountId,
             scope: account.scope,
             syncStatus: 'SUCCESS',
-            lastSyncAt: new Date(),
             ingestWorkouts: true
           }
         })

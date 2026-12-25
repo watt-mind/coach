@@ -167,8 +167,12 @@
     return `${Math.floor(seconds / 3600)}h`
   }
 
+  // Only the answer for the latest selection may be shown
+  let latestRequest = 0
+
   // Fetch power curve data
   async function fetchPowerCurve() {
+    const request = ++latestRequest
     loading.value = true
 
     try {
@@ -190,15 +194,15 @@
       }
 
       const data = await $fetch<any, string & {}>(endpoint, { query })
-      if (!isChartActive.value) return
+      if (!isChartActive.value || request !== latestRequest) return
       powerData.value = data
     } catch (e: any) {
       console.error('Error fetching power curve:', e)
-      if (isChartActive.value) {
+      if (isChartActive.value && request === latestRequest) {
         powerData.value = null
       }
     } finally {
-      if (isChartActive.value) {
+      if (isChartActive.value && request === latestRequest) {
         loading.value = false
       }
     }

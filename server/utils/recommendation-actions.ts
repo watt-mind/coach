@@ -20,7 +20,9 @@ import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 export async function acceptActivityRecommendation(userId: string, recommendationId: string) {
   const recommendation = await prisma.activityRecommendation.findUnique({
     where: { id: recommendationId },
-    include: { plannedWorkout: { include: { completedWorkouts: true } } }
+    include: {
+      plannedWorkout: { include: { completedWorkouts: { where: { isDuplicate: false } } } }
+    }
   })
 
   if (!recommendation || recommendation.userId !== userId) {
@@ -47,7 +49,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
     (targetSnapshot?.id
       ? await prisma.plannedWorkout.findFirst({
           where: { id: targetSnapshot.id, userId },
-          include: { completedWorkouts: true }
+          include: { completedWorkouts: { where: { isDuplicate: false } } }
         })
       : null)
 

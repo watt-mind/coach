@@ -1,7 +1,11 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../db'
 import { logger } from '@trigger.dev/sdk/v3'
-import { findMatchingPlannedWorkoutForWorkout } from '../planned-workout-linking'
+import {
+  completeLinkedPlan,
+  findMatchingPlannedWorkoutForWorkout,
+  resetPlanWithoutActivities
+} from '../planned-workout-linking'
 import { isEstimatedTSS } from '../normalize-tss'
 import { pbDetectionService } from './pbDetectionService'
 
@@ -77,6 +81,11 @@ async function retryTransactionStart<T>(run: () => Promise<T>): Promise<T> {
 
 const FIT_SESSION_SUFFIX = /_session_\d+$/
 
+/** Whether the workout can be a session of a FIT file; Wahoo sends its workouts as FIT files. */
+function isFromFitFile(workout: any): boolean {
+  return workout.source === 'fit_file' || workout.source === 'wahoo'
+}
+
 function fitFileId(workout: any): string {
   return String(workout.externalId || '').replace(FIT_SESSION_SUFFIX, '')
 }
@@ -86,7 +95,7 @@ function fitFileId(workout: any): string {
  * the Garmin activity that Garmin sends next to its parts.
  */
 function splitActivityId(workout: any): string {
-  if (workout.source === 'fit_file') return fitFileId(workout)
+  if (isFromFitFile(workout)) return fitFileId(workout)
   const parentId = workout.source === 'garmin' && workout.rawJson?.parentSummaryId
   return parentId ? `garmin:${parentId}` : ''
 }
@@ -109,7 +118,7 @@ function areGarminWholeAndPart(w1: any, w2: any): boolean {
 
 /** Sessions of one FIT file, which no version merged with each other. */
 function isSameFitFile(w1: any, w2: any): boolean {
-  return w1.source === 'fit_file' && areSameActivityParts(w1, w2)
+  return isFromFitFile(w1) && areSameActivityParts(w1, w2)
 }
 
 /** The multisport activities that at least one of the workouts is a part of. */
@@ -1211,7 +1220,14 @@ export const deduplicationService = {
       }
     }
 
-    const isLinked = Boolean(bestWorkout.plannedWorkoutId || updates.plannedWorkoutId)
+    const plannedWorkoutId = updates.plannedWorkoutId || bestWorkout.plannedWorkoutId
+    const isLinked = Boolean(plannedWorkoutId)
+    const newlyHidden = group.workouts.filter(
+      (w) => group.toDelete.includes(w.id) && !w.isDuplicate
+    )
+    const displacedPlanIds = [...new Set(newlyHidden.map((w) => w.plannedWorkoutId))]
+      .filter((id) => id && id !== plannedWorkoutId)
+      .sort()
 
     updates.completenessScore = this.calculateCompletenessScore({ ...bestWorkout, ...updates })
 
@@ -1350,6 +1366,18 @@ export const deduplicationService = {
               where: { id: { in: group.toShow }, duplicateOf: { in: group.wholeCopyIds } },
               data: { isDuplicate: false, duplicateOf: null }
             })
+            const shown = await tx.workout.findMany({
+              where: { id: { in: group.toShow }, isDuplicate: false },
+              select: { plannedWorkoutId: true }
+            })
+            for (const { plannedWorkoutId } of shown) {
+              await completeLinkedPlan(tx, plannedWorkoutId)
+            }
+          }
+
+          // 8. A plan that only a copy hidden here had completed is planned again
+          for (const plannedWorkoutId of displacedPlanIds) {
+            await resetPlanWithoutActivities(tx, plannedWorkoutId)
           }
         }, MERGE_TRANSACTION_OPTIONS)
       )

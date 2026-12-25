@@ -4,7 +4,8 @@ import { assertSingleWorkoutAccess, getAccessibleWorkout } from '../../../utils/
 import { prisma } from '../../../utils/db'
 import { attachStreamToWorkout } from '../../../utils/repositories/workoutStreamRepository'
 import { calculateSegmentSummary, findRangeIndices } from '../../../utils/analytics/segment-summary'
-import { computeMMP } from '../../../utils/analytics/virtual-streams'
+import { MMP_DURATIONS } from '../../../utils/analytics/virtual-streams'
+import { calculateBestPowers } from '../../../utils/analytics/best-power'
 import {
   calculateAerobicDecoupling,
   calculateCoastingStats,
@@ -203,8 +204,33 @@ export default defineEventHandler(async (event) => {
     const cadence = toNumberArray(workout.streams.cadence)
     const velocity = toNumberArray(workout.streams.velocity)
 
+    let alignmentStream: number[]
+    if (range?.alignment === 'percent_complete') {
+      const maxTime = time[time.length - 1] || 1
+      alignmentStream = time.map((t) => (t / maxTime) * 100)
+    } else {
+      alignmentStream = range?.alignment === 'distance' ? distance : time
+    }
+    const { startIdx, endIdx } = range
+      ? (findRangeIndices(alignmentStream, range.start, range.end) ?? { startIdx: 0, endIdx: 0 })
+      : { startIdx: 0, endIdx: Math.max(0, alignmentStream.length - 1) }
+
+    if (startIdx >= endIdx) {
+      return {
+        labels: [],
+        datasets: [],
+        unsupportedReason: 'The selected segment is too small to summarize.'
+      }
+    }
+
+    const slicedTime = sliceStream(time, startIdx, endIdx)
+    const slicedWatts = sliceStream(watts, startIdx, endIdx)
+    const slicedHr = sliceStream(heartrate, startIdx, endIdx)
+    const slicedCadence = sliceStream(cadence, startIdx, endIdx)
+    const slicedVelocity = sliceStream(velocity, startIdx, endIdx)
+
     if (advancedMode === 'mmp_curve') {
-      if (watts.length === 0 || time.length === 0) {
+      if (slicedWatts.length === 0 || slicedTime.length === 0) {
         return {
           labels: [],
           datasets: [],
@@ -218,7 +244,10 @@ export default defineEventHandler(async (event) => {
       )
       const ftp = sportSettings?.ftp || null
 
-      const mmpPoints = computeMMP(watts, time)
+      const bests = calculateBestPowers(slicedWatts, slicedTime, MMP_DURATIONS)
+      const mmpPoints = MMP_DURATIONS.map((x, i) => ({ x, y: bests[i]! })).filter(
+        (point) => point.y > 0
+      )
       if (mmpPoints.length === 0) {
         return {
           labels: [],
@@ -257,31 +286,6 @@ export default defineEventHandler(async (event) => {
         annotations
       }
     }
-
-    let alignmentStream: number[]
-    if (range?.alignment === 'percent_complete') {
-      const maxTime = time[time.length - 1] || 1
-      alignmentStream = time.map((t) => (t / maxTime) * 100)
-    } else {
-      alignmentStream = range?.alignment === 'distance' ? distance : time
-    }
-    const { startIdx, endIdx } = range
-      ? (findRangeIndices(alignmentStream, range.start, range.end) ?? { startIdx: 0, endIdx: 0 })
-      : { startIdx: 0, endIdx: Math.max(0, alignmentStream.length - 1) }
-
-    if (startIdx >= endIdx) {
-      return {
-        labels: [],
-        datasets: [],
-        unsupportedReason: 'The selected segment is too small to summarize.'
-      }
-    }
-
-    const slicedTime = sliceStream(time, startIdx, endIdx)
-    const slicedWatts = sliceStream(watts, startIdx, endIdx)
-    const slicedHr = sliceStream(heartrate, startIdx, endIdx)
-    const slicedCadence = sliceStream(cadence, startIdx, endIdx)
-    const slicedVelocity = sliceStream(velocity, startIdx, endIdx)
 
     if (advancedMode === 'half_split_power_hr') {
       const midpoint = Math.floor(slicedTime.length / 2)

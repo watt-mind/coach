@@ -1591,7 +1591,7 @@ export const metabolicService = {
           // Never null: the column defaults to PENDING
           completionStatus: { not: 'SKIPPED' },
           completedWorkouts: {
-            none: {}
+            none: { isDuplicate: false }
           }
         },
         orderBy: { date: 'asc' }
@@ -1738,7 +1738,7 @@ export const metabolicService = {
           date: { gte: rangeStart, lte: rangeEnd },
           completed: { not: true },
           completionStatus: { not: 'SKIPPED' },
-          completedWorkouts: { none: {} }
+          completedWorkouts: { none: { isDuplicate: false } }
         },
         orderBy: { date: 'asc' }
       }),

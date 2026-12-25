@@ -671,7 +671,7 @@ export async function movePlannedWorkoutForUser(
     const workouts = await tx.plannedWorkout.findMany({
       where: { id: { in: ids }, userId },
       include: {
-        completedWorkouts: { select: { id: true }, take: 1 },
+        completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 },
         publishTargets: PUBLISHED_EVENT_TARGETS
       }
     })

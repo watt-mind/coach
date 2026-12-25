@@ -12,8 +12,10 @@ import {
   fetchIntervalsActivity,
   fetchIntervalsWorkouts,
   fetchIntervalsPlannedWorkouts,
-  fetchIntervalsActivityStreams
+  fetchIntervalsActivityStreams,
+  fetchIntervalsAthleteProfile
 } from '../../../../../server/utils/intervals'
+import { athleteMetricsService } from '../../../../../server/utils/athleteMetricsService'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
 import { workoutStreamRepository } from '../../../../../server/utils/repositories/workoutStreamRepository'
@@ -945,10 +947,25 @@ describe('a race changed into a regular workout on Intervals (CW-840)', () => {
       }),
       upsert: vi.fn(async ({ where, update, create }: any) => {
         const row = events.find((e) => matches(e, where.userId_source_externalId))
-        if (row) Object.assign(row, update)
+        // Like Prisma, an undefined field is not written
+        const sent = Object.fromEntries(Object.entries(update).filter(([, v]) => v !== undefined))
+        if (row) Object.assign(row, sent)
         else events.push(create)
       })
     }
+  })
+
+  it.each(imports)('%s keeps what Intervals.icu does not send about a race', async (_, run) => {
+    events = [race({ distance: 21.1, location: 'Town', isVirtual: true, isPublic: true })]
+
+    await run('RACE_A')
+
+    expect(events[0]).toMatchObject({
+      distance: 21.1,
+      location: 'Town',
+      isVirtual: true,
+      isPublic: true
+    })
   })
 
   it.each(imports)('%s does not restore a workout deleted here (CW-1222)', async (_, run) => {
@@ -997,5 +1014,28 @@ describe('a race changed into a regular workout on Intervals (CW-840)', () => {
       await run(category!)
       expect(events).toEqual([expect.objectContaining({ externalId: '12345', priority })])
     }
+  })
+})
+
+describe('IntervalsService syncProfile', () => {
+  it('syncs only the values Intervals.icu has, and not as an edit of the athlete', async () => {
+    const update = vi.spyOn(athleteMetricsService, 'updateMetrics').mockResolvedValue({} as any)
+    vi.mocked(prisma.integration.findUnique).mockResolvedValue({ id: 'i-1', settings: null } as any)
+    vi.mocked(fetchIntervalsAthleteProfile).mockResolvedValue({
+      weight: 81,
+      maxHR: null,
+      lthr: null,
+      ftp: null,
+      sportSettings: []
+    } as any)
+
+    await IntervalsService.syncProfile('user-1')
+
+    expect(update).toHaveBeenCalledWith(
+      'user-1',
+      { weight: 81, maxHr: undefined, lthr: undefined, ftp: undefined },
+      { weightUpdateSource: 'sync' }
+    )
+    update.mockRestore()
   })
 })

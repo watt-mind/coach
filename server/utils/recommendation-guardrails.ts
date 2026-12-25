@@ -74,11 +74,11 @@ export function buildRecommendationTargetSnapshot(
   }
 }
 
-/** Planned workouts still open on their day: not done, not skipped, no activity linked. */
+/** Planned workouts still open on their day: not done, not skipped, no visible activity linked. */
 export const OPEN_PLANNED_WORKOUT_WHERE = {
   completed: { not: true },
   completionStatus: { not: 'SKIPPED' },
-  completedWorkouts: { none: {} }
+  completedWorkouts: { none: { isDuplicate: false } }
 }
 
 /** Without a planned workout there is nothing to proceed with: the advice is a new session or rest. */

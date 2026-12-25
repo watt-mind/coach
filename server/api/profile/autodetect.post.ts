@@ -121,8 +121,13 @@ export default defineEventHandler(async (event) => {
           if (newSetting.maxHr && newSetting.maxHr !== existing.maxHr) hasChanges = true
 
           // Check zones if needed (deep comparison or length check)
-          if (areZonesDifferent(existing.powerZones, newSetting.powerZones)) hasChanges = true
-          if (areZonesDifferent(existing.hrZones, newSetting.hrZones)) hasChanges = true
+          if (
+            newSetting.powerZones &&
+            areZonesDifferent(existing.powerZones, newSetting.powerZones)
+          )
+            hasChanges = true
+          if (newSetting.hrZones && areZonesDifferent(existing.hrZones, newSetting.hrZones))
+            hasChanges = true
 
           if (hasChanges) {
             sportDiffs.push({ ...newSetting, id: existing.id, source: 'intervals' }) // Include ID to update

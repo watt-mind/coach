@@ -1094,7 +1094,8 @@ export function buildWorkoutSummary(
       if (!w.tss && !w.trainingLoad && getStressScore(w) > 0)
         lines.push(`- **${getStressScoreUnit(w)}**: ${Math.round(getStressScore(w))}`)
       if (w.intensity) lines.push(`- **Intensity Factor**: ${w.intensity.toFixed(2)}`)
-      if (w.kilojoules) lines.push(`- **Energy**: ${w.kilojoules} kJ`)
+      if (w.kilojoules) lines.push(`- **Mechanical Work**: ${w.kilojoules} kJ`)
+      if (w.calories) lines.push(`- **Calories Burned**: ${w.calories} kcal`)
 
       // Distance & elevation
       if (w.distanceMeters)

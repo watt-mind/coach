@@ -2,6 +2,7 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import { polarService } from '../server/utils/services/polarService'
+import { buildAuthFailureResult } from '../server/utils/ingestion-failure'
 import type { IngestionResult } from './types'
 
 export const ingestPolarTask = task({
@@ -29,6 +30,14 @@ export const ingestPolarTask = task({
         userId
       }
     } catch (error) {
+      const { startDate, endDate } = payload
+      const authFailure = buildAuthFailureResult(error, { userId, startDate, endDate })
+      if (authFailure) {
+        // syncUser has already recorded the failure.
+        logger.warn('[Polar Ingest] Authorization refused', { message: authFailure.message })
+        return authFailure
+      }
+
       logger.error('[Polar Ingest] Failed', { error })
       throw error
     }

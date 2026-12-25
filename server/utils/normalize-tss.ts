@@ -61,14 +61,14 @@ async function calculateHRSSFromHRStream(
 ): Promise<number> {
   // Calculate average HR; 0 means the sensor sent no reading
   const readings = hrArray.filter((hr) => hr > 0)
-  if (readings.length === 0) return 0
+  if (readings.length === 0 || maxHR <= restingHR) return 0
   const avgHR = readings.reduce((a, b) => a + b, 0) / readings.length
 
   // Use LTHR if provided, otherwise estimate as 90% of maxHR
   const thresholdHR = lthr || Math.round(maxHR * 0.9)
 
   // Calculate Heart Rate Reserve
-  const hrr = (avgHR - restingHR) / (maxHR - restingHR)
+  const hrr = Math.max(0, (avgHR - restingHR) / (maxHR - restingHR))
 
   // Calculate HRSS
   const hrss = ((durationSeconds * avgHR * hrr) / (thresholdHR * 3600)) * 100
@@ -221,7 +221,7 @@ export async function normalizeTSS(
   // Get user profile for calculations
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { ftp: true, maxHr: true, restingHr: true }
+    select: { ftp: true, maxHr: true, restingHr: true, lthr: true }
   })
 
   let hrLoad = workout.hrLoad
@@ -235,7 +235,8 @@ export async function normalizeTSS(
         hrData,
         workout.durationSec,
         user.maxHr,
-        user.restingHr
+        user.restingHr,
+        user.lthr ?? undefined
       )
 
       // Only update hrLoad if it's missing or we want to ensure we have the calculated value
@@ -319,7 +320,8 @@ export async function normalizeTSS(
         hrData,
         workout.durationSec,
         user.maxHr,
-        user.restingHr
+        user.restingHr,
+        user.lthr ?? undefined
       )
       if (hrss > 0) {
         await prisma.workout.update({

@@ -161,7 +161,6 @@
     const searchGroups: any[] = []
 
     // 1. Nutrition Group
-    const { getUserLocalDate } = useFormat()
     const localToday = getUserLocalDate()
     const formatDateKey = (d: Date) => d.toISOString().split('T')[0]
 
@@ -585,18 +584,33 @@
     return searchGroups
   })
 
-  // Smart Item Data Fetching
-  const { data: recentWorkouts } = await useFetch<any, Error, string & {}>('/api/workouts', {
+  // Loaded when the search opens, so that pages don't wait for it
+  const { data: recentWorkouts, execute: loadRecentWorkouts } = useLazyFetch<
+    any,
+    Error,
+    string & {}
+  >('/api/workouts', {
     query: { limit: 3 },
-    key: 'recent-workouts-search'
+    key: 'recent-workouts-search',
+    immediate: false,
+    server: false
   })
 
-  const { data: upcomingWorkouts } = await useFetch<any, Error, string & {}>(
-    '/api/workouts/planned/upcoming',
-    {
-      key: 'upcoming-workouts-search'
-    }
-  )
+  const { data: upcomingWorkouts, execute: loadUpcomingWorkouts } = useLazyFetch<
+    any,
+    Error,
+    string & {}
+  >('/api/workouts/planned/upcoming', {
+    key: 'upcoming-workouts-search',
+    immediate: false,
+    server: false
+  })
+
+  function onSearchOpenChange(isOpen: boolean) {
+    if (!isOpen) return
+    void loadRecentWorkouts()
+    void loadUpcomingWorkouts()
+  }
 </script>
 
 <template>
@@ -692,6 +706,7 @@
       :description="
         navLabel('navigation_search_description', 'Search pages, workouts, and shortcuts')
       "
+      @update:open="onSearchOpenChange"
     />
 
     <!-- tabindex: the target of the skip link. -->

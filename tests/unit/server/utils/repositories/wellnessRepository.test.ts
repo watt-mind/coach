@@ -1,12 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { wellnessRepository } from '../../../../../server/utils/repositories/wellnessRepository'
 import { prisma } from '../../../../../server/utils/db'
+import { Prisma } from '@prisma/client'
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     wellness: {
       findUnique: vi.fn(),
-      upsert: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
       findMany: vi.fn(),
       findFirst: vi.fn(),
       count: vi.fn()
@@ -37,9 +39,9 @@ describe('wellnessRepository', () => {
         'intervals'
       )
 
-      expect(prisma.wellness.upsert).toHaveBeenCalledWith(
+      expect(prisma.wellness.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          create: expect.objectContaining({
+          data: expect.objectContaining({
             history: expect.arrayContaining([
               expect.objectContaining({
                 source: 'intervals',
@@ -56,6 +58,7 @@ describe('wellnessRepository', () => {
         id: '1',
         userId,
         date,
+        updatedAt: date,
         restingHr: 60,
         history: [
           { timestamp: '2024-01-30T00:00:00.000Z', source: 'intervals', changes: 'created' }
@@ -67,9 +70,9 @@ describe('wellnessRepository', () => {
 
       await wellnessRepository.upsert(userId, date, createData as any, updateData as any, 'oura')
 
-      expect(prisma.wellness.upsert).toHaveBeenCalledWith(
+      expect(prisma.wellness.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          update: expect.objectContaining({
+          data: expect.objectContaining({
             history: expect.arrayContaining([
               expect.objectContaining({ source: 'intervals', changes: 'created' }),
               expect.objectContaining({
@@ -89,6 +92,7 @@ describe('wellnessRepository', () => {
         id: '1',
         userId,
         date,
+        updatedAt: date,
         restingHr: 60,
         history: []
       } as any)
@@ -98,8 +102,8 @@ describe('wellnessRepository', () => {
       await wellnessRepository.upsert(userId, date, {} as any, updateData as any, 'polar')
 
       // Update payload should NOT contain 'history'
-      const upsertCall = vi.mocked(prisma.wellness.upsert).mock.calls[0][0]
-      expect(upsertCall.update).not.toHaveProperty('history')
+      const { data } = vi.mocked(prisma.wellness.update).mock.calls[0]![0]
+      expect(data).not.toHaveProperty('history')
     })
 
     it('should NOT record a history entry when the only repeated field is an unchanged date', async () => {
@@ -107,6 +111,7 @@ describe('wellnessRepository', () => {
         id: '1',
         userId,
         date,
+        updatedAt: date,
         history: []
       } as any)
 
@@ -118,8 +123,8 @@ describe('wellnessRepository', () => {
         'intervals'
       )
 
-      const upsertCall = vi.mocked(prisma.wellness.upsert).mock.calls[0][0]
-      expect(upsertCall.update).not.toHaveProperty('history')
+      const { data } = vi.mocked(prisma.wellness.update).mock.calls[0]![0]
+      expect(data).not.toHaveProperty('history')
     })
 
     it('should normalize vo2Max to vo2max before calling Prisma', async () => {
@@ -133,20 +138,9 @@ describe('wellnessRepository', () => {
         'garmin'
       )
 
-      expect(prisma.wellness.upsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          create: expect.objectContaining({
-            vo2max: 54.2
-          }),
-          update: expect.objectContaining({
-            vo2max: 54.2
-          })
-        })
-      )
-
-      const upsertCall = vi.mocked(prisma.wellness.upsert).mock.calls[0][0]
-      expect(upsertCall.create).not.toHaveProperty('vo2Max')
-      expect(upsertCall.update).not.toHaveProperty('vo2Max')
+      const { data } = vi.mocked(prisma.wellness.create).mock.calls[0]![0]
+      expect(data).toHaveProperty('vo2max', 54.2)
+      expect(data).not.toHaveProperty('vo2Max')
     })
 
     it('should normalize fractional spO2 values to percentages before calling Prisma', async () => {
@@ -160,16 +154,7 @@ describe('wellnessRepository', () => {
         'apple_health'
       )
 
-      expect(prisma.wellness.upsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          create: expect.objectContaining({
-            spO2: 100
-          }),
-          update: expect.objectContaining({
-            spO2: 97.6
-          })
-        })
-      )
+      expect(vi.mocked(prisma.wellness.create).mock.calls[0]![0].data).toHaveProperty('spO2', 100)
     })
 
     it('should keep a value that the source never had (CW-1188)', async () => {
@@ -177,6 +162,7 @@ describe('wellnessRepository', () => {
         id: '1',
         userId,
         date,
+        updatedAt: date,
         mood: 8,
         rawJson: { restingHR: 50, mood: null },
         history: []
@@ -191,7 +177,9 @@ describe('wellnessRepository', () => {
         { clearFields: ['mood'] }
       )
 
-      expect(vi.mocked(prisma.wellness.upsert).mock.lastCall![0].update).toEqual({})
+      expect(vi.mocked(prisma.wellness.update).mock.lastCall![0].data).toEqual({
+        updatedAt: expect.any(Date)
+      })
     })
 
     it('should clear explicitly configured nullable fields when the source sends them blank', async () => {
@@ -199,6 +187,7 @@ describe('wellnessRepository', () => {
         id: '1',
         userId,
         date,
+        updatedAt: date,
         stress: 10,
         fatigue: 7,
         rawJson: { stress: 4, fatigue: 3 },
@@ -214,9 +203,9 @@ describe('wellnessRepository', () => {
         { clearFields: ['stress', 'fatigue'] }
       )
 
-      expect(prisma.wellness.upsert).toHaveBeenCalledWith(
+      expect(prisma.wellness.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          update: expect.objectContaining({
+          data: expect.objectContaining({
             stress: null,
             fatigue: null,
             history: expect.arrayContaining([
@@ -238,6 +227,7 @@ describe('wellnessRepository', () => {
         id: '1',
         userId,
         date,
+        updatedAt: date,
         rawJson: {
           stress: 4,
           fatigue: 2,
@@ -255,9 +245,9 @@ describe('wellnessRepository', () => {
         { replaceRawJson: true }
       )
 
-      expect(prisma.wellness.upsert).toHaveBeenCalledWith(
+      expect(prisma.wellness.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          update: expect.objectContaining({
+          data: expect.objectContaining({
             rawJson: {
               readiness: 81
             }
@@ -275,6 +265,7 @@ describe('wellnessRepository', () => {
       id: '1',
       userId,
       date,
+      updatedAt: date,
       restingHr: 60,
       aiAnalysisStatus: 'COMPLETED',
       history: []
@@ -282,8 +273,8 @@ describe('wellnessRepository', () => {
 
     await wellnessRepository.upsert(userId, date, update as any, update as any, 'oura')
 
-    const call: any = vi.mocked(prisma.wellness.upsert).mock.calls[0]![0]
-    expect(call.update.aiAnalysisStatus).toBe(status)
+    const call: any = vi.mocked(prisma.wellness.update).mock.calls[0]![0]
+    expect(call.data.aiAnalysisStatus).toBe(status)
   })
 
   describe('values the athlete corrected', () => {
@@ -291,12 +282,13 @@ describe('wellnessRepository', () => {
       id: '1',
       userId,
       date,
+      updatedAt: date,
       sleepSecs: 28800,
       sleepHours: 8,
       restingHr: 50,
       history: [{ source: 'manual_edit', changedFields: ['sleepHours'] }]
     }
-    const written = () => vi.mocked(prisma.wellness.upsert).mock.calls[0]![0].update as any
+    const written = () => vi.mocked(prisma.wellness.update).mock.calls[0]![0].data as any
     const sync = (source: string) =>
       wellnessRepository.upsert(
         userId,
@@ -322,6 +314,199 @@ describe('wellnessRepository', () => {
       await sync('manual')
 
       expect(written().sleepHours).toBe(7)
+    })
+  })
+
+  describe('with stored rows', () => {
+    const HOUR = 3600
+    let row: any
+
+    const failure = (code: string) =>
+      new Prisma.PrismaClientKnownRequestError('failed', { code, clientVersion: 'test' })
+    const save = (source: string, data: Record<string, unknown>, options = {}) =>
+      wellnessRepository.upsert(
+        userId,
+        date,
+        { userId, date, ...data } as any,
+        data as any,
+        source,
+        options
+      )
+    const sleep = (hours: number, details: Record<string, unknown> = {}) => ({
+      sleepSecs: hours * HOUR,
+      sleepHours: hours,
+      ...details
+    })
+    const oura = sleep(8, {
+      sleepScore: 86,
+      sleepDeepSecs: 2 * HOUR,
+      sleepRemSecs: 2 * HOUR,
+      sleepLightSecs: 4 * HOUR
+    })
+
+    beforeEach(() => {
+      row = null
+      vi.mocked(prisma.wellness.findUnique).mockImplementation((async () => row) as any)
+      vi.mocked(prisma.wellness.create).mockImplementation((async ({ data }: any) => {
+        if (row) throw failure('P2002')
+        row = { id: '1', updatedAt: new Date(), ...data }
+        return row
+      }) as any)
+      vi.mocked(prisma.wellness.update).mockImplementation((async ({ where, data }: any) => {
+        if (row?.updatedAt.getTime() !== where.updatedAt.getTime()) throw failure('P2025')
+        row = { ...row, ...data }
+        return row
+      }) as any)
+    })
+
+    describe('concurrent writes', () => {
+      it('keeps a correction made while an import runs, and its history', async () => {
+        await save('garmin', { weight: 70 })
+
+        await Promise.all([save('manual', { weight: 72 }), save('garmin', { weight: 74 })])
+
+        expect(row.weight).toBe(72)
+        expect(row.history.map((entry: any) => entry.source)).toContain('manual')
+      })
+
+      it('merges two first writes of a day', async () => {
+        const results = await Promise.all([
+          save('garmin', { restingHr: 50, rawJson: { a: 1 } }),
+          save('withings', { weight: 70, rawJson: { withings: {} } })
+        ])
+
+        expect(row).toMatchObject({ restingHr: 50, weight: 70, rawJson: { a: 1, withings: {} } })
+        expect(results.map(({ isNew }) => isNew)).toEqual([true, false])
+      })
+
+      it('gives up when the row keeps changing', async () => {
+        await save('garmin', { weight: 70 })
+        vi.mocked(prisma.wellness.update).mockRejectedValue(failure('P2025'))
+
+        await expect(save('garmin', { weight: 71 })).rejects.toMatchObject({ code: 'P2025' })
+      })
+    })
+
+    describe('one night from one source', () => {
+      it('stays with the device that recorded it first, in any number of syncs', async () => {
+        await save('oura', oura)
+        for (const _sync of [1, 2]) {
+          await save('whoop', { ...sleep(6, { sleepScore: 54 }), hrv: 60 })
+          expect(row).toMatchObject({ ...oura, hrv: 60 })
+          await save('oura', oura)
+          expect(row).toMatchObject(oura)
+        }
+      })
+
+      it('follows a later revision by the same device', async () => {
+        await save('garmin', { restingHr: 50 })
+        await save('oura', sleep(3, { sleepScore: 40, sleepAwakeSecs: 900 }))
+        await save('garmin', { hrv: 60 })
+        await save('oura', oura)
+
+        expect(row).toMatchObject({ ...oura, sleepAwakeSecs: null })
+      })
+
+      it.each(['intervals', 'healthkit', 'oauth:app-1'])(
+        'goes from %s to the device itself for good',
+        async (forwarder) => {
+          await save(forwarder, sleep(8, { sleepScore: 90, avgSleepingHr: 48 }))
+          await save('oura', oura)
+          // The same recording, so the detail that Oura does not send still fits.
+          expect(row).toMatchObject({ ...oura, avgSleepingHr: 48 })
+
+          await save(forwarder, sleep(8, { sleepScore: 90, avgSleepingHr: 48 }))
+          expect(row).toMatchObject(oura)
+        }
+      )
+
+      it('drops the details of the night it replaces', async () => {
+        await save('intervals', sleep(8, { sleepScore: 90, avgSleepingHr: 48 }))
+        await save('whoop', sleep(6))
+
+        expect(row).toMatchObject({ ...sleep(6), sleepScore: null, avgSleepingHr: null })
+      })
+
+      it('takes missing stages from another source only for the same duration', async () => {
+        await save('whoop', sleep(6, { sleepScore: 54 }))
+        await save('oura', oura)
+        expect(row.sleepDeepSecs).toBeUndefined()
+
+        await save('healthkit', sleep(6.1, { sleepScore: 99, sleepDeepSecs: HOUR }))
+        expect(row).toMatchObject({ ...sleep(6), sleepScore: 54, sleepDeepSecs: HOUR })
+      })
+
+      it('ignores a score without a duration for the night of another device', async () => {
+        await save('whoop', sleep(6))
+        await save('polar', { sleepScore: 55, hrv: 60 })
+
+        expect(row.sleepScore).toBeUndefined()
+        expect(row.hrv).toBe(60)
+      })
+
+      it('keeps the details from one device when the athlete entered the duration', async () => {
+        await save('manual', sleep(7))
+        await save('oura', oura)
+        await save('whoop', sleep(6, { sleepScore: 54 }))
+        await save('oura', oura)
+
+        expect(row).toMatchObject({ ...sleep(7), sleepScore: 86, sleepDeepSecs: 2 * HOUR })
+      })
+
+      it.each([
+        ['no history', null, 8],
+        ['a night of the source', [{ source: 'withings', changes: 'created' }], 7],
+        [
+          'a later night of another device',
+          [
+            { source: 'withings', changes: 'created' },
+            { source: 'garmin', changes: { sleepSecs: { old: 25200, new: 28800 } } }
+          ],
+          8
+        ],
+        [
+          'a night added to the day of another device',
+          [
+            { source: 'garmin', changes: 'created' },
+            { source: 'withings', changes: { sleepSecs: { old: null, new: 28800 } } },
+            { source: 'garmin', changes: { hrv: { old: null, new: 60 } } }
+          ],
+          7
+        ]
+      ])('reads the source from older records: %s', async (_label, history, hours) => {
+        row = { id: '1', userId, date, updatedAt: date, ...sleep(8), history }
+        await save('withings', sleep(7))
+
+        expect(row.sleepHours).toBe(hours)
+      })
+    })
+
+    it('protects what the athlete entered before the history named the fields', async () => {
+      row = {
+        id: '1',
+        userId,
+        date,
+        updatedAt: date,
+        weight: 72,
+        restingHr: 52,
+        rawJson: null,
+        history: [
+          { source: 'manual', changes: 'created' },
+          { source: 'garmin', changes: { restingHr: { old: null, new: 52 } } }
+        ]
+      }
+      await save('garmin', { weight: 74, restingHr: 50, hrv: 60, rawJson: { a: 1 } })
+
+      expect(row).toMatchObject({ weight: 72, restingHr: 50, hrv: 60, rawJson: { a: 1 } })
+    })
+
+    it('keeps the raw data of Withings when a full snapshot replaces the rest', async () => {
+      const withings = { measuredAt: { weight: 1 } }
+      await save('intervals', { rawJson: { readiness: 83, mood: 2 } })
+      await save('withings', { rawJson: { withings } })
+      await save('intervals', { rawJson: { readiness: 81 } }, { replaceRawJson: true })
+
+      expect(row.rawJson).toEqual({ readiness: 81, withings })
     })
   })
 })

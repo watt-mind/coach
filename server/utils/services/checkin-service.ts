@@ -35,7 +35,8 @@ import {
 } from '../wellness'
 import {
   ATHLETE_AUTONOMY_PROMPT_BLOCK,
-  buildCalendarSourceOfTruthPrompt
+  buildCalendarSourceOfTruthPrompt,
+  OPEN_PLANNED_WORKOUT_WHERE
 } from '../recommendation-guardrails'
 import { registerTaskHandler } from '../task-registry'
 import { dispatchTask } from '../task-dispatcher'
@@ -431,7 +432,7 @@ export async function runGenerateDailyCheckin(
       }),
 
       prisma.plannedWorkout.findMany({
-        where: { userId, date: today, completed: { not: true }, completedWorkouts: { none: {} } },
+        where: { userId, date: today, ...OPEN_PLANNED_WORKOUT_WHERE },
         select: { tss: true }
       })
     ])

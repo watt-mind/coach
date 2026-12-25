@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
               workouts: {
                 orderBy: { date: 'asc' },
                 include: {
-                  completedWorkouts: { select: { id: true } }
+                  completedWorkouts: { where: { isDuplicate: false }, select: { id: true } }
                 }
               }
             }
