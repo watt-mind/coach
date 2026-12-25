@@ -18,6 +18,14 @@ import {
 } from './published-event-removal'
 import { dispatchTask } from './task-dispatcher'
 import { NOT_COMPLETED } from './plan-logic'
+import {
+  buildStructureClearFields,
+  buildStructureEditFields,
+  scaleStructureToDuration
+} from './planned-workout-structure-sync'
+import { supersedeActiveStructureGenerationRuns } from './structure-generation-run'
+import { hasRenderableStructure } from './structured-workout-persistence'
+import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
 import { metabolicService } from './services/metabolicService'
 import { isNutritionTrackingEnabled } from './nutrition/feature'
@@ -432,6 +440,49 @@ export async function processQueuedRemovals(queued: number) {
   }
 }
 
+function isOtherSport(from: string | null | undefined, to: string) {
+  const sport = normalizeWorkoutSport(to)
+  if (sport !== normalizeWorkoutSport(from)) return true
+  return sport === 'other' && to.toLowerCase() !== String(from || '').toLowerCase()
+}
+
+/**
+ * What an edit of the sport or the duration does to the steps of a session. Steps of another sport
+ * go; for another duration they are stretched. Either way a generation that still runs worked from
+ * the old values.
+ */
+async function structureFieldsAfterEdit(
+  existing: any,
+  edit: { type?: string; durationSec?: number }
+) {
+  const sportChanged = Boolean(edit.type && isOtherSport(existing.type, edit.type))
+  const durationChanged = Boolean(edit.durationSec && edit.durationSec !== existing.durationSec)
+  if (!sportChanged && !durationChanged) return {}
+
+  await supersedeActiveStructureGenerationRuns(existing.id)
+  const superseded = { generationRevision: { increment: 1 } }
+  if (sportChanged) {
+    return hasRenderableStructure(existing.structuredWorkout)
+      ? buildStructureClearFields()
+      : superseded
+  }
+
+  const scaled = scaleStructureToDuration(
+    existing.structuredWorkout,
+    existing.durationSec,
+    edit.durationSec!
+  )
+  if (!scaled) return superseded
+  const stretch = (value: number | null | undefined) => value && Math.round(value * scaled.factor)
+  return {
+    ...superseded,
+    ...buildStructureEditFields(scaled.structuredWorkout, 'USER'),
+    structureRevision: { increment: 1 },
+    distanceMeters: stretch(existing.distanceMeters),
+    tss: stretch(existing.tss)
+  }
+}
+
 /**
  * Updates a planned workout and its Intervals.icu event. With `publishLocal: false`, a workout
  * that was never published stays in Coach Watts only.
@@ -509,7 +560,16 @@ export async function updatePlannedWorkoutForUser(
   const leftDate =
     forcedDate && existing.date && new Date(existing.date).getTime() !== forcedDate.getTime()
 
+  const structureFields =
+    body.structuredWorkout === undefined
+      ? await structureFieldsAfterEdit(existing, {
+          type: body.type,
+          durationSec: body.duration_minutes ? body.duration_minutes * 60 : body.durationSec
+        })
+      : {}
+
   const updated = (await plannedWorkoutRepository.update(workoutId, userId, {
+    ...structureFields,
     ...(forcedDate && { date: forcedDate }),
     ...(leftDate && reopenIfSkipped(existing)),
     ...(leftDate && (await trainingWeekAfterMove(prisma, existing, forcedDate!))),

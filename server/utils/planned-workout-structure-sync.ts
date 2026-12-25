@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { Prisma } from '@prisma/client'
+import { hasKnownStepDurations } from './structured-workout-persistence'
 
 type StructureEditSource = 'USER' | 'AI' | 'REMOTE_IMPORT' | 'PUBLISH'
 
@@ -93,6 +94,44 @@ export function buildStructureEditFields(
     syncConflict: false,
     pendingRemoteStructuredWorkout: Prisma.DbNull
   }
+}
+
+const STEP_LENGTHS = ['durationSeconds', 'duration', 'distance'] as const
+
+/**
+ * The steps of a session whose planned duration changed, stretched in proportion as the step editor
+ * does it. Null when they stay as they are: they add up to the new duration already, or their
+ * duration does not tell the one of the session (exercises, or no duration to compare with).
+ */
+export function scaleStructureToDuration(
+  structuredWorkout: unknown,
+  currentDurationSec: number | null | undefined,
+  durationSec: number
+): { structuredWorkout: Prisma.InputJsonObject; factor: number } | null {
+  if (!hasStructuredWorkoutContent(structuredWorkout)) return null
+  const structure = structuredWorkout as Record<string, any>
+  if (structure.exercises?.length || structure.blocks?.length) return null
+
+  const stepsTotal = hasKnownStepDurations(structure, {
+    refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
+    fallbackOrder: []
+  })
+    ? getStructuredWorkoutStepDurationSec(structure)
+    : null
+  if (durationMatches(durationSec, stepsTotal)) return null
+  const from = stepsTotal || currentDurationSec
+  if (!from) return null
+
+  const factor = durationSec / from
+  const scale = (step: any): any => {
+    const scaled = { ...step }
+    for (const key of STEP_LENGTHS) {
+      if (Number(step[key]) > 0) scaled[key] = Math.max(1, Math.round(Number(step[key]) * factor))
+    }
+    if (Array.isArray(step.steps)) scaled.steps = step.steps.map(scale)
+    return scaled
+  }
+  return { structuredWorkout: { ...structure, steps: structure.steps.map(scale) }, factor }
 }
 
 /** Removes a session's executable structure, as when it becomes a rest day. */
