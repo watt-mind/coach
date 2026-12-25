@@ -552,7 +552,6 @@
             color="error"
             variant="solid"
             size="sm"
-            class="font-semibold"
             :loading="loadingPortal"
             @click="
               () => {

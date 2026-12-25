@@ -108,7 +108,7 @@
     <template #body>
       <div class="space-y-4 pt-2 sm:space-y-6">
         <!-- Page Header -->
-        <div class="flex flex-col items-start gap-3 px-1 sm:flex-row sm:justify-between sm:px-0">
+        <div class="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
           <div>
             <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ tr('data_page_title', 'Data Management') }}
@@ -659,7 +659,11 @@
                     {{ formatDuration(workout.durationSec) }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ workout.trainingLoad ? Math.round(workout.trainingLoad) : '-' }}
+                    {{
+                      getStressScoreUnit(workout) === 'TRIMP'
+                        ? formatStressScore(workout)
+                        : Math.round(getStressScore(workout)) || '-'
+                    }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span
@@ -927,6 +931,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatStressScore, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
   import { getWorkoutCredit, getWorkoutSourceLabel } from '~/utils/workout-source'

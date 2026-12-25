@@ -91,10 +91,10 @@
             </div>
             <div class="mt-0.5 flex flex-wrap items-center gap-x-1 text-2xs text-muted">
               <span>{{ activityTypeLabel(activity.type) || t('preview_workout_fallback') }}</span>
-              <span v-if="activity.tss || activity.plannedTss" class="opacity-50">•</span>
-              <span v-if="activity.tss || activity.plannedTss" class="whitespace-nowrap"
-                >{{ Math.round(activity.tss || activity.plannedTss || 0) }} TSS</span
-              >
+              <template v-if="loadText(activity)">
+                <span class="opacity-50">•</span>
+                <span class="whitespace-nowrap">{{ loadText(activity) }}</span>
+              </template>
             </div>
 
             <div
@@ -139,6 +139,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatStressScore } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
   import { useTranslate } from '@tolgee/vue'
@@ -182,6 +183,14 @@
     if (score >= 60) return t.value('status_readiness_moderate')
     return t.value('status_readiness_low')
   })
+
+  /** The load that counts, or the planned one while there is none. */
+  function loadText(activity: CalendarActivity) {
+    return (
+      formatStressScore(activity) ||
+      (activity.plannedTss ? `${Math.round(activity.plannedTss)} TSS` : '')
+    )
+  }
 
   function activityClass(activity: CalendarActivity) {
     if (

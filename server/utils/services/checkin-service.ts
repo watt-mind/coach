@@ -1,4 +1,5 @@
 import { formatAthleteIdentity } from '../athlete-identity'
+import { formatStressScore } from '../../../shared/training-load'
 import { describeEventDates, notEndedEventWhere } from '../event-schedule'
 import type { Prisma } from '@prisma/client'
 import { attachStreamsToWorkouts } from '../repositories/workoutStreamRepository'
@@ -544,7 +545,7 @@ ${formatAthleteIdentity(aiSettings)}
     if (recentWorkouts.length > 0) {
       prompt += `\nRECENT COMPLETED WORKOUTS:\n`
       recentWorkouts.slice(0, 5).forEach((w: any) => {
-        prompt += `- ${formatDateUTC(w.date, 'yyyy-MM-dd')}: ${w.title || w.type} (TSS ${w.tss ?? 'n/a'})\n`
+        prompt += `- ${formatDateUTC(w.date, 'yyyy-MM-dd')}: ${w.title || w.type} (${formatStressScore(w) ?? 'TSS n/a'})\n`
       })
     }
 

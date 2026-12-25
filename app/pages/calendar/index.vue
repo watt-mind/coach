@@ -99,7 +99,7 @@
         <template v-else-if="!events.length">
           <h2 class="public-heading">{{ t('directory_events_empty') }}</h2>
           <p class="public-lead mt-4">{{ t('directory_events_empty_text') }}</p>
-          <UButton :to="ownEventPath" size="lg" class="mt-6 min-h-11 px-5 font-semibold">{{
+          <UButton :to="ownEventPath" size="lg" class="mt-6 min-h-11 px-5">{{
             t('directory_events_add_own')
           }}</UButton>
         </template>

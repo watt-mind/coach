@@ -41,7 +41,7 @@
           :variant="selectedZoneType === type ? 'solid' : 'ghost'"
           :aria-pressed="selectedZoneType === type"
           size="xs"
-          class="font-semibold text-xs px-3"
+          class="px-3"
           @click="
             () => {
               selectedZoneType = type as 'hr' | 'power'

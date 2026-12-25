@@ -7,8 +7,9 @@ import { queuePlannedWorkoutRemoval } from '../../../utils/intervals-sync'
 import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
 import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
-import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../../../utils/published-event'
 import { refreshStoredFuelingPlans } from '../../../utils/nutrition/refresh-stored-fueling'
+import { PUBLISHED_EVENT_TARGETS } from '../../../utils/published-event'
+import { removePublishedEventsNow } from '../../../utils/published-event-removal'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -45,23 +46,13 @@ export default defineEventHandler(async (event) => {
   })
 
   let pendingCount = 0
+  let keptIds: string[] = []
 
   if (localWorkouts.length > 0 && integration) {
     // Process remote deletions for local records
-    await Promise.allSettled(
-      localWorkouts.map(async (workout) => {
-        const eventId = getPublishedEventId(workout)
-        if (eventId) {
-          try {
-            await deleteIntervalsPlannedWorkout(integration, eventId)
-          } catch (error) {
-            console.error(`Failed to delete Intervals workout ${eventId}:`, error)
-            await queuePlannedWorkoutRemoval(userId, workout.id, eventId, error)
-            pendingCount++
-          }
-        }
-      })
-    )
+    const removal = await removePublishedEventsNow(userId, integration, localWorkouts)
+    pendingCount = removal.pendingCount
+    keptIds = removal.keptIds
   }
 
   // Delete from local DB
@@ -71,7 +62,8 @@ export default defineEventHandler(async (event) => {
       date: {
         gt: today
       },
-      managedBy: 'COACH_WATTS'
+      managedBy: 'COACH_WATTS',
+      ...(keptIds.length > 0 ? { id: { notIn: keptIds } } : {})
     }
   })
 
@@ -100,6 +92,8 @@ export default defineEventHandler(async (event) => {
       if (cwEvents.length > 0) {
         console.log(`Found ${cwEvents.length} orphaned CoachWatts events on Intervals.icu`)
 
+        // Events that are neither removed nor queued: their local rows stay.
+        const keptEventIds = new Set<string>()
         await Promise.allSettled(
           cwEvents.map(async (e) => {
             try {
@@ -107,17 +101,24 @@ export default defineEventHandler(async (event) => {
               remoteDeleteCount++
             } catch (err) {
               console.error(`Failed to delete remote orphan ${e.id}`, err)
-              await queuePlannedWorkoutRemoval(userId, String(e.id), String(e.id), err)
-              pendingCount++
+              try {
+                await queuePlannedWorkoutRemoval(userId, String(e.id), String(e.id), err)
+                pendingCount++
+              } catch (queueError) {
+                console.error(`Failed to queue the removal of orphan ${e.id}`, queueError)
+                keptEventIds.add(String(e.id))
+              }
             }
           })
         )
 
         // Ensure they are gone locally too (in case they were mis-labeled in DB)
-        const externalIds = cwEvents.map((e) => String(e.id))
+        const externalIds = cwEvents.map((e) => String(e.id)).filter((id) => !keptEventIds.has(id))
         removedDates.push(
           ...cwEvents.flatMap((e) =>
-            e.start_date_local ? [new Date(`${e.start_date_local.slice(0, 10)}T00:00:00Z`)] : []
+            e.start_date_local && !keptEventIds.has(String(e.id))
+              ? [new Date(`${e.start_date_local.slice(0, 10)}T00:00:00Z`)]
+              : []
           )
         )
         if (externalIds.length > 0) {

@@ -8,12 +8,9 @@
     <template #body>
       <UForm :id="formId" :schema="schema" :state="state" class="space-y-8" @submit="onSubmit">
         <section class="space-y-4">
-          <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-            <UIcon name="i-ph-calendar-dots-bold" class="w-4 h-4 text-primary" />
-            <h3 class="text-sm font-semibold text-highlighted">
-              {{ t('wellness_edit_section_metadata') }}
-            </h3>
-          </div>
+          <h3 class="text-base font-semibold text-highlighted">
+            {{ t('wellness_edit_section_metadata') }}
+          </h3>
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <UFormField
@@ -52,12 +49,9 @@
         </section>
 
         <section class="space-y-4">
-          <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-            <UIcon name="i-ph-moon-bold" class="w-4 h-4 text-primary" />
-            <h3 class="text-sm font-semibold text-highlighted">
-              {{ t('wellness_edit_section_recovery') }}
-            </h3>
-          </div>
+          <h3 class="text-base font-semibold text-highlighted">
+            {{ t('wellness_edit_section_recovery') }}
+          </h3>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
             <UFormField
@@ -94,17 +88,6 @@
               </UInput>
             </UFormField>
             <UFormField
-              :label="t('wellness_edit_sleep_secs')"
-              name="sleepSecs"
-              :description="t('wellness_edit_sleep_secs_help')"
-            >
-              <UInput v-model="state.sleepSecs" type="number" min="0" step="1" class="w-full">
-                <template #trailing>
-                  <span class="text-xs text-muted pr-2">{{ t('wellness_edit_unit_sec') }}</span>
-                </template>
-              </UInput>
-            </UFormField>
-            <UFormField
               :label="t('wellness_edit_sleep_score')"
               name="sleepScore"
               :description="t('wellness_edit_sleep_score_help')"
@@ -130,12 +113,9 @@
         </section>
 
         <section class="space-y-4">
-          <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-            <UIcon name="i-ph-heart-bold" class="w-4 h-4 text-primary" />
-            <h3 class="text-sm font-semibold text-highlighted">
-              {{ t('wellness_edit_section_cardio') }}
-            </h3>
-          </div>
+          <h3 class="text-base font-semibold text-highlighted">
+            {{ t('wellness_edit_section_cardio') }}
+          </h3>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
             <UFormField label="HRV (rMSSD)" name="hrv" :description="t('wellness_edit_hrv_help')">
@@ -218,12 +198,9 @@
         </section>
 
         <section class="space-y-4">
-          <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-            <UIcon name="i-ph-smiley-bold" class="w-4 h-4 text-primary" />
-            <h3 class="text-sm font-semibold text-highlighted">
-              {{ t('wellness_edit_section_subjective') }}
-            </h3>
-          </div>
+          <h3 class="text-base font-semibold text-highlighted">
+            {{ t('wellness_edit_section_subjective') }}
+          </h3>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
             <UFormField
@@ -285,12 +262,9 @@
         </section>
 
         <section class="space-y-4">
-          <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-            <UIcon name="i-ph-flask-bold" class="w-4 h-4 text-primary" />
-            <h3 class="text-sm font-semibold text-highlighted">
-              {{ t('wellness_edit_section_body') }}
-            </h3>
-          </div>
+          <h3 class="text-base font-semibold text-highlighted">
+            {{ t('wellness_edit_section_body') }}
+          </h3>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
             <UFormField
@@ -493,7 +467,6 @@
     hrvSdnn: '',
     restingHr: '',
     avgSleepingHr: '',
-    sleepSecs: '',
     sleepHours: '',
     sleepScore: '',
     sleepQuality: '',
@@ -535,7 +508,6 @@
       state.hrvSdnn = numberOrEmpty(props.wellness.hrvSdnn)
       state.restingHr = numberOrEmpty(props.wellness.restingHr)
       state.avgSleepingHr = numberOrEmpty(props.wellness.avgSleepingHr)
-      state.sleepSecs = numberOrEmpty(props.wellness.sleepSecs)
       state.sleepHours = numberOrEmpty(props.wellness.sleepHours)
       state.sleepScore = numberOrEmpty(props.wellness.sleepScore)
       state.sleepQuality = numberOrEmpty(props.wellness.sleepQuality)
@@ -599,6 +571,12 @@
     return trimmed.length > 0 ? trimmed : null
   }
 
+  /** The form asks for hours only. The stored seconds are kept unless the hours were changed. */
+  function sleepSecsFor(hours: number | null) {
+    if (hours === (props.wellness?.sleepHours ?? null)) return props.wellness?.sleepSecs ?? null
+    return hours === null ? null : Math.round(hours * 3600)
+  }
+
   async function onSubmit() {
     if (!props.wellness?.id) return
 
@@ -614,7 +592,7 @@
           hrvSdnn: parseFloatOrNull(state.hrvSdnn),
           restingHr: parseIntOrNull(state.restingHr),
           avgSleepingHr: parseIntOrNull(state.avgSleepingHr),
-          sleepSecs: parseIntOrNull(state.sleepSecs),
+          sleepSecs: sleepSecsFor(parseFloatOrNull(state.sleepHours)),
           sleepHours: parseFloatOrNull(state.sleepHours),
           sleepScore: parseIntOrNull(state.sleepScore),
           sleepQuality: parseIntOrNull(state.sleepQuality),

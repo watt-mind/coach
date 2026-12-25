@@ -1,4 +1,5 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
+import { getStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
@@ -320,7 +321,7 @@ export const reviewGoalsTask = task({
               date: true,
               type: true,
               durationSec: true,
-              tss: true,
+              ...WORKOUT_LOAD_SELECT,
               averageWatts: true,
               averageSpeed: true
             }
@@ -382,7 +383,7 @@ export const reviewGoalsTask = task({
       })
 
       // Calculate training metrics
-      const totalTSS = recentWorkouts.reduce((sum, w) => sum + (w.tss || 0), 0)
+      const totalTSS = recentWorkouts.reduce((sum, w) => sum + getStressScore(w), 0)
       const avgWorkoutDuration =
         recentWorkouts.length > 0
           ? recentWorkouts.reduce((sum, w) => sum + w.durationSec, 0) / recentWorkouts.length / 60

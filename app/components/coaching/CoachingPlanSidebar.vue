@@ -33,7 +33,7 @@
             color="neutral"
             variant="outline"
             icon="i-ph-folder-open-bold"
-            class="h-8 min-w-0 flex-1 justify-start rounded-xl px-3"
+            class="h-8 min-w-0 flex-1 justify-start px-3"
             @click="
               () => {
                 showScopeModal = true
@@ -48,7 +48,7 @@
             :color="selectedTab === 'all' ? 'neutral' : 'primary'"
             variant="soft"
             icon="i-ph-funnel-bold"
-            class="h-8 shrink-0 rounded-xl px-3"
+            class="h-8 shrink-0 px-3"
             @click="
               () => {
                 void cycleTabs()
@@ -123,7 +123,6 @@
           color="neutral"
           variant="ghost"
           icon="i-ph-caret-left-bold"
-          class="rounded-xl"
           @click="
             () => {
               selectedPlanId = null
@@ -137,7 +136,6 @@
           color="neutral"
           variant="ghost"
           icon="i-ph-arrow-square-out-bold"
-          class="rounded-xl"
           :title="t('sidebar_open_library')"
           @click="
             () => {
@@ -267,7 +265,7 @@
                           color="primary"
                           variant="ghost"
                           icon="i-ph-plus-bold"
-                          class="h-6 w-6 p-0 rounded-lg opacity-60 group-hover:opacity-100"
+                          class="h-6 w-6 p-0 opacity-60 group-hover:opacity-100"
                           @click.stop
                         />
                       </UDropdownMenu>

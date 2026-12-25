@@ -89,9 +89,7 @@
       </div>
 
       <div v-else-if="athlete" class="space-y-6 pt-2">
-        <div
-          class="flex flex-col gap-4 px-1 sm:px-0 lg:flex-row lg:items-center lg:justify-between"
-        >
+        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div class="flex items-center gap-5">
             <UAvatar
               :src="athlete.image || undefined"
@@ -399,7 +397,7 @@
                         <p class="text-xs text-muted">
                           {{ activityTypeLabel(workout.type) || t('preview_workout_fallback') }} •
                           {{ formatDurationMinutes(workout.durationSec) }} •
-                          {{ formatTss(workout.tss) }}
+                          {{ formatStressScore(workout) || '--' }}
                         </p>
                       </div>
                       <div class="text-right shrink-0">
@@ -683,9 +681,11 @@
             </div>
           </div>
           <div>
-            <div class="text-xs font-medium text-muted">TSS</div>
+            <div class="text-xs font-medium text-muted">
+              {{ getStressScoreUnit(selectedWorkout) }}
+            </div>
             <div class="mt-1 text-base font-semibold">
-              {{ Math.round(selectedWorkout.tss || 0) }}
+              {{ Math.round(getStressScore(selectedWorkout)) }}
             </div>
           </div>
         </div>
@@ -695,6 +695,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatStressScore, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
   import { chartAlpha, chartColors } from '~/utils/chart-colors'

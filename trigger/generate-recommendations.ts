@@ -1,4 +1,5 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
+import { WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { v4 as uuidv4 } from 'uuid'
@@ -257,7 +258,7 @@ export async function runGenerateRecommendations(
       title: true,
       type: true,
       durationSec: true,
-      tss: true,
+      ...WORKOUT_LOAD_SELECT,
       averageWatts: true,
       averageHr: true,
       rpe: true,

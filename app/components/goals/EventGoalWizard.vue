@@ -514,7 +514,7 @@
             color="primary"
             :loading="saving"
             icon="i-ph-check-bold"
-            class="px-10 font-semibold"
+            class="px-10"
             @click="
               () => {
                 void saveGoal()

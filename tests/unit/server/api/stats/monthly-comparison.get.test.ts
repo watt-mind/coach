@@ -210,3 +210,30 @@ describe('GET /api/stats/monthly-comparison', () => {
     )
   })
 })
+
+describe('GET /api/stats/monthly-comparison without TSS', () => {
+  it('counts the training load of completed workouts and selects the fields for it', async () => {
+    vi.clearAllMocks()
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
+    vi.mocked(getEffectiveUserId).mockResolvedValue('user-1')
+    vi.mocked(getUserTimezone).mockResolvedValue('UTC')
+    vi.mocked(getUserLocalDate).mockReturnValue(new Date('2026-04-08T00:00:00Z'))
+    prismaMock.plannedWorkout.findMany.mockResolvedValue([])
+    workoutRepositoryMock.getForUser
+      .mockResolvedValueOnce([
+        { date: new Date('2026-04-02T12:00:00Z'), tss: null, trainingLoad: 42 },
+        { date: new Date('2026-04-03T12:00:00Z'), tss: null, trimp: 18 }
+      ])
+      .mockResolvedValueOnce([])
+
+    const result = await (await getHandler())({ query: {} } as any)
+
+    expect(result.currentMonth.cumulative[3].tss).toBe(60)
+    expect(workoutRepositoryMock.getForUser.mock.calls[0]![1].select).toMatchObject({
+      tss: true,
+      trainingLoad: true,
+      hrLoad: true,
+      trimp: true
+    })
+  })
+})

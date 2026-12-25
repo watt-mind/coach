@@ -5,6 +5,10 @@ import {
   findPlannedWorkoutDates,
   refreshStoredFuelingPlans
 } from '../../utils/nutrition/refresh-stored-fueling'
+import {
+  processQueuedRemovals,
+  removeGeneratedPlannedWorkouts
+} from '../../utils/planned-workout-service'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -40,12 +44,24 @@ export default defineEventHandler(async (event) => {
         trainingPlanId: id
       }
     },
-    managedBy: 'COACH_WATTS'
+    managedBy: { not: 'USER' }
   }
   const removedDates = await findPlannedWorkoutDates(where)
-  await prisma.plannedWorkout.deleteMany({ where })
 
-  await trainingPlanRepository.delete(id, userId)
+  const queuedRemovals = await prisma.$transaction(async (tx) => {
+    const weeks = await tx.trainingWeek.findMany({
+      where: { block: { trainingPlanId: id } },
+      select: { id: true }
+    })
+    const queued = await removeGeneratedPlannedWorkouts(
+      tx,
+      userId,
+      weeks.map((week) => week.id)
+    )
+    await tx.trainingPlan.delete({ where: { id, userId } })
+    return queued
+  })
+  await processQueuedRemovals(queuedRemovals)
 
   await refreshStoredFuelingPlans(userId, removedDates, 'PlanDelete')
 

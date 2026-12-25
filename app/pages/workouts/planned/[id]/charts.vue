@@ -103,7 +103,6 @@
                     variant="outline"
                     size="sm"
                     icon="i-ph-caret-left-bold"
-                    class="rounded-lg"
                     :disabled="!previousWorkout"
                     @click="
                       () => {
@@ -132,7 +131,6 @@
                     variant="outline"
                     size="sm"
                     icon="i-ph-caret-right-bold"
-                    class="rounded-lg"
                     :disabled="!nextWorkout"
                     @click="
                       () => {
@@ -201,7 +199,7 @@
                           variant="ghost"
                           icon="i-ph-plus-bold"
                           :label="t('charts_new')"
-                          class="-my-1 h-6 text-2xs"
+                          class="-my-1 h-6"
                           disabled
                         />
                       </div>

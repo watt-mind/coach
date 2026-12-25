@@ -74,5 +74,7 @@
   "card_generated": "Создано: {date}",
   "card_mark_done": "Отметить выполненной",
   "card_restore": "Вернуть в активные",
-  "card_view_details": "Подробности и история"
+  "card_view_details": "Подробности и история",
+  "source_nutrition": "Питание",
+  "source_workout": "Тренировка"
 }

@@ -78,18 +78,18 @@
               <span v-else class="text-muted">-</span>
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-sm text-toned font-semibold tabular-nums">
-              {{ item.readiness ? item.readiness + '/10' : '-' }}
+              {{ formatReadiness(item.readiness) }}
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
               <div class="font-semibold tabular-nums">
-                {{ item.sleepHours ? item.sleepHours.toFixed(1) + 'h' : '-' }}
+                {{ item.sleepHours ? item.sleepHours.toFixed(1) + ' h' : '-' }}
               </div>
               <div v-if="item.sleepScore" class="text-xs font-medium text-muted">
                 {{ t('table_sleep_quality', { score: item.sleepScore }) }}
               </div>
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-sm text-toned font-semibold tabular-nums">
-              {{ item.hrv ? Math.round(item.hrv) + 'ms' : '-' }}
+              {{ item.hrv ? Math.round(item.hrv) + ' ms' : '-' }}
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-sm text-toned font-semibold tabular-nums">
               {{ item.restingHr ? item.restingHr : '-' }}
@@ -156,10 +156,16 @@
   const { formatWeight } = useFormat()
   const userStore = useUserStore()
 
+  /** Garmin and Oura rate readiness out of 100, an athlete's own rating is out of 10. */
+  function formatReadiness(readiness?: number | null) {
+    if (!readiness) return '-'
+    return readiness > 10 ? `${readiness}%` : `${readiness}/10`
+  }
+
   function getRecoveryBadgeClass(score: number) {
     const baseClass = 'px-2 py-1 rounded text-xs font-semibold'
     if (score > 80) return `${baseClass} bg-success/10 text-success`
-    if (score >= 60) return `${baseClass} bg-info/10 text-info`
+    if (score >= 60) return `${baseClass} bg-elevated text-default`
     if (score >= 40) return `${baseClass} bg-warning/10 text-warning`
     return `${baseClass} bg-error/10 text-error`
   }
@@ -167,7 +173,7 @@
   function getMoodBadgeClass(mood: number) {
     const baseClass = 'px-2 py-1 rounded text-xs font-semibold'
     if (mood >= 8) return `${baseClass} bg-success/10 text-success`
-    if (mood >= 6) return `${baseClass} bg-info/10 text-info`
+    if (mood >= 6) return `${baseClass} bg-elevated text-default`
     if (mood >= 4) return `${baseClass} bg-warning/10 text-warning`
     return `${baseClass} bg-error/10 text-error`
   }

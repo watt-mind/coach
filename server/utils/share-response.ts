@@ -56,6 +56,7 @@ const SHARED_WORKOUT_FIELDS = [
   'maxCadence',
   'tss',
   'trainingLoad',
+  'hrLoad',
   'ctl',
   'atl',
   'ftp',

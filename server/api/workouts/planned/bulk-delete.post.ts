@@ -6,6 +6,8 @@ import {
   findPlannedWorkoutDates,
   refreshStoredFuelingPlans
 } from '../../../utils/nutrition/refresh-stored-fueling'
+import { processQueuedRemovals } from '../../../utils/planned-workout-service'
+import { deletePlannedWorkoutsAndQueueRemovals } from '../../../utils/published-event-removal'
 
 const bodySchema = z.object({
   startDate: z.string().date(), // YYYY-MM-DD
@@ -202,11 +204,15 @@ export default defineEventHandler(async (event) => {
 
     const removedDates = await findPlannedWorkoutDates(plannedDeleteWhere)
 
-    const [deletedWorkouts, deletedEvents, deletedNotes] = await prisma.$transaction([
-      prisma.plannedWorkout.deleteMany({ where: plannedDeleteWhere }),
-      prisma.event.deleteMany({ where: eventWhere }),
-      prisma.calendarNote.deleteMany({ where: noteWhere })
-    ])
+    const [deletedWorkouts, deletedEvents, deletedNotes] = await prisma.$transaction(
+      async (tx) =>
+        [
+          await deletePlannedWorkoutsAndQueueRemovals(tx, userId, plannedDeleteWhere),
+          await tx.event.deleteMany({ where: eventWhere }),
+          await tx.calendarNote.deleteMany({ where: noteWhere })
+        ] as const
+    )
+    await processQueuedRemovals(deletedWorkouts.queued)
 
     await refreshStoredFuelingPlans(userId, removedDates, 'PlannedBulkDelete')
 
@@ -214,10 +220,10 @@ export default defineEventHandler(async (event) => {
       success: true,
       preview: false,
       deleted: {
-        plannedWorkouts: deletedWorkouts.count,
+        plannedWorkouts: deletedWorkouts.deleted.count,
         events: deletedEvents.count,
         notes: deletedNotes.count,
-        total: deletedWorkouts.count + deletedEvents.count + deletedNotes.count
+        total: deletedWorkouts.deleted.count + deletedEvents.count + deletedNotes.count
       }
     }
   } catch (error) {
