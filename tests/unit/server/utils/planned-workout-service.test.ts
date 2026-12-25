@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Prisma } from '@prisma/client'
+import { restartStructureGeneration } from '../../../../server/utils/planned-workout-structure-trigger'
 import { prisma } from '../../../../server/utils/db'
 import { syncPlannedWorkoutToIntervals } from '../../../../server/utils/intervals-sync'
 import {
@@ -21,7 +22,8 @@ vi.mock('../../../../server/utils/db', () => ({
       update: vi.fn()
     },
     syncQueue: { updateMany: vi.fn() },
-    workoutStructureGenerationRun: { updateMany: vi.fn() },
+    workoutStructureGenerationRun: { updateMany: vi.fn(), findFirst: vi.fn() },
+    llmUsage: { findFirst: vi.fn() },
     $transaction: vi.fn()
   }
 }))
@@ -38,6 +40,11 @@ vi.mock('../../../../server/utils/intervals-sync', () => ({
   queueSyncOperation: vi.fn(),
   removeReplacedPlannedWorkoutsFromIntervals: vi.fn(),
   syncPlannedWorkoutToIntervals: vi.fn()
+}))
+
+vi.mock('../../../../server/utils/planned-workout-structure-trigger', async (importActual) => ({
+  ...(await importActual<object>()),
+  restartStructureGeneration: vi.fn()
 }))
 
 vi.mock('../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
@@ -377,6 +384,100 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
     const data = await edit(body, { durationSec })
     expect(data).not.toHaveProperty('structuredWorkout')
     expect(superseded()).toBe(stops)
+  })
+
+  it.each([
+    ['Ride', 'Cycling'],
+    ['Cycling', 'Ride'],
+    ['Run', 'Easy jog'],
+    ['WeightTraining', 'Strength'],
+    ['NordicSki', 'Nordic Ski'],
+    ['', 'Ride'],
+    [null, 'Run'],
+    ['Active Recovery', 'Ride'],
+    ['Ride', 'Active Recovery']
+  ])('keeps the steps when the type goes from %s to %s', async (from, to) => {
+    expect(await edit({ type: to }, { type: from })).not.toHaveProperty('structuredWorkout')
+    expect(superseded()).toBe(false)
+  })
+
+  it.each([
+    ['Cycling', 'Running'],
+    ['Ride', 'Rowing'],
+    ['Ride', 'Rest'],
+    ['Rowing', 'Hike']
+  ])('clears the steps when the type goes from %s to %s', async (from, to) => {
+    expect(await edit({ type: to }, { type: from })).toMatchObject({
+      structuredWorkout: Prisma.JsonNull
+    })
+  })
+
+  it('scales load and distance by the planned duration, the steps by their own total', async () => {
+    const data = await edit(
+      { durationSec: 5400 },
+      { durationSec: 2700, tss: 40, distanceMeters: 20000 }
+    )
+    expect(data).toMatchObject({ tss: 80, distanceMeters: 40000 })
+    expect(data.structuredWorkout.steps[0]).toEqual(step(900))
+    // The steps fit already, the load does not
+    const fitting = await edit({ durationSec: 3600 }, { durationSec: 1800, tss: 30 })
+    expect(fitting).not.toHaveProperty('structuredWorkout')
+    expect(fitting.tss).toBe(60)
+    expect((await edit({ durationSec: 1800, tss: 45 })).tss).toBe(45)
+  })
+
+  describe('while its steps are being generated', () => {
+    const run = {
+      mode: 'generate',
+      source: 'block',
+      requestSnapshot: null,
+      startedAt: null,
+      createdAt: new Date()
+    }
+    const editDuring = async (
+      body: object,
+      active: object | null,
+      workout: object = {},
+      options?: object
+    ) => {
+      vi.mocked(prisma.workoutStructureGenerationRun.findFirst).mockResolvedValue(active as any)
+      vi.mocked(restartStructureGeneration).mockClear()
+      const stored = {
+        id: 'w1',
+        type: 'Ride',
+        date: new Date('2026-07-13T00:00:00.000Z'),
+        durationSec: 3600,
+        syncStatus: 'LOCAL_ONLY',
+        ...workout
+      }
+      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue(stored as any)
+      vi.mocked(plannedWorkoutRepository.update).mockResolvedValue({ ...stored, ...body } as any)
+      await updatePlannedWorkoutForUser('user-1', 'w1', body, options)
+      return vi.mocked(restartStructureGeneration).mock.calls
+    }
+
+    it('generates them again for the new values', async () => {
+      expect(await editDuring({ durationSec: 1800 }, run)).toEqual([
+        [{ userId: 'user-1', plannedWorkoutId: 'w1', run, keepOverrides: true }]
+      ])
+      expect(await editDuring({ type: 'Run' }, run)).toMatchObject([[{ keepOverrides: false }]])
+    })
+
+    it.each([
+      ['no run is active', { durationSec: 1800 }, null],
+      ['the run timed out', { durationSec: 1800 }, { ...run, createdAt: new Date(0) }],
+      ['the edit changes neither sport nor duration', { title: 'New' }, run],
+      ['it becomes a rest day', { type: 'Rest' }, run],
+      [
+        'steps were only being adjusted',
+        { durationSec: 1800 },
+        { ...run, mode: 'adjust' },
+        { structuredWorkout }
+      ],
+      ['the caller generates them itself', { type: 'Run' }, run, {}, { restartGeneration: false }]
+    ])('does not when %s', async (_name, body, active, workout = {}, options?: object) => {
+      expect(await editDuring(body, active, workout, options)).toEqual([])
+    })
   })
 
   it('leaves exercises as they are for a new duration', async () => {

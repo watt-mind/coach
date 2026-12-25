@@ -34,6 +34,10 @@ defineRouteMeta({
               properties: {
                 success: { type: 'boolean' },
                 message: { type: 'string' },
+                plannedWorkoutId: {
+                  type: 'string',
+                  description: 'The planned workout that was changed or created.'
+                },
                 structureGeneration: {
                   type: 'string',
                   enum: ['queued', 'failed'],
@@ -257,6 +261,7 @@ export default defineEventHandler(async (event) => {
   return {
     success: true,
     message: 'Workout updated successfully',
+    plannedWorkoutId: targetPlannedWorkoutId,
     ...(structureGeneration ? { structureGeneration } : {}),
     ...(structureJobId ? { structureJobId } : {})
   }

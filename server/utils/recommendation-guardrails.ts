@@ -99,6 +99,32 @@ export function withoutPlannedWorkout<
   return { ...rest, recommendation: 'rest', suggested_modifications: undefined }
 }
 
+const isRestAdvice = (analysis: any) =>
+  analysis.recommendation === 'rest' || analysis.suggested_modifications?.new_type === 'Rest'
+
+/** The title of a rest day, unless the advice names a session: then the title is that session's. */
+function restTitle(modifications: any): string {
+  const isSportNamed = modifications.new_type && modifications.new_type !== 'Rest'
+  return (!isSportNamed && modifications.new_title?.trim()) || 'Rest Day'
+}
+
+/** Advice to rest can come with the details of a session, which accepting it would not save. */
+function withoutSessionOfRestAdvice(analysis: Record<string, unknown>) {
+  const modifications = analysis.suggested_modifications as Record<string, unknown> | undefined
+  if (!modifications || !isRestAdvice(analysis)) return analysis
+  const { zone_adjustments: _zones, ...advice } = modifications
+  return {
+    ...analysis,
+    suggested_modifications: {
+      ...advice,
+      new_title: restTitle(modifications),
+      new_type: 'Rest',
+      new_duration_min: 0,
+      new_tss: 0
+    }
+  }
+}
+
 /** What accepting a recommendation saves on the planned workout, or on a new one without `current`. */
 export function buildAcceptedWorkoutFields(
   analysis: any,
@@ -108,10 +134,9 @@ export function buildAcceptedWorkoutFields(
   const description = `${modifications.description || ''}${modifications.zone_adjustments ? `\n\nZone Adjustments: ${modifications.zone_adjustments}` : ''}`
 
   // The advice to rest stands on its own: the details next to it are optional.
-  if (analysis.recommendation === 'rest' || modifications.new_type === 'Rest') {
-    const isSportNamed = modifications.new_type && modifications.new_type !== 'Rest'
+  if (isRestAdvice(analysis)) {
     return {
-      title: (!isSportNamed && modifications.new_title?.trim()) || 'Rest Day',
+      title: restTitle(modifications),
       type: 'Rest',
       durationSec: 0,
       tss: 0,
@@ -139,7 +164,7 @@ export function attachRecommendationGuardrails(
   plannedWorkouts: WorkoutPromptSnapshot[]
 ) {
   return {
-    ...analysis,
+    ...withoutSessionOfRestAdvice(analysis),
     guardrails: {
       calendarSourceOfTruth: true,
       consentRequiredForWorkoutMutation: true,

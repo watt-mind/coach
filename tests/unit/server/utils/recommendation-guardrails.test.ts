@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   OPEN_PLANNED_WORKOUT_WHERE,
   attachRecommendationGuardrails,
+  buildAcceptedWorkoutFields,
   buildCalendarSourceOfTruthPrompt,
   validateRecommendationAcceptanceTarget
 } from '../../../../server/utils/recommendation-guardrails'
@@ -65,6 +66,54 @@ describe('recommendation guardrails', () => {
         updatedAt: '2026-04-06T08:00:00.000Z'
       }
     })
+  })
+
+  it.each([
+    ['rest', 'Ride', 'Rest Day'],
+    ['rest', 'Rest', 'Recharge'],
+    ['rest', undefined, 'Recharge'],
+    ['modify', 'Rest', 'Recharge']
+  ])('stores the advice to %s (%s) as the rest day it saves', (recommendation, type, title) => {
+    const modifications = {
+      action: 'rest',
+      new_title: 'Recharge',
+      new_type: type,
+      new_duration_min: 45,
+      new_tss: 30,
+      zone_adjustments: 'Zone 1 only',
+      description: 'Take it easy.'
+    }
+    const stored = attachRecommendationGuardrails(
+      { recommendation, suggested_modifications: modifications },
+      null,
+      []
+    ) as any
+    expect(stored.suggested_modifications).toEqual({
+      action: 'rest',
+      new_title: title,
+      new_type: 'Rest',
+      new_duration_min: 0,
+      new_tss: 0,
+      description: 'Take it easy.'
+    })
+    expect(buildAcceptedWorkoutFields(stored, null)).toMatchObject({
+      title,
+      type: 'Rest',
+      durationSec: 0,
+      tss: 0,
+      description: 'Take it easy.'
+    })
+  })
+
+  it('keeps the details of a changed session', () => {
+    const suggested_modifications = { new_type: 'Ride', new_duration_min: 45, new_tss: 30 }
+    expect(
+      attachRecommendationGuardrails(
+        { recommendation: 'modify', suggested_modifications },
+        null,
+        []
+      )
+    ).toMatchObject({ suggested_modifications })
   })
 
   it('rejects acceptance when a workout changed after recommendation generation', () => {

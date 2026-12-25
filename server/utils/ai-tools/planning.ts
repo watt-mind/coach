@@ -1386,7 +1386,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         userId,
         args.workout_id,
         changes,
-        { publishLocal: false }
+        { publishLocal: false, restartGeneration: !shouldRegenerateStructure }
       )
 
       let structureStatus: StructureGenerationStatus = 'skipped'

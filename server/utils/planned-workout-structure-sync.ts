@@ -42,7 +42,7 @@ function hasStructuredWorkoutContent(structuredWorkout: unknown): boolean {
   return false
 }
 
-function getStructuredWorkoutStepDurationSec(structuredWorkout: unknown): number | null {
+export function getStructuredWorkoutStepDurationSec(structuredWorkout: unknown): number | null {
   if (!structuredWorkout || typeof structuredWorkout !== 'object') return null
 
   const readPositiveInt = (value: unknown): number => {
@@ -99,6 +99,46 @@ export function buildStructureEditFields(
 const STEP_LENGTHS = ['durationSeconds', 'duration', 'distance'] as const
 
 /**
+ * Moves the seconds that rounding each step added or lost, so that the steps add up to the session
+ * again. A repeated step counts once for each repetition; a rest smaller than the least repeated
+ * step stays.
+ */
+function settleRounding(steps: any[], durationSec: number) {
+  const leaves: { step: any; times: number }[] = []
+  const collect = (list: any[], times: number) => {
+    for (const step of list) {
+      const count = times * (Math.trunc(Number(step.reps) || Number(step.repeat)) || 1)
+      if (step.steps?.length) collect(step.steps, count)
+      else leaves.push({ step, times: count })
+    }
+  }
+  collect(steps, 1)
+
+  let missing = durationSec - (getStructuredWorkoutStepDurationSec({ steps }) || 0)
+  const lengthOf = (step: any) => Number(step.durationSeconds || step.duration)
+  const lengthen = ({ step, times }: (typeof leaves)[number], limit: number) => {
+    const wanted = Math.trunc(missing / times)
+    const seconds = Math.max(1 - lengthOf(step), -limit, Math.min(limit, wanted))
+    if (!seconds) return
+    for (const key of ['durationSeconds', 'duration']) {
+      if (Number(step[key]) > 0) step[key] += seconds
+    }
+    missing -= seconds * times
+  }
+  leaves.sort((a, b) => b.times - a.times || lengthOf(b.step) - lengthOf(a.step))
+  leaves.forEach((leaf) => lengthen(leaf, 1))
+  leaves.reverse().forEach((leaf) => lengthen(leaf, Infinity))
+}
+
+/** Whether a session has steps, as opposed to exercises, so that its length is that of the steps. */
+export function hasOnlySteps(structuredWorkout: unknown) {
+  const structure = structuredWorkout as Record<string, any> | null | undefined
+  return Boolean(
+    structure?.steps?.length && !structure.exercises?.length && !structure.blocks?.length
+  )
+}
+
+/**
  * The steps of a session whose planned duration changed, stretched in proportion as the step editor
  * does it. Null when they stay as they are: they add up to the new duration already, or their
  * duration does not tell the one of the session (exercises, or no duration to compare with).
@@ -107,10 +147,9 @@ export function scaleStructureToDuration(
   structuredWorkout: unknown,
   currentDurationSec: number | null | undefined,
   durationSec: number
-): { structuredWorkout: Prisma.InputJsonObject; factor: number } | null {
-  if (!hasStructuredWorkoutContent(structuredWorkout)) return null
+): Prisma.InputJsonObject | null {
+  if (!hasOnlySteps(structuredWorkout)) return null
   const structure = structuredWorkout as Record<string, any>
-  if (structure.exercises?.length || structure.blocks?.length) return null
 
   const stepsTotal = hasKnownStepDurations(structure, {
     refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
@@ -118,7 +157,7 @@ export function scaleStructureToDuration(
   })
     ? getStructuredWorkoutStepDurationSec(structure)
     : null
-  if (durationMatches(durationSec, stepsTotal)) return null
+  if (stepsTotal === durationSec) return null
   const from = stepsTotal || currentDurationSec
   if (!from) return null
 
@@ -131,7 +170,9 @@ export function scaleStructureToDuration(
     if (Array.isArray(step.steps)) scaled.steps = step.steps.map(scale)
     return scaled
   }
-  return { structuredWorkout: { ...structure, steps: structure.steps.map(scale) }, factor }
+  const steps = structure.steps.map(scale)
+  if (stepsTotal) settleRounding(steps, durationSec)
+  return { ...structure, steps }
 }
 
 /** Removes a session's executable structure, as when it becomes a rest day. */

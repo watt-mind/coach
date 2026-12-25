@@ -155,7 +155,8 @@ describe('POST /api/recommendations/[id]/accept', () => {
     expect(tasks.trigger).not.toHaveBeenCalled()
     expect(result).toEqual({
       success: true,
-      message: 'Workout updated successfully'
+      message: 'Workout updated successfully',
+      plannedWorkoutId: 'planned-1'
     })
   })
 
@@ -205,7 +206,8 @@ describe('POST /api/recommendations/[id]/accept', () => {
 
     await expect(handler({ context: { params: { id: 'rec-legacy' } } } as any)).resolves.toEqual({
       success: true,
-      message: 'Workout updated successfully'
+      message: 'Workout updated successfully',
+      plannedWorkoutId: 'planned-1'
     })
 
     expect(prisma.plannedWorkout.findFirst).toHaveBeenCalledWith({
@@ -525,7 +527,8 @@ describe('POST /api/recommendations/[id]/accept', () => {
     expect(tasks.trigger).not.toHaveBeenCalled()
     expect(result).toEqual({
       success: true,
-      message: 'Workout updated successfully'
+      message: 'Workout updated successfully',
+      plannedWorkoutId: 'planned-1'
     })
   })
 })
