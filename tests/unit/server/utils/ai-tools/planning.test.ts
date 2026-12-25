@@ -35,7 +35,8 @@ vi.mock('../../../../../server/utils/planned-workout-intervals-publish', () => (
   publishPlannedWorkoutToIntervals: vi.fn()
 }))
 
-vi.mock('../../../../../server/utils/planned-workout-service', () => ({
+vi.mock('../../../../../server/utils/planned-workout-service', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   takeOverPlannedWorkout: vi.fn(),
   updatePlannedWorkoutForUser: vi.fn()
 }))
