@@ -1736,8 +1736,9 @@ const ALIGN_MIN_WORK_SHARE = 0.95
  * for the easy parts any length with or without the pause is as planned.
  *
  * With `maxMissing`, up to that many intervals may take no time at all. The result is null when
- * that explains the recording no better. `endTimes` is an earlier alignment then, and no step may
- * move further from its place in `planEndTimes` than that one could.
+ * that explains the recording no better. `endTimes` is an earlier alignment then. Further from
+ * `planEndTimes` than that one could go, only several intervals together may move, such as the
+ * second set after a long break. A single one there is another effort.
  */
 function alignPlannedStepEndTimes(
   times: number[],
@@ -1920,8 +1921,13 @@ function alignPlannedStepEndTimes(
     0,
     (planned[firstWork - 1] ?? 0) - (inPlan[firstWork - 1] ?? 0) - reach
   )
+  const latestInPlan = (index: number) =>
+    inPlan[index]! + reach + (index >= firstWork - 1 ? lateSlots : 0)
   /** The best alignment that costs less than the limit, with the first interval this much later. */
-  const alignWith = (late: number): { endTimes: number[]; missing: Set<number> } | null => {
+  const alignWith = (
+    late: number,
+    isNearPlan = false
+  ): { endTimes: number[]; missing: Set<number> } | null => {
     /** Lowest cost of the steps so far for each place, from `low` on, where the last one can end. */
     type Row = { low: number; costs: number[] }
     /** One row for each number of missing intervals so far. */
@@ -1938,8 +1944,10 @@ function alignPlannedStepEndTimes(
       const longest = isWork && !isLast ? Math.ceil(duration * 1.5) + 6 : slots
       const place = planned[index]! + (index >= firstWork - 1 ? late : 0)
       const earliest = late > 0 && index === firstWork - 1 ? place : place - reach
-      const low = isLast ? slots : Math.min(slots, Math.max(1, earliest, inPlan[index]! - reach))
-      const latest = inPlan[index]! + reach + late + (index >= firstWork - 1 ? lateSlots : 0)
+      const low = isLast
+        ? slots
+        : Math.min(slots, Math.max(1, earliest, isNearPlan ? inPlan[index]! - reach : 1))
+      const latest = isNearPlan ? latestInPlan(index) : slots
       const high = isLast ? slots : Math.min(slots, place + reach, latest)
       const canPause = pauses.length > 0 && !isWork && !isLast
       const canBeMissing = isWork && !isLast && index > 0
@@ -2002,7 +2010,43 @@ function alignPlannedStepEndTimes(
   }
 
   // Missing intervals are looked for around steps that were already aligned
-  if (maxMissing > 0) return alignWith(0)
+  if (maxMissing > 0) {
+    const initialLimit = costLimit
+    const found = alignWith(0)
+    if (!found) return null
+    const work = found.endTimes.flatMap((_, index) =>
+      steps[index]!.type === 'WORK' ? [index] : []
+    )
+    const placed = work.map((index) =>
+      found.missing.has(index) ? null : (found.endTimes[index] ?? null)
+    )
+    /** How late the intervals are that lie further from the plan than one alignment can go. */
+    const farShifts = (ends: Array<number | null>) =>
+      ends.flatMap((end, position) => {
+        const index = work[position]!
+        const isFar = end !== null && end > firstTime + latestInPlan(index) * ALIGN_STEP_SEC
+        return isFar ? [end - planEndTimes[index]!] : []
+      })
+    const isGroup = (shifts: number[]) =>
+      shifts
+        .sort((a, b) => a - b)
+        .some((shift, i) => i > 0 && shift - shifts[i - 1]! <= ALIGN_LATE_MAX_DRIFT_SEC)
+    // Which interval of a set is the missing one can be a tie, so later ones are tried as well
+    const isLateSet = placed.some((end, missing) => {
+      if (end !== null) return false
+      const ends = [...placed]
+      for (let next = missing + 1; next < ends.length; next++) {
+        ends[next - 1] = ends[next]!
+        ends[next] = null
+        if (isGroup(farShifts(ends))) return true
+      }
+      return false
+    })
+    const far = farShifts(placed)
+    if (far.length === 0 || isGroup(far) || isLateSet) return found
+    costLimit = initialLimit
+    return alignWith(0, true)
+  }
   let best = endTimes
   for (const seconds of ALIGN_LATE_STARTS_SEC) {
     if (seconds > 0 && firstWork < 1) break

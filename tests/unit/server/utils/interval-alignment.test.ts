@@ -163,6 +163,37 @@ describe('interval sessions with more than their main set (CW-1298)', () => {
     expect(adherence.workIntervalHitRate).toBe(100)
   })
 
+  it('finds the second set after a break that was much longer than planned', () => {
+    const set = repeat(4, step(300, 106), step(300, 50))
+    const steps = [step(900, 50), set, step(600, 50), set, step(900, 50)]
+    const reps = times(4, [300, 318], [300, 150])
+    const late = (seconds: number, second: Array<[number, number]>) =>
+      ride([[900, 150], ...reps, [600 + seconds, 150], ...second, [900, 150]])
+
+    const all = late(900, reps)
+    expect(largestError(analyze(all, steps).watts, all)).toBeLessThan(6)
+    expect(analyze(all, steps).adherence.workIntervalHitRate).toBe(100)
+
+    const skipped = late(700, [...reps.slice(0, 2), [600, 150], ...reps.slice(4)])
+    expect(largestError(analyze(skipped, steps).watts, skipped)).toBeLessThan(6)
+    expect(analyze(skipped, steps).adherence.workIntervalHitRate).toBe(87.5)
+
+    // With only two intervals left in the second set
+    const long = repeat(3, step(600, 100), step(300, 50))
+    const tensDone = times(3, [600, 300], [300, 150])
+    const two = ride([
+      [900, 150],
+      ...tensDone,
+      [1500, 150],
+      ...tensDone.slice(0, 2),
+      [900, 150],
+      ...tensDone.slice(4),
+      [900, 150]
+    ])
+    const plan = [step(900, 50), long, step(600, 50), long, step(900, 50)]
+    expect(largestError(analyze(two, plan).watts, two)).toBeLessThan(6)
+  })
+
   it('still counts a skipped interval as missed when there is a hard climb much later', () => {
     const workout = ride([
       [900, 150],
