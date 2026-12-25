@@ -32,6 +32,8 @@ function buildQuotaReply(data: {
   return lines.join('\n\n')
 }
 
+/** Not PENDING: the worker's poller takes those rows, and Telegram updates have no job there. */
+const ANSWERING = 'PROCESSING'
 /** Longer than any answer takes. A row that is still open by then belongs to a server that is gone. */
 const ANSWER_LIMIT_MS = 5 * 60 * 1000
 const UNFINISHED_REPLY =
@@ -41,7 +43,7 @@ const UNFINISHED_REPLY =
 async function closeUnfinishedUpdate(updateId: number, chatId: string) {
   const id = `telegram-update-${updateId}`
   const { count } = await prisma.webhookLog.updateMany({
-    where: { id, status: 'PENDING', createdAt: { lt: new Date(Date.now() - ANSWER_LIMIT_MS) } },
+    where: { id, status: ANSWERING, createdAt: { lt: new Date(Date.now() - ANSWER_LIMIT_MS) } },
     data: { status: 'FAILED', error: 'Interrupted before it was answered', processedAt: new Date() }
   })
   if (count > 0) {
@@ -49,11 +51,11 @@ async function closeUnfinishedUpdate(updateId: number, chatId: string) {
       await sendTelegramMessage(chatId, UNFINISHED_REPLY)
     } catch (error) {
       // Open again, so the next delivery tells the athlete.
-      await prisma.webhookLog.update({ where: { id }, data: { status: 'PENDING' } })
+      await prisma.webhookLog.update({ where: { id }, data: { status: ANSWERING } })
       throw error
     }
   }
-  return (await prisma.webhookLog.count({ where: { id, status: 'PENDING' } })) === 0
+  return (await prisma.webhookLog.count({ where: { id, status: ANSWERING } })) === 0
 }
 
 /**
@@ -67,7 +69,7 @@ async function claimUpdate(updateId: number | undefined, text: string) {
         id: updateId === undefined ? undefined : `telegram-update-${updateId}`,
         provider: 'telegram',
         eventType: text.startsWith('/') ? 'command' : 'message',
-        status: 'PENDING'
+        status: ANSWERING
       }
     })
     return log.id
