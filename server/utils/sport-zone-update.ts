@@ -32,7 +32,8 @@ const HR_ZONE_MODELS: ZoneModel[] = [
 
 /** In m/s; the tolerance is how far stored bounds may be from the calculated ones. */
 const PACE_ZONE_MODELS: { build: (pace: number) => ZoneList; tolerance: number }[] = [
-  { build: calculatePaceZones, tolerance: 0.05 },
+  // Older zones start 0.01 above the one before, and can be rounded
+  { build: calculatePaceZones, tolerance: 0.02 },
   // The sport settings page stores exactly what it calculates
   { build: buildPaceZonesFromThreshold, tolerance: 0.006 }
 ]
