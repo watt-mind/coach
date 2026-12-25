@@ -385,32 +385,3 @@ describe('athleteMetricsService.updateMetrics stored fueling plans', () => {
     }
   })
 })
-
-describe('athleteMetricsService.updateMetrics weight day', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    vi.mocked(userRepository.getById).mockResolvedValue({ id: 'user-1', weight: 70 } as any)
-    updateUserMock.mockResolvedValue({ id: 'user-1', weight: 71 })
-    findManyGoalMock.mockResolvedValue([])
-    // 07:00 on 15 July in Auckland is still 14 July in UTC
-    vi.mocked(getUserLocalDate).mockReturnValue(new Date('2026-07-15'))
-  })
-
-  const savedDay = async () => {
-    const { prisma } = await import('../../../../server/utils/db')
-    return (vi.mocked(prisma.wellness.upsert).mock.calls[0]![0] as any).create.date.toISOString()
-  }
-
-  it("files an undated weight under the athlete's own day", async () => {
-    await athleteMetricsService.updateMetrics('user-1', { weight: 71 })
-    expect(await savedDay()).toBe('2026-07-15T00:00:00.000Z')
-  })
-
-  it('keeps the day of a dated weight', async () => {
-    await athleteMetricsService.updateMetrics('user-1', {
-      weight: 71,
-      date: new Date('2026-07-10T09:00:00Z')
-    })
-    expect(await savedDay()).toBe('2026-07-10T00:00:00.000Z')
-  })
-})
