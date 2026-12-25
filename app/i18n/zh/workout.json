@@ -1371,6 +1371,5 @@
   "result_harder": "比计划更累",
   "result_planned": "计划 {value}",
   "result_target": "目标 {value}",
-  "result_intervals": "{count, plural, other {# 组间歇}}",
-  "result_match": "吻合度 {percent}%"
+  "result_intervals": "{count, plural, other {# 组间歇}}"
 }

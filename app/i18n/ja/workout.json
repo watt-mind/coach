@@ -1371,6 +1371,5 @@
   "result_harder": "予定よりきつめ",
   "result_planned": "予定 {value}",
   "result_target": "目標 {value}",
-  "result_intervals": "{count, plural, other {インターバル#本}}",
-  "result_match": "一致度{percent}%"
+  "result_intervals": "{count, plural, other {インターバル#本}}"
 }

@@ -1371,6 +1371,5 @@
   "result_harder": "Zwaarder dan gepland",
   "result_planned": "gepland {value}",
   "result_target": "doel {value}",
-  "result_intervals": "{count, plural, one {# interval} other {# intervallen}}",
-  "result_match": "{percent}% overeenkomst"
+  "result_intervals": "{count, plural, one {# interval} other {# intervallen}}"
 }

@@ -1371,6 +1371,5 @@
   "result_harder": "Harder than planned",
   "result_planned": "planned {value}",
   "result_target": "target {value}",
-  "result_intervals": "{count, plural, one {# interval} other {# intervals}}",
-  "result_match": "{percent}% match"
+  "result_intervals": "{count, plural, one {# interval} other {# intervals}}"
 }
