@@ -684,7 +684,8 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
           durationSec: duration_seconds,
           distanceMeters: distance_meters,
           trainingLoad: training_load,
-          tss
+          // The app shows one load and prefers the TSS, so a load given alone is both.
+          tss: tss === undefined ? training_load : tss
         }
         if (Object.values({ ...edit, ...extra }).every((value) => value === undefined)) {
           return { error: 'No fields provided to update.' }

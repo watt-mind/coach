@@ -707,7 +707,7 @@ describe('workoutTools', () => {
         distanceMeters: 42000,
         durationSec: 3600,
         feel: 7,
-        manuallyEditedFields: ['title', 'distanceMeters']
+        manuallyEditedFields: ['title', 'distanceMeters', 'feel']
       })
       expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith('w1')
       expect(result).toMatchObject({ success: true, analysis_outdated: true })
@@ -789,19 +789,32 @@ describe('workoutTools', () => {
     })
 
     it.each([
-      ['a workout without TSS', null, 1],
-      ['a workout whose TSS overrides it', 50, 0]
-    ])('recalculates after a training load edit to %s', async (_label, tss, calls) => {
+      ['a workout without TSS', null],
+      ['a workout with a TSS', 50]
+    ])('changes and clears the load of %s when only a training load is given', async (_l, tss) => {
       const stored = { id: 'w1', date: new Date('2026-07-24T08:00:00Z'), tss, trainingLoad: 40 }
       vi.mocked(workoutRepository.getById).mockResolvedValue(stored as any)
-      vi.mocked(workoutRepository.update).mockResolvedValue({ ...stored, trainingLoad: 70 } as any)
-
-      await tools.update_workout.execute(
-        { workout_id: 'w1', training_load: 70 },
-        { toolCallId: '1', messages: [], context: {} }
+      vi.mocked(workoutRepository.update).mockImplementation(
+        async (_id, data) => ({ ...stored, ...(data as object) }) as any
       )
+      const options = { toolCallId: '1', messages: [], context: {} }
 
-      expect(recalculateStressAfterDate).toHaveBeenCalledTimes(calls)
+      await tools.update_workout.execute({ workout_id: 'w1', training_load: 70 }, options)
+      expect(workoutRepository.update).toHaveBeenLastCalledWith('w1', {
+        trainingLoad: 70,
+        tss: 70,
+        manuallyEditedFields: ['tss', 'trainingLoad']
+      })
+      expect(recalculateStressAfterDate).toHaveBeenCalledTimes(1)
+
+      const edited = { tss: 70, trainingLoad: 70, manuallyEditedFields: ['tss', 'trainingLoad'] }
+      vi.mocked(workoutRepository.getById).mockResolvedValue({ ...stored, ...edited } as any)
+      await tools.update_workout.execute({ workout_id: 'w1', training_load: null }, options)
+      expect(workoutRepository.update).toHaveBeenLastCalledWith('w1', {
+        trainingLoad: null,
+        tss: null,
+        manuallyEditedFields: []
+      })
     })
 
     it.each([

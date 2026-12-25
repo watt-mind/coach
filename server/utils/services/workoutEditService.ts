@@ -23,9 +23,11 @@ export type WorkoutEdit = {
   elevationGain?: number | null
 }
 
+const SUBJECTIVE_FIELDS = ['rpe', 'feel', 'sessionRpe'] as const
+
 /**
  * Saves an athlete's corrections of a completed workout, from the editor or the chat, and brings
- * everything that depends on them up to date. `extra` holds values no sync or analysis depends on.
+ * everything that depends on them up to date. `extra` holds other columns to save with them.
  */
 export async function editWorkout(
   userId: string,
@@ -56,7 +58,12 @@ export async function editWorkout(
     storedEdits = storedEdits.filter((field) => field !== 'tss' && field !== 'trainingLoad')
   }
 
-  const editedFields = changedWorkoutFields(workout, edit)
+  const editedFields = [
+    ...changedWorkoutFields(workout, edit),
+    ...SUBJECTIVE_FIELDS.filter(
+      (field) => extra[field] !== undefined && extra[field] !== workout[field]
+    )
+  ]
   if (editedFields.length > 0 || isLoadCleared) {
     updateData.manuallyEditedFields = [...new Set([...storedEdits, ...editedFields])]
   }
@@ -85,8 +92,14 @@ export async function editWorkout(
     (updatedWorkout.distanceMeters || 0) !== (workout.distanceMeters || 0) ||
     (updatedWorkout.calories || 0) !== (workout.calories || 0) ||
     (updatedWorkout.elevationGain || 0) !== (workout.elevationGain || 0)
-  if (analysisInputsChanged && (await workoutRepository.markAnalysisOutdated(workout.id))) {
-    updatedWorkout.aiAnalysisStatus = 'OUTDATED'
+  if (analysisInputsChanged) {
+    try {
+      if (await workoutRepository.markAnalysisOutdated(workout.id)) {
+        updatedWorkout.aiAnalysisStatus = 'OUTDATED'
+      }
+    } catch (err) {
+      console.error('[WorkoutUpdate] Failed to mark the analysis outdated:', err)
+    }
   }
 
   // Fitness and fatigue depend on the date and load of every non-duplicate workout
