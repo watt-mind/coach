@@ -11,6 +11,7 @@ import { workoutRepository } from '../server/utils/repositories/workoutRepositor
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
 import type { IngestionResult } from './types'
 import { dispatchTask } from '../server/utils/task-dispatcher'
+import { shouldIngestActivities } from '../server/utils/integration-settings'
 
 /**
  * Earlier FIT enrichment replaced the externalId with `fit_<time>_rouvy_<id>_fit`.
@@ -101,6 +102,16 @@ export const ingestRouvyTask = task({
     if (!integration) {
       logger.log('ROUVY integration not found for user; skipping ingestion', { userId })
       return integrationDisconnectedResult('ROUVY', { userId, startDate, endDate })
+    }
+
+    const settings = integration.settings as Record<string, any> | null
+    if (!shouldIngestActivities('rouvy', integration.ingestWorkouts, settings)) {
+      await writeSyncStatus(integration.id, {
+        syncStatus: 'SUCCESS',
+        lastSyncAt: new Date(),
+        errorMessage: null
+      })
+      return { success: true, counts: { workouts: 0 }, userId, startDate, endDate }
     }
 
     if (!(await writeSyncStatus(integration.id, { syncStatus: 'SYNCING' }))) {

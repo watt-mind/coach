@@ -4,6 +4,7 @@ import { polarService } from '../../../../../server/utils/services/polarService'
 import {
   fetchPolarSleep,
   listPolarExercises,
+  listPolarNightlyRecharges,
   listPolarSleeps
 } from '../../../../../server/utils/polar'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
@@ -34,6 +35,8 @@ vi.mock('../../../../../server/utils/polar', () => ({
   listPolarSleeps: vi.fn(),
   fetchPolarSleep: vi.fn(),
   isCompletePolarSleep: vi.fn((entry) => 'sleep_score' in entry),
+  listPolarNightlyRecharges: vi.fn(),
+  normalizePolarNightlyRecharge: vi.fn((recharge) => ({ ...recharge })),
   normalizePolarSleep: vi.fn((sleep: { date: string }) => ({ date: sleep.date })),
   normalizePolarExercise: vi.fn((exercise: { id: string }) => ({ externalId: exercise.id })),
   ensureValidToken: vi.fn((integration) => integration)
@@ -44,7 +47,7 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
 }))
 
 vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
-  wellnessRepository: { upsert: vi.fn() }
+  wellnessRepository: { upsert: vi.fn(), getByDate: vi.fn() }
 }))
 
 const baseIntegration = {
@@ -262,5 +265,23 @@ describe('polarService.syncExercises', () => {
       'Connection lost'
     )
     expect(workoutRepository.create).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('polarService.syncNightlyRecharge', () => {
+  it('keeps the score of the night and fills in a missing one', async () => {
+    vi.mocked(listPolarNightlyRecharges).mockResolvedValue([
+      { date: '2026-01-01', sleepScore: 95 },
+      { date: '2026-01-02', sleepScore: 85 }
+    ] as any)
+    vi.mocked(wellnessRepository.getByDate)
+      .mockResolvedValueOnce({ sleepScore: 81 } as any)
+      .mockResolvedValueOnce(null)
+    vi.mocked(wellnessRepository.upsert).mockClear()
+
+    await polarService.syncNightlyRecharge(baseIntegration as any)
+
+    const scores = vi.mocked(wellnessRepository.upsert).mock.calls.map(([, , data]) => data)
+    expect(scores).toMatchObject([{ sleepScore: null }, { sleepScore: 85 }])
   })
 })

@@ -544,8 +544,9 @@ export function normalizeWhoopWorkout(workout: WhoopWorkout, userId: string) {
     averageHr: Math.round(workout.score.average_heart_rate),
     maxHr: Math.round(workout.score.max_heart_rate),
 
-    // Power/Energy
-    kilojoules: workout.score.kilojoule ? Math.round(workout.score.kilojoule) : null,
+    // WHOOP states the energy burned in kilojoules, which is not the mechanical work.
+    calories: workout.score.kilojoule ? Math.round(workout.score.kilojoule / 4.184) : null,
+    kilojoules: null,
 
     // Whoop specific metrics mapped to generic fields where possible
     // Whoop Strain (0-21) -> Intensity Factor? Not direct map.

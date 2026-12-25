@@ -932,9 +932,7 @@ export const GarminService = {
         averageHr: record.averageHeartRateInBeatsPerMinute || null,
         maxHr: record.maxHeartRateInBeatsPerMinute || null,
         calories: record.activeKilocalories ? Math.round(record.activeKilocalories) : null,
-        kilojoules: record.activeKilocalories
-          ? Math.round(record.activeKilocalories * 4.184)
-          : null,
+        kilojoules: null, // Garmin sends the energy burned, not the mechanical work
         deviceName: normalizeDeviceName(record.deviceName),
         isPrivate: null,
         commute: null,

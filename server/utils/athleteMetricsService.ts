@@ -391,24 +391,28 @@ export const athleteMetricsService = {
       sportUpdateData.thresholdPace = speed
     }
 
-    if (Object.keys(userUpdateData).length > 0) {
+    const profilesToUpdate = new Map<string, any>()
+    const defaultProfile = await sportSettingsRepository.getDefault(recommendation.userId)
+    const sportProfile = workout?.type
+      ? await sportSettingsRepository.getForActivityType(recommendation.userId, workout.type)
+      : null
+
+    // The general FTP and LTHR are for cycling. A run or swim with its own profile leaves them.
+    const isOwnThreshold =
+      ['FTP', 'LTHR'].includes(metric) &&
+      !!sportProfile &&
+      sportProfile.id !== defaultProfile?.id &&
+      !/ride/i.test(workout?.type ?? '')
+
+    if (!isOwnThreshold && Object.keys(userUpdateData).length > 0) {
       await prisma.user.update({
         where: { id: recommendation.userId },
         data: userUpdateData
       })
     }
 
-    const profilesToUpdate = new Map<string, any>()
-    const defaultProfile = await sportSettingsRepository.getDefault(recommendation.userId)
-    if (defaultProfile) profilesToUpdate.set(defaultProfile.id, defaultProfile)
-
-    if (workout?.type) {
-      const sportProfile = await sportSettingsRepository.getForActivityType(
-        recommendation.userId,
-        workout.type
-      )
-      if (sportProfile) profilesToUpdate.set(sportProfile.id, sportProfile)
-    }
+    if (defaultProfile && !isOwnThreshold) profilesToUpdate.set(defaultProfile.id, defaultProfile)
+    if (sportProfile) profilesToUpdate.set(sportProfile.id, sportProfile)
 
     if (typeof history?.sportName === 'string' && history.sportName.trim()) {
       const sportProfiles = await prisma.sportSettings.findMany({
@@ -443,7 +447,7 @@ export const athleteMetricsService = {
       })
     }
 
-    if (metric === 'FTP') {
+    if (metric === 'FTP' && !isOwnThreshold) {
       await this.syncGoalProgress(recommendation.userId, { ftp: Math.round(newValue) })
     }
 

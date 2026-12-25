@@ -125,6 +125,23 @@ describe('Whoop recovery deletion', () => {
     })
   })
 
+  it('gives a restored night back to the device that recorded it', async () => {
+    const data = await removeFrom({
+      sleepSecs: 27000,
+      history: [
+        { source: 'oura', changes: 'created' },
+        {
+          source: 'whoop',
+          sleepSource: 'whoop',
+          changes: { sleepSecs: { old: 25200, new: 27000 } }
+        }
+      ]
+    })
+
+    expect(data.sleepSecs).toBe(25200)
+    expect(data.history.at(-1)).toMatchObject({ source: 'whoop', sleepSource: 'oura' })
+  })
+
   it('removes the values WHOOP sent from a day without history', async () => {
     const data = await removeFrom({ hrv: 50, restingHr: 45, history: null })
 

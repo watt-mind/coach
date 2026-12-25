@@ -1527,7 +1527,7 @@ export const IntervalsService = {
 
       // Handle Racing Events (EVENT, RACE_A, RACE_B, RACE_C)
       if (['EVENT', 'RACE_A', 'RACE_B', 'RACE_C'].includes(planned.category || '')) {
-        const eventData = racingEventData(planned, normalizedPlanned, planned.category)
+        const eventData = racingEventData(planned, normalizedPlanned, planned.category!)
 
         await eventRepository.upsertExternal(userId, 'intervals', planned.id.toString(), eventData)
         eventsUpserted++

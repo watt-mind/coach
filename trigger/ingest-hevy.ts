@@ -1,6 +1,7 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
+import type { Prisma } from '@prisma/client'
 import { prisma } from '../server/utils/db'
 import { keepManualEdits } from '../server/utils/workout-edits'
 import {
@@ -146,12 +147,9 @@ export const ingestHevyTask = task({
           if (!existingWorkout) newWorkouts++
 
           // Handle Exercises & Sets
-          // Strategy: Delete existing workout exercises and re-create to handle edits
-          await prisma.workoutExercise.deleteMany({
-            where: { workoutId: workout.id }
-          })
+          const exercises: Omit<Prisma.WorkoutExerciseUncheckedCreateInput, 'workoutId'>[] = []
 
-          for (const [exIndex, hevyExercise] of hevyWorkout.exercises.entries()) {
+          for (const hevyExercise of hevyWorkout.exercises) {
             // 1. Ensure Exercise Exists (Template)
             let exercise = await prisma.exercise.findUnique({
               where: { externalId: hevyExercise.exercise_template_id }
@@ -184,21 +182,13 @@ export const ingestHevyTask = task({
               }
             }
 
-            // 2. Create WorkoutExercise
-            const workoutExercise = await prisma.workoutExercise.create({
-              data: {
-                workoutId: workout.id,
-                exerciseId: exercise.id,
-                order: hevyExercise.index,
-                notes: hevyExercise.notes
-              }
-            })
-
-            // 3. Create Sets
-            for (const [setIndex, hevySet] of hevyExercise.sets.entries()) {
-              await prisma.workoutSet.create({
-                data: {
-                  workoutExerciseId: workoutExercise.id,
+            // 2. Collect the exercise with its sets
+            exercises.push({
+              exerciseId: exercise.id,
+              order: hevyExercise.index,
+              notes: hevyExercise.notes,
+              sets: {
+                create: hevyExercise.sets.map((hevySet) => ({
                   order: hevySet.index,
                   type: hevySet.indicator ? hevySet.indicator.toUpperCase() : 'NORMAL', // normal -> NORMAL
                   weight: hevySet.weight_kg ? roundToTwoDecimals(hevySet.weight_kg) : null,
@@ -207,10 +197,18 @@ export const ingestHevyTask = task({
                   distanceMeters: hevySet.distance_meters,
                   durationSec: hevySet.duration_seconds,
                   rpe: hevySet.rpe
-                }
-              })
-            }
+                }))
+              }
+            })
           }
+
+          // 3. Replace the stored exercises in one step, so a failure can't leave half of them
+          await prisma.$transaction([
+            prisma.workoutExercise.deleteMany({ where: { workoutId: workout.id } }),
+            ...exercises.map((data) =>
+              prisma.workoutExercise.create({ data: { ...data, workoutId: workout.id } })
+            )
+          ])
         }
 
         totalSynced += workouts.length

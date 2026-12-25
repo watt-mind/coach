@@ -212,13 +212,13 @@ describe('athleteMetricsService.resolveThresholdRecommendations', () => {
   })
 
   it.each([
-    { metric: 'MAX_HR', newValue: 195, defaultArgs: [160, 195], runArgs: [175, 195] },
-    { metric: 'LTHR', newValue: 170, defaultArgs: [170, 185], runArgs: [170, 200] }
+    { metric: 'MAX_HR', newValue: 195, type: 'Run', defaultArgs: [160, 195], runArgs: [175, 195] },
+    { metric: 'LTHR', newValue: 170, type: 'Ride', defaultArgs: [170, 185], runArgs: [170, 200] }
   ])(
     'calculates $metric zones from each profile own counterpart threshold',
-    async ({ metric, newValue, defaultArgs, runArgs }) => {
+    async ({ metric, newValue, type, defaultArgs, runArgs }) => {
       findUniqueUserMock.mockResolvedValue({ id: 'user-1', lthr: 160, maxHr: 185 })
-      findUniqueWorkoutMock.mockResolvedValue({ type: 'Run' })
+      findUniqueWorkoutMock.mockResolvedValue({ type })
       const { sportSettingsRepository } =
         await import('../../../../server/utils/repositories/sportSettingsRepository')
       // The default profile has no thresholds of its own: user values apply.
@@ -253,6 +253,29 @@ describe('athleteMetricsService.resolveThresholdRecommendations', () => {
       }
     }
   )
+})
+
+describe('athleteMetricsService.applyThresholdRecommendation for a run', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it.each(['FTP', 'LTHR'])('stores the %s only in the run profile', async (metric) => {
+    findUniqueUserMock.mockResolvedValue({ id: 'user-1', ftp: 200, lthr: 160, maxHr: 185 })
+    findUniqueWorkoutMock.mockResolvedValue({ type: 'Run' })
+    const { sportSettingsRepository } =
+      await import('../../../../server/utils/repositories/sportSettingsRepository')
+    vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue({ id: 'default' } as any)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({ id: 'run' } as any)
+
+    await athleteMetricsService.applyThresholdRecommendation({
+      userId: 'user-1',
+      sourceType: 'workout',
+      metric,
+      history: { newValue: 300, workoutId: 'workout-1' }
+    })
+
+    expect(updateUserMock).not.toHaveBeenCalled()
+    expect(updateSportSettingsMock.mock.calls.map(([call]) => call.where.id)).toEqual(['run'])
+  })
 })
 
 describe('athleteMetricsService.applyThresholdRecommendation custom zones', () => {

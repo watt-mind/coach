@@ -594,7 +594,8 @@ export function normalizeOuraWorkout(workout: any, userId: string) {
     elevationGain: null,
     averageHr: null, // PublicWorkout V2 doesn't have average heart rate
     maxHr: null,
-    kilojoules: workout.calories ? Math.round(workout.calories * 4.184) : null,
+    calories: workout.calories ? Math.round(workout.calories) : null,
+    kilojoules: null, // Oura sends the energy burned, not the mechanical work
     rawJson: workout
   }
 }

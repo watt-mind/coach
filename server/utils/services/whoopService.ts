@@ -246,7 +246,7 @@ export const WhoopService = {
                   timestamp: new Date().toISOString(),
                   source: 'whoop',
                   changes,
-                  ...(nightSource && { sleepSource: nightSource })
+                  ...(nightSource ? { sleepSource: nightSource } : {})
                 }
               ] as Prisma.InputJsonArray
             }),

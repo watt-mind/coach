@@ -72,6 +72,13 @@ describe('normalizeTSS heart-rate load', () => {
     expect(complete).toBeGreaterThan(0)
     expect(await hrLoad([150, 0, 0, 150])).toBe(complete)
   })
+
+  it('has no negative or unknown load for unusual heart rates', async () => {
+    expect(await hrLoad([40, 40, 40, 40])).toBe(0)
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ maxHr: 50, restingHr: 60 } as any)
+    expect(await hrLoad([150, 150, 150, 150])).toBe(0)
+  })
 })
 
 describe('normalizeTSS power load', () => {

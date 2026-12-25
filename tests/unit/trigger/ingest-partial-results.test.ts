@@ -31,7 +31,8 @@ vi.mock('../../../server/utils/db', () => ({
       }
     },
     workout: { findUnique: async () => ({ id: 'w-1' }), upsert: mocks.workoutUpsert },
-    workoutExercise: { deleteMany: vi.fn() }
+    workoutExercise: { deleteMany: vi.fn() },
+    $transaction: vi.fn()
   }
 }))
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
