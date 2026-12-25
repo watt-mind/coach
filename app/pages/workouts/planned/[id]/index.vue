@@ -377,7 +377,6 @@
               :nutrition-settings="nutritionSettings"
               :can-edit-strategy="Boolean(workout?.id)"
               :updating-strategy="updatingFuelingStrategy"
-              class="-mx-4 ring-0 sm:-mx-5"
               @change-fueling-strategy="updateFuelingStrategy"
             />
           </UiFold>
@@ -900,6 +899,16 @@
       </div>
     </template>
     <template #footer>
+      <UButton
+        :label="t('detail_cancel')"
+        color="neutral"
+        variant="outline"
+        @click="
+          () => {
+            showEjectModal = false
+          }
+        "
+      />
       <UButton
         :label="t('detail_eject_button')"
         color="error"

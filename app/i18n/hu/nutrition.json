@@ -558,7 +558,6 @@
   "tip_fat_high": "A mai zsírbevitel már magas. A következő étkezések legyenek zsírszegényebbek a jobb emésztés és a rugalmasabb szénhidrát-időzítés érdekében.",
   "tip_fat_quality": "Válassz minőségi zsírokat (olívaolaj, diófélék, avokádó), és az edzés körüli időablakokban kerüld a zsíros ételeket.",
   "tip_default": "Ezek a célok dinamikusak: az edzésterv vagy az intenzitás változásakor automatikusan módosulnak.",
-  "prep_title": "Felkészülés: táplálkozás és frissítés",
   "prep_default_note": "Frissítés, hogy kitartson az energiád",
   "why_fuel_state": "Miért {state}. energiaállapot?",
   "gut_session": "Bélrendszer-edzés",
@@ -694,5 +693,7 @@
   "fueling_suggestion_moderate": "Közepes energiapótlás kell. Próbálj ki 1 tál zabkását mézzel.",
   "fueling_suggestion_moderate_generic": "Közepes energiapótlás kell. Egyél valami szénhidrátban gazdagot.",
   "fueling_suggestion_light": "Kevés is elég: egy gyümölcs vagy 1 energiagél.",
-  "fueling_suggestion_light_generic": "Kevés is elég: egy kis szénhidrátos falat."
+  "fueling_suggestion_light_generic": "Kevés is elég: egy kis szénhidrátos falat.",
+  "prep_carbs": "{grams} g szénhidrát",
+  "prep_protein": "{grams} g fehérje"
 }

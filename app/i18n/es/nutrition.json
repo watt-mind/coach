@@ -558,7 +558,6 @@
   "tip_fat_high": "Hoy la ingesta de grasas ya es alta. Haz las próximas comidas bajas en grasa para digerir mejor y mantener flexibilidad.",
   "tip_fat_quality": "Usa grasas de calidad (aceite de oliva, frutos secos, aguacate) y evita mucha grasa alrededor del entrenamiento.",
   "tip_default": "Estos objetivos son dinámicos: se ajustan solos cuando cambia tu plan o la intensidad.",
-  "prep_title": "Preparación nutricional",
   "prep_default_note": "Nutrición para mantener tu energía",
   "why_fuel_state": "¿Por qué el estado energético {state}?",
   "gut_session": "Sesión de entrenamiento intestinal",
@@ -694,5 +693,7 @@
   "fueling_suggestion_moderate": "Necesitas algo de energía. Prueba 1 bol de avena con miel.",
   "fueling_suggestion_moderate_generic": "Necesitas algo de energía. Opta por una comida rica en carbohidratos.",
   "fueling_suggestion_light": "Con poco basta: una pieza de fruta o 1 gel energético.",
-  "fueling_suggestion_light_generic": "Con poco basta: un pequeño tentempié con carbohidratos."
+  "fueling_suggestion_light_generic": "Con poco basta: un pequeño tentempié con carbohidratos.",
+  "prep_carbs": "{grams} g de carbohidratos",
+  "prep_protein": "{grams} g de proteínas"
 }

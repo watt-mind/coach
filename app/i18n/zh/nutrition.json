@@ -558,7 +558,6 @@
   "tip_fat_high": "今日脂肪摄入已偏高。接下来的餐食保持低脂，利于消化并保留碳水时机的灵活性。",
   "tip_fat_quality": "选择优质脂肪（橄榄油、坚果、牛油果），训练前中后避免大量脂肪。",
   "tip_default": "这些目标是动态的，会随训练计划或强度自动调整。",
-  "prep_title": "营养与补给准备",
   "prep_default_note": "保持能量的补给",
   "why_fuel_state": "为何是补给状态 {state}？",
   "gut_session": "肠道训练课",
@@ -694,5 +693,7 @@
   "fueling_suggestion_moderate": "需要适量补给。可以试试 1 碗加蜂蜜的燕麦粥。",
   "fueling_suggestion_moderate_generic": "需要适量补给，选择以碳水为主的一餐。",
   "fueling_suggestion_light": "少量即可：一份水果或 1 支能量胶。",
-  "fueling_suggestion_light_generic": "少量即可：一份小的碳水零食。"
+  "fueling_suggestion_light_generic": "少量即可：一份小的碳水零食。",
+  "prep_carbs": "{grams} 克碳水",
+  "prep_protein": "{grams} 克蛋白质"
 }
