@@ -38,4 +38,16 @@ describe('custom report of the last N days', () => {
 
     expect(create.mock.calls[0]![0].data.dateRangeStart).toEqual(new Date('2026-12-25T00:00:00Z'))
   })
+
+  it.each([
+    ['LAST_3_NUTRITION', '2026-12-23T00:00:00Z'],
+    ['LAST_7_NUTRITION', '2026-12-19T00:00:00Z']
+  ])('starts %s with today among its days', async (type, start) => {
+    create.mockClear()
+    const { default: handler } = await import('../../../../server/api/reports/generate.post')
+
+    await handler({ body: { type } } as any)
+
+    expect(create.mock.calls[0]![0].data.dateRangeStart).toEqual(new Date(start))
+  })
 })

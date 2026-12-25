@@ -12,7 +12,7 @@ vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     $queryRaw: queryRaw,
     customFieldDefinition: { findMany: findCustomFields },
-    user: { findUnique: async () => ({ timezone: 'UTC' }) }
+    user: { findMany: async () => [{ id: 'user-1', timezone: 'UTC' }] }
   }
 }))
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.statusMessage), err))

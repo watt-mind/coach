@@ -8,7 +8,7 @@ import { fetchWhoopRecoveryBySleepId, fetchWhoopWorkouts } from '../../../../ser
 import { fetchOuraData } from '../../../../server/utils/oura'
 import { IntegrationAuthError } from '../../../../server/utils/integration-errors'
 
-const db = vi.hoisted(() => ({ row: {} as Record<string, unknown> }))
+const db = vi.hoisted(() => ({ row: {} as Record<string, unknown>, lockWaitMs: 0 }))
 
 vi.mock('../../../../server/utils/db', () => {
   const integration = {
@@ -24,7 +24,11 @@ vi.mock('../../../../server/utils/db', () => {
       integration,
       // One transaction at a time, as with the row lock.
       $transaction: (run: (tx: unknown) => Promise<unknown>) => {
-        const result = queue.then(() => run({ $queryRaw: async () => [], integration }))
+        const $queryRaw = async () => {
+          if (db.lockWaitMs) vi.setSystemTime(Date.now() + db.lockWaitMs)
+          return []
+        }
+        const result = queue.then(() => run({ $queryRaw, integration }))
         queue = result.catch(() => undefined)
         return result
       }
@@ -64,6 +68,7 @@ function rotatingProvider(respond: (url: URL) => Response) {
 }
 
 beforeEach(() => {
+  db.lockWaitMs = 0
   db.row = {
     id: 'integration-1',
     accessToken: 'access-0',
@@ -113,6 +118,16 @@ describe('providers with rotating refresh tokens', () => {
     )
 
     await expect(fetchWhoopRecoveryBySleepId(stale(), 's1')).resolves.toEqual({ sleep_id: 's1' })
+  })
+
+  it('sends no refresh after a long wait for the lock', async () => {
+    const refreshes = rotatingProvider(() => json({}))
+    vi.useFakeTimers({ toFake: ['Date'] })
+    db.lockWaitMs = 11_000
+
+    await expect(fetchUltrahumanDaily(stale(), start)).rejects.toThrow('Not enough time')
+    expect(refreshes).toEqual([])
+    vi.useRealTimers()
   })
 
   it('records a revoked authorization', async () => {

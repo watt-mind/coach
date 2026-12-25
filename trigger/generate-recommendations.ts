@@ -259,6 +259,7 @@ export async function runGenerateRecommendations(
       type: true,
       durationSec: true,
       ...WORKOUT_LOAD_SELECT,
+      calories: true,
       averageWatts: true,
       averageHr: true,
       rpe: true,

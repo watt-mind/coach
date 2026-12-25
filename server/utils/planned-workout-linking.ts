@@ -295,6 +295,10 @@ export async function linkWorkoutToPairedPlannedWorkout(
   const linked = await prisma.$transaction(async (tx) => {
     if (await hasUnlinkedCopy(tx, userId, workoutId)) return false
 
+    const current = await tx.workout.findFirst({
+      where: { id: workoutId, userId },
+      select: { plannedWorkoutId: true }
+    })
     const workoutUpdate = await tx.workout.updateMany({
       where: { id: workoutId, userId, autoLinkDisabledAt: null },
       data: { plannedWorkoutId }
@@ -306,6 +310,9 @@ export async function linkWorkoutToPairedPlannedWorkout(
       where: { id: plannedWorkoutId },
       data: { completed: true, completionStatus: 'COMPLETED' }
     })
+    if (current?.plannedWorkoutId !== plannedWorkoutId) {
+      await resetPlanWithoutActivities(tx, current?.plannedWorkoutId)
+    }
     return true
   })
 
@@ -336,6 +343,18 @@ export async function linkWorkoutToPlannedWorkout(
     await resetPlanWithoutActivities(tx, workout.plannedWorkoutId)
   }
   return { workout: updatedWorkout, plannedWorkout }
+}
+
+/** After a hidden copy becomes visible again, completes the plan that it is linked to. */
+export async function completeLinkedPlan(
+  tx: Prisma.TransactionClient,
+  plannedWorkoutId: string | null | undefined
+) {
+  if (!plannedWorkoutId) return
+  await tx.plannedWorkout.update({
+    where: { id: plannedWorkoutId },
+    data: { completed: true, completionStatus: 'COMPLETED' }
+  })
 }
 
 /**

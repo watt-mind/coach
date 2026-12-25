@@ -4,6 +4,7 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { NoObjectGeneratedError } from 'ai'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
+import { correctWellnessLoads } from '../server/utils/training-stress'
 import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../server/utils/event-schedule'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
@@ -538,6 +539,7 @@ export async function runGenerateAthleteProfile(
           type: true,
           durationSec: true,
           ...WORKOUT_LOAD_SELECT,
+          calories: true,
           averageWatts: true,
           aiAnalysisJson: true,
           streams: {
@@ -843,7 +845,7 @@ WORKOUT INSIGHTS (from AI analysis):
 ${workoutInsights || 'No detailed workout analysis available'}
 
 RECENT TRAINING DETAILS (Last 20 sessions):
-${buildWorkoutSummary(recentWorkouts, timezone, user?.distanceUnits)}
+${buildWorkoutSummary(await correctWellnessLoads(userId, recentWorkouts), timezone, user?.distanceUnits)}
 
 RECOVERY METRICS:
 ${wellnessSummary}${wellnessAnalysisSummary}

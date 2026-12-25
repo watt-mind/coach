@@ -243,7 +243,7 @@ export const analyzeLast7NutritionTask = task({
 
     try {
       // Calculate date range (last 7 days)
-      const startDate = getStartOfDaysAgoUTC(timezone, 7)
+      const startDate = getStartOfDaysAgoUTC(timezone, 6)
 
       // Fetch nutrition data
       // Planning rows of future days and days without intake must not take up the limit

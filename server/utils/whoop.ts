@@ -4,11 +4,7 @@ import type { Integration } from '@prisma/client'
 import { normalizeWhoopSport } from './activity-mapping'
 import { IntegrationAuthError, IntegrationProviderError } from './integration-errors'
 import { excerptUpstreamBody } from './upstream-error'
-import {
-  ensureCurrentToken,
-  refreshRotatingToken,
-  TOKEN_REQUEST_TIMEOUT_MS
-} from './integration-token-refresh'
+import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
 
 interface WhoopTokenResponse {
   access_token: string
@@ -29,7 +25,7 @@ export async function refreshWhoopToken(integration: Integration): Promise<Integ
     throw new Error('WHOOP credentials not configured')
   }
 
-  return refreshRotatingToken(integration, async ({ id: integrationId, refreshToken }) => {
+  return refreshRotatingToken(integration, async ({ id: integrationId, refreshToken }, signal) => {
     if (!refreshToken) {
       throw new IntegrationAuthError({
         provider: 'whoop',
@@ -53,7 +49,7 @@ export async function refreshWhoopToken(integration: Integration): Promise<Integ
         client_secret: clientSecret,
         scope: 'offline'
       }).toString(),
-      signal: AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS)
+      signal
     })
 
     if (!response.ok) {

@@ -198,10 +198,13 @@ describe('recommendationTools', () => {
     })
 
     it('offers a rest day without a bike', async () => {
-      const { recommendation } = await recommend(
+      const { recommendation, next_action } = await recommend(
         { recommendation: 'rest', analysisJson: {} },
         { bike_access: false }
       )
+
+      // There is nothing to accept without suggested modifications.
+      expect(next_action).toContain('delete_planned_workout')
 
       expect(recommendation).toMatchObject({ type: 'Rest', duration_minutes: undefined })
     })

@@ -11,6 +11,7 @@ import { workoutRepository } from '../../../../../server/utils/repositories/work
 
 vi.mock('../../../../../server/utils/db', () => {
   const prisma: any = {
+    $queryRaw: vi.fn(async () => []),
     workout: { findFirst: vi.fn(), findMany: vi.fn(async () => []), deleteMany: vi.fn() },
     integration: { findUnique: vi.fn(async () => ({ ingestWorkouts: true, settings: {} })) },
     wellness: { findMany: vi.fn(), update: vi.fn() },
@@ -86,7 +87,7 @@ describe('Whoop recovery deletion', () => {
       skinTemp: null
     }
     vi.mocked(prisma.wellness.findMany).mockResolvedValue([
-      { id: 'day', rawJson, ...empty, ...row }
+      { id: 'day', rawJson, updatedAt: new Date(0), ...empty, ...row }
     ] as any)
     await WhoopService.processWebhookEvent('user', 'sleep.deleted', { id: 's1' })
     return vi.mocked(prisma.wellness.update).mock.calls[0]![0].data as Record<string, any>
@@ -140,6 +141,27 @@ describe('Whoop recovery deletion', () => {
 
     expect(data.sleepSecs).toBe(25200)
     expect(data.history.at(-1)).toMatchObject({ source: 'whoop', sleepSource: 'oura' })
+  })
+
+  it('brings back sleep stages that WHOOP cleared', async () => {
+    const data = await removeFrom({
+      sleepDeepSecs: null,
+      avgSleepingHr: null,
+      history: [
+        { source: 'oura', changes: 'created' },
+        { source: 'whoop', changes: { sleepDeepSecs: { old: 5400, new: null } } }
+      ]
+    })
+
+    expect(data.sleepDeepSecs).toBe(5400)
+    expect(data).not.toHaveProperty('avgSleepingHr')
+  })
+
+  it('locks the day and moves updatedAt for concurrent imports', async () => {
+    const data = await removeFrom({ hrv: 50, history: null })
+
+    expect(prisma.$queryRaw).toHaveBeenCalled()
+    expect(data.updatedAt.getTime()).toBeGreaterThan(0)
   })
 
   it('removes the values WHOOP sent from a day without history', async () => {

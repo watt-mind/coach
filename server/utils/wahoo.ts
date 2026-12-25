@@ -1,10 +1,6 @@
 import type { Integration } from '@prisma/client'
 import { normalizeWahooSport } from './activity-mapping'
-import {
-  ensureCurrentToken,
-  refreshRotatingToken,
-  TOKEN_REQUEST_TIMEOUT_MS
-} from './integration-token-refresh'
+import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
 import { excerptUpstreamBody } from './upstream-error'
 
 interface WahooTokenResponse {
@@ -82,7 +78,7 @@ export async function refreshWahooToken(integration: Integration): Promise<Integ
     throw new Error('Wahoo credentials not configured')
   }
 
-  return refreshRotatingToken(integration, async ({ id: integrationId, refreshToken }) => {
+  return refreshRotatingToken(integration, async ({ id: integrationId, refreshToken }, signal) => {
     if (!refreshToken) {
       throw new Error('No refresh token available for Wahoo integration')
     }
@@ -100,7 +96,7 @@ export async function refreshWahooToken(integration: Integration): Promise<Integ
         grant_type: 'refresh_token',
         refresh_token: refreshToken
       }),
-      signal: AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS)
+      signal
     })
 
     if (!response.ok) {

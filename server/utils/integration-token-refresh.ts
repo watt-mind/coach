@@ -3,8 +3,10 @@ import { prisma } from './db'
 import { isIntegrationAuthError, type IntegrationAuthError } from './integration-errors'
 
 const TOKEN_TRANSACTION_TIMEOUT_MS = 20_000
-/** Shorter than the transaction, so that a slow provider cannot answer after the rollback. */
-export const TOKEN_REQUEST_TIMEOUT_MS = 15_000
+/** Kept free after the request, so that a slow provider cannot answer after the rollback. */
+const TOKEN_WRITE_MARGIN_MS = 5_000
+/** A request with less time could be cut off after the provider rotated the token. */
+const MIN_TOKEN_REQUEST_MS = 5_000
 
 export interface RefreshedCredentials {
   accessToken: string
@@ -19,12 +21,13 @@ export interface RefreshedCredentials {
  */
 export async function refreshRotatingToken(
   integration: Integration,
-  requestCredentials: (latest: Integration) => Promise<RefreshedCredentials>
+  requestCredentials: (latest: Integration, signal: AbortSignal) => Promise<RefreshedCredentials>
 ): Promise<Integration> {
   const result = await prisma.$transaction(
     async (
       transaction
     ): Promise<{ integration: Integration } | { authError: IntegrationAuthError }> => {
+      const startedAt = Date.now()
       await transaction.$queryRaw`SELECT "id" FROM "Integration" WHERE "id" = ${integration.id} FOR UPDATE`
 
       const latest = await transaction.integration.findUnique({ where: { id: integration.id } })
@@ -37,8 +40,15 @@ export async function refreshRotatingToken(
         return { integration: latest }
       }
 
+      // The wait for the lock counts against the transaction timeout.
+      const requestMs =
+        TOKEN_TRANSACTION_TIMEOUT_MS - TOKEN_WRITE_MARGIN_MS - (Date.now() - startedAt)
+      if (requestMs < MIN_TOKEN_REQUEST_MS) {
+        throw new Error('Not enough time left to refresh the token')
+      }
+
       try {
-        const data = await requestCredentials(latest)
+        const data = await requestCredentials(latest, AbortSignal.timeout(requestMs))
         return {
           integration: await transaction.integration.update({ where: { id: latest.id }, data })
         }

@@ -61,6 +61,15 @@ describe('Gemini Utility & Prompt Formatters', () => {
     expect(summary).toContain('- **Distance**: 40.00 km')
   })
 
+  it('lists calories burned apart from mechanical work', () => {
+    const summary = buildWorkoutSummary([
+      { title: 'Run', date: new Date('2026-03-10'), durationSec: 60, calories: 500 }
+    ])
+
+    expect(summary).toContain('- **Calories Burned**: 500 kcal')
+    expect(summary).not.toContain('Mechanical Work')
+  })
+
   it('formats workout distance in miles when the athlete prefers Miles', () => {
     const mockWorkouts = [
       {

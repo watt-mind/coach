@@ -3,6 +3,7 @@ import './init'
 import { createHash } from 'node:crypto'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
+import { correctWellnessLoads } from '../server/utils/training-stress'
 import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../server/utils/event-schedule'
 import {
   WORKOUT_STRUCTURE_AI_MAX_RETRIES,
@@ -176,7 +177,7 @@ export async function runGenerateAdHocWorkout(
   if (todayMetric) {
     context += `\nRecovery: ${todayMetric.recoveryScore || 'Unknown'}%. Sleep: ${todayMetric.sleepHours || 0}h.`
   }
-  context += `\nRecent Workouts: ${recentWorkouts.length > 0 ? buildWorkoutSummary(recentWorkouts, undefined, user?.distanceUnits) : 'None'}.`
+  context += `\nRecent Workouts: ${recentWorkouts.length > 0 ? buildWorkoutSummary(await correctWellnessLoads(userId, recentWorkouts), undefined, user?.distanceUnits) : 'None'}.`
 
   if (sportSettings) {
     context += `\n\nDEFINED ZONES (Use these for intensity):`

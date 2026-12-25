@@ -9,7 +9,7 @@ import {
 } from '../server/utils/integration-sync-status'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
-import { restoreWahooIdentity } from '../server/utils/wahoo-identity'
+import { buildWahooSummaryUpdate, restoreWahooIdentity } from '../server/utils/wahoo-identity'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
 import type { IngestionResult } from './types'
 import crypto from 'crypto'
@@ -244,7 +244,7 @@ export const ingestWahooTask = task({
           'wahoo',
           normalized.externalId,
           normalized as any,
-          normalized as any
+          (await buildWahooSummaryUpdate(userId, normalized)) as any
         )
 
         if (isNew) {

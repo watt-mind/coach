@@ -459,7 +459,9 @@ export const thresholdDetectionService = {
             sportName,
             workout.date,
             prisma,
-            noNotify
+            noNotify,
+            undefined,
+            sportSettings?.id
           )
           const workoutLabel = workout.title || workout.type || 'workout'
           await createUserNotification(workout.userId, {
@@ -570,7 +572,9 @@ export const thresholdDetectionService = {
               sportName,
               workout.date,
               prisma,
-              noNotify
+              noNotify,
+              undefined,
+              sportSettings?.id
             )
 
             if (!noNotify) {
@@ -663,7 +667,9 @@ export const thresholdDetectionService = {
               sportName,
               workout.date,
               prisma,
-              noNotify
+              noNotify,
+              undefined,
+              sportSettings?.id
             )
 
             if (!noNotify) {
@@ -808,7 +814,8 @@ export const thresholdDetectionService = {
               workout.date,
               prisma,
               noNotify,
-              workout.user?.distanceUnits
+              workout.user?.distanceUnits,
+              sportSettings?.id
             )
           }
         } else {
@@ -838,7 +845,8 @@ export const thresholdDetectionService = {
     workoutDate: Date,
     prismaOverride?: any,
     noNotify: boolean = false,
-    distanceUnits?: string | null
+    distanceUnits?: string | null,
+    sportProfileId: string | null = null
   ) {
     const prisma = prismaOverride || globalPrisma
     let title = `New ${metric} Threshold Detected`
@@ -917,6 +925,7 @@ export const thresholdDetectionService = {
             newValue,
             workoutId,
             sportName,
+            sportProfileId,
             workoutDate
           }
         }
@@ -939,6 +948,7 @@ export const thresholdDetectionService = {
             newValue,
             workoutId,
             sportName,
+            sportProfileId,
             workoutDate
           }
         }

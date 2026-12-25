@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { findDuplicateGroup, hideBehind } from '../../utils/duplicate-group'
+import { completeLinkedPlan } from '../../utils/planned-workout-linking'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
 
 defineRouteMeta({
@@ -99,25 +100,19 @@ export default defineEventHandler(async (event) => {
         secondaryWorkoutId
       ])
 
-      // If primary needs a planned workout link and secondary has one, or the workout that the
-      // secondary was a copy of, take it
-      const copiedPlanId =
-        secondaryWorkout.plannedWorkoutId ??
-        copies.find((w) => !w.isDuplicate && w.plannedWorkoutId)?.plannedWorkoutId
+      // If primary needs a planned workout link, take the one of a visible workout first: the plan
+      // of a hidden copy may be open again
+      const linked = copies.filter((w) => !w.isDuplicate && w.plannedWorkoutId)
+      const copiedPlanId = (
+        linked.find((w) => w.id === secondaryWorkoutId) ??
+        linked[0] ??
+        secondaryWorkout
+      ).plannedWorkoutId
       if (!primaryWorkout.plannedWorkoutId && copiedPlanId) {
         await tx.workout.update({
           where: { id: primaryWorkoutId },
           data: {
             plannedWorkoutId: copiedPlanId
-          }
-        })
-
-        // Ensure the planned workout is marked as completed
-        await tx.plannedWorkout.update({
-          where: { id: copiedPlanId },
-          data: {
-            completed: true,
-            completionStatus: 'COMPLETED'
           }
         })
       }
@@ -153,6 +148,7 @@ export default defineEventHandler(async (event) => {
           autoLinkDisabledAt
         }
       })
+      await completeLinkedPlan(tx, primaryWorkout.plannedWorkoutId || copiedPlanId)
 
       // Mark the secondary as duplicate. Copies of either side must not stay behind a workout that
       // is now hidden.

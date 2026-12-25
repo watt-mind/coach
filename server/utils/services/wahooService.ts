@@ -5,7 +5,7 @@ import { shouldIngestActivities } from '../integration-settings'
 import { secretsMatch } from '../secret-compare'
 import { dispatchTask } from '../task-dispatcher'
 import { normalizeWahooWorkout } from '../wahoo'
-import { restoreWahooIdentity } from '../wahoo-identity'
+import { buildWahooSummaryUpdate, restoreWahooIdentity } from '../wahoo-identity'
 
 const SYNC_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
 // One run reads the whole workout list, so repeated events join the waiting run. The delay
@@ -105,10 +105,7 @@ export async function processWahooWebhookEvent(payload: any) {
       select: { manuallyEditedFields: true }
     })
 
-    // The stored workout can hold details of the FIT file that the summary does not have.
-    const update = Object.fromEntries(
-      Object.entries(normalized).filter(([, value]) => value !== null)
-    ) as Partial<typeof normalized>
+    const update = await buildWahooSummaryUpdate(integration.userId, normalized)
 
     // Upsert the workout
     const workout = await prisma.workout.upsert({

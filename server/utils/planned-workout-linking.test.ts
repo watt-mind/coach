@@ -391,4 +391,31 @@ describe('planned workout linking', () => {
       count ? ['workout-1', 'planned-1'] : []
     )
   })
+
+  it.each([
+    ['another plan', 'planned-0', ['planned-1', 'planned-0']],
+    ['the same plan', 'planned-1', ['planned-1']]
+  ])(
+    'provider pairing after %s reopens only a plan left behind',
+    async (_name, before, updated) => {
+      const tx = {
+        $queryRaw: vi.fn(),
+        planAdherence: { deleteMany: vi.fn() },
+        workout: {
+          findFirst: vi
+            .fn()
+            .mockResolvedValueOnce(null)
+            .mockResolvedValue({ plannedWorkoutId: before }),
+          updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+          count: vi.fn().mockResolvedValue(0)
+        },
+        plannedWorkout: { update: vi.fn() }
+      }
+      vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => callback(tx))
+
+      await linkWorkoutToPairedPlannedWorkout('user-1', 'workout-1', 'planned-1')
+
+      expect(tx.plannedWorkout.update.mock.calls.map(([call]) => call.where.id)).toEqual(updated)
+    }
+  )
 })

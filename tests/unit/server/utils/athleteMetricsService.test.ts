@@ -316,6 +316,7 @@ describe('athleteMetricsService.updateMetrics zone recalculation', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
     findManyGoalMock.mockResolvedValue([])
+    findManyRecommendationMock.mockResolvedValue([])
     const { userRepository } = await import('../../../../server/utils/repositories/userRepository')
     vi.mocked(userRepository.getById).mockResolvedValue({
       id: 'user-1',
@@ -414,6 +415,42 @@ describe('athleteMetricsService.updateMetrics stored fueling plans', () => {
       expect(days).toHaveLength(13)
       expect(days[0]).toEqual(new Date('2026-07-22T00:00:00Z'))
     }
+  })
+})
+
+describe('athleteMetricsService.resolveThresholdRecommendations by profile', () => {
+  const resolvedIds = () => updateManyMock.mock.calls[0]?.[0].where.id.in
+
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    findUniqueWorkoutMock.mockImplementation(async ({ where }) => ({ type: where.id }))
+    const { sportSettingsRepository } =
+      await import('../../../../server/utils/repositories/sportSettingsRepository')
+    vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue({ id: 'default' } as any)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockImplementation(
+      async (_userId, type) => ({ id: type.toLowerCase() }) as any
+    )
+    findManyRecommendationMock.mockResolvedValue([
+      { id: 'rec-ride', metric: 'FTP', history: { workoutId: 'Ride', sportProfileId: 'ride' } },
+      { id: 'rec-run', metric: 'FTP', history: { workoutId: 'Run', sportProfileId: 'run' } },
+      { id: 'rec-old', metric: 'FTP', history: { newValue: 250 } }
+    ])
+  })
+
+  it('leaves the recommendation of a run profile open after a general change', async () => {
+    await athleteMetricsService.resolveThresholdRecommendations('user-1', { ftp: 260 })
+
+    expect(resolvedIds()).toEqual(['rec-ride', 'rec-old'])
+  })
+
+  it('finds the recommendation of a profile without a name by its id', async () => {
+    await athleteMetricsService.resolveThresholdRecommendations(
+      'user-1',
+      { ftp: 260 },
+      { id: 'run', name: null }
+    )
+
+    expect(resolvedIds()).toEqual(['rec-run'])
   })
 })
 

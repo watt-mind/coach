@@ -75,7 +75,7 @@ export function valueWithoutSource(
   return value
 }
 
-const SLEEP_DETAILS = [
+export const SLEEP_DETAILS = [
   'sleepScore',
   'sleepDeepSecs',
   'sleepRemSecs',

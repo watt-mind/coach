@@ -22,3 +22,46 @@ export async function restoreWahooIdentity(userId: string, externalId: string) {
 
   await prisma.workout.update({ where: { id: stored.id }, data: { source: 'wahoo' } })
 }
+
+/** Values of the whole activity, which a multisport file splits between its sessions. */
+const SESSION_TOTALS = [
+  'durationSec',
+  'elapsedTimeSec',
+  'distanceMeters',
+  'elevationGain',
+  'calories',
+  'kilojoules',
+  'tss',
+  'averageWatts',
+  'normalizedPower',
+  'averageHr',
+  'averageCadence',
+  'averageSpeed'
+]
+
+/**
+ * The part of a Wahoo summary that may update a stored workout, which can hold more detailed
+ * values from the FIT file.
+ */
+export async function buildWahooSummaryUpdate<T extends { externalId: string }>(
+  userId: string,
+  normalized: T
+): Promise<Partial<T>> {
+  const update: Record<string, unknown> = Object.fromEntries(
+    Object.entries(normalized).filter(([, value]) => value !== null)
+  )
+  if (update.type === 'Other') delete update.type
+
+  const secondSession = await prisma.workout.findFirst({
+    where: {
+      userId,
+      source: { in: ['wahoo', 'fit_file'] },
+      externalId: `${normalized.externalId}_session_2`
+    },
+    select: { id: true }
+  })
+  if (secondSession) {
+    for (const field of SESSION_TOTALS) Reflect.deleteProperty(update, field)
+  }
+  return update as Partial<T>
+}

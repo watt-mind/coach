@@ -410,19 +410,21 @@ export async function calculatePMCForDateRange(
 }
 
 /**
- * Replace the loads of wellness records by the values that the fitness chart shows for their days.
+ * Replace the stored loads of wellness records or workouts by the values that the fitness chart shows for their days.
  */
 export async function correctWellnessLoads<
   T extends { date: Date; ctl: number | null; atl: number | null }
 >(userId: string, wellness: T[]): Promise<T[]> {
-  const times = wellness.map(({ date }) => date.getTime())
+  const times = wellness
+    .filter(({ ctl, atl }) => ctl != null && atl != null)
+    .map(({ date }) => date.getTime())
   if (times.length === 0) return wellness
 
   const [first, last] = [new Date(Math.min(...times)), new Date(Math.max(...times))]
   const metrics = await calculatePMCForDateRange(first, last, userId)
   const byDay = new Map(metrics.map(({ date, ctl, atl }) => [date.getTime(), { ctl, atl }]))
   return wellness.map((entry) =>
-    entry.ctl === null || entry.atl === null
+    entry.ctl == null || entry.atl == null
       ? entry
       : { ...entry, ...byDay.get(getUserLocalDate('UTC', entry.date).getTime()) }
   )

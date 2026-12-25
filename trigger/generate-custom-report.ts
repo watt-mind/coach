@@ -6,6 +6,7 @@ import {
   buildWorkoutSummary,
   buildMetricsSummary
 } from '../server/utils/gemini'
+import { correctWellnessLoads } from '../server/utils/training-stress'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
@@ -294,7 +295,15 @@ export const generateCustomReportTask = task({
       }
 
       // Build custom prompt based on config
-      const prompt = buildCustomPrompt(config, workouts, nutrition, metrics, user, timezone)
+      const correctedWorkouts = await correctWellnessLoads(userId, workouts)
+      const prompt = buildCustomPrompt(
+        config,
+        correctedWorkouts,
+        nutrition,
+        metrics,
+        user,
+        timezone
+      )
 
       logger.log('Generating structured report with Gemini')
 

@@ -1,9 +1,5 @@
 import type { Integration } from '@prisma/client'
-import {
-  ensureCurrentToken,
-  refreshRotatingToken,
-  TOKEN_REQUEST_TIMEOUT_MS
-} from './integration-token-refresh'
+import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
 import { excerptUpstreamBody } from './upstream-error'
 
 interface RouvyTokenResponse {
@@ -24,7 +20,7 @@ export async function refreshRouvyToken(integration: Integration): Promise<Integ
     throw new Error('ROUVY credentials not configured')
   }
 
-  return refreshRotatingToken(integration, async ({ id: integrationId, refreshToken }) => {
+  return refreshRotatingToken(integration, async ({ id: integrationId, refreshToken }, signal) => {
     if (!refreshToken) {
       throw new Error('No refresh token available for ROUVY integration')
     }
@@ -43,7 +39,7 @@ export async function refreshRouvyToken(integration: Integration): Promise<Integ
         'Content-Type': 'application/x-www-form-urlencoded'
       },
       body: formData,
-      signal: AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS)
+      signal
     })
 
     if (!response.ok) {

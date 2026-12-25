@@ -152,9 +152,9 @@ export default defineEventHandler(async (event) => {
   } else if (reportType === 'LAST_3_WORKOUTS') {
     dateRangeStart = getStartOfDaysAgoUTC(timezone, 30)
   } else if (reportType === 'LAST_3_NUTRITION') {
-    dateRangeStart = getStartOfDaysAgoUTC(timezone, 3)
+    dateRangeStart = getStartOfDaysAgoUTC(timezone, 2)
   } else if (reportType === 'LAST_7_NUTRITION') {
-    dateRangeStart = getStartOfDaysAgoUTC(timezone, 7)
+    dateRangeStart = getStartOfDaysAgoUTC(timezone, 6)
   } else {
     dateRangeStart = getStartOfDaysAgoUTC(timezone, 6)
   }

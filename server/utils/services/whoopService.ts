@@ -1,7 +1,12 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '../db'
 import { getWellnessAnalysisInputs } from '../wellness'
-import { athleteEditedFields, sleepSource, valueWithoutSource } from '../wellness-edits'
+import {
+  SLEEP_DETAILS,
+  athleteEditedFields,
+  sleepSource,
+  valueWithoutSource
+} from '../wellness-edits'
 import {
   fetchWhoopWorkout,
   fetchWhoopRecoveryBySleepId,
@@ -21,7 +26,7 @@ import { resetPlanWithoutActivities } from '../planned-workout-linking'
 import { promoteBestDuplicate } from '../duplicate-promotion'
 import { pbDetectionService } from './pbDetectionService'
 
-/** The wellness fields that normalizeWhoopRecovery fills. */
+/** The wellness fields that normalizeWhoopRecovery fills, and the sleep details it can clear. */
 const WHOOP_WELLNESS_FIELDS = [
   'hrv',
   'restingHr',
@@ -31,7 +36,8 @@ const WHOOP_WELLNESS_FIELDS = [
   'recoveryScore',
   'spO2',
   'respiration',
-  'skinTemp'
+  'skinTemp',
+  ...SLEEP_DETAILS
 ] as const
 
 export const WhoopService = {
@@ -194,6 +200,8 @@ export const WhoopService = {
    */
   async deleteRecovery(userId: string, sleepId: string) {
     const deleted = await prisma.$transaction(async (tx) => {
+      // Locked until commit, so that an import cannot write between this read and the update.
+      await tx.$queryRaw`SELECT "id" FROM "Wellness" WHERE "userId" = ${userId} AND "rawJson"->'recovery'->>'sleep_id' = ${sleepId} FOR UPDATE`
       const rows = await tx.wellness.findMany({
         where: { userId, rawJson: { path: ['recovery', 'sleep_id'], equals: sleepId } }
       })
@@ -210,8 +218,15 @@ export const WhoopService = {
 
         const changes: Record<string, { old: unknown; new: unknown }> = {}
         for (const field of WHOOP_WELLNESS_FIELDS) {
-          const current = row[field]
-          if (current === null || edited.has(field)) continue
+          const current = (row as Record<string, any>)[field]
+          if (edited.has(field)) continue
+          // An empty field counts when WHOOP cleared it by replacing the night.
+          const cleared =
+            current === null &&
+            (history as any[]).findLast(
+              (entry) => entry?.changes !== 'created' && entry?.changes?.[field]
+            )?.source === 'whoop'
+          if (current === null && !cleared) continue
           const value =
             history.length > 0
               ? valueWithoutSource(history, field, current, 'whoop')
@@ -239,6 +254,8 @@ export const WhoopService = {
           where: { id: row.id },
           data: {
             ...update,
+            // Always later than the value read, which wellnessRepository's guard compares.
+            updatedAt: new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1)),
             ...(Object.keys(changes).length > 0 && {
               history: [
                 ...history,

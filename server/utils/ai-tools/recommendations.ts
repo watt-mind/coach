@@ -158,6 +158,7 @@ export const recommendationTools = (userId: string, timezone: string) => ({
 
       if (activityRec && activityRec.status === 'COMPLETED') {
         const recommendation = formatActivityRecommendation(activityRec)
+        const hasModifications = !!(activityRec.analysisJson as any)?.suggested_modifications
         const mismatch = getMismatch(
           'type' in recommendation ? recommendation.type : undefined,
           args
@@ -181,9 +182,11 @@ export const recommendationTools = (userId: string, timezone: string) => ({
             note: 'The user has to stay indoors: say how to do this workout there, for example on a trainer or a treadmill.'
           }),
           next_action:
-            'replaces' in recommendation
-              ? 'This is only a recommendation. To change the planned workout this way, call accept_recommendation with the recommendation_id.'
-              : 'This is only a recommendation. To put it on the calendar or publish it to Intervals.icu, call create_planned_workout with these details.',
+            'replaces' in recommendation && !hasModifications
+              ? 'This is only a recommendation, and accept_recommendation cannot apply it. If the user wants to rest, ask whether to move the planned workout with reschedule_planned_workout or remove it with delete_planned_workout, and pass the planned_workout_id as workout_id.'
+              : 'replaces' in recommendation
+                ? 'This is only a recommendation. To change the planned workout this way, call accept_recommendation with the recommendation_id.'
+                : 'This is only a recommendation. To put it on the calendar or publish it to Intervals.icu, call create_planned_workout with these details.',
           recommendation
         }
       }

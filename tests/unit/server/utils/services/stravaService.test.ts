@@ -82,6 +82,7 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {}
 }))
 vi.mock('../../../../../server/utils/planned-workout-linking', () => ({
+  completeLinkedPlan: vi.fn(),
   resetPlanWithoutActivities: vi.fn()
 }))
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({

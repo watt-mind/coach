@@ -1,10 +1,6 @@
 import type { Integration } from '@prisma/client'
 import { IntegrationAuthError, IntegrationProviderError } from './integration-errors'
-import {
-  ensureCurrentToken,
-  refreshRotatingToken,
-  TOKEN_REQUEST_TIMEOUT_MS
-} from './integration-token-refresh'
+import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
 import { excerptUpstreamBody } from './upstream-error'
 
 export interface UltrahumanSettings {
@@ -32,7 +28,7 @@ export async function refreshUltrahumanToken(integration: Integration): Promise<
     throw new Error('Ultrahuman credentials not configured')
   }
 
-  return refreshRotatingToken(integration, async ({ id: integrationId, refreshToken }) => {
+  return refreshRotatingToken(integration, async ({ id: integrationId, refreshToken }, signal) => {
     if (!refreshToken) {
       throw new IntegrationAuthError({
         provider: 'ultrahuman',
@@ -57,7 +53,7 @@ export async function refreshUltrahumanToken(integration: Integration): Promise<
           client_id: clientId,
           client_secret: clientSecret
         }).toString(),
-        signal: AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS)
+        signal
       })
     } catch {
       throw new IntegrationProviderError({

@@ -1,14 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { add, calculateWorkoutStress, findFirst, upsert, findUnique } = vi.hoisted(() => ({
-  calculateWorkoutStress: vi.fn(),
-  add: vi.fn(),
-  findFirst: vi.fn(),
-  upsert: vi.fn(),
-  findUnique: vi.fn()
-}))
+const { add, calculateWorkoutStress, findFirst, upsert, findUnique, findSession } = vi.hoisted(
+  () => ({
+    calculateWorkoutStress: vi.fn(),
+    add: vi.fn(),
+    findFirst: vi.fn(),
+    upsert: vi.fn(),
+    findUnique: vi.fn(),
+    findSession: vi.fn()
+  })
+)
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { integration: { findFirst }, workout: { upsert, findUnique } }
+  prisma: { integration: { findFirst }, workout: { upsert, findUnique, findFirst: findSession } }
 }))
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({ calculateWorkoutStress }))
 // The real dispatcher runs, so these tests see the options the queue gets.
@@ -42,6 +45,7 @@ describe('processWahooWebhookEvent', () => {
     add.mockReset().mockResolvedValue({ id: 'job-1' })
     upsert.mockReset().mockResolvedValue({ id: 'workout-1' })
     calculateWorkoutStress.mockReset()
+    findSession.mockReset().mockResolvedValue(null)
     findFirst
       .mockReset()
       .mockImplementation(async ({ where }: any) =>
@@ -132,6 +136,23 @@ describe('processWahooWebhookEvent', () => {
       expect(create.averageWatts).toBeNull()
       expect(update).not.toHaveProperty('averageWatts')
       expect(update.durationSec).toBe(3600)
+    })
+
+    it('keeps the sport of the FIT file when Wahoo names none', async () => {
+      await processEvent(buildPayload())
+
+      expect(upsert.mock.calls[0]![0].update).not.toHaveProperty('type')
+    })
+
+    it('leaves the totals of a multisport workout to its sessions', async () => {
+      findSession.mockResolvedValue({ id: 'run' })
+
+      await processEvent(buildPayload())
+
+      expect(findSession.mock.calls[0]![0].where.externalId).toBe('99_session_2')
+      const { update } = upsert.mock.calls[0]![0]
+      expect(update).not.toHaveProperty('durationSec')
+      expect(update.title).toBe('Posted ride')
     })
 
     it.each([undefined, 'wrong-key', 'test-kez'])('rejects the token %s', async (webhook_token) => {

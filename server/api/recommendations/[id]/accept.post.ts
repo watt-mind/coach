@@ -57,7 +57,9 @@ export default defineEventHandler(async (event) => {
   // Fetch the recommendation with the user check
   const recommendation = await prisma.activityRecommendation.findUnique({
     where: { id },
-    include: { plannedWorkout: { include: { completedWorkouts: true } } }
+    include: {
+      plannedWorkout: { include: { completedWorkouts: { where: { isDuplicate: false } } } }
+    }
   })
 
   if (!recommendation || recommendation.userId !== userId) {
@@ -84,7 +86,7 @@ export default defineEventHandler(async (event) => {
     (targetSnapshot?.id
       ? await prisma.plannedWorkout.findFirst({
           where: { id: targetSnapshot.id, userId },
-          include: { completedWorkouts: true }
+          include: { completedWorkouts: { where: { isDuplicate: false } } }
         })
       : null)
 

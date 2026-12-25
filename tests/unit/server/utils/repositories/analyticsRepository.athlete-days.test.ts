@@ -7,6 +7,7 @@ import {
 const mocks = vi.hoisted(() => ({
   queryRaw: vi.fn(async (_sql: any) => []),
   user: vi.fn(),
+  users: vi.fn(),
   days: vi.fn(),
   initial: vi.fn(),
   summary: vi.fn()
@@ -15,7 +16,7 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     $queryRaw: mocks.queryRaw,
     customFieldDefinition: { findMany: async () => [] },
-    user: { findUnique: mocks.user }
+    user: { findUnique: mocks.user, findMany: mocks.users }
   }
 }))
 vi.mock('../../../../../server/utils/training-stress', async (original) => ({
@@ -56,6 +57,7 @@ describe('analytics query by athlete days', () => {
       timezone: 'America/Los_Angeles',
       dashboardSettings: { trainingLoad: { displayMode: 'intervals' } }
     })
+    mocks.users.mockResolvedValue([{ id: 'u1', timezone: 'America/Los_Angeles' }])
     mocks.initial.mockResolvedValue({ ctl: 40, atl: 50 })
     mocks.days.mockResolvedValue([day('2026-11-08', 70), day('2026-11-09', 80)])
   })
@@ -94,5 +96,47 @@ describe('analytics query by athlete days', () => {
     expect(sql.values).toContain('America/Los_Angeles')
     expect(sql.values).toContainEqual(new Date('2026-11-08T08:00:00.000Z'))
     expect(sql.values).toContainEqual(new Date('2026-11-10T07:59:59.999Z'))
+  })
+
+  const lastSql = () => mocks.queryRaw.mock.calls[0]![0] as { sql: string; values: unknown[] }
+
+  it('derives the form of another athlete from fitness and fatigue', async () => {
+    await analyticsRepository.query('coach', {
+      ...options('wellness', ['tsb']),
+      scope: { target: 'athlete', targetId: 'u1' }
+    })
+
+    expect(lastSql().sql).toContain('AVG(("ctl" - "atl"))')
+  })
+
+  it('bounds a rolling wellness range by calendar days', async () => {
+    await analyticsRepository.query('coach', {
+      ...options('wellness', ['hrv']),
+      scope: { target: 'athlete', targetId: 'u1' },
+      timeRange: {
+        startDate: new Date('2026-11-08T05:00:00Z'),
+        endDate: new Date('2026-11-10T05:00:00Z')
+      }
+    })
+
+    expect(lastSql().values).toContainEqual(new Date('2026-11-07T00:00:00Z'))
+    expect(lastSql().values).toContainEqual(new Date('2026-11-09T00:00:00Z'))
+  })
+
+  it('buckets the workouts of each athlete of a team by their own timezone', async () => {
+    mocks.users.mockResolvedValue([
+      { id: 'u1', timezone: 'America/Los_Angeles' },
+      { id: 'u2', timezone: 'Not/AZone' }
+    ])
+
+    await analyticsRepository.executeAggregatedQuery(
+      'coach',
+      ['u1', 'u2'],
+      options('workouts', ['tss'])
+    )
+
+    expect(lastSql().sql).toContain('CASE WHEN "userId" IN (?) THEN ?::text')
+    expect(lastSql().values).toEqual(expect.arrayContaining(['America/Los_Angeles', 'UTC']))
+    expect(lastSql().values).not.toContain('Not/AZone')
   })
 })

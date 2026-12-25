@@ -27,6 +27,8 @@ import {
   usableTimezone
 } from '../../../utils/analytics/local-days'
 import { getUserLocalDate } from '../../../utils/date'
+import { calculateTSB, correctWellnessLoads } from '../../../utils/training-stress'
+import { sampleCoverageSeconds } from '../../../utils/interval-detection'
 
 type PresetRoute =
   | 'compliance'
@@ -118,13 +120,28 @@ async function loadTimezones(userIds: string[]) {
 
 /** Selects the workouts of the range, by the calendar days of each athlete. */
 function workoutRangeWhere(zones: Map<string, string>, startDate: Date, endDate: Date) {
+  return zoneRangeWhere(zones, (zone) => timestampRange(startDate, endDate, zone))
+}
+
+/** The same for records stored as a calendar day, such as wellness and planned workouts. */
+function dayRangeWhere(zones: Map<string, string>, startDate: Date, endDate: Date) {
+  return zoneRangeWhere(zones, (zone) => {
+    const { first, last } = rangeDays(startDate, endDate, zone)
+    return { gte: first, lte: last }
+  })
+}
+
+function zoneRangeWhere(
+  zones: Map<string, string>,
+  dateFilter: (zone: string) => { gte: Date; lte: Date }
+) {
   const byZone = new Map<string, string[]>()
   for (const [userId, zone] of zones) {
     byZone.set(zone, [...(byZone.get(zone) || []), userId])
   }
   const clauses = Array.from(byZone, ([zone, ids]) => ({
     userId: { in: ids },
-    date: timestampRange(startDate, endDate, zone)
+    date: dateFilter(zone)
   }))
   return clauses.length === 1 ? clauses[0]! : { OR: clauses }
 }
@@ -138,6 +155,15 @@ function toLocalDays<T extends { userId: string; date: Date }>(
     ...workout,
     date: getUserLocalDate(zones.get(workout.userId) || 'UTC', workout.date)
   }))
+}
+
+/** The first and last calendar day that any of the athletes has in the range. */
+function dayBucketRange(zones: Map<string, string>, startDate: Date, endDate: Date) {
+  const days = Array.from(new Set(zones.values()), (zone) => rangeDays(startDate, endDate, zone))
+  return {
+    first: new Date(Math.min(...days.map((day) => day.first.getTime()))),
+    last: new Date(Math.max(...days.map((day) => day.last.getTime())))
+  }
 }
 
 /** The range that buckets of workouts must span: an athlete's day may lie outside the UTC days. */
@@ -553,11 +579,11 @@ async function buildComplianceChart(
     }
   }
 
-  const buckets = buildWeeklyBuckets(startDate, endDate)
+  const days = dayBucketRange(zones, startDate, endDate)
+  const buckets = buildWeeklyBuckets(days.first, days.last)
   const planned = await prisma.plannedWorkout.findMany({
     where: {
-      userId: { in: userIds },
-      date: { gte: startDate, lte: endDate },
+      ...dayRangeWhere(zones, startDate, endDate),
       category: 'WORKOUT'
     },
     select: {
@@ -608,8 +634,7 @@ async function buildPlannedVsCompletedChart(
   const [planned, records] = await Promise.all([
     prisma.plannedWorkout.findMany({
       where: {
-        userId: { in: userIds },
-        date: { gte: startDate, lte: endDate },
+        ...dayRangeWhere(zones, startDate, endDate),
         category: 'WORKOUT'
       },
       select: {
@@ -670,14 +695,13 @@ async function buildCorrelationChart(
   presetOptions: Record<string, any>
 ) {
   const mode = presetOptions.mode as string
+  const zones = await loadTimezones(userIds)
+  const days = dayBucketRange(zones, startDate, endDate)
 
   if (mode === 'blood-pressure-trend') {
-    const buckets = buildDailyBuckets(startDate, endDate)
+    const buckets = buildDailyBuckets(days.first, days.last)
     const wellness = await prisma.wellness.findMany({
-      where: {
-        userId: { in: userIds },
-        date: { gte: startDate, lte: endDate }
-      },
+      where: dayRangeWhere(zones, startDate, endDate),
       select: {
         date: true,
         systolic: true,
@@ -715,12 +739,9 @@ async function buildCorrelationChart(
   }
 
   if (mode === 'hrv-rhr-dual-axis') {
-    const buckets = buildDailyBuckets(startDate, endDate)
+    const buckets = buildDailyBuckets(days.first, days.last)
     const wellness = await prisma.wellness.findMany({
-      where: {
-        userId: { in: userIds },
-        date: { gte: startDate, lte: endDate }
-      },
+      where: dayRangeWhere(zones, startDate, endDate),
       select: {
         date: true,
         hrv: true,
@@ -758,12 +779,9 @@ async function buildCorrelationChart(
   }
 
   if (mode === 'macro-accuracy-delta') {
-    const buckets = buildDailyBuckets(startDate, endDate)
+    const buckets = buildDailyBuckets(days.first, days.last)
     const nutrition = await prisma.nutrition.findMany({
-      where: {
-        userId: { in: userIds },
-        date: { gte: startDate, lte: endDate }
-      },
+      where: dayRangeWhere(zones, startDate, endDate),
       select: {
         date: true,
         carbs: true,
@@ -817,10 +835,7 @@ async function buildCorrelationChart(
 
   if (mode === 'hrv-recovery' || mode === 'sleep-recovery') {
     const wellness = await prisma.wellness.findMany({
-      where: {
-        userId: { in: userIds },
-        date: { gte: startDate, lte: endDate }
-      },
+      where: dayRangeWhere(zones, startDate, endDate),
       select: {
         date: true,
         hrv: true,
@@ -854,14 +869,11 @@ async function buildCorrelationChart(
     }
   }
 
-  const zones = await loadTimezones(userIds)
   const [wellness, records] = await Promise.all([
     prisma.wellness.findMany({
-      where: {
-        userId: { in: userIds },
-        date: { gte: startDate, lte: endDate }
-      },
+      where: dayRangeWhere(zones, startDate, endDate),
       select: {
+        userId: true,
         date: true,
         readiness: true,
         recoveryScore: true
@@ -887,7 +899,7 @@ async function buildCorrelationChart(
     { readiness: number | null; recoveryScore: number | null }
   >()
   for (const item of wellness) {
-    wellnessByDay.set(toDayKey(item.date), {
+    wellnessByDay.set(`${item.userId}::${toDayKey(item.date)}`, {
       readiness: item.readiness,
       recoveryScore: item.recoveryScore
     })
@@ -900,7 +912,7 @@ async function buildCorrelationChart(
         label: mode === 'readiness-performance' ? 'Readiness vs Performance' : 'Wellness vs Load',
         data: workouts
           .map((workout) => {
-            const wellnessForDay = wellnessByDay.get(toDayKey(workout.date))
+            const wellnessForDay = wellnessByDay.get(`${workout.userId}::${toDayKey(workout.date)}`)
             const x =
               mode === 'readiness-performance'
                 ? (wellnessForDay?.readiness ?? wellnessForDay?.recoveryScore ?? null)
@@ -1016,10 +1028,11 @@ async function buildPowerDurationChart(
             : (workout.streams?.velocity as number[] | undefined) || []
 
       if (time.length > 1 && values.length > 1) {
-        for (let index = 1; index < time.length; index++) {
-          const delta = Number(time[index] || 0) - Number(time[index - 1] || 0)
+        const covered = sampleCoverageSeconds(time)
+        for (let index = 0; index < time.length; index++) {
+          const delta = covered[index]!
           const value = Number(values[index] || 0)
-          if (delta <= 0 || delta > 10 || value <= 0) continue
+          if (delta <= 0 || value <= 0) continue
           const zone = identifyZone(value, zoneTemplate)
           const zoneIndex = zoneTemplate.findIndex((entry) => entry.name === zone?.name)
           if (zoneIndex >= 0 && bucket[zoneIndex] !== undefined) {
@@ -1073,9 +1086,10 @@ async function buildPowerDurationChart(
         const time = (workout.streams?.time as number[] | undefined) || []
 
         if (ftp > 0 && time.length > 1 && watts.length > 1) {
-          for (let index = 1; index < time.length; index++) {
-            const delta = Number(time[index] || 0) - Number(time[index - 1] || 0)
-            if (delta <= 0 || delta > 10) continue
+          const covered = sampleCoverageSeconds(time)
+          for (let index = 0; index < time.length; index++) {
+            const delta = covered[index]!
+            if (delta <= 0) continue
             if (Number(watts[index] || 0) >= ftp) seconds += delta
           }
         } else if (Number(workout.intensity || 0) >= 1) {
@@ -1168,36 +1182,50 @@ async function buildTeamHeatmap(
   presetOptions: Record<string, any>
 ) {
   const mode = (presetOptions.mode as 'fatigue' | 'recovery') || 'fatigue'
-  const [users, wellness] = await Promise.all([
+  const zones = await loadTimezones(userIds)
+  const [users, records] = await Promise.all([
     prisma.user.findMany({
       where: { id: { in: userIds } },
       select: { id: true, name: true }
     }),
     prisma.wellness.findMany({
-      where: {
-        userId: { in: userIds },
-        date: { gte: startDate, lte: endDate }
-      },
+      where: dayRangeWhere(zones, startDate, endDate),
       select: {
         userId: true,
         date: true,
-        tsb: true,
+        ctl: true,
+        atl: true,
         recoveryScore: true
       }
     })
   ])
+  const wellness =
+    mode === 'fatigue'
+      ? (
+          await Promise.all(
+            userIds.map((userId) =>
+              correctWellnessLoads(
+                userId,
+                records.filter((item) => item.userId === userId)
+              )
+            )
+          )
+        ).flat()
+      : records
 
   const athletes = users
     .map((entry) => ({ id: entry.id, name: entry.name || 'Unknown athlete' }))
     .sort((a, b) => a.name.localeCompare(b.name))
-  const xLabels = buildDailyBuckets(startDate, endDate)
+  const days = dayBucketRange(zones, startDate, endDate)
+  const xLabels = buildDailyBuckets(days.first, days.last)
 
   // Keyed by id: two athletes may share a name.
   const values = new Map<string, number | null>()
   for (const item of wellness) {
+    const value = mode === 'fatigue' ? calculateTSB(item.ctl, item.atl) : item.recoveryScore
     values.set(
       `${item.userId}::${toDayKey(item.date)}`,
-      mode === 'fatigue' ? round(Number(item.tsb || 0)) : Number(item.recoveryScore ?? null)
+      typeof value === 'number' ? round(value) : null
     )
   }
 
@@ -1231,12 +1259,12 @@ async function buildTeamComparisonChart(
     select: { id: true, name: true }
   })
   const names = new Map(users.map((entry) => [entry.id, entry.name || 'Unknown athlete']))
+  const zones = await loadTimezones(userIds)
 
   if (mode === 'compliance') {
     const planned = await prisma.plannedWorkout.findMany({
       where: {
-        userId: { in: userIds },
-        date: { gte: startDate, lte: endDate },
+        ...dayRangeWhere(zones, startDate, endDate),
         category: 'WORKOUT'
       },
       select: {
@@ -1291,16 +1319,15 @@ async function buildTeamComparisonChart(
     }
   }
 
-  const zones = await loadTimezones(userIds)
-  const range = workoutBucketRange(zones, startDate, endDate)
+  const range =
+    mode === 'ctl'
+      ? dayBucketRange(zones, startDate, endDate)
+      : workoutBucketRange(zones, startDate, endDate)
   const buckets = buildWeeklyBuckets(range.first, range.last)
 
   if (mode === 'ctl') {
     const wellness = await prisma.wellness.findMany({
-      where: {
-        userId: { in: userIds },
-        date: { gte: startDate, lte: endDate }
-      },
+      where: dayRangeWhere(zones, startDate, endDate),
       select: {
         userId: true,
         date: true,

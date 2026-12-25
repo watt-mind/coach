@@ -28,6 +28,10 @@ vi.mock('../../../../../server/utils/db', () => ({
     wellness: { findMany: mocks.wellness }
   }
 }))
+vi.mock('../../../../../server/utils/training-stress', async (original) => ({
+  ...(await original<typeof import('../../../../../server/utils/training-stress')>()),
+  correctWellnessLoads: async (_userId: string, wellness: unknown[]) => wellness
+}))
 vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
   sportSettingsRepository: {
     getDefault: async () => ({ ftp: 250, thresholdPace: 8 }),
@@ -39,10 +43,14 @@ vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () =
     records.map((record) => ({ ...record, streams: mocks.streams.get(record.id) }))
 }))
 
-async function run(preset: string, presetOptions: Record<string, unknown>) {
+async function run(
+  preset: string,
+  presetOptions: Record<string, unknown>,
+  timeRange = { startDate: '2026-11-08T00:00:00.000Z', endDate: '2026-11-08T23:59:59.999Z' }
+) {
   mocks.preset = preset
   mocks.body = {
-    timeRange: { startDate: '2026-11-08T00:00:00.000Z', endDate: '2026-11-08T23:59:59.999Z' },
+    timeRange,
     presetOptions
   }
   const { default: handler } =
@@ -129,4 +137,72 @@ describe('analytics presets data', () => {
     expect(chart.labels).toEqual(['2026-11-02'])
     expect(chart.datasets[0].data).toEqual([1])
   })
+
+  it('derives the fatigue form and keeps missing values empty', async () => {
+    mocks.scope.mockResolvedValue(['a', 'b'])
+    mocks.users.mockResolvedValue([
+      { id: 'a', name: 'Alex' },
+      { id: 'b', name: 'Bo' }
+    ])
+    const date = new Date('2026-11-08T00:00:00Z')
+    mocks.wellness.mockResolvedValue([
+      { userId: 'a', date, ctl: 60, atl: 72, recoveryScore: null },
+      { userId: 'b', date, ctl: null, atl: 50, recoveryScore: null }
+    ])
+
+    const fatigue = await run('team-heatmap', { mode: 'fatigue' })
+    const recovery = await run('team-heatmap', { mode: 'recovery' })
+
+    expect(fatigue.matrix.map((point: any) => point.value)).toEqual([-12, null])
+    expect(recovery.matrix.map((point: any) => point.value)).toEqual([null, null])
+  })
+
+  it('pairs a workout with the wellness of its own athlete', async () => {
+    mocks.scope.mockResolvedValue(['a', 'b'])
+    mocks.users.mockResolvedValue([
+      { id: 'a', timezone: 'UTC' },
+      { id: 'b', timezone: 'UTC' }
+    ])
+    const date = new Date('2026-11-08T00:00:00Z')
+    mocks.wellness.mockResolvedValue([
+      { userId: 'a', date, recoveryScore: 90, readiness: null },
+      { userId: 'b', date, recoveryScore: 22, readiness: null }
+    ])
+    mocks.workouts.mockResolvedValue([workout('one', { tss: 50 })])
+
+    const chart = await run('correlation', { mode: 'wellness-load' })
+
+    expect(chart.datasets[0].data.map((point: any) => point.x)).toEqual([90])
+  })
+
+  it('bounds wellness of a rolling range by the athlete calendar days', async () => {
+    mocks.users.mockResolvedValue([{ id: 'a', timezone: 'Pacific/Auckland' }])
+
+    const chart = await run(
+      'correlation',
+      { mode: 'hrv-rhr-dual-axis' },
+      { startDate: '2026-11-07T12:00:00.000Z', endDate: '2026-11-08T12:00:00.000Z' }
+    )
+
+    expect(mocks.wellness.mock.calls[0]![0].where.date).toEqual({
+      gte: new Date('2026-11-08T00:00:00Z'),
+      lte: new Date('2026-11-09T00:00:00Z')
+    })
+    expect(chart.labels).toEqual(['2026-11-08', '2026-11-09'])
+  })
+
+  it.each(['weekly-power-zones', 'time-above-threshold'])(
+    'keeps the time of a sparse recording in %s',
+    async (mode) => {
+      mocks.users.mockResolvedValue([{ id: 'a', timezone: 'UTC', ftp: 250 }])
+      const time = Array.from({ length: 121 }, (_, i) => i * 30)
+      mocks.workouts.mockResolvedValue([workout('sparse')])
+      mocks.streams.set('sparse', { time, watts: time.map(() => 300) })
+
+      const chart = await run('power-duration', { mode })
+
+      const hours = chart.datasets.reduce((sum: number, set: any) => sum + set.data[0], 0)
+      expect(hours).toBeCloseTo(1, 1)
+    }
+  )
 })
