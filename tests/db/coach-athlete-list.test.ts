@@ -96,6 +96,9 @@ describe("a coach's list of athletes", () => {
         plan('done', 2, null, true),
         plan('missed', 1, 'Workout'),
         plan('race', 1, 'RACE_A'),
+        plan('note', 1, 'Note'),
+        { ...plan('rest', 1, null), type: 'Rest' },
+        { ...plan('skipped', 0, null), type: 'Ride', completionStatus: 'SKIPPED' },
         plan('done-today', 0, 'WORKOUT', true),
         plan('next', -1, null),
         plan('later', -2, 'WORKOUT')
@@ -156,7 +159,7 @@ describe("a coach's list of athletes", () => {
       plannedWorkouts: [{ title: 'next' }],
       events: [{ title: 'Main' }],
       recommendations: [{ recommendation: 'rest' }],
-      stats: { plannedCount: 3, completedCount: 2, adherence7d: 67 }
+      stats: { plannedCount: 4, completedCount: 2, adherence7d: 50 }
     })
     expect(athlete('list-no-loads')).toMatchObject({
       plannedWorkouts: [],

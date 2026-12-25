@@ -1,10 +1,17 @@
 import type { Prisma } from '@prisma/client'
 
+const NOT_TRAINING = ['Note', 'Rest']
+const RACES = ['EVENT', 'RACE_A', 'RACE_B', 'RACE_C']
+
 /**
- * The planned workouts that are training sessions. Only Intervals.icu and the plan generator fill
- * the category with WORKOUT: sessions added by hand have none and those of a library plan have
- * their own, so this leaves out what isn't one, the races, instead of asking for WORKOUT.
+ * The planned workouts that are training sessions, without races, notes and rest days. Only
+ * Intervals.icu and the plan generator fill the category with WORKOUT: sessions added by hand have
+ * none and those of a library plan have their own, so this doesn't ask for WORKOUT. An empty field
+ * doesn't match `notIn` in SQL, hence the null checks.
  */
 export const PLANNED_SESSION_WHERE = {
-  OR: [{ category: null }, { category: { notIn: ['EVENT', 'RACE_A', 'RACE_B', 'RACE_C'] } }]
+  AND: [
+    { OR: [{ category: null }, { category: { notIn: [...RACES, ...NOT_TRAINING] } }] },
+    { OR: [{ type: null }, { type: { notIn: NOT_TRAINING } }] }
+  ]
 } satisfies Prisma.PlannedWorkoutWhereInput

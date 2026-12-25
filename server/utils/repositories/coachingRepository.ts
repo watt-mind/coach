@@ -234,7 +234,8 @@ export const coachingRepository = {
             ...ofAthletes,
             ...PLANNED_SESSION_WHERE,
             date: { gte: today },
-            completed: false
+            completed: false,
+            completionStatus: { not: 'SKIPPED' }
           },
           distinct: ['userId'],
           orderBy: [{ userId: 'asc' }, { date: 'asc' }],
