@@ -2973,7 +2973,7 @@ const RACE_PREPOSITION_PATTERN =
 const WARMUP_AFTER_RACE_PATTERN =
   /^(?:[- ]day)?[\s:–-]*(?:(?:run|jog) )?(?:warm[- ]?up|cool[- ]?down)(?![\p{L}\p{N}])/u
 const WARMUP_BEFORE_RACE_PATTERN =
-  /(?<![\p{L}\p{N}])(?:warm[- ]?up|cool[- ]?down)(?![\p{L}\p{N}])(?:(?!\bthen\b|\band\b|\bwith\b|[+&,]).)*$/u
+  /(?<![\p{L}\p{N}])(?:warm[- ]?up|cool[- ]?down)(?![\p{L}\p{N}])(?:(?!\bthen\b|\band\b|\bwith\b|[+&,/]).)*$/u
 
 const RACE_CATEGORIES = ['EVENT', 'RACE_A', 'RACE_B', 'RACE_C']
 /** Strava's `workout_type` of a run and of a ride marked as a race. */
@@ -3001,8 +3001,9 @@ function detectRaceContext(workout: any, plannedWorkout: any): boolean {
         race !== null &&
         !RACE_PREPARATION_PATTERN.test(text) &&
         !RACE_PREPOSITION_PATTERN.test(text.slice(0, race.index)) &&
-        !WARMUP_BEFORE_RACE_PATTERN.test(text.slice(0, race.index)) &&
-        !WARMUP_AFTER_RACE_PATTERN.test(text.slice(race.index + race[0].length))
+        // With one on each side, the race itself is in between.
+        WARMUP_BEFORE_RACE_PATTERN.test(text.slice(0, race.index)) ===
+          WARMUP_AFTER_RACE_PATTERN.test(text.slice(race.index + race[0].length))
       )
     }
   )

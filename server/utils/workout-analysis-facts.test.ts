@@ -2717,7 +2717,12 @@ describe('archetype classification robustness (CW-396)', () => {
     ]) {
       expect(archetypeOf({ title }), title).not.toBe('race')
     }
-    for (const title of ['10k race + warm up', 'Warm up, then parkrun race']) {
+    for (const title of [
+      '10k race + warm up',
+      'Warm up, then parkrun race',
+      'Warm-up / Race / Cool-down',
+      'Warm-up - Race - Cool-down'
+    ]) {
       expect(archetypeOf({ title }), title).toBe('race')
     }
     expect(archetypeOf({ title: 'Race warm-up', rawJson: { sub_type: 'RACE' } })).toBe('race')
