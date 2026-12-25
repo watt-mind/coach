@@ -32,9 +32,9 @@ const rice = {
   logged_at: '2026-07-21T12:10:33.000Z'
 }
 
-async function openEditor() {
+async function openEditor(initialData: Record<string, any> = rice) {
   const wrapper = await mountSuspended(FoodItemModal, {
-    props: { open: false, date: '2026-07-21', mode: 'edit', initialData: rice },
+    props: { open: false, date: '2026-07-21', mode: 'edit', initialData },
     shallow: true
   })
   await wrapper.setProps({ open: true })
@@ -64,5 +64,50 @@ describe('FoodItemModal', () => {
     await vm.onSubmit()
 
     expect(fetchMock.mock.calls[0]![1].body.item.logged_at).toBe('2026-07-21T13:00:00.000Z')
+  })
+
+  it('says that another food replaced the item, without the old fluid', async () => {
+    const vm = await openEditor({ ...rice, name: 'Water', water_ml: 750 })
+    vm.handleSelectFoodFromSearch({ name: 'Rice', amount: 100, unit: 'g', calories: 130 })
+    await vm.onSubmit()
+
+    const { body } = fetchMock.mock.calls[0]![1]
+    expect(body.replaced).toBe(true)
+    expect(body.item).not.toHaveProperty('water_ml')
+  })
+
+  it('shows the nutrients of a new amount before saving, and keeps a typed one', async () => {
+    const vm = await openEditor({ ...rice, amount: 100, unit: 'g' })
+    vm.state.calories = 350
+    vm.state.amount = 200
+    await flushPromises()
+    expect(vm.state).toMatchObject({ calories: 350, carbs: 100, protein: 10, fat: 2 })
+
+    vm.state.amount = 100
+    await flushPromises()
+    expect(vm.state).toMatchObject({ calories: 350, carbs: 50, protein: 5, fat: 1 })
+
+    await vm.onSubmit()
+    expect(fetchMock.mock.calls[0]![1].body.nutrientsMatchAmount).toBe(true)
+  })
+
+  it('scales a food from the database when its amount is changed afterwards', async () => {
+    const vm = await openEditor({ ...rice, amount: 1, unit: 'g' })
+    vm.handleSelectFoodFromSearch({
+      name: 'Oats',
+      amount: 50,
+      unit: 'g',
+      calories: 190,
+      carbs: 30,
+      protein: 6.5,
+      fat: 3.5,
+      fiber: 5
+    })
+    await flushPromises()
+    expect(vm.state).toMatchObject({ calories: 190, carbs: 30 })
+
+    vm.state.amount = 100
+    await flushPromises()
+    expect(vm.state).toMatchObject({ calories: 380, carbs: 60, protein: 13, fat: 7, fiber: 10 })
   })
 })

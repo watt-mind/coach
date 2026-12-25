@@ -1,3 +1,4 @@
+import { readinessOutOf } from '../../../shared/readiness'
 import { getReadinessScale } from '../../utils/readiness-scale'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
@@ -83,7 +84,8 @@ export default defineEventHandler(async (event) => {
           fatigue: true,
           stress: true,
           mood: true,
-          lastSource: true
+          lastSource: true,
+          history: true
         }
       }),
       // Also check DailyMetric as fallback
@@ -511,7 +513,13 @@ export default defineEventHandler(async (event) => {
         recentSystolic,
         recentDiastolic,
         recentReadiness,
-        readinessScale: recentReadiness == null ? null : await getReadinessScale(user.id),
+        recentReadinessOutOf:
+          recentReadiness == null
+            ? null
+            : readinessOutOf(recentReadiness, {
+                ...wellnessData,
+                readinessScale: await getReadinessScale(user.id)
+              }),
         recentFatigue,
         recentStress,
         recentMood,

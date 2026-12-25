@@ -117,11 +117,23 @@ describe('weekly zones local-day upper bound', () => {
         )
         expect(response.zoneLabels).toEqual({ power: ['Easy'], hr: ['Easy'] })
         expect(response.weeks.reduce((sum, w) => sum + w.totalDuration, 0)).toBe(0.2)
-        expect(response.weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBe(0.2)
-        expect(response.weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBe(0.2)
+        expect(response.weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBeCloseTo(0.2, 1)
+        expect(response.weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBeCloseTo(0.2, 1)
       }
     )
   }
+  it('keeps zone times too short to show as a tenth of an hour', async () => {
+    mocks.workouts.mockResolvedValue([{ id: 'short', date: new Date(), type: 'Ride' }])
+    mocks.findSeries.mockResolvedValue(
+      new Map([['short', { time: [...Array(121).keys()], heartrate: Array(121).fill(120) }]])
+    )
+
+    const response = await handler(event)
+
+    const total = response.weeks.reduce((sum: number, w: any) => sum + w.hrZones[0], 0)
+    expect(total).toBeGreaterThan(0)
+    expect(total).toBeLessThan(0.05)
+  })
   it('rejects unauthenticated requests before reading workouts', async () => {
     mocks.session.mockResolvedValue(null)
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 401 })
@@ -229,8 +241,8 @@ describe('weekly zones heart rate gaps (CW-1129)', () => {
         )
     )
     const response = await handler(event)
-    expect(response.weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBe(0.1)
-    expect(response.weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBe(0.2)
+    expect(response.weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBeCloseTo(0.1, 2)
+    expect(response.weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBeCloseTo(0.2, 1)
   })
 })
 
@@ -252,8 +264,8 @@ describe('weekly zones above the top zone (CW-1122)', () => {
         )
     )
     const response = await handler(event)
-    expect(response.weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBe(0.1)
-    expect(response.weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBe(0.1)
+    expect(response.weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBeCloseTo(0.1, 2)
+    expect(response.weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBeCloseTo(0.1, 2)
   })
 })
 

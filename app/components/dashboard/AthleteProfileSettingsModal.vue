@@ -458,8 +458,7 @@
       const readiness = userStore.profile.recentReadiness
       return readiness
         ? formatReadiness(readiness, {
-            readinessScale: userStore.profile.readinessScale,
-            lastSource: userStore.profile.wellnessSource
+            readinessOutOf: userStore.profile.recentReadinessOutOf
           })
         : '?'
     }

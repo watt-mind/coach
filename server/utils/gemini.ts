@@ -1343,8 +1343,7 @@ export function buildMetricsSummary(
       if (m.spO2 !== null) parts.push(`SpO2 ${m.spO2}%`)
       if (m.respiration !== null) parts.push(`Respiration ${m.respiration}br/min`)
       if (m.readiness !== null) {
-        const origin = { readinessScale, lastSource: m.lastSource }
-        parts.push(`Readiness ${formatReadiness(m.readiness, origin)}`)
+        parts.push(`Readiness ${formatReadiness(m.readiness, { ...m, readinessScale })}`)
       }
 
       // Subjective wellness

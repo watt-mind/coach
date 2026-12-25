@@ -10,6 +10,7 @@ import {
   computeStructuredWorkoutMetrics,
   getPendingSyncStatus
 } from './structured-workout-persistence'
+import { markHandSetLoad } from './template-load'
 import { resolveWorkoutTargeting } from '../../trigger/utils/workout-targeting'
 import {
   adaptStructuredWorkout,
@@ -72,7 +73,8 @@ function computeMetrics(structure: unknown, options: CanonicalWriteOptions) {
 
 /** Builds the Prisma update payload for a canonical structure write. */
 export function buildCanonicalPlannedWorkoutWriteData(options: CanonicalWriteOptions) {
-  const canonical = adaptStructuredWorkout(options.structure, {
+  // The mark of a library template says nothing about a session, and would change its hash.
+  const canonical = adaptStructuredWorkout(markHandSetLoad(options.structure, false), {
     source: options.source,
     zoneProfileSnapshot: options.zoneProfileSnapshot || createZoneProfileSnapshot({})
   })

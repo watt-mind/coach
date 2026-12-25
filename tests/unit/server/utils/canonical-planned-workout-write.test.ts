@@ -8,7 +8,10 @@ import {
   writeCanonicalPlannedWorkoutStructure
 } from '../../../../server/utils/canonical-planned-workout-write'
 import { computeStructuredWorkoutMetrics } from '../../../../server/utils/structured-workout-persistence'
-import { createZoneProfileSnapshot } from '../../../../shared/structured-workout-contract'
+import {
+  adaptStructuredWorkout,
+  createZoneProfileSnapshot
+} from '../../../../shared/structured-workout-contract'
 
 vi.stubGlobal('createError', (err: any) => {
   const error = new Error(err.message)
@@ -136,6 +139,24 @@ describe('canonical planned workout write', () => {
       structureRevision: { increment: 1 },
       syncStatus: 'PENDING'
     })
+  })
+
+  it('saves no mark of a hand-set library load, also from a canonical template', () => {
+    vi.mocked(computeStructuredWorkoutMetrics).mockReturnValue({
+      durationSec: 60,
+      distanceMeters: 0,
+      tss: 1,
+      workIntensity: 0.8
+    })
+    const structure = {
+      ...adaptStructuredWorkout({ steps: [{ durationSeconds: 60 }] }),
+      isLoadHandSet: true
+    }
+
+    const { canonical, data } = buildTemplateStructureWriteData({ structure })
+
+    expect(canonical).not.toHaveProperty('isLoadHandSet')
+    expect(data.structuredWorkout).not.toHaveProperty('isLoadHandSet')
   })
 
   it('rejects stale generation revision writes', async () => {

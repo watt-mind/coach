@@ -532,11 +532,15 @@ export async function runGenerateWeeklyPlan(payload: {
   // Build availability summary
   const availabilitySummary = availabilityRepository.formatForPrompt(availability)
 
+  // A TSS of 0 was entered as such, so it counts, unlike an unknown load.
+  const describeLoad = (w: (typeof recentWorkouts)[number]) =>
+    formatStressScore(w) ?? (w.tss === 0 ? '0 TSS' : null)
+
   // Each session is listed once: a completed locked one with what was done, the others as recent.
   const describeAnchor = (w: ExistingWorkout) => {
     const done = recentWorkouts.filter(({ plannedWorkoutId }) => plannedWorkoutId === w.id)
     const seconds = done.reduce((sum, workout) => sum + workout.durationSec, 0) || w.durationSec
-    const load = done.map((workout) => formatStressScore(workout)).filter(Boolean)
+    const load = done.map(describeLoad).filter(Boolean)
     const loadText = load.join(' + ') || (w.tss ? `${Math.round(w.tss)} TSS` : 'TSS unknown')
     return `- ${formatDateUTC(w.date)}: ${w.title} (${w.type}, ${Math.round((seconds || 0) / 60)}min, ${loadText})`
   }
@@ -548,7 +552,7 @@ export async function runGenerateWeeklyPlan(payload: {
   )
   const earlierWorkouts = otherWorkouts.filter((w) => !extraThisWeek.includes(w))
   const describeWorkout = (w: (typeof recentWorkouts)[number]) =>
-    `${formatUserDate(w.date, timezone)}: ${w.title} (${formatStressScore(w) ?? 'TSS: N/A'}, ${Math.round(w.durationSec / 60)}min)`
+    `${formatUserDate(w.date, timezone)}: ${w.title} (${describeLoad(w) ?? 'TSS: N/A'}, ${Math.round(w.durationSec / 60)}min)`
 
   const recoveryScores = recentWellness.flatMap((w) => w.recoveryScore ?? [])
   const avgRecovery = recoveryScores.length

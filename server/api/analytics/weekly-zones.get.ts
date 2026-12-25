@@ -201,8 +201,9 @@ export default defineEventHandler(async (event) => {
     .sort((a, b) => a.weekStart.localeCompare(b.weekStart))
     .map((w) => ({
       ...w,
-      powerZones: w.powerZones.map((s) => Math.round((s / 3600) * 10) / 10),
-      hrZones: w.hrZones.map((s) => Math.round((s / 3600) * 10) / 10),
+      // Not rounded: short times would vanish and shares would shift. Charts round their labels.
+      powerZones: w.powerZones.map((s) => s / 3600),
+      hrZones: w.hrZones.map((s) => s / 3600),
       totalDuration: Math.round((w.totalDuration / 3600) * 10) / 10
     }))
 

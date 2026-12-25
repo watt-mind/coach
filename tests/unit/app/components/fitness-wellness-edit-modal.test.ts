@@ -66,6 +66,18 @@ describe('FitnessWellnessEditModal', () => {
     expect(await save()).toEqual({ hrv: null })
   })
 
+  it('shows a low readiness that was entered here as it was entered', async () => {
+    const { wrapper } = await open({
+      ...stored,
+      readiness: 8,
+      lastSource: 'manual_edit',
+      history: [{ source: 'manual_edit', changes: { readiness: { old: null, new: 8 } } }]
+    })
+    const shown = wrapper.findAll('input').map((i) => (i.element as HTMLInputElement).value)
+    expect(shown).toContain('8')
+    expect(shown).not.toContain('80')
+  })
+
   it('shows a low HRV4Training readiness as it is', async () => {
     const { wrapper } = await open({
       ...stored,

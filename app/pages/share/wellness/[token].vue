@@ -25,7 +25,7 @@
             <UiStatCard
               v-if="wellness.readiness"
               :label="t('wellness_readiness')"
-              :value="formatReadiness(wellness.readiness)"
+              :value="formatReadiness(wellness.readiness, wellness)"
             />
             <UiStatCard
               v-if="wellness.sleepHours"

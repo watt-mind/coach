@@ -2,6 +2,16 @@ import { computeStructuredWorkoutMetrics } from './structured-workout-persistenc
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { resolveWorkoutTargeting } from '../../trigger/utils/workout-targeting'
 
+/**
+ * Marks a structure whose template has a load that was entered by hand. Its steps can later come to
+ * that load by chance, and thresholds change, so the numbers alone do not tell for good.
+ */
+export function markHandSetLoad(structure: unknown, isHandSet: boolean): any {
+  if (!structure || typeof structure !== 'object') return structure
+  const { isLoadHandSet: _previous, ...rest } = structure as Record<string, unknown>
+  return isHandSet ? { ...rest, isLoadHandSet: true } : rest
+}
+
 type Targeting = Parameters<typeof computeStructuredWorkoutMetrics>[1]
 
 /**
@@ -26,7 +36,7 @@ async function targetingsFor(userIds: string[], workoutType: string): Promise<Ta
 }
 
 /**
- * Nothing records whether a load was entered by hand. It counts as calculated when its steps come
+ * Templates without the mark of `markHandSetLoad`: a load counts as calculated when its steps come
  * to it, within rounding. Entering a load by hand leaves the intensity of the steps as it was. So
  * when the stored intensity is not that of the steps either, both were calculated from something
  * else: other thresholds, or the steps before an edit. Without an intensity the load is kept.
@@ -37,6 +47,7 @@ function isCalculated(
   structure: unknown,
   targetings: Targeting[]
 ) {
+  if ((structure as any)?.isLoadHandSet) return false
   const metrics = targetings.map((targeting) =>
     computeStructuredWorkoutMetrics(structure, targeting)
   )
@@ -63,8 +74,8 @@ export async function isHandSetLoad(
 }
 
 /**
- * The load and intensity of a template after its steps changed, or null when the change does not
- * affect them. A load entered by hand stays.
+ * The load and intensity of a template after its steps changed; `load` is null when the change does
+ * not affect them. A load entered by hand stays.
  */
 export async function recalculateTemplateLoad(
   existing: {
@@ -82,16 +93,15 @@ export async function recalculateTemplateLoad(
     targetingsFor(userIds, next.type)
   ])
   const metrics = computeStructuredWorkoutMetrics(next.structuredWorkout, after[0]!)
-  const unchanged = before.every(
-    (targeting, index) =>
-      computeStructuredWorkoutMetrics(existing.structuredWorkout, targeting).tss ===
-      computeStructuredWorkoutMetrics(next.structuredWorkout, after[index]!).tss
-  )
-  if (unchanged) return null
   const { tss, workIntensity, structuredWorkout } = existing
-  if (tss && !isCalculated(tss, workIntensity, structuredWorkout, before)) {
-    // The intensity follows the steps, or the kept load would later pass for a calculated one.
-    return { tss, workIntensity: metrics.workIntensity }
-  }
-  return { tss: metrics.tss || null, workIntensity: metrics.workIntensity }
+  const isHandSet = Boolean(tss) && !isCalculated(tss!, workIntensity, structuredWorkout, before)
+  const unchanged = before.every((targeting, index) => {
+    const old = computeStructuredWorkoutMetrics(structuredWorkout, targeting)
+    const now = computeStructuredWorkoutMetrics(next.structuredWorkout, after[index]!)
+    return old.tss === now.tss && old.workIntensity === now.workIntensity
+  })
+  if (unchanged) return { isHandSet, load: null }
+  // The intensity follows the steps, also next to a load entered by hand.
+  const load = { tss: isHandSet ? tss! : metrics.tss || null, workIntensity: metrics.workIntensity }
+  return { isHandSet, load }
 }

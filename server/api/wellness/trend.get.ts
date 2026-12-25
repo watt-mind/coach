@@ -1,5 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { readinessOutOf } from '../../../shared/readiness'
+import { getReadinessScale } from '../../utils/readiness-scale'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 
 const MAX_RANGE_DAYS = 3650
@@ -46,6 +48,12 @@ defineRouteMeta({
                   sleepScore: { type: 'integer', nullable: true },
                   recoveryScore: { type: 'integer', nullable: true },
                   readiness: { type: 'integer', nullable: true },
+                  readinessOutOf: {
+                    type: 'integer',
+                    enum: [10, 100],
+                    description:
+                      'The scale of a readiness up to 10. A larger one is always out of 100.'
+                  },
                   weight: { type: 'number', nullable: true },
                   spO2: { type: 'number', nullable: true },
                   systolic: { type: 'integer', nullable: true },
@@ -123,6 +131,11 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const isSmall = (readiness: number | null) => readiness != null && readiness <= 10
+  const readinessScale = wellness.some((w) => isSmall(w.readiness))
+    ? await getReadinessScale(userId)
+    : null
+
   // Override with wellness data where available
   for (const w of wellness) {
     const dateKey = w.date.toISOString().split('T')[0]
@@ -135,6 +148,9 @@ export default defineEventHandler(async (event) => {
       sleepScore: w.sleepScore ?? existing.sleepScore,
       recoveryScore: w.recoveryScore ?? existing.recoveryScore,
       readiness: w.readiness ?? existing.readiness,
+      ...(isSmall(w.readiness)
+        ? { readinessOutOf: readinessOutOf(w.readiness!, { ...w, readinessScale }) }
+        : {}),
       weight: w.weight,
       spO2: w.spO2 ?? existing.spO2,
       systolic: w.systolic,

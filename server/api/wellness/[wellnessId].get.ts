@@ -143,7 +143,8 @@ export default defineEventHandler(async (event) => {
         sleepScore: true,
         recoveryScore: true,
         readiness: true,
-        lastSource: true
+        lastSource: true,
+        history: true
       }
     }),
     prisma.dailyMetric.findMany({
@@ -166,11 +167,11 @@ export default defineEventHandler(async (event) => {
   ])
 
   const readinessScale = await getReadinessScale(userId)
-  // Stored readiness is out of 10 or out of 100, by its source; the trend compares percentages.
+  // Stored readiness is out of 10 or out of 100; the trend compares percentages.
   const toReadinessPercent = (record: any) =>
     record.readiness == null
       ? null
-      : readinessPercent(record.readiness, { readinessScale, lastSource: record.lastSource })
+      : readinessPercent(record.readiness, { ...record, readinessScale })
 
   // Merge history (Wellness priority)
   const historyMap = new Map<string, any>()
