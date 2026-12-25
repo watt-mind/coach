@@ -65,7 +65,13 @@ vi.mock('../../../../../server/utils/plans/recent-volume', () => ({
   getRampBaseMinutes: async () => 0
 }))
 
-const published = { id: 'w1', externalId: '111', managedBy: 'COACH_WATTS', publishTargets: [] }
+const published = {
+  id: 'w1',
+  externalId: '111',
+  managedBy: 'COACH_WATTS',
+  publishTargets: [],
+  completedWorkouts: []
+}
 
 describe('deleting draft plans', () => {
   beforeEach(() => {

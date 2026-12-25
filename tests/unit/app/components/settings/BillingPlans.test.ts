@@ -8,6 +8,7 @@ const { state, refresh, changePlan, createCheckoutSession } = vi.hoisted(() => (
   state: {
     tier: null as string | null,
     interval: 'monthly' as string | null,
+    currency: null as string | null,
     oldStripeAccount: false
   },
   refresh: vi.fn(),
@@ -66,6 +67,28 @@ it('goes by the plan at Stripe when the stored one is behind (CW-1259)', async (
 
   expect(changePlan).toHaveBeenCalledWith('price_pro', 'upgrade', true)
   expect(refresh).toHaveBeenCalledOnce()
+})
+
+it('changes a running subscription in its own currency (CW-1285)', async () => {
+  Object.assign(state, { tier: 'SUPPORTER', currency: 'eur' })
+  localStorage.setItem('preferred-currency', 'usd')
+
+  const wrapper = await select('pro', 'SUPPORTER', 'monthly')
+
+  expect((wrapper.vm as any).pendingPriceLabel).toContain('€')
+  expect(wrapper.text()).not.toContain('USD')
+  Object.assign(state, { tier: null, currency: null })
+})
+
+it('offers the choice of a currency without a running subscription', async () => {
+  localStorage.setItem('preferred-currency', 'usd')
+  Object.assign(state, { currency: 'eur' })
+
+  const wrapper = await select('pro', 'SUPPORTER', 'monthly')
+
+  expect((wrapper.vm as any).pendingPriceLabel).toContain('$')
+  expect(wrapper.text()).toContain('USD')
+  Object.assign(state, { currency: null })
 })
 
 describe('confirming a plan change (CW-1223)', () => {

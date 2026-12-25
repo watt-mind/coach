@@ -31,7 +31,15 @@ vi.mock('../../../../../server/utils/db', () => {
       findMany: async ({ where }: any) =>
         where.id
           ? []
-          : [{ id: 'w1', externalId: '101', managedBy: 'COACH_WATTS', publishTargets: [] }]
+          : [
+              {
+                id: 'w1',
+                externalId: '101',
+                managedBy: 'COACH_WATTS',
+                publishTargets: [],
+                completedWorkouts: []
+              }
+            ]
     },
     syncQueue: { createMany: h.queued }
   }
