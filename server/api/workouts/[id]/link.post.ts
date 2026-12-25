@@ -1,6 +1,6 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
-import { allowAutoLinkForCopies } from '../../../utils/planned-workout-linking'
+import { linkWorkoutToPlannedWorkout } from '../../../utils/planned-workout-linking'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
 import { formatDateUTC, formatUserDate, getUserTimezone } from '../../../utils/date'
@@ -126,48 +126,7 @@ export default defineEventHandler(async (event) => {
             message: 'Workout and planned workout must be on the same day to link.'
           })
         }
-        const previousPlannedWorkoutId = currentWorkout.plannedWorkoutId
-        // Link the workout to the planned workout
-        await tx.workout.update({
-          where: { id: workoutId },
-          data: {
-            plannedWorkoutId: plannedWorkoutId,
-            autoLinkDisabledAt: null
-          }
-        })
-
-        await allowAutoLinkForCopies(tx, userId, currentWorkout)
-
-        // Update planned workout status
-        await tx.plannedWorkout.update({
-          where: { id: plannedWorkoutId },
-          data: {
-            completed: true,
-            completionStatus: 'COMPLETED'
-          }
-        })
-
-        // Reconcile the previous plan when relinking: only reset it when no
-        // other workout remains linked to it. Stays inside the same transaction
-        // so a failed relink rolls back atomically.
-        if (previousPlannedWorkoutId && previousPlannedWorkoutId !== plannedWorkoutId) {
-          const otherLinkedWorkouts = await tx.workout.count({
-            where: {
-              plannedWorkoutId: previousPlannedWorkoutId,
-              id: { not: workoutId }
-            }
-          })
-
-          if (otherLinkedWorkouts === 0) {
-            await tx.plannedWorkout.update({
-              where: { id: previousPlannedWorkoutId },
-              data: {
-                completed: false,
-                completionStatus: 'PENDING'
-              }
-            })
-          }
-        }
+        await linkWorkoutToPlannedWorkout(tx, currentWorkout, plannedWorkoutId)
       },
       { isolationLevel: 'Serializable' }
     )

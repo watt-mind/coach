@@ -65,6 +65,7 @@
   "compliance_partially_completed": "Completado parcialmente",
   "compliance_planned": "Planificado",
   "compliance_planned_workout": "Entrenamiento planificado",
+  "compliance_skipped_workout": "Entrenamiento planificado omitido",
   "compliance_title": "Resumen de cumplimiento semanal",
   "compliance_no_activity": "Sin actividad",
   "compliance_unscheduled": "Entrenamiento no planificado completado",

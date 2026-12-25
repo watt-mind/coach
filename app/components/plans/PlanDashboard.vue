@@ -997,7 +997,7 @@
     try {
       await $fetch<any, string & {}>(`/api/workouts/planned/${sourceId}/move`, {
         method: 'POST',
-        body: { targetDate: targetDate, targetWorkoutId: targetWorkout.id }
+        body: { targetDate, targetWorkoutId: targetWorkout.id, sourceDate }
       })
       toast.add({ title: t.value('dashboard_workout_moved'), color: 'success' })
       emit('refresh')
@@ -1006,6 +1006,8 @@
       sourceWorkout.date = sourceDate
       targetWorkout.date = targetDate
       toast.add({ title: t.value('dashboard_move_failed'), color: 'error' })
+      // The workouts may have been moved elsewhere in the meantime.
+      emit('refresh')
     }
   }
 

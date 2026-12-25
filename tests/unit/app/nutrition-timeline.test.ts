@@ -1,5 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
-import { mapNutritionToTimeline } from '../../../app/utils/nutrition-timeline'
+import {
+  getPlannedWorkoutsWithMissingStartTime,
+  mapNutritionToTimeline
+} from '../../../app/utils/nutrition-timeline'
 import { buildDayFuelingPlan } from '../../../server/utils/nutrition-domain/day-plan'
 
 describe('Nutrition Timeline Utility', () => {
@@ -43,6 +46,23 @@ describe('Nutrition Timeline Utility', () => {
     // We use UTC methods because we set timezone to UTC in options
     expect(workoutWindow?.startTime.getUTCHours()).toBe(8)
     expect(workoutWindow?.startTime.getUTCMinutes()).toBe(0)
+  })
+
+  it('plans no fuel for a skipped workout and asks for no start time', () => {
+    const skipped = {
+      id: 'w1',
+      title: 'Skipped',
+      source: 'planned',
+      status: 'skipped',
+      date: '2026-02-11T00:00:00Z',
+      durationSec: 3600
+    }
+    const nutritionRecord = { date: '2026-02-11T00:00:00Z', fuelingPlan: null }
+
+    const timeline = mapNutritionToTimeline(nutritionRecord, [skipped], options as any)
+
+    expect(timeline.filter((w) => w.type === 'WORKOUT_EVENT')).toEqual([])
+    expect(getPlannedWorkoutsWithMissingStartTime([skipped])).toEqual([])
   })
 
   it('should handle workouts without startTime by defaulting to 10:00', () => {

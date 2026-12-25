@@ -499,6 +499,7 @@
   "compliance_unscheduled": "Ongeplande training voltooid",
   "compliance_missed_workout": "Geplande training gemist",
   "compliance_planned_workout": "Geplande training",
+  "compliance_skipped_workout": "Geplande training overgeslagen",
   "compliance_no_activity": "Geen activiteit",
   "athlete_card_teammate": "Teamgenoot",
   "athlete_card_fitness": "Fitheid",

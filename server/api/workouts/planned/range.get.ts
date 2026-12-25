@@ -35,7 +35,8 @@ export default defineEventHandler(async (event) => {
     startDate,
     endDate,
     where: {
-      completed: false
+      completed: false,
+      completionStatus: { not: 'SKIPPED' }
     }
   })
 

@@ -393,19 +393,11 @@ export async function runGenerateWeeklyPlan(payload: {
       }
     }),
 
-    // Existing planned workouts for this week (by Date OR by TrainingWeek ID)
+    // Existing planned workouts on the days of this week
     prisma.plannedWorkout.findMany({
       where: {
         userId,
-        OR: [
-          {
-            date: {
-              gte: calendarStart,
-              lte: calendarEnd
-            }
-          },
-          ...(trainingWeekId ? [{ trainingWeekId }] : [])
-        ]
+        date: { gte: calendarStart, lte: calendarEnd }
       },
       orderBy: { date: 'asc' },
       select: {
@@ -1142,7 +1134,6 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     userId,
     startDate: calendarStart,
     endDate: calendarEnd,
-    trainingWeekId,
     anchorWorkoutIds: [
       ...new Set([...(anchorWorkoutIds || []), ...anchoredWorkouts.map((w) => w.id)])
     ]

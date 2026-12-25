@@ -76,6 +76,41 @@ describe('EventForm with miles', () => {
       endDate: '2026-10-17'
     })
   })
+
+  it('saves an event without a priority, also when the event had none', async () => {
+    const fetchMock = vi.fn().mockResolvedValue([])
+    vi.stubGlobal('$fetch', fetchMock)
+    const wrapper = mount(EventForm, {
+      props: {
+        initialData: {
+          id: 'event-1',
+          title: 'Autumn Fondo',
+          date: '2026-10-15T00:00:00.000Z',
+          priority: null
+        }
+      },
+      global: {
+        stubs: {
+          UForm: { template: '<form @submit.prevent="$emit(\'submit\')"><slot /></form>' },
+          UFormField: { props: ['name'], template: '<div :data-name="name"><slot /></div>' },
+          UInput: true,
+          UInputNumber: true,
+          USelect: { props: ['modelValue'], template: '<output>{{ modelValue }}</output>' },
+          UCheckbox: true,
+          UTextarea: true,
+          UButton: true
+        }
+      }
+    })
+    expect(wrapper.find('[data-name="priority"]').text()).toBe('NONE')
+
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    const body = fetchMock.mock.calls.find((call) => call[0] === '/api/events/event-1')?.[1].body
+    expect(body.priority).toBeNull()
+  })
+
   it('keeps decimals of the distance when the field loses focus', async () => {
     vi.stubGlobal('$fetch', vi.fn().mockResolvedValue([]))
     const wrapper = mount(EventForm, {

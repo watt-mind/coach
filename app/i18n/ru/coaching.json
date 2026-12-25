@@ -499,6 +499,7 @@
   "compliance_unscheduled": "Выполнена внеплановая тренировка",
   "compliance_missed_workout": "Пропущена запланированная тренировка",
   "compliance_planned_workout": "Запланированная тренировка",
+  "compliance_skipped_workout": "Запланированная тренировка намеренно пропущена",
   "compliance_no_activity": "Нет активности",
   "athlete_card_teammate": "Товарищ по команде",
   "athlete_card_fitness": "Тренир.",

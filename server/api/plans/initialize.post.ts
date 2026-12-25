@@ -1,5 +1,6 @@
 import { assertQuotaAllowed } from '../../utils/quotas/http'
 import { AI_FEATURE_QUOTA_MESSAGE } from '../../utils/quotas/messages'
+import type { Prisma } from '@prisma/client'
 import { prisma } from '../../utils/db'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
@@ -13,6 +14,8 @@ import {
   calculateWeekTargets,
   isRecoveryWeek
 } from '../../utils/plans/week-targets'
+import { fitBlocksToWeeks, linearBlocks, type BlockConfig } from '../../utils/plans/block-durations'
+import { isGoalDay } from '../../utils/plans/goal-days'
 import { eventLastDay } from '../../../shared/event-dates'
 import { describeEventDates, multiDayEventGuidance } from '../../utils/event-schedule'
 import { getRampBaseMinutes } from '../../utils/plans/recent-volume'
@@ -51,20 +54,11 @@ const DAY_MS = 24 * 60 * 60 * 1000
 function countPlanWeeks(
   start: Date,
   end: Date,
-  goal: {
-    targetDate: Date | null
-    eventDate: Date | null
-    events: Array<{ date: Date; endDate?: Date | null }>
-  },
+  goal: Parameters<typeof isGoalDay>[1],
   timezone: string
 ) {
-  const calendarDay = (date: Date) => parsePlanStartDate(date.toISOString(), timezone)!
-  const lastDay = calendarDay(end)
-  const goalDays = [
-    ...[goal.targetDate, goal.eventDate].flatMap((date) => (date ? [calendarDay(date)] : [])),
-    ...goal.events.map((event) => new Date(eventLastDay(event)))
-  ]
-  if (goalDays.some((day) => day.getTime() === lastDay.getTime())) {
+  if (isGoalDay(end, goal, timezone)) {
+    const lastDay = parsePlanStartDate(end.toISOString(), timezone)!
     const days = (lastDay.getTime() - start.getTime()) / DAY_MS + 1
     return Math.ceil(days / 7)
   }
@@ -126,53 +120,6 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Goal must have a target date' })
   }
 
-  // Before the drafts are deleted: without a new plan they have to stay.
-  await assertQuotaAllowed(userId, 'plan_structure', AI_FEATURE_QUOTA_MESSAGE, event)
-
-  // 0. Clean up any existing DRAFT plans for this user
-  // This prevents multiple overlapping draft plans from cluttering the calendar
-  // We first fetch them to manually delete AI-managed workouts because of SetNull cascade
-  const existingDrafts = await prisma.trainingPlan.findMany({
-    where: { userId, status: 'DRAFT' },
-    select: { id: true }
-  })
-
-  if (existingDrafts.length > 0) {
-    const draftIds = existingDrafts.map((d) => d.id)
-
-    const where = {
-      userId,
-      trainingWeek: {
-        block: {
-          trainingPlanId: { in: draftIds }
-        }
-      },
-      managedBy: { not: 'USER' }
-    }
-    const removedDates = await findPlannedWorkoutDates(where)
-
-    const queuedRemovals = await prisma.$transaction(async (tx) => {
-      // Delete AI-managed workouts for these drafts
-      const weeks = await tx.trainingWeek.findMany({
-        where: { block: { trainingPlanId: { in: draftIds } } },
-        select: { id: true }
-      })
-      const queued = await removeGeneratedPlannedWorkouts(
-        tx,
-        userId,
-        weeks.map((week) => week.id)
-      )
-
-      // Delete the plans themselves (cascades to blocks/weeks)
-      await tx.trainingPlan.deleteMany({
-        where: { id: { in: draftIds } }
-      })
-      return queued
-    })
-    await processQueuedRemovals(queuedRemovals)
-    await refreshStoredFuelingPlans(userId, removedDates, 'PlanInitialize')
-  }
-
   // 2. Calculate Timeline
   const end = new Date(targetDate)
   const totalWeeks = durationWeeks ?? countPlanWeeks(start, end, goal, timezone)
@@ -180,6 +127,8 @@ export default defineEventHandler(async (event) => {
   if (totalWeeks < 4) {
     throw createError({ statusCode: 400, message: 'Plan duration too short (min 4 weeks)' })
   }
+
+  await assertQuotaAllowed(userId, 'plan_structure', AI_FEATURE_QUOTA_MESSAGE, event)
 
   // 3. AI Structural Decision (Gemini)
   // We ask Gemini to determine the macro-structure details based on the user context.
@@ -243,9 +192,9 @@ export default defineEventHandler(async (event) => {
     required: ['rationale', 'blocks']
   }
 
-  let aiStructure
+  let aiStructure: { rationale?: string; blocks?: BlockConfig[] } | null = null
   try {
-    aiStructure = await generateStructuredAnalysis<any>(
+    aiStructure = await generateStructuredAnalysis<{ rationale?: string; blocks?: BlockConfig[] }>(
       structurePrompt,
       aiStructureSchema,
       'flash',
@@ -258,68 +207,11 @@ export default defineEventHandler(async (event) => {
     )
   } catch (e) {
     console.error('Gemini structure generation failed, falling back to algorithmic generation', e)
-    // Fallback to empty structure, causing calculateBlocks to use legacy logic if we kept it,
-    // OR we can implement a basic fallback here.
-    // For now, let's just throw or handle it in the block mapper.
   }
 
   // 4. Define Blocks
-  // If AI succeeded, use its blocks. If not (or if logic fails), we could fallback.
-  // Ideally, we implement the duration normalization here.
-
-  const finalBlocksConfig = aiStructure?.blocks || []
-
-  // FALLBACK: If AI failed or returned no blocks, use a simple linear generator
-  if (!finalBlocksConfig.length) {
-    // Simple linear fallback
-    const taper = 2
-    const training = Math.max(0, totalWeeks - taper)
-    const base = Math.floor(training * 0.6)
-    const build = training - base
-
-    if (base > 0)
-      finalBlocksConfig.push({
-        name: 'Base Phase',
-        type: 'BASE',
-        focus: 'SWEET_SPOT',
-        durationWeeks: base
-      })
-    if (build > 0)
-      finalBlocksConfig.push({
-        name: 'Build Phase',
-        type: 'BUILD',
-        focus: 'THRESHOLD',
-        durationWeeks: build
-      })
-    finalBlocksConfig.push({
-      name: 'Peak & Taper',
-      type: 'PEAK',
-      focus: 'RACE_SPECIFIC',
-      durationWeeks: taper
-    })
-  }
-
-  // NORMALIZE DURATION (AI Math Safety)
-  const currentTotal = finalBlocksConfig.reduce((sum: number, b: any) => sum + b.durationWeeks, 0)
-  const diff = totalWeeks - currentTotal
-
-  if (diff !== 0 && finalBlocksConfig.length > 0) {
-    // We need to adjust. Find the best block to adjust (Longest Base or Build)
-    const adjustIdx = finalBlocksConfig.findIndex(
-      (b: any) => b.type === 'BASE' || b.type === 'BUILD'
-    )
-    // If no Base/Build, just adjust the first block
-    const targetIdx = adjustIdx >= 0 ? adjustIdx : 0
-
-    // Apply adjustment
-    finalBlocksConfig[targetIdx].durationWeeks += diff
-
-    // Safety: If we reduced it to <= 0, remove it or set to 1 and borrow from elsewhere (simplification: ensure min 1)
-    if (finalBlocksConfig[targetIdx].durationWeeks < 1) {
-      finalBlocksConfig[targetIdx].durationWeeks = 1
-      // Recalculate and brute force trim from end if needed, but this is an edge case.
-    }
-  }
+  const aiBlocks = fitBlocksToWeeks(aiStructure?.blocks || [], totalWeeks)
+  const finalBlocksConfig = aiBlocks ?? linearBlocks(totalWeeks)
 
   // 4.5 Ramp-rate cap (CW-320): base the on-ramp on what the athlete actually
   // trained in the last 4 weeks, so a plan can't jump straight to a multiple
@@ -330,80 +222,110 @@ export default defineEventHandler(async (event) => {
   let loadingWeekOrdinal = 0
 
   // 5. Create Plan Skeleton
-  const plan = await trainingPlanRepository.create(
-    {
-      userId,
-      goalId,
-      startDate: start,
-      targetDate: end,
-      strategy,
-      status: 'DRAFT',
-      activityTypes: preferredActivityTypes,
-      customInstructions: customInstructions,
-      recoveryRhythm,
-      description: aiStructure?.rationale || 'Generated Training Plan',
-      blocks: {
-        create: finalBlocksConfig.map((blockConfig: any, index: number) => {
-          // Calculate Start Date for this block
-          const blockStartDate = new Date(start)
-          let weeksPrior = 0
-          for (let i = 0; i < index; i++) {
-            weeksPrior += finalBlocksConfig[i].durationWeeks
-          }
-          blockStartDate.setUTCDate(blockStartDate.getUTCDate() + weeksPrior * 7)
-
-          return {
-            order: index + 1,
-            name: blockConfig.name,
-            type: blockConfig.type,
-            primaryFocus: blockConfig.focus,
-            startDate: blockStartDate,
-            durationWeeks: blockConfig.durationWeeks,
-            recoveryWeekIndex: recoveryRhythm, // Still use user pref for micro-cycles within the block
-            weeks: {
-              create: Array.from({ length: blockConfig.durationWeeks }).map((_, i) => {
-                const weekStart = new Date(blockStartDate)
-                weekStart.setUTCDate(weekStart.getUTCDate() + i * 7)
-                const weekEnd = new Date(weekStart)
-                weekEnd.setUTCDate(weekEnd.getUTCDate() + 6)
-
-                // Determine recovery week based on rhythm
-                // e.g. Rhythm 4 (3:1) -> Weeks 4, 8, 12 are recovery
-                // But specifically for Taper/Race blocks, usually the whole thing is recovery/taper logic handled by workout generator
-                const isRecovery = isRecoveryWeek(i + 1, recoveryRhythm, blockConfig.type)
-                if (!isRecovery) loadingWeekOrdinal++
-
-                const targets = calculateWeekTargets({
-                  blockType: blockConfig.type,
-                  weekNumber: i + 1,
-                  blockDurationWeeks: blockConfig.durationWeeks,
-                  isRecovery,
-                  baseVolumeMinutes: requestedBaseMinutes,
-                  rampBaseMinutes,
-                  loadingWeekOrdinal: Math.max(1, loadingWeekOrdinal)
-                })
-
-                return {
-                  weekNumber: i + 1,
-                  startDate: weekStart,
-                  endDate: weekEnd,
-                  isRecovery,
-                  ...targets
-                }
-              })
-            }
-          }
-        })
-      }
-    },
-    {
-      blocks: {
-        include: {
-          weeks: true
+  const planData: Prisma.TrainingPlanUncheckedCreateInput = {
+    userId,
+    goalId,
+    startDate: start,
+    targetDate: end,
+    strategy,
+    status: 'DRAFT',
+    activityTypes: preferredActivityTypes,
+    customInstructions: customInstructions,
+    recoveryRhythm,
+    description: (aiBlocks && aiStructure?.rationale) || 'Generated Training Plan',
+    blocks: {
+      create: finalBlocksConfig.map((blockConfig, index) => {
+        // Calculate Start Date for this block
+        const blockStartDate = new Date(start)
+        let weeksPrior = 0
+        for (let i = 0; i < index; i++) {
+          weeksPrior += finalBlocksConfig[i]!.durationWeeks
         }
-      }
+        blockStartDate.setUTCDate(blockStartDate.getUTCDate() + weeksPrior * 7)
+
+        return {
+          order: index + 1,
+          name: blockConfig.name,
+          type: blockConfig.type,
+          primaryFocus: blockConfig.focus,
+          startDate: blockStartDate,
+          durationWeeks: blockConfig.durationWeeks,
+          recoveryWeekIndex: recoveryRhythm, // Still use user pref for micro-cycles within the block
+          weeks: {
+            create: Array.from({ length: blockConfig.durationWeeks }).map((_, i) => {
+              const weekStart = new Date(blockStartDate)
+              weekStart.setUTCDate(weekStart.getUTCDate() + i * 7)
+              const weekEnd = new Date(weekStart)
+              weekEnd.setUTCDate(weekEnd.getUTCDate() + 6)
+
+              // Determine recovery week based on rhythm
+              // e.g. Rhythm 4 (3:1) -> Weeks 4, 8, 12 are recovery
+              // But specifically for Taper/Race blocks, usually the whole thing is recovery/taper logic handled by workout generator
+              const isRecovery = isRecoveryWeek(i + 1, recoveryRhythm, blockConfig.type)
+              if (!isRecovery) loadingWeekOrdinal++
+
+              const targets = calculateWeekTargets({
+                blockType: blockConfig.type,
+                weekNumber: i + 1,
+                blockDurationWeeks: blockConfig.durationWeeks,
+                isRecovery,
+                baseVolumeMinutes: requestedBaseMinutes,
+                rampBaseMinutes,
+                loadingWeekOrdinal: Math.max(1, loadingWeekOrdinal)
+              })
+
+              return {
+                weekNumber: i + 1,
+                startDate: weekStart,
+                endDate: weekEnd,
+                isRecovery,
+                ...targets
+              }
+            })
+          }
+        }
+      })
     }
+  }
+
+  // The new plan takes the place of the athlete's earlier drafts. Their generated workouts go
+  // with them, because deleting the weeks would only detach those.
+  const draftPlans = { userId, status: 'DRAFT', isTemplate: false }
+  const removedDates = await findPlannedWorkoutDates({
+    userId,
+    trainingWeek: { block: { plan: draftPlans } },
+    managedBy: { not: 'USER' }
+  })
+  const { plan, queuedRemovals } = await prisma.$transaction(
+    async (tx) => {
+      // A draft that is being activated right now is no longer one once its row is free.
+      const drafts = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "TrainingPlan"
+        WHERE "userId" = ${userId} AND "status" = 'DRAFT' AND "isTemplate" = false
+        FOR UPDATE`
+      const draftIds = drafts.map((draft) => draft.id)
+      const weeks = await tx.trainingWeek.findMany({
+        where: { block: { trainingPlanId: { in: draftIds } } },
+        select: { id: true }
+      })
+      const queued = await removeGeneratedPlannedWorkouts(
+        tx,
+        userId,
+        weeks.map((week) => week.id)
+      )
+      await tx.trainingPlan.deleteMany({ where: { id: { in: draftIds } } })
+
+      const created = await trainingPlanRepository.create(
+        planData,
+        { blocks: { include: { weeks: true } } },
+        tx
+      )
+      return { plan: created, queuedRemovals: queued }
+    },
+    { maxWait: 10_000, timeout: 60_000 }
   )
+  await processQueuedRemovals(queuedRemovals)
+  await refreshStoredFuelingPlans(userId, removedDates, 'PlanInitialize')
 
   return {
     success: true,
@@ -411,5 +333,3 @@ export default defineEventHandler(async (event) => {
     plan
   }
 })
-
-// Removed calculateBlocks function as logic is now inline/AI-driven

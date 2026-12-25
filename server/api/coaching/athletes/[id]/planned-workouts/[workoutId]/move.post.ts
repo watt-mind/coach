@@ -10,7 +10,8 @@ const paramsSchema = z.object({
 
 const bodySchema = z.object({
   targetDate: z.string().datetime(),
-  targetWorkoutId: z.string().optional() // The workout on that day to swap dates with
+  targetWorkoutId: z.string().optional(), // The workout on that day to swap dates with
+  sourceDate: z.string().datetime().optional() // The day the workout is expected to be on
 })
 
 export default defineEventHandler(async (event) => {
@@ -23,6 +24,7 @@ export default defineEventHandler(async (event) => {
     athleteId,
     workoutId,
     parsed.targetDate,
-    parsed.targetWorkoutId
+    parsed.targetWorkoutId,
+    parsed.sourceDate
   )
 })

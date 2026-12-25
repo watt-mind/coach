@@ -127,6 +127,43 @@ export function validateGeneratedBlockWeeks(
   return violations
 }
 
+/**
+ * Gives every requested week its one entry of the answer, under its number within the block. The
+ * model numbers the weeks within the block or within the whole plan. `missing` are the weeks without
+ * a clear entry; a week with no day left to plan may be left out.
+ */
+export function resolveGeneratedWeeks(
+  weeks: GeneratedBlockWeek[],
+  targets: WeekVolumeTarget[],
+  globalWeekStart: number
+): { weeks: GeneratedBlockWeek[]; missing: number[] } {
+  const usable = weeks.filter((week) => Array.isArray(week?.workouts))
+  const resolve = (offset: number) => {
+    const missing: number[] = []
+    const resolved = targets.flatMap(({ weekNumber, allowedDaysOfWeek }) => {
+      const entries = usable.filter((week) => Number(week.weekNumber) === weekNumber + offset)
+      if (entries.length === 1) return [{ ...entries[0]!, weekNumber }]
+      if (entries.length > 1 || allowedDaysOfWeek?.length !== 0) missing.push(weekNumber)
+      return []
+    })
+    return { weeks: resolved, missing }
+  }
+
+  const withinBlock = resolve(0)
+  if (withinBlock.missing.length === 0 || globalWeekStart === 1) return withinBlock
+  const withinPlan = resolve(globalWeekStart - 1)
+  return withinPlan.missing.length === 0 ? withinPlan : withinBlock
+}
+
+/** Feedback for an answer in which `resolveGeneratedWeeks` found weeks missing. */
+export function formatMissingWeeksFeedback(missing: number[], weekCount: number): string {
+  return [
+    `YOUR PREVIOUS RESPONSE WAS REJECTED: week ${missing.join(', ')} was missing or appeared more than once.`,
+    '',
+    `Regenerate the FULL response with exactly one entry for each week from 1 to ${weekCount}, numbered within this block.`
+  ].join('\n')
+}
+
 export function formatViolationsFeedback(violations: BlockVolumeViolation[]): string {
   const budgetRule = violations.some((v) => v.kind === 'over_volume')
     ? " The weekly volume targets are hard budgets: the sum of workout durations in each week MUST stay within ±10% of that week's target. Availability slots are windows when the athlete CAN train — schedule only as many sessions as the volume budget allows, never one per slot per day."

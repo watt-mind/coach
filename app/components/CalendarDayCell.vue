@@ -95,7 +95,8 @@
                   activity.source === 'completed' ||
                   (activity.source === 'planned' && activity.status === 'completed_plan'),
                 'bg-default ring-1 ring-inset ring-accented':
-                  activity.source === 'planned' && activity.status === 'planned',
+                  activity.source === 'planned' &&
+                  (activity.status === 'planned' || activity.status === 'skipped'),
                 'bg-default ring-1 ring-inset ring-error/50': activity.status === 'missed',
                 'border border-dashed border-accented': activity.source === 'note',
                 'ring-2 ring-primary ring-offset-1': isDragOver === activity.id
@@ -153,7 +154,8 @@
                           (activity.source === 'planned' && activity.status === 'completed_plan'),
                         'bg-warning':
                           activity.source === 'planned' && activity.status === 'planned',
-                        'bg-error': activity.status === 'missed'
+                        'bg-error': activity.status === 'missed',
+                        'bg-accented': activity.status === 'skipped'
                       }"
                     />
                     <span v-for="metric in activityMetrics(activity)" :key="metric">{{
@@ -489,6 +491,7 @@
   // Said to screen readers, because the dot and the frame only show it by color.
   function statusKey(activity: CalendarActivity) {
     if (activity.status === 'missed') return 'status_missed'
+    if (activity.status === 'skipped') return 'status_skipped'
     if (activity.source === 'completed' || activity.status === 'completed_plan')
       return 'status_completed'
     if (activity.source === 'planned') return 'status_planned'

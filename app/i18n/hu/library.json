@@ -139,6 +139,7 @@
   "overview_other": "Egyéb",
   "overview_replace": "Jövőbeli edzések cseréje a kezdő dátumtól",
   "overview_replace_desc": "A terv alkalmazása előtt törli a kiválasztott dátumtól a nem teljesített tervezett edzéseket.",
+  "overview_activate_replaces": "Ez a terv a jelenlegi edzésterved helyére lép. A kezdő dátumtól törlődnek annak a Coach Watts által tervezett, még nem teljesített edzései. Amit te adtál hozzá vagy szerkesztettél, megmarad.",
   "architect_cancel": "Mégse",
   "architect_category": "Kategória",
   "architect_category_placeholder": "Edzés",

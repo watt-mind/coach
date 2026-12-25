@@ -6,8 +6,10 @@ import {
   markMovedPlannedWorkouts,
   queueMovedPlannedWorkouts
 } from '../../../../utils/planned-workout-service'
+import { getRampBaseMinutes } from '../../../../utils/plans/recent-volume'
 import {
   calculateWeekTargets,
+  countLoadingWeeks,
   deriveBaseVolumeMinutesFromWeeks,
   isRecoveryWeek
 } from '../../../../utils/plans/week-targets'
@@ -42,6 +44,8 @@ export default defineEventHandler(async (event) => {
   const deltaDays = durationWeeks * 7
 
   const today = getUserLocalDate(await getUserTimezone(user.id))
+
+  const rampBaseMinutes = await getRampBaseMinutes(user.id)
 
   let movedPublishedIds: string[] = []
   const result = await prisma.$transaction(async (tx) => {
@@ -122,6 +126,12 @@ export default defineEventHandler(async (event) => {
     )
     const recoveryRhythm = recoveryWeekIndex || (plan as any).recoveryRhythm || 4
 
+    let loadingWeekOrdinal = countLoadingWeeks(
+      plan.blocks.flatMap((b) => b.weeks || []),
+      today,
+      startDate
+    )
+
     for (let i = 1; i <= durationWeeks; i++) {
       const weekStart = new Date(startDate)
       weekStart.setUTCDate(weekStart.getUTCDate() + (i - 1) * 7)
@@ -130,12 +140,15 @@ export default defineEventHandler(async (event) => {
       weekEnd.setUTCDate(weekEnd.getUTCDate() + 6)
 
       const isRecovery = isRecoveryWeek(i, recoveryRhythm, type)
+      if (!isRecovery && weekEnd >= today) loadingWeekOrdinal++
       const targets = calculateWeekTargets({
         blockType: type,
         weekNumber: i,
         blockDurationWeeks: durationWeeks,
         isRecovery,
-        baseVolumeMinutes
+        baseVolumeMinutes,
+        rampBaseMinutes,
+        loadingWeekOrdinal: Math.max(1, loadingWeekOrdinal)
       })
 
       await trainingWeekRepository.create(

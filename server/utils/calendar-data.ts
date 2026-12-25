@@ -188,9 +188,10 @@ export async function getCalendarDataForUser(
   const plannedWorkouts = await prisma.plannedWorkout.findMany({
     where: {
       userId,
+      // Calendar days, unlike the instants of completed workouts.
       date: {
-        gte: rangeStart,
-        lte: rangeEnd
+        gte: calendarStart,
+        lte: calendarEnd
       }
     },
     orderBy: { date: 'asc' }
@@ -511,7 +512,9 @@ export async function getCalendarDataForUser(
     workoutDate.setUTCHours(0, 0, 0, 0)
     const planDate = new Date(p.date)
     planDate.setUTCHours(0, 0, 0, 0)
-    if (!p.completed && planDate < today) {
+    if (!p.completed && p.completionStatus === 'SKIPPED') {
+      status = 'skipped'
+    } else if (!p.completed && planDate < today) {
       status = p.type === 'Rest' ? 'completed_plan' : 'missed'
     }
     const dateKey = p.date.toISOString().split('T')[0] ?? ''
@@ -524,6 +527,7 @@ export async function getCalendarDataForUser(
       type: p.type || 'Workout',
       source: 'planned',
       status,
+      completionStatus: p.completionStatus,
       duration: p.durationSec || 0,
       durationSec: p.durationSec || 0,
       distance: p.distanceMeters,
@@ -576,7 +580,7 @@ export async function getCalendarDataForUser(
   const daySummaries: Record<string, any> = {}
   for (const [dateKey, dateActivities] of activitiesByDate.entries()) {
     activities.push(...dateActivities)
-    const planned = dateActivities.filter((a) => a.source === 'planned')
+    const planned = dateActivities.filter((a) => a.source === 'planned' && a.status !== 'skipped')
     const completed = dateActivities.filter((a) => a.source === 'completed')
     daySummaries[dateKey] = {
       readinessScore: wellnessByDate.get(dateKey)?.recoveryScore ?? null,

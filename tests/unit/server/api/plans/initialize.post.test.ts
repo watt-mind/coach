@@ -4,21 +4,27 @@ const h = vi.hoisted(() => ({
   findGoal: vi.fn(),
   findDrafts: vi.fn(),
   generate: vi.fn(),
-  createPlan: vi.fn()
+  createPlan: vi.fn(),
+  assertQuota: vi.fn()
 }))
 
-vi.mock('../../../../../server/utils/db', () => ({
-  prisma: {
+vi.mock('../../../../../server/utils/db', () => {
+  const prisma = {
     goal: { findUnique: h.findGoal },
     user: { findUnique: vi.fn().mockResolvedValue({}) },
-    trainingPlan: { findMany: h.findDrafts },
-    workout: { aggregate: vi.fn().mockResolvedValue({ _sum: {} }) }
+    workout: { aggregate: vi.fn().mockResolvedValue({ _sum: {} }) },
+    trainingPlan: { deleteMany: vi.fn() },
+    trainingWeek: { findMany: vi.fn().mockResolvedValue([]) },
+    plannedWorkout: { findMany: vi.fn().mockResolvedValue([]) },
+    $queryRaw: h.findDrafts,
+    $transaction: async (run: (tx: unknown) => unknown) => run(prisma)
   }
-}))
+  return { prisma }
+})
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn().mockResolvedValue({ id: 'user-1' })
 }))
-vi.mock('../../../../../server/utils/quotas/http', () => ({ assertQuotaAllowed: vi.fn() }))
+vi.mock('../../../../../server/utils/quotas/http', () => ({ assertQuotaAllowed: h.assertQuota }))
 vi.mock('../../../../../server/utils/gemini', () => ({ generateStructuredAnalysis: h.generate }))
 vi.mock('../../../../../server/utils/repositories/trainingPlanRepository', () => ({
   trainingPlanRepository: { create: h.createPlan }
@@ -115,6 +121,16 @@ describe('POST /api/plans/initialize plan length (CW-1272)', () => {
 
   it('keeps the number of weeks when an older app sends only the end', async () => {
     expect(await weeksOf({ endDate: '2027-03-01T23:59:59.000Z' })).toBe(8)
+  })
+
+  it('changes nothing and uses no quota for a plan that is too short', async () => {
+    const goal = { targetDate: new Date('2027-01-24T00:00:00Z') }
+
+    await expect(weeksOf({}, goal)).rejects.toMatchObject({ statusCode: 400 })
+
+    expect(h.assertQuota).not.toHaveBeenCalled()
+    expect(h.generate).not.toHaveBeenCalled()
+    expect(h.findDrafts).not.toHaveBeenCalled()
   })
 
   it('accepts an event in the fourth week and refuses one in the third', async () => {

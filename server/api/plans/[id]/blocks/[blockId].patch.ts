@@ -8,8 +8,10 @@ import {
   queueMovedPlannedWorkouts,
   removeGeneratedPlannedWorkouts
 } from '../../../../utils/planned-workout-service'
+import { getRampBaseMinutes } from '../../../../utils/plans/recent-volume'
 import {
   calculateWeekTargets,
+  countLoadingWeeks,
   deriveBaseVolumeMinutesFromWeeks,
   isRecoveryWeek
 } from '../../../../utils/plans/week-targets'
@@ -58,6 +60,8 @@ export default defineEventHandler(async (event) => {
 
   const today = getUserLocalDate(await getUserTimezone(user.id))
 
+  const rampBaseMinutes = durationWeeks === undefined ? null : await getRampBaseMinutes(user.id)
+
   let movedPublishedIds: string[] = []
   let queuedRemovals = 0
   const result = await prisma.$transaction(async (tx) => {
@@ -99,6 +103,12 @@ export default defineEventHandler(async (event) => {
         const recoveryRhythm =
           recoveryWeekIndex || block.recoveryWeekIndex || (block.plan as any).recoveryRhythm || 4
 
+        const planWeeks = await tx.trainingWeek.findMany({
+          where: { block: { trainingPlanId: planId } },
+          select: { isRecovery: true, startDate: true, endDate: true }
+        })
+        let loadingWeekOrdinal = countLoadingWeeks(planWeeks, today, lastWeek.endDate)
+
         for (let i = 1; i <= deltaWeeks; i++) {
           const newWeekNumber = block.durationWeeks + i
           const startDate = new Date(lastWeek.endDate)
@@ -108,12 +118,15 @@ export default defineEventHandler(async (event) => {
           endDate.setUTCDate(endDate.getUTCDate() + 6)
 
           const isRecovery = isRecoveryWeek(newWeekNumber, recoveryRhythm, blockType)
+          if (!isRecovery && endDate >= today) loadingWeekOrdinal++
           const targets = calculateWeekTargets({
             blockType,
             weekNumber: newWeekNumber,
             blockDurationWeeks: durationWeeks,
             isRecovery,
-            baseVolumeMinutes
+            baseVolumeMinutes,
+            rampBaseMinutes,
+            loadingWeekOrdinal: Math.max(1, loadingWeekOrdinal)
           })
 
           await trainingWeekRepository.create(

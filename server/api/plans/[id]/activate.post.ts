@@ -15,6 +15,7 @@ import { sportSettingsRepository } from '../../../utils/repositories/sportSettin
 import { buildTemplateStructureWriteData } from '../../../utils/canonical-planned-workout-write'
 import { checkQuota } from '../../../utils/quotas/engine'
 import { parsePlanStartDate } from '../../../utils/plans/start-date'
+import { assertTemplateHasWorkouts } from '../../../utils/plans/template-content'
 import { templateWeekday, templateWorkoutDate } from '../../../utils/plans/template-dates'
 import {
   clearFuturePlanWorkouts,
@@ -52,6 +53,8 @@ export default defineEventHandler(async (event) => {
   if (plan.status !== 'DRAFT' && !plan.isTemplate) {
     return { success: true, message: 'Plan is already active or archived' }
   }
+
+  if (plan.isTemplate) assertTemplateHasWorkouts(plan)
 
   const body = await readBody(event).catch(() => ({}))
   const timezone = await getUserTimezone(userId)
