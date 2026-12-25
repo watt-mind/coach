@@ -312,9 +312,10 @@ async function buildIntervalsWellnessContext(userId: string, records: any[]) {
   const timezone = await getUserTimezone(userId)
   const localToday = getUserLocalDate(timezone)
 
-  // Without a choice, only a small value is unclear.
+  // Except on the HRV4Training scale, only a small value is unclear.
   const isUnclear = ({ readiness }: any) =>
-    typeof readiness === 'number' && (Boolean(readinessScale) || (readiness > 0 && readiness <= 10))
+    typeof readiness === 'number' &&
+    (readinessScale === 'HRV4TRAINING' || (readiness > 0 && readiness <= 10))
   const days = records.flatMap((record) => parseIntervalsWellnessDate(record?.id) ?? [])
   const readinessHistory =
     needsReadinessHistory(readinessScale) &&
@@ -379,7 +380,7 @@ function readinessBefore(history: ReadinessHistory, day: Date): number[] {
 
 /** Whether earlier raw values are needed to read a readiness. */
 function needsReadinessHistory(scale: string | undefined) {
-  return !scale || scale === 'HRV4TRAINING'
+  return !scale || scale === 'STANDARD' || scale === 'HRV4TRAINING'
 }
 
 /**
