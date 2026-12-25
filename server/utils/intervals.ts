@@ -1763,16 +1763,12 @@ export function normalizeIntervalsWellness(
           readiness = 50
         }
       } else {
-        // Not enough data, can't normalize properly, but let's not treat it as 1-10
-        // Maybe just keep it as is? Or default to 50?
-        // User said it floats in narrow band. Without history we can't do much.
-        // Let's at least ensure it's > 10 so UI treats it as % if possible,
-        // but raw values like 7.6 are < 10.
-        // If we don't have history, maybe we can't support HRV4Training properly yet.
-        // For now, let's keep it raw if no history, but clamp it to 1-100 for DB safety if it was somehow larger.
+        // A raw value such as 7.6 is neither out of 10 nor a percentage, so without a range to
+        // compare it with the readiness is unknown. The raw data keeps it for the range.
+        readiness = readiness > 10 ? Math.round(readiness) : null
       }
       // Clamping for HRV4Training is 1-100
-      readiness = Math.max(1, Math.min(100, readiness))
+      if (readiness !== null) readiness = Math.max(1, Math.min(100, readiness))
     } else {
       // STANDARD (0-100) or Default
       if (readiness > 10) {
@@ -1828,7 +1824,8 @@ export function normalizeIntervalsWellness(
 
     // Recovery
     readiness: readiness,
-    recoveryScore: readiness && readiness > 10 ? readiness : readiness ? readiness * 10 : null, // Map 1-10 to 10-100 if needed, or use direct % if > 10
+    // HRV4Training readiness is a percentage by now, the others are out of 10.
+    recoveryScore: readiness && (readinessScale === 'HRV4TRAINING' ? readiness : readiness * 10),
 
     // Subjective
     soreness: mapIntervalsSoreness(wellness.soreness),

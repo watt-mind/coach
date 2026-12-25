@@ -188,6 +188,21 @@ describe('analytics presets data', () => {
     expect(chart.datasets[0].data.map((point: any) => point.x)).toEqual([90])
   })
 
+  it('plots a readiness that was entered as a percentage as it is', async () => {
+    mocks.scope.mockResolvedValue(['a'])
+    mocks.users.mockResolvedValue([{ id: 'a', timezone: 'UTC' }])
+    const history = [{ source: 'manual_edit', changes: { readiness: { old: null, new: 8 } } }]
+    mocks.wellness.mockResolvedValue([
+      { userId: 'a', date: new Date('2026-11-08T00:00:00Z'), readiness: 8, history }
+    ])
+    mocks.workouts.mockResolvedValue([workout('one', { tss: 50 })])
+
+    const chart = await run('correlation', { mode: 'readiness-performance' })
+
+    expect(chart.datasets[0].data.map((point: any) => point.x)).toEqual([8])
+    expect(mocks.wellness.mock.calls[0]![0].select.history).toBe(true)
+  })
+
   it('bounds wellness of a rolling range by the athlete calendar days', async () => {
     mocks.users.mockResolvedValue([{ id: 'a', timezone: 'Pacific/Auckland' }])
 

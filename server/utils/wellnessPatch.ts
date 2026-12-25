@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
 import { Prisma } from '@prisma/client'
 import { z } from 'zod/v3'
+import { readinessOutOf } from '../../shared/readiness'
 import { requireAuth } from './auth-guard'
 import { prisma } from './db'
 import { bodyMeasurementService } from './services/bodyMeasurementService'
@@ -164,6 +165,14 @@ export async function handleWellnessPatch(
     }
   }
 
+  // Our own form sends only what was changed, as a percentage. So a 7 over a device's 7/10 is an edit
+  // to 7%. Other clients may send the stored number back.
+  const isRescaledReadiness =
+    event.context?.authType === 'session' &&
+    incomingData.readiness != null &&
+    incomingData.readiness === wellness.readiness &&
+    readinessOutOf(wellness.readiness, wellness) === 10
+
   const updateData: Record<string, any> = {}
   const changes: Record<string, { old: any; new: any }> = {}
 
@@ -175,7 +184,7 @@ export async function handleWellnessPatch(
         ? currentValue instanceof Date &&
           nextValue instanceof Date &&
           currentValue.toISOString().slice(0, 10) === nextValue.toISOString().slice(0, 10)
-        : currentValue === nextValue
+        : currentValue === nextValue && !(key === 'readiness' && isRescaledReadiness)
 
     if (!isSame) {
       updateData[key] = nextValue

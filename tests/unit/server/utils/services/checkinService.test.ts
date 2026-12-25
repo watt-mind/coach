@@ -209,6 +209,48 @@ describe('a second generation request for the same day', () => {
 })
 
 describe('logged symptoms in the check-in prompt', () => {
+  it.each([
+    ['yesterday', '2026-03-14', false],
+    ['today', '2026-03-15', true]
+  ])('counts a note of %s without an end as active: %s, %s', async (_day, start, isActive) => {
+    vi.clearAllMocks()
+    const { prisma } = await import('../../../../../server/utils/db')
+    const { getUserTimezone } = await import('../../../../../server/utils/date')
+    const { generateStructuredAnalysis } = await import('../../../../../server/utils/gemini')
+    const { getCurrentFitnessSummary, calculateProjectedPMC } =
+      await import('../../../../../server/utils/training-stress')
+    vi.mocked(getUserTimezone).mockResolvedValue('UTC')
+    vi.mocked(getCurrentFitnessSummary).mockResolvedValue({ ctl: 0, atl: 0 } as any)
+    vi.mocked(calculateProjectedPMC).mockReturnValue([])
+    for (const model of ['goal', 'event', 'athleteJourneyEvent'] as const) {
+      vi.mocked(prisma[model].findMany).mockResolvedValue([])
+    }
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(dailyCheckinRepository.getHistory).mockResolvedValue([])
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({ questions: [] } as any)
+    vi.mocked(dailyCheckinRepository.updateIfStatus).mockResolvedValue(true)
+    vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([
+      {
+        title: 'Caught a cold',
+        category: 'SICK',
+        startDate: new Date(start),
+        endDate: null,
+        source: 'intervals',
+        rawJson: {}
+      }
+    ] as any)
+
+    await runGenerateDailyCheckin({
+      userId: 'user',
+      checkinId: 'checkin',
+      source: 'auto',
+      date: new Date('2026-03-15')
+    })
+
+    const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0] as string
+    expect(prompt.includes('Caught a cold')).toBe(isActive)
+  })
+
   it("shows the severity out of ten on the athlete's day", async () => {
     vi.clearAllMocks()
     const { prisma } = await import('../../../../../server/utils/db')

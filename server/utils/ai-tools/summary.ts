@@ -100,6 +100,7 @@ export const summaryTools = (userId: string, timezone: string) => ({
               sleepScore: true,
               readiness: true,
               lastSource: true,
+              history: true,
               fatigue: true,
               soreness: true,
               stress: true,
@@ -160,9 +161,11 @@ export const summaryTools = (userId: string, timezone: string) => ({
                 wellness.readiness == null
                   ? null
                   : formatReadiness(wellness.readiness, {
-                      readinessScale: await getReadinessScale(userId),
-                      lastSource: wellness.lastSource
-                    })
+                      ...wellness,
+                      readinessScale: await getReadinessScale(userId)
+                    }),
+              // Only needed for the scale above
+              history: undefined
             }
           : null,
         training_load: {

@@ -883,6 +883,7 @@ async function buildCorrelationChart(
         date: true,
         readiness: true,
         lastSource: true,
+        history: true,
         recoveryScore: true
       }
     }),
@@ -919,8 +920,8 @@ async function buildCorrelationChart(
         item.readiness == null
           ? null
           : readinessPercent(item.readiness, {
-              readinessScale: readinessScales.get(item.userId),
-              lastSource: item.lastSource
+              ...item,
+              readinessScale: readinessScales.get(item.userId)
             }),
       recoveryScore: item.recoveryScore
     })

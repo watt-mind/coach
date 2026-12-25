@@ -246,6 +246,20 @@ describe('WellnessModal sleep and readiness', () => {
     expect(modal.wellnessData.sleepHours).toBe(5.5)
   })
 
+  it('reads each day of the trend on its own scale', async () => {
+    const { wrapper } = await openWith(
+      {
+        id: 'wellness-1',
+        readiness: 7,
+        readinessScale: 'HRV4TRAINING',
+        history: [{ source: 'garmin', changes: 'created' }]
+      },
+      [{ date: '2026-01-01', readiness: 9, readinessOutOf: 10 }]
+    )
+    await vi.waitFor(() => expect((wrapper.vm as any).readinessTrend).toEqual([90]))
+    expect(wrapper.text()).toContain('7/10')
+  })
+
   it('compares readiness on one scale', async () => {
     const { wrapper } = await openWith({ id: 'wellness-1', readiness: 77 }, [
       { date: '2026-01-01', readiness: 7 }

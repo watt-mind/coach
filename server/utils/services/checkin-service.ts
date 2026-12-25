@@ -442,9 +442,8 @@ export async function runGenerateDailyCheckin(
     const activeGoals = filterGoalsForContext(rawActiveGoals, userTimezone, today)
     const activeNotes = calendarNotes.filter((note) => {
       if (note.startDate > today) return false
-      const displayEndDate = getCalendarNoteDisplayEndDate(note)
-      if (!displayEndDate) return note.startDate <= today
-      return displayEndDate >= today
+      // A note without an end is about its own day only, as in the calendar.
+      return (getCalendarNoteDisplayEndDate(note) ?? note.startDate) >= today
     })
 
     // The projection starts after today, so it counts today's completed and open workouts.
@@ -521,8 +520,8 @@ ${formatAthleteIdentity(aiSettings)}
       if (todayMetric.hrv) prompt += `- HRV: ${todayMetric.hrv} ms\n`
       if (todayMetric.readiness) {
         const origin = {
-          readinessScale: await getReadinessScale(userId),
-          lastSource: todayMetric.lastSource
+          ...todayMetric,
+          readinessScale: await getReadinessScale(userId)
         }
         prompt += `- Readiness Score: ${formatReadiness(todayMetric.readiness, origin)}\n`
       }

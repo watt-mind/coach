@@ -511,6 +511,22 @@ It has multiple lines.
         const wellness: any = { readiness: 85 }
         const result = normalizeIntervalsWellness(wellness, userId, date, 'STANDARD')
         expect(result.readiness).toBe(9) // 85 -> 8.5 -> 9
+        expect(result.recoveryScore).toBe(90)
+      })
+
+      it('derives the recovery score of a low HRV4Training readiness on its own scale', () => {
+        const normalize = (historicalRawReadiness: number[]) =>
+          normalizeIntervalsWellness(
+            { readiness: 7.08 } as any,
+            userId,
+            date,
+            'HRV4TRAINING',
+            'STANDARD',
+            { historicalRawReadiness }
+          )
+        expect(normalize([7, 8])).toMatchObject({ readiness: 9, recoveryScore: 9 })
+        // Without a range the raw value says nothing.
+        expect(normalize([])).toMatchObject({ readiness: null, recoveryScore: null })
       })
     })
   })

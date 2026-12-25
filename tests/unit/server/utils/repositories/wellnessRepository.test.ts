@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { wellnessRepository } from '../../../../../server/utils/repositories/wellnessRepository'
+import { formatReadiness } from '../../../../../shared/readiness'
 import { prisma } from '../../../../../server/utils/db'
 import { Prisma } from '@prisma/client'
 
@@ -61,6 +62,33 @@ describe('wellnessRepository', () => {
 
       expect(await save({ ctl: 51, rawJson: { ctl: 51 } })).toBe(false)
       expect(await save({ ctl: 51, hrv: 60 })).toBe(true)
+    })
+
+    it('records a readiness the athlete enters over the same device score', async () => {
+      const row = {
+        id: '1',
+        userId,
+        date,
+        updatedAt: date,
+        readiness: 7,
+        lastSource: 'garmin',
+        history: [{ source: 'garmin', changes: 'created' }]
+      }
+      vi.mocked(prisma.wellness.findUnique).mockResolvedValue(row as any)
+      const save = async (source: string) => {
+        vi.mocked(prisma.wellness.update).mockClear()
+        await wellnessRepository.upsert(
+          userId,
+          date,
+          { readiness: 7 } as any,
+          { readiness: 7 },
+          source
+        )
+        return vi.mocked(prisma.wellness.update).mock.calls[0]![0].data as any
+      }
+
+      expect(formatReadiness(7, await save('manual'))).toBe('7%')
+      expect((await save('garmin')).history).toBeUndefined()
     })
 
     it('should append changes to history when updating', async () => {

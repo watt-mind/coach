@@ -268,6 +268,7 @@ export async function analyzeWellness(
         recoveryScore: true,
         readiness: true,
         lastSource: true,
+        history: true,
         stress: true,
         fatigue: true,
         soreness: true
@@ -292,8 +293,7 @@ export async function analyzeWellness(
         if (hours != null) parts.push(`Sleep:${hours.toFixed(1)}h`)
         if (h.recoveryScore) parts.push(`Rec:${h.recoveryScore}%`)
         if (h.readiness) {
-          const origin = { readinessScale, lastSource: h.lastSource }
-          parts.push(`Ready:${formatReadiness(h.readiness, origin)}`)
+          parts.push(`Ready:${formatReadiness(h.readiness, { ...h, readinessScale })}`)
         }
         return parts.join(' ')
       })
@@ -303,7 +303,7 @@ export async function analyzeWellness(
     const readinessLabel =
       wellness.readiness == null
         ? 'N/A'
-        : formatReadiness(wellness.readiness, { readinessScale, lastSource: wellness.lastSource })
+        : formatReadiness(wellness.readiness, { ...wellness, readinessScale })
 
     // Extract detailed metrics from raw JSON (Whoop/Intervals source)
     const rawData = wellness.rawJson as any

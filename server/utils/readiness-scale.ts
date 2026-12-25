@@ -14,3 +14,23 @@ export async function getReadinessScale(userId: string): Promise<string | null> 
     return null
   }
 }
+
+/** The readiness scales of several athletes, by user ID. */
+export async function getReadinessScales(userIds: string[]): Promise<Map<string, string | null>> {
+  if (userIds.length === 0) return new Map()
+  try {
+    const integrations = await prisma.integration.findMany({
+      where: { userId: { in: userIds }, provider: 'intervals' },
+      select: { userId: true, settings: true }
+    })
+    return new Map(
+      integrations.map(({ userId, settings }) => [
+        userId,
+        (settings as any)?.readinessScale || null
+      ])
+    )
+  } catch (error) {
+    console.warn('[Readiness] Could not read the readiness scales', error)
+    return new Map()
+  }
+}

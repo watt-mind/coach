@@ -226,6 +226,7 @@ export async function buildAthleteContext(
       sleepScore: true,
       readiness: true,
       lastSource: true,
+      history: true,
       fatigue: true,
       soreness: true,
       stress: true,
@@ -603,8 +604,9 @@ export async function buildAthleteContext(
         }
       }
       if (wellness.readiness) {
-        const origin = { readinessScale, lastSource: wellness.lastSource }
-        metrics.push(`Readiness: ${formatReadiness(wellness.readiness, origin)}`)
+        metrics.push(
+          `Readiness: ${formatReadiness(wellness.readiness, { ...wellness, readinessScale })}`
+        )
       }
       if (wellness.injury)
         metrics.push(`Injury: ${wellness.injury} (${getInjuryLabel(wellness.injury)})`)
