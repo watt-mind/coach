@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { bodyMeasurementService } from '../../../server/utils/services/bodyMeasurementService'
 import { ingestWithingsTask } from '../../../trigger/ingest-withings'
 
 const mocks = vi.hoisted(() => ({
@@ -144,41 +145,21 @@ describe('Withings ingest', () => {
     })
   })
 
-  it.each([
-    ['garmin created the day', [{ source: 'garmin', changes: 'created' }], 8],
-    [
-      'garmin wrote the night later',
-      [
-        { source: 'withings', changes: 'created' },
-        { source: 'garmin', changes: { sleepSecs: { old: 25200, new: 28800 } } }
-      ],
-      8
-    ],
-    [
-      'withings wrote the night',
-      [
-        { source: 'garmin', changes: 'created' },
-        { source: 'withings', changes: { sleepSecs: { old: null, new: 28800 } } },
-        { source: 'garmin', changes: { hrv: { old: null, new: 60 } } }
-      ],
-      7
-    ],
-    [
-      'the athlete corrected a night of withings',
-      [
-        { source: 'withings', changes: 'created' },
-        { source: 'manual_edit', changes: { sleepHours: { old: 7, new: 8 } } }
-      ],
-      7
-    ],
-    ['the athlete created the day', [{ source: 'manual', changes: 'created' }], 7]
-  ])('imports a night unless another device recorded it: %s', async (_, history, hours) => {
-    mocks.rows.set('2026-01-12T00:00:00.000Z', { sleepSecs: 28800, sleepHours: 8, history })
-    mocks.sleeps = [{ date: '2026-01-12', data: { total_sleep_time: 25200 } }]
+  it('records body composition only where cleared values are left out', async () => {
+    const scale = weighIn(1, '2026-01-12T07:00:00Z', 70)
+    mocks.measures = [{ ...scale, measures: [...scale.measures, { type: 6, value: 20, unit: 0 }] }]
 
     await run()
 
-    expect(day('2026-01-12').sleepHours).toBe(hours)
+    expect(bodyMeasurementService.recordWellnessMetrics).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({
+        rawJson: { withings: expect.objectContaining({ fatRatio: 20 }) },
+        stored: day('2026-01-12')
+      }),
+      'withings'
+    )
+    expect(bodyMeasurementService.recordEntry).not.toHaveBeenCalled()
   })
 
   it('finishes the run when a single record cannot be saved', async () => {

@@ -238,6 +238,18 @@ export async function hasActiveStructureGenerationRun(plannedWorkoutId: string):
   return stillActive
 }
 
+/** The run that a workout is waiting for, or null. One that timed out does not count. */
+export async function findActiveStructureGenerationRun(plannedWorkoutId: string) {
+  const run = await prisma.workoutStructureGenerationRun.findFirst({
+    where: { plannedWorkoutId, status: { in: ACTIVE_STATUSES } },
+    orderBy: { createdAt: 'desc' },
+    select: { mode: true, source: true, requestSnapshot: true, startedAt: true, createdAt: true }
+  })
+  if (!run) return null
+  const age = Date.now() - (run.startedAt ?? run.createdAt).getTime()
+  return age > STRUCTURE_GENERATION_RUN_STALE_AFTER_MS ? null : run
+}
+
 export async function supersedeActiveStructureGenerationRuns(
   plannedWorkoutId: string,
   tx?: import('@prisma/client').Prisma.TransactionClient

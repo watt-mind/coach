@@ -1,7 +1,11 @@
 import { createError } from 'h3'
 import { prisma as globalPrisma } from '../db'
 import { toPrismaInputJsonValue } from '../prisma-json'
-import { normalizeTargetPolicy, toLegacyLoadPreference } from '../workout-target-policy'
+import {
+  normalizeTargetPolicy,
+  parseLegacyLoadPreference,
+  toLegacyLoadPreference
+} from '../workout-target-policy'
 import { normalizeTargetFormatPolicy } from '../workout-target-format-policy'
 import { resolveZonesForUpdate } from '../sport-zone-update'
 import { rememberDeletedSportProfiles } from '../deleted-sport-profiles'
@@ -12,6 +16,37 @@ function resolveTargetPolicyAndLoadPreference(setting: any) {
   const loadPreference = toLegacyLoadPreference(targetPolicy.fallbackOrder)
   const targetFormatPolicy = normalizeTargetFormatPolicy(setting?.targetFormatPolicy)
   return { targetPolicy, loadPreference, targetFormatPolicy }
+}
+
+/** The target settings to write to a stored profile: only those that the payload has. */
+function resolveTargetUpdate(existing: any, setting: any) {
+  const update: Record<string, any> = {}
+  if (setting.targetFormatPolicy) {
+    update.targetFormatPolicy = toPrismaInputJsonValue(
+      normalizeTargetFormatPolicy(setting.targetFormatPolicy)
+    )
+  }
+
+  let targetPolicy
+  if (setting.targetPolicy) {
+    targetPolicy = normalizeTargetPolicy(setting.targetPolicy, setting.loadPreference)
+  } else if (setting.loadPreference) {
+    const stored = resolveTargetPolicyAndLoadPreference(existing)
+    const fallbackOrder = parseLegacyLoadPreference(setting.loadPreference)
+    // The preference cannot express RPE, so the same one again must not replace the stored order
+    if (toLegacyLoadPreference(fallbackOrder) !== stored.loadPreference) {
+      targetPolicy = normalizeTargetPolicy({
+        ...stored.targetPolicy,
+        primaryMetric: fallbackOrder[0],
+        fallbackOrder
+      })
+    }
+  }
+  if (targetPolicy) {
+    update.targetPolicy = toPrismaInputJsonValue(targetPolicy)
+    update.loadPreference = toLegacyLoadPreference(targetPolicy.fallbackOrder)
+  }
+  return update
 }
 
 function normalizePersistedSetting(setting: any) {
@@ -215,8 +250,6 @@ export const sportSettingsRepository = {
           if (existing.userId !== userId) {
             throw createError({ statusCode: 404, message: 'Sport settings not found' })
           }
-          const { targetPolicy, loadPreference, targetFormatPolicy } =
-            resolveTargetPolicyAndLoadPreference(setting)
           const zones = resolveZonesForUpdate(existing, setting)
           const updated = await prisma.sportSettings.update({
             where: { id: existing.id, userId },
@@ -242,10 +275,8 @@ export const sportSettingsRepository = {
               paceZones: setting.paceZones || undefined,
               warmupTime: setting.warmupTime,
               cooldownTime: setting.cooldownTime,
-              loadPreference,
               zoneConfiguration: setting.zoneConfiguration || undefined,
-              targetPolicy: toPrismaInputJsonValue(targetPolicy),
-              targetFormatPolicy: toPrismaInputJsonValue(targetFormatPolicy)
+              ...resolveTargetUpdate(existing, setting)
             }
           })
 
@@ -312,10 +343,8 @@ export const sportSettingsRepository = {
             paceZones: setting.paceZones || undefined,
             warmupTime: setting.warmupTime,
             cooldownTime: setting.cooldownTime,
-            loadPreference,
             zoneConfiguration: setting.zoneConfiguration || undefined,
-            targetPolicy: toPrismaInputJsonValue(targetPolicy),
-            targetFormatPolicy: toPrismaInputJsonValue(targetFormatPolicy)
+            ...resolveTargetUpdate(current, setting)
           },
           create: {
             userId,

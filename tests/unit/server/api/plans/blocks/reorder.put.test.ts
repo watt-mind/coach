@@ -224,7 +224,7 @@ describe('PUT /api/plans/:id/blocks/reorder IDOR', () => {
       date: { gte: new Date('2026-01-01T00:00:00.000Z') },
       OR: [{ completed: false }, { completed: null }],
       completionStatus: { not: 'COMPLETED' },
-      completedWorkouts: { none: {} }
+      completedWorkouts: { none: { isDuplicate: false } }
     })
 
     expect(markMovedPlannedWorkouts).toHaveBeenCalledExactlyOnceWith(tx, 'attacker-1', {

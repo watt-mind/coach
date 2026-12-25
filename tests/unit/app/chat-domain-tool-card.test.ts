@@ -1,9 +1,22 @@
 // @vitest-environment happy-dom
+import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import ChatDomainToolCard from '../../../app/components/chat/ChatDomainToolCard.vue'
 
 vi.mock('@tolgee/vue', () => import('../mocks/tolgee-en'))
+
+const { user } = vi.hoisted(() => ({ user: { timezone: 'America/Los_Angeles' } }))
+mockNuxtImport('useAuth', () => () => ({ data: { value: { user } } }) as any)
+
+async function expandedText(toolName: string, response: any) {
+  const wrapper = mount(ChatDomainToolCard, {
+    props: { toolName, status: 'success', response },
+    global: { stubs: { UBadge: { template: '<span><slot /></span>' }, UIcon: true } }
+  })
+  await wrapper.find('button').trigger('click')
+  return wrapper.text().replace(/\s+/g, ' ')
+}
 
 describe('ChatDomainToolCard', () => {
   it('treats patch_nutrition_items as a nutrition tool', () => {
@@ -40,5 +53,51 @@ describe('ChatDomainToolCard', () => {
     expect(icon.attributes('data-name')).toBe('i-ph-fork-knife-bold')
     expect(wrapper.text()).toContain('Patch nutrition items')
     expect(wrapper.text()).toContain('Successfully updated 1 item in snacks.')
+  })
+
+  it.each([
+    ['Pounds', 'ft/in', 'Weight 154.3 lbs', '5\'11"'],
+    ['Kilograms', 'cm', 'Weight 70.0 kg', '180 cm']
+  ])('converts the stored weight and height to %s and %s (CW-1342)', async (...row) => {
+    const [weightUnits, heightUnits, weight, height] = row
+    const text = await expandedText('get_user_profile', {
+      weight: 70,
+      weightUnits,
+      height: 180,
+      heightUnits
+    })
+
+    expect(text).toContain(weight)
+    expect(text).toContain(height)
+  })
+
+  it('shows six feet for a height that rounds up to them', async () => {
+    const text = await expandedText('get_user_profile', { height: 182.6, heightUnits: 'ft/in' })
+    expect(text).toContain('6\'0"')
+  })
+
+  it.each([
+    ['an instant', '2026-01-11T04:00:00Z'],
+    ['a local time without an offset', '2026-01-10T20:00:00']
+  ])('shows %s of a meal in the timezone of the athlete (CW-1342)', async (_label, logged_at) => {
+    const text = await expandedText('log_nutrition_meal', {
+      current_meal_items: [{ id: '1', name: 'Pasta', logged_at }]
+    })
+    expect(text).toContain('Jan 10, 8:00 PM')
+  })
+
+  it('shows wellness events and other dates in the timezone of the athlete', async () => {
+    const event = { id: '1', category: 'FATIGUE', timestamp: '2026-01-11T04:00:00Z' }
+    expect(await expandedText('record_wellness_event', { event })).toContain('Jan 10, 8:00 PM')
+    expect(await expandedText('get_wellness_events', { events: [event] })).toContain(
+      'Jan 10, 8:00 PM'
+    )
+    expect(await expandedText('other_tool', { timestamp: '2026-01-11T04:00:00Z' })).toContain(
+      'Jan 10'
+    )
+    // A calendar date keeps its day.
+    expect(await expandedText('other_tool', { date: '2026-01-11T00:00:00.000Z' })).toContain(
+      'Jan 11'
+    )
   })
 })

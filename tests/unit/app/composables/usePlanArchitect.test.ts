@@ -64,6 +64,15 @@ describe('usePlanArchitect Composable', () => {
     expect(draftPlan.value.blocks.at(-1).name).toBe('architect_default_block')
   })
 
+  it('keeps an explicit zero TSS on a new workout and defaults a missing one', () => {
+    const { draftPlan, addWorkoutFromTemplate } = usePlanArchitect('plan-123')
+
+    addWorkoutFromTemplate('week-1', 0, { title: 'Walk', durationSec: 1200, tss: 0 })
+    addWorkoutFromTemplate('week-1', 1, { title: 'Spin', durationSec: 1200, tss: null })
+
+    expect(draftPlan.value.blocks[0].weeks[0].workouts.map((w: any) => w.tss)).toEqual([0, 20])
+  })
+
   it('appends a week to the end of a later block after a plan-wide renumber', async () => {
     const fetchMock = vi.fn().mockResolvedValue([])
     vi.stubGlobal('$fetch', fetchMock)

@@ -221,29 +221,26 @@ export const WORKOUT_SUPPORT_MATRIX: Record<WorkoutSport, Record<TargetKind, Mat
 }
 
 export function normalizeWorkoutSport(type?: string | null): WorkoutSport {
-  const normalized = String(type || '')
-    .trim()
-    .toLowerCase()
-  if (
-    normalized.includes('ride') ||
-    normalized.includes('bike') ||
-    normalized.includes('cycle') ||
-    normalized === 'virtualride'
-  ) {
-    return 'ride'
-  }
-  if (normalized.includes('run') || normalized.includes('walk') || normalized === 'trailrun') {
-    return 'run'
-  }
+  const normalized = String(type || '').toLowerCase()
+  if (/ride|riding|bike|biking|cycl|\bmtb\b|\bspin/.test(normalized)) return 'ride'
+  if (/run|walk|\bjog|treadmill/.test(normalized)) return 'run'
   if (normalized.includes('swim')) return 'swim'
-  if (
-    normalized.includes('gym') ||
-    normalized.includes('weight') ||
-    normalized.includes('strength')
-  ) {
-    return 'strength'
-  }
+  if (/gym|weight|strength|resistance/.test(normalized)) return 'strength'
   return 'other'
+}
+
+/** Sports without a place of their own in the matrix, by the words that name them. */
+const OTHER_SPORTS =
+  /hik|row|snowboard|ski(?!ll)|skat|kayak|canoe|paddl|surf|sail|yoga|pilates|elliptical|stair|climb|boulder|crossfit|hyrox|hiit|box|martial|golf|tennis|squash|badminton|soccer|football|basketball|baseball|volleyball/
+
+/**
+ * The sport that a type names in free text, or null when it names none, as "Active Recovery" or
+ * an empty type.
+ */
+export function namedWorkoutSport(type?: string | null): string | null {
+  const sport = normalizeWorkoutSport(type)
+  if (sport !== 'other') return sport
+  return OTHER_SPORTS.exec(String(type || '').toLowerCase())?.[0] ?? null
 }
 
 export function getSupportLevel(

@@ -229,5 +229,6 @@
   "scope_tags": "Tag",
   "generation_failed": "Generazione non riuscita",
   "zones_empty": "Nessun dato di allenamento per questo periodo.",
-  "highlights_too_little_data": "Dati insufficienti"
+  "highlights_too_little_data": "Dati insufficienti",
+  "insights_unavailable_selection": "Le analisi IA dettagliate sono disponibili per gli ultimi 7, 14, 30 o 90 giorni, per tutti gli sport e senza filtri per tag."
 }

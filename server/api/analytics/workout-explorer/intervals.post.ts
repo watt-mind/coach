@@ -3,6 +3,7 @@ import { requireAuth } from '../../../utils/auth-guard'
 import { getAccessibleWorkout } from '../../../utils/analyticsScope'
 import { attachStreamToWorkout } from '../../../utils/repositories/workoutStreamRepository'
 import { getLapMetricValues } from '../../../utils/analytics/lap-metrics'
+import { formatUserDate } from '../../../utils/date'
 
 const schema = z.object({
   analysis: z.object({
@@ -35,7 +36,7 @@ export default defineEventHandler(async (event) => {
       id: true,
       title: true,
       date: true,
-      user: { select: { name: true } }
+      user: { select: { name: true, timezone: true } }
     }
   })
 
@@ -61,7 +62,7 @@ export default defineEventHandler(async (event) => {
     labels,
     datasets: [
       {
-        label: `${new Date(workout.date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })} · ${workout.title} · ${athleteLabel}`,
+        label: `${formatUserDate(workout.date, workout.user?.timezone || 'UTC', 'MMM d')} · ${workout.title} · ${athleteLabel}`,
         data: labels.map((_, index) => values[index] ?? null),
         type: 'line'
       }

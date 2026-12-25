@@ -114,10 +114,10 @@ describe('training load after workout changes', () => {
     expect(vi.mocked(recalculateStressAfterDate).mock.calls).toEqual([['user-1', date]])
   })
 
-  it('does not recalculate for a training load that TSS overrides', async () => {
+  it('recalculates for a training load that replaces the TSS', async () => {
     await patch({ trainingLoad: 70 })
 
-    expect(recalculateStressAfterDate).not.toHaveBeenCalled()
+    expect(vi.mocked(recalculateStressAfterDate).mock.calls).toEqual([['user-1', date]])
   })
 
   it('returns the recalculated loads', async () => {

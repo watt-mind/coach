@@ -229,5 +229,6 @@
   "scope_tags": "Tags",
   "generation_failed": "Genereren mislukt",
   "zones_empty": "Geen trainingsgegevens gevonden voor deze periode.",
-  "highlights_too_little_data": "Te weinig gegevens"
+  "highlights_too_little_data": "Te weinig gegevens",
+  "insights_unavailable_selection": "Gedetailleerde AI-inzichten zijn beschikbaar voor de laatste 7, 14, 30 of 90 dagen, voor alle sporten samen en zonder tagfilter."
 }

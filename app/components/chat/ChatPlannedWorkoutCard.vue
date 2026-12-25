@@ -5,6 +5,7 @@
   import { useTranslate } from '@tolgee/vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
+  import { getStepRepeats } from '~/utils/workout-analytics'
   import { hasRenderableStructure } from '~/utils/workout-structure'
 
   const { activityTypeLabel } = useEnumLabel()
@@ -203,19 +204,15 @@
 
       for (const item of items) {
         const children = Array.isArray(item?.steps) ? item.steps : []
+        const reps = getStepRepeats(item)
         if (children.length > 0) {
-          const repsRaw = Number(item?.reps ?? item?.repeat ?? item?.intervals)
-          const reps = repsRaw > 1 ? repsRaw : 1
           for (let i = 0; i < reps; i++) {
             out.push(...flatten(children, depth + 1))
           }
           continue
         }
 
-        out.push({
-          ...item,
-          _depth: depth
-        })
+        for (let i = 0; i < reps; i++) out.push({ ...item, _depth: depth })
       }
 
       return out

@@ -379,6 +379,22 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     ])
   })
 
+  it('keeps a week target of zero', async () => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    block.weeks[0].tssTarget = 0
+    mocks.prisma.trainingBlock.findUnique.mockResolvedValue(block)
+    mocks.tx.trainingWeek.findMany.mockResolvedValue([
+      { id: 'old-week-1', weekNumber: 1, volumeTargetMinutes: 0, tssTarget: 0, isRecovery: true }
+    ])
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    expect(mocks.tx.trainingWeek.create.mock.calls[0]![0].data).toMatchObject({
+      volumeTargetMinutes: 0,
+      tssTarget: 0
+    })
+  })
+
   it('asks again when a week exceeds its TSS target', async () => {
     const block = await mocks.prisma.trainingBlock.findUnique()
     block.weeks[0].tssTarget = 40

@@ -356,11 +356,9 @@ function normalizeLegacyExerciseToStep(exercise: StrengthExercise): StrengthBloc
       ? exercise.setRows.some((row: any) => String(row?.restOverride || '').trim())
       : false,
     setRows: normalizeStrengthSetRows(
-      Array.from({ length: setCount }, () => ({
-        value,
-        loadValue
-      })),
-      setCount,
+      exercise?.setRows,
+      // Listed sets decide the count; `sets` only expands a summary.
+      exercise?.setRows?.length ? undefined : setCount,
       { value, loadValue }
     )
   })

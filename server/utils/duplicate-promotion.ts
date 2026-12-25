@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { attachStreamsToWorkouts } from './repositories/workoutStreamRepository'
+import { completeLinkedPlan } from './planned-workout-linking'
 import { deduplicationService } from './services/deduplicationService'
 
 /**
@@ -27,20 +28,20 @@ export async function promoteBestDuplicate(
   const hydrated = duplicates.length
     ? await attachStreamsToWorkouts(duplicates, { fields: [] })
     : []
-  const ranked = hydrated
-    .map((copy) => ({ ...copy, score: deduplicationService.calculateCompletenessScore(copy) }))
-    .sort((a, b) => b.score - a.score)
+  const ranked = deduplicationService.rankCopies(hydrated)
   const survivor = ranked[0]
   if (!survivor) return workout.date
 
+  const plannedWorkoutId = survivor.plannedWorkoutId || workout.plannedWorkoutId
   await tx.workout.update({
     where: { id: survivor.id, userId },
     data: {
       isDuplicate: false,
       duplicateOf: null,
-      plannedWorkoutId: survivor.plannedWorkoutId || workout.plannedWorkoutId
+      plannedWorkoutId
     }
   })
+  await completeLinkedPlan(tx, plannedWorkoutId)
   await tx.workout.updateMany({
     where: { userId, id: { in: ranked.slice(1).map((copy) => copy.id) } },
     data: { isDuplicate: true, duplicateOf: survivor.id }

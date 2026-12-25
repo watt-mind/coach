@@ -52,7 +52,8 @@ export const UltrahumanService = {
         {
           id: record.id,
           date: record.date,
-          rawJson: wellness.rawJson
+          rawJson: wellness.rawJson,
+          stored: record
         },
         'ultrahuman'
       )

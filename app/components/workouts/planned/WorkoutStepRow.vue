@@ -382,6 +382,7 @@
   import { moveItem } from '~/utils/reorder'
   import { safeRandomUUID } from '~/utils/uuid'
   import { getTargetForMetric, getUnconvertibleUnit } from '~/utils/step-target-units'
+  import { createDraftStep } from '~/utils/workout-step-draft'
   import { ZONE_COLORS } from '~/utils/zone-colors'
 
   const { t } = useTranslate('planned-workout')
@@ -668,30 +669,25 @@
     emit('update:duration')
   }
 
+  function createStep(name: string, durationSeconds: number, share: number) {
+    return createDraftStep({
+      uid: safeRandomUUID(),
+      name,
+      metric: props.metric,
+      durationSeconds,
+      share,
+      thresholdPace: props.sportSettings?.thresholdPace
+    })
+  }
+
   function addNestedToChild(child: any) {
     const updatedChild = { ...child }
     if (!updatedChild.steps) updatedChild.steps = []
     if (!updatedChild.reps) updatedChild.reps = 2
 
-    const defaultTarget = {
-      value: 1.0,
-      units: props.metric === 'power' ? '%' : props.metric === 'hr' ? 'LTHR' : 'Pace'
-    }
-
     updatedChild.steps = [
       ...updatedChild.steps,
-      {
-        uid: safeRandomUUID(),
-        type: 'Active',
-        name: 'Interval',
-        durationSeconds: 60,
-        duration: 60,
-        _durationMin: 1,
-        [props.metric]: defaultTarget,
-        _intensityStartPct: 100,
-        _intensityEndPct: 100,
-        _isRamp: false
-      }
+      createStep(t.value('steps_default_interval'), 60, 1)
     ]
 
     const idx = props.step.steps.findIndex((s: any) => s.uid === child.uid)
@@ -703,23 +699,7 @@
   function addStepAfterNested(idx: number) {
     const updatedStep = { ...props.step }
     updatedStep.steps = [...props.step.steps]
-    const defaultTarget = {
-      value: 0.7,
-      units: props.metric === 'power' ? '%' : props.metric === 'hr' ? 'LTHR' : 'Pace'
-    }
-
-    updatedStep.steps.splice(idx + 1, 0, {
-      uid: safeRandomUUID(),
-      type: 'Active',
-      name: t.value('steps_default_new'),
-      durationSeconds: 300,
-      duration: 300,
-      _durationMin: 5,
-      [props.metric]: defaultTarget,
-      _intensityStartPct: 70,
-      _intensityEndPct: 70,
-      _isRamp: false
-    })
+    updatedStep.steps.splice(idx + 1, 0, createStep(t.value('steps_default_new'), 300, 0.7))
     emit('update:step', updatedStep)
     emit('update:duration')
   }

@@ -179,6 +179,18 @@ describe('provider writes over user-edited entries', () => {
     expect(prisma.bodyMeasurementEntry.create).not.toHaveBeenCalled()
   })
 
+  it('restores an entry removed by a wellness clear only for the athlete', async () => {
+    found({ ...entry, isDeleted: true })
+
+    await bodyMeasurementService.recordEntry(input)
+    expect(prisma.bodyMeasurementEntry.update).not.toHaveBeenCalled()
+
+    await bodyMeasurementService.recordEntry({ ...input, athleteEntry: true })
+    expect(prisma.bodyMeasurementEntry.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ value: 82, isDeleted: false }) })
+    )
+  })
+
   it('still updates an unedited entry', async () => {
     found(entry)
     await bodyMeasurementService.recordEntry(input)

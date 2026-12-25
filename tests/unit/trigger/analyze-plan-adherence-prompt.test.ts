@@ -95,3 +95,14 @@ describe('buildPlanAdherencePrompt', () => {
     )
   })
 })
+
+describe('buildPlanAdherencePrompt run cadence', () => {
+  it('writes a one-leg run cadence in steps per minute', () => {
+    const prompt = buildPlanAdherencePrompt(
+      { type: 'Run', durationSec: 1800, averageCadence: 83, user: {}, rawJson: {} },
+      { title: 'Easy Run', type: 'Run', durationSec: 1800 }
+    )
+
+    expect(prompt).toContain('- Avg Cadence: 166spm')
+  })
+})

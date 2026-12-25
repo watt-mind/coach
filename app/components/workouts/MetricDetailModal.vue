@@ -129,6 +129,12 @@
 </template>
 
 <script setup lang="ts">
+  import {
+    isRunningCadenceFamily,
+    resolveCadenceUnit,
+    toCanonicalCadence,
+    toCanonicalCadenceStream
+  } from '#shared/cadence'
   import { currentDateLocale } from '~/utils/date-locale'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
@@ -283,6 +289,9 @@
     }
 
     if (!streamKey.value) return []
+    if (streamKey.value === 'cadence') {
+      return toCanonicalCadenceStream(props.streams.cadence || [], props.activityType)
+    }
     return props.streams[streamKey.value] || []
   })
 
@@ -318,7 +327,7 @@
     if (streamKey.value === 'velocity') {
       return showVelocityAsSpeed.value ? getVelocityUnitLabel(distanceUnits.value) : 'm/s'
     }
-    if (streamKey.value === 'cadence') return 'rpm'
+    if (streamKey.value === 'cadence') return resolveCadenceUnit(props.activityType)
     return ''
   })
 
@@ -481,7 +490,14 @@
       history.value = {
         activityType: (result as any)?.activityType || null,
         currentDate: (result as any)?.currentDate || null,
-        points: ((result as any)?.points || []) as HistoryPoint[]
+        points: (((result as any)?.points || []) as HistoryPoint[]).map((point) =>
+          streamKey.value === 'cadence'
+            ? {
+                ...point,
+                value: toCanonicalCadence(point.value, isRunningCadenceFamily(props.activityType))!
+              }
+            : point
+        )
       }
     } catch (e: any) {
       history.value = { activityType: null, currentDate: null, points: [] }

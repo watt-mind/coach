@@ -182,6 +182,12 @@
   import draggable from 'vuedraggable'
   import { moveItem } from '~/utils/reorder'
   import { getTargetForMetric, getUnconvertibleUnit } from '~/utils/step-target-units'
+  import {
+    cleanDraftSteps,
+    createDraftStep,
+    rescaleSteps,
+    toDurationMin
+  } from '~/utils/workout-step-draft'
   import WorkoutStepRow from './WorkoutStepRow.vue'
 
   const { t } = useTranslate('planned-workout')
@@ -291,8 +297,6 @@
     activeMetric.value = newMetric
     targetPolicyChangeNotice.value = notice
     editedSteps.value = migrateStepsToMetric(editedSteps.value, newMetric, previousMetric)
-    originalSteps.value = migrateStepsToMetric(originalSteps.value, newMetric, previousMetric)
-    if (durationFactor.value !== 1) applyScaling()
     if (previousMetric !== newMetric && !notice) {
       targetPolicyChangeNotice.value = t.value('steps_policy_changed', {
         from: t.value(`steps_metric_upper_${previousMetric}`),
@@ -315,7 +319,9 @@
   }
 
   const durationFactor = ref(1)
-  const originalSteps = ref<any[]>([])
+  // The scale the durations in `editedSteps` are written in.
+  let appliedFactor = 1
+  /** The only draft: every edit and the scaling work on it. */
   const editedSteps = ref<any[]>([])
 
   function generateUid() {
@@ -393,11 +399,6 @@
     return { _intensityStartPct: intensity, _intensityEndPct: intensity, _isRamp: false }
   }
 
-  // Minutes shown in the duration input; fractions keep short intervals visible.
-  function toDurationMin(seconds: number) {
-    return Math.round((seconds / 60) * 100) / 100
-  }
-
   function initializeSteps(sourceSteps: any[]) {
     return sourceSteps.map((step) => {
       const s = JSON.parse(JSON.stringify(step)) // Deep copy
@@ -405,29 +406,34 @@
       const dur = s.durationSeconds || s.duration || 0
       s._durationMin = toDurationMin(dur)
 
-      Object.assign(s, readIntensity(s, activeMetric.value))
+      // An unresolved target has no value to read, only what the athlete typed.
+      if (
+        s._intensityStartPct === undefined ||
+        !getTargetForMetric(s, activeMetric.value)?.unresolved
+      )
+        Object.assign(s, readIntensity(s, activeMetric.value))
 
       if (s.steps) s.steps = initializeSteps(s.steps)
       return s
     })
   }
 
-  // Initial load
-  originalSteps.value = JSON.parse(JSON.stringify(props.steps))
-  editedSteps.value = initializeSteps(originalSteps.value)
+  editedSteps.value = initializeSteps(props.steps)
 
-  // Watch for external changes if not currently saving
+  let emittedSteps: any[] | null = null
+
+  // The parent sends new steps after a reload, and this draft back after an edit in its chart.
   watch(
     () => props.steps,
     (newSteps) => {
-      if (!props.saving) {
-        originalSteps.value = JSON.parse(JSON.stringify(newSteps))
-        if (durationFactor.value === 1) {
-          editedSteps.value = initializeSteps(originalSteps.value)
-        }
+      if (props.saving || toRaw(newSteps) === emittedSteps) return
+      const isDraft = newSteps.some((step) => step._durationMin !== undefined)
+      if (!isDraft) {
+        durationFactor.value = 1
+        appliedFactor = 1
       }
-    },
-    { deep: true }
+      editedSteps.value = initializeSteps(newSteps)
+    }
   )
 
   // Re-initialize steps when external preference changes
@@ -524,165 +530,61 @@
   watch(
     editedSteps,
     (newVal) => {
-      emit('update:steps', cleanForOutput(newVal))
+      emittedSteps = JSON.parse(JSON.stringify(newVal))
+      emit('update:steps', emittedSteps)
     },
     { deep: true }
   )
 
   function applyScaling() {
-    const factor = durationFactor.value
-    editedSteps.value = scaleStepsRecursive(originalSteps.value, factor)
-  }
-
-  function scaleStepsRecursive(steps: any[], factor: number): any[] {
-    return steps.map((s) => {
-      const news = JSON.parse(JSON.stringify(s)) // Deep copy
-      if (!news.uid) news.uid = generateUid()
-
-      // Scale duration
-      if (s.durationSeconds) news.durationSeconds = Math.round(s.durationSeconds * factor)
-      if (s.duration) news.duration = Math.round(s.duration * factor)
-      if (s.distance) news.distance = Math.round(s.distance * factor)
-      news._durationMin = toDurationMin(news.durationSeconds || news.duration || 0)
-
-      Object.assign(news, readIntensity(s, activeMetric.value))
-
-      if (s.steps) news.steps = scaleStepsRecursive(s.steps, factor)
-      return news
-    })
+    editedSteps.value = rescaleSteps(editedSteps.value, appliedFactor, durationFactor.value)
+    appliedFactor = durationFactor.value
   }
 
   function updateStep(idx: number, updatedStep: any) {
     editedSteps.value[idx] = updatedStep
-    if (durationFactor.value === 1) {
-      originalSteps.value[idx] = JSON.parse(JSON.stringify(updatedStep))
-    }
   }
 
-  function createNewStep(name = t.value('steps_default_new')): any {
-    const baseStep = {
+  function createNewStep(name = t.value('steps_default_new'), durationSeconds = 300, share = 0.7) {
+    return createDraftStep({
       uid: generateUid(),
-      type: 'Active',
       name,
-      durationSeconds: 300,
-      duration: 300,
-      _durationMin: 5,
-      _intensityStartPct: 70,
-      _intensityEndPct: 70,
-      _isRamp: false
-    }
-
-    const target: any = { value: 0.7 }
-    if (activeMetric.value === 'power') {
-      return { ...baseStep, power: { ...target, units: '%' } }
-    } else if (activeMetric.value === 'hr') {
-      return { ...baseStep, heartRate: { ...target, units: 'LTHR' } }
-    } else {
-      const threshold = Number(props.sportSettings?.thresholdPace || 0)
-      if (threshold <= 0) {
-        return {
-          ...baseStep,
-          pace: { metric: 'pace', kind: 'freeform', unresolved: true },
-          primaryTarget: 'pace'
-        }
-      }
-      return {
-        ...baseStep,
-        pace: {
-          metric: 'pace',
-          kind: 'relative',
-          relativeToThreshold: { min: 0.7, max: 0.7 },
-          rangeMps: { min: 0.7 * threshold, max: 0.7 * threshold },
-          range: { start: 0.7 * threshold, end: 0.7 * threshold },
-          units: 'm/s'
-        },
-        primaryTarget: 'pace'
-      }
-    }
+      metric: activeMetric.value,
+      durationSeconds,
+      share,
+      thresholdPace: props.sportSettings?.thresholdPace
+    })
   }
 
   function addStep() {
-    const newStep = createNewStep()
-    editedSteps.value.push(newStep)
-    if (durationFactor.value === 1) {
-      originalSteps.value.push(JSON.parse(JSON.stringify(newStep)))
-    }
+    editedSteps.value.push(createNewStep())
   }
 
   function addStepAfter(idx: number) {
-    const newStep = createNewStep()
-    editedSteps.value.splice(idx + 1, 0, newStep)
-    if (durationFactor.value === 1) {
-      originalSteps.value.splice(idx + 1, 0, JSON.parse(JSON.stringify(newStep)))
-    }
+    editedSteps.value.splice(idx + 1, 0, createNewStep())
   }
 
   function addNestedStep(parent: any) {
     if (!parent.steps) parent.steps = []
     if (!parent.reps) parent.reps = 2
-    const newStep = createNewStep(t.value('steps_default_interval'))
-    newStep.durationSeconds = 60
-    newStep.duration = 60
-    newStep._durationMin = 1
-    newStep._intensityStartPct = 100
-    newStep._intensityEndPct = 100
-
-    // Update metric specific target to 100%
-    if (activeMetric.value === 'power') newStep.power.value = 1.0
-    else if (activeMetric.value === 'hr') newStep.heartRate.value = 1.0
-    else {
-      const threshold = Number(props.sportSettings?.thresholdPace || 0)
-      if (threshold > 0) {
-        newStep.pace = {
-          metric: 'pace',
-          kind: 'relative',
-          relativeToThreshold: { min: 1, max: 1 },
-          rangeMps: { min: threshold, max: threshold },
-          range: { start: threshold, end: threshold },
-          units: 'm/s'
-        }
-      }
-    }
-
-    parent.steps.push(newStep)
+    parent.steps.push(createNewStep(t.value('steps_default_interval'), 60, 1))
   }
 
-  // Edits write to the original steps by position, so these follow the new order.
   function reorderSteps(reordered: any[]) {
-    const originals = originalSteps.value
-    if (originals.length === editedSteps.value.length) {
-      originalSteps.value = reordered.map((step) => originals[editedSteps.value.indexOf(step)])
-    }
     editedSteps.value = reordered
   }
 
   function removeStep(index: number) {
     editedSteps.value.splice(index, 1)
-    if (durationFactor.value === 1) {
-      originalSteps.value.splice(index, 1)
-    }
   }
 
   function resetSteps() {
     durationFactor.value = 1
-    editedSteps.value = initializeSteps(originalSteps.value)
-  }
-
-  function cleanForOutput(steps: any[]): any[] {
-    return steps.map((s) => {
-      // Destructure internal properties to exclude them from output
-      // Note: We KEEP 'uid' now as it's used by the chart for interaction
-      const { _durationMin, _intensityStartPct, _intensityEndPct, _isRamp, ...rest } = s
-      const cleaned: any = { ...rest }
-      if (cleaned.steps) cleaned.steps = cleanForOutput(cleaned.steps)
-      return cleaned
-    })
+    applyScaling()
   }
 
   function saveChanges() {
-    const cleaned = cleanForOutput(editedSteps.value)
-    console.log('[StepsEditor] Saving steps. Sample:', cleaned[0])
-    emit('save', cleaned)
+    emit('save', cleanDraftSteps(editedSteps.value))
   }
 
   function formatDuration(seconds: number) {

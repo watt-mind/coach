@@ -117,6 +117,15 @@ export const profileUpdateSchema = z.object({
         thresholdPace: z.number().nullable().optional(),
         paceZones: z.any().optional(),
 
+        // Display choices of the sport form; other stored keys are kept
+        zoneConfiguration: z
+          .object({
+            paceDisplayUnit: z.enum(['PER_KM', 'PER_MILE', 'PER_500M', 'PER_250M']).optional()
+          })
+          .passthrough()
+          .nullable()
+          .optional(),
+
         // General
         warmupTime: z.number().nullable().optional(),
         cooldownTime: z.number().nullable().optional(),

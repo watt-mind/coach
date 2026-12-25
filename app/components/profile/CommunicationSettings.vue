@@ -64,7 +64,7 @@
     billing: true,
     productUpdates: true,
     retentionNudges: true,
-    dailyCoach: true,
+    dailyCoach: false,
     dailyCoachTime: '07:00',
     dailyCoachDays: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'],
     marketing: false,
@@ -87,7 +87,7 @@
         state.billing = data.billing ?? true
         state.productUpdates = data.productUpdates ?? true
         state.retentionNudges = data.retentionNudges ?? true
-        state.dailyCoach = data.dailyCoach ?? true
+        state.dailyCoach = data.dailyCoach ?? false
         state.dailyCoachTime = data.dailyCoachTime ?? '07:00'
         state.dailyCoachDays = data.dailyCoachDays ?? [
           'MONDAY',

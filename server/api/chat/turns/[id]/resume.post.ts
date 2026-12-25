@@ -1,5 +1,6 @@
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
+import { dropStaleSummary } from '../../../../utils/chat/stale-summary'
 import { CHAT_TURN_STATUS } from '../../../../utils/chat/turns'
 import { assertNoUncertainChatChange } from '../../../../utils/chat/uncertain-changes'
 import { chatService } from '../../../../utils/services/chatService'
@@ -38,6 +39,9 @@ export default defineEventHandler(async (event) => {
   )
 
   await prisma.$transaction(async (tx) => {
+    // Serialises with summarize-chat, which writes the summary under the same lock.
+    await tx.$queryRaw`SELECT "id" FROM "ChatRoom" WHERE "id" = ${turn.roomId} FOR UPDATE`
+
     const resumed = await tx.chatTurn.updateMany({
       where: { id: turn.id, status: CHAT_TURN_STATUS.INTERRUPTED },
       data: {
@@ -63,6 +67,16 @@ export default defineEventHandler(async (event) => {
         where: { id: turn.assistantMessageId }
       })
       if (assistantMessage) {
+        const room = await tx.chatRoom.findUnique({
+          where: { id: turn.roomId },
+          select: { metadata: true }
+        })
+        // The new answer keeps the date of the old one, so an incremental summary would skip it.
+        const metadata = await dropStaleSummary(tx, room?.metadata, assistantMessage)
+        if (metadata) {
+          await tx.chatRoom.update({ where: { id: turn.roomId }, data: { metadata } })
+        }
+
         await tx.chatMessage.update({
           where: { id: assistantMessage.id },
           data: {

@@ -488,3 +488,9 @@ export function getEndOfLocalDateUTC(timezone: string, dateStr: string): Date {
     return new Date(`${dateStr}T23:59:59.999Z`)
   }
 }
+
+/** When something entered now for a calendar day (UTC midnight) happened: this time on that day. */
+export function getEntryTimeOnDay(day: Date, timezone: string, now: Date = new Date()): Date {
+  if (getTimestampDateKey(now, timezone) === formatDateUTC(day)) return now
+  return buildZonedDateTimeFromUtcDate(day, formatUserTime(now, timezone), timezone)
+}

@@ -18,6 +18,20 @@ import {
 } from './published-event-removal'
 import { dispatchTask } from './task-dispatcher'
 import { NOT_COMPLETED } from './plan-logic'
+import {
+  buildStructureClearFields,
+  buildStructureEditFields,
+  getStructuredWorkoutStepDurationSec,
+  hasOnlySteps,
+  scaleStructureToDuration
+} from './planned-workout-structure-sync'
+import {
+  findActiveStructureGenerationRun,
+  supersedeActiveStructureGenerationRuns
+} from './structure-generation-run'
+import { restartStructureGeneration } from './planned-workout-structure-trigger'
+import { hasRenderableStructure } from './structured-workout-persistence'
+import { namedWorkoutSport } from '../../shared/workout-support-matrix'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
 import { metabolicService } from './services/metabolicService'
 import { isNutritionTrackingEnabled } from './nutrition/feature'
@@ -432,15 +446,77 @@ export async function processQueuedRemovals(queued: number) {
   }
 }
 
+/** Types can be free text, so a change counts only when both name a sport. */
+function isOtherSport(from: string | null | undefined, to: string) {
+  const oldSport = namedWorkoutSport(from)
+  if (!oldSport) return false
+  if (/^(rest|note)\b/i.test(to)) return true
+  const newSport = namedWorkoutSport(to)
+  return newSport !== null && newSport !== oldSport
+}
+
+/**
+ * What an edit of the sport or the duration does to the steps of a session. Steps of another sport
+ * go; for another duration they are stretched. Either way a generation that still runs worked from
+ * the old values: `restart` starts it again once the edit is saved.
+ */
+async function structureFieldsAfterEdit(
+  existing: any,
+  edit: { type?: string; durationSec?: number }
+) {
+  const sportChanged = Boolean(edit.type && isOtherSport(existing.type, edit.type))
+  const durationChanged = Boolean(edit.durationSec && edit.durationSec !== existing.durationSec)
+  if (!sportChanged && !durationChanged) return { fields: {} }
+
+  const run = await findActiveStructureGenerationRun(existing.id)
+  await supersedeActiveStructureGenerationRuns(existing.id)
+  const superseded = { generationRevision: { increment: 1 } }
+  const hasStructure = hasRenderableStructure(existing.structuredWorkout)
+  // An adjustment changes steps that are there, so without them only a new generation helps.
+  const restart =
+    run && (run.mode === 'generate' || sportChanged || !hasStructure)
+      ? { run, keepOverrides: !sportChanged }
+      : undefined
+  if (sportChanged) {
+    return { fields: hasStructure ? buildStructureClearFields() : superseded, restart }
+  }
+
+  const scaled = scaleStructureToDuration(
+    existing.structuredWorkout,
+    existing.durationSec,
+    edit.durationSec!
+  )
+  // Load and distance belong to the planned duration, which the steps need not have added up to.
+  const oldDurationSec =
+    existing.durationSec || getStructuredWorkoutStepDurationSec(existing.structuredWorkout)
+  const factor = oldDurationSec ? edit.durationSec! / oldDurationSec : 1
+  const stretch = (value: number | null | undefined) => value && Math.round(value * factor)
+  return {
+    fields: {
+      ...superseded,
+      ...(scaled && {
+        ...buildStructureEditFields(scaled, 'USER'),
+        structureRevision: { increment: 1 }
+      }),
+      ...(hasOnlySteps(existing.structuredWorkout) && {
+        distanceMeters: stretch(existing.distanceMeters),
+        tss: stretch(existing.tss)
+      })
+    },
+    restart
+  }
+}
+
 /**
  * Updates a planned workout and its Intervals.icu event. With `publishLocal: false`, a workout
- * that was never published stays in Coach Watts only.
+ * that was never published stays in Coach Watts only. With `restartGeneration: false`, the caller
+ * itself starts a generation after the update.
  */
 export async function updatePlannedWorkoutForUser(
   userId: string,
   workoutId: string,
   body: any,
-  options: { publishLocal?: boolean } = {}
+  options: { publishLocal?: boolean; restartGeneration?: boolean } = {}
 ) {
   const existing = await plannedWorkoutRepository.getById(workoutId, userId, {
     include: { publishTargets: PUBLISHED_EVENT_TARGETS }
@@ -509,7 +585,16 @@ export async function updatePlannedWorkoutForUser(
   const leftDate =
     forcedDate && existing.date && new Date(existing.date).getTime() !== forcedDate.getTime()
 
+  const structureEdit: Awaited<ReturnType<typeof structureFieldsAfterEdit>> =
+    body.structuredWorkout === undefined
+      ? await structureFieldsAfterEdit(existing, {
+          type: body.type,
+          durationSec: body.duration_minutes ? body.duration_minutes * 60 : body.durationSec
+        })
+      : { fields: {} }
+
   const updated = (await plannedWorkoutRepository.update(workoutId, userId, {
+    ...structureEdit.fields,
     ...(forcedDate && { date: forcedDate }),
     ...(leftDate && reopenIfSkipped(existing)),
     ...(leftDate && (await trainingWeekAfterMove(prisma, existing, forcedDate!))),
@@ -529,31 +614,43 @@ export async function updatePlannedWorkoutForUser(
     ...(importPlannedWorkouts && !body.structuredWorkout && { syncStatus: 'PENDING' })
   })) as any
 
-  const newDate = forcedDate || updated.date
-  await refreshFueling(userId, leftDate ? [newDate, existing.date] : [newDate], 'Update')
+  try {
+    const newDate = forcedDate || updated.date
+    await refreshFueling(userId, leftDate ? [newDate, existing.date] : [newDate], 'Update')
 
-  if (importPlannedWorkouts) {
-    const syncResult = await syncPlannedWorkoutToIntervals(
-      isLocal ? 'CREATE' : 'UPDATE',
-      await buildIntervalsSyncPayload(userId, updated, body),
-      userId
-    )
+    if (importPlannedWorkouts) {
+      const syncResult = await syncPlannedWorkoutToIntervals(
+        isLocal ? 'CREATE' : 'UPDATE',
+        await buildIntervalsSyncPayload(userId, updated, body),
+        userId
+      )
 
-    const finalWorkout = await saveIntervalsSyncResult(userId, workoutId, syncResult)
+      const finalWorkout = await saveIntervalsSyncResult(userId, workoutId, syncResult)
+
+      return {
+        success: true,
+        workout: finalWorkout,
+        syncStatus: syncResult.synced ? 'synced' : 'pending',
+        message: syncResult.message || 'Workout updated successfully'
+      }
+    }
 
     return {
       success: true,
-      workout: finalWorkout,
-      syncStatus: syncResult.synced ? 'synced' : 'pending',
-      message: syncResult.message || 'Workout updated successfully'
+      workout: updated,
+      syncStatus: 'local',
+      message: 'Workout updated locally (sync disabled)'
     }
-  }
-
-  return {
-    success: true,
-    workout: updated,
-    syncStatus: 'local',
-    message: 'Workout updated locally (sync disabled)'
+  } finally {
+    // Last, so that the new steps are not published before, or replaced by, this edit. The run it
+    // superseded is gone, so also when the edit could not be published.
+    if (structureEdit.restart && options.restartGeneration !== false && !hasNoDuration(updated)) {
+      await restartStructureGeneration({
+        userId,
+        plannedWorkoutId: workoutId,
+        ...structureEdit.restart
+      })
+    }
   }
 }
 
@@ -671,7 +768,7 @@ export async function movePlannedWorkoutForUser(
     const workouts = await tx.plannedWorkout.findMany({
       where: { id: { in: ids }, userId },
       include: {
-        completedWorkouts: { select: { id: true }, take: 1 },
+        completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 },
         publishTargets: PUBLISHED_EVENT_TARGETS
       }
     })

@@ -1,10 +1,12 @@
 import { isHydrationLikeItem } from '../nutrition/totals'
+import { mealTypeForSlotName } from '../nutrition/meal-pattern'
 import { addDays, endOfDay, format, startOfWeek } from 'date-fns'
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { prisma } from '../db'
 import { getUserTimezone, parseDateTimeInTimezone } from '../date'
 import {
   dailyBaseWindowKey,
+  isMealOfFormerSlotKey,
   mealMatchesWindowSession,
   windowWorkoutIds
 } from '../../../shared/window-keys'
@@ -51,6 +53,46 @@ function toDateKey(value: unknown) {
   const parsed = new Date(value as any)
   if (Number.isNaN(parsed.getTime())) return ''
   return parsed.toISOString().slice(0, 10)
+}
+
+/** How well a slot fits a logged item by its name; 0 when it is the slot of another meal. */
+function slotFit(window: any, item: any) {
+  const key = String(window.windowKey || dailyBaseWindowKey(window.slotName || window.label))
+  const slug = key.split(':')[1] || ''
+  const name = String(window.slotName || slug.replace(/-/g, ' ')).toLowerCase()
+  const itemName = String(item.name || '')
+    .trim()
+    .toLowerCase()
+  if (name && [name, slug.replace(/-/g, ' ')].some((slot) => itemName.startsWith(`[${slot}]`))) {
+    return 3
+  }
+
+  // The logged meal is one of the plural Nutrition arrays ('snacks'), slots are singular ('snack').
+  const mealType = String(item.mealType || '').toLowerCase()
+  const slotMealType = mealTypeForSlotName(name)
+  // "After dinner snack" is a snack: a dinner does not fit it because its name mentions one.
+  if (slotMealType) return slotMealType === mealType ? 2 : 0
+  if (mealType && slug.includes(mealType.replace(/s$/, ''))) return 2
+  // Athletes name slots in their own words. A name that tells no meal leaves it to the time.
+  return 1
+}
+
+/**
+ * The one daily slot that a logged item belongs to: of those open at its time the one whose name
+ * fits best, and of equal ones the one that started last.
+ */
+function slotOfLoggedItem(windows: any[], item: any) {
+  const startOf = (window: any) => new Date(window.startTime).getTime()
+  return windows
+    .filter(
+      (window) =>
+        window?.type === 'DAILY_BASE' &&
+        item.at >= new Date(window.startTime) &&
+        item.at <= new Date(window.endTime)
+    )
+    .map((window) => ({ window, fit: slotFit(window, item) }))
+    .filter(({ fit }) => fit > 0)
+    .sort((a, b) => b.fit - a.fit || startOf(b.window) - startOf(a.window))[0]?.window
 }
 
 function normalizeIngredientName(value: unknown) {
@@ -220,18 +262,37 @@ export const nutritionPlanService = {
     if (!planMeal || !window) return false
 
     return (
-      this.matchPlanMealToWindowKey(planMeal, window) &&
+      this.matchPlanMealToWindowKey(planMeal, window, dayWindows) &&
       mealMatchesWindowSession(planMeal, window, dayWindows)
     )
   },
 
-  matchPlanMealToWindowKey(planMeal: any, window: any) {
+  matchPlanMealToWindowKey(planMeal: any, window: any, dayWindows: any[] = []) {
     const expectedWindowType = this.resolveWindowKey(window)
     if (planMeal.windowType === expectedWindowType) return true
+    if (isMealOfFormerSlotKey(planMeal, window, dayWindows)) return true
 
     // Rows written before stable keys existed stored the bare type. Those can only have referred
     // to the first window of that type on the day, so match them there and nowhere else.
     return planMeal.windowType === window.type && expectedWindowType === `${window.type}#1`
+  },
+
+  /**
+   * The meal saved for a slot before its key changed now takes the current key, so that saving or
+   * generating a meal for the slot finds it instead of adding a second one.
+   */
+  async adoptFormerSlotMeal(planMeals: any[], day: Date, window: any, dayWindows: any[]) {
+    const dateKey = toDateKey(day)
+    const windowType = this.resolveWindowKey(window)
+    const dayMeals = planMeals.filter((meal) => toDateKey(meal.date) === dateKey)
+    if (dayMeals.some((meal) => meal.windowType === windowType)) return null
+
+    const former = dayMeals.find((meal) => isMealOfFormerSlotKey(meal, window, dayWindows))
+    if (!former) return null
+
+    await prisma.nutritionPlanMeal.update({ where: { id: former.id }, data: { windowType } })
+    former.windowType = windowType
+    return former
   },
 
   isWindowMealActive(planMeal: any) {
@@ -518,8 +579,12 @@ export const nutritionPlanService = {
       // The window's clock time, so a manually locked meal doesn't sort to midnight while
       // generated ones sit at their window start.
       let sourceWindow = findWindow(dayWindows, assignment.normalizedWindowType)
-      // Days ahead often have no stored plan yet, but a workout meal needs to know its session.
-      if (!sourceWindow && /WORKOUT|TRANSITION/.test(assignment.normalizedWindowType)) {
+      // Days ahead often have no stored plan yet, but a workout meal needs to know its session, and
+      // a slot named in another script the time that finds a meal under its former key.
+      if (
+        !sourceWindow &&
+        /WORKOUT|TRANSITION|^DAILY_BASE:.*\P{ASCII}/u.test(assignment.normalizedWindowType)
+      ) {
         liveWindows ??= await this.getLiveWindows(userId, dayStartUtc)
         sourceWindow = findWindow(liveWindows, assignment.normalizedWindowType)
       }
@@ -533,6 +598,11 @@ export const nutritionPlanService = {
 
       const plannedWorkoutIds = windowWorkoutIds(sourceWindow)
       if (plannedWorkoutIds.length > 0) Object.assign(targetJson, { plannedWorkoutIds })
+
+      if (sourceWindow) {
+        const windows = dayWindows.includes(sourceWindow) ? dayWindows : liveWindows || []
+        await this.adoptFormerSlotMeal(plan.meals || [], dayStartUtc, sourceWindow, windows)
+      }
 
       const planMeal = await prisma.nutritionPlanMeal.upsert({
         where: {
@@ -711,7 +781,9 @@ export const nutritionPlanService = {
       for (const window of windows) {
         const normalizedWindowType = this.resolveWindowKey(window)
         const key = this.getWindowAssignmentKey(day, normalizedWindowType)
-        const existingMeal = existingMeals.get(key)
+        const existingMeal =
+          existingMeals.get(key) ||
+          (await this.adoptFormerSlotMeal(plan.meals || [], day, window, windows))
 
         if (existingMeal) {
           // Saved for another session: leave it as it is.
@@ -826,12 +898,6 @@ export const nutritionPlanService = {
     })
   },
 
-  inferDailyBaseSlotFromMeal(planMeal: any) {
-    const raw = String(planMeal?.windowType || '')
-    if (!raw.startsWith('DAILY_BASE:')) return ''
-    return raw.split(':')[1] || ''
-  },
-
   buildLoggedItems(nutrition: any, timezone: string, date: Date) {
     const mealTypes = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
     return mealTypes.flatMap((mealType) => {
@@ -859,8 +925,6 @@ export const nutritionPlanService = {
     const end = parseDateTimeInTimezone(relevantWindow.endTime, 'UTC')
     if (!start || !end) return null
 
-    const dailyBaseSlot = this.inferDailyBaseSlotFromMeal(planMeal)
-
     return (
       loggedItems.find((item: any) => {
         if (!item?.id || usedIds.has(item.id)) return false
@@ -872,19 +936,9 @@ export const nutritionPlanService = {
         )
         if (!hasNutrients && isHydrationLikeItem(item)) return false
 
-        if (!dailyBaseSlot) return true
-
-        // Logged items come from the plural Nutrition arrays ('snacks') while slot slugs are
-        // singular ('snack'), so the raw includes() check never matched a logged snack.
-        const normalizedMealType = String(item.mealType || '').toLowerCase()
-        const singularMealType = normalizedMealType.replace(/s$/, '')
-        if (dailyBaseSlot.includes(normalizedMealType)) return true
-        if (singularMealType && dailyBaseSlot.includes(singularMealType)) return true
-
-        const itemName = String(item.name || '')
-          .trim()
-          .toLowerCase()
-        return itemName.startsWith(`[${dailyBaseSlot.replace(/-/g, ' ')}]`)
+        return (
+          relevantWindow.type !== 'DAILY_BASE' || slotOfLoggedItem(windows, item) === relevantWindow
+        )
       }) || null
     )
   },
@@ -1053,15 +1107,28 @@ export const nutritionPlanService = {
     if (!plan) {
       return {
         items: [],
+        excludedMeals: [],
         totals: { ingredients: 0, meals: 0 }
       }
     }
 
-    const eligibleMeals = (plan.meals || []).filter((meal: any) => {
+    const mealsWithIngredients = (plan.meals || []).filter((meal: any) => {
       const status = String(meal.status || '').toUpperCase()
       if (status === 'SKIPPED' || status === 'REPLACED') return false
       return Array.isArray(meal.mealJson?.ingredients) && meal.mealJson.ingredients.length > 0
     })
+
+    // getPlanForRange marks the meals that name a food the athlete excludes today
+    const eligibleMeals = mealsWithIngredients.filter(
+      (meal: any) => !meal.mealJson.namesExcludedFood
+    )
+    const excludedMeals = mealsWithIngredients
+      .filter((meal: any) => meal.mealJson.namesExcludedFood)
+      .map((meal: any) => ({
+        mealId: meal.id,
+        date: toDateKey(meal.date),
+        title: meal.mealJson.title || 'Meal'
+      }))
 
     const grouped = new Map<string, any>()
 
@@ -1113,6 +1180,8 @@ export const nutritionPlanService = {
 
     return {
       items,
+      /** Left out of `items`, because they name a food the athlete now excludes. */
+      excludedMeals,
       totals: {
         ingredients: items.length,
         meals: eligibleMeals.length

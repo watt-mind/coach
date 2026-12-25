@@ -216,6 +216,74 @@ describe('PATCH /api/nutrition/:id/items', () => {
     expect(written.lunch[0].mealType).toBe('lunch')
   })
 
+  describe('an editor that opened an older version', () => {
+    const opened = {
+      id: 'item-1',
+      name: 'Rice',
+      calories: 300,
+      carbs: 50,
+      protein: 5,
+      fat: 1,
+      logged_at: '2026-07-21T07:00:00.000Z'
+    }
+    const save = async (day: object, body: object) => {
+      const nutrition = { ...baseNutrition(), breakfast: [], ...day }
+      vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+      vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(nutrition as any)
+      const handler = await getHandler()
+      await handler({ params: { id: 'n1' }, body: { action: 'update', ...body } } as any)
+      return vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2] as any
+    }
+    const corrected = { ...opened, calories: 400, carbs: 65 }
+    const retimed = { ...opened, logged_at: '2026-07-21T08:00:00.000Z', absorptionType: 'BALANCED' }
+    const sent = { original: { ...opened, meal: 'breakfast' }, originalMealType: 'breakfast' }
+
+    it('changes only the field that was edited', async () => {
+      const written = await save(
+        { breakfast: [corrected] },
+        { mealType: 'breakfast', item: retimed, ...sent }
+      )
+      expect(written.breakfast[0]).toMatchObject({
+        calories: 400,
+        carbs: 65,
+        logged_at: retimed.logged_at
+      })
+    })
+
+    it('rejects a second change of the same field', async () => {
+      await expect(
+        save(
+          { breakfast: [corrected] },
+          { mealType: 'breakfast', item: { ...opened, calories: 350 }, ...sent }
+        )
+      ).rejects.toMatchObject({ statusCode: 409 })
+      expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+    })
+
+    it('leaves the item in the meal it was moved to elsewhere', async () => {
+      const written = await save(
+        { lunch: [opened] },
+        { mealType: 'breakfast', item: retimed, ...sent }
+      )
+      expect(written).not.toHaveProperty('breakfast')
+      expect(written.lunch).toEqual([expect.objectContaining({ logged_at: retimed.logged_at })])
+    })
+
+    it('rejects a move of an item that was moved elsewhere', async () => {
+      await expect(
+        save({ lunch: [opened] }, { mealType: 'dinner', item: opened, ...sent })
+      ).rejects.toMatchObject({ statusCode: 409 })
+    })
+
+    it('saves the whole item for a client that does not send the original', async () => {
+      const written = await save(
+        { breakfast: [corrected] },
+        { mealType: 'breakfast', item: retimed }
+      )
+      expect(written.breakfast[0]).toMatchObject({ calories: 300, logged_at: retimed.logged_at })
+    })
+  })
+
   describe('item identity (action: update)', () => {
     const banana = (id?: string) => ({
       ...(id ? { id } : {}),

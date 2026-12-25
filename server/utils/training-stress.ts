@@ -6,6 +6,7 @@
  * - ATL (Acute Training Load) - 7-day weighted average representing "Fatigue"
  * - TSB (Training Stress Balance) - CTL - ATL representing "Form"
  */
+import type { Prisma } from '@prisma/client'
 import { getStressScore } from '../../shared/training-load'
 import { formatDateUTC, getStartOfLocalDateUTC, getUserLocalDate } from './date'
 import { ATHLETE_EDITED_WHERE, athleteEditedFields } from './wellness-edits'
@@ -198,6 +199,52 @@ function countOwnLoads(
   return own
 }
 
+/** Wellness records with a load that the athlete may have entered; one value is enough. */
+const ENTERED_LOAD_WHERE = {
+  AND: [{ OR: [{ ctl: { not: null } }, { atl: { not: null } }] }, ATHLETE_EDITED_WHERE]
+}
+
+type EnteredLoads = Map<number, Partial<Loads>>
+
+const ENTERED_LOAD_SELECT = { date: true, ctl: true, atl: true, history: true } as const
+
+/** What the athlete entered, each field on its own, by day. */
+function toEnteredLoads(
+  edits: { date: Date; ctl: number | null; atl: number | null; history: unknown }[]
+): EnteredLoads {
+  return new Map(
+    edits.map(({ date, ctl, atl, history }) => {
+      const fields = athleteEditedFields(history, { ctl, atl })
+      return [
+        getUserLocalDate('UTC', date).getTime(),
+        {
+          ...(fields.has('ctl') && ctl !== null && { ctl }),
+          ...(fields.has('atl') && atl !== null && { atl })
+        }
+      ]
+    })
+  )
+}
+
+/** What the athlete entered on the days from `first` to `last`, each field on its own. */
+export async function readEnteredLoads(
+  userId: string,
+  prisma: any,
+  first?: Date,
+  last?: Date
+): Promise<EnteredLoads> {
+  return toEnteredLoads(
+    await prisma.wellness.findMany({
+      where: {
+        userId,
+        date: { ...(first && { gte: first }), ...(last && { lte: last }) },
+        ...ENTERED_LOAD_WHERE
+      },
+      select: ENTERED_LOAD_SELECT
+    })
+  )
+}
+
 /**
  * Correct stored loads that come from a provider with few of the athlete's workouts. Each result
  * depends only on the LOAD_HISTORY_DAYS up to its day, never on the range that was asked for.
@@ -216,28 +263,11 @@ export async function correctStoredLoads(
   })
   if (tooLow.length === 0) return storedLoads
 
-  const edits: { date: Date; ctl: number; atl: number; history: unknown }[] =
-    await prisma.wellness.findMany({
-      where: {
-        userId,
-        date: {
-          gte: addDays(new Date(Math.min(...tooLow)), 1 - LOAD_HISTORY_DAYS),
-          lte: new Date(Math.max(...tooLow))
-        },
-        ctl: { not: null },
-        atl: { not: null },
-        ...ATHLETE_EDITED_WHERE
-      },
-      select: { date: true, ctl: true, atl: true, history: true }
-    })
-  const entered = new Map<number, Partial<Loads>>(
-    edits.map(({ date, ctl, atl, history }) => {
-      const fields = athleteEditedFields(history)
-      return [
-        getUserLocalDate('UTC', date).getTime(),
-        { ...(fields.has('ctl') && { ctl }), ...(fields.has('atl') && { atl }) }
-      ]
-    })
+  const entered = await readEnteredLoads(
+    userId,
+    prisma,
+    addDays(new Date(Math.min(...tooLow)), 1 - LOAD_HISTORY_DAYS),
+    new Date(Math.max(...tooLow))
   )
 
   const corrected = new Map(storedLoads)
@@ -268,6 +298,74 @@ export async function readIntervalsLoads(
   return new Map(rows.map(({ id, ctl, atl }) => [id, { ctl, atl }]))
 }
 
+const LOAD_ROW_SELECT = {
+  id: true,
+  source: true,
+  date: true,
+  tss: true,
+  trainingLoad: true,
+  hrLoad: true,
+  trimp: true,
+  ctl: true,
+  atl: true
+} as const
+
+type LoadWorkoutRow = Prisma.WorkoutGetPayload<{ select: typeof LOAD_ROW_SELECT }>
+
+/** One athlete's workouts and wellness records from a calendar day on, both sorted by date. */
+export interface LoadRows {
+  /** Nothing is missing on this day (a UTC midnight) and after it. */
+  completeFrom: Date
+  workouts: LoadWorkoutRow[]
+  wellness: ({ date: Date } & { [K in keyof Loads]: number | null })[]
+  /** What the athlete entered by hand, by day. */
+  entered: EnteredLoads
+}
+
+/** The history that stored loads are checked against, for the last 30 days and some rest days. */
+const LOAD_ROWS_DAYS = LOAD_HISTORY_DAYS + 60
+
+/** Read what the calculations below need for many athletes at once, instead of one by one. */
+export async function loadRowsForUsers(
+  userIds: string[],
+  prismaClient?: any
+): Promise<Map<string, LoadRows>> {
+  const prisma = prismaClient || (await import('./db')).prisma
+  const completeFrom = addDays(getUserLocalDate('UTC'), -LOAD_ROWS_DAYS)
+  const rows = new Map<string, LoadRows>(
+    userIds.map((userId) => [
+      userId,
+      { completeFrom, workouts: [], wellness: [], entered: new Map() }
+    ])
+  )
+  if (userIds.length === 0) return rows
+
+  // A day earlier, because a local day can start before the UTC day of the same date.
+  const where = { userId: { in: userIds }, date: { gte: addDays(completeFrom, -1) } }
+  const [workouts, wellness, edits] = await Promise.all([
+    prisma.workout.findMany({
+      where: { ...where, isDuplicate: false },
+      orderBy: { date: 'asc' },
+      select: { userId: true, ...LOAD_ROW_SELECT }
+    }),
+    prisma.wellness.findMany({
+      where,
+      orderBy: { date: 'asc' },
+      select: { userId: true, date: true, ctl: true, atl: true }
+    }),
+    prisma.wellness.findMany({
+      where: { ...where, ...ENTERED_LOAD_WHERE },
+      select: { userId: true, ...ENTERED_LOAD_SELECT }
+    })
+  ])
+  for (const { userId, ...workout } of workouts) rows.get(userId)?.workouts.push(workout)
+  for (const { userId, ...entry } of wellness) rows.get(userId)?.wellness.push(entry)
+  for (const { userId, ...edit } of edits) {
+    for (const [day, loads] of toEnteredLoads([edit])) rows.get(userId)?.entered.set(day, loads)
+  }
+  return rows
+}
+
 /**
  * Calculate PMC metrics for a range of calendar days, each given as its UTC midnight
  * Returns array of daily metrics with CTL/ATL/TSB
@@ -281,12 +379,17 @@ export async function calculatePMCForDateRange(
   prismaClient?: any,
   options: {
     timezone?: string
-    /** Calculate this day from its completed workouts, even if loads are stored for it. */
+    /**
+     * Calculate this day from its completed workouts, even if a provider's loads are stored for it.
+     * What the athlete entered stays.
+     */
     recalculateDay?: Date
     /** Show the provider's loads as they are, even if it knows few of the workouts. */
     exactProviderLoads?: boolean
     /** The stored loads of the first day, where the caller has read them. */
     firstDayLoads?: Loads
+    /** Rows read before, used where they reach back far enough. */
+    rows?: LoadRows
   } = {}
 ): Promise<PMCMetrics[]> {
   const prisma = prismaClient || (await import('./db')).prisma
@@ -299,41 +402,26 @@ export async function calculatePMCForDateRange(
 
   // Fetch workouts for TSS calculation, with the history that stored loads are checked against
   const historyStart = options.exactProviderLoads ? firstDay : addDays(firstDay, -LOAD_HISTORY_DAYS)
-  const workouts = await prisma.workout.findMany({
-    where: {
-      userId,
-      date: {
-        gte: startOfLoadDay(historyStart, timezone),
-        lt: startOfLoadDay(addDays(endDateTime, 1), timezone)
-      },
-      isDuplicate: false
-    },
-    orderBy: { date: 'asc' },
-    select: {
-      id: true,
-      source: true,
-      date: true,
-      tss: true,
-      trainingLoad: true,
-      hrLoad: true,
-      trimp: true,
-      ctl: true,
-      atl: true
-    }
-  })
+  const workoutDates = {
+    gte: startOfLoadDay(historyStart, timezone),
+    lt: startOfLoadDay(addDays(endDateTime, 1), timezone)
+  }
+  const rows = options.rows && historyStart >= options.rows.completeFrom ? options.rows : undefined
+  const workouts: LoadWorkoutRow[] = rows
+    ? rows.workouts.filter(({ date }) => date >= workoutDates.gte && date < workoutDates.lt)
+    : await prisma.workout.findMany({
+        where: { userId, date: workoutDates, isDuplicate: false },
+        orderBy: { date: 'asc' },
+        select: LOAD_ROW_SELECT
+      })
 
   // Fetch wellness data for "Source of Truth" CTL/ATL
-  const wellness = await prisma.wellness.findMany({
-    where: {
-      userId,
-      date: { gte: firstDay, lte: endDateTime }
-    },
-    select: {
-      date: true,
-      ctl: true,
-      atl: true
-    }
-  })
+  const wellness: LoadRows['wellness'] = rows
+    ? rows.wellness.filter(({ date }) => date >= firstDay && date <= endDateTime)
+    : await prisma.wellness.findMany({
+        where: { userId, date: { gte: firstDay, lte: endDateTime } },
+        select: { date: true, ctl: true, atl: true }
+      })
 
   let ctl = initialCTL
   let atl = initialATL
@@ -366,6 +454,9 @@ export async function calculatePMCForDateRange(
   const knownLoads = options.exactProviderLoads
     ? storedLoads
     : await correctStoredLoads(userId, prisma, storedLoads, dailyTSS)
+  // Also the days with only one value entered, which have no stored loads
+  const enteredLoads =
+    rows?.entered ?? (await readEnteredLoads(userId, prisma, firstDay, endDateTime))
 
   for (let day = firstDay; day <= endDateTime; day = addDays(day, 1)) {
     const dayKey = day.getTime()
@@ -382,6 +473,7 @@ export async function calculatePMCForDateRange(
       ctl = calculateCTL(ctl, tss)
       atl = calculateATL(atl, tss)
     }
+    ;({ ctl, atl } = { ctl, atl, ...enteredLoads.get(dayKey) })
 
     const workoutCount = dailyWorkouts.get(dayKey) || 0
     results.push({ date: day, ctl, atl, tsb: calculateTSB(ctl, atl)!, tss, workoutCount })
@@ -395,58 +487,152 @@ export async function calculatePMCForDateRange(
  */
 export async function correctWellnessLoads<
   T extends { date: Date; ctl: number | null; atl: number | null }
->(userId: string, wellness: T[]): Promise<T[]> {
-  const times = wellness.map(({ date }) => date.getTime())
+>(
+  userId: string,
+  wellness: T[],
+  options: { timezone?: string; rows?: LoadRows } = {}
+): Promise<T[]> {
+  const times = wellness
+    .filter(({ ctl, atl }) => ctl != null && atl != null)
+    .map(({ date }) => date.getTime())
   if (times.length === 0) return wellness
 
   const [first, last] = [new Date(Math.min(...times)), new Date(Math.max(...times))]
-  const metrics = await calculatePMCForDateRange(first, last, userId)
+  const metrics = await calculatePMCForDateRange(first, last, userId, 0, 0, undefined, options)
   const byDay = new Map(metrics.map(({ date, ctl, atl }) => [date.getTime(), { ctl, atl }]))
   return wellness.map((entry) =>
-    entry.ctl === null || entry.atl === null
+    entry.ctl == null || entry.atl == null
       ? entry
       : { ...entry, ...byDay.get(getUserLocalDate('UTC', entry.date).getTime()) }
   )
+}
+
+/** The same for workouts, whose dates are instants of the athlete's local days. */
+export async function correctWorkoutLoads<
+  T extends { date: Date; ctl: number | null; atl: number | null }
+>(userId: string, workouts: T[], prismaClient?: any): Promise<T[]> {
+  if (!workouts.some(({ ctl, atl }) => ctl != null && atl != null)) return workouts
+
+  const prisma = prismaClient || (await import('./db')).prisma
+  const timezone = await getLoadTimezone(userId, prisma)
+  const corrected = await correctWellnessLoads(
+    userId,
+    workouts.map(({ date, ctl, atl }) => ({ date: getUserLocalDate(timezone, date), ctl, atl }))
+  )
+  return workouts.map((workout, index) => {
+    const { ctl, atl } = corrected[index]!
+    return { ...workout, ctl, atl }
+  })
+}
+
+/** Show the summary's values on its day, also where it left out what is still planned for today. */
+export function applySummaryDay<T extends { date: Date; ctl: number | null; atl: number | null }>(
+  wellness: T[],
+  { ctl, atl, day }: Loads & { day: Date | null }
+): T[] {
+  return wellness.map((entry) =>
+    entry.ctl !== null &&
+    entry.atl !== null &&
+    getUserLocalDate('UTC', entry.date).getTime() === day?.getTime()
+      ? { ...entry, ctl, atl }
+      : entry
+  )
+}
+
+interface LoadSource {
+  loads: Loads
+  day: Date
+  recordedAt: Date | null
+}
+
+/** Where the calculation starts when nothing is stored: at zero, the day before the first workout. */
+async function findTrainingStart(
+  userId: string,
+  prisma: any,
+  timezone: string,
+  beforeDay: Date
+): Promise<LoadSource | null> {
+  const [workout, entry] = await Promise.all([
+    prisma.workout.findFirst({
+      where: { userId, isDuplicate: false, date: { lt: startOfLoadDay(beforeDay, timezone) } },
+      orderBy: { date: 'asc' },
+      select: { date: true }
+    }),
+    // One value entered by hand also starts the calculation.
+    prisma.wellness.findFirst({
+      where: { userId, date: { lt: beforeDay }, ...ENTERED_LOAD_WHERE },
+      orderBy: { date: 'asc' },
+      select: { date: true }
+    })
+  ])
+  const days = [
+    workout && getUserLocalDate(timezone, workout.date),
+    entry && getUserLocalDate('UTC', entry.date)
+  ].filter(Boolean) as Date[]
+  if (days.length === 0) return null
+
+  const firstDay = new Date(Math.min(...days.map((day) => day.getTime())))
+  return { loads: { ctl: 0, atl: 0 }, day: addDays(firstDay, -1), recordedAt: null }
 }
 
 /**
  * The most recent stored loads as they are, optionally only from the days before a calendar day.
  * `exact` prefers what the provider sent over the loads stored with the workouts.
  */
-async function findLatestLoads(
+export async function findLatestLoads(
   userId: string,
   prisma: any,
   timezone: string,
-  { beforeDay, exact }: { beforeDay?: Date; exact?: boolean }
-): Promise<{ loads: Loads; day: Date; recordedAt: Date } | null> {
+  { beforeDay, exact, rows }: { beforeDay?: Date; exact?: boolean; rows?: LoadRows }
+): Promise<LoadSource | null> {
   const stored = { ctl: { not: null }, atl: { not: null } }
   const sentByIntervals = {
     source: 'intervals',
     AND: ['icu_ctl', 'icu_atl'].map((key) => ({ rawJson: { path: [key], gte: 0 } }))
   }
-  const find = (model: any, before?: Date) =>
-    model.findFirst({
+  const find = (model: 'workout' | 'wellness', before?: Date) =>
+    prisma[model].findFirst({
       where: {
         userId,
-        ...(model === prisma.workout && { isDuplicate: false }),
+        ...(model === 'workout' && { isDuplicate: false }),
         ...(before && { date: { lt: before } }),
-        ...(exact && model === prisma.workout ? sentByIntervals : stored)
+        ...(exact && model === 'workout' ? sentByIntervals : stored)
       },
       orderBy: { date: 'desc' },
       select: {
         date: true,
         ctl: true,
         atl: true,
-        ...(model === prisma.workout && { id: true, source: true })
+        ...(model === 'workout' && { id: true, source: true })
       }
     })
-  const [workout, wellness] = await Promise.all([
-    find(prisma.workout, beforeDay && startOfLoadDay(beforeDay, timezone)),
-    find(prisma.wellness, beforeDay)
-  ])
+  const beforeInstant = beforeDay && startOfLoadDay(beforeDay, timezone)
+  const dayOfWorkout = (workout: any) => workout && getUserLocalDate(timezone, workout.date)
+  const dayOfWellness = (wellness: any) => wellness && getUserLocalDate('UTC', wellness.date)
 
-  const workoutDay = workout && getUserLocalDate(timezone, workout.date)
-  const wellnessDay = wellness && getUserLocalDate('UTC', wellness.date)
+  let workout: any
+  let wellness: any
+  if (rows && !exact) {
+    const isLatest =
+      (before?: Date) =>
+      ({ date, ctl, atl }: { date: Date } & { [K in keyof Loads]: number | null }) =>
+        ctl !== null && atl !== null && (!before || date < before)
+    workout = rows.workouts.findLast(isLatest(beforeInstant))
+    wellness = rows.wellness.findLast(isLatest(beforeDay))
+  }
+  // Whatever the rows don't contain is older than their first complete day.
+  const isComplete = [dayOfWorkout(workout), dayOfWellness(wellness)].some(
+    (day) => day && day >= rows!.completeFrom
+  )
+  if (!isComplete) {
+    ;[workout, wellness] = await Promise.all([
+      find('workout', beforeInstant),
+      find('wellness', beforeDay)
+    ])
+  }
+
+  const workoutDay = dayOfWorkout(workout)
+  const wellnessDay = dayOfWellness(wellness)
 
   // Prefer wellness on the same day (it is usually the end-of-day summary)
   if (wellness && (!workout || wellnessDay >= workoutDay)) {
@@ -475,10 +661,11 @@ export async function getInitialPMCValues(
   const firstDay = new Date(beforeDate)
   firstDay.setUTCHours(0, 0, 0, 0)
 
-  const latest = await findLatestLoads(userId, prisma, timezone, {
-    beforeDay: firstDay,
-    exact: options.exactProviderLoads
-  })
+  const latest =
+    (await findLatestLoads(userId, prisma, timezone, {
+      beforeDay: firstDay,
+      exact: options.exactProviderLoads
+    })) ?? (await findTrainingStart(userId, prisma, timezone, firstDay))
   if (!latest) return { ctl: 0, atl: 0 }
 
   // That day, and the rest days between it and the first day of the range
@@ -512,14 +699,18 @@ export async function getCurrentFitnessSummary(
     adjustForTodayUncompletedPlannedTSS?: boolean
     timezone?: string
     exactProviderLoads?: boolean
+    /** Rows read before, used where they reach back far enough. */
+    rows?: LoadRows
   } = {}
 ) {
   const prisma = prismaClient || (await import('./db')).prisma
   const timezone = await getLoadTimezone(userId, prisma, options.timezone)
   const today = getUserLocalDate(timezone)
 
-  const exact = options.exactProviderLoads
-  let source = await findLatestLoads(userId, prisma, timezone, { exact })
+  const { exactProviderLoads: exact, rows } = options
+  let source =
+    (await findLatestLoads(userId, prisma, timezone, { exact, rows })) ??
+    (await findTrainingStart(userId, prisma, timezone, addDays(today, 1)))
   if (!source) {
     return {
       ctl: 0,
@@ -536,7 +727,11 @@ export async function getCurrentFitnessSummary(
   // For pre-workout readiness checks, count only today's completed workouts.
   let recalculateDay: Date | undefined
   if (options.adjustForTodayUncompletedPlannedTSS && source.day.getTime() === today.getTime()) {
-    const previous = await findLatestLoads(userId, prisma, timezone, { beforeDay: today, exact })
+    const previous = await findLatestLoads(userId, prisma, timezone, {
+      beforeDay: today,
+      exact,
+      rows
+    })
     if (previous) {
       source = previous
       recalculateDay = today
@@ -549,7 +744,8 @@ export async function getCurrentFitnessSummary(
     timezone,
     recalculateDay,
     firstDayLoads: source.loads,
-    exactProviderLoads: exact
+    exactProviderLoads: exact,
+    rows
   })
   const { ctl, atl, date: day } = days.at(-1)!
 

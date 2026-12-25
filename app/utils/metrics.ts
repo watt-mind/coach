@@ -53,10 +53,8 @@ export const metricDefinitions: Record<string, MetricDefinition> = {
  * Convert CM to feet and inches
  */
 export function cmToFtIn(cm: number): { ft: number; in: number } {
-  const totalInches = cm / 2.54
-  const ft = Math.floor(totalInches / 12)
-  const inches = Math.round(totalInches % 12)
-  return { ft, in: inches }
+  const totalInches = Math.round(cm / 2.54)
+  return { ft: Math.floor(totalInches / 12), in: totalInches % 12 }
 }
 
 /**
