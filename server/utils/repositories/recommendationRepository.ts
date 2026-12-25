@@ -15,6 +15,7 @@ export const recommendationRepository = {
       sourceType?: string
       priority?: string
       limit?: number
+      select?: Prisma.RecommendationSelect
     }
   ) {
     const where: Prisma.RecommendationWhereInput = { userId }
@@ -37,7 +38,8 @@ export const recommendationRepository = {
     return prisma.recommendation.findMany({
       where,
       orderBy: { generatedAt: 'desc' },
-      take: filters.limit || 50
+      take: filters.limit || 50,
+      ...(filters.select ? { select: filters.select } : {})
     })
   },
 

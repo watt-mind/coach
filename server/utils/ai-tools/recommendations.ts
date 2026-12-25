@@ -193,7 +193,17 @@ export const recommendationTools = (userId: string, timezone: string) => ({
 
       const recs = await recommendationRepository.list(userId, {
         status: 'ACTIVE',
-        limit: 10
+        limit: 10,
+        select: {
+          id: true,
+          generatedAt: true,
+          title: true,
+          description: true,
+          category: true,
+          metric: true,
+          priority: true,
+          isPinned: true
+        }
       })
 
       if (recs.length > 0) {
@@ -261,7 +271,24 @@ export const recommendationTools = (userId: string, timezone: string) => ({
       limit: z.number().optional().default(5)
     }),
     execute: async ({ status = 'ACTIVE', priority, limit = 5 }) => {
-      const recs = await recommendationRepository.list(userId, { status, priority, limit })
+      const recs = await recommendationRepository.list(userId, {
+        status,
+        priority,
+        limit,
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          category: true,
+          metric: true,
+          priority: true,
+          status: true,
+          isPinned: true,
+          sourceType: true,
+          generatedAt: true,
+          completedAt: true
+        }
+      })
 
       return { count: recs.length, recommendations: recs }
     }

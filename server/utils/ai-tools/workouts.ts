@@ -247,7 +247,25 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
       }
 
       const [workouts, total] = await Promise.all([
-        workoutRepository.getForUser(userId, { limit, orderBy: { date: 'desc' }, where }),
+        workoutRepository.getForUser(userId, {
+          limit,
+          orderBy: { date: 'desc' },
+          where,
+          select: {
+            id: true,
+            date: true,
+            title: true,
+            type: true,
+            source: true,
+            tags: true,
+            durationSec: true,
+            ...WORKOUT_LOAD_SELECT,
+            intensity: true,
+            calories: true,
+            rpe: true,
+            feel: true
+          }
+        }),
         workoutRepository.count(userId, { where })
       ])
 
@@ -302,7 +320,17 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
       const workouts = await workoutRepository.getForUser(userId, {
         limit: 5,
         orderBy: { date: 'desc' },
-        where
+        where,
+        select: {
+          id: true,
+          date: true,
+          title: true,
+          type: true,
+          tags: true,
+          durationSec: true,
+          ...WORKOUT_LOAD_SELECT,
+          calories: true
+        }
       })
 
       return workouts.map((w) => ({
@@ -327,17 +355,30 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
     execute: async ({ workout_id }) => {
       try {
         const workoutRecord = (await workoutRepository.getById(workout_id, userId, {
-          include: {
-            plannedWorkout: true
-          }
+          select: {
+            ...Object.fromEntries(COMPLETED_DETAIL_FIELDS.map((field) => [field, true])),
+            date: true,
+            source: true,
+            rawJson: true,
+            plannedWorkout: {
+              select: {
+                ...Object.fromEntries(PLANNED_DETAIL_FIELDS.map((field) => [field, true])),
+                date: true
+              }
+            }
+          } as any
         })) as any
 
         if (!workoutRecord) {
           const planned = await prisma.plannedWorkout.findFirst({
             where: { id: workout_id, userId },
-            include: {
-              trainingWeek: true
-            }
+            select: {
+              ...Object.fromEntries(PLANNED_DETAIL_FIELDS.map((field) => [field, true])),
+              date: true,
+              trainingWeek: {
+                select: Object.fromEntries(TRAINING_WEEK_FIELDS.map((field) => [field, true]))
+              }
+            } as any
           })
 
           if (!planned) return { error: 'Workout not found' }
@@ -448,11 +489,30 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
 
       if (!workout) return { error: 'Workout not found' }
 
-      const { aiAnalysis, updatedAt, ...analysisResult } = workout
+      const {
+        aiAnalysis,
+        updatedAt,
+        overallQualityExplanation,
+        technicalExecutionExplanation,
+        effortManagementExplanation,
+        pacingStrategyExplanation,
+        executionConsistencyExplanation,
+        ...coreAnalysisResult
+      } = workout
       const hasStructuredAnalysis =
         workout.aiAnalysisJson !== null &&
         typeof workout.aiAnalysisJson === 'object' &&
         !Array.isArray(workout.aiAnalysisJson)
+      const analysisResult = hasStructuredAnalysis
+        ? coreAnalysisResult
+        : {
+            ...coreAnalysisResult,
+            overallQualityExplanation,
+            technicalExecutionExplanation,
+            effortManagementExplanation,
+            pacingStrategyExplanation,
+            executionConsistencyExplanation
+          }
 
       let queueResult: Awaited<ReturnType<typeof enqueueWorkoutAnalysis>> | undefined
       const status = workout.aiAnalysisStatus
