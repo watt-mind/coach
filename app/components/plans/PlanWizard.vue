@@ -1605,6 +1605,7 @@
           goalId: selectedGoal.value.id,
           startDate: startDate.value,
           endDate: finalEndDate ? new Date(finalEndDate).toISOString() : undefined,
+          durationWeeks: isEventBased.value ? undefined : durationWeeks.value,
           volumePreference: volumeBucket,
           volumeHours: volumeHours.value,
           strategy: strategy.value,

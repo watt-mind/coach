@@ -68,23 +68,8 @@ async function getPlannedWorkoutSyncSettings(
   }
 }
 
-export async function createPlannedWorkoutForUser(userId: string, body: any) {
-  if (!body.date || !body.title) {
-    throw createError({ statusCode: 400, message: 'Date and title are required' })
-  }
-
-  const trainingWeekId =
-    typeof body.trainingWeekId === 'string' && body.trainingWeekId ? body.trainingWeekId : null
-  if (trainingWeekId) {
-    await plannedWorkoutRepository.assertTrainingWeekOwned(userId, trainingWeekId)
-  }
-
-  const forcedDate = normalizePlannedWorkoutDate(body.date)
-  const startTime = resolveNewWorkoutStartTime(
-    body.startTime,
-    body.type,
-    body.startTime ? null : await getDefaultWorkoutStartTime(userId)
-  )
+/** The checked structure fields of a new workout. Throws when its structure cannot be saved. */
+async function buildNewStructureWrite(userId: string, body: any) {
   const structureSettings = body.structuredWorkout
     ? await sportSettingsRepository.getForActivityType(userId, body.type || 'Ride')
     : null
@@ -117,6 +102,49 @@ export async function createPlannedWorkoutForUser(userId: string, body: any) {
   if (body.structuredWorkout && !structureWrite?.canonical) {
     throw createError({ statusCode: 400, message: 'Invalid structured workout' })
   }
+  return structureWrite
+}
+
+/**
+ * Throws what `createPlannedWorkoutForUser` would refuse in a new workout, without writing anything.
+ * For callers that delete or replace something first.
+ */
+export async function assertPlannedWorkoutCanBeCreated(userId: string, body: any) {
+  if (!body.date || !body.title) {
+    throw createError({ statusCode: 400, message: 'Date and title are required' })
+  }
+  if (Number.isNaN(normalizePlannedWorkoutDate(body.date).getTime())) {
+    throw createError({ statusCode: 400, message: 'Invalid date' })
+  }
+  const structureWrite = await buildNewStructureWrite(userId, body)
+  await buildWorkoutDoc(userId, null, {
+    ...body,
+    ...(structureWrite ? structureWrite.data : {})
+  })
+}
+
+export async function createPlannedWorkoutForUser(
+  userId: string,
+  body: any,
+  options: { publish?: boolean } = {}
+) {
+  if (!body.date || !body.title) {
+    throw createError({ statusCode: 400, message: 'Date and title are required' })
+  }
+
+  const trainingWeekId =
+    typeof body.trainingWeekId === 'string' && body.trainingWeekId ? body.trainingWeekId : null
+  if (trainingWeekId) {
+    await plannedWorkoutRepository.assertTrainingWeekOwned(userId, trainingWeekId)
+  }
+
+  const forcedDate = normalizePlannedWorkoutDate(body.date)
+  const startTime = resolveNewWorkoutStartTime(
+    body.startTime,
+    body.type,
+    body.startTime ? null : await getDefaultWorkoutStartTime(userId)
+  )
+  const structureWrite = await buildNewStructureWrite(userId, body)
   body = {
     ...body,
     ...(structureWrite ? structureWrite.data : {})
@@ -128,7 +156,7 @@ export async function createPlannedWorkoutForUser(userId: string, body: any) {
   let externalId = `adhoc-${Date.now()}`
   let syncStatus = 'LOCAL_ONLY'
 
-  if (integration && importPlannedWorkouts) {
+  if (integration && importPlannedWorkouts && options.publish !== false) {
     try {
       intervalsWorkout = await createIntervalsPlannedWorkout(integration, {
         date: forcedDate,
@@ -162,7 +190,8 @@ export async function createPlannedWorkoutForUser(userId: string, body: any) {
     description: body.description || '',
     type: body.type || 'Ride',
     category: body.category,
-    durationSec: body.durationSec || 3600,
+    // A rest day lasts no time; anything else without a duration counts as an hour.
+    durationSec: body.type === 'Rest' && body.durationSec === 0 ? 0 : body.durationSec || 3600,
     tss: body.tss,
     workIntensity: body.workIntensity,
     fuelingStrategy: body.fuelingStrategy || 'STANDARD',

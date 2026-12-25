@@ -457,3 +457,33 @@ describe('movePlannedWorkoutForUser sync', () => {
     expect(queueSyncOperation).not.toHaveBeenCalled()
   })
 })
+
+describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
+  const create = async (body: Record<string, unknown>, options?: { publish?: boolean }) => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue({ settings: {} } as any)
+    vi.mocked(createIntervalsPlannedWorkout).mockResolvedValue({ id: 7 } as any)
+    vi.mocked(plannedWorkoutRepository.create).mockResolvedValue({ id: 'w1' } as any)
+    await createPlannedWorkoutForUser(
+      'user-1',
+      { date: '2026-07-13', title: 'Day', startTime: '06:00', ...body },
+      options
+    )
+    return vi.mocked(plannedWorkoutRepository.create).mock.calls[0]![0] as any
+  }
+
+  it.each([
+    ['a rest day of no time', { type: 'Rest', durationSec: 0 }, 0],
+    ['a rest day without a duration', { type: 'Rest' }, 3600],
+    ['a ride of no time', { type: 'Ride', durationSec: 0 }, 3600]
+  ])('saves %s', async (_name, body, durationSec) => {
+    expect((await create(body)).durationSec).toBe(durationSec)
+  })
+
+  it('keeps a workout off Intervals.icu when asked to', async () => {
+    const saved = await create({ type: 'Rest', durationSec: 0 }, { publish: false })
+
+    expect(createIntervalsPlannedWorkout).not.toHaveBeenCalled()
+    expect(saved.syncStatus).toBe('LOCAL_ONLY')
+  })
+})
