@@ -4,6 +4,7 @@ import { getServerSession as getBaseSession } from '#auth'
 import { prisma } from './db'
 import { getImpersonatedUserId } from './impersonation'
 import { coachingRepository } from './repositories/coachingRepository'
+import { RESOLVED_FULL_USER_KEY } from './session-lookup'
 import { ACCOUNT_CHANGED_CODE, EXPECTED_USER_HEADER } from '../../shared/account-guard'
 
 export interface CustomSession {
@@ -25,12 +26,25 @@ export interface CustomSession {
   expires: string
 }
 
+const RESOLVED_SESSION_KEY = '_resolvedSession'
+const RESOLVED_SESSION_LOADED_KEY = '_resolvedSessionLoaded'
+
 /**
  * Centralized session utility that handles regular authentication
- * and admin impersonation.
+ * and admin impersonation. Memoizes the resolved session per request on `event.context`.
  */
 export async function getServerSession(event: H3Event): Promise<CustomSession | null> {
-  const session = await resolveSession(event)
+  const ctx = event?.context as Record<string, unknown> | undefined
+  let session: CustomSession | null
+  if (ctx && ctx[RESOLVED_SESSION_LOADED_KEY]) {
+    session = (ctx[RESOLVED_SESSION_KEY] as CustomSession | null) ?? null
+  } else {
+    session = await resolveSession(event)
+    if (ctx) {
+      ctx[RESOLVED_SESSION_KEY] = session
+      ctx[RESOLVED_SESSION_LOADED_KEY] = true
+    }
+  }
   if (session?.user) assertExpectedAccount(event, session.user.id)
   return session
 }
@@ -62,15 +76,21 @@ async function resolveSession(event: H3Event): Promise<CustomSession | null> {
 
   const baseUserId = (session.user as any).id
   if (baseUserId) {
-    const baseUser = await prisma.user.findUnique({
-      where: { id: baseUserId },
-      select: {
-        deactivatedAt: true
+    if ('deactivatedAt' in session.user) {
+      if ((session.user as any).deactivatedAt) {
+        return null
       }
-    })
+    } else {
+      const baseUser = await prisma.user.findUnique({
+        where: { id: baseUserId },
+        select: {
+          deactivatedAt: true
+        }
+      })
 
-    if (!baseUser || baseUser.deactivatedAt) {
-      return null
+      if (!baseUser || baseUser.deactivatedAt) {
+        return null
+      }
     }
   }
 
@@ -91,6 +111,7 @@ async function resolveSession(event: H3Event): Promise<CustomSession | null> {
           userId: targetUser.id,
           originalUserId: (session.user as any).id
         }
+        ;(event.context as Record<string, unknown>)[RESOLVED_FULL_USER_KEY] = targetUser
       }
 
       return {
@@ -129,6 +150,9 @@ async function resolveSession(event: H3Event): Promise<CustomSession | null> {
       })
 
       if (targetUser) {
+        if (event.context) {
+          ;(event.context as Record<string, unknown>)[RESOLVED_FULL_USER_KEY] = targetUser
+        }
         return {
           ...session,
           user: {

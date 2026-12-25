@@ -7,10 +7,8 @@ import { prisma } from '../../utils/db'
 import { getStartOfDaysAgoUTC, getEndOfDayUTC } from '../../utils/date'
 import { LBS_TO_KG } from '../number'
 import { formatPromptHeight, formatPromptWeight } from '../ai-prompt-format'
-import { hasCalculatedPaceZones } from '../athleteMetricsService'
 import { profileUpdateService } from '../services/profileUpdateService'
-import { resolveZonesForUpdate } from '../sport-zone-update'
-import { calculatePaceZones } from '../zones'
+import { movePaceZones, resolveZonesForUpdate } from '../sport-zone-update'
 import type { AiSettings } from '../ai-user-settings'
 
 export const profileTools = (userId: string, timezone: string, aiSettings: AiSettings) => ({
@@ -222,14 +220,7 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
           Math.abs(data.thresholdPace - (existing?.thresholdPace ?? 0)) > 0.001
             ? data.thresholdPace
             : null
-        const paceZones =
-          newPace && hasCalculatedPaceZones(existing ?? {})
-            ? calculatePaceZones(newPace).map((zone, i) => ({
-                ...zone,
-                // The athlete can rename zones
-                name: existing?.paceZones?.[i]?.name ?? zone.name
-              }))
-            : undefined
+        const paceZones = newPace ? movePaceZones(existing ?? {}, newPace) : undefined
 
         const payload = {
           ...data,

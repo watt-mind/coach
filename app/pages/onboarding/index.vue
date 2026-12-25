@@ -139,10 +139,10 @@
       return translated === key ? fallback : translated
     })
 
-  const consentTitle = translateOrFallback('consent.title', 'Welcome to the Future of Training')
+  const consentTitle = translateOrFallback('consent.title', 'Welcome to Coach Watts')
   const consentSubtitle = translateOrFallback(
     'consent.subtitle',
-    "You're just a few clicks away from AI-powered coaching insights. Let's get your account set up for success."
+    'Coach Watts needs your agreement before it can read your workouts and coach you.'
   )
   const consentTermsLabel = translateOrFallback('consent.terms_label', 'Accept Legal Terms')
   const consentTermsAgree = translateOrFallback('consent.terms_agree', 'I agree to the')

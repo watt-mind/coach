@@ -2,7 +2,7 @@ import { defineEventHandler, getQuery, createError } from 'h3'
 import { prisma } from '../../utils/db'
 import { userRepository } from '../../utils/repositories/userRepository'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
-import { attachStreamsToWorkouts } from '../../utils/repositories/workoutStreamRepository'
+import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { calculatePowerZones, calculateHrZones } from '../../utils/zones'
 import { getZoneIndex } from '../../utils/training-metrics'
@@ -67,14 +67,30 @@ export default defineEventHandler(async (event) => {
     startDate = getStartOfLocalDateUTC(timezone, firstDay.toISOString().slice(0, 10))
   }
 
-  // 1. Get user and sport settings
-  const user = await userRepository.getById(userId)
+  // 1. Fetch user, sport settings, and workouts in parallel.
+  const [user, allSportSettings, workoutRecords] = await Promise.all([
+    userRepository.getById(userId),
+    sportSettingsRepository.getByUserId(userId),
+    workoutRepository.getForUser(userId, {
+      startDate,
+      endDate,
+      tags,
+      where: sport ? { type: sport } : undefined,
+      select: {
+        id: true,
+        date: true,
+        ftp: true,
+        type: true // Needed for sport matching
+      }
+    })
+  ])
   if (!user) {
     throw createError({ statusCode: 404, message: 'User not found' })
   }
 
-  const allSportSettings = await sportSettingsRepository.getByUserId(userId)
-  const defaultSettings = await sportSettingsRepository.getDefault(userId)
+  const defaultSettings =
+    allSportSettings.find((setting: any) => setting.isDefault) ||
+    (await sportSettingsRepository.getDefault(userId))
 
   // A stacked weekly chart needs every bucket to use the same boundaries. Using each
   // workout's profile while labeling with the default profile combines incomparable
@@ -100,28 +116,16 @@ export default defineEventHandler(async (event) => {
       ? (displaySettings.hrZones as any[])
       : calculateHrZones(displayLthr, displayMaxHr)
 
-  // 2. Get workouts with streams
-  //
-  // CW-379: the `streams` relation is the legacy V1 table only, and stream
-  // writes have gone to WorkoutStreamV2 for a while now -- selecting it here
-  // silently returned zero zone time for every V2-only athlete. The repository
-  // reads V2 first and falls back to V1, so both generations aggregate.
-  const workoutRecords = await workoutRepository.getForUser(userId, {
-    startDate,
-    endDate,
-    tags,
-    where: sport ? { type: sport } : undefined,
-    select: {
-      id: true,
-      date: true,
-      ftp: true,
-      type: true // Needed for sport matching
-    }
-  })
-
-  // Only time/watts/heartrate are read below, all of which are in the
-  // repository's mandatory baseline -- no optional columns needed.
-  const workouts = await attachStreamsToWorkouts(workoutRecords, { baselineOnly: true })
+  // 2. Fetch only the three series actually aggregated below (time/watts/heartrate),
+  // avoiding velocity, lat/lng, and zone JSON blobs from the full baseline.
+  const streamsByWorkoutId = await workoutStreamRepository.findSeriesByWorkoutIds(
+    workoutRecords.map((workout: any) => workout.id),
+    ['time', 'watts', 'heartrate']
+  )
+  const workouts = workoutRecords.map((workout: any) => ({
+    ...workout,
+    streams: streamsByWorkoutId.get(workout.id) ?? null
+  }))
 
   // 3. Initialize buckets
   const weeklyData = new Map<

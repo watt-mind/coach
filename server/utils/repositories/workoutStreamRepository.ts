@@ -843,7 +843,7 @@ export const workoutStreamRepository = {
    */
   async findSeriesByWorkoutIds(
     workoutIds: string[],
-    series: ReadonlyArray<'time' | 'watts' | 'distance'>
+    series: ReadonlyArray<'time' | 'watts' | 'distance' | 'heartrate'>
   ): Promise<Map<string, NormalizedStream>> {
     if (workoutIds.length === 0) return new Map()
 

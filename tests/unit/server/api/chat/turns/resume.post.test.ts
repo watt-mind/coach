@@ -6,10 +6,11 @@ vi.stubGlobal('getRouterParam', (event: any, name: string) => event.params[name]
 
 const { db, requireAuth, validateRoomAccess, buildMessages, enqueueTurn } = vi.hoisted(() => ({
   db: {
-    chatTurn: { findUnique: vi.fn(), updateMany: vi.fn() },
+    chatTurn: { findUnique: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
     chatMessage: { findUnique: vi.fn(), update: vi.fn() },
     chatRoom: { findUnique: vi.fn(), update: vi.fn() },
     chatTurnToolExecution: { findMany: vi.fn() },
+    $executeRaw: vi.fn(),
     $queryRaw: vi.fn(),
     $transaction: vi.fn()
   },
@@ -54,6 +55,7 @@ describe('POST /api/chat/turns/:id/resume', () => {
       roomId: 'room-1',
       userMessageId: 'message-1',
       assistantMessageId: 'draft-1',
+      lineageId: 'lineage-1',
       status: 'INTERRUPTED',
       metadata: { request: { messages: [], content: 'Log 500 ml' } }
     }
@@ -64,6 +66,7 @@ describe('POST /api/chat/turns/:id/resume', () => {
     enqueueTurn.mockResolvedValue({})
     db.$transaction.mockImplementation((run: any) => run(db))
     db.chatTurn.findUnique.mockImplementation(async () => ({ ...turn }))
+    db.chatTurn.findFirst.mockResolvedValue(null)
     db.chatTurn.updateMany.mockImplementation(async ({ where, data }: any) => {
       if (turn.status !== where.status) return { count: 0 }
       Object.assign(turn, data)

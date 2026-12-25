@@ -12,6 +12,7 @@ import { generateStructuredAnalysis } from '../server/utils/gemini'
 import {
   getUserTimezone,
   getStartOfDaysAgoUTC,
+  getUserLocalDate,
   formatDateUTC,
   formatUserDate
 } from '../server/utils/date'
@@ -236,6 +237,11 @@ For each metric, provide:
   return { analysis, usageId }
 }
 
+// Nutrition days are calendar dates, not instants
+function firstNutritionDay(timezone: string, period: number) {
+  return getUserLocalDate(timezone, getStartOfDaysAgoUTC(timezone, period - 1))
+}
+
 function summarizeNutrition(allNutrition: any[]) {
   const nutrition = allNutrition.filter((n: any) => n.overallScore != null)
   if (nutrition.length === 0) return null
@@ -321,12 +327,13 @@ export async function runGenerateScoreExplanations(
   expiresAt.setHours(expiresAt.getHours() + EXPIRATION_HOURS)
 
   const maxPeriod = Math.max(...PERIODS)
-  const maxStartDate = getStartOfDaysAgoUTC(timezone, maxPeriod)
+  const maxNutritionStartDate = firstNutritionDay(timezone, maxPeriod)
+  const maxWorkoutStartDate = getStartOfDaysAgoUTC(timezone, maxPeriod - 1)
 
   // Fetch the 90-day datasets, user profile, and valid cached explanations once up front.
   const [allNutrition, allWorkouts, user, validCachedExplanations] = await Promise.all([
     nutritionRepository.getForUser(userId, {
-      startDate: maxStartDate,
+      startDate: maxNutritionStartDate,
       orderBy: { date: 'desc' },
       select: {
         date: true,
@@ -343,7 +350,7 @@ export async function runGenerateScoreExplanations(
       }
     }),
     workoutRepository.getForUser(userId, {
-      startDate: maxStartDate,
+      startDate: maxWorkoutStartDate,
       orderBy: { date: 'desc' },
       select: {
         date: true,
@@ -394,7 +401,7 @@ export async function runGenerateScoreExplanations(
 
   logger.log('\n📊 Processing Nutrition...')
   for (const period of PERIODS) {
-    const startMs = getStartOfDaysAgoUTC(timezone, period).getTime()
+    const startMs = firstNutritionDay(timezone, period).getTime()
     const periodNutrition = allNutrition.filter((n: any) => new Date(n.date).getTime() >= startMs)
     const summary = summarizeNutrition(periodNutrition)
     if (!summary) {
@@ -423,7 +430,7 @@ export async function runGenerateScoreExplanations(
 
   logger.log('\n💪 Processing Workouts...')
   for (const period of PERIODS) {
-    const startMs = getStartOfDaysAgoUTC(timezone, period).getTime()
+    const startMs = getStartOfDaysAgoUTC(timezone, period - 1).getTime()
     const periodWorkouts = allWorkouts.filter((w: any) => new Date(w.date).getTime() >= startMs)
     const summary = summarizeWorkouts(periodWorkouts)
     if (!summary) {

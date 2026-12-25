@@ -3,7 +3,7 @@ import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
 import { getServerSession } from '../../utils/session'
 import { subDays } from 'date-fns'
-import { getUserTimezone, getStartOfYearUTC } from '../../utils/date'
+import { getUserTimezone, getStartOfYearUTC, getStartOfDaysAgoUTC } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 import { calculateBestPowers } from '../../utils/analytics/best-power'
 
@@ -114,24 +114,14 @@ export default defineEventHandler(async (event) => {
   const startDate =
     query.days === 'YTD'
       ? getStartOfYearUTC(await getUserTimezone(userId))
-      : subDays(now, Number(query.days) || 90)
+      : getStartOfDaysAgoUTC(await getUserTimezone(userId), (Number(query.days) || 90) - 1)
   const sport = query.sport === 'all' ? undefined : (query.sport as string)
   const tags = parseTagQueryParam(query.tags)
 
   const workoutSelect = { id: true, date: true }
 
-  // 1. Fetch workouts for the selected period (Current Curve)
-  const currentWorkouts = await workoutRepository.getForUser(userId, {
-    startDate,
-    endDate: now,
-    tags,
-    includeDuplicates: false,
-    where: sport ? { type: sport } : undefined,
-    select: workoutSelect
-  })
-
-  // 2. Fetch all-time bests (All-Time Curve)
-  // Two years, widened to the selected period when that is longer, so it never misses a current best
+  // Single query over the union window (two years, widened to the selected period when longer).
+  // Current-period workouts are a subset of this range and filtered in memory.
   const twoYearsAgo = subDays(now, 730)
   const allTimeStartDate = startDate < twoYearsAgo ? startDate : twoYearsAgo
   const allTimeWorkouts = await workoutRepository.getForUser(userId, {
@@ -142,15 +132,23 @@ export default defineEventHandler(async (event) => {
     where: sport ? { type: sport } : undefined,
     select: workoutSelect
   })
+  const currentWorkouts = allTimeWorkouts.filter(
+    (workout: any) => new Date(workout.date) >= startDate
+  )
 
   // Power streams live in WorkoutStreamV2 for anything ingested since the
   // stream migration, with the legacy WorkoutStream table as fallback. Reading
   // the `streams` relation directly would only ever see the legacy table and
-  // return an empty curve for V2-only athletes. The two workout sets overlap
-  // heavily, so resolve the union once instead of fetching streams twice.
-  const powerByWorkoutId = await workoutStreamRepository.findWattsByWorkoutIds([
-    ...new Set([...currentWorkouts, ...allTimeWorkouts].map((workout: any) => workout.id))
-  ])
+  // return an empty curve for V2-only athletes.
+  const powerByWorkoutId = await workoutStreamRepository.findWattsByWorkoutIds(
+    allTimeWorkouts.map((workout: any) => workout.id)
+  )
+
+  // Compute calculateBestPowers once per workout instead of repeating it for currentWorkouts.
+  const bestPowersByWorkoutId = new Map<string, number[]>()
+  for (const [workoutId, power] of powerByWorkoutId.entries()) {
+    bestPowersByWorkoutId.set(workoutId, calculateBestPowers(power.watts, power.time, DURATIONS))
+  }
 
   const processWorkoutsToCurve = (
     workouts: any[],
@@ -168,11 +166,10 @@ export default defineEventHandler(async (event) => {
     // Pass 1: collect every workout's best effort per duration, and the overall
     // best for this workout set.
     workouts.forEach((workout) => {
-      const power = powerByWorkoutId.get(workout.id)
-      if (!power) return
+      const bests = bestPowersByWorkoutId.get(workout.id)
+      if (!bests) return
 
       const workoutDate = new Date(workout.date)
-      const bests = calculateBestPowers(power.watts, power.time, DURATIONS)
 
       DURATIONS.forEach((duration, index) => {
         const best = bests[index]!

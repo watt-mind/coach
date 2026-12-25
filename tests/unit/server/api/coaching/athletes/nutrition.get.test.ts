@@ -22,7 +22,7 @@ vi.mock('../../../../../../server/utils/nutrition/feature', () => ({
   isNutritionTrackingEnabled: enabled
 }))
 vi.mock('../../../../../../server/utils/services/metabolicService', () => ({
-  metabolicService: { calculateFuelingPlanForDate: plan }
+  metabolicService: { calculateFuelingPlansForRange: plan }
 }))
 
 const get = async () => {
@@ -36,7 +36,7 @@ describe('GET coaching athlete nutrition', () => {
   afterAll(() => vi.unstubAllGlobals())
   beforeEach(() => {
     vi.clearAllMocks()
-    plan.mockResolvedValue({ plan: null })
+    plan.mockResolvedValue(new Map())
   })
 
   it('calculates nothing for an athlete with nutrition tracking off', async () => {
@@ -50,9 +50,10 @@ describe('GET coaching athlete nutrition', () => {
     expect(plan).not.toHaveBeenCalled()
   })
 
-  it('names the sodium target as a concentration', async () => {
+  it('names the sodium target as a concentration and batches the 7-day fueling lookup', async () => {
     enabled.mockResolvedValue(true)
 
     await expect(get()).resolves.toMatchObject({ targets: { sodiumTargetMgPerLiter: 750 } })
+    expect(plan).toHaveBeenCalledTimes(1)
   })
 })

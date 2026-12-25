@@ -9,6 +9,8 @@
       /** English name of the metric, for its explanation and its history. */
       metricKey?: string
       value: string
+      /** The value as a number, in the unit it is stored in, to compare it with its history. */
+      numericValue?: number
       source?: string
     }[]
   }>()
@@ -35,7 +37,8 @@
           void emit('open-metric', {
             key: metric.metricKey || metric.label,
             label: metric.label,
-            value: metric.value
+            value: metric.value,
+            numericValue: metric.numericValue
           })
         }
       "

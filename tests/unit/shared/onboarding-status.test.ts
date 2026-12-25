@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildOnboardingSteps,
   deriveCurrentStep,
+  deriveInsightState,
   deriveMobileActivation,
   deriveSignupMethod,
   resolveOnboardingPresentation
@@ -101,5 +102,36 @@ describe('deriveMobileActivation', () => {
       deriveMobileActivation({ ...base, hasPrimaryGoal: false, hasActivePlan: false })
         .mobileActivationStep
     ).toBe('goal')
+  })
+})
+
+describe('deriveInsightState', () => {
+  const now = new Date('2026-12-25T12:00:00Z')
+  const base = {
+    hasFirstInsight: false,
+    hasUsableData: true,
+    isImporting: false,
+    hasRecentWorkouts: true,
+    aiAllowed: true,
+    latestProfile: null,
+    now
+  }
+  const profile = (status: string, minutesAgo: number) => ({
+    status,
+    createdAt: new Date(now.getTime() - minutesAgo * 60_000)
+  })
+
+  it.each([
+    ['available', {}],
+    ['waiting', { hasUsableData: false }],
+    ['waiting', { isImporting: true }],
+    ['needs_workouts', { hasRecentWorkouts: false }],
+    ['off', { aiAllowed: false }],
+    ['running', { latestProfile: profile('QUEUED', 2) }],
+    ['failed', { latestProfile: profile('FAILED', 2) }],
+    ['failed', { latestProfile: profile('PROCESSING', 45) }],
+    ['ready', { hasFirstInsight: true, isImporting: true }]
+  ])('is %s for %o', (expected, change) => {
+    expect(deriveInsightState({ ...base, ...change })).toBe(expected)
   })
 })

@@ -8,7 +8,7 @@ vi.stubGlobal('defineRouteMeta', () => {})
 vi.mock('h3', async (importOriginal) => ({
   ...(await importOriginal<typeof import('h3')>()),
   defineEventHandler: (fn: any) => fn,
-  getQuery: () => ({ days: '2' })
+  getQuery: () => ({ days: '3' })
 }))
 vi.mock('../../../../../server/utils/session', () => ({
   getServerSession: vi.fn(async () => ({ user: { email: 'athlete@example.com' } }))

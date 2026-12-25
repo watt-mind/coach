@@ -392,7 +392,7 @@ export async function completeLinkedPlan(
 
 /**
  * After an activity is deleted or linked elsewhere, puts its planned workout back to pending unless
- * another activity still completes it. Call it in the transaction that changes the activity, after
+ * another activity still completes it or the athlete skipped it. Call it in the transaction that changes the activity, after
  * the change.
  */
 export async function resetPlanWithoutActivities(
@@ -402,7 +402,10 @@ export async function resetPlanWithoutActivities(
   if (!plannedWorkoutId) return
 
   // Two activities of one plan can be deleted at once: the count below must see the other.
-  await tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = ${plannedWorkoutId} FOR UPDATE`
+  const plans = await tx.$queryRaw<
+    { completionStatus: string | null }[]
+  >`SELECT "completionStatus" FROM "PlannedWorkout" WHERE "id" = ${plannedWorkoutId} FOR UPDATE`
+  if (plans?.[0]?.completionStatus === 'SKIPPED') return
   const otherLinkedWorkouts = await tx.workout.count({
     // Merged-away duplicates keep their link but must not count as completions.
     where: { plannedWorkoutId, isDuplicate: false }

@@ -45,6 +45,7 @@
 
 <script setup lang="ts">
   const { serverError } = useServerMessage()
+  const { pageAfterConnecting } = useOnboardingStatus()
   const toast = useToast()
   const router = useRouter()
   const { p, tr, failedTitle } = useConnectI18n('hevy')
@@ -103,8 +104,7 @@
         color: 'success'
       })
 
-      // Navigate back to settings
-      await router.push('/settings/apps')
+      await router.push(await pageAfterConnecting())
     } catch (error: any) {
       toast.add({
         title: failedTitle(),

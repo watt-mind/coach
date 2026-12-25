@@ -16,6 +16,7 @@ vi.mock('../../server/utils/services/chatService', () => ({
 
 const { prisma } = await import('../../server/utils/db')
 const retry = (await import('../../server/api/chat/turns/[id]/retry.post')).default as any
+const resume = (await import('../../server/api/chat/turns/[id]/resume.post')).default as any
 const click = (turnId = id) => retry({ params: { id: turnId } })
 
 const retries = () =>
@@ -69,3 +70,20 @@ it('can retry again after the retry failed, from either answer', async () => {
   expect((await click(first.turnId)).turnId).toBe(second.turnId)
   expect(await retries()).toHaveLength(2)
 })
+
+it.each(['Retry first', 'both at once'])(
+  'answers once when the other tab clicks Resume: %s (CW-1344)',
+  async (order) => {
+    await prisma.chatTurn.update({ where: { id }, data: { status: 'INTERRUPTED' } })
+    const clickResume = () => resume({ params: { id } })
+
+    const answers =
+      order === 'Retry first'
+        ? [await click(), await clickResume()]
+        : await Promise.all([click(), clickResume()])
+
+    const active = await prisma.chatTurn.findMany({ where: { lineageId: id, status: 'QUEUED' } })
+    expect(active).toHaveLength(1)
+    expect(answers.map(({ turnId }) => turnId)).toEqual([active[0]!.id, active[0]!.id])
+  }
+)

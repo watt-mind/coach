@@ -28,10 +28,7 @@ describe('FTP stream storage compatibility', () => {
 
   it.each(['v2', 'v1', 'absent'])('estimates and validates with %s streams', async (storage) => {
     const workout = { id: 'ride', date: new Date(), durationSec: 7200, averageWatts: 180 }
-    vi.mocked(workoutRepository.getForUser)
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([workout] as any)
-      .mockResolvedValueOnce([workout] as any)
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([workout] as any)
     const rows = [{ workoutId: 'ride', watts: Array(1200).fill(320) }]
     vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValue(
       storage === 'v2' ? (rows as any) : []
@@ -44,25 +41,44 @@ describe('FTP stream storage compatibility', () => {
     const result = await handler({} as any)
     expect(result.estimatedData[0]?.estimatedFtp).toBe(storage === 'absent' ? 180 : 304)
     expect(result.freshness.state).toBe(storage === 'absent' ? 'unknown' : 'fresh')
-    expect(workoutRepository.getForUser).toHaveBeenNthCalledWith(
-      2,
+    expect(workoutRepository.getForUser).toHaveBeenCalledTimes(1)
+    expect(workoutRepository.getForUser).toHaveBeenCalledWith(
       'user',
       expect.objectContaining({
         includeDuplicates: false,
-        orderBy: { date: 'asc' }
+        orderBy: { date: 'asc' },
+        select: expect.objectContaining({
+          id: true,
+          date: true,
+          ftp: true,
+          durationSec: true,
+          normalizedPower: true,
+          averageWatts: true
+        })
       })
     )
+    expect(prisma.workoutStreamV2.findMany).toHaveBeenCalledTimes(1)
     for (const [, options] of vi.mocked(workoutRepository.getForUser).mock.calls) {
       expect(options).not.toHaveProperty('include.streams')
     }
   })
 
-  it('estimates from elapsed time when power is recorded every 5 s', async () => {
-    const workout = { id: 'ride', date: new Date(), durationSec: 1200 }
-    vi.mocked(workoutRepository.getForUser)
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([workout] as any)
-      .mockResolvedValueOnce([workout] as any)
+  it('estimates from elapsed time when power is recorded every 5 s and skips short workouts from stream query', async () => {
+    const longRide = {
+      id: 'ride',
+      date: new Date(),
+      durationSec: 1200,
+      ftp: 275,
+      title: 'FTP Test'
+    }
+    const shortRide = {
+      id: 'short-ride',
+      date: new Date(),
+      durationSec: 600,
+      elapsedTimeSec: 600,
+      averageWatts: 250
+    }
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([longRide, shortRide] as any)
     vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValue([
       {
         workoutId: 'ride',
@@ -77,5 +93,10 @@ describe('FTP stream storage compatibility', () => {
 
     expect(result.estimatedData[0]?.estimatedFtp).toBe(304)
     expect(result.freshness.state).toBe('fresh')
+    expect(prisma.workoutStreamV2.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { workoutId: { in: ['ride'] } }
+      })
+    )
   })
 })

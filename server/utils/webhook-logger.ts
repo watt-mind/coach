@@ -66,7 +66,8 @@ export async function logWebhookRequest(data: {
         status,
         error: data.error,
         secretStatus: data.secretStatus
-      }
+      },
+      select: { id: true }
     })
     if (status === 'PENDING' && data.provider !== 'resend') {
       void publishRealtimeSignal(WEBHOOK_PENDING_SIGNAL)
@@ -97,7 +98,8 @@ export async function updateWebhookStatus(id: string, status: string, detail?: s
   try {
     await prisma.webhookLog.update({
       where: { id },
-      data: finishedFields(status, detail)
+      data: finishedFields(status, detail),
+      select: { id: true }
     })
   } catch (err) {
     console.error('Failed to update webhook log:', err)

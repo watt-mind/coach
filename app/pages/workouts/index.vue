@@ -466,6 +466,7 @@
 
 <script setup lang="ts">
   import { hasExplanationPeriod } from '~/utils/score-explanations'
+  import { addDays, dayKey, getPeriodWindow, weekStartMonday } from '~/utils/period-window'
   import { getStressScore } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
@@ -542,11 +543,11 @@
     }
   )
 
-  const { formatDate, getUserLocalDate, timezone } = useFormat()
+  const { formatDate, formatUserDate, getUserLocalDate, timezone } = useFormat()
   const { t } = useTranslate('workout')
   const { formatLocalizedDate } = useLocalizedDate()
   const formatMonthDay = (date: Date) =>
-    formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: timezone.value })
+    formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
   definePageMeta({
     middleware: 'auth',
@@ -733,66 +734,32 @@
   }
 
   // Computed properties
-  function atStartOfDay(date: Date): Date {
-    const next = new Date(date)
-    next.setHours(0, 0, 0, 0)
-    return next
+  // The athlete's calendar day of a workout, as the list shows it
+  function workoutDayKey(workout: any) {
+    return formatUserDate(workout.date, timezone.value, 'yyyy-MM-dd')
   }
 
-  function atEndOfDay(date: Date): Date {
-    const next = new Date(date)
-    next.setHours(23, 59, 59, 999)
-    return next
-  }
+  const summaryPeriodWindow = computed(() =>
+    getPeriodWindow(getUserLocalDate(), selectedPeriod.value)
+  )
 
-  function differenceInDaysInclusive(start: Date, end: Date): number {
-    const oneDay = 24 * 60 * 60 * 1000
-    return Math.floor((atStartOfDay(end).getTime() - atStartOfDay(start).getTime()) / oneDay) + 1
-  }
-
-  function getSummaryPeriodWindow() {
-    const now = getUserLocalDate()
-    const currentEnd = atEndOfDay(now)
-    let currentStart: Date
-    let periodDays: number
-
-    if (selectedPeriod.value === 'YTD') {
-      currentStart = atStartOfDay(new Date(now.getFullYear(), 0, 1))
-      periodDays = differenceInDaysInclusive(currentStart, currentEnd)
-    } else {
-      const days =
-        typeof selectedPeriod.value === 'string'
-          ? parseInt(selectedPeriod.value)
-          : selectedPeriod.value
-      periodDays = days || 30
-      currentStart = atStartOfDay(new Date(now))
-      currentStart.setDate(currentStart.getDate() - (periodDays - 1))
-    }
-
-    const previousStart = new Date(currentStart)
-    previousStart.setDate(previousStart.getDate() - periodDays)
-    const previousEnd = new Date(currentStart)
-    previousEnd.setMilliseconds(previousEnd.getMilliseconds() - 1)
-
-    return { currentStart, currentEnd, previousStart, previousEnd }
-  }
-
-  const summaryPeriodWindow = computed(() => getSummaryPeriodWindow())
-
-  function inDateRange(date: Date, start: Date, end: Date): boolean {
-    return date.getTime() >= start.getTime() && date.getTime() <= end.getTime()
+  function workoutsBetween(start: Date, end: Date) {
+    const from = dayKey(start)
+    const to = dayKey(end)
+    return allWorkouts.value.filter((w) => {
+      const key = workoutDayKey(w)
+      return key >= from && key <= to
+    })
   }
 
   const workoutsInCurrentPeriod = computed(() => {
     const { currentStart, currentEnd } = summaryPeriodWindow.value
-    return allWorkouts.value.filter((w) => inDateRange(new Date(w.date), currentStart, currentEnd))
+    return workoutsBetween(currentStart, currentEnd)
   })
 
   const workoutsInPreviousPeriod = computed(() => {
     const { previousStart, previousEnd } = summaryPeriodWindow.value
-    return allWorkouts.value.filter((w) =>
-      inDateRange(new Date(w.date), previousStart, previousEnd)
-    )
+    return workoutsBetween(previousStart, previousEnd)
   })
 
   function calcAvgScore(workouts: any[]): number | null {
@@ -1236,22 +1203,6 @@
     }
   })
 
-  function toDateKey(date: Date): string {
-    const year = date.getFullYear()
-    const month = String(date.getMonth() + 1).padStart(2, '0')
-    const day = String(date.getDate()).padStart(2, '0')
-    return `${year}-${month}-${day}`
-  }
-
-  function toWeekStartMonday(date: Date): Date {
-    const next = new Date(date)
-    next.setHours(0, 0, 0, 0)
-    const day = next.getDay()
-    const offset = (day + 6) % 7
-    next.setDate(next.getDate() - offset)
-    return next
-  }
-
   function sum(values: number[]): number {
     return values.reduce((total, value) => total + value, 0)
   }
@@ -1306,11 +1257,7 @@
   }
 
   const dailyLoadSeries = computed(() => {
-    const today = getUserLocalDate()
-    today.setHours(0, 0, 0, 0)
-
-    const startDate = new Date(today)
-    startDate.setDate(startDate.getDate() - 29)
+    const startDate = addDays(getUserLocalDate(), -29)
 
     const labels: string[] = []
     const keys: string[] = []
@@ -1318,18 +1265,16 @@
     const indexByKey = new Map<string, number>()
 
     for (let i = 0; i < 30; i++) {
-      const date = new Date(startDate)
-      date.setDate(startDate.getDate() + i)
+      const date = addDays(startDate, i)
       labels.push(formatMonthDay(date))
-      const key = toDateKey(date)
+      const key = dayKey(date)
       keys.push(key)
       values.push(0)
       indexByKey.set(key, i)
     }
 
     allWorkouts.value.forEach((workout) => {
-      const date = new Date(workout.date)
-      const key = toDateKey(date)
+      const key = workoutDayKey(workout)
       const index = indexByKey.get(key)
       if (index === undefined || values[index] === undefined) return
       values[index] += workloadScore(workout)
@@ -1344,16 +1289,13 @@
   })
 
   const weeklySeries = computed(() => {
-    const currentWeekStart = toWeekStartMonday(getUserLocalDate())
-    const startWeek = new Date(currentWeekStart)
-    startWeek.setDate(startWeek.getDate() - 7 * 7)
+    const startWeek = addDays(weekStartMonday(getUserLocalDate()), -7 * 7)
 
     const buckets = Array.from({ length: 8 }, (_, index) => {
-      const start = new Date(startWeek)
-      start.setDate(startWeek.getDate() + index * 7)
+      const start = addDays(startWeek, index * 7)
       return {
         start,
-        key: toDateKey(start),
+        key: dayKey(start),
         label: formatMonthDay(start),
         score: 0,
         volumeHours: 0
@@ -1363,9 +1305,8 @@
     const indexByWeek = new Map(buckets.map((bucket, index) => [bucket.key, index]))
 
     allWorkouts.value.forEach((workout) => {
-      const date = new Date(workout.date)
-      const weekStart = toWeekStartMonday(date)
-      const index = indexByWeek.get(toDateKey(weekStart))
+      const day = new Date(`${workoutDayKey(workout)}T00:00:00Z`)
+      const index = indexByWeek.get(dayKey(weekStartMonday(day)))
       if (index === undefined || !buckets[index]) return
 
       buckets[index]!.score += workloadScore(workout)

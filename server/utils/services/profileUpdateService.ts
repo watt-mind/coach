@@ -15,6 +15,7 @@ type ProfileUpdate = {
   ftp?: number | null
   maxHr?: number | null
   lthr?: number | null
+  restingHr?: number | null
   /** The other columns of the user. */
   [field: string]: unknown
 }
@@ -25,7 +26,7 @@ export const profileUpdateService = {
    * that depends on them: history, the Default sport profile, zones, goals, fueling, measurements.
    */
   async updateProfile(userId: string, update: ProfileUpdate) {
-    const { weight, ftp, maxHr, lthr, ...fields } = update
+    const { weight, ftp, maxHr, lthr, restingHr, ...fields } = update
     // Stored as whole centimetres. The database would cut off the fraction of converted inches.
     if (fields.height != null) fields.height = Math.round(fields.height)
     const currentUser = await prisma.user.findUnique({
@@ -44,7 +45,7 @@ export const profileUpdateService = {
     // This also handles goal syncing and zone recalculation
     await athleteMetricsService.updateMetrics(
       userId,
-      { ftp, weight: weightChanged ? weight : undefined, maxHr, lthr },
+      { ftp, weight: weightChanged ? weight : undefined, maxHr, lthr, restingHr },
       { weightUpdateSource: 'manual' }
     )
 

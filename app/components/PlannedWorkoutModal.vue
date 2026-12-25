@@ -568,6 +568,7 @@
               aria-required="true"
               :aria-label="t('detail_duration_minutes')"
               type="number"
+              step="any"
               placeholder="60"
             />
           </div>
@@ -1071,11 +1072,16 @@
     description: ''
   })
 
+  // Minutes may have decimals: 30.5 minutes are 1830 seconds.
+  const manualDurationSec = computed(() =>
+    Math.round(Number(String(manualWorkout.value.durationMinutes).replace(',', '.')) * 60)
+  )
+
   const isManualWorkoutValid = computed(() => {
     return (
       manualWorkout.value.title.trim() !== '' &&
-      manualWorkout.value.durationMinutes !== '' &&
-      parseInt(manualWorkout.value.durationMinutes) > 0
+      Number.isFinite(manualDurationSec.value) &&
+      manualDurationSec.value > 0
     )
   })
 
@@ -1210,7 +1216,7 @@
     loading.value = true
     const id = props.plannedWorkout.id
     try {
-      const durationSec = parseInt(manualWorkout.value.durationMinutes) * 60
+      const durationSec = manualDurationSec.value
       const distanceMeters = manualWorkout.value.distanceKm
         ? distanceInputToKm(parseFloat(manualWorkout.value.distanceKm), units.value)! * 1000
         : null

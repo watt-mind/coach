@@ -49,6 +49,19 @@ function resolveTargetUpdate(existing: any, setting: any) {
   return update
 }
 
+/**
+ * The values of the Default profile to copy to the user: only those this update changed, so that
+ * renaming the profile cannot bring an older value back.
+ */
+function changedUserMetrics(existing: any, setting: any, saved: any) {
+  const metrics = ['ftp', 'lthr', 'maxHr', 'restingHr'] as const
+  return Object.fromEntries(
+    metrics
+      .filter((key) => setting[key] !== undefined && saved[key] !== (existing?.[key] ?? null))
+      .map((key) => [key, saved[key]])
+  )
+}
+
 function normalizePersistedSetting(setting: any) {
   if (!setting) return setting
   const { targetPolicy, loadPreference, targetFormatPolicy } =
@@ -281,16 +294,9 @@ export const sportSettingsRepository = {
           })
 
           // Sync back to User model if this is the Default profile
-          if (updated.isDefault) {
-            await prisma.user.update({
-              where: { id: userId },
-              data: {
-                ftp: updated.ftp,
-                lthr: updated.lthr,
-                maxHr: updated.maxHr,
-                restingHr: updated.restingHr
-              }
-            })
+          const userMetrics = changedUserMetrics(existing, setting, updated)
+          if (updated.isDefault && Object.keys(userMetrics).length > 0) {
+            await prisma.user.update({ where: { id: userId }, data: userMetrics })
           }
 
           results.push(normalizePersistedSetting(updated))
@@ -358,16 +364,9 @@ export const sportSettingsRepository = {
         })
 
         // Sync back to User model if this is the Default profile
-        if (upserted.isDefault) {
-          await prisma.user.update({
-            where: { id: userId },
-            data: {
-              ftp: upserted.ftp,
-              lthr: upserted.lthr,
-              maxHr: upserted.maxHr,
-              restingHr: upserted.restingHr
-            }
-          })
+        const userMetrics = changedUserMetrics(current, setting, upserted)
+        if (upserted.isDefault && Object.keys(userMetrics).length > 0) {
+          await prisma.user.update({ where: { id: userId }, data: userMetrics })
         }
 
         results.push(normalizePersistedSetting(upserted))

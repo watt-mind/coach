@@ -47,9 +47,7 @@
     retrying.value = true
 
     try {
-      if (import.meta.client) {
-        localStorage.removeItem('cw-onboarding-connect-later')
-      }
+      forgetConnectLater()
 
       const full = route.query.full === '1' || route.query.full === 'true'
 
