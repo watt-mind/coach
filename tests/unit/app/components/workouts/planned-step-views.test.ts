@@ -222,3 +222,45 @@ it('estimates the distance of a heart rate interval in the run summary', async (
   expect(await distance({ value: 0.85, units: 'HR' })).toBe(3500)
   expect(await distance({ value: 150, units: 'bpm' })).toBe(3088)
 })
+
+describe('heart rate numbers in the run chart without a threshold heart rate', () => {
+  const read = async (heartRate: any, settings: any = { maxHr: 200 }) => {
+    const { state } = await runChart([{ name: 'A', durationSeconds: 600, heartRate }], settings)
+    const [drawn] = state.normalizedSteps
+    return [
+      state.getStepIntensityLabel(drawn),
+      state.getStepBpmLabel(drawn),
+      state.getHrZoneLabel(drawn)
+    ]
+  }
+
+  it('shows no bpm for a share of the threshold, with or without a maximum', async () => {
+    const target = { value: 0.9, units: 'LTHR' }
+    expect((await read(target)).slice(0, 2)).toEqual(['90% LTHR', null])
+    expect((await read(target, {})).slice(0, 2)).toEqual(['90% LTHR', null])
+  })
+
+  it('shows written bpm as written', async () => {
+    expect(await read({ value: 150, units: 'bpm' })).toEqual(['150 bpm', null, '150 bpm'])
+  })
+
+  it('keeps the bpm that follows from the maximum', async () => {
+    expect(await read({ value: 0.8, units: 'HR' })).toEqual(['80% max HR', '160 bpm', '80% max HR'])
+  })
+
+  it('makes up no bpm for a zone without limits', async () => {
+    expect((await read({ value: 2, units: 'hr_zone' }, {}))[1]).toBeNull()
+  })
+})
+
+it('times swim distances in the editor at swimming pace', async () => {
+  const steps = [{ name: '100s', reps: 10, distance: 100, targetSplit: '2:00/100m' }]
+  const swim = await mount(SwimView, {
+    workout: { type: 'Swim', structuredWorkout: { steps } },
+    stepsTab: 'edit'
+  })
+  const editor = swim.wrapper.findComponent(WorkoutStepsEditor)
+  const { state } = await mount(WorkoutStepsEditor, editor.props() as any)
+
+  expect(state.totalDuration).toBe(1200)
+})
