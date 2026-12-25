@@ -11,6 +11,13 @@ import {
 } from '../../server/utils/services/deduplicationService'
 import { attachStreamsToWorkouts } from '../../server/utils/repositories/workoutStreamRepository'
 import { recalculateStressAfterDate } from '../../server/utils/calculate-workout-stress'
+import {
+  readUndoFile,
+  Restorer,
+  UndoFile,
+  UndoFileError,
+  type UndoStep
+} from './hidden-duplicates-undo'
 
 const DEFAULT_BATCH_SIZE = 100
 /** Linking to a copy can, rarely, bring two separate recordings together again. */
@@ -37,6 +44,8 @@ type AccountResult = {
   issues: Partial<Record<HiddenWorkoutIssue, number>>
   shown: number
   linked: number
+  /** Visible now, and hidden behind a copy or its parts by the repair. */
+  hidden: number
   held: number
   skipped: number
   failed: number
@@ -119,6 +128,20 @@ function shownByMerge(group: DuplicateGroup, workoutsById: LoadedPlan['workoutsB
   return [...winner, ...(group.toShow ?? [])].filter((id) => workoutsById.get(id)?.isDuplicate)
 }
 
+/** The links that a merge sets. */
+function linksOfMerge(group: DuplicateGroup) {
+  const visible = [
+    ...(group.keepWinnerHidden ? [] : [group.bestWorkoutId]),
+    ...(group.toShow ?? [])
+  ].map((id) => ({ id, isDuplicate: false, duplicateOf: null }))
+  const hidden = group.toDelete.map((id) => ({
+    id,
+    isDuplicate: true,
+    duplicateOf: group.bestWorkoutId
+  }))
+  return [...visible, ...hidden]
+}
+
 /** Whether a sync, a deduplication or the athlete changed one of the links in the meantime. */
 async function hasChanged(prisma: PrismaClient, workouts: LoadedWorkout[]): Promise<boolean> {
   const current = await prisma.workout.findMany({
@@ -148,8 +171,11 @@ async function skipAutomaticAnalysis(prisma: PrismaClient, userId: string, ids: 
 export async function repairAccount(
   prisma: PrismaClient,
   userId: string,
-  apply: boolean
+  apply: boolean,
+  /** Required to write: what is not saved cannot be undone. */
+  undoFile?: UndoFile
 ): Promise<AccountResult | null> {
+  if (apply && !undoFile) throw new Error('An undo file is required.')
   let plan = await loadPlan(prisma, userId)
   if (!plan || plan.merges.length + plan.toShow.length + plan.held.length === 0) return null
 
@@ -157,6 +183,7 @@ export async function repairAccount(
     issues: {},
     shown: 0,
     linked: 0,
+    hidden: 0,
     held: 0,
     skipped: 0,
     failed: 0,
@@ -179,6 +206,8 @@ export async function repairAccount(
         ids: [...group.workouts.map((w) => w.id as string), ...(group.toShow ?? [])],
         shown: shownByMerge(group, workoutsById),
         linked: group.toDelete.length,
+        hides: group.toDelete.filter((id) => !workoutsById.get(id)!.isDuplicate),
+        links: linksOfMerge(group),
         run: async () => !(await deduplicationService.mergeDuplicateGroup(group)).skipped
       })),
       ...toShow.map((id) => ({
@@ -186,6 +215,8 @@ export async function repairAccount(
         ids: [id],
         shown: [id],
         linked: 0,
+        hides: [] as string[],
+        links: [{ id, isDuplicate: false, duplicateOf: null }],
         run: async () => {
           const { count } = await prisma.workout.updateMany({
             where: {
@@ -210,14 +241,18 @@ export async function repairAccount(
             console.log(chalk.yellow(`  skipped, changed meanwhile: ${step.label}`))
             continue
           }
-          // First, so that a sync never finds a restored workout waiting for its analysis.
-          await skipAutomaticAnalysis(prisma, userId, step.shown)
-          if (!(await withoutConsoleLog(step.run))) {
+          const isDone = await undoFile!.record(prisma, userId, step.ids, step.links, async () => {
+            // First, so that a sync never finds a restored workout waiting for its analysis.
+            await skipAutomaticAnalysis(prisma, userId, step.shown)
+            return withoutConsoleLog(step.run)
+          })
+          if (!isDone) {
             result.skipped++
             console.log(chalk.yellow(`  skipped, changed meanwhile: ${step.label}`))
             continue
           }
         } catch (error) {
+          if (error instanceof UndoFileError) throw error
           result.failed++
           console.error(chalk.red(`  failed (${describeError(error)}): ${step.label}`))
           continue
@@ -226,7 +261,9 @@ export async function repairAccount(
       }
       result.shown += step.shown.length
       result.linked += step.linked
+      result.hidden += step.hides.length
       console.log(`  ${step.label}`)
+      for (const id of step.hides) console.log(`    visible now, will be hidden: ${id}`)
     }
 
     if (!apply || result.failed + result.skipped > failuresBefore) break
@@ -253,6 +290,67 @@ export async function repairAccount(
 
 const hiddenDuplicatesCommand = new Command('hidden-duplicates')
 
+async function findAccountId(prisma: PrismaClient, emailOrId: string): Promise<string | null> {
+  const user = await prisma.user.findUnique({
+    where: emailOrId.includes('@') ? { email: emailOrId } : { id: emailOrId },
+    select: { id: true }
+  })
+  return user?.id ?? null
+}
+
+/** Undoes a run, last step first. Returns whether everything could be restored. */
+export async function restoreRun(
+  prisma: PrismaClient,
+  steps: UndoStep[],
+  apply: boolean
+): Promise<boolean> {
+  const counts = { restored: 0, partly: 0, already: 0, changed: 0, failed: 0 }
+  const restorer = new Restorer(prisma, apply)
+  const queue = [...steps].reverse()
+  let earliest: Date | null = null
+  for (const [index, step] of queue.entries()) {
+    const label = step.before.workouts.map((w) => w.id).join(', ')
+    try {
+      const outcome = await restorer.restore(step)
+      counts[outcome]++
+      if (outcome === 'changed') console.log(chalk.yellow(`  left, changed since: ${label}`))
+      if (outcome === 'partly') console.log(chalk.yellow(`  only the links: ${label}`))
+      if (outcome === 'restored') console.log(`  ${label}`)
+      // Also for steps that an interrupted restore had finished
+      if (outcome !== 'changed') {
+        for (const { date } of step.before.workouts) {
+          if (!earliest || new Date(date) < earliest) earliest = new Date(date)
+        }
+      }
+    } catch (error) {
+      counts.failed++
+      console.error(chalk.red(`  failed (${describeError(error)}): ${label}`))
+    }
+
+    // The steps of an account follow each other
+    if (queue[index + 1]?.userId === step.userId) continue
+    if (apply && earliest) {
+      try {
+        const from: Date = earliest
+        await withoutConsoleLog(() => recalculateStressAfterDate(step.userId, from))
+      } catch (error) {
+        counts.failed++
+        console.error(
+          chalk.red(
+            `Fitness and fatigue of ${step.userId} not recalculated (${describeError(error)})`
+          )
+        )
+      }
+    }
+    earliest = null
+  }
+  console.log(`Steps ${apply ? 'restored' : 'to restore'}: ${counts.restored}`)
+  console.log(`Only the links, because the run was interrupted there: ${counts.partly}`)
+  console.log(`Nothing to restore: ${counts.already}, changed since: ${counts.changed}`)
+  console.log(`Failed: ${counts.failed}`)
+  return counts.partly + counts.changed + counts.failed === 0
+}
+
 hiddenDuplicatesCommand
   .description(
     'Show workouts again that are hidden as duplicates while no visible copy stands for them'
@@ -261,6 +359,8 @@ hiddenDuplicatesCommand
   .option('--user <email_or_id>', 'Only this account')
   .option('--batch-size <number>', 'Accounts to load per batch', String(DEFAULT_BATCH_SIZE))
   .option('--apply', 'Write the changes (without it, only list them)')
+  .option('--undo-file <path>', 'Where --apply saves the state before each change')
+  .option('--restore <path>', 'Undo a run from its undo file (only lists it without --apply)')
   .addHelpText(
     'after',
     `
@@ -274,6 +374,15 @@ counts only.
 A workout that would show an activity a second time is left as it is and listed as held back: it
 overlaps a visible workout, or is the same one with its start in a wrong time zone. If it has copies
 that are hidden too, the next deduplication of the account can still show one of them.
+
+With --apply it saves the state before each change to a file in backups/, or to --undo-file, and
+prints its name. Keep that file. To undo the run, first look at what would be restored:
+  pnpm cw:cli backfill hidden-duplicates --restore <file> [--prod]
+and then add --apply. This restores the links between workouts, their values, planned workouts,
+streams, exercises and records, and recalculates fitness and fatigue. What a sync or the athlete
+changed since the run stays. Steps whose links changed since are left as they are and listed. If
+the run was interrupted, only the links of its last step can be restored. It can
+be repeated if it is interrupted itself. With --user it restores only that account.
 
 Run it once, soon after that release. Two separate recordings of one source that an athlete merges
 by hand look the same as those merged by the old rule, so a later run would show them again.
@@ -312,10 +421,42 @@ recalculates them for all accounts: pnpm exec tsx scripts/recalculate-all-stress
     const prisma = new PrismaClient({ adapter: new PrismaPg(pool) })
     globalThis.prismaGlobalV2 = prisma
 
+    if (options.restore) {
+      try {
+        const undo = readUndoFile(options.restore)
+        if (undo.isProd !== isProd) {
+          throw new Error(`That run was ${undo.isProd ? '' : 'not '}on production.`)
+        }
+        const onlyUserId = options.user && (await findAccountId(prisma, options.user))
+        if (options.user && !onlyUserId) throw new Error('User not found.')
+        const steps = undo.steps.filter((step) => !onlyUserId || step.userId === onlyUserId)
+        if (!(await restoreRun(prisma, steps, apply))) process.exitCode = 1
+      } catch (error) {
+        console.error(chalk.red(error instanceof Error ? error.message : describeError(error)))
+        process.exitCode = 1
+      } finally {
+        await prisma.$disconnect()
+        await pool.end()
+      }
+      return
+    }
+
+    let undoFile: UndoFile | undefined
+    if (apply) {
+      const startedAt = new Date().toISOString().replace(/[:.]/g, '-')
+      undoFile = new UndoFile(
+        options.undoFile ??
+          `backups/hidden-duplicates-${isProd ? 'prod' : 'dev'}-${startedAt}.jsonl`,
+        isProd
+      )
+      console.log(`Undo file: ${undoFile.path}`)
+    }
+
     const totals = {
       accounts: 0,
       shown: 0,
       linked: 0,
+      hidden: 0,
       held: 0,
       skipped: 0,
       failed: 0,
@@ -328,16 +469,13 @@ recalculates them for all accounts: pnpm exec tsx scripts/recalculate-all-stress
     try {
       let onlyUserId: string | undefined
       if (options.user) {
-        const user = await prisma.user.findUnique({
-          where: options.user.includes('@') ? { email: options.user } : { id: options.user },
-          select: { id: true }
-        })
-        if (!user) {
+        const accountId = await findAccountId(prisma, options.user)
+        if (!accountId) {
           console.error(chalk.red('User not found.'))
           process.exitCode = 1
           return
         }
-        onlyUserId = user.id
+        onlyUserId = accountId
       }
 
       let lastId = ''
@@ -357,8 +495,9 @@ recalculates them for all accounts: pnpm exec tsx scripts/recalculate-all-stress
         for (const { id } of users) {
           let result: AccountResult | null
           try {
-            result = await repairAccount(prisma, id, apply)
+            result = await repairAccount(prisma, id, apply, undoFile)
           } catch (error) {
+            if (error instanceof UndoFileError) throw error
             totals.failed++
             console.error(chalk.red(`Account ${id} failed (${describeError(error)})`))
             continue
@@ -368,6 +507,7 @@ recalculates them for all accounts: pnpm exec tsx scripts/recalculate-all-stress
           totals.accounts++
           totals.shown += result.shown
           totals.linked += result.linked
+          totals.hidden += result.hidden
           totals.held += result.held
           totals.skipped += result.skipped
           totals.failed += result.failed
@@ -388,6 +528,9 @@ recalculates them for all accounts: pnpm exec tsx scripts/recalculate-all-stress
       console.log(`Hidden workouts by issue: ${JSON.stringify(issues)}`)
       console.log(`Workouts ${apply ? 'shown' : 'to show'} again: ${totals.shown}`)
       console.log(`Copies ${apply ? 'linked' : 'to link'} to a visible workout: ${totals.linked}`)
+      console.log(
+        `Visible workouts ${apply ? 'hidden' : 'to hide'}, for a copy or the parts of a multisport activity: ${totals.hidden}`
+      )
       console.log(`Held back, because they look like a double: ${totals.held}`)
       if (apply) {
         console.log(`Skipped (changed meanwhile): ${totals.skipped}, failed: ${totals.failed}`)
@@ -396,6 +539,7 @@ recalculates them for all accounts: pnpm exec tsx scripts/recalculate-all-stress
           `Fitness and fatigue recalculated for ${changedAccounts.length - staleLoads.length} accounts.`
         )
       }
+      if (undoFile) console.log(`Undo file, keep it: ${undoFile.path}`)
       if (changedAccounts.length > 0) {
         console.log('Personal bests are not updated here. If wanted, run per account:')
         console.log(
@@ -410,7 +554,17 @@ recalculates them for all accounts: pnpm exec tsx scripts/recalculate-all-stress
       }
       if (totals.failed > 0 || staleLoads.length > 0) process.exitCode = 1
     } catch (error) {
-      console.error(chalk.red(`Repair stopped (${describeError(error)})`))
+      const reason = error instanceof UndoFileError ? error.message : describeError(error)
+      console.error(chalk.red(`Repair stopped (${reason})`))
+      if (undoFile) {
+        console.error(`Undo file of what was done: ${undoFile.path}`)
+        console.error(
+          'Fitness and fatigue can be out of date now. --restore recalculates them, or:'
+        )
+        console.error(
+          `  pnpm exec tsx scripts/recalculate-all-stress.ts${isProd ? ' --prod' : ''}   # all accounts`
+        )
+      }
       process.exitCode = 1
     } finally {
       await prisma.$disconnect()

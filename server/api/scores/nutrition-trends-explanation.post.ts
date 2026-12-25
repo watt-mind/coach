@@ -3,6 +3,7 @@ import { AI_FEATURE_QUOTA_MESSAGE } from '../../utils/quotas/messages'
 import { formatAthleteIdentity } from '../../utils/athlete-identity'
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
+import { getUserLocalDate, getUserTimezone } from '../../utils/date'
 import { prisma } from '../../utils/db'
 import { generateStructuredAnalysis } from '../../utils/gemini'
 import { getUserAiSettings } from '../../utils/ai-user-settings'
@@ -99,8 +100,8 @@ export default defineEventHandler(async (event) => {
 
   await assertQuotaAllowed(user.id, 'trend_explanation', AI_FEATURE_QUOTA_MESSAGE, event)
 
-  const startDate = new Date()
-  startDate.setDate(startDate.getDate() - days)
+  const startDate = getUserLocalDate(await getUserTimezone(user.id))
+  startDate.setUTCDate(startDate.getUTCDate() - (days - 1))
 
   const aiSettings = await getUserAiSettings(user.id)
 

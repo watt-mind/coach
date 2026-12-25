@@ -97,7 +97,7 @@ A large collection of specialized scripts for fixing data issues, migrating sche
 - `planned-workouts`, `workouts`: Fix or update workout records.
 - `intervals-parsing`, `max-watts`: Fix specific data parsing errors.
 - `profile`, `wellness-oura`, `plan-indices`: Sync or fix user profile/wellness/plan data.
-- `hidden-duplicates [--user <email_or_id>] [--batch-size <n>] [--apply] [--prod]`: Show workouts again that are hidden as duplicates without a visible copy. Lists the changes unless `--apply` is given; read `--help` before running it on production.
+- `hidden-duplicates [--user <email_or_id>] [--batch-size <n>] [--undo-file <path>] [--restore <path>] [--apply] [--prod]`: Show workouts again that are hidden as duplicates without a visible copy. Lists the changes unless `--apply` is given, which also saves an undo file; `--restore <file>` undoes that run. Read `--help` before running it on production.
 - `missing-loads [--user <email_or_id>] [--apply] [--prod]`: Calculate the training load of Garmin and Polar workouts that have none, then recalculate fitness and fatigue. Only counts them unless `--apply` is given.
 - `sport-records [--user <email_or_id>] [--apply] [--prod]`: Move power and climbing records of other sports out of the cycling records, then work out the best ride for those. Only lists them unless `--apply` is given; read `--help` before running it on production.
 - `chat-rooms`: Maintain or migrate chat room data.

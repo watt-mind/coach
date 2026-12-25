@@ -17,7 +17,7 @@ vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     oAuthApp: { findUnique: vi.fn() },
-    wellness: { findUnique: vi.fn(), upsert: vi.fn() },
+    wellness: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
     dailyMetric: { findMany: vi.fn() },
     llmUsage: { findFirst: vi.fn() },
     bodyMeasurementEntry: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() }
@@ -72,6 +72,52 @@ describe('POST /api/wellness measurement attribution', () => {
     ])
   })
 
+  it('records no weight that the athlete cleared in the wellness record', async () => {
+    vi.mocked(wellnessRepository.upsert).mockResolvedValue({
+      record: {
+        id: 'wellness-1',
+        date: new Date('2026-03-04'),
+        weight: null,
+        bodyFat: 18,
+        history: [{ source: 'manual_edit', changes: { weight: { old: 71, new: null } } }]
+      }
+    } as any)
+
+    await upload({ weight: 70, bodyFat: 18, rawJson: { source: 'healthkit' } })
+
+    expect(recorded()).toEqual([['body_fat_pct', 18, 'manual']])
+  })
+
+  it('records no cleared body fat from the raw data of another source either', async () => {
+    vi.mocked(wellnessRepository.upsert).mockResolvedValue({
+      record: {
+        id: 'wellness-1',
+        date: new Date('2026-03-04'),
+        weight: 70,
+        bodyFat: null,
+        history: [{ source: 'manual_edit', changes: { bodyFat: { old: 20, new: null } } }]
+      }
+    } as any)
+
+    await upload({ bodyFat: 22.3, rawJson: { fatRatio: 22.3, muscleMass: 33 } })
+
+    expect(recorded()).toEqual([['muscle_mass_kg', 33, 'manual']])
+  })
+
+  it.each([
+    ['session', true],
+    ['api_key', false]
+  ])('counts a value sent with %s as the athlete’s: %s', async (authType, athleteEntry) => {
+    const { bodyMeasurementService } =
+      await import('../../../../../server/utils/services/bodyMeasurementService')
+    const record = vi.spyOn(bodyMeasurementService, 'recordWellnessMetrics')
+
+    await upload({ weight: 71 }, { authType })
+
+    expect(record.mock.calls[0]![1].athleteEntry).toBe(athleteEntry)
+    record.mockRestore()
+  })
+
   it('records rawJson-only body composition from the request', async () => {
     await upload({ rawJson: { muscleMass: 33 } })
 
@@ -100,10 +146,12 @@ describe('POST /api/wellness sleep corrections (CW-835)', () => {
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
     vi.mocked(prisma.dailyMetric.findMany).mockResolvedValue([])
     vi.mocked(prisma.wellness.findUnique).mockImplementation((async () => stored) as any)
-    vi.mocked(prisma.wellness.upsert).mockImplementation((async ({ create, update }: any) => {
-      stored = stored ? { ...stored, ...update } : { id: 'wellness-1', ...create }
+    const save = async ({ data }: any) => {
+      stored = { id: 'wellness-1', updatedAt: new Date(), ...stored, ...data }
       return stored
-    }) as any)
+    }
+    vi.mocked(prisma.wellness.create).mockImplementation(save as any)
+    vi.mocked(prisma.wellness.update).mockImplementation(save as any)
     const actual = await vi.importActual<any>(
       '../../../../../server/utils/repositories/wellnessRepository'
     )

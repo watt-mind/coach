@@ -94,7 +94,6 @@ export default defineEventHandler(async (event) => {
         where: { id: existing.id },
         data: {
           accessToken: apiKey,
-          lastSyncAt: new Date(),
           syncStatus: 'SUCCESS'
         }
       })
@@ -106,7 +105,6 @@ export default defineEventHandler(async (event) => {
           provider: 'hevy',
           accessToken: apiKey,
           syncStatus: 'SUCCESS',
-          lastSyncAt: new Date(),
           initialSyncCompleted: false,
           ingestWorkouts: true
         }

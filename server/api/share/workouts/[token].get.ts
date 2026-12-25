@@ -99,5 +99,12 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  return sanitizeSharedWorkout(await attachStreamToWorkout(workoutRecord))
+  // A comparison with an earlier plan is not shown beside the current one
+  const { planAdherence, plannedWorkoutId } = workoutRecord as any
+  const current =
+    planAdherence && planAdherence.plannedWorkoutId === plannedWorkoutId ? planAdherence : null
+
+  return sanitizeSharedWorkout(
+    await attachStreamToWorkout({ ...workoutRecord, planAdherence: current })
+  )
 })

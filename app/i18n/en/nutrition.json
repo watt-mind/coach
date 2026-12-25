@@ -606,6 +606,7 @@
   "grocery_week_hint": "The Week range covers the plan week you are viewing ({start} – {end}).",
   "grocery_forward_hint": "The other ranges start today. Choose Week for the plan week you are viewing.",
   "grocery_rows_note": "Grocery rows only include ingredients from planned meals, not loose targets or recommendation candidates.",
+  "grocery_excluded_meals": "Not on this list: these planned meals name a food you now exclude. Replace them in your plan.",
   "tasks": "Tasks",
   "event_fallback": "Event",
   "logged_manually": "Logged manually",
@@ -693,5 +694,6 @@
   "fueling_suggestion_light": "A little is enough: a piece of fruit or 1 energy gel.",
   "fueling_suggestion_light_generic": "A little is enough: a small carb snack.",
   "prep_carbs": "{grams} g carbs",
-  "prep_protein": "{grams} g protein"
+  "prep_protein": "{grams} g protein",
+  "explanation_period_unavailable": "Detailed AI insights are available for the last 7, 14, 30 or 90 days."
 }

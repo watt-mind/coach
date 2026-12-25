@@ -1,7 +1,11 @@
 import { createError } from 'h3'
 import { prisma as globalPrisma } from '../db'
 import { toPrismaInputJsonValue } from '../prisma-json'
-import { normalizeTargetPolicy, toLegacyLoadPreference } from '../workout-target-policy'
+import {
+  normalizeTargetPolicy,
+  parseLegacyLoadPreference,
+  toLegacyLoadPreference
+} from '../workout-target-policy'
 import { normalizeTargetFormatPolicy } from '../workout-target-format-policy'
 import { resolveZonesForUpdate } from '../sport-zone-update'
 import { rememberDeletedSportProfiles } from '../deleted-sport-profiles'
@@ -14,36 +18,48 @@ function resolveTargetPolicyAndLoadPreference(setting: any) {
   return { targetPolicy, loadPreference, targetFormatPolicy }
 }
 
-const METERS_PER_MINUTE_BOUND_MIN = 15
-
-/**
- * Intervals.icu historically stored pace-zone boundaries in metres/minute while
- * Coach Watts uses canonical m/s. Only the final zone's `max` can carry an
- * open-ended sentinel (`20` from `calculatePaceZones`, or `999/60` / `9999/60`
- * from Intervals). Every interior transition (`min` of all zones and `max` of
- * non-final zones) is a real physiological speed: < 15 m/s in m/s for every
- * swim/run/row athlete, and > 15 m/min in m/min even for slow swimmers.
- */
-function isMetersPerMinutePaceZones(paceZones: any[]): boolean {
-  if (!Array.isArray(paceZones) || paceZones.length === 0) return false
-
-  const interiorBounds: number[] = []
-  paceZones.forEach((zone: any, index: number) => {
-    const min = Number(zone?.min)
-    const max = Number(zone?.max)
-    if (Number.isFinite(min) && min > 0) interiorBounds.push(min)
-    if (index < paceZones.length - 1 && Number.isFinite(max) && max > 0) {
-      interiorBounds.push(max)
-    }
-  })
-
-  if (interiorBounds.length > 0) {
-    return Math.max(...interiorBounds) > METERS_PER_MINUTE_BOUND_MIN
+/** The target settings to write to a stored profile: only those that the payload has. */
+function resolveTargetUpdate(existing: any, setting: any) {
+  const update: Record<string, any> = {}
+  if (setting.targetFormatPolicy) {
+    update.targetFormatPolicy = toPrismaInputJsonValue(
+      normalizeTargetFormatPolicy(setting.targetFormatPolicy)
+    )
   }
 
-  // Single-zone fallback where no interior transition exists; exclude the 20 m/s sentinel.
-  const onlyMax = Number(paceZones[0]?.max)
-  return Number.isFinite(onlyMax) && onlyMax > 20
+  let targetPolicy
+  if (setting.targetPolicy) {
+    targetPolicy = normalizeTargetPolicy(setting.targetPolicy, setting.loadPreference)
+  } else if (setting.loadPreference) {
+    const stored = resolveTargetPolicyAndLoadPreference(existing)
+    const fallbackOrder = parseLegacyLoadPreference(setting.loadPreference)
+    // The preference cannot express RPE, so the same one again must not replace the stored order
+    if (toLegacyLoadPreference(fallbackOrder) !== stored.loadPreference) {
+      targetPolicy = normalizeTargetPolicy({
+        ...stored.targetPolicy,
+        primaryMetric: fallbackOrder[0],
+        fallbackOrder
+      })
+    }
+  }
+  if (targetPolicy) {
+    update.targetPolicy = toPrismaInputJsonValue(targetPolicy)
+    update.loadPreference = toLegacyLoadPreference(targetPolicy.fallbackOrder)
+  }
+  return update
+}
+
+/**
+ * The values of the Default profile to copy to the user: only those this update changed, so that
+ * renaming the profile cannot bring an older value back.
+ */
+function changedUserMetrics(existing: any, setting: any, saved: any) {
+  const metrics = ['ftp', 'lthr', 'maxHr', 'restingHr'] as const
+  return Object.fromEntries(
+    metrics
+      .filter((key) => setting[key] !== undefined && saved[key] !== (existing?.[key] ?? null))
+      .map((key) => [key, saved[key]])
+  )
 }
 
 function normalizePersistedSetting(setting: any) {
@@ -51,20 +67,22 @@ function normalizePersistedSetting(setting: any) {
   const { targetPolicy, loadPreference, targetFormatPolicy } =
     resolveTargetPolicyAndLoadPreference(setting)
 
-  // Keep the persisted database value untouched, but normalize legacy m/min
-  // representations so every caller receives canonical m/s values.
+  // Intervals.icu has historically returned running pace-zone bounds in
+  // metres/minute, while Coach Watts stores and consumes pace as m/s. Keep
+  // the persisted database value untouched, but normalize the repository
+  // representation so every caller receives one canonical unit.
   const thresholdPace = Number(setting.thresholdPace || 0)
   const paceZones = Array.isArray(setting.paceZones) ? setting.paceZones : []
-  const paceZonesAreMetersPerMinute = isMetersPerMinutePaceZones(paceZones)
-  // Intervals.icu sends threshold_pace in m/s even when legacy pace_zones were
-  // in m/min; only divide thresholdPace when it is itself in m/min (> 15).
-  const thresholdPaceIsMetersPerMinute =
-    paceZonesAreMetersPerMinute &&
-    Number.isFinite(thresholdPace) &&
-    thresholdPace > METERS_PER_MINUTE_BOUND_MIN
-  const normalizedThresholdPace = thresholdPaceIsMetersPerMinute
-    ? thresholdPace / 60
-    : setting.thresholdPace
+  const paceZoneValues = paceZones.flatMap((zone: any) => [Number(zone?.min), Number(zone?.max)])
+  const maxPaceZoneValue = Math.max(
+    ...paceZoneValues.filter((value: number) => Number.isFinite(value)),
+    0
+  )
+  const paceZonesAreMetersPerMinute = thresholdPace > 0 && maxPaceZoneValue > thresholdPace * 20
+  const normalizedThresholdPace =
+    paceZonesAreMetersPerMinute && Number.isFinite(thresholdPace) && thresholdPace > 0
+      ? thresholdPace / 60
+      : setting.thresholdPace
 
   return {
     ...setting,
@@ -245,8 +263,6 @@ export const sportSettingsRepository = {
           if (existing.userId !== userId) {
             throw createError({ statusCode: 404, message: 'Sport settings not found' })
           }
-          const { targetPolicy, loadPreference, targetFormatPolicy } =
-            resolveTargetPolicyAndLoadPreference(setting)
           const zones = resolveZonesForUpdate(existing, setting)
           const updated = await prisma.sportSettings.update({
             where: { id: existing.id, userId },
@@ -272,24 +288,15 @@ export const sportSettingsRepository = {
               paceZones: setting.paceZones || undefined,
               warmupTime: setting.warmupTime,
               cooldownTime: setting.cooldownTime,
-              loadPreference,
               zoneConfiguration: setting.zoneConfiguration || undefined,
-              targetPolicy: toPrismaInputJsonValue(targetPolicy),
-              targetFormatPolicy: toPrismaInputJsonValue(targetFormatPolicy)
+              ...resolveTargetUpdate(existing, setting)
             }
           })
 
           // Sync back to User model if this is the Default profile
-          if (updated.isDefault) {
-            await prisma.user.update({
-              where: { id: userId },
-              data: {
-                ftp: updated.ftp,
-                lthr: updated.lthr,
-                maxHr: updated.maxHr,
-                restingHr: updated.restingHr
-              }
-            })
+          const userMetrics = changedUserMetrics(existing, setting, updated)
+          if (updated.isDefault && Object.keys(userMetrics).length > 0) {
+            await prisma.user.update({ where: { id: userId }, data: userMetrics })
           }
 
           results.push(normalizePersistedSetting(updated))
@@ -342,10 +349,8 @@ export const sportSettingsRepository = {
             paceZones: setting.paceZones || undefined,
             warmupTime: setting.warmupTime,
             cooldownTime: setting.cooldownTime,
-            loadPreference,
             zoneConfiguration: setting.zoneConfiguration || undefined,
-            targetPolicy: toPrismaInputJsonValue(targetPolicy),
-            targetFormatPolicy: toPrismaInputJsonValue(targetFormatPolicy)
+            ...resolveTargetUpdate(current, setting)
           },
           create: {
             userId,
@@ -359,16 +364,9 @@ export const sportSettingsRepository = {
         })
 
         // Sync back to User model if this is the Default profile
-        if (upserted.isDefault) {
-          await prisma.user.update({
-            where: { id: userId },
-            data: {
-              ftp: upserted.ftp,
-              lthr: upserted.lthr,
-              maxHr: upserted.maxHr,
-              restingHr: upserted.restingHr
-            }
-          })
+        const userMetrics = changedUserMetrics(current, setting, upserted)
+        if (upserted.isDefault && Object.keys(userMetrics).length > 0) {
+          await prisma.user.update({ where: { id: userId }, data: userMetrics })
         }
 
         results.push(normalizePersistedSetting(upserted))

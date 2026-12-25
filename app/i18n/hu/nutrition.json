@@ -606,6 +606,7 @@
   "grocery_week_hint": "A „Hét” időszak a megjelenített tervhetet fedi le ({start} – {end}).",
   "grocery_forward_hint": "A többi időszak a mai naptól számít. A megjelenített tervhéthez válaszd a „Hét” lehetőséget.",
   "grocery_rows_note": "A lista csak tervezett étkezések hozzávalóit tartalmazza, célértékeket vagy ajánlásokat nem.",
+  "grocery_excluded_meals": "Nincsenek a listán: ezek a tervezett étkezések olyan ételt tartalmaznak, amelyet már kizártál. Cseréld le őket a tervedben.",
   "tasks": "Feladatok",
   "event_fallback": "Esemény",
   "logged_manually": "Kézzel rögzítve",
@@ -693,5 +694,6 @@
   "fueling_suggestion_light": "Kevés is elég: egy gyümölcs vagy 1 energiagél.",
   "fueling_suggestion_light_generic": "Kevés is elég: egy kis szénhidrátos falat.",
   "prep_carbs": "{grams} g szénhidrát",
-  "prep_protein": "{grams} g fehérje"
+  "prep_protein": "{grams} g fehérje",
+  "explanation_period_unavailable": "Részletes AI-elemzés az elmúlt 7, 14, 30 vagy 90 napra érhető el."
 }

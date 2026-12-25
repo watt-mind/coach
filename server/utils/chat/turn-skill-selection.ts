@@ -6,12 +6,13 @@ import { prisma } from '../db'
  * database: it holds the whole request of that turn, so reading it makes long chats slow.
  */
 export async function attachTurnSkillSelections<T extends { turn?: { id: string } | null }>(
-  messages: T[]
+  messages: T[],
+  client: Prisma.TransactionClient = prisma
 ) {
   const turnIds = [...new Set(messages.flatMap(({ turn }) => (turn ? [turn.id] : [])))]
   if (turnIds.length === 0) return messages
 
-  const rows = await prisma.$queryRaw<{ id: string; skillSelection: unknown }[]>`
+  const rows = await client.$queryRaw<{ id: string; skillSelection: unknown }[]>`
     SELECT "id", "metadata"->'skillSelection' AS "skillSelection"
     FROM "ChatTurn"
     WHERE "id" IN (${Prisma.join(turnIds)})

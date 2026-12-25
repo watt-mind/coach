@@ -1,5 +1,6 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
 import { pbDetectionService } from '../../../utils/services/pbDetectionService'
 
 defineRouteMeta({
@@ -57,6 +58,7 @@ export default defineEventHandler(async (event) => {
       isDuplicate: true,
       duplicateOf: true,
       separatedFromIds: true,
+      plannedWorkoutId: true,
       date: true
     }
   })
@@ -95,6 +97,7 @@ export default defineEventHandler(async (event) => {
           }
         }
       })
+      await completeLinkedPlan(tx, workout.plannedWorkoutId)
     })
 
     // The merge gave this workout's records to the primary.

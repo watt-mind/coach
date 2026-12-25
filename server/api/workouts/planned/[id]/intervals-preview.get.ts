@@ -31,7 +31,11 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, message: 'Access denied' })
   }
   if (!workout.structuredWorkout) {
-    return { intervalsDescription: '', hasStructure: false }
+    return {
+      intervalsDescription: '',
+      hasStructure: false,
+      structureRevision: workout.structureRevision
+    }
   }
 
   const intervalsDescription = serializeCanonicalForIntervals({
@@ -43,5 +47,9 @@ export default defineEventHandler(async (event) => {
     workout,
     liveUserFtp: workout.user?.ftp
   })
-  return { intervalsDescription, hasStructure: true }
+  return {
+    intervalsDescription,
+    hasStructure: true,
+    structureRevision: workout.structureRevision
+  }
 })

@@ -229,5 +229,6 @@
   "scope_tags": "タグ",
   "generation_failed": "生成できませんでした",
   "zones_empty": "この期間のトレーニングデータはありません。",
-  "highlights_too_little_data": "データ不足"
+  "highlights_too_little_data": "データ不足",
+  "insights_unavailable_selection": "詳しいAI分析は、直近7日・14日・30日・90日の全スポーツが対象で、タグで絞り込んでいない場合に利用できます。"
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { isRunningCadenceFamily, resolveCadenceUnit, toCanonicalCadence } from '#shared/cadence'
   import { getStressScore, getStressScoreUnit, type WorkoutLoad } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
@@ -102,12 +103,13 @@
   } | null>(null)
   const { onZoom, onSelection } = useAnalyticsBus()
 
+  // A pinned chart can have another alignment than the main chart
   const stopZoom = onZoom((event) => {
     if (event.workoutId === selectedWorkoutId.value) {
       activeRange.value = {
         start: event.startX,
         end: event.endX,
-        alignment: streamAlignment.value
+        alignment: event.alignment
       }
     }
   })
@@ -117,7 +119,7 @@
       activeRange.value = {
         start: event.startX,
         end: event.endX,
-        alignment: streamAlignment.value
+        alignment: event.alignment
       }
     }
   })
@@ -143,7 +145,6 @@
   const streamFieldUnits: Record<string, string> = {
     watts: 'W',
     heartrate: 'bpm',
-    cadence: 'rpm',
     // Display unit, not storage: the `velocity` stream is persisted in m/s
     // (see `metresPerSecondToKmh` in `shared/units.ts`) and converted to km/h
     // server-side before it reaches this chart, so the unit that goes with
@@ -514,7 +515,13 @@
       if (isRange && rangeMap[label] !== undefined) {
         return formatNumberWithUnit(rangeMap[label], unit)
       }
-      return formatNumberWithUnit((workout as any)[field], unit)
+      const value = (workout as any)[field]
+      return formatNumberWithUnit(
+        field === 'averageCadence'
+          ? toCanonicalCadence(value, isRunningCadenceFamily(workout.type))
+          : value,
+        unit
+      )
     }
 
     return [
@@ -564,7 +571,7 @@
       },
       {
         label: isRange ? t.value('explorer_stat_segment_cadence') : t.value('cadence'),
-        value: getVal('averageCadence', 'Average Cadence', 'rpm'),
+        value: getVal('averageCadence', 'Average Cadence', resolveCadenceUnit(workout.type)),
         icon: 'i-ph-gauge-bold'
       }
     ].filter((item) => item.value !== '—')
@@ -654,8 +661,12 @@
       const streamFields = options.preset.stream?.fields?.length
         ? options.preset.stream.fields
         : [options.streamField]
-      const primaryUnit = streamFieldUnits[streamFields[0]!] || ''
-      const secondaryUnit = streamFields[1] ? streamFieldUnits[streamFields[1]] || '' : ''
+      const unitOf = (field: string) =>
+        field === 'cadence'
+          ? resolveCadenceUnit(selectedWorkout.value?.type)
+          : streamFieldUnits[field] || ''
+      const primaryUnit = unitOf(streamFields[0]!)
+      const secondaryUnit = streamFields[1] ? unitOf(streamFields[1]) : ''
 
       return {
         ...base,
@@ -675,7 +686,7 @@
           x: streamAlignmentUnits[options.streamAlignment] || '',
           y: primaryUnit,
           y1: options.preset.visualType === 'combo' ? secondaryUnit : '',
-          datasets: streamFields.map((field) => streamFieldUnits[field] || '')
+          datasets: streamFields.map(unitOf)
         },
         metrics: [],
         styling: options.preset.stream?.datasetTypes

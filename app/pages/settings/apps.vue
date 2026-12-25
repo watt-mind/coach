@@ -885,8 +885,10 @@
     }
   }
 
+  const { pageAfterConnecting } = useOnboardingStatus()
+
   // Handle OAuth callback messages
-  onMounted(() => {
+  onMounted(async () => {
     if (intervalsConnectError.value === 'account-already-linked') {
       toast.add({
         title: tr('apps_toast_connection_failed', 'Connection Failed'),
@@ -1023,7 +1025,9 @@
         })
         refreshIntegrations()
       }
-      router.replace({ query: {} })
+      const nextPage = await pageAfterConnecting()
+      // They may have gone somewhere else in the meantime.
+      if (route.path === '/settings/apps') await router.replace(nextPage)
     } else if (
       route.query.whoop_error ||
       route.query.oura_error ||

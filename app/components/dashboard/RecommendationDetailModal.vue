@@ -109,7 +109,10 @@
             <p class="font-medium">
               {{ recommendation.analysisJson.suggested_modifications.new_title }}
             </p>
-            <p class="text-sm text-muted mb-2">
+            <p
+              v-if="recommendation.analysisJson.suggested_modifications.new_duration_min"
+              class="text-sm text-muted mb-2"
+            >
               {{
                 t('recommendation_modal_duration_tss', {
                   minutes: recommendation.analysisJson.suggested_modifications.new_duration_min,

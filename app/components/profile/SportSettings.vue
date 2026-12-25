@@ -926,6 +926,7 @@
                       <UFormField
                         :label="t('sports_form_threshold_pace')"
                         :help="t('sports_form_threshold_pace_help_hint')"
+                        :error="editThresholdPaceError"
                       >
                         <div class="flex gap-2">
                           <UInput
@@ -972,9 +973,7 @@
                     :format-value="
                       (value) => formatThresholdPaceForInput(value, getPaceUnitForForm(editForm))
                     "
-                    :parse-value="
-                      (value) => parsePaceTextToMps(value, getPaceUnitForForm(editForm))
-                    "
+                    :parse-value="(value) => parsePaceZoneText(value, editForm)"
                   >
                     <template #actions>
                       <USelectMenu
@@ -1461,6 +1460,7 @@
                   :label="t('sports_form_threshold_pace')"
                   name="thresholdPace"
                   :help="t('sports_form_threshold_pace_help')"
+                  :error="addThresholdPaceError"
                 >
                   <div class="flex gap-2">
                     <UInput
@@ -1612,7 +1612,7 @@
                   :format-value="
                     (value) => formatThresholdPaceForInput(value, getPaceUnitForForm(addForm))
                   "
-                  :parse-value="(value) => parsePaceTextToMps(value, getPaceUnitForForm(addForm))"
+                  :parse-value="(value) => parsePaceZoneText(value, addForm)"
                 >
                   <template #actions>
                     <USelectMenu
@@ -1666,8 +1666,17 @@
 </template>
 
 <script setup lang="ts">
-  import { isImplausibleThresholdPace } from '#shared/threshold-pace-plausibility'
-  import { buildHrZonesFromThreshold, buildPowerZonesFromFtp } from '#shared/sport-zones'
+  import {
+    isImplausibleThresholdPace,
+    maxThresholdPaceMps,
+    MIN_THRESHOLD_PACE_MPS
+  } from '#shared/threshold-pace-plausibility'
+  import { parsePaceText, paceUnitDistanceMeters, type PaceDisplayUnit } from '~/utils/pace-input'
+  import {
+    buildHrZonesFromThreshold,
+    buildPaceZonesFromThreshold,
+    buildPowerZonesFromFtp
+  } from '#shared/sport-zones'
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
   import { getWorkoutIcon, WORKOUT_ICONS } from '~/utils/activity-types'
@@ -1855,23 +1864,12 @@
   const POWER_TARGET_FORMATS = ['percentFtp', 'zone', 'watts']
   const PACE_TARGET_FORMATS = ['percentPace', 'zone', 'absolutePace']
   const CADENCE_TARGET_FORMATS = ['none', 'rpm', 'rpmRange']
-  const PACE_ZONE_PCT = [0.78, 0.88, 0.95, 1.02, 1.08, 1.15]
-  const PACE_ZONE_NAMES = [
-    'Z1 Easy',
-    'Z2 Endurance',
-    'Z3 Tempo',
-    'Z4 Threshold',
-    'Z5 VO2',
-    'Z6 Fast'
-  ]
   const PACE_DISPLAY_UNITS = [
     { label: 'min/km', value: 'PER_KM' },
     { label: 'min/mi', value: 'PER_MILE' },
     { label: 'min/500m', value: 'PER_500M' },
     { label: 'min/250m', value: 'PER_250M' }
   ] as const
-
-  type PaceDisplayUnit = 'PER_KM' | 'PER_MILE' | 'PER_500M' | 'PER_250M'
 
   function openAddModal() {
     showAddModal.value = true
@@ -1996,6 +1994,11 @@
     const item = accordionItems.value[index]
     if (!item) return
 
+    if (editThresholdPaceError.value) {
+      toast.add({ title: editThresholdPaceError.value, color: 'error' })
+      return
+    }
+
     // Find the original item in props.settings to update
     const modifiedItem = item.content
     // Map back to original array
@@ -2083,6 +2086,10 @@
         editForm.value[field] = JSON.parse(JSON.stringify(sourceProfile[field]))
       }
     })
+    editThresholdPaceInput.value = formatThresholdPaceForInput(
+      editForm.value.thresholdPace,
+      getPaceUnitForForm(editForm.value)
+    )
 
     toast.add({
       title: t.value('sports_toast_settings_copied_title'),
@@ -2116,13 +2123,6 @@
     ]
   }
 
-  function paceUnitDistanceMeters(unit: PaceDisplayUnit) {
-    if (unit === 'PER_MILE') return 1609.344
-    if (unit === 'PER_500M') return 500
-    if (unit === 'PER_250M') return 250
-    return 1000
-  }
-
   function ensurePaceConfig(form: any) {
     if (!form.zoneConfiguration || typeof form.zoneConfiguration !== 'object') {
       form.zoneConfiguration = {}
@@ -2137,27 +2137,47 @@
     return form.zoneConfiguration.paceDisplayUnit
   }
 
-  function parsePaceTextToMps(value: string, unit: PaceDisplayUnit): number | null {
-    const raw = value.trim()
-    if (!raw) return null
+  // The zone columns are headed /km or /mi, so a bare 4.5 may be meant as minutes: only min:sec is
+  // read here. Zones reach above and below the threshold, so they get more room than it does.
+  function parsePaceZoneText(value: string, form: any): number | null {
+    const speed = value.includes(':') ? parsePaceText(value, getPaceUnitForForm(form)) : null
+    const max = maxThresholdPaceMps(form) * 1.5
+    if (speed !== null && speed >= MIN_THRESHOLD_PACE_MPS / 2 && speed <= max) return speed
 
-    let totalSeconds = NaN
-    if (raw.includes(':')) {
-      const [mRaw, sRaw] = raw.split(':')
-      const minutes = Number(mRaw)
-      const seconds = Number(sRaw)
-      if (Number.isFinite(minutes) && Number.isFinite(seconds) && minutes >= 0 && seconds >= 0) {
-        totalSeconds = minutes * 60 + seconds
-      }
-    } else {
-      totalSeconds = Number(raw)
-    }
-
-    if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return null
-
-    const meters = paceUnitDistanceMeters(unit)
-    return meters / totalSeconds
+    if (value.trim()) toast.add({ title: t.value('sports_pace_zone_error'), color: 'error' })
+    return null
   }
+
+  function paceTextError(value: string, form: any): string | undefined {
+    if (!value.trim()) return undefined
+    const speed = parsePaceText(value, getPaceUnitForForm(form))
+    if (speed === null) return t.value('sports_pace_error_format')
+    const max = maxThresholdPaceMps(form)
+    if (speed < MIN_THRESHOLD_PACE_MPS || speed > max) {
+      return t.value('sports_pace_error_range', {
+        min: formatNumber(MIN_THRESHOLD_PACE_MPS, 2, { trimZeros: true }),
+        max: formatNumber(max, 2, { trimZeros: true })
+      })
+    }
+    return undefined
+  }
+
+  // A value that was loaded and not retyped is left to the profile warning.
+  function thresholdPaceError(input: string, form: any) {
+    if (input === formatThresholdPaceForInput(form?.thresholdPace, getPaceUnitForForm(form))) {
+      return undefined
+    }
+    return paceTextError(input, form)
+  }
+
+  const editThresholdPaceError = computed(() =>
+    editingIndex.value === null
+      ? undefined
+      : thresholdPaceError(editThresholdPaceInput.value, editForm.value)
+  )
+  const addThresholdPaceError = computed(() =>
+    thresholdPaceError(addThresholdPaceInput.value, addForm.value)
+  )
 
   function formatSecondsAsPace(totalSeconds: number) {
     if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return '-'
@@ -2209,13 +2229,16 @@
 
   function onThresholdPaceInputChange(mode: 'add' | 'edit', value: string) {
     const form = mode === 'add' ? addForm.value : editForm.value
-    const unit = getPaceUnitForForm(form)
-    const parsed = parsePaceTextToMps(value || '', unit)
+    const text = String(value ?? '')
 
-    if (mode === 'add') addThresholdPaceInput.value = value || ''
-    else editThresholdPaceInput.value = value || ''
+    if (mode === 'add') addThresholdPaceInput.value = text
+    else editThresholdPaceInput.value = text
 
-    form.thresholdPace = parsed ? Number(parsed.toFixed(3)) : null
+    // Only an emptied field clears the threshold; text that is rejected keeps the last value.
+    if (!text.trim()) form.thresholdPace = null
+    else if (!paceTextError(text, form)) {
+      form.thresholdPace = Number(parsePaceText(text, getPaceUnitForForm(form))!.toFixed(3))
+    }
   }
 
   function onThresholdPaceUnitChange(mode: 'add' | 'edit', unit: PaceDisplayUnit) {
@@ -2226,17 +2249,6 @@
     const formatted = formatThresholdPaceForInput(form.thresholdPace, unit)
     if (mode === 'add') addThresholdPaceInput.value = formatted
     else editThresholdPaceInput.value = formatted
-  }
-
-  function buildPaceZonesFromThreshold(thresholdPace: number) {
-    return PACE_ZONE_PCT.map((pct, i) => {
-      const prevPct = i === 0 ? 0.6 : (PACE_ZONE_PCT[i - 1] ?? 0.6)
-      return {
-        name: PACE_ZONE_NAMES[i],
-        min: Number((thresholdPace * prevPct).toFixed(2)),
-        max: Number((thresholdPace * pct).toFixed(2))
-      }
-    })
   }
 
   function recalculateZones(type: 'power' | 'hr' | 'pace', mode: 'add' | 'edit') {
@@ -2257,6 +2269,11 @@
 
   function addSport() {
     if (!addForm.value.types.length) return
+
+    if (addThresholdPaceError.value) {
+      toast.add({ title: addThresholdPaceError.value, color: 'error' })
+      return
+    }
 
     const newSport = {
       ...addForm.value,

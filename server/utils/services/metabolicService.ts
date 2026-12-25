@@ -1,6 +1,10 @@
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { createError } from 'h3'
-import { dailyBaseWindowKey, mealMatchesWindowSession } from '../../../shared/window-keys'
+import {
+  dailyBaseWindowKey,
+  isMealOfFormerSlotKey,
+  mealMatchesWindowSession
+} from '../../../shared/window-keys'
 import { prisma } from '../db'
 import { insertUserNotification, pushUserNotification } from '../notifications'
 import { nutritionRepository } from '../repositories/nutritionRepository'
@@ -138,6 +142,7 @@ export const metabolicService = {
 
     const windowKey = this.getWindowKey(window, timezone)
     if (planMeal.windowType === windowKey) return true
+    if (isMealOfFormerSlotKey(planMeal, window, dayWindows)) return true
 
     // Backwards compatibility: rows written before stable keys used the bare window type, which
     // could only ever address the first window of that type on the day.
@@ -1591,7 +1596,7 @@ export const metabolicService = {
           // Never null: the column defaults to PENDING
           completionStatus: { not: 'SKIPPED' },
           completedWorkouts: {
-            none: {}
+            none: { isDuplicate: false }
           }
         },
         orderBy: { date: 'asc' }
@@ -1738,7 +1743,7 @@ export const metabolicService = {
           date: { gte: rangeStart, lte: rangeEnd },
           completed: { not: true },
           completionStatus: { not: 'SKIPPED' },
-          completedWorkouts: { none: {} }
+          completedWorkouts: { none: { isDuplicate: false } }
         },
         orderBy: { date: 'asc' }
       }),

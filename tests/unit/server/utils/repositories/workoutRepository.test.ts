@@ -13,6 +13,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       update: vi.fn(),
       upsert: vi.fn(),
       updateMany: vi.fn(),
+      updateManyAndReturn: vi.fn(),
       delete: vi.fn()
     },
     personalBest: { findMany: vi.fn(async () => []) },
@@ -109,6 +110,19 @@ describe('workoutRepository', () => {
         where: { id: workoutId },
         data: { aiAnalysisStatus: 'COMPLETED' }
       })
+    })
+  })
+
+  describe('markAnalysisOutdated', () => {
+    it('takes the scores away from an earlier analysis whose latest attempt failed', async () => {
+      vi.mocked(prisma.workout.updateManyAndReturn).mockResolvedValueOnce([])
+      vi.mocked(prisma.workout.updateMany).mockResolvedValueOnce({ count: 1 } as any)
+
+      expect(await workoutRepository.markAnalysisOutdated(workoutId)).toBe(false)
+
+      const { data } = vi.mocked(prisma.workout.updateMany).mock.calls[0]![0]
+      expect(data).toMatchObject({ overallScore: null, technicalScore: null })
+      expect(data).not.toHaveProperty('aiAnalysisStatus')
     })
   })
 

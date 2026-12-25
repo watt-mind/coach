@@ -3,6 +3,8 @@ import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
 import { prisma } from '../../utils/db'
 import { getUserLocalDate, getUserTimezone } from '../../utils/date'
 import { refreshStoredFuelingPlans } from '../../utils/nutrition/refresh-stored-fueling'
+import { pbDetectionService } from '../../utils/services/pbDetectionService'
+import { recalculateStressAfterDate } from '../../utils/calculate-workout-stress'
 import { Prisma } from '@prisma/client'
 
 defineRouteMeta({
@@ -10,7 +12,7 @@ defineRouteMeta({
     tags: ['Profile'],
     summary: 'Wipe Synced Activities',
     description:
-      'Removes all imported workout data, raw fit files, and related performance metrics.',
+      'Removes all imported workout data, raw fit files, and related performance metrics. Manually entered workouts stay.',
     responses: {
       200: {
         description: 'Success',
@@ -59,6 +61,9 @@ async function findChangedDays(userId: string) {
   }
 }
 
+/** Everything but the workouts the athlete entered, which no sync brings back. */
+const IMPORTED: Prisma.WorkoutWhereInput = { source: { not: 'manual' } }
+
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
 
@@ -75,31 +80,51 @@ export default defineEventHandler(async (event) => {
   const changedDates = await findChangedDays(userId)
 
   // 1. Delete Personal Bests
-  const personalBestsDelete = await prisma.personalBest.deleteMany({
-    where: { userId }
+  const removedBests: Prisma.PersonalBestWhereInput = {
+    userId,
+    OR: [{ workoutId: null }, { workout: IMPORTED }]
+  }
+  const removedTypes = await prisma.personalBest.findMany({
+    where: removedBests,
+    select: { type: true }
   })
+  const personalBestsDelete = await prisma.personalBest.deleteMany({ where: removedBests })
 
   // 2. Delete Fit Files
   const fitFilesDelete = await prisma.fitFile.deleteMany({
-    where: { userId }
+    where: { userId, OR: [{ workoutId: null }, { workout: IMPORTED }] }
   })
 
   // 3. Delete Workouts
   // This will cascade delete: exercises, sets, streams, report-workout links, plan-adherence, etc.
-  const workoutsDelete = await prisma.$transaction(
+  const { workoutsDelete, firstDate } = await prisma.$transaction(
     async (tx) => {
+      const imported = { userId, ...IMPORTED }
       const linked = await tx.workout.findMany({
-        where: { userId, plannedWorkoutId: { not: null } },
+        where: { ...imported, plannedWorkoutId: { not: null } },
         select: { plannedWorkoutId: true },
         distinct: ['plannedWorkoutId']
       })
-      const deleted = await tx.workout.deleteMany({ where: { userId } })
-      // No activity is left, so none of these plans can still be completed.
+      const first = await tx.workout.findFirst({
+        where: imported,
+        orderBy: { date: 'asc' },
+        select: { date: true }
+      })
+      const deleted = await tx.workout.deleteMany({ where: imported })
+      // An entered workout that was hidden as the copy of an import is the only one left.
+      await tx.workout.updateMany({
+        where: { userId, isDuplicate: true, duplicateOf: null },
+        data: { isDuplicate: false }
+      })
       await tx.plannedWorkout.updateMany({
-        where: { userId, id: { in: linked.map((workout) => workout.plannedWorkoutId!) } },
+        where: {
+          userId,
+          id: { in: linked.map((workout) => workout.plannedWorkoutId!) },
+          completedWorkouts: { none: { isDuplicate: false } }
+        },
         data: { completed: false, completionStatus: 'PENDING' }
       })
-      return deleted
+      return { workoutsDelete: deleted, firstDate: first?.date }
     },
     // An athlete can have years of activities.
     { timeout: 60_000 }
@@ -126,6 +151,18 @@ export default defineEventHandler(async (event) => {
       hrPowerAlignmentExplanationJson: Prisma.DbNull
     }
   })
+
+  await pbDetectionService.rebuildPBs(
+    userId,
+    removedTypes.map((record) => record.type)
+  )
+  if (firstDate) {
+    try {
+      await recalculateStressAfterDate(userId, firstDate)
+    } catch (err) {
+      console.error('[SyncedActivitiesWipe] Failed to recalculate training load:', err)
+    }
+  }
 
   await refreshStoredFuelingPlans(userId, changedDates, 'SyncedActivitiesWipe')
 

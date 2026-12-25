@@ -23,6 +23,7 @@ import {
 } from '../nutrition/hydration'
 import { extractWorkoutTemperatureC, getEstimatedSweatRateLph } from '../nutrition/sweat-rate'
 import { mealTypeForSlotName, pickMealScheduledTime } from '../nutrition/meal-pattern'
+import { hasNoDuration } from '../planned-workout-kind'
 import { getSportFuelingClass, type SportFuelingClass } from './day-plan'
 
 /**
@@ -91,6 +92,25 @@ export const MAX_ASSUMED_INTAKE_SCALE = 1.25
 
 /** How close to a meal slot a logged item must be to stand for that meal. */
 const MEAL_LOG_WINDOW_MS = 2 * 60 * 60 * 1000
+
+/** Differences between a day total and its items below this are rounding, not food. */
+const MIN_UNITEMIZED_KCAL = 20
+const MIN_UNITEMIZED_CARBS_G = 5
+/**
+ * Next to logged items, a surplus this large a share of what the open meals are planned to hold
+ * stands for those meals.
+ */
+const MIN_TOTAL_SHARE_OF_OPEN_MEALS = 1 / 3
+
+const MEAL_COLUMNS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
+
+/** What the stored day total of a nutrient holds beyond the logged items, e.g. after an upload. */
+function unitemizedAmount(nutritionRecord: any, field: 'calories' | 'carbs' | 'protein' | 'fat') {
+  const itemized = MEAL_COLUMNS.flatMap((meal) =>
+    Array.isArray(nutritionRecord[meal]) ? nutritionRecord[meal] : []
+  ).reduce((sum: number, item: any) => sum + (Number(item?.[field]) || 0), 0)
+  return Math.max(0, (Number(nutritionRecord[field]) || 0) - itemized)
+}
 
 /** Gut absorption ceiling per 15 minute interval (~90g/hr). */
 export const INTERVAL_CARB_ABSORPTION_CAP_G = 22.5
@@ -229,8 +249,16 @@ function resolveSimulationEndTime(dateStr: string, timezone: string): Date {
  * of these fields could report a different length depending on which function read it.
  */
 export function resolveWorkoutDurationMin(workout: any): number {
-  const durationSec = workout?.durationSec || workout?.duration || workout?.plannedDuration || 3600
+  const durations = [workout?.durationSec, workout?.duration, workout?.plannedDuration]
+  const known = durations.filter((value) => value !== null && value !== undefined)
+  // Only a missing duration is guessed; a stored zero means that no time was planned
+  const durationSec = known.find((value) => value > 0) ?? (known.length > 0 ? 0 : 3600)
   return durationSec / 60
+}
+
+/** Whether a calendar entry is exercise at all: rest days and notes are planned rows too. */
+function isExercise(workout: any): boolean {
+  return !hasNoDuration(workout) && resolveWorkoutDurationMin(workout) > 0
 }
 
 /**
@@ -358,10 +386,8 @@ export function calculateGlycogenState(
     }
   })
 
-  const hasGranularLogs = mealTypes.some(
-    (t) => Array.isArray(nutritionRecord[t]) && nutritionRecord[t].length > 0
-  )
-  const actualCarbs = hasGranularLogs ? absorbedUntilNow : nutritionRecord.carbs || 0
+  // A day total without items has no time, so all of it counts
+  const actualCarbs = absorbedUntilNow + unitemizedAmount(nutritionRecord, 'carbs')
 
   currentGrams += actualCarbs
 
@@ -381,7 +407,7 @@ export function calculateGlycogenState(
   let totalDepletionGrams = 0
 
   workouts.forEach((workout) => {
-    if (workout.type === 'Rest') return
+    if (!isExercise(workout)) return
 
     const workoutStart = new Date(getWorkoutDate(workout, timezone))
     const isCompleted = workout.source === 'completed' || workout.completed === true
@@ -573,7 +599,15 @@ export function simulateEnergyDay(
         }
 
         if (mealTime && !isNaN(mealTime.getTime())) {
+          const hasCarbs = Number(item.carbs) > 0
+          const hasEnergy =
+            hasCarbs ||
+            Number(item.calories) > 0 ||
+            Number(item.protein) > 0 ||
+            Number(item.fat) > 0
           actualMeals.push({
+            isHydrationEntry: item.entryType === 'HYDRATION' && !hasCarbs,
+            isEmptyDrink: !hasEnergy && (item.fluidMl || item.water_ml || item.waterMl) > 0,
             time: mealTime,
             mealType: type,
             name: item.name || item.product_name,
@@ -649,31 +683,29 @@ export function simulateEnergyDay(
     })
   }
 
-  const workoutEvents: WorkoutEvent[] = workouts
-    .filter((w) => w.type !== 'Rest')
-    .map((w) => {
-      const start = new Date(getWorkoutDate(w, timezone))
-      const durationMin = resolveWorkoutDurationMin(w)
-      const intensity = resolveWorkoutIntensity(w)
-      const sweatRateLph =
-        settings.sweatRate && settings.sweatRate > 0
-          ? settings.sweatRate
-          : getEstimatedSweatRateLph({
-              intensity,
-              temperatureC: extractWorkoutTemperatureC(w),
-              fallback: 0.8
-            })
+  const workoutEvents: WorkoutEvent[] = workouts.filter(isExercise).map((w) => {
+    const start = new Date(getWorkoutDate(w, timezone))
+    const durationMin = resolveWorkoutDurationMin(w)
+    const intensity = resolveWorkoutIntensity(w)
+    const sweatRateLph =
+      settings.sweatRate && settings.sweatRate > 0
+        ? settings.sweatRate
+        : getEstimatedSweatRateLph({
+            intensity,
+            temperatureC: extractWorkoutTemperatureC(w),
+            fallback: 0.8
+          })
 
-      return {
-        start,
-        end: new Date(start.getTime() + durationMin * 60000),
-        drainGramsPerInterval: getGramsPerMin(intensity, getSportFuelingClass(w.type)) * INTERVAL,
-        drainKcalPerInterval:
-          ((getGramsPerMin(intensity, getSportFuelingClass(w.type)) * 4) / 0.8) * INTERVAL,
-        drainFluidPerInterval: sweatRateLph * 1000 * (INTERVAL / 60),
-        title: w.title
-      }
-    })
+    return {
+      start,
+      end: new Date(start.getTime() + durationMin * 60000),
+      drainGramsPerInterval: getGramsPerMin(intensity, getSportFuelingClass(w.type)) * INTERVAL,
+      drainKcalPerInterval:
+        ((getGramsPerMin(intensity, getSportFuelingClass(w.type)) * 4) / 0.8) * INTERVAL,
+      drainFluidPerInterval: sweatRateLph * 1000 * (INTERVAL / 60),
+      title: w.title
+    }
+  })
   const activeWorkouts = [...(options.carryOver?.workouts ?? []), ...workoutEvents]
 
   const overlapMs = (w: WorkoutEvent, from: number, to: number) =>
@@ -713,6 +745,46 @@ export function simulateEnergyDay(
       .map((cand) => cand.slotName?.toLowerCase())
   )
 
+  const unitemizedKcal = unitemizedAmount(nutritionRecord, 'calories')
+  const unitemizedCarbs = unitemizedAmount(nutritionRecord, 'carbs')
+  const hasUnitemizedIntake =
+    unitemizedKcal >= MIN_UNITEMIZED_KCAL || unitemizedCarbs >= MIN_UNITEMIZED_CARBS_G
+  // Slots whose food is part of the day total
+  const openSlots: any[] = []
+  const passedSlots: any[] = []
+
+  /** The plan's meal for a slot with nothing logged, less what is already counted for it. */
+  const addPlannedMeal = (cand: any, hasPassed: boolean, isExpected: boolean, takenCarbs = 0) => {
+    // A slot that has not arrived yet is a projection of the plan. A slot that has passed with
+    // nothing logged is an assumption that the plan was followed.
+    //
+    // It used to be neither: past unlogged slots contributed no intake at all, which modelled the
+    // athlete as having fasted. Against production that emptied the tank on half of all training
+    // days, because barely one day in a hundred carries logged food. An assumption stated as an
+    // assumption is far more useful than a starvation curve presented as fact.
+    const isProjected = isFutureDay || !hasPassed
+    const provenance: MealProvenance = isProjected ? 'projected' : 'assumed'
+
+    // Projected slots carry the plan as recommended; assumed slots are scaled to the day's
+    // expenditure so an unlogged day neither fills nor empties the tank.
+    const assumedScale = isExpected ? Math.max(1, assumedIntakeScale) : assumedIntakeScale
+    const mealCarbs = Math.max(
+      0,
+      (isProjected ? cand.targetCarbs : cand.targetCarbs * assumedScale) - takenCarbs
+    )
+
+    finalMeals.push({
+      time: cand.time,
+      name: `${isProjected ? 'Planned' : 'Assumed'} ${cand.name}`,
+      totalCarbs: mealCarbs,
+      totalKcal: mealCarbs * 4,
+      totalFluid: (cand.targetFluid || 0) * (isProjected ? 1 : assumedScale),
+      profile: cand.profile,
+      isSynthetic: true,
+      provenance
+    })
+  }
+
   sortedCandidates.forEach((cand: any) => {
     const windowStartTime = cand.time
     const hasPassed = windowStartTime < now
@@ -731,6 +803,10 @@ export function simulateEnergyDay(
       ).length === 1
 
     const hasRealLog = actualMeals.some((m) => {
+      // Water says nothing about food. Only a drink logged as breakfast, lunch or dinner fills its
+      // own slot.
+      if (m.isHydrationEntry) return false
+      if (m.isEmptyDrink && (!slotType || slotType === 'snacks')) return false
       const msBefore = windowStartTime.getTime() - m.time.getTime()
       const isNear = Math.abs(msBefore) < MEAL_LOG_WINDOW_MS
       // The chat stores a meal for a custom slot under snacks, with the slot's name in front. It
@@ -758,34 +834,58 @@ export function simulateEnergyDay(
         Math.abs(other.time.getTime() - windowStartTime.getTime()) < 2 * 60 * 60 * 1000
     )
 
-    if (!hasRealLog && !hasBetterSynthetic) {
-      // A slot that has not arrived yet is a projection of the plan. A slot that has passed with
-      // nothing logged is an assumption that the plan was followed.
-      //
-      // It used to be neither: past unlogged slots contributed no intake at all, which modelled the
-      // athlete as having fasted. Against production that emptied the tank on half of all training
-      // days, because barely one day in a hundred carries logged food. An assumption stated as an
-      // assumption is far more useful than a starvation curve presented as fact.
-      const isProjected = isFutureDay || !hasPassed
-      const provenance: MealProvenance = isProjected ? 'projected' : 'assumed'
-
-      // Projected slots carry the plan as recommended; assumed slots are scaled to the day's
-      // expenditure so an unlogged day neither fills nor empties the tank.
-      const assumedScale = isExpected ? Math.max(1, assumedIntakeScale) : assumedIntakeScale
-      const mealCarbs = isProjected ? cand.targetCarbs : cand.targetCarbs * assumedScale
-
-      finalMeals.push({
-        time: windowStartTime,
-        name: `${isProjected ? 'Planned' : 'Assumed'} ${cand.name}`,
-        totalCarbs: mealCarbs,
-        totalKcal: mealCarbs * 4,
-        totalFluid: (cand.targetFluid || 0) * (isProjected ? 1 : assumedScale),
-        profile: cand.profile,
-        isSynthetic: true,
-        provenance
-      })
+    // The day total is what was eaten, so nothing is assumed on top of it. Today it covers the slots
+    // that have passed; the rest of the day is still to come.
+    const isInDayTotal = hasUnitemizedIntake && (dateStr !== todayStr || (hasPassed && !isExpected))
+    if (isInDayTotal && !hasBetterSynthetic) {
+      passedSlots.push(cand)
+      if (!hasRealLog) openSlots.push(cand)
+      return
     }
+
+    if (!hasRealLog && !hasBetterSynthetic) addPlannedMeal(cand, hasPassed, isExpected)
   })
+
+  if (hasUnitemizedIntake) {
+    const slots = openSlots.length > 0 ? openSlots : passedSlots
+    const slotCarbs = slots.reduce((sum, slot) => sum + slot.targetCarbs, 0)
+    const totalKcal = unitemizedKcal || unitemizedCarbs * 4
+    // An upload of calories alone says nothing about carbohydrate, so the usual share is assumed
+    const hasMacros =
+      unitemizedCarbs > 0 ||
+      unitemizedAmount(nutritionRecord, 'protein') > 0 ||
+      unitemizedAmount(nutritionRecord, 'fat') > 0
+    const totalCarbs = hasMacros
+      ? unitemizedCarbs
+      : Math.min(slotCarbs * assumedIntakeScale || Infinity, totalKcal / 8)
+
+    // Slightly more than the logged items is not the rest of the day, so the open meals are still
+    // assumed, with the surplus as a part of them
+    const hasFoodItems = actualMeals.some((m) => !m.isHydrationEntry && !m.isEmptyDrink)
+    const surplusCarbs = Math.max(hasMacros ? unitemizedCarbs : 0, totalKcal / 8)
+    if (hasFoodItems && surplusCarbs < slotCarbs * MIN_TOTAL_SHARE_OF_OPEN_MEALS) {
+      openSlots.forEach((slot) =>
+        addPlannedMeal(slot, slot.time < now, false, totalCarbs * (slot.targetCarbs / slotCarbs))
+      )
+    }
+
+    // The amount is known and only the time is estimated
+    const addShare = (time: Date, share: number, profile: any) =>
+      finalMeals.push({
+        time,
+        name: 'Logged total (estimated time)',
+        totalCarbs: totalCarbs * share,
+        totalKcal: totalKcal * share,
+        totalFluid: 0,
+        profile,
+        provenance: 'logged' as MealProvenance
+      })
+    if (slotCarbs > 0) {
+      slots.forEach((slot) => addShare(slot.time, slot.targetCarbs / slotCarbs, slot.profile))
+    } else {
+      addShare(dayStart, 1, ABSORPTION_PROFILES.BALANCED)
+    }
+  }
 
   // The day's water total can hold more than its items, after an import for example. Only drinks
   // that were logged count as part of it: a planned drink says nothing about what was drunk.
@@ -816,7 +916,8 @@ export function simulateEnergyDay(
   // Derived from the meals themselves rather than from whether the date is in the future: today is
   // half elapsed, so a day whose remaining slots are projected but whose morning went unlogged is
   // partly assumed, and saying otherwise would overstate what is known.
-  const hasLoggedIntake = actualMeals.length > 0
+  const hasLoggedIntake =
+    hasUnitemizedIntake || actualMeals.some((m) => !m.isHydrationEntry && !m.isEmptyDrink)
   const hasAssumedIntake = finalMeals.some((meal: any) => meal.provenance === 'assumed')
   const dayIntakeProvenance: MealProvenance = hasLoggedIntake
     ? 'logged'

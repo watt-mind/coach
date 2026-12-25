@@ -153,7 +153,7 @@
     const datasets = metrics.value.map((metric) => ({
       type: (isBar ? 'bar' : 'line') as 'bar' | 'line',
       label: metric.label,
-      // Days without a workout or a meal repeat the last score; the line passes over them.
+      // Days without a workout or a meal hold no score of their own; the line passes over them.
       data: props.data.map((item) => (item.isGhost ? null : item[metric.key] || null)),
       spanGaps: true,
       borderColor: metric.color,

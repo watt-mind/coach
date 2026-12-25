@@ -34,6 +34,7 @@
         :owner-scope="workout.ownerScope"
         :initial-duration-sec="workout.durationSec"
         :initial-tss="workout.tss"
+        :saving="saving"
         @save="$emit('save', $event)"
         @cancel="activeTab = 'view'"
       />
@@ -333,6 +334,7 @@
   const props = defineProps<{
     workout: any
     generating?: boolean
+    saving?: boolean
     allowEdit?: boolean
     stepsTab?: 'view' | 'edit'
     isBlueprint?: boolean

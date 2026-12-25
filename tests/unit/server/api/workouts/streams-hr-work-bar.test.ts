@@ -99,6 +99,17 @@ describe('GET /api/workouts/[id]/streams heart-rate work bar (CW-418)', () => {
     expect(call![3]).toBe(165 * HR_WORK_BAR_FRACTION_OF_LTHR)
   })
 
+  it('uses heart rate when the other streams have only zeros', async () => {
+    const zeros = TIME.map(() => 0)
+    workoutFindFirst.mockResolvedValue(makeWorkout({ maxHr: 190, lthr: 165 }))
+    findByWorkoutId.mockResolvedValue({ ...makeStream(), watts: zeros, velocity: zeros })
+
+    const mod = await import('../../../../../server/api/workouts/[id]/streams.get')
+    await mod.default({ context: { params: { id: 'workout-1' } } } as any)
+
+    expect(detectIntervals.mock.calls.at(-1)![2]).toBe('heartrate')
+  })
+
   it('prefers the sport settings LTHR over the user record', async () => {
     workoutFindFirst.mockResolvedValue(makeWorkout({ maxHr: 190, lthr: 165 }))
     getForActivityType.mockResolvedValue({ lthr: 150, maxHr: 185 })
@@ -146,5 +157,25 @@ describe('GET /api/workouts/[id]/streams heart-rate work bar (CW-418)', () => {
     expect(call).toBeDefined()
     expect(call![3]).toBe(165 * HR_WORK_BAR_FRACTION_OF_LTHR)
     expect(call![7]).toEqual({ lthr: 165, maxHr: 190 })
+  })
+})
+
+describe('GET /api/workouts/[id]/streams downsampling (CW-1343)', () => {
+  it.each([
+    ['with laps', makeStream().lapSplits],
+    ['without laps', undefined]
+  ])('keeps the first and the last sample of a long recording %s', async (_name, lapSplits) => {
+    const time = Array.from({ length: 3601 }, (_, i) => i)
+    findByWorkoutId.mockResolvedValue({ workoutId: 'workout-1', time, heartrate: time, lapSplits })
+    getForActivityType.mockResolvedValue(null)
+    workoutFindFirst.mockResolvedValue(makeWorkout({ maxHr: 190, lthr: 165 }))
+
+    const mod = await import('../../../../../server/api/workouts/[id]/streams.get')
+    const stream: any = await mod.default({ context: { params: { id: 'workout-1' } } } as any)
+
+    expect(stream.time).toHaveLength(2000)
+    expect([stream.time[0], stream.time.at(-1)]).toEqual([0, 3600])
+    expect(stream.heartrate.at(-1)).toBe(3600)
+    expect(stream._debugDownsampling.sampledIndexPreview.last.at(-1)).toBe(3600)
   })
 })

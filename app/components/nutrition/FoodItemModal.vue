@@ -192,6 +192,9 @@
   })
 
   const currentItemId = ref<string | null>(null)
+  // The item as it was opened, so that the server can tell what was changed here
+  const openedItem = ref<any>(null)
+  const openedTime = ref<string | null>(null)
 
   watch(isOpen, (newValue) => {
     if (newValue) {
@@ -211,8 +214,12 @@
         if (state.value.logged_at && state.value.logged_at.includes('T')) {
           state.value.logged_at = formatDate(state.value.logged_at, 'HH:mm')
         }
+        openedItem.value = { ...props.initialData }
+        openedTime.value = state.value.logged_at
       } else {
         currentItemId.value = null
+        openedItem.value = null
+        openedTime.value = null
         state.value = {
           name: '',
           mealType: props.initialData?.mealType || 'breakfast',
@@ -240,7 +247,9 @@
       payload.fat = Number(payload.fat ?? 0) || 0
       payload.absorptionType = normalizeAbsorptionType(payload.absorptionType)
 
-      if (payload.logged_at && /^\d{2}:\d{2}(:\d{2})?$/.test(payload.logged_at)) {
+      if (openedItem.value && payload.logged_at === openedTime.value) {
+        payload.logged_at = openedItem.value.logged_at
+      } else if (payload.logged_at && /^\d{2}:\d{2}(:\d{2})?$/.test(payload.logged_at)) {
         const localTime = payload.logged_at.slice(0, 5)
         const dateObj = getUserDateFromLocal(props.date, localTime)
         if (!isNaN(dateObj.getTime())) {
@@ -258,7 +267,13 @@
             ...(typeof currentItemId.value === 'string' && currentItemId.value.length > 0
               ? { id: currentItemId.value }
               : {})
-          }
+          },
+          ...(openedItem.value
+            ? {
+                original: openedItem.value,
+                originalMealType: openedItem.value.meal || openedItem.value.mealType
+              }
+            : {})
         }
       })
       isOpen.value = false

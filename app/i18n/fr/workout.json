@@ -1371,5 +1371,6 @@
   "result_harder": "Plus dur que prévu",
   "result_planned": "prévu : {value}",
   "result_target": "cible : {value}",
-  "result_intervals": "{count, plural, one {# intervalle} other {# intervalles}}"
+  "result_intervals": "{count, plural, one {# intervalle} other {# intervalles}}",
+  "index_period_unavailable": "Les analyses IA détaillées sont disponibles pour les 7, 14, 30 ou 90 derniers jours."
 }

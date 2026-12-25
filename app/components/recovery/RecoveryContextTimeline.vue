@@ -163,7 +163,7 @@
   }>()
 
   const { t } = useTranslate('dashboard')
-  const { formatTime } = useFormat()
+  const { formatTime, timezone } = useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
   const expandedGroups = ref(new Set<string>())
 
@@ -171,7 +171,7 @@
     const groups = new Map<string, RecoveryContextItem[]>()
 
     for (const item of props.items) {
-      const dateKey = item.startAt.slice(0, 10)
+      const dateKey = recoveryItemDay(item, timezone.value)
       const current = groups.get(dateKey) || []
       current.push(item)
       groups.set(dateKey, current)

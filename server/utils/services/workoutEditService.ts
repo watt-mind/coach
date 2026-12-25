@@ -3,6 +3,7 @@ import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { recalculateStressAfterDate } from '../calculate-workout-stress'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
+import { discardPlanAdherence } from '../outdated-adherence'
 import { normalizeTSS } from '../normalize-tss'
 import { changedWorkoutFields } from '../workout-edits'
 import { getStressScore } from '../../../shared/training-load'
@@ -35,14 +36,15 @@ export async function editWorkout(
   edit: WorkoutEdit,
   extra: Record<string, any> = {}
 ) {
+  // The TSS wins over the training load, so a load that comes alone has to replace both.
+  if (typeof edit.trainingLoad === 'number' && edit.tss === undefined) {
+    edit = { ...edit, tss: edit.trainingLoad }
+  }
+
   const updateData: any = { ...extra }
   for (const [field, value] of Object.entries(edit)) {
     if (value !== undefined) updateData[field] = value
   }
-
-  // A stored TSS of 0 would hide the training load that was just entered.
-  if (edit.trainingLoad && edit.tss === undefined && workout.tss === 0)
-    updateData.tss = edit.trainingLoad
 
   let storedEdits: string[] = workout.manuallyEditedFields ?? []
   const isLoadCleared =
@@ -101,6 +103,13 @@ export async function editWorkout(
       console.error('[WorkoutUpdate] Failed to mark the analysis outdated:', err)
     }
   }
+
+  const adherenceInputsChanged =
+    updatedWorkout.type !== workout.type ||
+    updatedWorkout.durationSec !== workout.durationSec ||
+    getStressScore(updatedWorkout) !== getStressScore(workout) ||
+    (updatedWorkout.distanceMeters || 0) !== (workout.distanceMeters || 0)
+  if (adherenceInputsChanged) await discardPlanAdherence(workout.id)
 
   // Fitness and fatigue depend on the date and load of every non-duplicate workout
   const dateChanged = updatedWorkout.date.getTime() !== workout.date.getTime()

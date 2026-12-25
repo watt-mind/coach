@@ -4,7 +4,9 @@ import {
   buildRemoteStructureMergeFields,
   buildStructureEditFields,
   buildStructurePublishFields,
-  computeStructuredWorkoutHash
+  computeStructuredWorkoutHash,
+  getStructuredWorkoutStepDurationSec,
+  scaleStructureToDuration
 } from '../../../../server/utils/planned-workout-structure-sync'
 
 describe('planned workout structure sync helpers', () => {
@@ -155,5 +157,27 @@ describe('planned workout structure sync helpers', () => {
     expect(fields.lastStructureEditSource).toBe('REMOTE_IMPORT')
     expect(fields.structureHash).toBe(computeStructuredWorkoutHash(structure))
     expect(fields.remoteStructureHash).toBe(computeStructuredWorkoutHash(structure))
+  })
+})
+
+describe('scaleStructureToDuration', () => {
+  const on = (durationSeconds: number) => ({ type: 'Active', durationSeconds })
+  const reps = (count: number, ...steps: object[]) => ({ steps: [{ reps: count, steps }] })
+
+  it.each([
+    ['two steps of an odd total', { steps: [on(300), on(300)] }, 541],
+    ['many short repetitions', reps(40, on(30), on(30)), 2520],
+    ['a third of the time', { steps: [on(600), on(300), on(700)] }, 533],
+    ['a change of less than a minute', { steps: [on(600)] }, 630],
+    ['repetitions with a warmup', { steps: [on(605), ...reps(7, on(45), on(15)).steps] }, 1234],
+    ['one second for each step', { steps: [on(600), on(1), on(1)] }, 60]
+  ])('adds up to the new duration with %s', (_name, structure, durationSec) => {
+    const scaled = scaleStructureToDuration(structure, 9999, durationSec)
+    expect(getStructuredWorkoutStepDurationSec(scaled)).toBe(durationSec)
+  })
+
+  it('leaves a rest that no whole second per repetition can cover', () => {
+    const scaled = scaleStructureToDuration(reps(10, on(60)), 600, 905)
+    expect(scaled).toEqual(reps(10, on(91)))
   })
 })

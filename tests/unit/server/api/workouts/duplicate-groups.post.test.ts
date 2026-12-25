@@ -10,7 +10,7 @@ const db = vi.hoisted(() => {
   vi.stubGlobal('readBody', async (event: any) => event.body)
   vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
   vi.stubGlobal('recalculateStressAfterDate', async () => {})
-  return { workouts: [] as any[], records: [] as any[] }
+  return { workouts: [] as any[], records: [] as any[], plans: [] as any[] }
 })
 
 vi.mock('../../../../../server/utils/session', () => ({
@@ -31,6 +31,7 @@ vi.mock('../../../../../server/utils/db', () => {
     })
   const table = (rows: () => any[]) => ({
     findFirst: async ({ where }: any) => rows().find((row) => matches(row, where)) ?? null,
+    count: async ({ where }: any) => rows().filter((row) => matches(row, where)).length,
     findMany: async ({ where }: any) =>
       rows()
         .filter((row) => matches(row, where))
@@ -49,7 +50,9 @@ vi.mock('../../../../../server/utils/db', () => {
   })
   const client: any = {
     workout: table(() => db.workouts),
-    personalBest: table(() => db.records)
+    personalBest: table(() => db.records),
+    plannedWorkout: table(() => db.plans),
+    $queryRaw: async () => []
   }
   client.$transaction = async (fn: any) => fn(client)
   return { prisma: client }
@@ -73,6 +76,7 @@ const links = () => Object.fromEntries(db.workouts.map((w) => [w.id, w.duplicate
 describe('manual duplicate groups', () => {
   beforeEach(() => {
     db.workouts = [copy('a'), copy('b'), copy('c')]
+    db.plans = ['p', 'q'].map((id) => ({ id, completed: true, completionStatus: 'COMPLETED' }))
     db.records = [{ userId: 'user-1', workoutId: 'b' }]
   })
 
@@ -93,6 +97,38 @@ describe('manual duplicate groups', () => {
 
     await promote('b')
     expect(db.records[0].workoutId).toBe('b')
+  })
+
+  const completedPlans = () => db.plans.filter((plan) => plan.completed).map(({ id }) => id)
+
+  it('plans the workout again that only the hidden copy had completed', async () => {
+    db.workouts[0].plannedWorkoutId = 'p'
+    db.workouts[1].plannedWorkoutId = 'q'
+
+    await merge('a', 'b')
+    expect(completedPlans()).toEqual(['p'])
+    expect(db.plans[1].completionStatus).toBe('PENDING')
+  })
+
+  it('does so when a copy with its own plan is promoted', async () => {
+    db.workouts = [
+      { ...copy('a'), plannedWorkoutId: 'p' },
+      { ...copy('b', 'a'), plannedWorkoutId: 'q' }
+    ]
+
+    await promote('b')
+    expect(completedPlans()).toEqual(['q'])
+  })
+
+  it('keeps a plan that both copies, or the visible one behind them, had completed', async () => {
+    db.workouts[0].plannedWorkoutId = db.workouts[1].plannedWorkoutId = 'p'
+    await merge('a', 'b')
+    expect(completedPlans()).toContain('p')
+
+    db.workouts = [copy('a'), copy('b', 'c'), { ...copy('c'), plannedWorkoutId: 'q' }]
+    await merge('a', 'b')
+    expect(db.workouts[0].plannedWorkoutId).toBe('q')
+    expect(completedPlans()).toContain('q')
   })
 
   it('repairs a chain of links on promotion', async () => {

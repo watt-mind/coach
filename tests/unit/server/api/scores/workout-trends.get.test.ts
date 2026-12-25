@@ -8,7 +8,7 @@ vi.stubGlobal('defineRouteMeta', () => {})
 vi.mock('h3', async (importOriginal) => ({
   ...(await importOriginal<typeof import('h3')>()),
   defineEventHandler: (fn: any) => fn,
-  getQuery: () => ({ days: '2' })
+  getQuery: () => ({ days: '3' })
 }))
 vi.mock('../../../../../server/utils/session', () => ({
   getServerSession: vi.fn(async () => ({ user: { email: 'athlete@example.com' } }))
@@ -25,6 +25,22 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
 }))
 
 describe('GET /api/scores/workout-trends', () => {
+  it('leaves the missing scores of a workout empty', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-06-10T20:00:00Z'))
+    getForUser.mockResolvedValue([
+      { id: 'w1', date: new Date('2026-06-09T18:00:00Z'), overallScore: null },
+      { id: 'w2', date: new Date('2026-06-10T18:00:00Z'), overallScore: 9 }
+    ])
+    const handler = (await import('../../../../../server/api/scores/workout-trends.get'))
+      .default as any
+
+    const result = await handler({})
+    vi.useRealTimers()
+
+    expect(result.workouts.map((w: any) => w.overallScore ?? null)).toEqual([null, null, 9])
+  })
+
   it("groups by the athlete's local date and returns every workout of a day", async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-06-10T20:00:00Z'))

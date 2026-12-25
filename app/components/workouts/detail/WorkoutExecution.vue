@@ -6,6 +6,7 @@
 
   const props = defineProps<{
     workoutId: string
+    activityType?: string | null
     metric: ChartMetric
     plannedBlocks: PlannedBlock[]
     intervals: any[]
@@ -61,6 +62,7 @@
     <h2 class="mb-3 text-lg font-semibold text-highlighted">{{ t('execution_title') }}</h2>
     <WorkoutTimeline
       :workout-id="workoutId"
+      :activity-type="activityType"
       :execution-metric="metric"
       :planned-blocks="plannedBlocks"
       :format-value="formatValue"

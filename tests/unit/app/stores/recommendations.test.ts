@@ -62,6 +62,23 @@ describe('useRecommendationStore Pinia Store', () => {
     expect(tasks.toast).toHaveBeenCalledWith(expect.objectContaining({ color: 'error' }))
   })
 
+  it('says so when the steps of an accepted workout could not be created (CW-1327)', async () => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn().mockResolvedValue({ success: true, structureGeneration: 'failed' })
+    )
+    tasks.toast = vi.fn()
+
+    await useRecommendationStore().acceptRecommendation('rec-1')
+
+    expect(tasks.toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        color: 'warning',
+        description: 'store_plan_updated_no_steps_desc'
+      })
+    )
+  })
+
   it('fetches today workouts successfully and sorts by time', async () => {
     const mockWorkouts = [
       { id: 'w2', startTime: '14:00', title: 'Afternoon Run' },
@@ -75,5 +92,23 @@ describe('useRecommendationStore Pinia Store', () => {
     expect(store.todayWorkouts.length).toBe(2)
     expect(store.todayWorkouts[0].id).toBe('w1')
     expect(store.todayWorkouts[1].id).toBe('w2')
+  })
+
+  it('keeps the loaded workouts and marks the failure when a reload fails (CW-1343)', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce([{ id: 'w1', startTime: '08:00' }])
+    fetchMock.mockRejectedValueOnce(new Error('down'))
+    fetchMock.mockResolvedValueOnce([])
+    vi.stubGlobal('$fetch', fetchMock)
+    const store = useRecommendationStore()
+
+    await store.fetchTodayWorkout()
+    await store.fetchTodayWorkout()
+
+    expect(store.todayWorkouts).toHaveLength(1)
+    expect(store.workoutsFailed).toBe(true)
+
+    await store.fetchTodayWorkout()
+
+    expect(store.workoutsFailed).toBe(false)
   })
 })
