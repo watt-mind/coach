@@ -139,6 +139,19 @@ export async function handleWellnessPatch(event: H3Event) {
     )
   }
 
+  // The form always sends both sleep durations. When one was edited, the other follows it.
+  const isEdited = (key: 'sleepSecs' | 'sleepHours') =>
+    incomingData[key] !== undefined && incomingData[key] !== wellness[key]
+  const secsEdited = isEdited('sleepSecs')
+  if (secsEdited !== isEdited('sleepHours')) {
+    const { sleepSecs, sleepHours } = incomingData
+    if (secsEdited) {
+      incomingData.sleepHours = sleepSecs === null ? null : sleepSecs / 3600
+    } else {
+      incomingData.sleepSecs = sleepHours === null ? null : Math.round(sleepHours * 3600)
+    }
+  }
+
   const updateData: Record<string, any> = {}
   const changes: Record<string, { old: any; new: any }> = {}
 

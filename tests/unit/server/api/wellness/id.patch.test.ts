@@ -394,4 +394,32 @@ describe('PATCH /api/wellness/:id', () => {
     ).rejects.toMatchObject({ statusCode: 404 })
     expect(prisma.bodyMeasurementEntry.updateMany).not.toHaveBeenCalled()
   })
+
+  it.each([
+    [
+      { sleepHours: 8, sleepSecs: 25200 },
+      { sleepHours: 8, sleepSecs: 28800 }
+    ],
+    [
+      { sleepHours: 7, sleepSecs: 30600 },
+      { sleepHours: 8.5, sleepSecs: 30600 }
+    ]
+  ])('derives the other sleep duration from the edited one in %o', async (body, saved) => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue({
+      id,
+      userId: 'user-1',
+      date: new Date('2026-03-04T00:00:00Z'),
+      sleepHours: 7,
+      sleepSecs: 25200
+    } as any)
+    const handler = await getHandler()
+
+    await handler({ params: { id }, body } as any)
+
+    expect(prisma.wellness.update).toHaveBeenCalledWith({
+      where: { id },
+      data: expect.objectContaining(saved)
+    })
+  })
 })
