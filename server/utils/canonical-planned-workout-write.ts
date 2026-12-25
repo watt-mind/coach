@@ -4,6 +4,7 @@ import { prisma } from './db'
 import {
   buildRemoteStructureMergeFields,
   buildStructureEditFields,
+  buildStructurePublishFields,
   computeStructuredWorkoutHash,
   hasStructuredWorkoutContent
 } from './planned-workout-structure-sync'
@@ -218,6 +219,69 @@ function isSameValue(previous: RemoteEvent, event: RemoteEvent, value: EventValu
   return read(event) === undefined || (read(previous) ?? null) === (read(event) ?? null)
 }
 
+/** When an event last changed, in milliseconds. NaN when the answer does not say it exactly. */
+function changedAt(event: RemoteEvent) {
+  const updated = event?.updated
+  return typeof updated === 'string' && /(Z|[+-]\d{2}:?\d{2})$/.test(updated)
+    ? Date.parse(updated)
+    : NaN
+}
+
+/** Whether Intervals.icu has the workout as it is here, apart from later changes there. */
+function isPublished(existing: any) {
+  return Boolean(
+    existing.syncStatus === 'SYNCED' &&
+    existing.lastSyncedAt &&
+    (!existing.lastStructureEditedAt || existing.lastStructureEditedAt <= existing.lastSyncedAt)
+  )
+}
+
+/**
+ * What an import saves for an event without news: an answer older than the event seen last, or a
+ * publication that comes back unchanged, whose parsed text holds less than the steps here. Null for
+ * any other event.
+ */
+function keepPublished(existing: any, normalized: Record<string, any>, seenAt: Date) {
+  const event: RemoteEvent = normalized.rawJson
+  if (existing.externalId !== normalized.externalId) return null
+  const isSameId = String(existing.rawJson?.id) === String(event?.id)
+  if (isSameId && changedAt(event) < changedAt(existing.rawJson)) {
+    return { externalId: normalized.externalId }
+  }
+
+  const isUnchangedPublication =
+    isPublished(existing) &&
+    changedAt(event) <= existing.lastSyncedAt.getTime() &&
+    (!isSameId ||
+      changedAt(event) !== changedAt(existing.rawJson) ||
+      isSameEvent(existing.rawJson, event))
+  if (!isUnchangedPublication) return null
+  // Intervals.icu can read steps from the text of a workout that has none here.
+  if (
+    existing.type !== 'Rest' &&
+    !hasStructuredWorkoutContent(existing.structuredWorkout) &&
+    hasStructuredWorkoutContent(normalized.structuredWorkout)
+  ) {
+    return null
+  }
+  const seen = { externalId: normalized.externalId, lastRemoteStructureSeenAt: seenAt }
+  // Earlier releases took a publication that came back for a change in Intervals.icu. That leaves
+  // the athlete nothing to choose; any other conflict stays open.
+  const isOwnConflict =
+    existing.syncConflict &&
+    existing.remoteStructureHash &&
+    existing.remoteStructureHash === computeStructuredWorkoutHash(normalized.structuredWorkout)
+  if (existing.syncConflict && !isOwnConflict) return seen
+  return {
+    ...seen,
+    rawJson: event,
+    remoteStructureHash: null,
+    // Publications did not always mark the workout as clean.
+    ...((existing.modifiedLocally || isOwnConflict) &&
+      buildStructurePublishFields(existing.structuredWorkout, existing.lastSyncedAt))
+  }
+}
+
 /** Whether an event is as the last import saw it. Its steps follow from its description. */
 function isSameEvent(previous: RemoteEvent, event: RemoteEvent) {
   if (!previous?.id || !event) return false
@@ -227,14 +291,16 @@ function isSameEvent(previous: RemoteEvent, event: RemoteEvent) {
 
 /**
  * Leaves out what is not new in Intervals.icu where the version here must stay: an edit that
- * Intervals.icu does not have yet, and the plan of a completed session.
+ * Intervals.icu does not have yet, the plan of a completed session, and what was published.
  */
 function withoutKnownValues(existing: any, normalized: Record<string, any>) {
   const isUnpublished =
     existing.modifiedLocally && existing.syncStatus && existing.syncStatus !== 'SYNCED'
   const isCompletedPlan =
     existing.completed && hasStructuredWorkoutContent(existing.structuredWorkout)
-  if (!isUnpublished && !isCompletedPlan) return normalized
+  const hasPublishedSteps =
+    isPublished(existing) && hasStructuredWorkoutContent(existing.structuredWorkout)
+  if (!isUnpublished && !isCompletedPlan && !hasPublishedSteps) return normalized
 
   const previous: RemoteEvent = existing.rawJson
   // A publication after the last import changed the event too, so a difference proves nothing.
@@ -250,7 +316,10 @@ function withoutKnownValues(existing: any, normalized: Record<string, any>) {
     if (isKnown(value))
       COLUMNS_OF_VALUE[value].forEach((column) => Reflect.deleteProperty(changes, column))
   }
-  if (isKnown('description') && isKnown('duration')) delete changes.structuredWorkout
+  // The steps come from the text. The ones here hold more than what Intervals.icu reads from it.
+  if (isKnown('description') && (hasPublishedSteps || isKnown('duration'))) {
+    delete changes.structuredWorkout
+  }
   return changes
 }
 
@@ -362,6 +431,9 @@ export function buildIntervalsImportPersistenceFields(options: {
   let { existingRecord, normalizedPlanned } = options
 
   if (existingRecord) {
+    const published = keepPublished(existingRecord, normalizedPlanned, seenAt)
+    if (published) return published
+
     const restDay = keepRestDay(existingRecord, normalizedPlanned, seenAt)
     const isRestReplaced =
       !restDay && existingRecord.type === 'Rest' && normalizedPlanned.type !== 'Rest'

@@ -6,6 +6,28 @@ import { prisma } from '../server/utils/db'
 export const SYNC_CLAIM_LEASE_MS = 10 * 60 * 1000
 
 /**
+ * Workouts whose publication waits until the athlete has resolved a conflict. Left in the query,
+ * they would take the places of the items that can be processed.
+ */
+async function findConflictedWorkoutIds(): Promise<string[]> {
+  const waiting = await prisma.syncQueue.findMany({
+    where: {
+      status: { in: ['PENDING', 'PROCESSING'] },
+      entityType: 'planned_workout',
+      operation: { not: 'DELETE' }
+    },
+    select: { entityId: true },
+    distinct: ['entityId']
+  })
+  if (waiting.length === 0) return []
+  const conflicted = await prisma.plannedWorkout.findMany({
+    where: { id: { in: waiting.map((item) => item.entityId) }, syncConflict: true },
+    select: { id: true }
+  })
+  return conflicted.map((workout) => workout.id)
+}
+
+/**
  * Process Sync Queue - Retry failed Intervals.icu syncs
  *
  * This task processes pending sync operations.
@@ -24,8 +46,14 @@ export const processSyncQueueTask = task({
       // Fetch all pending sync operations
       // SyncQueue is a system utility table, not a core domain model like Workout/Nutrition.
       // Direct prisma access here is acceptable as it's not subject to business logic like duplicates.
+      const conflictedIds = await findConflictedWorkoutIds()
       const pendingItems = await prisma.syncQueue.findMany({
         where: {
+          NOT: {
+            entityType: 'planned_workout',
+            operation: { not: 'DELETE' },
+            entityId: { in: conflictedIds }
+          },
           OR: [
             { status: 'PENDING', attempts: { lt: 3 } },
             {

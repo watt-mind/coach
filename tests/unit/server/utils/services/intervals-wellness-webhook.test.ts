@@ -75,10 +75,11 @@ describe('Intervals.icu wellness webhook (CW-1188)', () => {
   it.each([
     [undefined, 0],
     [71, 0],
-    [9, 1]
+    // The days before the record, and the stored days of the records themselves.
+    [9, 2]
   ])('reads the history of a readiness of %s only when it is unclear', async (readiness, reads) => {
     vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
-      { rawJson: { readiness: 71 } }
+      { date: new Date('2026-12-22'), rawJson: { readiness: 71 } }
     ] as any)
     await ingest({ ...imported, restingHR: 48, readiness })
     expect(wellnessRepository.getForUser).toHaveBeenCalledTimes(reads)

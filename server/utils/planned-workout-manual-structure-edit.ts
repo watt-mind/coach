@@ -220,9 +220,9 @@ export async function syncManualPlannedWorkoutStructureToIntervalsIfSynced(optio
           structureRevision: workout.structureRevision as number
         },
         data: {
-          ...buildStructurePublishFields(workout.structuredWorkout),
+          ...buildStructurePublishFields(workout.structuredWorkout, syncResult.publishedAt),
           syncStatus: 'SYNCED',
-          lastSyncedAt: new Date(),
+          lastSyncedAt: syncResult.publishedAt ?? new Date(),
           syncError: null
         }
       })

@@ -1,6 +1,6 @@
 import { plannedStepReps } from '../../shared/planned-step-traversal'
 import { createHash } from 'node:crypto'
-import { Prisma } from '@prisma/client'
+import { Prisma, type PlannedWorkout } from '@prisma/client'
 import { hasKnownStepDurations } from './structured-workout-persistence'
 
 type StructureEditSource = 'USER' | 'AI' | 'REMOTE_IMPORT' | 'PUBLISH'
@@ -175,7 +175,8 @@ export function scaleStructureToDuration(
   }
   const steps = structure.steps.map(scale)
   if (stepsTotal) settleRounding(steps, durationSec)
-  return { ...structure, steps }
+  // An import saves the length of the session next to its steps.
+  return { ...structure, ...(Number(structure.duration) > 0 && { duration: durationSec }), steps }
 }
 
 /** Removes a session's executable structure, as when it becomes a rest day. */
@@ -205,6 +206,50 @@ export function buildStructurePublishFields(structuredWorkout: unknown, now = ne
     pendingRemoteStructuredWorkout: Prisma.DbNull,
     ...(structureHash ? { structureHash } : {})
   }
+}
+
+/**
+ * Matches a workout only while it is still the version that was published. Edits of these fields do
+ * not all raise the revision, and `updatedAt` also changes when the publication saves an event id.
+ * With an open conflict, only the athlete decides which version is the right one.
+ */
+export function publishedVersionWhere(
+  workout: Pick<
+    PlannedWorkout,
+    | 'id'
+    | 'userId'
+    | 'structureRevision'
+    | 'date'
+    | 'startTime'
+    | 'title'
+    | 'description'
+    | 'type'
+    | 'durationSec'
+    | 'tss'
+  >
+) {
+  return {
+    id: workout.id,
+    userId: workout.userId,
+    structureRevision: workout.structureRevision,
+    date: workout.date,
+    startTime: workout.startTime,
+    title: workout.title,
+    description: workout.description,
+    type: workout.type,
+    durationSec: workout.durationSec,
+    tss: workout.tss,
+    syncConflict: false
+  } satisfies Prisma.PlannedWorkoutWhereInput
+}
+
+/**
+ * Saves the event that a publication returned as the one seen last. An import compares events with
+ * it to tell what the athlete changed in Intervals.icu afterwards.
+ */
+export function buildPublishedEventFields(event: any, publishedAt: Date) {
+  if (!event?.id || !event.updated || !event.start_date_local) return {}
+  return { rawJson: event, lastRemoteStructureSeenAt: publishedAt, remoteStructureHash: null }
 }
 
 export function buildRemoteStructureCreateFields(structuredWorkout: unknown, now = new Date()) {

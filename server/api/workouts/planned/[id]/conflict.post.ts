@@ -5,6 +5,7 @@ import { prisma } from '../../../../utils/db'
 import { computeStructuredWorkoutHash } from '../../../../utils/planned-workout-structure-sync'
 import { enqueuePlannedWorkoutStructureGeneration } from '../../../../utils/planned-workout-structure-trigger'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
+import { requeuePendingPublication } from '../../../../utils/planned-workout-manual-structure-edit'
 import { resolveWorkoutTargeting } from '../../../../../trigger/utils/workout-targeting'
 import { writeCanonicalPlannedWorkoutStructure } from '../../../../utils/canonical-planned-workout-write'
 import { adaptStructuredWorkout } from '../../../../../shared/structured-workout-contract'
@@ -49,6 +50,8 @@ export default defineEventHandler(async (event) => {
         structureRevision: { increment: 1 }
       }
     })
+    // The publications that waited for this decision are for an older revision.
+    await requeuePendingPublication(session.user.id, id, updated)
     return { success: true, resolution, workout: updated }
   }
 
@@ -79,7 +82,9 @@ export default defineEventHandler(async (event) => {
     syncStatus: 'SYNCED',
     refs,
     fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
-    preservePlannedDuration: workout.durationSec,
+    // The accepted version brings its own duration, or else that of its steps.
+    preservePlannedDuration:
+      Number((workout.pendingRemoteStructuredWorkout as any)?.duration) || null,
     extra: {
       rawJson: {
         ...((workout.rawJson as any) || {}),

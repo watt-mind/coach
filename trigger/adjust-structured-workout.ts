@@ -1566,9 +1566,9 @@ OUTPUT JSON matching the schema.`
           const syncedWrite = await prisma.plannedWorkout.updateMany({
             where: { id: plannedWorkoutId!, structureRevision: updatedWorkout.structureRevision },
             data: {
-              ...buildStructurePublishFields(canonicalStructure),
+              ...buildStructurePublishFields(canonicalStructure, syncResult.publishedAt),
               syncStatus: 'SYNCED',
-              lastSyncedAt: new Date(),
+              lastSyncedAt: syncResult.publishedAt ?? new Date(),
               syncError: null
             }
           })

@@ -42,6 +42,10 @@ vi.mock('../../../../../../server/utils/canonical-planned-workout-write', () => 
   writeCanonicalPlannedWorkoutStructure: vi.fn()
 }))
 
+vi.mock('../../../../../../server/utils/planned-workout-manual-structure-edit', () => ({
+  requeuePendingPublication: vi.fn()
+}))
+
 const getHandler = async () =>
   (await import('../../../../../../server/api/workouts/planned/[id]/conflict.post')).default
 

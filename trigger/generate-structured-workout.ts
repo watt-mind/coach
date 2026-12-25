@@ -1815,9 +1815,9 @@ OUTPUT JSON matching the schema.`
               where: { id: entityId, structureRevision: updatedWorkout.structureRevision },
               data: {
                 ...(syncResult.result?.id && { externalId: String(syncResult.result.id) }),
-                ...buildStructurePublishFields(canonicalStructure),
+                ...buildStructurePublishFields(canonicalStructure, syncResult.publishedAt),
                 syncStatus: 'SYNCED',
-                lastSyncedAt: new Date(),
+                lastSyncedAt: syncResult.publishedAt ?? new Date(),
                 syncError: null
               }
             })
@@ -1916,9 +1916,9 @@ OUTPUT JSON matching the schema.`
           const syncedWrite = await (prisma as any).plannedWorkout.updateMany({
             where: { id: entityId, structureRevision: updatedWorkout.structureRevision },
             data: {
-              ...buildStructurePublishFields(canonicalStructure),
+              ...buildStructurePublishFields(canonicalStructure, syncResult.publishedAt),
               syncStatus: 'SYNCED',
-              lastSyncedAt: new Date(),
+              lastSyncedAt: syncResult.publishedAt ?? new Date(),
               syncError: null
             }
           })

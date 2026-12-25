@@ -88,8 +88,12 @@ async function saveIntervalsSyncResult(
   return await plannedWorkoutRepository
     .update(workoutId, userId, {
       ...data,
-      syncStatus: syncResult.synced ? 'SYNCED' : 'PENDING',
-      lastSyncedAt: syncResult.synced ? new Date() : undefined,
+      ...(!syncResult.isOutdated && {
+        syncStatus: syncResult.synced ? 'SYNCED' : 'PENDING',
+        lastSyncedAt: syncResult.synced ? (syncResult.publishedAt ?? new Date()) : undefined
+      }),
+      // An earlier publication may have marked the workout as clean after this edit was saved.
+      ...(!syncResult.synced && { modifiedLocally: true }),
       syncError: syncResult.error || null,
       ...(syncResult.synced &&
         syncResult.result?.id && {
@@ -511,12 +515,18 @@ async function structureFieldsAfterEdit(
   const oldDurationSec =
     existing.durationSec || getStructuredWorkoutStepDurationSec(existing.structuredWorkout)
   const factor = oldDurationSec ? edit.durationSec! / oldDurationSec : 1
+  // Only the athlete's choice ends a conflict, not a new duration.
+  const {
+    syncConflict: _syncConflict,
+    pendingRemoteStructuredWorkout: _pendingRemoteStructuredWorkout,
+    ...editFields
+  } = buildStructureEditFields(scaled, 'USER')
   const stretch = (value: number | null | undefined) => value && Math.round(value * factor)
   return {
     fields: {
       ...superseded,
       ...(scaled && {
-        ...buildStructureEditFields(scaled, 'USER'),
+        ...editFields,
         structureRevision: { increment: 1 }
       }),
       ...(hasOnlySteps(existing.structuredWorkout) && {
