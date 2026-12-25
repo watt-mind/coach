@@ -1,4 +1,5 @@
 import { isHydrationLikeItem } from '../nutrition/totals'
+import { mealTypeForSlotName } from '../nutrition/meal-pattern'
 import { addDays, endOfDay, format, startOfWeek } from 'date-fns'
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { prisma } from '../db'
@@ -51,6 +52,17 @@ function toDateKey(value: unknown) {
   const parsed = new Date(value as any)
   if (Number.isNaN(parsed.getTime())) return ''
   return parsed.toISOString().slice(0, 10)
+}
+
+/** Whether a slot that is open at this time carries the name of the meal. */
+function isNamedAfterMeal(windows: any[], mealType: string, at: Date) {
+  return windows.some(
+    (window) =>
+      window?.type === 'DAILY_BASE' &&
+      mealTypeForSlotName(window.slotName) === mealType &&
+      at >= new Date(window.startTime) &&
+      at <= new Date(window.endTime)
+  )
 }
 
 function normalizeIngredientName(value: unknown) {
@@ -880,6 +892,12 @@ export const nutritionPlanService = {
         const singularMealType = normalizedMealType.replace(/s$/, '')
         if (dailyBaseSlot.includes(normalizedMealType)) return true
         if (singularMealType && dailyBaseSlot.includes(singularMealType)) return true
+
+        // Athletes name slots in their own words. When a name does not tell the meal, the time
+        // does, unless another slot of that hour is named after the logged meal.
+        const slotMealType = mealTypeForSlotName(relevantWindow.slotName || dailyBaseSlot)
+        if (slotMealType === normalizedMealType) return true
+        if (!slotMealType && !isNamedAfterMeal(windows, normalizedMealType, item.at)) return true
 
         const itemName = String(item.name || '')
           .trim()
