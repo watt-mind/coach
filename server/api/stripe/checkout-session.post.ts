@@ -8,6 +8,9 @@ import { ensureStripeCustomerForUser } from '../../utils/stripe-customer'
 import { assertNoActiveStoreSubscription } from '../../utils/provider-subscriptions'
 import { requireStripeRedirectUrl } from '../../utils/stripe-redirect-url'
 import { assertPublishedStripePrice } from '../../utils/stripe-price-catalog'
+import { resolveStripePlanTier, type StripeTierConfig } from '../../utils/stripe-plan-tier'
+import { getPriceProductId } from '../../utils/subscription-tier'
+import { isLifetimeSubscriber } from '../../utils/lifetime-subscription'
 
 const checkoutSessionSchema = z.object({
   priceId: z.string(),
@@ -82,14 +85,29 @@ function hasEnded(subscription: Stripe.Subscription) {
   return ['canceled', 'incomplete_expired'].includes(subscription.status)
 }
 
+/** The Stripe account is shared: a plan of another application must not block a purchase here. */
+async function isOtherProduct(subscription: Stripe.Subscription, config: StripeTierConfig) {
+  const price = subscription.items?.data[0]?.price
+  if (!price || !getPriceProductId(price.product)) return false
+  return (await resolveStripePlanTier(stripe, subscription, config)) === null
+}
+
 /** Whether Stripe has a subscription for this user that has not ended, whatever is stored here. */
-async function hasStripeSubscription(customerId: string, knownIds: (string | null | undefined)[]) {
+async function hasStripeSubscription(
+  customerId: string,
+  knownIds: (string | null | undefined)[],
+  config: StripeTierConfig
+) {
   // Without a status filter Stripe leaves out canceled subscriptions.
   const { data } = await stripe.subscriptions.list(
     { customer: customerId, limit: 100 },
     STRIPE_OPTIONS
   )
-  if (data.some((subscription) => !hasEnded(subscription))) return true
+  for (const subscription of data) {
+    if (hasEnded(subscription)) continue
+    if (knownIds.includes(subscription.id)) return true
+    if (!(await isOtherProduct(subscription, config))) return true
+  }
 
   // The stored subscription may belong to an earlier customer.
   const listedIds = data.map((subscription) => subscription.id)
@@ -164,7 +182,8 @@ export default defineEventHandler(async (event) => {
         email: true,
         name: true,
         stripeCustomerId: true,
-        stripeSubscriptionId: true
+        stripeSubscriptionId: true,
+        subscriptionStatus: true
       }
     })
 
@@ -172,6 +191,14 @@ export default defineEventHandler(async (event) => {
       throw createError({
         statusCode: 404,
         message: 'User not found'
+      })
+    }
+
+    if (isLifetimeSubscriber(user)) {
+      throw createError({
+        statusCode: 409,
+        message: 'You have lifetime access to Coach Watts, so there is nothing to subscribe to.',
+        data: { code: 'LIFETIME_ACCESS' }
       })
     }
 
@@ -183,15 +210,17 @@ export default defineEventHandler(async (event) => {
       { customer: customerId, limit: 100 },
       STRIPE_OPTIONS
     )
-    const openSessions = sessions.filter(
+    const ownSessions = sessions.filter(({ metadata }) => metadata?.userId === userId)
+    const openSessions = ownSessions.filter(
       ({ mode, status }) => mode === 'subscription' && status === 'open'
     )
-    const lastPurchase = sessions.find(
+    const lastPurchase = ownSessions.find(
       ({ mode, status }) => mode === 'subscription' && status === 'complete'
     )?.subscription
     const lastPurchaseId = typeof lastPurchase === 'string' ? lastPurchase : lastPurchase?.id
 
-    if (await hasStripeSubscription(customerId, [user.stripeSubscriptionId, lastPurchaseId])) {
+    const knownIds = [user.stripeSubscriptionId, lastPurchaseId]
+    if (await hasStripeSubscription(customerId, knownIds, config)) {
       await Promise.allSettled(openSessions.map(({ id }) => expireCheckoutSession(id)))
       throw existingSubscriptionError()
     }

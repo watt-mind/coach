@@ -118,3 +118,26 @@ export function getStripePriceId(
 
   return undefined
 }
+
+export type PlanChangeKind = 'upgrade' | 'interval' | 'downgrade'
+
+/**
+ * The text that says what a plan change costs now, or null when its price just changes on the next
+ * invoice. `change-plan.post.ts` charges a higher tier and a switch to yearly billing at once. An
+ * unknown current interval (null) counts as a switch to yearly, so that no charge is a surprise.
+ */
+export function planChangeNotice(
+  kind: PlanChangeKind,
+  current: BillingInterval | null,
+  target: BillingInterval
+) {
+  const changesInterval =
+    kind === 'interval' || (current ? current !== target : target === 'annual')
+  if (!changesInterval) return kind === 'upgrade' ? 'upgrade_warning' : null
+  return kind === 'upgrade' || target === 'annual' ? 'interval_warning' : 'interval_credit_warning'
+}
+
+/** Whether the shown text says that the change is charged now; the server charges only then. */
+export function saysChargedNow(notice: ReturnType<typeof planChangeNotice>) {
+  return notice === 'upgrade_warning' || notice === 'interval_warning'
+}

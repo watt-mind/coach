@@ -4,7 +4,8 @@ import { prisma } from '../../utils/db'
 import { stripe } from '../../utils/stripe'
 import { auditLogRepository } from '../../utils/repositories/auditLogRepository'
 import { dispatchTask } from '../../utils/task-dispatcher'
-import { resolveSubscriptionTier } from '../../utils/subscription-tier'
+import { resolveStripePlanTier } from '../../utils/stripe-plan-tier'
+import { getPriceProductId } from '../../utils/subscription-tier'
 import {
   releaseStripeSubscriptionId,
   STRIPE_REFUNDED_STATUS,
@@ -47,15 +48,26 @@ async function hasOtherPaidPlan(
 }
 
 /**
- * Handle subscription created or updated
+ * Handle subscription created or updated. `isCurrent`: it was read from Stripe just now, and is
+ * not the possibly older copy inside an event.
  */
-async function handleSubscriptionChange(snapshot: Stripe.Subscription, eventAt: Date) {
+async function handleSubscriptionChange(
+  subscription: Stripe.Subscription,
+  eventAt: Date,
+  isCurrent = false
+): Promise<void> {
+  if (isCurrent && subscription.status === 'canceled') {
+    return handleSubscriptionDeleted(subscription, eventAt)
+  }
   const config = useRuntimeConfig()
   // A late event can predate a renewal; storing its ended period would remove paid access.
-  const accessEnd = getSubscriptionEntitlementEnd(snapshot)
+  const accessEnd = getSubscriptionEntitlementEnd(subscription)
   const isOutdated =
-    ['active', 'trialing'].includes(snapshot.status) && accessEnd && accessEnd <= new Date()
-  const subscription = isOutdated ? await stripe.subscriptions.retrieve(snapshot.id) : snapshot
+    ['active', 'trialing'].includes(subscription.status) && accessEnd && accessEnd <= new Date()
+  if (isOutdated && !isCurrent) {
+    const latest = await stripe.subscriptions.retrieve(subscription.id)
+    return handleSubscriptionChange(latest, eventAt, true)
+  }
   const customerId = subscription.customer as string
   const subscriptionId = subscription.id
 
@@ -64,7 +76,26 @@ async function handleSubscriptionChange(snapshot: Stripe.Subscription, eventAt: 
     console.error('No Stripe price found in subscription')
     return
   }
-  const tier = await resolveSubscriptionTier(firstItem, config, stripe)
+  const tier = await resolveStripePlanTier(stripe, subscription, config)
+  if (!tier) {
+    // Usually a plan of another application. Stored plans stay, and failing the event would make
+    // Stripe repeat it for days. If it is ours, a sync applies it once the product is configured.
+    const productId = getPriceProductId(firstItem.price.product)
+    console.error(
+      `Stripe subscription ${subscriptionId} has the unknown product '${productId}', so no plan was changed. If it is a Coach Watts plan, configure the product and run the subscription sync`
+    )
+    const users = await prisma.user.findMany({ where: { stripeCustomerId: customerId } })
+    for (const user of users) {
+      await auditLogRepository.log({
+        userId: user.id,
+        action: 'STRIPE_PRODUCT_MAPPING_FAILED',
+        resourceType: 'SUBSCRIPTION',
+        resourceId: subscriptionId,
+        metadata: { productId, priceId: firstItem.price.id }
+      })
+    }
+    return
+  }
 
   const { state, paymentSettled } = await applyRefundHold(
     stripe,
@@ -89,8 +120,13 @@ async function handleSubscriptionChange(snapshot: Stripe.Subscription, eventAt: 
         ...(hasOtherPaid ? { status: 'EXPIRED' as const } : {}),
         lastEventAt: eventAt
       },
-      { supersede: !hasOtherPaid, paymentSettled }
+      { supersede: !hasOtherPaid, paymentSettled, rejectTie: !isCurrent }
     )
+    if (result.tied) {
+      // Event times are whole seconds, so only Stripe knows which of the two came last.
+      const latest = await stripe.subscriptions.retrieve(subscriptionId)
+      return handleSubscriptionChange(latest, eventAt, true)
+    }
     if (result.stale) {
       console.log(`Skipping stale Stripe subscription event for user ${user.id}`)
       continue
@@ -152,16 +188,19 @@ async function handleSubscriptionChange(snapshot: Stripe.Subscription, eventAt: 
 async function handleSubscriptionDeleted(subscription: Stripe.Subscription, eventAt: Date) {
   const customerId = subscription.customer as string
   const users = await prisma.user.findMany({ where: { stripeCustomerId: customerId } })
+  const recorded = await prisma.providerSubscription.findUnique({
+    where: { provider_externalId: { provider: 'STRIPE', externalId: subscription.id } },
+    select: { tier: true }
+  })
+  const tier =
+    recorded?.tier ?? (await resolveStripePlanTier(stripe, subscription, useRuntimeConfig()))
+  if (!tier) {
+    console.log(`Ignoring the end of subscription ${subscription.id}, which is not a plan of ours`)
+    return
+  }
 
   for (const user of users) {
     const hasOtherPaid = await hasOtherPaidPlan(user, customerId, subscription.id)
-
-    // The user's tier can come from an Apple or Google plan.
-    const recorded = await prisma.providerSubscription.findUnique({
-      where: { provider_externalId: { provider: 'STRIPE', externalId: subscription.id } },
-      select: { tier: true }
-    })
-    const tier = recorded?.tier ?? user.subscriptionTier
 
     const result = await upsertProviderSubscription(
       {
@@ -219,7 +258,9 @@ async function recheckRefundedSubscriptions(userId: string) {
     // This read is newer than the stored state, also when the clocks differ a little.
     const readAt = new Date(Math.max(stripeSyncTime().getTime(), row.lastEventAt?.getTime() ?? 0))
     const subscription = await stripe.subscriptions.retrieve(row.externalId)
-    if (subscription.status !== 'canceled') await handleSubscriptionChange(subscription, readAt)
+    if (subscription.status !== 'canceled') {
+      await handleSubscriptionChange(subscription, readAt, true)
+    }
   }
 }
 
@@ -237,7 +278,7 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session, eventAt
 
   // Retrieve the full subscription object
   const subscription = await stripe.subscriptions.retrieve(subscriptionId)
-  await handleSubscriptionChange(subscription, eventAt)
+  await handleSubscriptionChange(subscription, eventAt, true)
 
   console.log(`Checkout completed for customer ${customerId}, subscription ${subscriptionId}`)
 }

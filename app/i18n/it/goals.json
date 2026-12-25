@@ -15,7 +15,7 @@
   "card_event_date": "Evento: {date}",
   "card_event_completed": "Evento completato!",
   "card_edit": "Modifica obiettivo",
-  "card_target_weight": "Target: {value}kg",
+  "card_progress": "Ora {current}, obiettivo {target}",
   "description": "Che si tratti di un podio, di un obiettivo di potenza o della perdita di peso, Coach Watts ti aiuta a restare in carreggiata con un coaching adattivo personalizzato.",
   "event_badge": "Scadenza 12 ott",
   "event_example": "Gran Fondo New York",

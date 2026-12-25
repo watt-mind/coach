@@ -19,7 +19,7 @@
           <UAvatar :src="athlete.image" :alt="athlete.name" size="lg" class="ring-2 ring-default" />
           <div class="min-w-0">
             <h2
-              class="text-sm font-semibold text-highlighted truncate transition-colors"
+              class="line-clamp-2 break-words text-sm font-semibold text-highlighted transition-colors"
               :class="{ 'group-hover:text-primary': canInteract }"
             >
               {{ athlete.name }}
@@ -33,22 +33,28 @@
           </div>
         </div>
 
-        <div v-if="!athlete.isMasked" class="flex flex-col items-end gap-1">
-          <UBadge
-            v-if="athlete.recommendations?.length"
-            :color="getRecommendationColor(athlete.recommendations[0].recommendation)"
-            size="xs"
-            variant="subtle"
-            class="font-semibold"
-          >
-            {{ getRecommendationLabel(athlete.recommendations[0].recommendation) }}
-          </UBadge>
-          <p v-if="athlete.profileLastUpdated" class="text-2xs text-muted font-medium">
-            {{ formatRelativeTime(athlete.profileLastUpdated) }}
-          </p>
-        </div>
-        <div v-else>
-          <UIcon name="i-ph-lock-simple-bold" class="w-4 h-4 text-dimmed" />
+        <div class="flex shrink-0 items-start gap-1">
+          <div v-if="!athlete.isMasked" class="flex flex-col items-end gap-1">
+            <UBadge
+              v-if="athlete.recommendations?.length"
+              :color="getRecommendationColor(athlete.recommendations[0].recommendation)"
+              size="xs"
+              variant="subtle"
+              class="font-semibold"
+            >
+              {{ getRecommendationLabel(athlete.recommendations[0].recommendation) }}
+            </UBadge>
+            <p v-if="athlete.profileLastUpdated" class="text-2xs text-muted font-medium">
+              {{ formatRelativeTime(athlete.profileLastUpdated) }}
+            </p>
+          </div>
+          <div v-else>
+            <UIcon name="i-ph-lock-simple-bold" class="w-4 h-4 text-dimmed" />
+          </div>
+          <!-- What the page adds to a card, such as a menu. Its clicks don't open the athlete. -->
+          <div v-if="$slots.actions" @click.stop>
+            <slot name="actions" />
+          </div>
         </div>
       </div>
     </template>
@@ -60,10 +66,12 @@
           <p class="text-xs text-muted font-medium mb-0.5">
             {{ t('athlete_card_fitness') }}
           </p>
-          <p v-if="!athlete.isMasked" class="text-lg font-semibold text-highlighted leading-tight">
-            {{ currentCTL !== undefined && currentCTL !== null ? Math.round(currentCTL) : '--' }}
+          <p
+            class="text-lg font-semibold leading-tight"
+            :class="!athlete.isMasked && currentCTL != null ? 'text-highlighted' : 'text-muted'"
+          >
+            {{ !athlete.isMasked && currentCTL != null ? Math.round(currentCTL) : '–' }}
           </p>
-          <p v-else class="text-lg font-semibold text-dimmed leading-tight">--</p>
           <p class="text-2xs text-muted">CTL</p>
         </div>
         <div class="text-center">
@@ -75,32 +83,36 @@
             class="text-lg font-semibold leading-tight"
             :class="getTSBColor(currentTSB)"
           >
-            {{ currentTSB !== null ? Math.round(currentTSB) : '--' }}
+            {{ currentTSB !== null ? Math.round(currentTSB) : '–' }}
           </p>
-          <p v-else class="text-lg font-semibold text-dimmed leading-tight">--</p>
+          <p v-else class="text-lg font-semibold text-muted leading-tight">–</p>
           <p class="text-2xs text-muted">TSB</p>
         </div>
         <div class="text-center">
           <p class="text-xs text-muted font-medium mb-0.5">
             {{ t('athlete_card_compliance') }}
           </p>
-          <p
-            v-if="canInteract"
-            class="text-lg font-semibold leading-tight"
-            :class="
-              adherence7d !== null && adherence7d !== undefined
-                ? adherence7d >= 80
-                  ? 'text-success'
-                  : 'text-warning'
-                : 'text-muted'
-            "
-          >
-            {{ adherence7d != null ? `${adherence7d}%` : '--' }}
+          <p v-if="canInteract && hasNoPlan" class="text-sm leading-6 text-muted">
+            {{ t('athlete_card_no_plan') }}
           </p>
-          <p v-else class="text-lg font-semibold text-dimmed leading-tight">--%</p>
-          <p class="text-2xs text-muted">
-            {{ athlete.stats?.completedCount ?? 0 }}/{{ athlete.stats?.plannedCount ?? 0 }}
-          </p>
+          <template v-else-if="canInteract">
+            <p
+              class="text-lg font-semibold leading-tight"
+              :class="
+                adherence7d == null
+                  ? 'text-muted'
+                  : adherence7d >= 80
+                    ? 'text-success'
+                    : 'text-warning'
+              "
+            >
+              {{ adherence7d != null ? `${adherence7d}%` : '–' }}
+            </p>
+            <p v-if="athlete.stats?.plannedCount" class="text-2xs text-muted">
+              {{ athlete.stats.completedCount ?? 0 }}/{{ athlete.stats.plannedCount }}
+            </p>
+          </template>
+          <p v-else class="text-lg font-semibold text-muted leading-tight">–</p>
         </div>
       </div>
 
@@ -178,7 +190,7 @@
     <template #footer>
       <div class="flex gap-2">
         <UButton
-          class="flex-1 font-semibold min-h-11 sm:min-h-0"
+          class="min-h-11 flex-1 justify-center font-semibold sm:min-h-0"
           :label="
             athlete.isMasked
               ? t('athlete_card_private')
@@ -278,6 +290,10 @@
     () => !props.athlete.isMasked && props.athlete.canViewDetails !== false
   )
   const adherence7d = computed(() => props.athlete.stats?.adherence7d ?? null)
+  // Only stats that came with the athlete can say that nothing was planned.
+  const hasNoPlan = computed(
+    () => Boolean(props.athlete.stats) && !props.athlete.stats.plannedCount
+  )
   const performanceSummary = computed(() => props.athlete.performanceSummary || null)
   const currentCTL = computed(
     () => performanceSummary.value?.currentCTL ?? currentWellness.value?.ctl ?? null

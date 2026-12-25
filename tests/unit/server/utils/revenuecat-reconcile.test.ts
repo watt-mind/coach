@@ -113,3 +113,80 @@ describe('sandbox purchases in a reconcile', () => {
     expect(db.users[0]).toMatchObject(paid)
   })
 })
+
+describe('a Google plan in a reconcile', () => {
+  const store = 'play_store'
+  const suffixed = {
+    userId: 'user_1',
+    provider: 'GOOGLE',
+    externalId: 'user_1:GOOGLE:pro_a:monthly',
+    productId: 'pro_a:monthly',
+    tier: 'PRO',
+    status: 'ACTIVE',
+    entitlementEnd: future
+  }
+
+  it('moves to one row, with its base plan as the product', async () => {
+    db.seed({ id: 'user_1', ...paid }, [suffixed])
+
+    await reconcile({ pro_a: { store, product_plan_identifier: 'monthly' } })
+
+    expect(db.rows.map((r) => [r.externalId, r.productId, r.status])).toEqual([
+      ['user_1:GOOGLE:pro_a:monthly', 'pro_a:monthly', 'EXPIRED'],
+      ['user_1:GOOGLE:pro_a', 'pro_a:monthly', 'ACTIVE']
+    ])
+    expect(db.users[0]).toMatchObject(paid)
+  })
+
+  it('keeps an earlier row when its product has no mapping', async () => {
+    const row = { ...suffixed, externalId: 'user_1:GOOGLE:gone:monthly', productId: 'gone:monthly' }
+    db.seed({ id: 'user_1', ...paid }, [row])
+
+    await reconcile({ gone: { store } })
+
+    expect(db.rows).toEqual([row])
+    expect(db.users[0]).toMatchObject(paid)
+  })
+
+  const annual = { store, product_plan_identifier: 'annual' }
+  const monthly = {
+    store,
+    product_plan_identifier: 'monthly',
+    expires_date: new Date(now - 1000).toISOString()
+  }
+  it.each([
+    [{ 'pro_a:annual': annual, 'pro_a:monthly': monthly }],
+    [{ 'pro_a:monthly': monthly, 'pro_a:annual': annual }]
+  ])('keeps access while one of its base plans is paid (%o)', async (subscriptions) => {
+    db.seed({ id: 'user_1', ...free })
+
+    await reconcile(subscriptions)
+
+    expect(db.rows).toHaveLength(1)
+    expect(db.rows[0]).toMatchObject({
+      externalId: 'user_1:GOOGLE:pro_a',
+      productId: 'pro_a:annual',
+      status: 'ACTIVE'
+    })
+    expect(db.users[0]).toMatchObject(paid)
+  })
+
+  it('ends when all of its base plans have', async () => {
+    db.seed({ id: 'user_1', ...paid }, [{ ...suffixed, externalId: 'user_1:GOOGLE:pro_a' }])
+
+    await reconcile({
+      'pro_a:monthly': monthly,
+      'pro_a:annual': { ...annual, refunded_at: monthly.expires_date }
+    })
+
+    expect(db.users[0]).toMatchObject(free)
+  })
+
+  it('ends when RevenueCat no longer lists it', async () => {
+    db.seed({ id: 'user_1', ...paid }, [suffixed])
+
+    await reconcile({})
+
+    expect(db.users[0]).toMatchObject(free)
+  })
+})

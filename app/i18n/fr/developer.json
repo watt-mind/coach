@@ -97,8 +97,6 @@
   "user_count": "{count, plural, one {# utilisateur} other {# utilisateurs}}",
   "view_logs": "Voir les journaux récents",
   "visibility": "Visibilité",
-  "visibility_admin_help": "Les applications publiques figurent dans l'annuaire public des applications OAuth.",
-  "visibility_locked_help": "Seuls les administrateurs peuvent modifier la visibilité publique d'une application.",
   "webhook_confirm_desc": "Confirmez la génération ou la régénération du secret de signature du webhook.",
   "webhook_failed": "Impossible de générer le secret du webhook",
   "webhook_generated": "Secret du webhook généré",
