@@ -1,6 +1,16 @@
-import { vi } from 'vitest'
+import { afterEach, vi } from 'vitest'
 
 process.env.TASK_QUEUE_DRIVER = 'inline'
+
+const cacheResetters = new Set<() => void>()
+;(globalThis as { __cwRegisterCacheReset?: (fn: () => void) => void }).__cwRegisterCacheReset = (
+  fn: () => void
+) => {
+  cacheResetters.add(fn)
+}
+afterEach(() => {
+  for (const reset of cacheResetters) reset()
+})
 
 class MockPool {
   query = vi.fn().mockResolvedValue({ rows: [] })

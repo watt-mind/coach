@@ -211,8 +211,14 @@ export async function calculateZoneDistribution(
       powerZones = (user?.powerZones as unknown as Zone[]) || DEFAULT_POWER_ZONES
   }
 
+  const supportsSplitZoneQueries =
+    typeof workoutStreamRepository.findZoneTimesByWorkoutIds === 'function' &&
+    typeof workoutStreamRepository.findZoneFallbackSeriesByWorkoutIds === 'function'
+
   // Phase 1: read cached zone times only (tiny JSON blobs, no per-second arrays).
-  const cachedZoneMap = await workoutStreamRepository.findZoneTimesByWorkoutIds(workoutIds)
+  const cachedZoneMap = supportsSplitZoneQueries
+    ? await workoutStreamRepository.findZoneTimesByWorkoutIds(workoutIds)
+    : await workoutStreamRepository.findManyByWorkoutIds(workoutIds, { baselineOnly: true })
 
   const hrZoneTimes = new Array(hrZones.length).fill(0)
   const powerZoneTimes = new Array(powerZones.length).fill(0)
@@ -260,13 +266,12 @@ export async function calculateZoneDistribution(
     const missingHrSet = new Set(missingHrIds)
     const missingPowerSet = new Set(missingPowerIds)
     const fallbackIds = Array.from(new Set([...missingHrIds, ...missingPowerIds]))
-    const fallbackStreams = await workoutStreamRepository.findZoneFallbackSeriesByWorkoutIds(
-      fallbackIds,
-      {
-        heartrate: missingHrIds.length > 0,
-        watts: missingPowerIds.length > 0
-      }
-    )
+    const fallbackStreams = supportsSplitZoneQueries
+      ? await workoutStreamRepository.findZoneFallbackSeriesByWorkoutIds(fallbackIds, {
+          heartrate: missingHrIds.length > 0,
+          watts: missingPowerIds.length > 0
+        })
+      : cachedZoneMap
 
     for (const [workoutId, stream] of fallbackStreams) {
       if (missingHrSet.has(workoutId) && stream.heartrate && Array.isArray(stream.heartrate)) {

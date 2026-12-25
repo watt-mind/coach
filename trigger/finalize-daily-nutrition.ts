@@ -1,5 +1,5 @@
 import { logger, task } from '@trigger.dev/sdk/v3'
-import { DEFAULT_TIMEZONE, getUserTimezone, getUserLocalDate } from '../server/utils/date'
+import { getUserTimezone, getUserLocalDate } from '../server/utils/date'
 import { metabolicService } from '../server/utils/services/metabolicService'
 import { prisma } from '../server/utils/db'
 import { dispatchTask } from '../server/utils/task-dispatcher'
@@ -60,7 +60,7 @@ export const finalizeDailyNutritionCron = task({
           try {
             await dispatchTask('finalize-daily-nutrition', {
               userId: u.id,
-              timezone: u.timezone || DEFAULT_TIMEZONE
+              ...(u.timezone ? { timezone: u.timezone } : {})
             })
             return true
           } catch (error) {

@@ -5,7 +5,10 @@ import { prisma } from './db'
 export const DEFAULT_TIMEZONE = 'UTC'
 const USER_TIMEZONE_CACHE_TTL_MS = 60_000
 const USER_TIMEZONE_CACHE_MAX_SIZE = 5_000
-const userTimezoneCache = new Map<string, { timezone: string; expiresAt: number }>()
+const userTimezoneCache = new Map<
+  string,
+  { timezone: string; cachedAt: number; expiresAt: number }
+>()
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const WEEKDAY_INDEX: Record<string, number> = {
   sunday: 0,
@@ -36,6 +39,10 @@ export function invalidateUserTimezoneCache(userId?: string): void {
   }
 }
 
+;(globalThis as { __cwRegisterCacheReset?: (fn: () => void) => void }).__cwRegisterCacheReset?.(
+  () => invalidateUserTimezoneCache()
+)
+
 /**
  * Fetch a user's timezone, defaulting to UTC.
  * Cached briefly per process and cleared when the user's profile timezone changes.
@@ -46,7 +53,7 @@ export async function getUserTimezone(userId: string): Promise<string> {
   const now = Date.now()
   const cached = userTimezoneCache.get(userId)
   if (cached) {
-    if (cached.expiresAt > now) {
+    if (cached.cachedAt <= now && cached.expiresAt > now) {
       // Refresh insertion order for bounded LRU-style eviction.
       userTimezoneCache.delete(userId)
       userTimezoneCache.set(userId, cached)
@@ -67,7 +74,12 @@ export async function getUserTimezone(userId: string): Promise<string> {
       userTimezoneCache.delete(oldestKey)
     }
   }
-  userTimezoneCache.set(userId, { timezone, expiresAt: Date.now() + USER_TIMEZONE_CACHE_TTL_MS })
+  const storedAt = Date.now()
+  userTimezoneCache.set(userId, {
+    timezone,
+    cachedAt: storedAt,
+    expiresAt: storedAt + USER_TIMEZONE_CACHE_TTL_MS
+  })
 
   return timezone
 }

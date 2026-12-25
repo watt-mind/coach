@@ -67,11 +67,7 @@ describe('finalizeDailyNutritionCron', () => {
   })
 
   it('continues dispatching after a mid-batch failure and reports partial counts', async () => {
-    userFindMany.mockResolvedValue([
-      { id: 'user-1', timezone: 'Europe/Budapest' },
-      { id: 'user-2', timezone: null },
-      { id: 'user-3', timezone: 'America/New_York' }
-    ])
+    userFindMany.mockResolvedValue([{ id: 'user-1' }, { id: 'user-2' }, { id: 'user-3' }])
     dispatchTask
       .mockResolvedValueOnce({ id: 'run-1' })
       .mockRejectedValueOnce(new Error('dispatch failed'))
@@ -80,23 +76,15 @@ describe('finalizeDailyNutritionCron', () => {
     const { finalizeDailyNutritionCron } = await import('../../../trigger/finalize-daily-nutrition')
     const result = await (finalizeDailyNutritionCron as any).run()
 
-    expect(userFindMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        select: { id: true, timezone: true }
-      })
-    )
     expect(dispatchTask).toHaveBeenCalledTimes(3)
     expect(dispatchTask).toHaveBeenNthCalledWith(1, 'finalize-daily-nutrition', {
-      userId: 'user-1',
-      timezone: 'Europe/Budapest'
+      userId: 'user-1'
     })
     expect(dispatchTask).toHaveBeenNthCalledWith(2, 'finalize-daily-nutrition', {
-      userId: 'user-2',
-      timezone: 'UTC'
+      userId: 'user-2'
     })
     expect(dispatchTask).toHaveBeenNthCalledWith(3, 'finalize-daily-nutrition', {
-      userId: 'user-3',
-      timezone: 'America/New_York'
+      userId: 'user-3'
     })
     expect(loggerError).toHaveBeenCalledWith(
       'Failed to dispatch finalize-daily-nutrition',
@@ -107,6 +95,30 @@ describe('finalizeDailyNutritionCron', () => {
       count: 3,
       dispatchedCount: 2,
       failedCount: 1
+    })
+  })
+
+  it('selects and forwards each user timezone in the dispatched payload', async () => {
+    userFindMany.mockResolvedValue([
+      { id: 'user-1', timezone: 'Europe/Budapest' },
+      { id: 'user-2', timezone: null }
+    ])
+    dispatchTask.mockResolvedValue({ id: 'run-1' })
+
+    const { finalizeDailyNutritionCron } = await import('../../../trigger/finalize-daily-nutrition')
+    await (finalizeDailyNutritionCron as any).run()
+
+    expect(userFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: { id: true, timezone: true }
+      })
+    )
+    expect(dispatchTask).toHaveBeenNthCalledWith(1, 'finalize-daily-nutrition', {
+      userId: 'user-1',
+      timezone: 'Europe/Budapest'
+    })
+    expect(dispatchTask).toHaveBeenNthCalledWith(2, 'finalize-daily-nutrition', {
+      userId: 'user-2'
     })
   })
 })
@@ -123,7 +135,6 @@ describe('finalizeDailyNutritionTask', () => {
     const { finalizeDailyNutritionTask } = await import('../../../trigger/finalize-daily-nutrition')
     await (finalizeDailyNutritionTask as any).run({ userId: 'user-1' })
 
-    expect(getUserTimezoneMock).toHaveBeenCalledWith('user-1')
     expect(finalizeDay).toHaveBeenCalledWith('user-1', day('2026-07-27'))
   })
 

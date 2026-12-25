@@ -31,10 +31,7 @@ describe('critical-fueling-alert-cron (CW-1134)', () => {
     vi.clearAllMocks()
     // 19:10 on 14 July in New York, 01:10 on 15 July in Budapest
     vi.useFakeTimers({ now: new Date('2026-07-14T23:10:00Z') })
-    h.candidates.mockResolvedValue([
-      { userId: 'America/New_York', user: { timezone: 'America/New_York' } },
-      { userId: 'Europe/Budapest', user: { timezone: 'Europe/Budapest' } }
-    ])
+    h.candidates.mockResolvedValue([{ userId: 'America/New_York' }, { userId: 'Europe/Budapest' }])
     h.state.mockResolvedValue(12)
   })
   afterEach(() => vi.useRealTimers())
@@ -43,13 +40,26 @@ describe('critical-fueling-alert-cron (CW-1134)', () => {
     await expect(run()).resolves.toEqual({ success: true, checked: 1, failed: 0 })
 
     const tomorrow = new Date('2026-07-15T00:00:00Z')
+    expect(h.state).toHaveBeenCalledWith('America/New_York', tomorrow, new Date())
+    expect(h.check).toHaveBeenCalledExactlyOnceWith('America/New_York', 12, tomorrow)
+  })
+
+  it('uses the joined user timezone without calling getUserTimezone', async () => {
+    h.candidates.mockResolvedValueOnce([
+      { userId: 'user-ny', user: { timezone: 'America/New_York' } },
+      { userId: 'user-bud', user: { timezone: 'Europe/Budapest' } }
+    ])
+
+    await expect(run()).resolves.toEqual({ success: true, checked: 1, failed: 0 })
+
+    const tomorrow = new Date('2026-07-15T00:00:00Z')
     expect(h.candidates.mock.calls[0]![0].select).toEqual({
       userId: true,
       user: { select: { timezone: true } }
     })
     expect(h.getUserTimezone).not.toHaveBeenCalled()
-    expect(h.state).toHaveBeenCalledWith('America/New_York', tomorrow, new Date())
-    expect(h.check).toHaveBeenCalledExactlyOnceWith('America/New_York', 12, tomorrow)
+    expect(h.state).toHaveBeenCalledWith('user-ny', tomorrow, new Date())
+    expect(h.check).toHaveBeenCalledExactlyOnceWith('user-ny', 12, tomorrow)
   })
 
   it('also considers sessions without a start time', async () => {

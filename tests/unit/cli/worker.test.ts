@@ -816,7 +816,7 @@ describe('Intervals.icu events (CW-1222)', () => {
   })
   afterEach(() => vi.restoreAllMocks())
 
-  it('logs each event so that only its own job processes it and batches integration lookups', async () => {
+  it('logs each event so that only its own job processes it', async () => {
     const add = vi.fn()
     await expect(split({ add })).resolves.toEqual({ queuedCount: 2 })
     expect(findIntegrations).toHaveBeenCalledExactlyOnceWith({
@@ -913,7 +913,7 @@ describe('Fitbit webhook job', () => {
     vi.restoreAllMocks()
   })
 
-  it('fails after the other syncs were started, batches integration lookups, and a retry does not double those', async () => {
+  it('fails after the other syncs were started, and a retry does not double those', async () => {
     dispatchTask.mockReset().mockRejectedValueOnce(new Error('redis down')).mockResolvedValue({})
 
     await expect(run()).rejects.toThrow('redis down')
@@ -926,7 +926,7 @@ describe('Fitbit webhook job', () => {
     expect(updateWebhookStatus.mock.calls).toEqual([['log', 'FAILED', 'redis down']])
 
     await expect(run()).resolves.toEqual({ triggeredCount: 2 })
-    expect(updateWebhookStatus.mock.calls.at(-1)).toEqual(['log', 'PROCESSED', 'Triggered 2 syncs'])
+    expect(updateWebhookStatus).toHaveBeenLastCalledWith('log', 'PROCESSED', 'Triggered 2 syncs')
     const keys = dispatchTask.mock.calls.map(([, , options]) => options.idempotencyKey)
     expect(keys.slice(2)).toEqual(keys.slice(0, 2))
     expect(new Set(keys).size).toBe(2)
