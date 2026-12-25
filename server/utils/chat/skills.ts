@@ -132,6 +132,7 @@ type ChatSkillRouterParams = {
   roomMetadata?: Record<string, any> | null
   requireToolApproval?: boolean
   nutritionTrackingEnabled?: boolean
+  abortSignal?: AbortSignal
 }
 
 type ComposeSkillInstructionsContext = {
@@ -142,6 +143,7 @@ type ComposeSkillInstructionsContext = {
 }
 
 const ROUTER_MODEL_ID = 'gemini-3.1-flash-lite-preview'
+const ROUTER_TIMEOUT_MS = 15_000
 const ROUTER_CONFIDENCE_THRESHOLD = 0.55
 
 const skillSelectionSchema = z.object({
@@ -1477,7 +1479,10 @@ export async function classifyChatSkills(
       model: google(ROUTER_MODEL_ID),
       schema: skillSelectionSchema,
       prompt,
-      maxRetries: 1
+      maxRetries: 1,
+      abortSignal: params.abortSignal
+        ? AbortSignal.any([params.abortSignal, AbortSignal.timeout(ROUTER_TIMEOUT_MS)])
+        : AbortSignal.timeout(ROUTER_TIMEOUT_MS)
     })
 
     const selection = normalizeChatSkillSelection(object as ChatSkillSelection)
@@ -1496,10 +1501,11 @@ export async function classifyChatSkills(
 
     return selection
   } catch (error: any) {
+    // Read tools only: without them the answer couldn't use any of the athlete's data.
     const selection: ChatSkillSelection = {
-      skillIds: ['general_chat'],
+      skillIds: ['planning_read', 'workout_read', 'wellness'],
       confidence: 0,
-      useTools: false,
+      useTools: true,
       extractMemories: false,
       reason: 'Router error fallback.',
       usedFallback: true,
@@ -1568,12 +1574,9 @@ async function toolRequiresApproval(tool: any) {
 
 export async function resolveApprovalToolNamesForSelection(
   tools: Record<string, any>,
-  options: {
-    aiRequireToolApproval?: boolean
-    useTools?: boolean
-  } = {}
+  options: { useTools?: boolean } = {}
 ) {
-  if (!options.aiRequireToolApproval || !options.useTools) {
+  if (!options.useTools) {
     return []
   }
 
@@ -1667,8 +1670,9 @@ When using any of these tools:
 - If the user denies approval, treat it as user intent and ask what should change.`
     : ''
 
+  // Some tools ask for approval even when the athlete turned approvals off.
   const executionIntegrityInstruction =
-    context.aiRequireToolApproval === false
+    context.aiRequireToolApproval === false && !approvalToolNames.length
       ? `## Execution Integrity Rules
 
 - Never claim that a write action was completed, is currently being applied, or was handled manually unless a matching tool call actually succeeded in this turn.

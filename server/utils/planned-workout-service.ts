@@ -249,6 +249,23 @@ async function refreshFueling(userId: string, dates: Date[], action: string) {
   }
 }
 
+/**
+ * Marks a workout of a plan as the athlete's own, so that recalculating the week keeps it.
+ * Without the tag only the publish target tells that its event is not an imported one.
+ */
+export async function takeOverPlannedWorkout(userId: string, workoutId: string) {
+  const workout = await plannedWorkoutRepository.getById(workoutId, userId, {
+    include: { publishTargets: PUBLISHED_EVENT_TARGETS }
+  })
+  if (!workout || workout.managedBy === 'USER') return
+
+  await plannedWorkoutRepository.update(
+    workoutId,
+    userId,
+    athleteTakeoverFields({ ...workout, id: workoutId })
+  )
+}
+
 /** Whether date changes of published workouts are sent to Intervals.icu. */
 export async function isPlannedWorkoutSyncEnabled(
   userId: string,
@@ -401,7 +418,16 @@ export async function processQueuedRemovals(queued: number) {
   }
 }
 
-export async function updatePlannedWorkoutForUser(userId: string, workoutId: string, body: any) {
+/**
+ * Updates a planned workout and its Intervals.icu event. With `publishLocal: false`, a workout
+ * that was never published stays in Coach Watts only.
+ */
+export async function updatePlannedWorkoutForUser(
+  userId: string,
+  workoutId: string,
+  body: any,
+  options: { publishLocal?: boolean } = {}
+) {
   const existing = await plannedWorkoutRepository.getById(workoutId, userId, {
     include: { publishTargets: PUBLISHED_EVENT_TARGETS }
   })
@@ -410,7 +436,11 @@ export async function updatePlannedWorkoutForUser(userId: string, workoutId: str
   }
 
   const forcedDate = body.date ? normalizePlannedWorkoutDate(body.date) : undefined
-  const { importPlannedWorkouts } = await getPlannedWorkoutSyncSettings(userId)
+  const isLocal = existing.syncStatus === 'LOCAL_ONLY' || !isIntervalsEventId(existing.externalId)
+  const syncSettings = await getPlannedWorkoutSyncSettings(userId)
+  const importPlannedWorkouts =
+    syncSettings.importPlannedWorkouts &&
+    (options.publishLocal !== false || (!isLocal && Boolean(syncSettings.integration)))
   const structureSettings =
     body.structuredWorkout !== undefined
       ? await sportSettingsRepository.getForActivityType(
@@ -486,8 +516,6 @@ export async function updatePlannedWorkoutForUser(userId: string, workoutId: str
 
   const newDate = forcedDate || updated.date
   await refreshFueling(userId, leftDate ? [newDate, existing.date] : [newDate], 'Update')
-
-  const isLocal = existing.syncStatus === 'LOCAL_ONLY' || !isIntervalsEventId(existing.externalId)
 
   if (importPlannedWorkouts) {
     const syncResult = await syncPlannedWorkoutToIntervals(

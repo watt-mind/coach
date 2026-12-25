@@ -430,7 +430,7 @@
   "planned_target": "Gepland / Doel",
   "sync_age": "Leeftijd plansync",
   "resync": "Synchroniseer opnieuw met je huidige training",
-  "week_load_error": "Het weekplan kon niet worden geladen. Het overzicht hieronder is mogelijk onvolledig.",
+  "week_load_error": "Het weekplan kon niet worden geladen.",
   "col_day": "Dag",
   "col_training": "Training",
   "col_fueling_plan": "Voedingsplan",

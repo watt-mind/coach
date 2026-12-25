@@ -1,6 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { signChatMessages } from '../../utils/chat-files'
 import { expandStoredChatMessages } from '../../utils/chat/history'
+import { attachTurnSkillSelections } from '../../utils/chat/turn-skill-selection'
 import { prisma } from '../../utils/db'
 
 defineRouteMeta({
@@ -87,7 +88,6 @@ export default defineEventHandler(async (event) => {
       turn: {
         select: {
           id: true,
-          metadata: true,
           status: true,
           failureReason: true,
           startedAt: true,
@@ -97,5 +97,8 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  return signChatMessages(expandStoredChatMessages(messages), userId)
+  return signChatMessages(
+    expandStoredChatMessages(await attachTurnSkillSelections(messages)),
+    userId
+  )
 })

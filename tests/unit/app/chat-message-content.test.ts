@@ -116,5 +116,18 @@ describe('ChatMessageContent', () => {
       expect(wrapper.text()).not.toContain('Cancelled by a later message.')
       expect(buttonLabels(wrapper)).toEqual([])
     })
+
+    it('shows a declined action as declined', () => {
+      const wrapper = mountDraft([
+        {
+          id: 'response',
+          role: 'tool',
+          parts: [{ type: 'tool-approval-response', approvalId: 'call-1', approved: false }]
+        }
+      ])
+
+      expect(wrapper.text()).toContain('Declined')
+      expect(wrapper.text()).not.toContain('Approved')
+    })
   })
 })

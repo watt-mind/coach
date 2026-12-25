@@ -430,7 +430,7 @@
   "planned_target": "Prévu / Objectif",
   "sync_age": "Ancienneté de la synchro",
   "resync": "Resynchronisez pour suivre l'entraînement actuel",
-  "week_load_error": "Impossible de charger le plan hebdomadaire. La grille ci-dessous peut être incomplète.",
+  "week_load_error": "Impossible de charger le plan de la semaine.",
   "col_day": "Jour",
   "col_training": "Entraînement",
   "col_fueling_plan": "Plan de ravitaillement",

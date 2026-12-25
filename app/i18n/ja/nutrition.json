@@ -430,7 +430,7 @@
   "planned_target": "予定 / 目標",
   "sync_age": "プラン同期からの経過",
   "resync": "現在のトレーニングに合わせて再同期してください",
-  "week_load_error": "週間プランを読み込めませんでした。下の表は不完全な可能性があります。",
+  "week_load_error": "週間プランを読み込めませんでした。",
   "col_day": "日",
   "col_training": "トレーニング",
   "col_fueling_plan": "補給プラン",

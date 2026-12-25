@@ -430,7 +430,7 @@
   "planned_target": "计划 / 目标",
   "sync_age": "计划同步时间",
   "resync": "请重新同步以匹配当前训练",
-  "week_load_error": "无法加载周计划，下方表格可能不完整。",
+  "week_load_error": "无法加载每周计划。",
   "col_day": "日期",
   "col_training": "训练",
   "col_fueling_plan": "补给计划",

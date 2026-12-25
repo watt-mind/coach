@@ -256,7 +256,12 @@
   const isLifetime = computed(() => userStore.user?.subscriptionStatus === 'CONTRIBUTOR')
   const { currency, setCurrency } = useCurrency()
   const { priceFor, monthlyEquivalent, annualSavings, bestAnnualSavings } = useLivePricing()
-  const { data: currentSubscription, pending: isSubscriptionLoading } = useAsyncData<{
+  const {
+    data: currentSubscription,
+    pending: isSubscriptionLoading,
+    refresh: refreshSubscription
+  } = useAsyncData<{
+    tier: Exclude<Uppercase<PricingTier>, 'FREE'> | null
     priceId: string | null
     interval: 'monthly' | 'annual' | null
     oldStripeAccount?: boolean
@@ -273,6 +278,11 @@
   const toggleSavings = computed(() => bestAnnualSavings(PRICING_PLANS, currency.value))
 
   const PLAN_TIERS = ['FREE', 'SUPPORTER', 'PRO'] as const
+
+  /** Stripe's plan first, as the server compares with it: the stored one can be behind. */
+  const currentTier = computed<(typeof PLAN_TIERS)[number]>(
+    () => currentSubscription.value?.tier ?? userStore.user?.subscriptionTier ?? 'FREE'
+  )
 
   const billingInterval = ref<BillingInterval>('monthly')
   const loading = ref(false)
@@ -328,8 +338,7 @@
   })
 
   function planChangeKind(plan: PricingPlan): PlanChangeKind {
-    const currentTier = (userStore.user?.subscriptionTier || 'FREE').toUpperCase()
-    const currentLevel = PLAN_TIERS.indexOf(currentTier as (typeof PLAN_TIERS)[number])
+    const currentLevel = PLAN_TIERS.indexOf(currentTier.value)
     const planLevel = PLAN_TIERS.indexOf(plan.key.toUpperCase() as (typeof PLAN_TIERS)[number])
     if (planLevel > currentLevel) return 'upgrade'
     if (planLevel === currentLevel) return 'interval'
@@ -353,7 +362,7 @@
 
   function isCurrentTier(plan: PricingPlan): boolean {
     if (!userStore.user || status.value !== 'authenticated') return false
-    return userStore.user.subscriptionTier?.toLowerCase() === plan.key
+    return currentTier.value.toLowerCase() === plan.key
   }
 
   /**
@@ -407,10 +416,8 @@
       return translate('btn.get_pro')
     }
 
-    const currentTier = (userStore.user?.subscriptionTier || 'FREE').toUpperCase()
-    const tiers = ['FREE', 'SUPPORTER', 'PRO']
-    const currentLevel = tiers.indexOf(currentTier)
-    const planLevel = tiers.indexOf(plan.key.toUpperCase())
+    const currentLevel = PLAN_TIERS.indexOf(currentTier.value)
+    const planLevel = PLAN_TIERS.indexOf(plan.key.toUpperCase() as (typeof PLAN_TIERS)[number])
 
     if (planLevel > currentLevel) {
       return plan.key === 'pro' ? translate('btn.upgrade_pro') : translate('btn.choose_supporter')
@@ -444,6 +451,8 @@
         navigateTo('/settings/billing?success=true')
         return
       }
+      // The refusal can mean that the plan changed since this page was opened.
+      await refreshSubscription()
     }
     loading.value = false
     selectedPlan.value = null
@@ -453,11 +462,7 @@
   async function handlePlanSelect(plan: PricingPlan) {
     // A plan from the old Stripe account can't be changed there: another one is a new purchase.
     const isNewPurchase = currentSubscription.value?.oldStripeAccount && plan.key !== 'free'
-    if (
-      !isNewPurchase &&
-      userStore.user?.stripeCustomerId &&
-      userStore.user?.subscriptionTier !== 'FREE'
-    ) {
+    if (!isNewPurchase && userStore.user?.stripeCustomerId && currentTier.value !== 'FREE') {
       const kind = planChangeKind(plan)
 
       // Paid upgrades, interval switches, and paid downgrades all confirm first.

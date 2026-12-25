@@ -33,6 +33,7 @@ const model = vi.hoisted(() => {
       })
     },
     partnerCampaignRedemption: { findFirst: async () => null },
+    integration: { findFirst: async () => null },
     plannedWorkout: {
       findFirst: async ({ where }: any) => ({ ...where, date: new Date(), user: {} }),
       findUnique: async ({ where }: any) => ({

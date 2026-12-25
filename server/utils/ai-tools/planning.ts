@@ -24,8 +24,6 @@ import {
   getUserLocalDate,
   formatUserDate,
   formatDateUTC,
-  getStartOfLocalDateUTC,
-  getEndOfLocalDateUTC,
   parseCalendarDate,
   buildInvalidCalendarDateResult
 } from '../../utils/date'
@@ -34,7 +32,6 @@ import { resolveWorkoutTargeting } from '../../../trigger/utils/workout-targetin
 import { buildToolIdempotencyKey, hashToolArgs, type ChatToolExecutionContext } from '../chat/turns'
 import {
   normalizeStructuredWorkoutForPersistence,
-  getPendingSyncStatus,
   hasRenderableStructure
 } from '../structured-workout-persistence'
 import { publishTaskRunStartedEvent } from '../task-run-events'
@@ -45,8 +42,12 @@ import {
   enqueuePlannedWorkoutStructureAdjustment,
   type StructureGenerationStatus
 } from '../planned-workout-structure-trigger'
+import {
+  deletePlannedWorkoutForUser,
+  takeOverPlannedWorkout,
+  updatePlannedWorkoutForUser
+} from '../planned-workout-service'
 import { publishPlannedWorkoutToIntervals } from '../planned-workout-intervals-publish'
-import { deletePlannedWorkoutForUser } from '../planned-workout-service'
 import {
   adaptStructuredWorkout,
   validateStructuredWorkoutLimits
@@ -72,6 +73,12 @@ const structureEditWorkoutSelect = {
   createdFromSettingsSnapshot: true,
   user: { select: { ftp: true, lthr: true, maxHr: true } }
 } as const
+
+const toolSyncStatus: Record<string, 'SYNCED' | 'QUEUED_FOR_SYNC' | 'LOCAL_ONLY'> = {
+  synced: 'SYNCED',
+  pending: 'QUEUED_FOR_SYNC',
+  local: 'LOCAL_ONLY'
+}
 
 const structureGenerationInFlightError =
   'Structure generation or adjustment is already running for this workout. Wait for it to finish before editing structure directly.'
@@ -539,10 +546,8 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       limit: z.number().optional().default(20)
     }),
     execute: async ({ start_date, end_date, limit }) => {
-      const start = start_date
-        ? getStartOfLocalDateUTC(timezone, start_date)
-        : getUserLocalDate(timezone)
-      const end = end_date ? getEndOfLocalDateUTC(timezone, end_date) : undefined
+      const start = start_date ? new Date(`${start_date}T00:00:00Z`) : getUserLocalDate(timezone)
+      const end = end_date ? new Date(`${end_date}T00:00:00Z`) : undefined
 
       const workouts = await plannedWorkoutRepository.list(userId, {
         startDate: start,
@@ -951,6 +956,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         preservePlannedDuration: existing.durationSec
       })
       const updated = write.workout!
+      await takeOverPlannedWorkout(userId, workout_id)
       const sync = await syncManualPlannedWorkoutStructureToIntervalsIfSynced({
         userId,
         plannedWorkoutId: workout_id,
@@ -1065,6 +1071,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           preservePlannedDuration: existing.durationSec
         })
         const updated = write.workout!
+        await takeOverPlannedWorkout(userId, workout_id)
         const sync = await syncManualPlannedWorkoutStructureToIntervalsIfSynced({
           userId,
           plannedWorkoutId: workout_id,
@@ -1313,30 +1320,30 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       }
 
       const existing = await plannedWorkoutRepository.getById(args.workout_id, userId, {
-        select: { id: true, syncStatus: true }
+        select: { id: true }
       })
       if (!existing) return { success: false, error: 'Planned workout not found' }
 
-      const nextSyncStatus = getPendingSyncStatus((existing as any).syncStatus)
-      const data: any = {}
-      if (args.title !== undefined) data.title = args.title
-      if (args.description !== undefined) data.description = args.description
-      if (args.type !== undefined) data.type = args.type
-      if (args.time_of_day !== undefined) data.startTime = args.time_of_day
-      if (args.duration_minutes !== undefined) {
-        data.durationSec = args.duration_minutes * 60
+      const changes: Record<string, unknown> = {
+        title: args.title,
+        description: args.description,
+        type: args.type,
+        startTime: args.time_of_day,
+        duration_minutes: args.duration_minutes,
+        tss: args.tss
       }
-      if (args.tss !== undefined) data.tss = args.tss
       if (args.date) {
         const parsedDate = parsePlanningDateInput('date', args.date, args)
         if ('error' in parsedDate) return parsedDate.error
-        data.date = parsedDate.date
+        changes.date = parsedDate.date
       }
-      data.modifiedLocally = true
-      data.syncStatus = nextSyncStatus
-      data.syncError = null
 
-      const workout = await plannedWorkoutRepository.update(args.workout_id, userId, data)
+      const { workout, syncStatus } = await updatePlannedWorkoutForUser(
+        userId,
+        args.workout_id,
+        changes,
+        { publishLocal: false }
+      )
 
       let structureStatus: StructureGenerationStatus = 'skipped'
       let structureError: string | undefined
@@ -1366,7 +1373,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         ...(shouldRegenerateStructure ? { structure_generation: structureStatus } : {}),
         ...(runId ? { run_id: runId } : {}),
         ...(structureError ? { structure_error: structureError } : {}),
-        status: nextSyncStatus === 'LOCAL_ONLY' ? 'LOCAL_ONLY' : 'QUEUED_FOR_SYNC'
+        status: toolSyncStatus[syncStatus]
       }
     }
   }),
@@ -1410,8 +1417,8 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         if ('error' in parsedCurrentDate) return parsedCurrentDate.error
 
         const candidates = await plannedWorkoutRepository.list(userId, {
-          startDate: getStartOfLocalDateUTC(timezone, args.current_date),
-          endDate: getEndOfLocalDateUTC(timezone, args.current_date),
+          startDate: parsedCurrentDate.date,
+          endDate: parsedCurrentDate.date,
           limit: 50
         })
 
@@ -1454,22 +1461,16 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       }
 
       const existing = await plannedWorkoutRepository.getById(workoutId, userId, {
-        select: { id: true, date: true, startTime: true, title: true, syncStatus: true }
+        select: { id: true, date: true, startTime: true, title: true }
       })
       if (!existing) return { success: false, error: 'Planned workout not found' }
 
-      const nextSyncStatus = getPendingSyncStatus((existing as any).syncStatus)
-      const updateData: any = {
-        date: parsedNewDate.date,
-        modifiedLocally: true,
-        syncStatus: nextSyncStatus,
-        syncError: null
-      }
-      if (args.new_time_of_day !== undefined) {
-        updateData.startTime = args.new_time_of_day
-      }
-
-      const updated = await plannedWorkoutRepository.update(existing.id, userId, updateData)
+      const { workout: updated, syncStatus } = await updatePlannedWorkoutForUser(
+        userId,
+        existing.id,
+        { date: parsedNewDate.date, startTime: args.new_time_of_day },
+        { publishLocal: false }
+      )
 
       return {
         success: true,
@@ -1479,7 +1480,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         previous_time_of_day: existing.startTime,
         new_date: formatDateUTC(updated.date),
         new_time_of_day: updated.startTime,
-        status: nextSyncStatus === 'LOCAL_ONLY' ? 'LOCAL_ONLY' : 'QUEUED_FOR_SYNC',
+        status: toolSyncStatus[syncStatus],
         message: 'Planned workout rescheduled.'
       }
     }
@@ -1532,6 +1533,10 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           quotaCheckedAtEnqueue: true
         })
         if (queued.status !== 'queued') throw new Error(queued.error)
+        // The adjustment runs already, so a failure here must not make the coach start another one.
+        await takeOverPlannedWorkout(userId, workout_id).catch((error) =>
+          console.error('Failed to mark the adjusted workout as edited:', error)
+        )
         return {
           success: true,
           workout_id,

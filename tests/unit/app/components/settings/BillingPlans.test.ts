@@ -4,8 +4,13 @@ import { computed, ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import BillingPlans from '../../../../../app/components/settings/BillingPlans.vue'
 
-const { state, changePlan, createCheckoutSession } = vi.hoisted(() => ({
-  state: { interval: 'monthly' as string | null, oldStripeAccount: false },
+const { state, refresh, changePlan, createCheckoutSession } = vi.hoisted(() => ({
+  state: {
+    tier: null as string | null,
+    interval: 'monthly' as string | null,
+    oldStripeAccount: false
+  },
+  refresh: vi.fn(),
   changePlan: vi.fn(),
   createCheckoutSession: vi.fn()
 }))
@@ -18,7 +23,7 @@ mockNuxtImport('useAuth', () => () => ({ status: ref('authenticated'), data: ref
 mockNuxtImport('useStripe', () => () => ({ changePlan, createCheckoutSession }))
 mockNuxtImport('useAsyncData', (original) => (...args: any[]) => {
   if (args[0] !== 'current-stripe-subscription') return original(...args)
-  return { data: ref({ priceId: 'price_current', ...state }), pending: ref(false) }
+  return { data: ref({ priceId: 'price_current', ...state }), pending: ref(false), refresh }
 })
 
 async function select(planKey: string, tier: string, interval: 'monthly' | 'annual') {
@@ -44,8 +49,28 @@ async function select(planKey: string, tier: string, interval: 'monthly' | 'annu
   return wrapper
 }
 
+it('goes by the plan at Stripe when the stored one is behind (CW-1259)', async () => {
+  state.tier = 'SUPPORTER'
+  refresh.mockClear()
+  changePlan.mockResolvedValueOnce(false)
+  const config = useRuntimeConfig().public as any
+  const { stripeProMonthlyPriceId } = config
+  config.stripeProMonthlyPriceId = 'price_pro'
+  localStorage.setItem('preferred-currency', 'usd')
+  const wrapper = await select('pro', 'PRO', 'monthly')
+  expect(wrapper.text()).toContain('modal.upgrade_warning')
+
+  const vm = wrapper.vm as any
+  await vm.executePlanChange(vm.planToChangeTo)
+  config.stripeProMonthlyPriceId = stripeProMonthlyPriceId
+
+  expect(changePlan).toHaveBeenCalledWith('price_pro', 'upgrade', true)
+  expect(refresh).toHaveBeenCalledOnce()
+})
+
 describe('confirming a plan change (CW-1223)', () => {
   beforeEach(() => {
+    state.tier = null
     state.interval = 'monthly'
     changePlan.mockClear()
   })
