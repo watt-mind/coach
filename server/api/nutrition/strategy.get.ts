@@ -1,7 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { getUserTimezone, getUserLocalDate, formatDateUTC } from '../../utils/date'
-import { prisma } from '../../utils/db'
+import { remediationService } from '../../utils/services/remediationService'
 import {
   getHydrationAdviceSummary,
   getHydrationRingStatus,
@@ -98,21 +98,14 @@ export default defineEventHandler(async (event) => {
     // 2. Calculate Hydration Debt (Last 72h + Today)
     const startDate = new Date(today)
     startDate.setUTCDate(today.getUTCDate() - 3)
-    const { points } = await metabolicService.getWaveRange(userId, startDate, today)
-    const lastPoint = points[points.length - 1]
+    const { currentHydrationDebtMl: hydrationDebt } = await metabolicService.getWaveRange(
+      userId,
+      startDate,
+      today
+    )
 
-    const hydrationDebt = lastPoint ? Math.max(0, lastPoint.fluidDeficit) : 0
-
-    // 2.5 Wellness Pattern Analysis (Recent symptoms)
-    const recentSymptoms = await prisma.athleteJourneyEvent.findMany({
-      where: {
-        userId,
-        timestamp: { gte: startDate },
-        eventType: 'SYMPTOM'
-      },
-      orderBy: { timestamp: 'desc' },
-      take: 3
-    })
+    // 2.5 The symptom that changes the plans right now, by the same rule the plans use
+    const override = await remediationService.getActiveFuelingOverride(userId, new Date())
 
     // 3. Simple Strategic Summary (Static for now, could be AI later)
     const highIntensityDays = fuelingMatrix.filter((d) => d.state >= 2).length
@@ -126,18 +119,17 @@ export default defineEventHandler(async (event) => {
     }
 
     let symptomAlert: 'gi_distress' | 'fatigue' | null = null
-    if (recentSymptoms.length > 0) {
-      const mostRecent = recentSymptoms[0]!
-      if (mostRecent.category === 'GI_DISTRESS' && mostRecent.severity >= 7) {
+    if (override?.isRescueProtocol) {
+      const isActivated = [...dayPlans.values()].some(
+        (day) => day.plan?.dailyTotals?.isRescueProtocol
+      )
+      if (isActivated) {
         symptomAlert = 'gi_distress'
         summary += ` HEADS UP: You recently logged severe GI distress. We've activated a rescue fueling protocol (low-fiber/liquid) for your next session.`
-      } else if (
-        (mostRecent.category === 'FATIGUE' || mostRecent.category === 'MUSCLE_PAIN') &&
-        mostRecent.severity >= 7
-      ) {
-        symptomAlert = 'fatigue'
-        summary += ` RECOVERY ALERT: High fatigue/muscle pain logged. We've increased your carbohydrate targets for the next 24 hours to support replenishment.`
       }
+    } else if (override) {
+      symptomAlert = 'fatigue'
+      summary += ` RECOVERY ALERT: High fatigue/muscle pain logged. We've increased your carbohydrate targets for the next 24 hours to support replenishment.`
     }
 
     const hydrationAdvice = getHydrationAdviceSummary(hydrationDebt)

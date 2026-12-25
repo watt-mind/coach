@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { userRepository } from '../../../../server/utils/repositories/userRepository'
+import { metabolicService } from '../../../../server/utils/services/metabolicService'
+import { getUserLocalDate } from '../../../../server/utils/date'
+import { isNutritionTrackingEnabled } from '../../../../server/utils/nutrition/feature'
+import { refreshStoredFuelingPlans } from '../../../../server/utils/nutrition/refresh-stored-fueling'
 import { athleteMetricsService } from '../../../../server/utils/athleteMetricsService'
 import { calculateProfileHrZones } from '../../../../server/utils/zones'
 
@@ -36,6 +41,9 @@ vi.mock('../../../../server/utils/db', () => ({
     },
     goal: {
       findMany: findManyGoalMock
+    },
+    wellness: {
+      upsert: vi.fn()
     },
     metricHistory: {
       createMany: vi.fn()
@@ -75,6 +83,15 @@ vi.mock('../../../../server/utils/services/metabolicService', () => ({
 vi.mock('../../../../server/utils/date', () => ({
   getUserLocalDate: vi.fn(),
   getUserTimezone: vi.fn()
+}))
+
+vi.mock('../../../../server/utils/nutrition/refresh-stored-fueling', async (importOriginal) => ({
+  upcomingFuelingDays: (
+    await importOriginal<
+      typeof import('../../../../server/utils/nutrition/refresh-stored-fueling')
+    >()
+  ).upcomingFuelingDays,
+  refreshStoredFuelingPlans: vi.fn()
 }))
 
 vi.mock('../../../../server/utils/nutrition/feature', () => ({
@@ -335,5 +352,36 @@ describe('athleteMetricsService.updateMetrics zone recalculation', () => {
     } as any)
 
     expect(await writtenZoneKeys({ ftp: 250 })).toEqual(['powerZones', 'hrZones'])
+  })
+})
+
+describe('athleteMetricsService.updateMetrics stored fueling plans', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    findManyGoalMock.mockResolvedValue([])
+    vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(true)
+    vi.mocked(getUserLocalDate).mockReturnValue(new Date('2026-07-21T00:00:00Z'))
+    vi.mocked(userRepository.getById).mockResolvedValue({
+      id: 'user-1',
+      ftp: 250,
+      weight: 70
+    } as any)
+  })
+
+  it.each([
+    ['rebuilds the next two weeks after a change', 68, 1],
+    ['leaves the days ahead alone when nothing changed', 70, 0]
+  ])('%s', async (_, weight, times) => {
+    updateUserMock.mockResolvedValue({ id: 'user-1', ftp: 250, weight })
+
+    await athleteMetricsService.updateMetrics('user-1', { weight })
+
+    expect(metabolicService.calculateFuelingPlanForDate).toHaveBeenCalledTimes(1)
+    expect(refreshStoredFuelingPlans).toHaveBeenCalledTimes(times)
+    if (times) {
+      const days = vi.mocked(refreshStoredFuelingPlans).mock.calls[0]![1]
+      expect(days).toHaveLength(13)
+      expect(days[0]).toEqual(new Date('2026-07-22T00:00:00Z'))
+    }
   })
 })

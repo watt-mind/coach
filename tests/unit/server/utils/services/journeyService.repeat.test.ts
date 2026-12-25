@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { journeyTools } from '../../../../../server/utils/ai-tools/journey'
+import { refreshStoredFuelingPlans } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
 
 const { rows } = vi.hoisted(() => ({ rows: [] as any[] }))
 
@@ -41,6 +42,9 @@ vi.mock('../../../../../server/utils/services/metabolicService', () => ({
     getDailyTimeline: vi.fn(async () => ({ points: [] }))
   }
 }))
+vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshStoredFuelingPlans: vi.fn()
+}))
 
 const record = (extra: Record<string, unknown> = {}) =>
   journeyTools('user-1', 'UTC', { aiRequireToolApproval: false } as any).record_wellness_event
@@ -67,5 +71,29 @@ describe('record_wellness_event repeats', () => {
     await record({ timestamp: '2026-07-20T08:00:00Z', severity: 7 })
 
     expect(rows).toHaveLength(3)
+  })
+})
+
+describe('stored fueling plans after a severe symptom', () => {
+  beforeEach(() => {
+    rows.length = 0
+    vi.mocked(refreshStoredFuelingPlans).mockClear()
+  })
+
+  it('refreshes the day of the symptom and the next one', async () => {
+    await record({ category: 'GI_DISTRESS', severity: 8, timestamp: '2026-07-20T20:00:00Z' })
+
+    expect(vi.mocked(refreshStoredFuelingPlans).mock.calls.map((call) => call[1])).toEqual([
+      [new Date('2026-07-20T00:00:00Z'), new Date('2026-07-21T00:00:00Z')]
+    ])
+  })
+
+  it.each([
+    ['mild', 'GI_DISTRESS', 6],
+    ['unrelated', 'CRAMPING', 9]
+  ])('leaves them alone after a %s symptom', async (_, category, severity) => {
+    await record({ category, severity })
+
+    expect(refreshStoredFuelingPlans).not.toHaveBeenCalled()
   })
 })

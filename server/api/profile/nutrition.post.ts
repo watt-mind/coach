@@ -9,6 +9,7 @@ import {
   validateMealPattern,
   type SettingsIssue
 } from '../../utils/nutrition/settings-validation'
+import { upcomingFuelingDays } from '../../utils/nutrition/refresh-stored-fueling'
 import { prisma } from '../../utils/db'
 
 defineRouteMeta({
@@ -25,8 +26,6 @@ defineRouteMeta({
     }
   }
 })
-
-const SETTINGS_RECALC_DAYS = 14
 
 const updateSchema = z.object({
   nutritionTrackingEnabled: z.boolean().optional(),
@@ -233,9 +232,7 @@ export default defineEventHandler(async (event) => {
 
       // Refresh today's plan plus upcoming days so saved settings are reflected consistently.
       // calculateFuelingPlanForDate already skips records with manual lock enabled.
-      for (let offset = 0; offset < SETTINGS_RECALC_DAYS; offset++) {
-        const targetDate = new Date(today)
-        targetDate.setUTCDate(today.getUTCDate() + offset)
+      for (const targetDate of upcomingFuelingDays(today)) {
         await metabolicService.calculateFuelingPlanForDate(userId, targetDate, {
           persist: true
         })

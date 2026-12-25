@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   calculateEnergyTimeline,
   INTERVAL_CARB_ABSORPTION_CAP_G,
+  simulateEnergyDay,
   WORKOUT_DRAIN_MULTIPLIER
 } from '../../../../../server/utils/nutrition-domain/metabolic-simulation'
 
@@ -211,5 +212,115 @@ describe('energy timeline carbohydrate and calorie balance', () => {
       expect(point.level).toBeLessThanOrEqual(100)
       expect(point.fluidDeficit).toBeGreaterThanOrEqual(0)
     }
+  })
+})
+
+describe('one simulated day (CW-1290)', () => {
+  // No slot left to assume anything for, so only what a test puts in moves the balance
+  const quiet = { ...settings, bmr: 1, mealPattern: [{ name: 'Lunch', time: '12:00' }] }
+  const run = (date: string, record: object, workouts: object[] = [], options: object = {}) =>
+    simulateEnergyDay({ date, carbsGoal: 1, ...record }, workouts, quiet, TIMEZONE, undefined, {
+      startingGlycogenPercentage: 50,
+      now: new Date('2026-08-01T00:00:00Z'),
+      ...options
+    })
+  const last = (day: ReturnType<typeof run>) => day.points[day.points.length - 1]!
+
+  it('hands a ride over midnight to the next day, each part counted once', () => {
+    const ride = (start: string) => ({
+      type: 'Ride',
+      date: start,
+      durationSec: 7200,
+      intensity: 0.75
+    })
+    const whole = run('2026-07-22', {}, [ride('2026-07-22T15:00:00Z')])
+    const first = run('2026-07-22', {}, [ride('2026-07-22T23:00:00Z')])
+    const second = run('2026-07-23', {}, [], { carryOver: first.carryOver })
+    const idle = last(run('2026-07-22', {})).carbBalance
+    const drained = (day: ReturnType<typeof run>) => idle - last(day).carbBalance
+
+    expect(first.carryOver.workouts).toHaveLength(1)
+    expect(Math.abs(drained(first) - drained(second))).toBeLessThanOrEqual(2)
+    expect(Math.abs(drained(first) + drained(second) - drained(whole))).toBeLessThanOrEqual(2)
+  })
+
+  it('digests a late meal on into the next day, without losing or repeating any of it', () => {
+    const late = run('2026-07-22', {
+      dinner: [{ name: 'Pasta', carbs: 120, calories: 480, logged_at: '2026-07-22T23:30:00Z' }]
+    })
+    const next = run('2026-07-23', {}, [], { carryOver: late.carryOver })
+    const idle = last(run('2026-07-22', {})).carbBalance
+    const absorbed = [late, next].map((day) => last(day).carbBalance - idle)
+
+    expect(absorbed[1]).toBeGreaterThan(absorbed[0]!)
+    expect(Math.abs(absorbed[0]! + absorbed[1]! - 120)).toBeLessThanOrEqual(3)
+    expect(next.points.some((p) => p.event?.includes('Pasta'))).toBe(false)
+  })
+
+  it.each([
+    ['2026-03-08', 23],
+    ['2026-11-01', 25]
+  ])('covers the whole of %s in New York (%i hours)', (date, hours) => {
+    const { points } = simulateEnergyDay({ date, carbsGoal: 300 }, [], settings, 'America/New_York')
+
+    expect(points).toHaveLength(hours * 4 + 1)
+    expect(points.at(-1)!.timestamp - points[0]!.timestamp).toBe(hours * 3600000)
+    expect(points.at(-1)!.time).toBe('00:00')
+  })
+
+  it('counts a meal the same, whichever minute it was eaten', () => {
+    const at = (time: string) =>
+      last(
+        run('2026-07-22', {
+          lunch: [
+            {
+              name: 'Rice',
+              carbs: 80,
+              calories: 320,
+              fluidMl: 300,
+              logged_at: `2026-07-22T${time}:00Z`
+            }
+          ]
+        })
+      )
+
+    expect(Math.abs(at('12:01').carbBalance - at('12:00').carbBalance)).toBeLessThanOrEqual(1)
+    expect(Math.abs(at('12:14').carbBalance - at('12:00').carbBalance)).toBeLessThanOrEqual(1)
+  })
+
+  it('credits a drink once, at any minute', () => {
+    const debt = (time: string) =>
+      run(
+        '2026-07-22',
+        { snacks: [{ name: 'Water', fluidMl: 500, logged_at: `2026-07-22T${time}:00Z` }] },
+        [],
+        { startingFluidDeficit: 5000 }
+      ).points.find((p) => p.time === '03:00')!.fluidDeficit
+
+    expect(debt('02:01')).toBe(debt('02:00'))
+    expect(debt('04:00') - debt('02:00')).toBe(500)
+  })
+
+  it('counts the calories of food without carbohydrate', () => {
+    const eggs = { name: 'Eggs', carbs: 0, calories: 300, logged_at: '2026-07-22T12:00:00Z' }
+    const gained =
+      last(run('2026-07-22', { lunch: [eggs] })).kcalBalance -
+      last(run('2026-07-22', { lunch: [{ ...eggs, calories: 1 }] })).kcalBalance
+
+    expect(Math.abs(gained - 299)).toBeLessThanOrEqual(2)
+  })
+
+  it('counts water that is only in the day total, and logged drinks not twice', () => {
+    const debt = (record: object) =>
+      run('2026-07-22', record, [], { startingFluidDeficit: 9000 }).points.find(
+        (p) => p.time === '06:00'
+      )!.fluidDeficit
+    const drink = { name: 'Water', fluidMl: 500, logged_at: '2026-07-22T02:00:00Z' }
+    // Points are rounded
+    const credited = (record: object) => Math.round((debt({}) - debt(record)) / 10) * 10
+
+    expect(credited({ waterMl: 1500 })).toBe(1500)
+    expect(credited({ waterMl: 1500, snacks: [drink] })).toBe(1500)
+    expect(credited({ waterMl: 500, snacks: [drink] })).toBe(500)
   })
 })

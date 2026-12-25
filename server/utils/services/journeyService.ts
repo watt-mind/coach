@@ -1,6 +1,8 @@
 import { prisma } from '../db'
 import { metabolicService } from './metabolicService'
-import { getUserTimezone, getStartOfDayUTC, getEndOfDayUTC } from '../date'
+import { changesFueling } from './remediationService'
+import { getUserTimezone, getUserLocalDate, getStartOfDayUTC, getEndOfDayUTC } from '../date'
+import { refreshStoredFuelingPlans } from '../nutrition/refresh-stored-fueling'
 import type { JourneyEventType, JourneyEventCategory } from '@prisma/client'
 
 export interface WellnessEventInput {
@@ -89,6 +91,14 @@ export const journeyService = {
         }
       })
     })
+
+    // The stored plans of the days within its 24 hours follow the symptom
+    if (changesFueling(event)) {
+      const day = getUserLocalDate(timezone, timestamp)
+      const nextDay = new Date(day)
+      nextDay.setUTCDate(day.getUTCDate() + 1)
+      await refreshStoredFuelingPlans(userId, [day, nextDay], 'JourneyService')
+    }
 
     return {
       event,
