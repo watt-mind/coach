@@ -150,21 +150,16 @@ describe('sportSettingsRepository', () => {
       expect(result[0]).toMatchObject({ id: 'owned-setting', ftp: 280 })
     })
 
-    it('preserves fallback creation when the supplied ID does not exist', async () => {
+    it('does not create a deleted profile again from an edit (CW-1349)', async () => {
       vi.mocked(prisma.sportSettings.findUnique).mockResolvedValue(null)
-      vi.mocked(prisma.sportSettings.create).mockResolvedValue({
-        id: 'missing-setting',
-        userId,
-        isDefault: false
-      } as any)
-      await sportSettingsRepository.upsertSettings(userId, [
-        { id: 'missing-setting', types: ['Run'] }
-      ])
-      expect(prisma.sportSettings.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ id: 'missing-setting', userId, types: ['Run'] })
-        })
-      )
+
+      await expect(
+        sportSettingsRepository.upsertSettings(userId, [
+          { id: 'deleted', types: ['Run'], source: 'manual', externalId: 'manual_1' }
+        ])
+      ).rejects.toMatchObject({ statusCode: 404 })
+      expect(prisma.sportSettings.create).not.toHaveBeenCalled()
+      expect(prisma.sportSettings.upsert).not.toHaveBeenCalled()
     })
 
     it('preserves the owner-scoped external ID upsert', async () => {
@@ -354,6 +349,39 @@ describe('sportSettingsRepository', () => {
       expect(data.hrZones).toEqual(calculateProfileHrZones(null, 185))
     })
 
+    it.each([calculatePowerZones, buildPowerZonesFromFtp])(
+      'moves calculated zones that the athlete renamed (CW-1349)',
+      async (calculate) => {
+        const rename = (zones: any[]) =>
+          zones.map((zone, i) => (i === 1 ? { ...zone, name: 'Easy' } : zone))
+        const powerZones = rename(calculate(200))
+        const { powerZones: moved } = await save({ ftp: 200, powerZones }, { ftp: 250, powerZones })
+
+        expect(moved).toEqual(rename(calculate(250)))
+      }
+    )
+
+    it('moves renamed HR zones, but not to a model with other zones (CW-1349)', async () => {
+      const rename = (zones: any[]) =>
+        zones.map((zone, i) => (i === 3 ? { ...zone, name: 'Hard' } : zone))
+      const lthrZones = { lthr: 160, maxHr: 185, hrZones: rename(calculateHrZones(160, 185)) }
+      expect((await save(lthrZones, { lthr: 165 })).hrZones).toEqual(
+        rename(calculateHrZones(165, 185))
+      )
+      vi.clearAllMocks()
+      const maxHrZones = { maxHr: 185, hrZones: rename(calculateHrZones(null, 185)) }
+      expect((await save(maxHrZones, { lthr: 165 })).hrZones).toBeUndefined()
+    })
+
+    it('keeps one bound that the athlete typed in renamed zones (CW-1349)', async () => {
+      const powerZones = calculatePowerZones(200).map((zone, i) =>
+        i === 1 ? { ...zone, name: 'Easy', max: zone.max + 1 } : zone
+      )
+      const data = await save({ ftp: 200, powerZones }, { ftp: 250, powerZones })
+
+      expect(data.powerZones).toEqual(powerZones)
+    })
+
     it('keeps custom zones', async () => {
       const data = await save({ ftp: 250, powerZones: custom }, { ftp: 270, powerZones: custom })
 
@@ -499,6 +527,19 @@ describe('sportSettingsRepository', () => {
       )
       const moved = await save({ lthr: 170, maxHr: 188, hrZones: hr }, { lthr: 160 })
       expect(moved.hrZones).toEqual(imported([128, 142, 149, 158, 163, 168, 188]))
+    })
+
+    it('go with a cleared threshold, unless the athlete typed a bound (CW-1349)', async () => {
+      const cleared = await save(
+        { ftp: 229, powerZones: power, lthr: 170, maxHr: 188, hrZones: hr },
+        { ftp: null, lthr: null }
+      )
+      expect(cleared).toMatchObject({ powerZones: [], hrZones: [] })
+
+      const typed = power.map((zone, i) => (i === 1 ? { ...zone, max: 180 } : zone))
+      expect(
+        (await save({ ftp: 229, powerZones: typed }, { ftp: null })).powerZones
+      ).toBeUndefined()
     })
 
     it('stay when the athlete typed a bound', async () => {

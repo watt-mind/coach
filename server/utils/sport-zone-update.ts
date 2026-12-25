@@ -47,28 +47,39 @@ const PACE_ZONE_MODELS: { build: (pace: number) => ZoneList; tolerance: number }
   { build: buildPaceZonesFromThreshold, tolerance: 0.006 }
 ]
 
-/** The model that calculated the stored zones, or undefined for a custom set. */
-function findZoneModel(models: ZoneModel[], stored: any, existing: any) {
-  if (!Array.isArray(stored) || stored.length === 0) return models[0]
-  return models.find((model) => {
-    const calculated = model(existing)
-    // Zones saved with older rounding can be off by one
-    return (
-      stored.length === calculated.length &&
-      stored.every(
-        (zone, i) =>
-          zone?.name === calculated[i]!.name &&
-          Math.abs(Number(zone?.min) - calculated[i]!.min) <= 1 &&
-          Math.abs(Number(zone?.max) - calculated[i]!.max) <= 1
-      )
+/**
+ * Zones for new thresholds in the model that calculated the stored ones, with the names the athlete
+ * gave them. Undefined for a custom set.
+ */
+function moveCalculatedZones(models: ZoneModel[], stored: any, existing: any, thresholds: any) {
+  if (!Array.isArray(stored) || stored.length === 0) return models[0]!(thresholds)
+  for (const model of models) {
+    const old = model(existing)
+    if (stored.length !== old.length) continue
+    const isRenamed: boolean[] = stored.map((zone, i) => zone?.name !== old[i]!.name)
+    // Zones saved with older rounding can be off by one. In a renamed set that may be a typed bound.
+    const tolerance: number = isRenamed.includes(true) ? 0 : 1
+    const isCalculated = stored.every(
+      (zone, i) =>
+        Math.abs(Number(zone?.min) - old[i]!.min) <= tolerance &&
+        Math.abs(Number(zone?.max) - old[i]!.max) <= tolerance
     )
-  })
+    if (!isCalculated) continue
+    const moved = model(thresholds)
+    if (tolerance === 1 || moved.length === 0) return moved
+    // With another number of zones the names would belong to other efforts.
+    if (moved.length !== stored.length) return undefined
+    return moved.map((zone, i) =>
+      isRenamed[i] ? { ...zone, name: stored[i].name ?? zone.name } : zone
+    )
+  }
+  return undefined
 }
 
 /**
- * Imported zones for new thresholds, with their names. Undefined unless every bound is where the
- * proposed percentages put it: at a low threshold almost any typed bound is some whole percentage, so
- * other sets are taken for the athlete's own.
+ * Imported zones for new thresholds, with their names; none without a threshold. Undefined unless
+ * every bound is where the proposed percentages put it: at a low threshold almost any typed bound is
+ * some whole percentage, so other sets are taken for the athlete's own.
  */
 function moveImportedZones(
   bounds: (setting: any) => number[],
@@ -84,8 +95,9 @@ function moveImportedZones(
       (zone, i) =>
         zone?.min === (i === 0 ? 0 : stored[i - 1].max) && Math.abs(zone.max - old[i]!) <= 1
     )
-  const moved = isImported ? bounds(thresholds) : []
-  if (moved.length === 0) return undefined
+  if (!isImported) return undefined
+  const moved = bounds(thresholds)
+  if (moved.length === 0) return []
   let min = 0
   return stored.map((zone, i) => {
     const max = Math.max(moved[i]!, min)
@@ -126,7 +138,7 @@ export function resolveZonesForUpdate(existing: any, setting: any) {
     isChanged: boolean
   ) => {
     if (!isChanged || (sent && !sameZones(sent, stored))) return sent || undefined
-    const calculated = (findZoneModel(models, stored, existing)?.(thresholds) ??
+    const calculated = (moveCalculatedZones(models, stored, existing, thresholds) ??
       moveImportedZones(importedBounds, stored, existing, thresholds)) as ZoneList | undefined
     if (!calculated) return sent || undefined
     // `sent` has the stored bounds here, but it may carry new names.
