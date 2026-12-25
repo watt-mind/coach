@@ -4,6 +4,7 @@ import { prisma } from '../../../server/utils/db'
 import { generateText } from 'ai'
 import { summarizeChatTask } from '../../../trigger/summarize-chat'
 import { extractMemoryCandidatesFromConversation } from '../../../server/utils/chat/memory-extraction'
+import { getUserAiSettings } from '../../../server/utils/ai-user-settings'
 import { userMemoryService } from '../../../server/utils/services/userMemoryService'
 
 vi.mock('@trigger.dev/sdk/v3', () => ({
@@ -23,6 +24,7 @@ vi.mock('../../../server/utils/services/userMemoryService', () => ({
     lockUserMemories: vi.fn()
   }
 }))
+vi.mock('../../../server/utils/ai-user-settings', () => ({ getUserAiSettings: vi.fn() }))
 vi.mock('../../../server/utils/db', () => {
   const client: any = {
     chatRoom: { findUnique: vi.fn(), update: vi.fn() },
@@ -46,6 +48,7 @@ const summarizedRoom = (history: any[]) => {
 describe('summarize-chat forced rename', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(getUserAiSettings).mockResolvedValue({ aiMemoryEnabled: true } as any)
     vi.mocked(prisma.chatRoom.findUnique).mockResolvedValue({
       name: 'Old name',
       metadata: { lastSummarizedMessageId: 'm2', titleGeneratedAt: '2026-01-01T00:00:00Z' }
@@ -111,6 +114,17 @@ describe('summarize-chat incremental summary', () => {
     vi.mocked(generateText).mockResolvedValue({ text: 'Updated goals', usage: {} } as any)
     vi.mocked(userMemoryService.listMemories).mockResolvedValue([])
     vi.mocked(extractMemoryCandidatesFromConversation).mockResolvedValue({ candidates: [] } as any)
+    vi.mocked(getUserAiSettings).mockResolvedValue({ aiMemoryEnabled: true } as any)
+  })
+
+  it('summarizes without collecting memories while memory is off', async () => {
+    vi.mocked(getUserAiSettings).mockResolvedValue({ aiMemoryEnabled: false } as any)
+    newMessages(batch(12))
+
+    await expect(run(false)).resolves.toMatchObject({ success: true, summary: 'Updated goals' })
+
+    expect(extractMemoryCandidatesFromConversation).not.toHaveBeenCalled()
+    expect(userMemoryService.saveMemoryCandidates).not.toHaveBeenCalled()
   })
 
   it('builds on the previous summary and advances the cursor and count', async () => {

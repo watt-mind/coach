@@ -4,6 +4,7 @@ import { assertGeminiText, createGeminiProvider } from '../server/utils/gemini-p
 import { generateText } from 'ai'
 import { calculateLlmCost } from '../server/utils/ai-config'
 import { extractMemoryCandidatesFromConversation } from '../server/utils/chat/memory-extraction'
+import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { userMemoryService } from '../server/utils/services/userMemoryService'
 
 export const summarizeChatTask = task({
@@ -213,7 +214,8 @@ export const summarizeChatTask = task({
     let memoryCandidates: Awaited<
       ReturnType<typeof extractMemoryCandidatesFromConversation>
     >['candidates'] = []
-    if (messages.length > 0) {
+    const { aiMemoryEnabled } = await getUserAiSettings(userId)
+    if (messages.length > 0 && aiMemoryEnabled) {
       const existingMemories = await userMemoryService.listMemories({ userId })
       const memoryExtraction = await extractMemoryCandidatesFromConversation({
         userId,

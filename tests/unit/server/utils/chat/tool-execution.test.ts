@@ -97,4 +97,64 @@ describe('chat tool execution records', () => {
     await expect(run('turn-2')).resolves.toEqual({ success: true })
     expect(execute).toHaveBeenCalledTimes(3)
   })
+
+  it('makes the same change once when the model asks for it twice in one step', async () => {
+    const result = { success: true }
+    execute.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      return result
+    })
+    const tools = wrapChatToolsForExecution(
+      { update_workout_notes: { execute }, get_workout: { execute } },
+      { turnId: 'turn-1', lineageId: 'lineage-1' }
+    )
+    const callTwice = (toolName: string) =>
+      Promise.all(
+        ['a', 'b'].map((id) => tools[toolName]!.execute!(args, { toolCallId: `${toolName}-${id}` }))
+      )
+
+    await expect(callTwice('update_workout_notes')).resolves.toEqual([result, result])
+    expect(execute).toHaveBeenCalledTimes(1)
+
+    await callTwice('get_workout')
+    expect(execute).toHaveBeenCalledTimes(3)
+  })
+
+  it('runs the second of two identical changes when the first one failed', async () => {
+    execute.mockRejectedValueOnce(new Error('database down')).mockResolvedValue({ success: true })
+    const tools = wrapChatToolsForExecution(
+      { update_workout_notes: { execute } },
+      { turnId: 'turn-1', lineageId: 'lineage-1' }
+    )
+    const calls = ['a', 'b'].map((toolCallId) =>
+      tools.update_workout_notes!.execute!(args, { toolCallId })
+    )
+
+    await expect(calls[0]).rejects.toThrow('database down')
+    await expect(calls[1]).resolves.toEqual({ success: true })
+  })
+
+  it('does not report or repeat a saved change when recording it fails', async () => {
+    const { update } = db.chatTurnToolExecution
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    db.chatTurnToolExecution.update = async () => {
+      throw new Error('connection lost')
+    }
+    execute.mockResolvedValue({ success: true })
+    const tools = wrapChatToolsForExecution(
+      { update_workout_notes: { execute } },
+      { turnId: 'turn-1', lineageId: 'lineage-1' }
+    )
+    const call = (toolCallId: string) => tools.update_workout_notes!.execute!(args, { toolCallId })
+
+    try {
+      await expect(call('a')).resolves.toEqual({ success: true })
+      await expect(call('b')).resolves.toEqual({ success: true })
+    } finally {
+      db.chatTurnToolExecution.update = update
+    }
+
+    expect(execute).toHaveBeenCalledTimes(1)
+    expect(db.rows[0]).toMatchObject({ status: 'STARTED' })
+  })
 })
