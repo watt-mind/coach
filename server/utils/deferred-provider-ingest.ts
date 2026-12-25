@@ -1,7 +1,7 @@
 import { getUserTimezone } from './date'
 import { prisma } from './db'
 import { PROVIDER_INGEST_TASKS } from './integration-sync-guard'
-import { getSyncEnd } from './sync-range'
+import { FIRST_IMPORT_DAYS, getSyncEnd } from './sync-range'
 import { dispatchTask } from './task-dispatcher'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -11,13 +11,13 @@ const DAY_MS = 24 * 60 * 60 * 1000
  * may read. Garmin is missing on purpose: it sends its history itself (see `garmin-backfill`).
  */
 const INITIAL_INGEST_WINDOWS: Record<string, number> = {
-  intervals: 365,
-  strava: 30,
-  wahoo: 90,
+  intervals: FIRST_IMPORT_DAYS.intervals!,
+  strava: FIRST_IMPORT_DAYS.strava!,
+  wahoo: FIRST_IMPORT_DAYS.wahoo!,
   polar: 90,
-  oura: 90,
-  whoop: 90,
-  withings: 90,
+  oura: FIRST_IMPORT_DAYS.oura!,
+  whoop: FIRST_IMPORT_DAYS.whoop!,
+  withings: FIRST_IMPORT_DAYS.withings!,
   rouvy: 30,
   fitbit: 7,
   ultrahuman: 7,

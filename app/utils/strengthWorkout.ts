@@ -556,6 +556,46 @@ export function flattenStrengthBlocksToExercises(blocks: StrengthBlock[] | undef
   return flattened
 }
 
+type Translate = (key: string, params?: Record<string, any>) => string
+
+/** A value typed with its own unit, such as "40 lb", is shown as written. */
+const isBareNumber = (value: string) => /^[\d\s.,–-]+$/.test(value)
+
+export function formatStrengthSetValue(
+  mode: StrengthPrescriptionMode,
+  value: string,
+  t: Translate
+) {
+  if (mode === 'reps_per_side') return t('strength_value_side', { value })
+  if (!isBareNumber(value)) return value
+  switch (mode) {
+    case 'duration':
+      return `${value}s`
+    case 'distance_meters':
+      return `${value} m`
+    case 'distance_km':
+      return `${value} km`
+    case 'distance_ft':
+      return `${value} ft`
+    case 'distance_yd':
+      return `${value} yd`
+    case 'distance_miles':
+      return t('strength_value_miles', { value })
+    default:
+      return value
+  }
+}
+
+/** A load with its unit, for places without a column header that names it. */
+export function formatStrengthLoad(mode: StrengthLoadMode, load: string, t: Translate) {
+  if (!isBareNumber(load)) return load
+  if (mode === 'weight_lb') return `${load} lb`
+  if (mode === 'weight_kg') return `${load} kg`
+  if (mode === 'weight_per_side_lb') return t('modal_value_side', { value: `${load} lb` })
+  if (mode === 'weight_per_side_kg') return t('modal_value_side', { value: `${load} kg` })
+  return load
+}
+
 function estimateSetRowDurationSec(step: StrengthBlockStep, row: StrengthSetRow) {
   const value = String(row?.value || '').trim()
   if (step.prescriptionMode === 'duration') {
@@ -566,6 +606,7 @@ function estimateSetRowDurationSec(step: StrengthBlockStep, row: StrengthSetRow)
   let reps = 10
   const match = value.match(/\d+/)
   if (match) reps = Number(match[0])
+  if (step.prescriptionMode === 'reps_per_side') reps *= 2
   const repDurationSec = 5
   const workDurationSec = reps * repDurationSec
 

@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { generateScoreExplanationsTask } from '../../../trigger/generate-score-explanations'
+import { prisma } from '../../../server/utils/db'
+import { workoutRepository } from '../../../server/utils/repositories/workoutRepository'
+import { nutritionRepository } from '../../../server/utils/repositories/nutritionRepository'
 import { generateStructuredAnalysis } from '../../../server/utils/gemini'
 import { dispatchTask } from '../../../server/utils/task-dispatcher'
 import {
@@ -16,7 +19,11 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn().mockResolvedValue({ language: 'English' }) },
-    scoreTrendExplanation: { upsert: vi.fn(), count: vi.fn() }
+    scoreTrendExplanation: {
+      upsert: vi.fn(),
+      count: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([])
+    }
   }
 }))
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
@@ -47,13 +54,13 @@ describe('generate-score-explanations (CW-850)', () => {
   let controller: AbortController
 
   // As the worker does it: the handler reads the run from `ctx` and the signal from the registry.
-  const run = () => {
-    registerCanonicalTaskHandler('generate-score-explanations', (payload, context) =>
-      (generateScoreExplanationsTask as any).run(payload, { ctx: { run: { id: context?.runId } } })
+  const run = (payload: { userId?: string; force?: boolean } = {}) => {
+    registerCanonicalTaskHandler('generate-score-explanations', (p, context) =>
+      (generateScoreExplanationsTask as any).run(p, { ctx: { run: { id: context?.runId } } })
     )
     return executeRegisteredTask(
       'generate-score-explanations',
-      { userId: 'user-1', force: true },
+      { userId: 'user-1', force: true, ...payload },
       { runId: 'run-1', signal: controller.signal }
     )
   }
@@ -61,6 +68,11 @@ describe('generate-score-explanations (CW-850)', () => {
   beforeEach(() => {
     vi.mocked(dispatchTask).mockReset()
     vi.mocked(generateStructuredAnalysis).mockReset().mockResolvedValue({})
+    vi.mocked(prisma.user.findUnique).mockClear()
+    vi.mocked(prisma.scoreTrendExplanation.findMany).mockReset().mockResolvedValue([])
+    vi.mocked(prisma.scoreTrendExplanation.upsert).mockReset()
+    vi.mocked(nutritionRepository.getForUser).mockClear()
+    vi.mocked(workoutRepository.getForUser).mockClear()
     controller = new AbortController()
   })
 
@@ -104,6 +116,86 @@ describe('generate-score-explanations (CW-850)', () => {
 
     const counted = vi.mocked(generateStructuredAnalysis).mock.calls.map((call) => call[3]?.counted)
     expect(counted).toEqual([true, ...Array(7).fill(false)])
+  })
+
+  it('fetches 90d data, user profile, and caches once and runs remaining batches in parallel', async () => {
+    let inFlight = 0
+    let maxInFlight = 0
+    let parallelStarted = 0
+    let releaseParallel!: () => void
+    const parallelGate = new Promise<void>((resolve) => {
+      releaseParallel = resolve
+    })
+
+    let callIndex = 0
+    vi.mocked(generateStructuredAnalysis).mockImplementation(
+      async (_prompt, _schema, _model, tracking) => {
+        const current = ++callIndex
+        inFlight++
+        maxInFlight = Math.max(maxInFlight, inFlight)
+        if (current > 1) {
+          parallelStarted++
+          if (parallelStarted >= 4) releaseParallel()
+          await parallelGate
+        }
+        await tracking?.onUsageLogged?.(`usage-${current}`)
+        inFlight--
+        return {}
+      }
+    )
+
+    await run({ force: false })
+
+    expect(nutritionRepository.getForUser).toHaveBeenCalledTimes(1)
+    expect(workoutRepository.getForUser).toHaveBeenCalledTimes(1)
+    expect(prisma.user.findUnique).toHaveBeenCalledTimes(1)
+    expect(prisma.scoreTrendExplanation.findMany).toHaveBeenCalledTimes(1)
+    expect(maxInFlight).toBe(4)
+  })
+
+  it('still takes exactly one quota unit when the first call or a parallel call fails', async () => {
+    const loggedCountedFlags: boolean[] = []
+    let callIndex = 0
+    vi.mocked(generateStructuredAnalysis).mockImplementation(
+      async (_prompt, _schema, _model, tracking) => {
+        const current = ++callIndex
+        // First call fails before logging usage; a later parallel call also fails.
+        if (current === 1 || current === 4) {
+          throw new Error(`boom-${current}`)
+        }
+        loggedCountedFlags.push(Boolean(tracking?.counted))
+        await tracking?.onUsageLogged?.(`usage-${current}`)
+        return {}
+      }
+    )
+
+    const result = await run()
+
+    expect(result).toMatchObject({ success: false, failed: 10 })
+    expect(generateStructuredAnalysis).toHaveBeenCalledTimes(8)
+    expect(loggedCountedFlags.filter(Boolean)).toHaveLength(1)
+    expect(loggedCountedFlags).toEqual([true, false, false, false, false, false])
+  })
+
+  it('skips cached periods without calling Gemini', async () => {
+    vi.mocked(prisma.scoreTrendExplanation.findMany).mockResolvedValue(
+      ['overall', 'macroBalance', 'quality', 'adherence', 'hydration'].map((metric) => ({
+        type: 'nutrition',
+        period: 7,
+        metric
+      })) as any
+    )
+    vi.mocked(generateStructuredAnalysis).mockImplementation(
+      async (_prompt, _schema, _model, tracking) => {
+        await tracking?.onUsageLogged?.('usage-1')
+        return {}
+      }
+    )
+
+    const result = await run({ force: false })
+
+    expect(result).toMatchObject({ skipped: 5, failed: 0 })
+    expect(generateStructuredAnalysis).toHaveBeenCalledTimes(7)
   })
 
   it('has time for all eight AI calls', () => {

@@ -6,6 +6,7 @@ import ChatMessageList from '../../../app/components/chat/ChatMessageList.vue'
 
 vi.mock('@tolgee/vue', () => import('../mocks/tolgee-en'))
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }) as any)
+mockNuxtImport('useAuth', () => () => ({ data: { value: null } }) as any)
 mockNuxtImport('useQuotaPaywall', () => () => ({ showQuotaPaywall: vi.fn() }) as any)
 mockNuxtImport(
   'useServerMessage',

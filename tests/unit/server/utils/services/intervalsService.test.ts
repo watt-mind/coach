@@ -52,7 +52,8 @@ vi.mock('../../../../../server/utils/db', () => ({
     planAdherence: { deleteMany: vi.fn() },
     syncQueue: { findMany: vi.fn(async () => []) },
     workoutStream: { upsert: vi.fn() },
-    event: { deleteMany: vi.fn() }
+    event: { deleteMany: vi.fn(), findFirst: vi.fn() },
+    goal: { findMany: vi.fn(async () => []), update: vi.fn() }
   }
 }))
 
@@ -122,6 +123,7 @@ vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
 
 vi.mock('../../../../../server/utils/date', () => ({
   getUserTimezone: vi.fn().mockResolvedValue('UTC'),
+  formatStoredDay: (d: Date) => d.toISOString().slice(0, 10),
   getEndOfDayUTC: vi.fn((_: string, d: Date) => d),
   getStartOfDayUTC: vi.fn(
     (_: string, d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
@@ -349,6 +351,24 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
     expect(workoutRepository.update).toHaveBeenCalledWith(
       'w-load',
       expect.objectContaining({ trainingLoad: 80, tss: 80 })
+    )
+  })
+
+  it('clears the stored load when a thin payload has an impossible one', async () => {
+    vi.mocked(workoutRepository.getByExternalId).mockResolvedValue({
+      id: 'w-load',
+      tss: 400,
+      rawJson: { moving_time: 3600 },
+      tags: []
+    } as any)
+
+    await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPDATED', {
+      activity: { id: 'i998', icu_training_load: 400, icu_ctl: -91_000_000 }
+    })
+
+    expect(workoutRepository.update).toHaveBeenCalledWith(
+      'w-load',
+      expect.objectContaining({ trainingLoad: null, tss: null, ctl: null })
     )
   })
 
@@ -966,6 +986,7 @@ describe('a race changed into a regular workout on Intervals (CW-840)', () => {
     ;(prisma as any).calendarNote = { findMany: vi.fn(async () => []) }
     ;(prisma as any).event = {
       findUnique: vi.fn().mockResolvedValue(null),
+      findFirst: vi.fn(),
       findMany: vi.fn(async () => []),
       deleteMany: vi.fn(async ({ where }: any) => {
         events = events.filter((row) => !matches(row, where))
@@ -1019,6 +1040,25 @@ describe('a race changed into a regular workout on Intervals (CW-840)', () => {
     expect(events).toEqual(others)
     expect(prisma.plannedWorkout.upsert).toHaveBeenCalledTimes(2)
     expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+  })
+
+  it.each(imports)('%s moves the deadline taken from a race that is gone', async (_, run) => {
+    const goal = (dates: string[]) => ({
+      id: 'goal',
+      targetDate: new Date('2026-10-10'),
+      eventDate: null,
+      events: dates.map((date) => ({ id: date, date: new Date(date), endDate: null }))
+    })
+    vi.mocked(prisma.goal.findMany)
+      .mockResolvedValueOnce([goal(['2026-09-05', '2026-10-10'])] as any)
+      .mockResolvedValueOnce([goal(['2026-09-05'])] as any)
+
+    await run('WORKOUT')
+
+    expect(prisma.goal.update).toHaveBeenCalledWith({
+      where: { id: 'goal' },
+      data: { targetDate: new Date('2026-09-05') }
+    })
   })
 
   it.each(imports)('%s keeps events that Coach Watts itself sends as a workout', async (_, run) => {

@@ -1,5 +1,7 @@
 import { NoObjectGeneratedError } from 'ai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getUserTimezone } from '../../../server/utils/date'
+import { getCheckinHistoryContext } from '../../../server/utils/services/checkin-service'
 import { runGenerateAthleteProfile } from '../../../trigger/generate-athlete-profile'
 
 const mocks = vi.hoisted(() => ({
@@ -114,6 +116,22 @@ describe('athlete profile generation retry (CW-1052)', () => {
     const prompt = mocks.generate.mock.calls[0]![0]
     expect(prompt).toContain('- Name: Alex Example\n- Nickname: Lex\n')
     expect(prompt).toContain('use only "Lex"')
+  })
+
+  it('reads check-ins up to the local day of the athlete (CW-1361)', async () => {
+    vi.useFakeTimers({ now: new Date('2026-03-10T20:00:00Z'), toFake: ['Date'] })
+    vi.mocked(getUserTimezone).mockResolvedValueOnce('Asia/Tokyo')
+    mocks.generate.mockResolvedValueOnce({ athlete_scores: {} })
+    vi.mocked(getCheckinHistoryContext).mockClear()
+
+    await run().finally(() => vi.useRealTimers())
+
+    expect(vi.mocked(getCheckinHistoryContext).mock.calls[0]).toEqual([
+      'user-1',
+      new Date('2026-02-09T00:00:00Z'),
+      new Date('2026-03-11T00:00:00Z'),
+      'Asia/Tokyo'
+    ])
   })
 
   it('fails the task and report after two unusable responses', async () => {

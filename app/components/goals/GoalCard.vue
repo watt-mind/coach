@@ -108,6 +108,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { isMultiDayEventRunning } from '#shared/event-dates'
+  import { getGoalLiveMetric } from '#shared/goal-current-value'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
   import { currentDateLocale } from '~/utils/date-locale'
   import { calculateGoalProgress } from '~/utils/goal-progress'
@@ -202,13 +203,11 @@
 
   // Weights are stored in kilograms.
   const progress = computed(() => {
-    const { metric, startValue, currentValue, targetValue } = props.goal
-    const isWeight = metric === 'weight_kg'
-    const isFtp =
-      metric === 'FTP (Watts)' ||
-      (/^ftp/i.test(metric ?? '') && /ftp/i.test(props.goal.title ?? ''))
+    const { startValue, currentValue, targetValue } = props.goal
     // The server keeps only weight and FTP current; other values are still those of day one.
-    if (!isWeight && !isFtp) return null
+    const liveMetric = getGoalLiveMetric(props.goal)
+    if (!liveMetric) return null
+    const isWeight = liveMetric === 'weight'
     if (currentValue == null || targetValue == null || startValue === targetValue) return null
 
     const factor = isWeight && userStore.profile?.weightUnits === 'Pounds' ? 1 / LBS_TO_KG : 1

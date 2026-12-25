@@ -458,7 +458,7 @@ Calculate manually using the formulas above:
 
 ### Backfill
 
-`pnpm tsx scripts/recalculate-all-stress.ts` recalculates CTL and ATL for existing workouts. The calculation is in `server/utils/calculate-workout-stress.ts`.
+`pnpm cw:cli backfill fitness` recalculates CTL and ATL for existing workouts. It only counts them unless `--apply` is given, which also saves an undo file. The calculation is in `server/utils/calculate-workout-stress.ts`.
 
 ## Best Practices
 

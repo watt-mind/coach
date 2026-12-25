@@ -72,6 +72,11 @@
   import { ZONE_COLORS, fallbackZoneColor } from '~/utils/zone-colors'
   import { resolveWorkoutChartSportSettings } from '~/utils/workoutChartContext'
   import { resolveStepChartIntensity, type ChartMetric } from '#shared/workout-render-model'
+  import {
+    formatCadenceWithUnit,
+    isRunningCadenceFamily,
+    toCanonicalCadence
+  } from '#shared/cadence'
 
   const { t } = useTranslate('workout')
 
@@ -450,9 +455,14 @@
     const base = `${step.name}: ${formatDuration(getStepDuration(step))}`
     const cadenceMeta = getStepCadenceMeta(step)
     if (cadenceMeta.value > 0) {
+      const type = normalizedWorkout.value?._workoutContext?.type || props.workout?.type
+      const cadence = formatCadenceWithUnit(
+        toCanonicalCadence(cadenceMeta.value, isRunningCadenceFamily(type)),
+        type
+      )
       return cadenceMeta.inferred
-        ? t.value('chart_step_inferred', { step: base, cadence: Math.round(cadenceMeta.value) })
-        : `${base} @ ${Math.round(cadenceMeta.value)} rpm`
+        ? t.value('chart_step_inferred', { step: base, cadence })
+        : `${base} @ ${cadence}`
     }
     return base
   }

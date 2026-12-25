@@ -176,9 +176,69 @@ describe('Pacing Utils', () => {
     })
   })
 
+  describe('analyzePacingStrategy halves by distance', () => {
+    it('splits the middle kilometre of an odd number of splits', () => {
+      const splits = calculateLapSplits([0, 300, 630, 930], [0, 1000, 2000, 3000])
+
+      expect(analyzePacingStrategy(splits)).toMatchObject({
+        strategy: 'even',
+        firstHalfPace: 310,
+        secondHalfPace: 310,
+        paceDifference: 0
+      })
+    })
+
+    it('has usable halves after a gap in the recording that ends in a stop', () => {
+      const splits = calculateLapSplits([0, 900, 960, 1260, 1560], [0, 3000, 3000, 4000, 5000])
+
+      expect(splits.map(({ lap, distance }) => [lap, distance])).toEqual([
+        [1, 3000],
+        [4, 1000],
+        [5, 1000]
+      ])
+      expect(analyzePacingStrategy(splits)).toMatchObject({
+        firstHalfPace: 300,
+        secondHalfPace: 324
+      })
+    })
+
+    it('weighs a partial final split by its distance', () => {
+      const splits = [
+        { distance: 1000, paceSeconds: 300 },
+        { distance: 1000, paceSeconds: 300 },
+        { distance: 200, paceSeconds: 420 }
+      ]
+
+      // 1100 m per half: 300s for all of the first, 900 m at 300 and 200 m at 420 for the second
+      expect(analyzePacingStrategy(splits)).toMatchObject({
+        firstHalfPace: 300,
+        secondHalfPace: 322
+      })
+    })
+  })
+
   // CW-436: the pacing card reads this function, so the session-shape gate CW-389
   // applied to the AI prompt has to bite here too, or the two surfaces contradict
   // each other on the same page.
+  describe('a rest of the distance that is too short for a lap', () => {
+    it('counts in the halves and leaves the laps as they are', () => {
+      const splits = calculateLapSplits([0, 300, 600, 660], [0, 1000, 2000, 2100])
+
+      expect(splits.map((split) => split.distance)).toEqual([1000, 1000])
+      expect(analyzePacingStrategy(splits)).toMatchObject({
+        strategy: 'positive_split',
+        firstHalfPace: 300,
+        secondHalfPace: 329
+      })
+    })
+
+    it('is ignored when it is standing with the watch running', () => {
+      const splits = calculateLapSplits([0, 300, 600, 720], [0, 1000, 2000, 2003])
+
+      expect(analyzePacingStrategy(splits)).toMatchObject({ strategy: 'even' })
+    })
+  })
+
   describe('analyzePacingStrategy split-verdict gate', () => {
     const withSteadiness = (sessionSteadiness: string) =>
       ({ guardrails: { archetype: { sessionSteadiness, primaryArchetype: 'endurance' } } }) as any

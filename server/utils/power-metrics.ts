@@ -34,10 +34,33 @@ const MAX_SAMPLE_SEC = 30
  */
 export function resampleToSeconds(watts: number[], time?: number[] | null): number[] {
   if (!time || time.length !== watts.length) return watts
-  return watts.flatMap((value, i) => {
+
+  const n = watts.length
+  let totalLength = 0
+  let needsExpansion = false
+  for (let i = 0; i < n; i++) {
     const seconds = Math.round((time[i + 1] ?? 0) - time[i]!)
-    return seconds > 1 && seconds <= MAX_SAMPLE_SEC ? Array<number>(seconds).fill(value) : value
-  })
+    if (seconds > 1 && seconds <= MAX_SAMPLE_SEC) {
+      needsExpansion = true
+      totalLength += seconds
+    } else {
+      totalLength += 1
+    }
+  }
+  if (!needsExpansion) return watts
+
+  const out = new Array<number>(totalLength)
+  let pos = 0
+  for (let i = 0; i < n; i++) {
+    const value = watts[i]!
+    const seconds = Math.round((time[i + 1] ?? 0) - time[i]!)
+    if (seconds > 1 && seconds <= MAX_SAMPLE_SEC) {
+      for (let j = 0; j < seconds; j++) out[pos++] = value
+    } else {
+      out[pos++] = value
+    }
+  }
+  return out
 }
 
 /** Sensors report at least this often. In a longer gap nothing was measured. */
@@ -70,16 +93,47 @@ export type PowerReadings = {
 /** Longer without any power, a ride is taken for one whose meter was off, not for a descent. */
 export const MAX_COASTING_SEC = 10 * 60
 
+/** Nobody holds exactly the same cadence for longer; a sensor that sticks does. */
+const MAX_STEADY_CADENCE_SEC = 60
+
+/** For each sample, whether the cadence shows that the athlete pedals. */
+function findPedalling(cadence: any[], seconds: number[]): boolean[] {
+  const pedalling: boolean[] = []
+  for (let start = 0; start < cadence.length;) {
+    let end = start
+    let steadySec = 0
+    while (end < cadence.length && cadence[end] === cadence[start]) steadySec += seconds[end++]!
+    const isPedalling = cadence[start] > 0 && steadySec <= MAX_STEADY_CADENCE_SEC
+    while (start < end) pedalling[start++] = isPedalling
+  }
+  return pedalling
+}
+
 /**
  * Whether the power stream tells the load of the whole workout, or the power meter was off for so
  * much of the moving time that another source has to.
  */
 export function coversWorkoutWithPower(
-  streams: { watts?: unknown; time?: unknown; extrasMeta?: unknown } | null | undefined,
+  streams:
+    { watts?: unknown; time?: unknown; cadence?: unknown; extrasMeta?: unknown } | null | undefined,
   durationSec?: number | null
 ): boolean {
   const watts = streams?.watts
   if (!Array.isArray(watts) || watts.length === 0) return false
+
+  const time = streams?.time
+  const isTimed = Array.isArray(time) && time.length === watts.length
+  const seconds = isTimed ? sampleSeconds(time) : watts.map(() => 1)
+  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
+  const streamSec = (isTimed && durationSec) || sum(seconds)
+
+  // Nobody pedals for long without power, so these zeros are missing readings. Short ones are
+  // normal: cadence sensors lag behind.
+  const cadence = streams?.cadence
+  const pedalling =
+    Array.isArray(cadence) && cadence.length === watts.length ? findPedalling(cadence, seconds) : []
+  const isMissing = (i: number) => !!pedalling[i] && !(Number(watts[i]) > 0)
+  if (sum(seconds.filter((_, i) => isMissing(i))) > streamSec / 4) return false
 
   const readings = (streams?.extrasMeta as { powerReadings?: PowerReadings } | null | undefined)
     ?.powerReadings
@@ -95,40 +149,62 @@ export function coversWorkoutWithPower(
 
   // Other streams don't tell a missing reading from coasting. But descents have short stretches of
   // pedalling, and a meter that is off has none.
-  const time = streams?.time
-  const isTimed = Array.isArray(time) && time.length === watts.length
-  const seconds = isTimed ? sampleSeconds(time) : watts.map(() => 1)
-  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
   let measuredSec = 0
-  let coastedSec = 0
+  let silentSec = 0
+  let missingSec = 0
+  const endSilence = () => {
+    if (silentSec < MAX_COASTING_SEC) measuredSec += silentSec - missingSec
+    silentSec = 0
+    missingSec = 0
+  }
   watts.forEach((value, i) => {
     if (!(Number(value) > 0)) {
-      coastedSec += seconds[i]!
+      silentSec += seconds[i]!
+      if (isMissing(i)) missingSec += seconds[i]!
       return
     }
-    measuredSec += seconds[i]! + (coastedSec < MAX_COASTING_SEC ? coastedSec : 0)
-    coastedSec = 0
+    endSilence()
+    measuredSec += seconds[i]!
   })
   // A last stretch of coasting counts too, but not when nothing was measured at all.
-  if (measuredSec > 0 && coastedSec < MAX_COASTING_SEC) measuredSec += coastedSec
-  return measuredSec > 0 && measuredSec >= ((isTimed && durationSec) || sum(seconds)) / 2
+  if (measuredSec > 0) endSilence()
+  return measuredSec > 0 && measuredSec >= streamSec / 2
 }
 
 export function calculateNormalizedPower(wattsArray: number[]): number {
-  if (wattsArray.length < 30) {
-    const avg = wattsArray.reduce((sum, w) => sum + w, 0) / wattsArray.length
+  const n = wattsArray.length
+  if (n < 30) {
+    const avg = wattsArray.reduce((sum, w) => sum + w, 0) / n
     return avg
   }
 
-  const rolling30s: number[] = []
-  for (let i = 0; i <= wattsArray.length - 30; i++) {
-    const avg30s = wattsArray.slice(i, i + 30).reduce((sum, w) => sum + w, 0) / 30
-    rolling30s.push(avg30s)
+  let windowSum = 0
+  for (let i = 0; i < 30; i++) {
+    windowSum += wattsArray[i]!
   }
 
-  const fourthPowerMean =
-    rolling30s.reduce((sum, value) => sum + Math.pow(value, 4), 0) / rolling30s.length
-  return Math.pow(fourthPowerMean, 0.25)
+  const windowCount = n - 29
+  let fourthPowerSum = 0
+
+  for (let i = 0; i < windowCount; i++) {
+    let sum = windowSum
+    // Recompute directly if a non-finite element entered/exited the running window
+    // so NaN/Infinity never poisons subsequent valid windows.
+    if (!Number.isFinite(sum)) {
+      sum = 0
+      for (let j = 0; j < 30; j++) sum += wattsArray[i + j]!
+      windowSum = sum
+    }
+    const avg30s = sum / 30
+    const sq = avg30s * avg30s
+    fourthPowerSum += sq * sq
+
+    if (i + 30 < n) {
+      windowSum += wattsArray[i + 30]! - wattsArray[i]!
+    }
+  }
+
+  return Math.pow(fourthPowerSum / windowCount, 0.25)
 }
 
 export function summarizePowerFromWatts(watts: unknown): PowerSummaryMetrics | null {
@@ -152,4 +228,22 @@ export function summarizePowerFromWatts(watts: unknown): PowerSummaryMetrics | n
     maxWatts,
     normalizedPower
   }
+}
+
+/** An hour at threshold is 100. This much, 1.7 times the threshold power, nobody holds for long. */
+const MAX_POWER_TSS_PER_HOUR = 300
+/** Less than this is always possible, because a short workout can be all-out. */
+const POWER_TSS_ALWAYS_POSSIBLE = 100
+
+/** Longer recordings are mostly a device left running, and no event asks for more in total. */
+const MAX_LOAD_HOURS = 24
+
+/**
+ * Whether a load is more than anyone can reach in that time, so that something behind it must be
+ * wrong, such as a threshold power of 50 W. An unknown time counts as the longest.
+ */
+export function isImplausibleLoad(tss: number, durationSeconds: number): boolean {
+  const hours = Math.min(durationSeconds / 3600 || MAX_LOAD_HOURS, MAX_LOAD_HOURS)
+  const limit = hours * MAX_POWER_TSS_PER_HOUR
+  return tss > Math.max(POWER_TSS_ALWAYS_POSSIBLE, limit)
 }

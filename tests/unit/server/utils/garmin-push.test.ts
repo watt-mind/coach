@@ -417,4 +417,107 @@ describe('garmin push helpers', () => {
     expect(payload.courseName).toBe('Mountain Trail Run')
     expect(payload.distance).toBe(10000)
   })
+
+  it('resolves hr_zone targets to BPM when hrZones are available and omits them when missing', () => {
+    const hrZones = [
+      { name: 'Z1', min: 110, max: 129 },
+      { name: 'Z2', min: 130, max: 145 },
+      { name: 'Z3', min: 146, max: 160 }
+    ]
+
+    const resolved = buildGarminTrainingPayload(
+      {
+        title: 'Zone Run',
+        type: 'Run',
+        steps: [
+          { type: 'Active', durationSeconds: 600, heartRate: { value: 2, units: 'hr_zone' } },
+          {
+            type: 'Active',
+            durationSeconds: 300,
+            heartRate: { range: { start: 2, end: 3 }, units: 'hr_zone' }
+          }
+        ]
+      },
+      { hrZones }
+    )
+
+    expect(resolved.segments[0]!.steps[0]).toMatchObject({
+      targetType: 'HEART_RATE',
+      targetValueLow: 130,
+      targetValueHigh: 145
+    })
+    expect(resolved.segments[0]!.steps[1]).toMatchObject({
+      targetType: 'HEART_RATE',
+      targetValueLow: 130,
+      targetValueHigh: 160
+    })
+
+    // Without hrZones, never send raw zone number "2" as 2 bpm
+    const unresolved = buildGarminTrainingPayload({
+      title: 'Zone Run No Zones',
+      type: 'Run',
+      steps: [{ type: 'Active', durationSeconds: 600, heartRate: { value: 2, units: 'hr_zone' } }]
+    })
+    const step = unresolved.segments[0]!.steps[0] as Record<string, unknown>
+    expect(step.targetType).toBe('OPEN')
+    expect(step.targetValue).toBeUndefined()
+  })
+
+  it.each([
+    ['HR', 0.8, { maxHr: 200, lthr: 170 }, 160],
+    ['%HR', 0.8, { maxHr: 200, lthr: 170 }, 160],
+    ['% hr', 0.8, { maxHr: 200, lthr: 170 }, 160],
+    ['hrmax', 0.8, { maxHr: 200, lthr: 170 }, 160],
+    ['%hrmax', 80, { maxHr: 200, lthr: 170 }, 160],
+    ['maxHr', 0.8, { maxHr: 200, lthr: 170 }, 160],
+    ['LTHR', 0.8, { maxHr: 200, lthr: 170 }, 136]
+  ])(
+    'converts relative heart rate unit %s (%s) using the matching threshold',
+    (units, value, thresholds, expectedBpm) => {
+      const payload = buildGarminTrainingPayload(
+        {
+          title: 'HR Target Run',
+          type: 'Run',
+          steps: [{ type: 'Active', durationSeconds: 600, heartRate: { value, units } }]
+        },
+        thresholds
+      )
+
+      expect(payload.segments[0]!.steps[0]).toMatchObject({
+        targetType: 'HEART_RATE',
+        targetValue: expectedBpm
+      })
+    }
+  )
+
+  it('converts % max HR targets with units="HR" using maxHr instead of raw 1 bpm', () => {
+    const payload = buildGarminTrainingPayload(
+      {
+        title: 'Max HR Run',
+        type: 'Run',
+        steps: [{ type: 'Active', durationSeconds: 600, heartRate: { value: 0.85, units: 'HR' } }]
+      },
+      { maxHr: 190 }
+    )
+
+    expect(payload.segments[0]!.steps[0]).toMatchObject({
+      targetType: 'HEART_RATE',
+      targetValue: 162
+    })
+  })
+
+  it('sends a warm-up limited in bpm as bpm although its unit says share of the maximum', () => {
+    const payload = buildGarminTrainingPayload(
+      {
+        title: 'Easy run',
+        type: 'Run',
+        steps: [
+          { type: 'Warmup', durationSeconds: 600, heartRate: { value: 118, units: 'HR' } },
+          { type: 'Warmup', durationSeconds: 600, heartRate: { value: 118, units: 'LTHR' } }
+        ]
+      },
+      { maxHr: 190, lthr: 170 }
+    )
+    expect(payload.segments[0]!.steps.map((step: any) => step.targetValue)).toEqual([118, 118])
+  })
 })

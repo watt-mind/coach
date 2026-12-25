@@ -7,6 +7,7 @@ import { getUserAiSettings } from '../../../server/utils/ai-user-settings'
 const h = vi.hoisted(() => ({
   integrations: vi.fn(),
   deduplicate: vi.fn(),
+  findRecommendation: vi.fn(),
   report: {
     findFirst: vi.fn(async () => null),
     create: vi.fn(async () => ({ id: 'report-1' })),
@@ -38,6 +39,9 @@ vi.mock('../../../server/utils/ai-user-settings', () => ({ getUserAiSettings: vi
 vi.mock('../../../server/utils/repositories/auditLogRepository', () => ({
   auditLogRepository: { log: vi.fn() }
 }))
+vi.mock('../../../server/utils/recommendation-inputs', () => ({
+  findTodaysRecommendationRun: h.findRecommendation
+}))
 vi.mock('../../../server/utils/task-dispatcher', () => ({
   dispatchTask: vi.fn(),
   dispatchTaskAndWait: vi.fn(),
@@ -60,6 +64,7 @@ describe('ingest-all', () => {
       { provider: 'oura', lastSyncAt: null },
       { provider: 'polar', lastSyncAt: null }
     ])
+    h.findRecommendation.mockResolvedValue({ inputs: 'new', lastRunId: null, isCurrent: false })
     outputs['ingest-oura'] = { success: true, counts: {} }
     outputs['ingest-polar'] = { success: true, counts: {} }
     vi.mocked(dispatchTaskAndWait).mockImplementation(async (taskId: string) => ({
@@ -129,8 +134,42 @@ describe('ingest-all', () => {
     expect(dispatchTask).toHaveBeenCalledWith(
       'recommend-today-activity',
       expect.anything(),
-      expect.objectContaining({ id: 'recommend-today-activity:user-1:2026-12-25' })
+      expect.objectContaining({ id: 'recommend-today-activity:user-1:2026-12-25:first' })
     )
+  })
+
+  it('pays for no second recommendation when the email job used the same data (CW-1346)', async () => {
+    vi.mocked(getUserAiSettings).mockResolvedValue({ aiAutoAnalyzeReadiness: true } as any)
+    outputs['ingest-oura'] = { success: true, counts: { wellness: 1 } }
+    h.findRecommendation.mockResolvedValueOnce({ inputs: 'a', lastRunId: 'run', isCurrent: true })
+
+    await run()
+
+    expect(dispatchTask).not.toHaveBeenCalledWith(
+      'recommend-today-activity',
+      expect.anything(),
+      expect.anything()
+    )
+  })
+})
+
+describe('ingest-all without new wellness data (CW-1349)', () => {
+  it.each([
+    ['renews a recommendation that was started today', 'run-1', 1],
+    ['starts no first one', null, 0]
+  ])('%s', async (_name, lastRunId, starts) => {
+    vi.mocked(dispatchTask).mockClear()
+    vi.mocked(getUserAiSettings).mockResolvedValue({ aiAutoAnalyzeReadiness: true } as any)
+    vi.mocked(dispatchTaskAndWait).mockResolvedValue({ ok: true, output: { success: true } } as any)
+    h.integrations.mockResolvedValue([{ provider: 'oura', lastSyncAt: null }])
+    h.findRecommendation.mockResolvedValue({ inputs: 'new', lastRunId, isCurrent: false })
+
+    await run()
+
+    const started = vi
+      .mocked(dispatchTask)
+      .mock.calls.filter(([id]) => id === 'recommend-today-activity')
+    expect(started).toHaveLength(starts)
   })
 })
 
@@ -192,5 +231,23 @@ describe('ingest-all with Strava switched off (CW-1222)', () => {
       'ingest-strava'
     )
     vi.unstubAllEnvs()
+  })
+
+  it('asks a provider whose first import never succeeded for its whole window', async () => {
+    vi.useFakeTimers({ now: new Date('2026-03-10T12:00:00.000Z'), toFake: ['Date'] })
+    h.integrations.mockResolvedValue([
+      { provider: 'intervals', initialSyncCompleted: false, syncStatus: 'FAILED' },
+      { provider: 'whoop', lastSyncAt: new Date(), syncStatus: 'SUCCESS' }
+    ])
+
+    await run()
+
+    const starts = Object.fromEntries(
+      vi
+        .mocked(dispatchTaskAndWait)
+        .mock.calls.map(([taskId, payload]) => [taskId, (payload as any).startDate])
+    )
+    expect(starts['ingest-intervals']).toBe('2025-03-11T00:00:00.000Z')
+    expect(starts['ingest-whoop']).toBe('2026-03-01T00:00:00.000Z')
   })
 })

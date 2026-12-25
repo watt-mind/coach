@@ -8,7 +8,10 @@ vi.mock('../../../../server/utils/db', () => ({
   prisma: { user: { findUnique: vi.fn() }, integration: { updateMany: vi.fn() } }
 }))
 vi.mock('../../../../server/utils/date', () => ({ getUserTimezone: async () => 'UTC' }))
-vi.mock('../../../../server/utils/sync-range', () => ({ getSyncEnd: () => new Date() }))
+vi.mock('../../../../server/utils/sync-range', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getSyncEnd: () => new Date()
+}))
 vi.mock('../../../../server/utils/task-dispatcher', () => ({
   dispatchTask: vi.fn(),
   isTaskRunningForUser: vi.fn()

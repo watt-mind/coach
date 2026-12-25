@@ -4,8 +4,9 @@ import { logRealtimeDisabled, logRealtimeEvent } from './realtime-logger'
 
 type RealtimeEnvelope = {
   originInstanceId: string
-  userId: string
-  data: any
+  userId?: string
+  data?: any
+  signal?: string
 }
 
 const REALTIME_CHANNEL_BASE = 'app:realtime'
@@ -66,6 +67,51 @@ let recoveryTimer: ReturnType<typeof setTimeout> | null = null
 let recoveryDelay = 250
 let generation = 0
 let eventHandler: ((event: { userId: string; data: any }) => void) | null = null
+let subscriptionWanted = false
+let subscribed = false
+
+const statusListeners = new Set<(connected: boolean) => void>()
+const signalListeners = new Map<string, Set<() => void>>()
+
+function setSubscribed(next: boolean) {
+  if (subscribed === next) return
+  subscribed = next
+  for (const listener of statusListeners) {
+    try {
+      listener(next)
+    } catch (error) {
+      logRealtimeEvent('bus', 'status_listener_error', {
+        message: error instanceof Error ? error.message : String(error)
+      })
+    }
+  }
+}
+
+export function isRealtimeSubscribed(): boolean {
+  return subscribed
+}
+
+export function onRealtimeSubscriptionStatus(listener: (connected: boolean) => void): () => void {
+  statusListeners.add(listener)
+  return () => {
+    statusListeners.delete(listener)
+  }
+}
+
+export function onRealtimeSignal(signal: string, listener: () => void): () => void {
+  let listeners = signalListeners.get(signal)
+  if (!listeners) {
+    listeners = new Set()
+    signalListeners.set(signal, listeners)
+  }
+  listeners.add(listener)
+  return () => {
+    listeners!.delete(listener)
+    if (listeners!.size === 0) {
+      signalListeners.delete(signal)
+    }
+  }
+}
 
 const clientCleanup = new WeakMap<IORedis, Array<() => void>>()
 
@@ -82,10 +128,10 @@ function dispose(client: IORedis) {
 }
 
 function scheduleRecovery() {
-  if (!eventHandler || recoveryTimer) return
+  if (!subscriptionWanted || recoveryTimer) return
   recoveryTimer = setTimeout(() => {
     recoveryTimer = null
-    if (eventHandler) void startRealtimeSubscription(eventHandler)
+    if (subscriptionWanted) void startRealtimeSubscription(eventHandler ?? undefined)
   }, recoveryDelay)
   recoveryTimer.unref?.()
   recoveryDelay = Math.min(recoveryDelay * 2, 10000)
@@ -209,15 +255,39 @@ export async function publishRealtimeEvent(userId: string, data: any) {
   }
 }
 
+export async function publishRealtimeSignal(signal: string) {
+  if (!isRealtimeBusEnabled()) {
+    logDisabledOnce()
+    return
+  }
+
+  try {
+    const client = await getPublisher()
+    const envelope: RealtimeEnvelope = {
+      originInstanceId: INSTANCE_ID,
+      signal
+    }
+
+    logRealtimeEvent('bus', 'publish_signal', { signal })
+    await client.publish(REALTIME_CHANNEL, JSON.stringify(envelope))
+  } catch (error: any) {
+    logRealtimeEvent('bus', 'publish_signal_failed', {
+      signal,
+      message: error?.message || String(error)
+    })
+  }
+}
+
 export async function startRealtimeSubscription(
-  onEvent: (event: { userId: string; data: any }) => void
+  onEvent?: (event: { userId: string; data: any }) => void
 ) {
   if (!isRealtimeBusEnabled()) {
     logDisabledOnce()
     return
   }
 
-  if (!eventHandler) eventHandler = onEvent
+  subscriptionWanted = true
+  if (onEvent && !eventHandler) eventHandler = onEvent
   if (recoveryTimer) return
   if (subscriptionPromise) {
     return subscriptionPromise
@@ -231,6 +301,7 @@ export async function startRealtimeSubscription(
     attemptClient = client
     const recover = () => {
       if (generation !== attemptGeneration || subscriber !== client) return
+      setSubscribed(false)
       dispose(client)
       subscriber = null
       subscriberHandler = null
@@ -250,7 +321,29 @@ export async function startRealtimeSubscription(
 
         try {
           const envelope = JSON.parse(payload) as RealtimeEnvelope
-          if (!envelope?.userId || envelope.originInstanceId === INSTANCE_ID) {
+          if (!envelope || envelope.originInstanceId === INSTANCE_ID) {
+            return
+          }
+
+          if (envelope.signal) {
+            logRealtimeEvent('bus', 'receive_signal', { signal: envelope.signal })
+            const listeners = signalListeners.get(envelope.signal)
+            if (listeners) {
+              for (const listener of listeners) {
+                try {
+                  listener()
+                } catch (error) {
+                  logRealtimeEvent('bus', 'signal_listener_error', {
+                    signal: envelope.signal,
+                    message: error instanceof Error ? error.message : String(error)
+                  })
+                }
+              }
+            }
+            return
+          }
+
+          if (!envelope.userId) {
             return
           }
 
@@ -276,9 +369,13 @@ export async function startRealtimeSubscription(
     }
 
     await Promise.race([client.subscribe(REALTIME_CHANNEL), cancelled])
-    if (generation === attemptGeneration && subscriber === client) recoveryDelay = 250
+    if (generation === attemptGeneration && subscriber === client) {
+      recoveryDelay = 250
+      setSubscribed(true)
+    }
   })().catch((error) => {
     if (generation !== attemptGeneration || subscriber !== attemptClient) return
+    setSubscribed(false)
     if (subscriber) dispose(subscriber)
     subscriber = null
     subscriberHandler = null
@@ -296,7 +393,9 @@ export async function stopRealtimeSubscription() {
   generation++
   publisherRetryAt = 0
   publisherRetryDelay = 250
+  subscriptionWanted = false
   eventHandler = null
+  setSubscribed(false)
   if (recoveryTimer) clearTimeout(recoveryTimer)
   recoveryTimer = null
   recoveryDelay = 250

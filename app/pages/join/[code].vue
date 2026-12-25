@@ -86,6 +86,8 @@
       const response: any = await $fetch<any, string & {}>(`/api/join/${code.value}`, {
         method: 'POST'
       })
+      // Coaching pages in the menu depend on it
+      void useUserStore().fetchUser(true)
 
       toast.add({
         title:

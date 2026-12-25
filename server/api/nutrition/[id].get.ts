@@ -46,7 +46,32 @@ export default defineEventHandler(async (event) => {
   let chainCalibration: any = null
 
   if (dateObj) {
-    const state = await metabolicService.getMetabolicStateForDate(userId, dateObj)
+    const lookbackStart = new Date(dateObj)
+    lookbackStart.setUTCDate(dateObj.getUTCDate() - 6)
+
+    const [state, recentChain] = await Promise.all([
+      metabolicService.getMetabolicStateForDate(userId, dateObj),
+      prisma.nutrition.findMany({
+        where: {
+          userId,
+          date: {
+            gte: lookbackStart,
+            lte: dateObj
+          }
+        },
+        select: {
+          date: true,
+          calories: true,
+          carbs: true,
+          breakfast: true,
+          lunch: true,
+          dinner: true,
+          snacks: true,
+          startingGlycogenPercentage: true,
+          endingGlycogenPercentage: true
+        }
+      })
+    ])
     startingGlycogen = state.startingGlycogen
     startingFluid = state.startingFluid
 
@@ -61,29 +86,6 @@ export default defineEventHandler(async (event) => {
     energyPoints = timelineResult.points
     glycogenState = timelineResult.liveStatus
     journeyEvents = timelineResult.journeyEvents
-
-    const lookbackStart = new Date(dateObj)
-    lookbackStart.setUTCDate(dateObj.getUTCDate() - 6)
-    const recentChain = await prisma.nutrition.findMany({
-      where: {
-        userId,
-        date: {
-          gte: lookbackStart,
-          lte: dateObj
-        }
-      },
-      select: {
-        date: true,
-        calories: true,
-        carbs: true,
-        breakfast: true,
-        lunch: true,
-        dinner: true,
-        snacks: true,
-        startingGlycogenPercentage: true,
-        endingGlycogenPercentage: true
-      }
-    })
 
     const anchoredDays = recentChain.filter((d) => {
       const hasChainState =

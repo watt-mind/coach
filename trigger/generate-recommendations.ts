@@ -6,10 +6,16 @@ import { v4 as uuidv4 } from 'uuid'
 import { prisma } from '../server/utils/db'
 import { describeEventDates } from '../server/utils/event-schedule'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
-import { formatStoredDay, getUserTimezone, getStartOfDaysAgoUTC } from '../server/utils/date'
+import {
+  formatStoredDay,
+  getUserLocalDate,
+  getUserTimezone,
+  getStartOfDaysAgoUTC
+} from '../server/utils/date'
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
 import { recommendationRepository } from '../server/utils/repositories/recommendationRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
+import { attachZoneTimesToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { userReportsQueue } from './queues'
 import { filterGoalsForContext } from '../server/utils/goal-context'
@@ -247,13 +253,14 @@ export async function runGenerateRecommendations(
   // 3. Fetch Recent Daily Analyses
   const startDate = getStartOfDaysAgoUTC(timezone, 7)
 
-  const recentWorkouts = await prisma.workout.findMany({
+  const recentWorkoutRecords = await prisma.workout.findMany({
     where: {
       userId,
       date: { gte: startDate },
       aiAnalysis: { not: null }
     },
     select: {
+      id: true,
       date: true,
       title: true,
       type: true,
@@ -270,17 +277,12 @@ export async function runGenerateRecommendations(
       overallScore: true,
       plannedWorkout: {
         select: { title: true, description: true, type: true, structuredWorkout: true }
-      },
-      streams: {
-        select: {
-          hrZoneTimes: true,
-          powerZoneTimes: true
-        }
       }
     },
     take: 5,
     orderBy: { date: 'desc' }
   })
+  const recentWorkouts = await attachZoneTimesToWorkouts(recentWorkoutRecords)
 
   const recentNutrition = await nutritionRepository.getForUser(userId, {
     startDate,
@@ -304,10 +306,11 @@ export async function runGenerateRecommendations(
   ]
 
   // Format Contexts
+  const today = getUserLocalDate(timezone)
   const checkinHistory = await getCheckinHistoryContext(
     userId,
-    getStartOfDaysAgoUTC(timezone, 14),
-    new Date(),
+    new Date(today.getTime() - 14 * 24 * 60 * 60 * 1000),
+    today,
     timezone
   )
 
@@ -388,7 +391,7 @@ ${trends
 
 RECENT DAILY INSIGHTS (Last 7 Days):
 Workouts:
-${buildWorkoutSummary(recentWorkouts, undefined, user?.distanceUnits)}
+${buildWorkoutSummary(recentWorkouts, timezone, user?.distanceUnits)}
 
 PLANS BEHIND THESE WORKOUTS (what the athlete was asked to do):
 ${linkedPlansContext}

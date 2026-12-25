@@ -18,6 +18,7 @@ import { userRepository } from './repositories/userRepository'
 import {
   calculateNormalizedPower,
   coversWorkoutWithPower,
+  isImplausibleLoad,
   resampleToSeconds
 } from './power-metrics'
 import { hasEditedTss } from './workout-edits'
@@ -248,7 +249,10 @@ export async function normalizeTSS(
       // For now, let's backfill it if missing, or if we are forcing recalculation.
       // But if we have intervals data, we likely already mapped icu_hrss to hrLoad in normalization.
       // So check if hrLoad is null or 0.
-      if (workout.hrLoad === null || workout.hrLoad === 0 || force) {
+      if (
+        (workout.hrLoad === null || workout.hrLoad === 0 || force) &&
+        !isImplausibleLoad(calculatedHrLoad, workout.durationSec)
+      ) {
         await prisma.workout.update({
           where: { id: workoutId },
           data: { hrLoad: calculatedHrLoad }
@@ -308,7 +312,7 @@ export async function normalizeTSS(
         effectiveFtp
       )
       // Only zeros mean that the sensor sent nothing.
-      if (tss > 0) {
+      if (tss > 0 && !isImplausibleLoad(tss, workout.durationSec)) {
         await prisma.workout.update({
           where: { id: workoutId },
           data: { tss }
@@ -334,7 +338,7 @@ export async function normalizeTSS(
         user.restingHr,
         user.lthr ?? undefined
       )
-      if (hrss > 0) {
+      if (hrss > 0 && !isImplausibleLoad(hrss, workout.durationSec)) {
         await prisma.workout.update({
           where: { id: workoutId },
           data: { tss: hrss }
@@ -350,7 +354,7 @@ export async function normalizeTSS(
   }
 
   // 4b. Use the heart rate load of the source, e.g. when the streams are not there yet
-  if (hrLoad !== null && hrLoad > 0) {
+  if (hrLoad !== null && hrLoad > 0 && !isImplausibleLoad(hrLoad, workout.durationSec)) {
     await prisma.workout.update({
       where: { id: workoutId },
       data: { tss: hrLoad }
@@ -364,7 +368,11 @@ export async function normalizeTSS(
   }
 
   // 5. Use TRIMP if available
-  if (workout.trimp !== null && workout.trimp > 0) {
+  if (
+    workout.trimp !== null &&
+    workout.trimp > 0 &&
+    !isImplausibleLoad(workout.trimp, workout.durationSec)
+  ) {
     // TRIMP can be used as TSS proxy
     await prisma.workout.update({
       where: { id: workoutId },

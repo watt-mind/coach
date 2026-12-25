@@ -21,6 +21,12 @@ describe('data source attribution', () => {
     expect(getGarminCredit({ source: 'wahoo', deviceName: 'ELEMNT BOLT' })).toBeNull()
   })
 
+  it('shows the black Strava logo on light and the white one on dark', () => {
+    const strava = getAttributionRule('strava')
+    expect(strava?.logoLight).toContain('black')
+    expect(strava?.logoDark).not.toContain('black')
+  })
+
   it('never fades or recolors a source logo, which the Strava and Garmin brand rules forbid', () => {
     const offenders = readdirSync('app', { recursive: true, encoding: 'utf8' })
       .filter((file) => file.endsWith('.vue'))

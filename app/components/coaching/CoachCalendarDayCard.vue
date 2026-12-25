@@ -214,8 +214,10 @@
 
   /** The load that counts, or the planned one while there is none. */
   function loadText(activity: CalendarActivity) {
+    // A plan with a TSS of 0 has no estimate, unlike a recorded 0.
+    const hasNoEstimate = activity.source === 'planned' && !activity.tss
     return (
-      formatStressScore(activity) ||
+      (!hasNoEstimate && formatStressScore(activity)) ||
       (activity.plannedTss ? `${Math.round(activity.plannedTss)} TSS` : '')
     )
   }

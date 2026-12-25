@@ -69,6 +69,15 @@ export default defineEventHandler(async (event) => {
   const data = result.data
   const userId = user.id
 
+  // Checked before anything is saved: a profile that was deleted can't be created again from an edit.
+  const editedIds = (data.sportSettings ?? []).flatMap(({ id }) => id ?? [])
+  if (editedIds.length > 0) {
+    const stored = await sportSettingsRepository.getByUserId(userId)
+    if (!editedIds.every((id) => stored.some((setting: any) => setting.id === id))) {
+      throw createError({ statusCode: 404, message: 'Sport settings not found' })
+    }
+  }
+
   try {
     const { sportSettings, deletedSportSettingIds, hrZones, powerZones, ...profile } = data
 
@@ -156,7 +165,9 @@ export default defineEventHandler(async (event) => {
         sportSettings: updatedSettings
       }
     }
-  } catch (error) {
+  } catch (error: any) {
+    // Deleted since the check above
+    if (error?.statusCode === 404) throw error
     console.error('[PATCH /api/profile] Update failed:', {
       userId: user.id,
       error

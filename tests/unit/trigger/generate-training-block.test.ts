@@ -353,6 +353,56 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     expect(calls[0]).toMatchObject({ usageOperation: 'weekly_plan_generation', counted })
   })
 
+  it('gives the race priorities and a mini-taper for the B races inside the block', async () => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    mocks.prisma.trainingBlock.findUnique.mockResolvedValue({
+      ...block,
+      plan: {
+        ...block.plan,
+        goal: {
+          title: 'Race',
+          events: [
+            { title: 'Tune-up', priority: 'B', date: new Date('2026-10-18T00:00:00Z') },
+            { title: 'Big day', priority: 'A', date: new Date('2026-12-20T00:00:00Z') }
+          ]
+        }
+      }
+    })
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    const prompt = mocks.generate.mock.calls[0]![0]
+    expect(prompt).toContain('[Priority A] Big day')
+    expect(prompt).toMatch(/Mini-Taper.*Tune-up \(2026-10-18\)/)
+    expect(prompt).not.toMatch(/Mini-Taper.*Big day/)
+  })
+
+  it.each([
+    ['the Monday after the block', 14, [12, 13]],
+    ['the second day of the block', 1, [0]],
+    ['the first day of the block', 0, []]
+  ])('tapers on the days of this block before a B race on %s', async (_name, offset, taper) => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    const date = (days: number) => new Date(block.startDate.getTime() + days * 86400000)
+    mocks.prisma.trainingBlock.findUnique.mockResolvedValue({
+      ...block,
+      plan: {
+        ...block.plan,
+        goal: { title: 'Race', events: [{ title: 'Tune-up', priority: 'B', date: date(offset) }] }
+      }
+    })
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    const prompt = mocks.generate.mock.calls[0]![0]
+    if (!taper.length) {
+      expect(prompt).not.toContain('Mini-Taper')
+      return
+    }
+    const days = taper.map((d) => date(d).toISOString().slice(0, 10)).join(' and ')
+    expect(prompt).toContain(`taper on ${days}.`)
+  })
+
   it('keeps week targets that changed during the generation', async () => {
     mocks.tx.trainingWeek.findMany.mockResolvedValue([
       {

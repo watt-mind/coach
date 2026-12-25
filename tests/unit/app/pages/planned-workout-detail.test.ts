@@ -5,6 +5,11 @@ import { flushPromises } from '@vue/test-utils'
 import { nextTick, proxyRefs, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import {
+  answerStructureDiscard,
+  discardQuestion,
+  hasStructureDraft
+} from '../../../../app/utils/structure-draft'
 import PlannedWorkoutDetailPage from '../../../../app/pages/workouts/planned/[id]/index.vue'
 
 vi.mock('@tolgee/vue', async () => {
@@ -51,6 +56,14 @@ mockNuxtImport('useUpgradeModal', () => () => ({
   show: vi.fn(),
   close: vi.fn()
 }))
+
+const guards: Record<string, (to: any, from: any) => unknown> = {}
+mockNuxtImport('onBeforeRouteLeave', () => (guard: any) => {
+  guards.leave = guard
+})
+mockNuxtImport('onBeforeRouteUpdate', () => (guard: any) => {
+  guards.update = guard
+})
 
 const WORKOUT_ID = 'workout-1'
 
@@ -140,6 +153,24 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('asks before unsaved step edits are left for another page or workout', async () => {
+    const wrapper = await mountPage()
+    const at = (id: string) => ({ params: { id } })
+    hasStructureDraft.value = true
+    try {
+      expect(guards.update!(at('a'), at('a'))).toBe(true)
+      for (const leave of [guards.leave!, guards.update!]) {
+        const left = leave(at('b'), at('a'))
+        expect(discardQuestion.value).not.toBeNull()
+        answerStructureDiscard(false)
+        expect(await left).toBe(false)
+      }
+    } finally {
+      hasStructureDraft.value = false
+      wrapper.unmount()
+    }
   })
 
   it('restores the generating banner after mount when a structure generation run is already active', async () => {
@@ -234,6 +265,23 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
     const patches = () => fetchMock.mock.calls.filter(([path]) => path === `${url}/structure`)
 
     const mountState = async () => proxyRefs(((await mountPage()) as any).setupState) as any
+
+    it('opens the exercise editor, not the interval text, for strength (CW-1337)', async () => {
+      const strength = structured(4)
+      strength.workout.type = 'Gym'
+      respond({ [url]: () => strength })
+      const page = await mountState()
+      const items = Object.values(page).find(
+        (value: any) =>
+          Array.isArray(value?.[0]) &&
+          value[0].some((i: any) => i?.label === 'Edit structure' || i?.label === 'Edit Structure')
+      ) as any
+
+      items[0].find((i: any) => /^edit structure$/i.test(i.label)).onSelect()
+
+      expect(page.activeStepsTab).toBe('edit')
+      expect(page.showStructureModal).toBe(false)
+    })
 
     it('closes the text editor when the current structure cannot be loaded', async () => {
       respond({ [url]: () => structured(4) })
@@ -342,6 +390,28 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
 
       await page.reloadChangedStructure()
       expect(page.editedWorkout.structureRevision).toBe(5)
+    })
+
+    it('clears the main loading state before slow nutrition and fueling requests settle', async () => {
+      let resolveFueling!: (value: unknown) => void
+      const fuelingPending = new Promise((resolve) => {
+        resolveFueling = resolve
+      })
+
+      respond({
+        [url]: () => structured(1),
+        '/api/profile/nutrition': () => fuelingPending,
+        [`${url}/fueling`]: () => fuelingPending,
+        '/api/nutrition/yyyy-MM-dd': () => fuelingPending
+      })
+
+      const page = await mountState()
+
+      expect(page.loading).toBe(false)
+      expect(page.workout?.id).toBe(WORKOUT_ID)
+
+      resolveFueling({ settings: { carbTarget: 60 }, fuelingPlan: { windows: [] } })
+      await flushPromises()
     })
   })
 })

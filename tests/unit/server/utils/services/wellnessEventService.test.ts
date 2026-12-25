@@ -1,8 +1,18 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { prisma } from '../../../../../server/utils/db'
 import {
   buildWellnessEventOverlays,
-  formatWellnessEventsForPrompt
+  formatWellnessEventsForPrompt,
+  getActiveWellnessEventsForDate,
+  getWellnessEventOverlaysForUser
 } from '../../../../../server/utils/services/wellnessEventService'
+
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: { calendarNote: { findMany: vi.fn() } }
+}))
+vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
+  wellnessRepository: { getForUser: vi.fn(async () => []) }
+}))
 
 describe('buildWellnessEventOverlays', () => {
   it('merges adjacent daily wellness tags into a single overlay band', () => {
@@ -68,4 +78,32 @@ describe('formatWellnessEventsForPrompt', () => {
       )
     }
   )
+})
+
+describe('getWellnessEventOverlaysForUser', () => {
+  it('ends an Intervals.icu note on its last day (CW-1353)', async () => {
+    const note = {
+      id: 'n1',
+      title: 'Sick',
+      category: 'SICK',
+      source: 'intervals',
+      startDate: new Date('2026-02-09T00:00:00Z'),
+      endDate: new Date('2026-02-16T00:00:00Z'),
+      rawJson: { end_date_local: '2026-02-16T00:00:00' }
+    }
+    // Answers with the selected columns only, like the database.
+    vi.mocked(prisma.calendarNote.findMany).mockImplementation((async ({ select }: any) => [
+      Object.fromEntries(Object.entries(note).filter(([column]) => select[column]))
+    ]) as any)
+    const load = (startDate: string) =>
+      getWellnessEventOverlaysForUser('user-1', {
+        startDate: new Date(startDate),
+        endDate: new Date('2026-02-16T00:00:00Z')
+      })
+
+    const events = await load('2026-02-02T00:00:00Z')
+    expect(getActiveWellnessEventsForDate(events, new Date('2026-02-15T00:00:00Z'))).toHaveLength(1)
+    expect(getActiveWellnessEventsForDate(events, new Date('2026-02-16T00:00:00Z'))).toEqual([])
+    expect(await load('2026-02-16T00:00:00Z')).toEqual([])
+  })
 })

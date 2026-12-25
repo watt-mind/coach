@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { UnrecoverableError } from 'bullmq'
+import type { Prisma } from '@prisma/client'
 import { prisma } from '../db'
 import { withoutDeletedSportProfiles } from '../deleted-sport-profiles'
 import {
@@ -18,6 +19,12 @@ import {
   hasInvalidIntervalsElevationMetadata,
   computeElevationGainFromAltitudeStream
 } from '../intervals'
+import {
+  hasRefusedLoad,
+  MAX_FITNESS,
+  readIntervalsFitness,
+  readIntervalsLoad
+} from '../intervals-loads'
 import { workoutRepository } from '../repositories/workoutRepository'
 import {
   attachStreamsToWorkouts,
@@ -26,6 +33,7 @@ import {
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { PROVIDER_RAW_KEYS } from '../wellness-edits'
 import { eventRepository } from '../repositories/eventRepository'
+import { keepGoalDeadlines } from '../goal-deadlines'
 import { calendarNoteRepository } from '../repositories/calendarNoteRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { athleteMetricsService } from '../athleteMetricsService'
@@ -64,7 +72,12 @@ import { bodyMeasurementService } from './bodyMeasurementService'
 import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adherence'
 import { keepManualEdits } from '../workout-edits'
 import { mergeWorkoutTags } from '../workout-tags'
-import { createZoneProfileSnapshot } from '../../../shared/structured-workout-contract'
+import { WorkoutConverter } from '../workout-converter'
+import { formatStrengthWorkoutText } from '../strength-exercise-library'
+import {
+  adaptStructuredWorkout,
+  createZoneProfileSnapshot
+} from '../../../shared/structured-workout-contract'
 import { normalizeWorkoutSport } from '../../../shared/workout-support-matrix'
 
 async function ensureSportSettingsForIntervalsImport(userId: string, workoutType: string) {
@@ -108,6 +121,67 @@ async function upsertIntervalsActivity(userId: string, activity: any) {
     externalId,
     normalized,
     existing ? buildIntervalsWorkoutUpdate(activity, userId, existing) : normalized
+  )
+}
+
+/** What an import has to know of the stored workout to keep the athlete's own changes. */
+const IMPORTED_PLAN_SELECT = {
+  id: true,
+  externalId: true,
+  title: true,
+  description: true,
+  type: true,
+  durationSec: true,
+  structuredWorkout: true,
+  modifiedLocally: true,
+  lastStructureEditedAt: true,
+  lastStructureEditSource: true,
+  lastStructurePublishedAt: true,
+  lastRemoteStructureSeenAt: true,
+  structureHash: true,
+  remoteStructureHash: true,
+  syncConflict: true,
+  syncStatus: true,
+  lastSyncedAt: true,
+  completed: true,
+  rawJson: true
+} satisfies Prisma.PlannedWorkoutSelect
+
+/**
+ * Intervals.icu only has the exercises of a gym session as text, without its blocks and videos, or
+ * not at all. As long as that text says the same, the import gets the stored session.
+ */
+function keepLocalExercises(existingRecord: any, normalizedPlanned: any, sportSettings: any) {
+  const stored = existingRecord?.structuredWorkout
+  if (!stored?.exercises?.length) return
+  const incoming = normalizedPlanned.structuredWorkout
+  if (incoming?.exercises?.length) {
+    const published = WorkoutConverter.parseIntervalsGymDescription(
+      formatStrengthWorkoutText(stored)
+    )
+    if (!isDeepStrictEqual(published, incoming.exercises)) return
+  } else if (incoming?.steps?.length) {
+    incoming.exercises = stored.exercises
+    if (stored.blocks) incoming.blocks = stored.blocks
+    if (stored.coachInstructions) incoming.coachInstructions ??= stored.coachInstructions
+    return
+  }
+
+  // Canonical like every other import, so that the next one recognizes it as the same.
+  normalizedPlanned.structuredWorkout = {
+    ...adaptStructuredWorkout(stored, {
+      source: 'INTERVALS_IMPORT',
+      zoneProfileSnapshot: createZoneProfileSnapshot(sportSettings || {})
+    }),
+    ...(stored.coachInstructions ? { coachInstructions: stored.coachInstructions } : {})
+  }
+}
+
+/** The weekly targets and notes that Intervals.icu keeps under this name are not for the athlete. */
+function isInternalWeeklyNote(event: any) {
+  return (
+    event.name === 'Weekly' &&
+    (event.category === 'TARGET' || (event.category === 'NOTE' && Boolean(event.for_week)))
   )
 }
 
@@ -193,7 +267,7 @@ function parseIntervalsWellnessDate(recordId: unknown): Date | null {
   return new Date(Date.UTC(rawDate.getUTCFullYear(), rawDate.getUTCMonth(), rawDate.getUTCDate()))
 }
 
-async function buildIntervalsWellnessContext(userId: string) {
+async function buildIntervalsWellnessContext(userId: string, records: any[]) {
   const integration = await prisma.integration.findUnique({
     where: {
       userId_provider: {
@@ -205,16 +279,23 @@ async function buildIntervalsWellnessContext(userId: string) {
   })
 
   const intervalsSettings = (integration?.settings as Record<string, any> | null) || {}
-  const readinessScale = intervalsSettings.readinessScale || 'STANDARD'
+  const readinessScale: string | undefined = intervalsSettings.readinessScale || undefined
   const sleepScoreScale = intervalsSettings.sleepScoreScale || 'STANDARD'
   const timezone = await getUserTimezone(userId)
   const localToday = getUserLocalDate(timezone)
 
   let baselineRawReadiness: number[] = []
-  if (readinessScale === 'HRV4TRAINING') {
+  // Without a choice, only a small value is unclear.
+  const isUnclear = ({ readiness }: any) =>
+    typeof readiness === 'number' && (Boolean(readinessScale) || (readiness > 0 && readiness <= 10))
+  if (
+    needsReadinessHistory(readinessScale) &&
+    records.some((record) => record && isUnclear(record))
+  ) {
     const recentWellness = await wellnessRepository.getForUser(userId, {
       limit: 60,
-      orderBy: { date: 'desc' }
+      orderBy: { date: 'desc' },
+      select: { rawJson: true }
     })
     baselineRawReadiness = recentWellness
       .map((w) => (w.rawJson as any)?.readiness)
@@ -227,6 +308,11 @@ async function buildIntervalsWellnessContext(userId: string) {
     baselineRawReadiness,
     localToday
   }
+}
+
+/** Whether earlier raw values are needed to read a readiness. */
+function needsReadinessHistory(scale: string | undefined) {
+  return !scale || scale === 'HRV4TRAINING'
 }
 
 /**
@@ -255,18 +341,57 @@ async function isNutritionOnlyWellnessChange(userId: string, record: any) {
   return isDeepStrictEqual(relevant(imported), relevant(record))
 }
 
+type RefusedDays = { refusedDays?: Date[] }
+
+/** Remembers a day whose fitness was impossible and therefore not imported. */
+function noteRefusedFitness(record: any, context: RefusedDays) {
+  const date = parseIntervalsWellnessDate(record?.id)
+  const isRefused = [record?.ctl, record?.atl].some(
+    (value) => value != null && readIntervalsFitness(value) === null
+  )
+  if (date && isRefused) (context.refusedDays ??= []).push(date)
+}
+
+/**
+ * An import leaves a stored value alone when it has none, so impossible ones from an earlier sync
+ * have to go separately. The workouts from there on come first: if that fails, the next sync still
+ * finds the days.
+ */
+async function clearImpossibleFitness(userId: string, days: Date[] = []) {
+  if (days.length === 0) return
+  const isImpossible = (field: 'ctl' | 'atl') => [
+    { [field]: { lt: 0 } },
+    { [field]: { gt: MAX_FITNESS } }
+  ]
+  const first = await prisma.wellness.findFirst({
+    where: { userId, date: { in: days }, OR: [...isImpossible('ctl'), ...isImpossible('atl')] },
+    orderBy: { date: 'asc' },
+    select: { date: true }
+  })
+  if (!first) return
+
+  await recalculateStressAfterDate(userId, first.date)
+  for (const field of ['ctl', 'atl'] as const) {
+    await prisma.wellness.updateMany({
+      where: { userId, date: { in: days }, OR: isImpossible(field) },
+      data: { [field]: null }
+    })
+  }
+}
+
 async function upsertIntervalsWellnessSnapshot(
   userId: string,
   wellness: any,
   context: {
-    readinessScale: string
+    /** Undefined until the athlete chose one */
+    readinessScale: string | undefined
     sleepScoreScale: string
     baselineRawReadiness: number[]
     /** The athlete's today as UTC midnight, like the wellness dates it is compared with. */
     localToday: Date
     /** The newest recent weight of the records so far, for `applyLatestWeight`. */
     latestWeight?: { value: number; date: Date }
-  }
+  } & RefusedDays
 ) {
   const wellnessDate = parseIntervalsWellnessDate(wellness?.id)
   if (!wellnessDate || wellnessDate > context.localToday) return false
@@ -286,14 +411,14 @@ async function upsertIntervalsWellnessSnapshot(
     normalizedWellness.weight = roundToTwoDecimals(normalizedWellness.weight)
   }
 
-  if (context.readinessScale === 'HRV4TRAINING' && typeof wellness.readiness === 'number') {
+  if (needsReadinessHistory(context.readinessScale) && typeof wellness.readiness === 'number') {
     context.baselineRawReadiness.push(wellness.readiness)
     if (context.baselineRawReadiness.length > 60) {
       context.baselineRawReadiness.shift()
     }
   }
 
-  const { record, isNew } = await wellnessRepository.upsert(
+  const { record, isChanged } = await wellnessRepository.upsert(
     userId,
     wellnessDate,
     normalizedWellness,
@@ -327,7 +452,7 @@ async function upsertIntervalsWellnessSnapshot(
     context.latestWeight = { value: normalizedWellness.weight, date: wellnessDate }
   }
 
-  return isNew
+  return isChanged
 }
 
 /**
@@ -368,8 +493,8 @@ async function upsertIntervalsFitnessSnapshot(
     rawJson: rawJsonPatch
   }
 
-  if (typeof record.ctl === 'number') patchData.ctl = record.ctl
-  if (typeof record.atl === 'number') patchData.atl = record.atl
+  if (typeof record.ctl === 'number') patchData.ctl = readIntervalsFitness(record.ctl)
+  if (typeof record.atl === 'number') patchData.atl = readIntervalsFitness(record.atl)
 
   const { isNew } = await wellnessRepository.upsert(
     userId,
@@ -452,15 +577,17 @@ function isIncompleteStravaIntervalsActivity(activity: any): boolean {
  * not on Intervals yet, so for both of these WORKOUT does not mean the race is gone.
  */
 async function deleteFormerRacingEvent(userId: string, externalId: string) {
-  await prisma.event.deleteMany({
-    where: {
-      userId,
-      source: 'intervals',
-      externalId,
-      priority: { not: null },
-      OR: [{ syncStatus: 'SYNCED' }, { syncStatus: null }]
-    }
+  await deleteImportedEvents(userId, {
+    externalId,
+    priority: { not: null },
+    OR: [{ syncStatus: 'SYNCED' }, { syncStatus: null }]
   })
+}
+
+/** Deletes events that are gone from Intervals.icu; goal deadlines taken from them follow. */
+async function deleteImportedEvents(userId: string, which: Prisma.EventWhereInput) {
+  const where = { userId, source: 'intervals', ...which }
+  await keepGoalDeadlines(userId, where, () => prisma.event.deleteMany({ where }))
 }
 
 /**
@@ -491,12 +618,13 @@ function racingEventData(planned: any, normalized: any, category: string) {
 async function updateWorkoutLoad(
   userId: string,
   workoutId: string,
-  move?: { from: Date; to?: Date }
+  move?: { from: Date; to?: Date },
+  isLoadRefused = false
 ) {
   try {
     if (move?.to) await recalculateStressAfterMove(userId, move.from, move.to)
     const tssResult = await normalizeTSS(workoutId, userId)
-    if (tssResult.tss !== null) {
+    if (tssResult.tss !== null || isLoadRefused) {
       await calculateWorkoutStress(workoutId, userId)
     }
   } catch (error) {
@@ -776,7 +904,7 @@ export const IntervalsService = {
       // Normalize TSS
       try {
         const tssResult = await normalizeTSS(upsertedWorkout.id, userId)
-        if (tssResult.tss !== null) {
+        if (tssResult.tss !== null || hasRefusedLoad(activity)) {
           await calculateWorkoutStress(upsertedWorkout.id, userId)
         }
       } catch (error) {
@@ -1105,15 +1233,16 @@ export const IntervalsService = {
     })
 
     const settings = integration.settings as any
-    const readinessScale = settings?.readinessScale || 'STANDARD'
+    const readinessScale: string | undefined = settings?.readinessScale || undefined
     const sleepScoreScale = settings?.sleepScoreScale || 'STANDARD'
 
-    // Fetch initial historical data for normalization if using HRV4TRAINING
+    // Earlier raw values, for a scale that is read from them
     let baselineRawReadiness: number[] = []
-    if (readinessScale === 'HRV4TRAINING') {
+    if (needsReadinessHistory(readinessScale)) {
       const recentWellness = await wellnessRepository.getForUser(userId, {
         limit: 60,
-        orderBy: { date: 'desc' }
+        orderBy: { date: 'desc' },
+        select: { rawJson: true }
       })
       baselineRawReadiness = recentWellness
         .map((w) => (w.rawJson as any)?.readiness)
@@ -1180,16 +1309,17 @@ export const IntervalsService = {
       for (const wellness of sortedWellness) {
         await yieldTaskHeartbeat()
 
-        const isNew = await upsertIntervalsWellnessSnapshot(userId, wellness, context)
+        noteRefusedFitness(wellness, context)
+        const isChanged = await upsertIntervalsWellnessSnapshot(userId, wellness, context)
 
-        if (isNew) {
+        if (isChanged) {
           chunkUpsertedCount++
         }
       }
 
       totalUpsertedCount += chunkUpsertedCount
       console.log(
-        `[Intervals Sync] Wellness chunk ${chunkIndex}/${totalChunks} complete. New entries: ${chunkUpsertedCount}. Total new entries: ${totalUpsertedCount}`
+        `[Intervals Sync] Wellness chunk ${chunkIndex}/${totalChunks} complete. New or changed entries: ${chunkUpsertedCount}. Total: ${totalUpsertedCount}`
       )
 
       // Move to the day before currentStart
@@ -1201,6 +1331,7 @@ export const IntervalsService = {
     }
 
     await applyLatestWeight(userId, context.latestWeight)
+    await clearImpossibleFitness(userId, context.refusedDays)
 
     return totalUpsertedCount
   },
@@ -1215,13 +1346,14 @@ export const IntervalsService = {
     if (!Array.isArray(records) || records.length === 0) return 0
 
     const context: Parameters<typeof upsertIntervalsWellnessSnapshot>[2] =
-      await buildIntervalsWellnessContext(userId)
+      await buildIntervalsWellnessContext(userId, records)
     const sortedRecords = [...records].sort((a, b) =>
       String(a?.id || '').localeCompare(String(b?.id || ''))
     )
 
     let upsertedCount = 0
     for (const record of sortedRecords) {
+      noteRefusedFitness(record, context)
       if (options.mode !== 'fitness' && (await isNutritionOnlyWellnessChange(userId, record))) {
         continue
       }
@@ -1235,6 +1367,7 @@ export const IntervalsService = {
     }
 
     await applyLatestWeight(userId, context.latestWeight)
+    await clearImpossibleFitness(userId, context.refusedDays)
 
     return upsertedCount
   },
@@ -1403,16 +1536,7 @@ export const IntervalsService = {
         userId,
         externalId: { in: externalIds }
       },
-      select: {
-        id: true,
-        externalId: true,
-        durationSec: true,
-        structuredWorkout: true,
-        modifiedLocally: true,
-        lastStructureEditedAt: true,
-        lastStructurePublishedAt: true,
-        structureHash: true
-      }
+      select: IMPORTED_PLAN_SELECT
     })
     const existingMap = new Map(existingWorkouts.map((w) => [w.externalId, w]))
     const removedIds = await findUnconfirmedRemovals(userId)
@@ -1429,10 +1553,7 @@ export const IntervalsService = {
         `[Intervals Sync] Processing planned item ${plannedIndex}/${plannedWorkouts.length}: ${planned.id}`
       )
 
-      // Skip "Weekly" notes which are internal system notes
-      if (planned.name === 'Weekly') {
-        continue
-      }
+      if (isInternalWeeklyNote(planned)) continue
 
       if (removedIds.has(String(planned.id)) && !existingMap.has(String(planned.id))) continue
 
@@ -1468,9 +1589,7 @@ export const IntervalsService = {
         await prisma.plannedWorkout.deleteMany({
           where: { userId, externalId: normalizedNote.externalId }
         })
-        await prisma.event.deleteMany({
-          where: { userId, source: 'intervals', externalId: normalizedNote.externalId }
-        })
+        await deleteImportedEvents(userId, { externalId: normalizedNote.externalId })
         continue
       }
 
@@ -1491,26 +1610,7 @@ export const IntervalsService = {
 
       // Preserve local exercises/instructions if remote has no structure (Text-only sync)
       const existingRecord = existingMap.get(normalizedPlanned.externalId) as any
-      const existingStruct = existingRecord?.structuredWorkout as any
-      const newStruct = normalizedPlanned.structuredWorkout as any
-
-      if (existingStruct?.exercises?.length > 0) {
-        // If new structure is empty or has no exercises (Intervals never sends exercises structure)
-        // We restore local exercises. Note: Intervals might send junk 'Rest' steps parsed from description, so we ignore steps check.
-        if (!newStruct || !newStruct.exercises?.length) {
-          if (!normalizedPlanned.structuredWorkout) {
-            normalizedPlanned.structuredWorkout = {} as any
-          }
-          const target = normalizedPlanned.structuredWorkout as any
-
-          target.exercises = existingStruct.exercises
-
-          // Also preserve coach instructions if missing
-          if (existingStruct.coachInstructions && !target.coachInstructions) {
-            target.coachInstructions = existingStruct.coachInstructions
-          }
-        }
-      }
+      keepLocalExercises(existingRecord, normalizedPlanned, refreshedSettings || plannedSettings)
 
       await persistIntervalsPlannedWorkoutImport(prisma, {
         userId,
@@ -1530,7 +1630,10 @@ export const IntervalsService = {
       if (['EVENT', 'RACE_A', 'RACE_B', 'RACE_C'].includes(planned.category || '')) {
         const eventData = racingEventData(planned, normalizedPlanned, planned.category!)
 
-        await eventRepository.upsertExternal(userId, 'intervals', planned.id.toString(), eventData)
+        const externalId = planned.id.toString()
+        await keepGoalDeadlines(userId, { source: 'intervals', externalId }, () =>
+          eventRepository.upsertExternal(userId, 'intervals', externalId, eventData)
+        )
         eventsUpserted++
       } else if (category === 'WORKOUT') {
         await deleteFormerRacingEvent(userId, normalizedPlanned.externalId)
@@ -1644,13 +1747,7 @@ export const IntervalsService = {
 
     await calendarNoteRepository.deleteExternal(userId, 'intervals', externalIds)
 
-    await prisma.event.deleteMany({
-      where: {
-        userId,
-        source: 'intervals',
-        externalId: { in: externalIds }
-      }
-    })
+    await deleteImportedEvents(userId, { externalId: { in: externalIds } })
   },
 
   /**
@@ -1737,7 +1834,7 @@ export const IntervalsService = {
 
           try {
             const tssResult = await normalizeTSS(record.id, userId)
-            if (tssResult.tss !== null) {
+            if (tssResult.tss !== null || hasRefusedLoad(activity)) {
               await calculateWorkoutStress(record.id, userId)
             }
           } catch (error) {
@@ -1829,15 +1926,22 @@ export const IntervalsService = {
               deltaData.averageSpeed = activity.average_speed
             }
 
-            if (toNumberOrNull(activity.tss) !== null) deltaData.tss = activity.tss
-            if (toNumberOrNull(activity.icu_training_load) !== null) {
-              deltaData.trainingLoad = activity.icu_training_load
-              // The stored TSS came from the old load, and would keep the new one from counting.
-              deltaData.tss ??= activity.icu_training_load
+            // An impossible load clears the stored one, so that ours takes its place.
+            const timedActivity = { ...((existing.rawJson as any) || {}), ...activity }
+            if (toNumberOrNull(activity.tss) !== null) {
+              deltaData.tss = readIntervalsLoad(timedActivity, 'tss')
             }
-            if (toNumberOrNull(activity.icu_hrss) !== null) deltaData.hrLoad = activity.icu_hrss
-            if (toNumberOrNull(activity.trimp) !== null)
-              deltaData.trimp = toRoundedOrNull(activity.trimp)
+            if (toNumberOrNull(activity.icu_training_load) !== null) {
+              deltaData.trainingLoad = readIntervalsLoad(timedActivity, 'icu_training_load')
+              // The stored TSS came from the old load, and would keep the new one from counting.
+              deltaData.tss ??= deltaData.trainingLoad
+            }
+            if (toNumberOrNull(activity.icu_hrss) !== null) {
+              deltaData.hrLoad = readIntervalsLoad(timedActivity, 'icu_hrss')
+            }
+            if (toNumberOrNull(activity.trimp) !== null) {
+              deltaData.trimp = toRoundedOrNull(readIntervalsLoad(timedActivity, 'trimp'))
+            }
 
             const intensity = normalizeIntensityValue(activity)
             if (intensity !== null) deltaData.intensity = intensity
@@ -1846,8 +1950,10 @@ export const IntervalsService = {
               deltaData.kilojoules = Math.round(activity.icu_joules / 1000)
             }
 
-            if (toNumberOrNull(activity.icu_ctl) !== null) deltaData.ctl = activity.icu_ctl
-            if (toNumberOrNull(activity.icu_atl) !== null) deltaData.atl = activity.icu_atl
+            if (toNumberOrNull(activity.icu_ctl) !== null)
+              deltaData.ctl = readIntervalsFitness(activity.icu_ctl)
+            if (toNumberOrNull(activity.icu_atl) !== null)
+              deltaData.atl = readIntervalsFitness(activity.icu_atl)
             if (toNumberOrNull(activity.perceived_exertion) !== null) {
               deltaData.rpe = toRoundedOrNull(activity.perceived_exertion)
             } else if (toNumberOrNull(activity.icu_rpe) !== null) {
@@ -1882,10 +1988,12 @@ export const IntervalsService = {
                 keepManualEdits(deltaData, existing)
               )
               await discardAdherenceIfRemeasured(existing, updated)
-              await updateWorkoutLoad(userId, existing.id, {
-                from: existing.date,
-                to: deltaData.date
-              })
+              await updateWorkoutLoad(
+                userId,
+                existing.id,
+                { from: existing.date, to: deltaData.date },
+                hasRefusedLoad(timedActivity)
+              )
             }
           } else {
             // Delta-only worker mode: create a minimal local record when date exists.
@@ -2009,22 +2117,14 @@ export const IntervalsService = {
               userId,
               externalId: { in: externalIds }
             },
-            select: {
-              id: true,
-              externalId: true,
-              structuredWorkout: true,
-              modifiedLocally: true,
-              lastStructureEditedAt: true,
-              lastStructurePublishedAt: true,
-              structureHash: true
-            }
+            select: IMPORTED_PLAN_SELECT
           })
           const existingMap = new Map(existingWorkouts.map((w) => [w.externalId, w]))
           const removedIds = await findUnconfirmedRemovals(userId)
 
           for (const planned of changedEvents) {
             if (!planned?.id) continue
-            if (planned.name === 'Weekly') continue
+            if (isInternalWeeklyNote(planned)) continue
             if (removedIds.has(String(planned.id)) && !existingMap.has(String(planned.id))) continue
 
             const category = planned.category || ''
@@ -2056,9 +2156,7 @@ export const IntervalsService = {
               await prisma.plannedWorkout.deleteMany({
                 where: { userId, externalId: normalizedNote.externalId }
               })
-              await prisma.event.deleteMany({
-                where: { userId, source: 'intervals', externalId: normalizedNote.externalId }
-              })
+              await deleteImportedEvents(userId, { externalId: normalizedNote.externalId })
               continue
             }
 
@@ -2082,17 +2180,7 @@ export const IntervalsService = {
                   type: normalizedPlanned.type,
                   startTime: normalizedPlanned.startTime
                 },
-                select: {
-                  id: true,
-                  externalId: true,
-                  durationSec: true,
-                  structuredWorkout: true,
-                  modifiedLocally: true,
-                  lastStructureEditedAt: true,
-                  lastStructurePublishedAt: true,
-                  structureHash: true,
-                  rawJson: true
-                }
+                select: IMPORTED_PLAN_SELECT
               })
 
               const humangoCandidates = reconciliationCandidates.filter((candidate: any) =>
@@ -2140,22 +2228,7 @@ export const IntervalsService = {
                 )
               }
             }
-            const existingStruct = existingRecord?.structuredWorkout as any
-            const newStruct = normalizedPlanned.structuredWorkout as any
-
-            // Preserve local parsed exercises when webhook payload has only text/steps.
-            if (existingStruct?.exercises?.length > 0) {
-              if (!newStruct || !newStruct.exercises?.length) {
-                if (!normalizedPlanned.structuredWorkout) {
-                  normalizedPlanned.structuredWorkout = {} as any
-                }
-                const target = normalizedPlanned.structuredWorkout as any
-                target.exercises = existingStruct.exercises
-                if (existingStruct.coachInstructions && !target.coachInstructions) {
-                  target.coachInstructions = existingStruct.coachInstructions
-                }
-              }
-            }
+            keepLocalExercises(existingRecord, normalizedPlanned, plannedSettings)
 
             await persistIntervalsPlannedWorkoutImport(prisma, {
               userId,
@@ -2172,11 +2245,9 @@ export const IntervalsService = {
             if (['EVENT', 'RACE_A', 'RACE_B', 'RACE_C'].includes(category)) {
               const eventData = racingEventData(planned, normalizedPlanned, category)
 
-              await eventRepository.upsertExternal(
-                userId,
-                'intervals',
-                planned.id.toString(),
-                eventData
+              const externalId = planned.id.toString()
+              await keepGoalDeadlines(userId, { source: 'intervals', externalId }, () =>
+                eventRepository.upsertExternal(userId, 'intervals', externalId, eventData)
               )
             } else if (category === 'WORKOUT') {
               await deleteFormerRacingEvent(userId, normalizedPlanned.externalId)

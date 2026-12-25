@@ -52,17 +52,13 @@
     { immediate: true }
   )
 
-  let scrollContainer: HTMLElement | null = null
-
   onMounted(() => {
-    scrollContainer = toolbarRef.value
-    scrollContainer?.addEventListener('scroll', updateScrollHint, { passive: true })
+    toolbarRef.value?.addEventListener('scroll', updateScrollHint, { passive: true })
     nextTick(scrollActiveIntoView)
   })
 
   onBeforeUnmount(() => {
-    scrollContainer?.removeEventListener('scroll', updateScrollHint)
-    scrollContainer = null
+    toolbarRef.value?.removeEventListener('scroll', updateScrollHint)
   })
 </script>
 

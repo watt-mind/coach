@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ingestRouvyFitFile } from '../../../../../server/utils/services/rouvyService'
+import { fetchRouvyActivities } from '../../../../../server/utils/rouvy'
 import { ingestRouvyTask } from '../../../../../trigger/ingest-rouvy'
 
 const { rows, streams, prismaMock } = vi.hoisted(() => {
@@ -18,12 +19,9 @@ const { rows, streams, prismaMock } = vi.hoisted(() => {
       fitFile: { findFirst: vi.fn(async () => null), upsert: vi.fn() },
       workout: {
         findUnique: vi.fn(async () => null),
-        findFirst: vi.fn(async ({ where }: any) =>
-          // The high-priority-source guard filters on a list of sources.
-          typeof where.source === 'string'
-            ? (rows.find((row) => matches(row, where)) ?? null)
-            : null
-        ),
+        // The guard for sources of high priority
+        findMany: vi.fn(async (): Promise<any[]> => []),
+        findFirst: vi.fn(async ({ where }: any) => rows.find((row) => matches(row, where)) ?? null),
         update: vi.fn(async ({ where, data }: any) =>
           Object.assign(
             rows.find((row) => row.id === where.id),
@@ -118,6 +116,20 @@ describe('ROUVY FIT enrichment identity', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ source: 'rouvy', externalId: 'rouvy_789', durationSec: 3600 })
     expect(streams.has(rows[0].id)).toBe(true)
+  })
+
+  it.each([
+    ['imports a ride after an equally long run', 'Run', 1],
+    ['skips a copy of the same sport', 'Ride', 0]
+  ])('%s', async (_name, type, imported) => {
+    vi.mocked(fetchRouvyActivities).mockResolvedValueOnce([
+      { activityId: '789', startDateUTC: '2026-03-10T08:04:00Z', movingTimeSeconds: 240 }
+    ] as any)
+    prismaMock.workout.findMany.mockResolvedValueOnce([
+      { id: 'other', type, durationSec: 240, date: new Date('2026-03-10T08:00:00Z') }
+    ])
+    await sync()
+    expect(rows).toHaveLength(imported)
   })
 
   it('matches a workout whose externalId was already overwritten', async () => {

@@ -200,6 +200,15 @@
 
 <script setup lang="ts">
   import { chartColors } from '~/utils/chart-colors'
+  import {
+    LCircleMarker,
+    LMap,
+    LMarker,
+    LPolyline,
+    LTileLayer,
+    LTooltip
+  } from '~/utils/leaflet-components'
+  import { mergeColoredSegments } from '~/utils/map-segments'
   import { useTranslate } from '@tolgee/vue'
   import { ref, computed, onMounted, watch } from 'vue'
 
@@ -499,7 +508,7 @@
       })
     }
 
-    return segments
+    return mergeColoredSegments(segments as { points: [number, number][]; color: string }[])
   })
 
   const startPoint = computed(() => (latLngs.value.length > 0 ? latLngs.value[0] : null))
@@ -556,40 +565,6 @@
     mapObject.value = map
     fitBounds()
   }
-
-  watch(
-    [() => props.highlightRange, () => props.highlightRanges, () => props.coordinates],
-    ([highlightRange, highlightRanges]) => {
-      console.log('[WorkoutMap] Highlight input:', {
-        coordinateCount: Array.isArray(props.coordinates) ? props.coordinates.length : null,
-        latLngCount: latLngs.value.length,
-        highlightRange,
-        highlightRanges
-      })
-    },
-    { deep: true }
-  )
-
-  watch(
-    [highlightSegmentParts, highlightSegments],
-    ([singleSegments, multiSegments]) => {
-      console.log('[WorkoutMap] Highlight render segments:', {
-        singleSegmentParts: singleSegments?.map((segment, index) => ({
-          index,
-          pointCount: segment.length,
-          start: segment[0],
-          end: segment[segment.length - 1]
-        })),
-        multiSegments: multiSegments?.map((segment, index) => ({
-          index,
-          pointCount: segment.length,
-          start: segment[0],
-          end: segment[segment.length - 1]
-        }))
-      })
-    },
-    { deep: true }
-  )
 
   const fitBounds = () => {
     if (mapObject.value && baseRoutePoints.value.length > 0) {

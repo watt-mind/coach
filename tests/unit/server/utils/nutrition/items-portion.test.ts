@@ -1,0 +1,172 @@
+import { describe, expect, it } from 'vitest'
+import { applyItemEdit, pickChangedFields } from '../../../../../server/utils/nutrition/items'
+
+const rice = {
+  id: 'a',
+  name: 'Rice',
+  amount: 100,
+  unit: 'g',
+  calories: 200,
+  carbs: 30,
+  protein: 4,
+  fat: 1,
+  fiber: 2.5,
+  caffeine_mg: 10,
+  water_ml: 60,
+  fluidMl: 60
+}
+
+describe('applyItemEdit with a changed amount', () => {
+  it('scales the nutrients and the fluid of the same unit', () => {
+    expect(applyItemEdit(rice, { amount: 200 })).toMatchObject({
+      amount: 200,
+      calories: 400,
+      carbs: 60,
+      protein: 8,
+      fat: 2,
+      fiber: 5,
+      caffeine_mg: 20,
+      water_ml: 120,
+      fluidMl: 120
+    })
+  })
+
+  it('stores what the edit gives as given', () => {
+    expect(applyItemEdit(rice, { amount: 200, calories: 350 })).toMatchObject({
+      calories: 350,
+      carbs: 60
+    })
+  })
+
+  it.each([
+    ['the unit changed', rice, { amount: 2, unit: 'cup' }],
+    ['the new amount is zero', rice, { amount: 0 }],
+    ['the stored amount is zero', { ...rice, amount: 0 }, { amount: 200 }],
+    ['the stored amount is missing', { ...rice, amount: undefined }, { amount: 200 }]
+  ])('does not scale when %s', (_case, stored, edit) => {
+    expect(applyItemEdit(stored, edit)).toMatchObject({ calories: 200, carbs: 30 })
+  })
+
+  it('keeps nothing of the old food when the item was replaced', () => {
+    const water = {
+      id: 'a',
+      name: 'Water',
+      amount: 750,
+      unit: 'ml',
+      water_ml: 750,
+      fluidMl: 750,
+      entryType: 'HYDRATION',
+      sodium_mg: 5
+    }
+
+    const replaced = applyItemEdit(
+      water,
+      { name: 'Rice', amount: 100, unit: 'g', calories: 130 },
+      { replaced: true }
+    )
+
+    expect(replaced).toMatchObject({ id: 'a', calories: 130, fluidMl: 0, water_ml: 0 })
+    expect(replaced).not.toHaveProperty('entryType')
+    expect(replaced).not.toHaveProperty('sodium_mg')
+  })
+
+  it('scales food logged in the chat, whose portion is a quantity text', () => {
+    const chat = { name: 'Oats', quantity: '100g', calories: 380, carbs: 60 }
+
+    expect(applyItemEdit(chat, { quantity: '150 g' })).toMatchObject({ calories: 570, carbs: 90 })
+    expect(applyItemEdit({ ...chat, quantity: '1 slice' }, { quantity: '2 slices' })).toMatchObject(
+      { calories: 760 }
+    )
+    expect(applyItemEdit(chat, { quantity: '1 bowl' })).toMatchObject({ calories: 380 })
+
+    const byAmount = applyItemEdit(chat, { amount: 200, unit: 'g' })
+    expect(byAmount).toMatchObject({ amount: 200, calories: 760 })
+    expect(byAmount).not.toHaveProperty('quantity')
+  })
+
+  it('brings the fluid of a drink to its new quantity', () => {
+    const cola = { name: 'Cola', quantity: '500ml', calories: 210, water_ml: 500, fluidMl: 500 }
+
+    expect(applyItemEdit(cola, { quantity: '750ml' })).toMatchObject({
+      fluidMl: 750,
+      water_ml: 750,
+      calories: 315
+    })
+    expect(applyItemEdit(cola, { quantity: '1 l' })).toMatchObject({
+      fluidMl: 1000,
+      water_ml: 1000
+    })
+    expect(applyItemEdit(cola, { quantity: '1 can' })).toMatchObject({ fluidMl: 500 })
+  })
+
+  it('keeps the amount in step with a new quantity', () => {
+    expect(applyItemEdit(rice, { quantity: '150g' })).toMatchObject({
+      amount: 150,
+      unit: 'g',
+      calories: 300
+    })
+    expect(applyItemEdit(rice, { quantity: '2 cups' })).toMatchObject({
+      amount: 2,
+      unit: 'cups',
+      calories: 200
+    })
+  })
+
+  it('does not lose a small value on the way to a small amount and back', () => {
+    const small = applyItemEdit({ ...rice, fat: 0.4 }, { amount: 10 })
+
+    expect(applyItemEdit(small, { amount: 100 })).toMatchObject({ fat: 0.4, calories: 200 })
+  })
+
+  it('keeps a food without fluid dry', () => {
+    const oil = { name: 'Oil', amount: 10, unit: 'ml', calories: 88, water_ml: 0, noFluid: true }
+
+    expect(applyItemEdit(oil, { amount: 20 })).toMatchObject({ calories: 176, fluidMl: 0 })
+  })
+})
+
+describe('food logged in the chat, edited by amount alone', () => {
+  const coffee = { name: 'Coffee', quantity: '1 cup', calories: 150 }
+
+  it('keeps the unit of the quantity text and scales', () => {
+    expect(applyItemEdit(coffee, { amount: 2 })).toMatchObject({
+      amount: 2,
+      unit: 'cup',
+      calories: 300
+    })
+  })
+
+  it('takes the amount the editor shows for the quantity text as unchanged', () => {
+    const shown = { ...coffee, amount: 1, unit: 'cup' }
+
+    expect(pickChangedFields(coffee, coffee, shown, { nutrientsMatchAmount: true })).toEqual({})
+    expect(
+      pickChangedFields(
+        coffee,
+        coffee,
+        { ...shown, amount: 2, calories: 300 },
+        { nutrientsMatchAmount: true }
+      )
+    ).toEqual({ amount: 2, calories: 300 })
+  })
+})
+
+describe('applyItemEdit with another food in place of a drink', () => {
+  it('keeps neither its energy nor how fast it is absorbed', () => {
+    const cola = { id: 'a', name: 'Cola', calories: 139, carbs: 35, absorptionType: 'RAPID' }
+
+    const water = applyItemEdit(cola, { name: 'Water', water_ml: 330 }, { replaced: true })
+
+    expect(water).toMatchObject({ id: 'a', calories: 0, protein: 0, carbs: 0, fat: 0 })
+    expect(water).not.toHaveProperty('absorptionType')
+  })
+
+  it('keeps neither its fluid nor its portion', () => {
+    const water = { name: 'Water', amount: 500, unit: 'ml', water_ml: 500, fluidMl: 500 }
+
+    const banana = applyItemEdit(water, { name: 'Banana', calories: 105 }, { replaced: true })
+
+    expect(banana).not.toHaveProperty('amount')
+    expect(banana.fluidMl || 0).toBe(0)
+  })
+})

@@ -1,3 +1,4 @@
+import { getCalendarNoteDisplayEndDate } from '../calendar-notes'
 import { prisma } from '../db'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { formatDateUTC } from '../date'
@@ -28,6 +29,7 @@ type CalendarNoteInput = {
   startDate: Date
   endDate?: Date | null
   source?: string | null
+  rawJson?: unknown
 }
 
 const WELLNESS_CATEGORY_LABELS: Record<string, string> = {
@@ -182,7 +184,7 @@ export function buildWellnessEventOverlays(input: {
     const label =
       WELLNESS_CATEGORY_LABELS[`${note.category || ''}`.toUpperCase()] || titleCaseTag(note.title)
     const startDate = startOfUtcDay(note.startDate)
-    const endDate = startOfUtcDay(note.endDate || note.startDate)
+    const endDate = startOfUtcDay(getCalendarNoteDisplayEndDate(note) || note.startDate)
 
     overlayEvents.push({
       id: `calendar:${note.id}`,
@@ -254,14 +256,19 @@ export async function getWellnessEventOverlaysForUser(
         category: true,
         startDate: true,
         endDate: true,
-        source: true
+        source: true,
+        rawJson: true
       }
     })
   ])
 
   return buildWellnessEventOverlays({
     wellnessEntries,
-    calendarNotes
+    // The stored end of an Intervals.icu note can be the day after its last one.
+    calendarNotes: calendarNotes.filter((note) => {
+      const lastDay = getCalendarNoteDisplayEndDate(note)
+      return !lastDay || lastDay >= options.startDate
+    })
   })
 }
 

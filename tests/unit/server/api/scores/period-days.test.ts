@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { nutrition, workouts } = vi.hoisted(() => ({
+const { nutrition, workouts, queryRaw } = vi.hoisted(() => ({
   nutrition: vi.fn(async () => []),
-  workouts: vi.fn(async () => [])
+  workouts: vi.fn(async (): Promise<unknown[]> => []),
+  queryRaw: vi.fn(async (_query: { values: unknown[] }) => [])
 }))
 
 vi.stubGlobal('defineRouteMeta', () => {})
@@ -21,6 +22,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 }))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    $queryRaw: queryRaw,
     user: {
       findUnique: vi.fn(async () => ({ id: 'user-1', timezone: 'Pacific/Honolulu' }))
     }
@@ -55,18 +57,23 @@ describe('a seven-day period', () => {
     )
   })
 
-  it.each([
-    ['activity highlights', () => import('../../../../../server/api/activity/highlights.get')],
-    ['efficiency trends', () => import('../../../../../server/api/scores/efficiency-trends.get')]
-  ])("starts %s at the athlete's midnight six days ago", async (_, load) => {
-    workouts.mockClear()
-    const handler = (await load()).default as any
+  const firstMoment = new Date('2026-12-19T10:00:00Z')
+
+  it("starts activity highlights at the athlete's midnight six days ago", async () => {
+    workouts.mockResolvedValue(
+      [firstMoment, new Date(firstMoment.getTime() - 1)].map((date) => ({ date, durationSec: 60 }))
+    )
+    const handler = (await import('../../../../../server/api/activity/highlights.get'))
+      .default as any
+
+    expect(JSON.stringify(await handler({}))).toContain('"workoutCount":1')
+  })
+
+  it("starts efficiency trends at the athlete's midnight six days ago", async () => {
+    const handler = (await import('../../../../../server/api/scores/efficiency-trends.get'))
+      .default as any
     await handler({})
 
-    expect(workouts).toHaveBeenNthCalledWith(
-      1,
-      'user-1',
-      expect.objectContaining({ startDate: new Date('2026-12-19T10:00:00Z') })
-    )
+    expect(queryRaw.mock.calls[0]![0].values).toContainEqual(firstMoment)
   })
 })

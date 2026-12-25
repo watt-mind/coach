@@ -530,3 +530,42 @@ describe('calculateZoneSeconds', () => {
     ])
   })
 })
+
+describe('generateTrainingContext workout query reuse (Finding 16)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.workout.findFirst).mockResolvedValue(null as any)
+    vi.mocked(prisma.wellness.findFirst).mockResolvedValue(null as any)
+    vi.mocked(prisma.wellness.findMany).mockResolvedValue([])
+  })
+
+  it('fetches workouts once and reuses them for activity breakdown and intensity distribution', async () => {
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([
+      {
+        id: 'w1',
+        date: new Date('2026-04-02T10:00:00Z'),
+        durationSec: 3600,
+        distanceMeters: 30000,
+        tss: 70,
+        trainingLoad: null,
+        hrLoad: null,
+        trimp: null,
+        ctl: 50,
+        atl: 45,
+        intensity: 0.8,
+        type: 'Ride'
+      }
+    ] as any)
+
+    const ctx = await generateTrainingContext(
+      'user-1',
+      new Date('2026-03-20T00:00:00Z'),
+      new Date('2026-04-03T00:00:00Z')
+    )
+
+    expect(prisma.workout.findMany).toHaveBeenCalledTimes(1)
+    expect(ctx.activityBreakdown).toHaveLength(1)
+    expect(ctx.activityBreakdown[0]).toMatchObject({ type: 'Ride', count: 1, totalTSS: 70 })
+    expect(ctx.intensityDistribution.endurance).toBe(100)
+  })
+})

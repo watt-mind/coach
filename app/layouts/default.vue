@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { useTranslate, useTolgee } from '@tolgee/vue'
+  import { useMediaQuery } from '@vueuse/core'
   import { useAppLogout } from '#imports'
   import { getAppNavigation, navPageLocation } from '~/utils/app-navigation'
   import { useCoachingRole } from '~/components/navigation/useCoachingRole'
@@ -101,6 +102,26 @@
   }
 
   const route = useRoute()
+
+  const QUICK_CAPTURE_PAGES = [
+    '/dashboard',
+    '/activities',
+    '/nutrition',
+    '/performance',
+    '/fitness',
+    '/plan'
+  ]
+  const isDesktopXl = useMediaQuery('(min-width: 1280px)')
+  const showQuickCapture = computed(() => {
+    const path = route.path
+    return (
+      isDesktopXl.value &&
+      path !== '/chat' &&
+      QUICK_CAPTURE_PAGES.some((p) => path === p || path.startsWith(p + '/'))
+    )
+  })
+  // Stays afterwards with its conversation; it hides itself on other pages.
+  const hasQuickCaptureShown = useOpenedOnce(showQuickCapture)
 
   const open = ref(false)
 
@@ -722,8 +743,8 @@
     />
 
     <ClientOnly>
-      <AiQuickCapture />
-      <DashboardTriggerMonitor v-model="showTriggerMonitor" />
+      <LazyAiQuickCapture v-if="hasQuickCaptureShown" />
+      <LazyDashboardTriggerMonitor v-if="showTriggerMonitor" v-model="showTriggerMonitor" />
       <!-- ImpersonationBanner and CoachingBanner are mounted once in app/app.vue (CW-541) -->
     </ClientOnly>
   </UDashboardGroup>

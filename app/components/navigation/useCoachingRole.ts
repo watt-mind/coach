@@ -41,45 +41,18 @@ export function resolveCoachingRole(signals: CoachingRoleSignals): CoachingRoleR
 }
 
 /**
- * Nuxt composable wiring `resolveCoachingRole` to the existing coaching
- * endpoints (`/api/coaching/athletes`, `/api/coaching/athletes/requests`,
- * `/api/coaching/coaches` - all already used elsewhere in the app). Fetches
- * run client-side only (`server: false`) so they never block SSR/navigation,
- * and are cached by key so they execute once per session rather than on
- * every route change.
+ * Nuxt composable wiring `resolveCoachingRole` to the coaching counts already
+ * returned by `/api/user/me` (stored in `useUserStore()`), avoiding three
+ * extra list fetches on every authenticated page load.
  */
 export function useCoachingRole() {
-  const { data: coachedAthletes } = useLazyFetch<any[], Error, string & {}>(
-    '/api/coaching/athletes',
-    {
-      server: false,
-      default: () => [],
-      key: 'nav-coaching-role-athletes'
-    }
-  )
-
-  const { data: pendingCoachRequests } = useLazyFetch<any[], Error, string & {}>(
-    '/api/coaching/athletes/requests',
-    {
-      server: false,
-      default: () => [],
-      key: 'nav-coaching-role-pending-requests'
-    }
-  )
-
-  const { data: ownCoaches } = useLazyFetch<any[], Error, string & {}>('/api/coaching/coaches', {
-    server: false,
-    default: () => [],
-    key: 'nav-coaching-role-own-coaches'
-  })
+  const userStore = useUserStore()
 
   const role = computed(() =>
     resolveCoachingRole({
-      coachedAthletesCount: Array.isArray(coachedAthletes.value) ? coachedAthletes.value.length : 0,
-      pendingCoachRequestsCount: Array.isArray(pendingCoachRequests.value)
-        ? pendingCoachRequests.value.length
-        : 0,
-      ownCoachesCount: Array.isArray(ownCoaches.value) ? ownCoaches.value.length : 0
+      coachedAthletesCount: userStore.user?.coachingRole?.coachedAthletesCount ?? 0,
+      pendingCoachRequestsCount: userStore.user?.coachingRole?.pendingCoachRequestsCount ?? 0,
+      ownCoachesCount: userStore.user?.coachingRole?.ownCoachesCount ?? 0
     })
   )
 
