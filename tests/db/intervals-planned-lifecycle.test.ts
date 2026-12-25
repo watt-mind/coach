@@ -570,6 +570,9 @@ describe('an open conflict and a local write', () => {
     vi.mocked(updateIntervalsPlannedWorkout).mockClear()
 
     await write()
+    const { syncConflict, pendingRemoteStructuredWorkout } = await plan()
+    expect(syncConflict).toBe(true)
+    expect(durations(pendingRemoteStructuredWorkout)).toEqual([4500])
     await processQueue()
     // Another version there only renews the one to choose from.
     change(EVENT_ID, { description: '- 80m 65%', moving_time: 4800 })
