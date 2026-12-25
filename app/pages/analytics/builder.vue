@@ -121,14 +121,33 @@
     }
   )
 
-  async function loadWidget() {
-    if (!widgetId.value) return
+  const requestFetch = useRequestFetch()
+  const {
+    data: loadedWidget,
+    error: loadedWidgetError,
+    pending: widgetPending
+  } = await useAsyncData(
+    () => `analytics-builder-widget-${widgetId.value || 'new'}`,
+    async () => {
+      if (!widgetId.value) return null
+      return await (requestFetch as any)(`/api/analytics/widgets/${widgetId.value}`)
+    },
+    { watch: [widgetId] }
+  )
 
-    loadingWidget.value = true
-    try {
-      const widget = await $fetch<any, string & {}>(`/api/analytics/widgets/${widgetId.value}`)
+  watch(
+    widgetPending,
+    (pending) => {
+      loadingWidget.value = pending
+    },
+    { immediate: true }
+  )
+
+  watch(
+    loadedWidget,
+    (widget) => {
+      if (!widget) return
       const config = (widget as any).config || {}
-
       state.value = {
         name: (widget as any).name || '',
         source: config.source || 'workouts',
@@ -141,19 +160,20 @@
         metrics: Array.isArray(config.metrics) ? [...config.metrics] : [],
         scope: config.scope || { target: 'self' }
       }
-    } catch (e: any) {
+    },
+    { immediate: true }
+  )
+
+  if (loadedWidgetError.value && widgetId.value) {
+    if (import.meta.client) {
       toast.add({
         title: t.value('builder_toast_load_failed'),
-        description: serverError(e),
+        description: serverError(loadedWidgetError.value),
         color: 'error'
       })
-      await router.replace('/analytics')
-    } finally {
-      loadingWidget.value = false
     }
+    await navigateTo('/analytics', { replace: true })
   }
-
-  await loadWidget()
 
   async function saveChart() {
     if (!state.value.name) {

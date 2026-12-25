@@ -34,6 +34,7 @@ export function usePlanArchitect(planId: string) {
   const workoutTemplates = ref<any[]>([])
   const workoutTemplateStatus = ref<'idle' | 'pending' | 'success' | 'error'>('idle')
   async function refreshWorkoutTemplates() {
+    if (import.meta.server) return
     workoutTemplateStatus.value = 'pending'
     try {
       workoutTemplates.value = ((await fetchAny('/api/library/workouts', {
