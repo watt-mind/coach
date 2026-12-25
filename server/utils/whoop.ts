@@ -129,6 +129,7 @@ interface WhoopSleep {
   updated_at: string
   start: string
   end: string
+  timezone_offset?: string
   score_state: string
   score?: {
     stage_summary: {
@@ -421,6 +422,15 @@ export async function fetchWhoopUser(tokenOrIntegration: string | Integration): 
   return await response.json()
 }
 
+/** Milliseconds of an offset such as `-05:00`, or null when there is none. */
+function parseUtcOffset(offset?: string): number | null {
+  if (offset === 'Z') return 0
+  const match = offset?.match(/^([+-])(\d{2}):?(\d{2})$/)
+  if (!match) return null
+  const minutes = Number(match[2]) * 60 + Number(match[3])
+  return (match[1] === '-' ? -minutes : minutes) * 60_000
+}
+
 export function normalizeWhoopRecovery(
   recovery: WhoopRecovery,
   userId: string,
@@ -436,7 +446,12 @@ export function normalizeWhoopRecovery(
   }
 
   // The athlete's local day on which the sleep behind the recovery ended
-  const dateOnly = getUserLocalDate(timezone, new Date(sleep?.end || recovery.created_at))
+  const endedAt = new Date(sleep?.end || recovery.created_at)
+  const offsetMs = parseUtcOffset(sleep?.timezone_offset)
+  const dateOnly =
+    offsetMs === null
+      ? getUserLocalDate(timezone, endedAt)
+      : getUserLocalDate('UTC', new Date(endedAt.getTime() + offsetMs))
 
   // Extract sleep data if available
   let sleepSecs = null

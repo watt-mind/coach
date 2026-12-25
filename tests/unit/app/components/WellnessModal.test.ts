@@ -11,7 +11,10 @@ vi.mock('@tolgee/vue', () => ({
 
 const openWith = async (wellness: Record<string, unknown>) => {
   // The analysis request never settles, which keeps the modal in its analyzing state
-  const fetchMock = vi.fn((url: string) => {
+  const fetchMock = vi.fn((url: string, options?: { method?: string; body?: object }) => {
+    if (options?.method === 'PATCH') {
+      return Promise.resolve({ success: true, wellness: { ...wellness, ...options.body } })
+    }
     if (url === '/api/wellness/analyze') return new Promise(() => {})
     if (url.includes('/trend') || url.includes('/definitions')) return Promise.resolve([])
     return Promise.resolve(url.startsWith('/api/wellness/') ? { ...wellness } : {})
@@ -19,7 +22,9 @@ const openWith = async (wellness: Record<string, unknown>) => {
   vi.stubGlobal('$fetch', fetchMock)
   const wrapper = await mountSuspended(WellnessModal, {
     props: { open: false, date: new Date('2026-01-02T00:00:00Z') },
-    global: { stubs: { UModal: { template: '<div><slot name="body" /></div>' } } }
+    global: {
+      stubs: { UModal: { template: '<div><slot name="body" /><slot name="footer" /></div>' } }
+    }
   })
   await wrapper.setProps({ open: true })
   await vi.waitFor(() => expect(wrapper.text()).toContain('wellness_modal_insights'))
@@ -50,5 +55,31 @@ describe('WellnessModal empty-state analysis card', () => {
     const { card } = await openWith({ hrv: 60 })
 
     expect(card()).toBeUndefined()
+  })
+})
+
+describe('WellnessModal logs', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('saves only what the athlete changed, more than once', async () => {
+    const { wrapper, fetchMock } = await openWith({ id: 'wellness-1', mood: 7 })
+    const save = async (note: string) => {
+      await wrapper.find('textarea').setValue(note)
+      await wrapper
+        .findAll('button')
+        .find((button) => button.text().includes('wellness_modal_save_logs'))!
+        .trigger('click')
+    }
+    const saved = () =>
+      fetchMock.mock.calls.flatMap(([, options]) =>
+        options?.method === 'PATCH' ? [options.body] : []
+      )
+
+    await save('Slept badly')
+    await vi.waitFor(() => expect(saved()).toEqual([{ comments: 'Slept badly' }]))
+    await save('Slept well')
+    await vi.waitFor(() => expect(saved()[1]).toEqual({ comments: 'Slept well' }))
   })
 })

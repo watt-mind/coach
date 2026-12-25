@@ -16,6 +16,7 @@ import { prisma } from './db'
 import { attachStreamToWorkout } from './repositories/workoutStreamRepository'
 import { userRepository } from './repositories/userRepository'
 import { calculateNormalizedPower, resampleToSeconds } from './power-metrics'
+import { hasEditedTss } from './workout-edits'
 
 export interface TSSNormalizationResult {
   tss: number | null
@@ -27,6 +28,7 @@ export interface TSSNormalizationResult {
     | 'hr_load'
     | 'trimp'
     | 'estimated'
+    | 'manual'
     | 'none'
   confidence: 'high' | 'medium' | 'low'
   method?: string
@@ -146,6 +148,16 @@ export async function normalizeTSS(
 
   if (!workoutRecord) {
     throw new Error(`Workout ${workoutId} not found`)
+  }
+
+  // Forced or not, and also when it is 0
+  if (hasEditedTss(workoutRecord)) {
+    return {
+      tss: workoutRecord.tss,
+      source: 'manual',
+      confidence: 'high',
+      method: 'Entered by the athlete'
+    }
   }
 
   const workout = await attachStreamToWorkout(workoutRecord)
