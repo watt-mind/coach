@@ -3,6 +3,7 @@ import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { subscribeFitbitWebhooks } from '../../../utils/fitbit-subscriptions'
 import { excerptUpstreamBody } from '../../../utils/upstream-error'
+import { startImportAfterConnect } from '../../../utils/deferred-provider-ingest'
 
 defineRouteMeta({
   openAPI: {
@@ -156,6 +157,8 @@ export default defineEventHandler(async (event) => {
         subscriptionError
       )
     }
+
+    await startImportAfterConnect(user.id, 'fitbit')
 
     return sendRedirect(event, '/settings?fitbit_success=true')
   } catch (error: any) {

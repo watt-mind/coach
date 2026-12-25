@@ -4,6 +4,7 @@ import { prisma } from '../server/utils/db'
 import { triggerWorkoutDeduplicationIfEnabled } from '../server/utils/trigger-workout-deduplication'
 import { getUserLocalDate, getUserTimezone } from '../server/utils/date'
 import { getSyncEnd, getSyncStart } from '../server/utils/sync-range'
+import { INSIGHT_RUN_LIMIT_MS } from '../shared/onboarding-status'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { isDailyEmailRecommendationCurrent } from '../server/utils/recommendation-inputs'
 import { auditLogRepository } from '../server/utils/repositories/auditLogRepository'
@@ -388,7 +389,19 @@ export const ingestAllTask = task({
         select: { createdAt: true }
       })
 
-      const shouldRefreshProfile = !latestProfile || latestProfile.createdAt < fiveDaysAgo
+      // Today starts the first profile of a new athlete by itself.
+      const runningProfile = await prisma.report.findFirst({
+        where: {
+          userId,
+          type: 'ATHLETE_PROFILE',
+          status: { in: ['QUEUED', 'PENDING', 'PROCESSING'] },
+          createdAt: { gte: new Date(Date.now() - INSIGHT_RUN_LIMIT_MS) }
+        },
+        select: { id: true }
+      })
+
+      const shouldRefreshProfile =
+        !runningProfile && (!latestProfile || latestProfile.createdAt < fiveDaysAgo)
 
       if (shouldRefreshProfile) {
         console.log('[DEBUG] Triggering Athlete Profile Generation chain...')

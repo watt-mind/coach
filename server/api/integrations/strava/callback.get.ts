@@ -2,6 +2,7 @@ import { finishOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { excerptUpstreamBody } from '../../../utils/upstream-error'
+import { startImportAfterConnect } from '../../../utils/deferred-provider-ingest'
 
 defineRouteMeta({
   openAPI: {
@@ -140,6 +141,8 @@ export default defineEventHandler(async (event) => {
         }
       })
     }
+
+    await startImportAfterConnect(user.id, 'strava')
 
     return sendRedirect(event, '/settings?strava_success=true')
   } catch (error: any) {

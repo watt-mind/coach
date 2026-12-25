@@ -68,6 +68,7 @@
   import { z } from 'zod'
 
   const { serverError } = useServerMessage()
+  const { pageAfterConnecting } = useOnboardingStatus()
 
   const toast = useToast()
   const { p, tr, failedTitle } = useConnectI18n('liftosaur')
@@ -125,7 +126,7 @@
         description: p('success_desc', 'Liftosaur is connected and the initial sync has started.'),
         color: 'success'
       })
-      await navigateTo('/settings/apps')
+      await navigateTo(await pageAfterConnecting())
     } catch (error: any) {
       toast.add({
         title: failedTitle(),
