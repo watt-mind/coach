@@ -26,7 +26,7 @@
             </span>
           </span>
           <span class="shrink-0 text-right text-sm tabular-nums text-muted">
-            {{ formatLocalizedDate(item.pb.date, { month: 'short', day: 'numeric' }) }}
+            {{ bestDate(item.pb.date) }}
           </span>
         </ULink>
       </li>
@@ -69,6 +69,16 @@
       return [{ ...category, pb: preferred ?? bests[0] }]
     })
   })
+
+  /** The year shows only for a best of an earlier year. */
+  function bestDate(date: string) {
+    const thisYear = new Date(date).getFullYear() === new Date().getFullYear()
+    return formatLocalizedDate(date, {
+      month: 'short',
+      day: 'numeric',
+      year: thisYear ? undefined : 'numeric'
+    })
+  }
 
   function formatValue(pb: any) {
     if (pb.unit === 'm') return `${elevationValue(pb.value)}`

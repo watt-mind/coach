@@ -622,8 +622,16 @@
   "enum_highcadencespin": "高ケイデンス・低トルク",
   "enum_neutral": "バランス型",
   "enum_work": "運動",
-  "enum_needs_improvement": "要改善",
-  "enum_needs_attention": "要注意",
+  "enum_needsimprovement": "要改善",
+  "enum_needsattention": "要注意",
   "enum_developing": "発展中",
-  "enum_recovering": "回復中"
+  "enum_recovering": "回復中",
+  "enum_rpe": "RPE",
+  "enum_trueleftright": "左右を個別に計測",
+  "enum_humanvsmotor": "ライダーとモーター",
+  "enum_normal": "通常",
+  "enum_corrected": "補正済み",
+  "enum_disabled": "オフ",
+  "enum_explicit": "記録済み",
+  "enum_inferred": "データから推定"
 }

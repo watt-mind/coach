@@ -496,7 +496,9 @@
       { label: 'TSS', value: workout.tss ? Math.round(workout.tss) : null },
       {
         label: t.value('quick_distance'),
-        value: workout.distanceMeters ? distanceValue(workout.distanceMeters, 1) : null,
+        value: workout.distanceMeters
+          ? distanceValue(workout.distanceMeters, workout.distanceMeters < 10000 ? 2 : 1)
+          : null,
         unit: distanceUnit.value
       },
       { label: t.value('quick_avg_hr'), value: workout.averageHr, unit: 'bpm' },

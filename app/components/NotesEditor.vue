@@ -27,7 +27,7 @@
       >
         {{ t('notes_edit') }}
       </UButton>
-      <div v-else class="flex gap-2">
+      <div v-else-if="isEditing" class="flex gap-2">
         <UButton
           icon="i-ph-check-bold"
           color="primary"

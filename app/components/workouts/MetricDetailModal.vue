@@ -223,7 +223,7 @@
   }))
 
   const modalDescription = computed(() =>
-    t.value('metric_modal_description', { metric: metricInfo.value.label })
+    hasComparisonStats.value ? t.value('metric_modal_description') : undefined
   )
 
   const streamKey = computed(() => {

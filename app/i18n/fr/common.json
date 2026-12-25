@@ -622,8 +622,16 @@
   "enum_highcadencespin": "Cadence élevée, force faible",
   "enum_neutral": "Équilibré",
   "enum_work": "Effort",
-  "enum_needs_improvement": "À améliorer",
-  "enum_needs_attention": "À surveiller",
+  "enum_needsimprovement": "À améliorer",
+  "enum_needsattention": "À surveiller",
   "enum_developing": "En progression",
-  "enum_recovering": "En récupération"
+  "enum_recovering": "En récupération",
+  "enum_rpe": "RPE",
+  "enum_trueleftright": "Deux jambes mesurées",
+  "enum_humanvsmotor": "Cycliste et moteur",
+  "enum_normal": "Normal",
+  "enum_corrected": "Corrigé",
+  "enum_disabled": "Désactivé",
+  "enum_explicit": "Enregistré",
+  "enum_inferred": "Estimé à partir des données"
 }

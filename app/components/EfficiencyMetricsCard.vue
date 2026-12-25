@@ -92,7 +92,6 @@
               <div class="text-left text-sm">{{ tt('efficiency_factor') }}</div>
             </template>
           </UTooltip>
-          <div class="flex items-center gap-2"></div>
         </div>
         <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
           {{ metrics.efficiencyFactor.toFixed(2) }}

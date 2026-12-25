@@ -622,8 +622,16 @@
   "enum_highcadencespin": "High cadence, low force",
   "enum_neutral": "Balanced",
   "enum_work": "Work",
-  "enum_needs_improvement": "Needs work",
-  "enum_needs_attention": "Needs attention",
+  "enum_needsimprovement": "Needs work",
+  "enum_needsattention": "Needs attention",
   "enum_developing": "Developing",
-  "enum_recovering": "Recovering"
+  "enum_recovering": "Recovering",
+  "enum_rpe": "RPE",
+  "enum_trueleftright": "Both legs measured",
+  "enum_humanvsmotor": "Rider and motor",
+  "enum_normal": "Normal",
+  "enum_corrected": "Corrected",
+  "enum_disabled": "Off",
+  "enum_explicit": "Recorded",
+  "enum_inferred": "Estimated from the data"
 }

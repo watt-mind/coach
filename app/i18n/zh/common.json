@@ -622,8 +622,16 @@
   "enum_highcadencespin": "高踏频、低力量",
   "enum_neutral": "均衡",
   "enum_work": "训练",
-  "enum_needs_improvement": "有待提高",
-  "enum_needs_attention": "需要关注",
+  "enum_needsimprovement": "有待提高",
+  "enum_needsattention": "需要关注",
   "enum_developing": "发展中",
-  "enum_recovering": "恢复中"
+  "enum_recovering": "恢复中",
+  "enum_rpe": "RPE",
+  "enum_trueleftright": "双腿分别测量",
+  "enum_humanvsmotor": "骑手与电机",
+  "enum_normal": "正常",
+  "enum_corrected": "已校正",
+  "enum_disabled": "已关闭",
+  "enum_explicit": "已记录",
+  "enum_inferred": "根据数据估算"
 }

@@ -622,8 +622,16 @@
   "enum_highcadencespin": "Высокий каденс, малое усилие",
   "enum_neutral": "Сбалансировано",
   "enum_work": "Работа",
-  "enum_needs_improvement": "Нужно улучшить",
-  "enum_needs_attention": "Требует внимания",
+  "enum_needsimprovement": "Нужно улучшить",
+  "enum_needsattention": "Требует внимания",
   "enum_developing": "Развивается",
-  "enum_recovering": "Восстанавливается"
+  "enum_recovering": "Восстанавливается",
+  "enum_rpe": "RPE",
+  "enum_trueleftright": "Измерены обе ноги",
+  "enum_humanvsmotor": "Велосипедист и мотор",
+  "enum_normal": "Обычный",
+  "enum_corrected": "С поправкой",
+  "enum_disabled": "Выключено",
+  "enum_explicit": "Записано",
+  "enum_inferred": "Оценено по данным"
 }

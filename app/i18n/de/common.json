@@ -622,8 +622,16 @@
   "enum_highcadencespin": "Hohe Trittfrequenz, wenig Kraft",
   "enum_neutral": "Ausgewogen",
   "enum_work": "Belastung",
-  "enum_needs_improvement": "Ausbaufähig",
-  "enum_needs_attention": "Braucht Aufmerksamkeit",
+  "enum_needsimprovement": "Ausbaufähig",
+  "enum_needsattention": "Braucht Aufmerksamkeit",
   "enum_developing": "Im Aufbau",
-  "enum_recovering": "In Erholung"
+  "enum_recovering": "In Erholung",
+  "enum_rpe": "RPE",
+  "enum_trueleftright": "Beide Beine gemessen",
+  "enum_humanvsmotor": "Fahrer und Motor",
+  "enum_normal": "Normal",
+  "enum_corrected": "Korrigiert",
+  "enum_disabled": "Aus",
+  "enum_explicit": "Aufgezeichnet",
+  "enum_inferred": "Aus den Daten geschätzt"
 }

@@ -622,8 +622,16 @@
   "enum_highcadencespin": "Hoge cadans, weinig kracht",
   "enum_neutral": "In balans",
   "enum_work": "Inspanning",
-  "enum_needs_improvement": "Kan beter",
-  "enum_needs_attention": "Vraagt aandacht",
+  "enum_needsimprovement": "Kan beter",
+  "enum_needsattention": "Vraagt aandacht",
   "enum_developing": "In ontwikkeling",
-  "enum_recovering": "Herstellend"
+  "enum_recovering": "Herstellend",
+  "enum_rpe": "RPE",
+  "enum_trueleftright": "Beide benen gemeten",
+  "enum_humanvsmotor": "Renner en motor",
+  "enum_normal": "Normaal",
+  "enum_corrected": "Gecorrigeerd",
+  "enum_disabled": "Uit",
+  "enum_explicit": "Vastgelegd",
+  "enum_inferred": "Geschat uit de data"
 }
