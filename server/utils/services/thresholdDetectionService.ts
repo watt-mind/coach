@@ -354,6 +354,29 @@ export const thresholdDetectionService = {
       workoutType: workout.type
     }
 
+    const THRESHOLD_METRIC_HISTORY_TYPES = [
+      'MAX_HR',
+      'LTHR',
+      'FTP',
+      'THRESHOLD_PACE',
+      'PEAK_POWER_5S',
+      'PEAK_POWER_1M',
+      'PEAK_POWER_5M'
+    ] as const
+
+    // Replace previous automatic threshold/peak rows for this workout on re-analysis,
+    // leaving manual entries and PB_* rows untouched.
+    if (!dryRun && workout.id) {
+      await prisma.metricHistory.deleteMany({
+        where: {
+          userId: workout.userId,
+          workoutId: workout.id,
+          source: 'AUTOMATIC',
+          type: { in: [...THRESHOLD_METRIC_HISTORY_TYPES] }
+        }
+      })
+    }
+
     // 1. Fetch Sport Settings for this workout type
     const sportSettings = await sportSettingsRepository.getForActivityType(
       workout.userId,
