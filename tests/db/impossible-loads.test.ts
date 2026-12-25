@@ -40,6 +40,12 @@ const loads = async () =>
   )
 const lastFitness = async () =>
   (await prisma.workout.findUniqueOrThrow({ where: { id: 'normal' } })).ctl!
+const fitness = () =>
+  prisma.workout.findMany({
+    where: { userId, isDuplicate: false },
+    select: { id: true, ctl: true, atl: true },
+    orderBy: { date: 'asc' }
+  })
 
 describe('recalculation of impossible loads (CW-1352)', () => {
   beforeEach(async () => {
@@ -62,9 +68,11 @@ describe('recalculation of impossible loads (CW-1352)', () => {
     rmSync(folder, { recursive: true })
   })
 
-  const apply = async (minLoad = 500) => {
+  const apply = async (minLoad = 500, meanwhile?: () => Promise<unknown>) => {
     const undoPath = join(folder, `${++run}.jsonl`)
-    const result = await recalculateImpossibleLoads(db, userId, minLoad, {
+    const found = await findImpossibleLoads(db, userId, minLoad)
+    await meanwhile?.()
+    const result = await recalculateImpossibleLoads(db, userId, found, {
       undoPath,
       isProd: false
     })
@@ -81,7 +89,13 @@ describe('recalculation of impossible loads (CW-1352)', () => {
   it('changes only those, and fitness with them', async () => {
     const before = await loads()
     const { result } = await apply()
-    expect(result).toEqual({ found: 2, changed: 2, stillImpossible: 0, failed: 0 })
+    expect(result).toEqual({
+      changed: 2,
+      stillImpossible: 0,
+      skipped: 0,
+      failed: 0,
+      fitnessFailed: false
+    })
 
     const after = await loads()
     expect(after.high).toBeLessThan(100)
@@ -95,21 +109,69 @@ describe('recalculation of impossible loads (CW-1352)', () => {
     const { undo } = await apply()
     const lowered = await lastFitness()
 
-    expect((await restoreLoads(db, userId, undo.lines, false)).restored).toBe(2)
+    expect((await restoreLoads(db, userId, undo.lines, { apply: false })).restored).toBe(2)
     expect((await loads()).high).not.toBe(2000)
 
-    const restored = await restoreLoads(db, userId, undo.lines, true)
-    expect(restored).toEqual({ restored: 2, already: 0, changedSince: 0 })
+    const restored = await restoreLoads(db, userId, undo.lines, { apply: true })
+    expect(restored).toMatchObject({ restored: 2, already: 0, changedSince: 0 })
     expect(await loads()).toEqual(before)
     expect(await lastFitness()).toBeGreaterThan(lowered)
-    expect((await restoreLoads(db, userId, undo.lines, true)).already).toBe(2)
+    expect((await restoreLoads(db, userId, undo.lines, { apply: true })).already).toBe(2)
   })
 
   it('leaves a load alone that changed after the run', async () => {
     const { undo } = await apply()
     await prisma.workout.update({ where: { id: 'high' }, data: { tss: 77 } })
-    const restored = await restoreLoads(db, userId, undo.lines, true)
-    expect(restored).toEqual({ restored: 1, already: 0, changedSince: 1 })
+    const restored = await restoreLoads(db, userId, undo.lines, { apply: true })
+    expect(restored).toMatchObject({ restored: 1, already: 0, changedSince: 1 })
     expect((await loads()).high).toBe(77)
+  })
+  it('corrects fitness that an interrupted run or restore left out of date', async () => {
+    const { undo } = await apply()
+    const low = await fitness()
+    await restoreLoads(db, userId, undo.lines, { apply: true })
+    const high = await fitness()
+
+    // The run stopped after the first workout, or after the last one
+    for (const done of [undo.lines.slice(0, 1), undo.lines]) {
+      await restoreLoads(db, userId, undo.lines, { apply: true })
+      for (const { id, after } of done) {
+        await prisma.workout.update({ where: { id }, data: after! })
+      }
+      await apply()
+      expect(await fitness()).toEqual(low)
+    }
+
+    // The restore stopped after the first workout
+    const [first] = undo.lines
+    await prisma.workout.update({ where: { id: first!.id }, data: first!.before })
+    await restoreLoads(db, userId, undo.lines, { apply: true })
+    expect(await fitness()).toEqual(high)
+  })
+
+  it('skips a load that changed after the list was read', async () => {
+    const { result, undo } = await apply(500, () =>
+      prisma.workout.update({
+        where: { id: 'high' },
+        data: { tss: 77, manuallyEditedFields: ['tss'] }
+      })
+    )
+    expect(result).toMatchObject({ changed: 1, skipped: 1 })
+    expect(undo.lines.map((line) => line.id)).toEqual(['higher'])
+    expect((await loads()).high).toBe(77)
+  })
+
+  it('restores the workout at which the run stopped only when asked, never an entered load', async () => {
+    const { undo } = await apply()
+    const lines = undo.lines.map(({ id, before }) => ({ id, before }))
+    await prisma.workout.update({
+      where: { id: 'higher' },
+      data: { tss: 77, manuallyEditedFields: ['tss'] }
+    })
+    const held = await restoreLoads(db, userId, lines, { apply: true })
+    expect(held).toMatchObject({ restored: 0, unfinished: 1, changedSince: 1 })
+
+    await restoreLoads(db, userId, lines, { apply: true, includeUnfinished: true })
+    expect(await loads()).toMatchObject({ high: 2000, higher: 77 })
   })
 })
