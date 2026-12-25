@@ -129,6 +129,17 @@ describe('a FIT session without calories or ascent', () => {
     await expect(update({})).resolves.toMatchObject({ calories: 640, elevationGain: 210 })
   })
 
+  it('keeps it when the file has no session at all', async () => {
+    const record = { timestamp: at(0), heart_rate: 120, distance: 0 }
+    vi.mocked(parseFitFile).mockResolvedValue(fit([], [record, { ...record, timestamp: at(60) }]))
+    db.workouts = [
+      { id: 'summary', source: 'wahoo', externalId: '123', calories: 640, elevationGain: 210 }
+    ]
+    await run({ source: 'wahoo', externalId: '123', rawJson: { id: 123, workout_type_id: 0 } })
+
+    expect(db.workouts[0]).toMatchObject({ durationSec: 60, calories: 640, elevationGain: 210 })
+  })
+
   it('stores a stated zero', async () => {
     await expect(update({ total_calories: 0, total_ascent: 0 })).resolves.toMatchObject({
       calories: 0,

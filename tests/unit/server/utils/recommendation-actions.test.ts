@@ -144,6 +144,30 @@ describe('acceptActivityRecommendation sport (CW-1327)', () => {
   })
 })
 
+describe('acceptActivityRecommendation duration and load (CW-1327)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.plannedWorkout.count).mockResolvedValue(1 as any)
+  })
+  const withoutNumbers = (new_type: string) => ({
+    analysisJson: {
+      guardrails: {
+        targetPlannedWorkout: { id: 'planned-1', updatedAt: UPDATED_AT.toISOString() }
+      },
+      suggested_modifications: { new_type }
+    }
+  })
+
+  it('gives a rest day without numbers no duration and no load', async () => {
+    expect(await accept('Rest', withoutNumbers('Rest'))).toMatchObject({ durationSec: 0, tss: 0 })
+  })
+
+  it('keeps those of the workout for another sport without numbers', async () => {
+    const data = await accept('Ride', withoutNumbers('Ride'))
+    expect(data).toMatchObject({ durationSec: undefined, tss: undefined })
+  })
+})
+
 describe('acceptActivityRecommendation at the same time (CW-1327)', () => {
   beforeEach(() => {
     vi.clearAllMocks()

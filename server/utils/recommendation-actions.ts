@@ -67,10 +67,9 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   const title =
     modifications.new_title?.trim() ||
     (type === 'Rest' ? 'Rest Day' : targetWorkout?.title || 'Updated Workout')
-  const durationSec =
-    modifications.new_duration_min !== undefined && modifications.new_duration_min !== null
-      ? Math.round(modifications.new_duration_min * 60)
-      : undefined
+  // A rest day without numbers must not keep the length and load of the old session.
+  const newDurationMin = modifications.new_duration_min ?? (type === 'Rest' ? 0 : undefined)
+  const durationSec = newDurationMin === undefined ? undefined : Math.round(newDurationMin * 60)
 
   const activeWorkoutCountForDate = await prisma.plannedWorkout.count({
     where: {
@@ -107,7 +106,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   const changes = {
     title,
     durationSec,
-    tss: modifications.new_tss,
+    tss: type === 'Rest' ? (modifications.new_tss ?? 0) : modifications.new_tss,
     description: newDescription,
     modifiedLocally: true,
     syncError: null
@@ -132,6 +131,8 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
 
       let workout: PlannedWorkout
       if (targetWorkout) {
+        // Runs before the workout, the lock order of the structure generation: otherwise a deadlock.
+        await supersedeActiveStructureGenerationRuns(targetWorkout.id, tx)
         const [updated] = await tx.plannedWorkout.updateManyAndReturn({
           where: { id: targetWorkout.id, userId, updatedAt: targetWorkout.updatedAt },
           data: {
@@ -143,7 +144,6 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
           }
         })
         if (!updated) throw new WorkoutChangedError()
-        await supersedeActiveStructureGenerationRuns(targetWorkout.id, tx)
         workout = updated
       } else {
         workout = await tx.plannedWorkout.create({

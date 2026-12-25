@@ -24,7 +24,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     recommendation: {
       findMany: vi.fn(),
       create: vi.fn(),
-      update: vi.fn()
+      updateMany: vi.fn(async () => ({ count: 1 }))
     }
   }
 }))
@@ -1419,7 +1419,8 @@ describe('thresholdDetectionService', () => {
       ['a second run', 'LTHR', 'run', [open.ride, open.run], 'rec-run'],
       ['a run after an older one without a profile id', 'FTP', 'run', [open.oldRun], 'rec-old-run'],
       ['the general value from another profile', 'FTP', 'default', [open.ride], 'rec-ride'],
-      ['the maximum heart rate, which all sports share', 'MAX_HR', 'run', [open.ride], 'rec-ride']
+      ['a maximum heart rate of another sport', 'MAX_HR', 'ride', [open.run], null],
+      ['a second maximum heart rate of a run', 'MAX_HR', 'run', [open.ride, open.run], 'rec-run']
     ] as const)('handles %s (CW-1327)', async (_case, metric, profileId, active, updatedId) => {
       vi.mocked(prisma.recommendation.findMany).mockResolvedValue([...active] as any)
       vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue(profiles[0] as any)
@@ -1442,9 +1443,11 @@ describe('thresholdDetectionService', () => {
 
       if (updatedId) {
         expect(prisma.recommendation.create).not.toHaveBeenCalled()
-        expect(vi.mocked(prisma.recommendation.update).mock.calls[0]![0].where.id).toBe(updatedId)
+        expect(vi.mocked(prisma.recommendation.updateMany).mock.calls[0]![0].where.id).toBe(
+          updatedId
+        )
       } else {
-        expect(prisma.recommendation.update).not.toHaveBeenCalled()
+        expect(prisma.recommendation.updateMany).not.toHaveBeenCalled()
         expect(prisma.recommendation.create).toHaveBeenCalledTimes(1)
       }
     })

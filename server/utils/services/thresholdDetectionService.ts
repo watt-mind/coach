@@ -918,7 +918,13 @@ export const thresholdDetectionService = {
       const targetKey = async (recorded: any) => {
         const target = await findThresholdTarget(userId, metric, recorded, prisma)
         if (target.isMissing) return null
-        return target.isOwnThreshold ? target.sportProfile.id : 'general'
+        // The peak of a ride says nothing about the higher maximum of a run.
+        const isPerProfile =
+          target.isOwnThreshold ||
+          (metric === 'MAX_HR' &&
+            target.sportProfile &&
+            target.sportProfile.id !== target.defaultProfile?.id)
+        return isPerProfile ? target.sportProfile.id : 'general'
       }
       const key = await targetKey({ workoutId, sportName, sportProfileId })
       for (const candidate of active) {
@@ -929,25 +935,26 @@ export const thresholdDetectionService = {
       }
     }
 
-    if (existing) {
-      // Update existing recommendation
-      await prisma.recommendation.update({
-        where: { id: existing.id },
-        data: {
-          title,
-          description,
-          generatedAt: new Date(),
-          history: {
-            oldValue,
-            newValue,
-            workoutId,
-            sportName,
-            sportProfileId,
-            workoutDate
+    // The athlete may complete or dismiss it in the meantime; then the new value needs its own.
+    const updated = existing
+      ? await prisma.recommendation.updateMany({
+          where: { id: existing.id, status: 'ACTIVE' },
+          data: {
+            title,
+            description,
+            generatedAt: new Date(),
+            history: {
+              oldValue,
+              newValue,
+              workoutId,
+              sportName,
+              sportProfileId,
+              workoutDate
+            }
           }
-        }
-      })
-    } else {
+        })
+      : null
+    if (!updated?.count) {
       // Create new
       await prisma.recommendation.create({
         data: {

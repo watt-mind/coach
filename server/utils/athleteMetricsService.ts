@@ -439,16 +439,31 @@ export const athleteMetricsService = {
     // The value the detection compared with, in the unit of the recommendation.
     const field = THRESHOLD_FIELDS[metric]!
     const isPace = field === 'thresholdPace'
-    const stored =
-      (sportProfile ?? defaultProfile)?.[field] || (isPace || isOwnThreshold ? null : user[field])
+    const general = isPace ? null : user[field]
+    const stored = (sportProfile ?? defaultProfile)?.[field] || (isOwnThreshold ? null : general)
     const current = stored ? (isPace ? 1000 / stored : stored) : null
     const isSame = (a: number, b: number) => Math.abs(a - b) < 0.5
 
-    if (current !== null && isSame(current, newValue)) return true
+    // The general values also hold for other sports, so one sport can only raise them.
+    const raises = (value: number | null | undefined) => !value || Math.round(newValue) > value
+    const updatesGeneral = !isOwnThreshold && !isPace
+    const updatesUser = updatesGeneral && raises(general)
+    const updatesDefault =
+      updatesGeneral &&
+      !!sportProfile &&
+      !!defaultProfile &&
+      defaultProfile.id !== sportProfile.id &&
+      raises(defaultProfile[field] || general)
+
+    const isApplied = current !== null && isSame(current, newValue)
+    if (isApplied && (recommendation.status === 'COMPLETED' || (!updatesUser && !updatesDefault))) {
+      return true
+    }
 
     // Without a recorded old value: a detection only ever improves on the value of its time.
     const isUnchanged =
       current === null ||
+      isApplied ||
       (typeof history?.oldValue === 'number'
         ? isSame(current, history.oldValue)
         : isPace
@@ -460,15 +475,16 @@ export const athleteMetricsService = {
       )
     }
 
-    if (!isOwnThreshold && Object.keys(userUpdateData).length > 0) {
+    if (updatesUser) {
       await client.user.update({
         where: { id: recommendation.userId },
         data: userUpdateData
       })
     }
 
-    if (defaultProfile && !isOwnThreshold) profilesToUpdate.set(defaultProfile.id, defaultProfile)
-    if (sportProfile) profilesToUpdate.set(sportProfile.id, sportProfile)
+    if (updatesDefault) profilesToUpdate.set(defaultProfile!.id, defaultProfile)
+    const target = sportProfile ?? defaultProfile
+    if (target && !isApplied) profilesToUpdate.set(target.id, target)
 
     for (const profile of profilesToUpdate.values()) {
       // Calculated zones follow the new threshold; custom zones are kept. HR zones depend on
@@ -493,7 +509,7 @@ export const athleteMetricsService = {
       })
     }
 
-    if (metric === 'FTP' && !isOwnThreshold) {
+    if (metric === 'FTP' && updatesUser) {
       await this.syncGoalProgress(recommendation.userId, { ftp: Math.round(newValue) }, client)
     }
 

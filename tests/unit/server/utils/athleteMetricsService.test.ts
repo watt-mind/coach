@@ -384,6 +384,44 @@ describe('athleteMetricsService.applyThresholdRecommendation target and stale va
     expect(updatedProfiles()).toEqual(['run'])
   })
 
+  it.each([
+    ['a ride below', 'ride', 180, 184, false, ['ride']],
+    ['a run above', 'run', 195, 199, true, ['default', 'run']]
+  ])(
+    'with %s the general maximum heart rate, only raises it',
+    async (_case, sportProfileId, oldValue, newValue, updatesUser, updated) => {
+      setUp(
+        [
+          { ...profile.default, maxHr: 195 },
+          { ...profile.ride, maxHr: 180 },
+          { ...profile.run, maxHr: 195 }
+        ],
+        { maxHr: 195 }
+      )
+      await apply('MAX_HR', { oldValue, newValue, sportProfileId })
+
+      expect(updateUserMock).toHaveBeenCalledTimes(updatesUser ? 1 : 0)
+      expect(updatedProfiles()).toEqual(updated)
+    }
+  )
+
+  it('brings the general values up to a profile that has the new value already', async () => {
+    setUp(
+      [
+        { ...profile.default, ftp: 250 },
+        { ...profile.ride, ftp: 262 }
+      ],
+      { ftp: 250 }
+    )
+    const history = { oldValue: 250, newValue: 262, sportProfileId: 'ride' }
+    await expect(apply('FTP', history, 'COMPLETED')).resolves.toBe(true)
+    expect(updateUserMock).not.toHaveBeenCalled()
+
+    await apply('FTP', history)
+    expect(updateUserMock.mock.calls[0]![0].data).toEqual({ ftp: 262 })
+    expect(updatedProfiles()).toEqual(['default'])
+  })
+
   it('writes nothing when the value is already set, also for a completed one', async () => {
     const history = { oldValue: 165, newValue: 170, sportProfileId: 'run' }
 
