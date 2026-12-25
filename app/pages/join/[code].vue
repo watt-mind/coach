@@ -29,7 +29,7 @@
     data: invite,
     pending: loading,
     error: fetchError
-  } = await useFetch<any>((() => `/api/join/${code.value}`) as any, {
+  } = await (useFetch as any)(() => `/api/join/${code.value}`, {
     key: () => `join-invite-${code.value}`
   })
 
