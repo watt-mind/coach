@@ -204,22 +204,14 @@ const ENTERED_LOAD_WHERE = {
   AND: [{ OR: [{ ctl: { not: null } }, { atl: { not: null } }] }, ATHLETE_EDITED_WHERE]
 }
 
-/** What the athlete entered on the days from `first` to `last`, each field on its own. */
-export async function readEnteredLoads(
-  userId: string,
-  prisma: any,
-  first?: Date,
-  last?: Date
-): Promise<Map<number, Partial<Loads>>> {
-  const edits: { date: Date; ctl: number | null; atl: number | null; history: unknown }[] =
-    await prisma.wellness.findMany({
-      where: {
-        userId,
-        date: { ...(first && { gte: first }), ...(last && { lte: last }) },
-        ...ENTERED_LOAD_WHERE
-      },
-      select: { date: true, ctl: true, atl: true, history: true }
-    })
+type EnteredLoads = Map<number, Partial<Loads>>
+
+const ENTERED_LOAD_SELECT = { date: true, ctl: true, atl: true, history: true } as const
+
+/** What the athlete entered, each field on its own, by day. */
+function toEnteredLoads(
+  edits: { date: Date; ctl: number | null; atl: number | null; history: unknown }[]
+): EnteredLoads {
   return new Map(
     edits.map(({ date, ctl, atl, history }) => {
       const fields = athleteEditedFields(history, { ctl, atl })
@@ -230,6 +222,25 @@ export async function readEnteredLoads(
           ...(fields.has('atl') && atl !== null && { atl })
         }
       ]
+    })
+  )
+}
+
+/** What the athlete entered on the days from `first` to `last`, each field on its own. */
+export async function readEnteredLoads(
+  userId: string,
+  prisma: any,
+  first?: Date,
+  last?: Date
+): Promise<EnteredLoads> {
+  return toEnteredLoads(
+    await prisma.wellness.findMany({
+      where: {
+        userId,
+        date: { ...(first && { gte: first }), ...(last && { lte: last }) },
+        ...ENTERED_LOAD_WHERE
+      },
+      select: ENTERED_LOAD_SELECT
     })
   )
 }
@@ -307,6 +318,8 @@ export interface LoadRows {
   completeFrom: Date
   workouts: LoadWorkoutRow[]
   wellness: ({ date: Date } & { [K in keyof Loads]: number | null })[]
+  /** What the athlete entered by hand, by day. */
+  entered: EnteredLoads
 }
 
 /** The history that stored loads are checked against, for the last 30 days and some rest days. */
@@ -320,13 +333,16 @@ export async function loadRowsForUsers(
   const prisma = prismaClient || (await import('./db')).prisma
   const completeFrom = addDays(getUserLocalDate('UTC'), -LOAD_ROWS_DAYS)
   const rows = new Map<string, LoadRows>(
-    userIds.map((userId) => [userId, { completeFrom, workouts: [], wellness: [] }])
+    userIds.map((userId) => [
+      userId,
+      { completeFrom, workouts: [], wellness: [], entered: new Map() }
+    ])
   )
   if (userIds.length === 0) return rows
 
   // A day earlier, because a local day can start before the UTC day of the same date.
   const where = { userId: { in: userIds }, date: { gte: addDays(completeFrom, -1) } }
-  const [workouts, wellness] = await Promise.all([
+  const [workouts, wellness, edits] = await Promise.all([
     prisma.workout.findMany({
       where: { ...where, isDuplicate: false },
       orderBy: { date: 'asc' },
@@ -336,10 +352,17 @@ export async function loadRowsForUsers(
       where,
       orderBy: { date: 'asc' },
       select: { userId: true, date: true, ctl: true, atl: true }
+    }),
+    prisma.wellness.findMany({
+      where: { ...where, ...ENTERED_LOAD_WHERE },
+      select: { userId: true, ...ENTERED_LOAD_SELECT }
     })
   ])
   for (const { userId, ...workout } of workouts) rows.get(userId)?.workouts.push(workout)
   for (const { userId, ...entry } of wellness) rows.get(userId)?.wellness.push(entry)
+  for (const { userId, ...edit } of edits) {
+    for (const [day, loads] of toEnteredLoads([edit])) rows.get(userId)?.entered.set(day, loads)
+  }
   return rows
 }
 
@@ -432,7 +455,8 @@ export async function calculatePMCForDateRange(
     ? storedLoads
     : await correctStoredLoads(userId, prisma, storedLoads, dailyTSS)
   // Also the days with only one value entered, which have no stored loads
-  const enteredLoads = await readEnteredLoads(userId, prisma, firstDay, endDateTime)
+  const enteredLoads =
+    rows?.entered ?? (await readEnteredLoads(userId, prisma, firstDay, endDateTime))
 
   for (let day = firstDay; day <= endDateTime; day = addDays(day, 1)) {
     const dayKey = day.getTime()
