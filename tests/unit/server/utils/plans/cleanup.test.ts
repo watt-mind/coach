@@ -12,6 +12,7 @@ describe('buildWorkoutCleanupQuery', () => {
       userId,
       date: { gte: startDate, lte: endDate },
       ...NOT_COMPLETED,
+      completionStatus: { notIn: ['COMPLETED', 'SKIPPED'] },
       id: { notIn: [] }
     })
   })

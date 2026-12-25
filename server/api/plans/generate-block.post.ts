@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { requireAuth } from '../../utils/auth-guard'
 import { trainingBlockRepository } from '../../utils/repositories/trainingBlockRepository'
+import { isCoveredByActivation } from '../../utils/plans/activation-allowance'
 import { hasPlanEnded } from '../../utils/plans/ended-plan'
 import { checkQuota } from '../../utils/quotas/engine'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
@@ -18,7 +19,10 @@ export default defineEventHandler(async (event) => {
 
   // Verify ownership
   const block = await trainingBlockRepository.getById(blockId, {
-    include: { plan: { select: { userId: true, status: true } } }
+    include: {
+      plan: { select: { userId: true, status: true } },
+      weeks: { select: { explanation: true } }
+    }
   })
 
   if (!block || (block.plan as any).userId !== userId) {
@@ -31,9 +35,12 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const isPrepaid =
+    (block.plan as any).status === 'ACTIVE' && (await isCoveredByActivation(block, userId))
+
   // Check Quota
   try {
-    await checkQuota(userId, 'weekly_plan_generation')
+    if (!isPrepaid) await checkQuota(userId, 'weekly_plan_generation')
   } catch (error: any) {
     if (error.statusCode === 429) {
       throw createError({
@@ -49,6 +56,7 @@ export default defineEventHandler(async (event) => {
     {
       userId,
       blockId: blockId,
+      ...(isPrepaid ? { countsTowardQuota: false } : {}),
       requestedAt: new Date().toISOString()
     },
     {

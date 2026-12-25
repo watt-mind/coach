@@ -214,6 +214,7 @@ ${days}`,
 
 /** The draft was activated, or its activation was undone, after its week was requested. */
 const PLAN_CHANGED_RESULT = { success: false, skipped: true, reason: 'PLAN_CHANGED' }
+const NO_DAYS_LEFT_RESULT = { success: false, reason: 'NO_DAYS_LEFT' }
 const PLAN_ENDED_RESULT = { success: false, skipped: true, reason: 'PLAN_ENDED' }
 
 export async function runGenerateWeeklyPlan(payload: {
@@ -313,6 +314,18 @@ export async function runGenerateWeeklyPlan(payload: {
     effectiveDaysToPlan =
       Math.round((calendarEnd.getTime() - calendarStart.getTime()) / 86400000) + 1
   }
+
+  // What the athlete did or left out on past days stays, so only the rest of a live week is planned.
+  const firstPlannedDay = [
+    formatDateUTC(calendarStart),
+    planFromDate ?? '',
+    isPreview ? '' : formatDateUTC(getUserLocalDate(timezone))
+  ].reduce((latest, date) => (date > latest ? date : latest))
+  if (firstPlannedDay > formatDateUTC(calendarEnd)) {
+    logger.log('This week has no days left to plan, skipping generation', { trainingWeekId })
+    return NO_DAYS_LEFT_RESULT
+  }
+  const hasPastDays = firstPlannedDay > formatDateUTC(calendarStart)
 
   // PlannedWorkout, Wellness and WeeklyTrainingPlan dates are calendar days: compare them with
   // calendarStart and calendarEnd. Completed workouts are instants: use the aligned boundaries.
@@ -440,7 +453,9 @@ export async function runGenerateWeeklyPlan(payload: {
         distanceMeters: true,
         tss: true,
         targetArea: true,
-        completed: true
+        completed: true,
+        completionStatus: true,
+        completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
       }
     }),
 
@@ -462,13 +477,28 @@ export async function runGenerateWeeklyPlan(payload: {
   const userAge = calculateAge(user?.dob)
 
   // Split into Anchors and Context
-  // A completed workout is never replaced, so its day gets nothing new. Other workouts of that day
-  // stay as well, because nothing would take their place.
-  const completedDays = new Set(
-    existingPlannedWorkouts.filter((w) => w.completed).map((w) => formatDateUTC(w.date))
+  // A workout that the athlete completed or skipped is never replaced, so its day gets nothing new.
+  // Other workouts of that day stay as well, because nothing would take their place.
+  type ExistingWorkout = (typeof existingPlannedWorkouts)[number]
+  const isCompleted = (w: ExistingWorkout) =>
+    Boolean(w.completed || w.completionStatus === 'COMPLETED' || w.completedWorkouts?.length)
+  const daysOf = (workouts: ExistingWorkout[]) =>
+    new Set(workouts.map((w) => formatDateUTC(w.date)))
+  const completedDays = daysOf(existingPlannedWorkouts.filter(isCompleted))
+  const skippedDays = daysOf(
+    existingPlannedWorkouts.filter((w) => w.completionStatus === 'SKIPPED' && !isCompleted(w))
   )
-  const isAnchored = (w: { id: string; date: Date }) =>
-    completedDays.has(formatDateUTC(w.date)) || !!anchorWorkoutIds?.includes(w.id)
+  const isAnchored = (w: ExistingWorkout) => {
+    const date = formatDateUTC(w.date)
+    return (
+      date < firstPlannedDay ||
+      completedDays.has(date) ||
+      skippedDays.has(date) ||
+      !!anchorWorkoutIds?.includes(w.id)
+    )
+  }
+  const isNotDone = (w: ExistingWorkout) =>
+    !isCompleted(w) && (w.completionStatus === 'SKIPPED' || formatDateUTC(w.date) < firstPlannedDay)
   const anchoredWorkouts = existingPlannedWorkouts.filter(isAnchored)
   const contextWorkouts = existingPlannedWorkouts.filter((w) => !isAnchored(w))
 
@@ -717,7 +747,7 @@ ${
     ? anchoredWorkouts
         .map(
           (w) =>
-            `- ${formatDateUTC(w.date)}: ${w.title} (${w.type}, ${Math.round((w.durationSec || 0) / 60)}min, ${w.tss ? `${Math.round(w.tss)} TSS` : 'TSS unknown'}) - KEEP THIS.`
+            `- ${formatDateUTC(w.date)}: ${w.title} (${w.type}, ${Math.round((w.durationSec || 0) / 60)}min, ${w.tss ? `${Math.round(w.tss)} TSS` : 'TSS unknown'}) - ${isNotDone(w) ? 'NOT DONE. It adds no load; leave it out of your plan.' : 'KEEP THIS.'}`
         )
         .join('\n')
     : 'None'
@@ -755,7 +785,7 @@ PLANNING PERIOD:
 - Start: ${formatDateUTC(calendarStart)} (YYYY-MM-DD)
 - End: ${formatDateUTC(calendarEnd)} (YYYY-MM-DD)
 - Days to plan: ${effectiveDaysToPlan}
-- Calendar (use it to match weekday names to dates):
+${hasPastDays ? `- First day for new workouts: ${firstPlannedDay}. Add nothing on earlier days.\n` : ''}- Calendar (use it to match weekday names to dates):
 ${calendar}
 
 INSTRUCTIONS:
@@ -768,7 +798,7 @@ INSTRUCTIONS:
    - "Gym" means strength training.
 5. **PROGRESSION**:
    - If User Instructions are absent/minimal, aim for progressive overload based on the current phase.
-   - Weekly TSS target: ${tssTargetText} (unless overridden by instructions). The targetTSS of all days, kept workouts included, must add up to it.
+   - Weekly TSS target: ${tssTargetText} (unless overridden by instructions). The targetTSS of all days, kept workouts included, must add up to it.${hasPastDays ? ' The days before the first day for new workouts count with what was done. Do not move the load they missed to the remaining days.' : ''}
    - Do not state a total TSS or total duration in weekSummary.
 6. **INTENSITY DISTRIBUTION**:
    - Keep the week polarized or pyramidal unless user constraints dictate otherwise.
@@ -863,7 +893,15 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     }
   ]
 
-  let planDays: any[] = Array.isArray((plan as any)?.days) ? (plan as any).days : []
+  // Past days only hold what was done, so that nothing made up for them counts towards the week.
+  const takeDays = (): any[] => {
+    if (!Array.isArray((plan as any)?.days)) return []
+    ;(plan as any).days = (plan as any).days.filter(
+      (d: any) => d.date >= firstPlannedDay || completedDays.has(d.date)
+    )
+    return (plan as any).days
+  }
+  let planDays = takeDays()
   // With planFromDate the instructions come from the app, which wants the budget kept.
   const instructionCheck = await checkAthleteInstructions({
     userId,
@@ -899,7 +937,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     )
     if (Array.isArray((retryPlan as any)?.days) && (retryPlan as any).days.length > 0) {
       plan = retryPlan
-      planDays = (plan as any).days
+      planDays = takeDays()
       volumeViolations = validateGeneratedBlockWeeks([daysToBlockWeek(planDays)], weekTargets)
     }
 
@@ -956,7 +994,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   const workoutsToCreate = daysArray
     // Filter out any days that match an anchored workout date to avoid duplicates if AI ignored instruction
     .filter((d: any) => {
-      if (planFromDate && d.date < planFromDate) return false
+      if (d.date < firstPlannedDay) return false
       if (!anchoredWorkouts.length) return true
 
       // Check if this generated workout conflicts with an anchor
@@ -1085,7 +1123,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
 
   const scope = buildWorkoutCleanupQuery({
     userId,
-    startDate: calendarStart,
+    startDate: new Date(firstPlannedDay),
     endDate: calendarEnd,
     anchorWorkoutIds: [
       ...new Set([...(anchorWorkoutIds || []), ...anchoredWorkouts.map((w) => w.id)])
@@ -1231,7 +1269,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     Array.from(
       { length: effectiveDaysToPlan },
       (_, day) => new Date(calendarStart.getTime() + day * 86400000)
-    ),
+    ).filter((date) => formatDateUTC(date) >= firstPlannedDay),
     'GenerateWeeklyPlan'
   )
 

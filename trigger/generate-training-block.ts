@@ -676,7 +676,7 @@ Return valid JSON matching the schema provided.`
               trainingWeekId: { in: weekIds },
               OR: [
                 { completed: true },
-                { completionStatus: 'COMPLETED' },
+                { completionStatus: { in: ['COMPLETED', 'SKIPPED'] } },
                 { completedWorkouts: { some: { isDuplicate: false } } },
                 { date: { lt: userLocalToday } }
               ]
@@ -691,7 +691,7 @@ Return valid JSON matching the schema provided.`
             // The opposite of the kept rows above, checked again by the delete itself.
             AND: [
               { OR: [{ completed: false }, { completed: null }] },
-              { completionStatus: { not: 'COMPLETED' } },
+              { completionStatus: { notIn: ['COMPLETED', 'SKIPPED'] } },
               { completedWorkouts: { none: { isDuplicate: false } } },
               { date: { gte: userLocalToday } }
             ]
@@ -842,7 +842,7 @@ Return valid JSON matching the schema provided.`
                 }
 
                 const type = normalizeGeneratedWorkoutType(workout.type)
-                // Don't prescribe again what the athlete already did that day.
+                // Don't prescribe again what the athlete already did or skipped that day.
                 const isAlreadyDone = weekKept.some(
                   (kept) =>
                     kept.managedBy !== 'USER' &&

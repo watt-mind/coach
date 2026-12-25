@@ -53,9 +53,16 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Plan not found' })
   }
 
-  if (plan.status !== 'DRAFT' && !plan.isTemplate) {
-    return { success: true, message: 'Plan is already active or archived' }
+  // Repeating the activation of an active plan is fine; an ended draft stays as it is.
+  const answerForNonDraft = (status?: string) => {
+    const message = 'Plan is already active or archived'
+    if (status === 'ACTIVE') return { success: true, message }
+    throw createError({
+      statusCode: 409,
+      message
+    })
   }
+  if (plan.status !== 'DRAFT' && !plan.isTemplate) return answerForNonDraft(plan.status)
 
   if (plan.isTemplate) assertTemplateHasWorkouts(plan as unknown as TemplateContent)
 
@@ -268,7 +275,8 @@ export default defineEventHandler(async (event) => {
     body?.startDate ? { startDate } : {}
   )
   if (!activated) {
-    return { success: true, message: 'Plan is already active or archived' }
+    const current = await trainingPlanRepository.getById(planId, userId)
+    return answerForNonDraft(current?.status)
   }
 
   // 4. Trigger generation only after final activation/confirmation.
@@ -293,7 +301,12 @@ export default defineEventHandler(async (event) => {
       }
     )
 
-  const jobIds: string[] = []
+  // One job per block, in their order. A block that could not be queued has none.
+  const blockJobs: Array<{ blockId: string; jobId: string }> = []
+  const queueBlock = async (index: number) => {
+    const { id: jobId } = await dispatchBlock(index)
+    blockJobs.push({ blockId: plan.blocks[index]!.id, jobId })
+  }
   const failedBlockIds: string[] = []
   let anchorLinks: Array<{ id: string; trainingWeekId: string | null }> = []
   try {
@@ -309,7 +322,7 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    if (plan.blocks.length > 0) jobIds.push((await dispatchBlock(0)).id)
+    if (plan.blocks.length > 0) await queueBlock(0)
   } catch (error) {
     // Nothing is queued: leave the draft as it was, and the current plan in place.
     await trainingPlanRepository.update(planId, userId, {
@@ -327,7 +340,7 @@ export default defineEventHandler(async (event) => {
 
   for (let i = 1; i < plan.blocks.length; i++) {
     try {
-      jobIds.push((await dispatchBlock(i)).id)
+      await queueBlock(i)
     } catch (error) {
       // The plan is under way; this block can be generated from the plan page.
       failedBlockIds.push(plan.blocks[i]!.id)
@@ -354,10 +367,11 @@ export default defineEventHandler(async (event) => {
     console.error(`Failed to archive the previous plans of plan ${planId}:`, error)
   }
 
+  const jobIds = blockJobs.map((job) => job.jobId)
   return {
     success: true,
-    // One job per block, in their order. A block that could not be queued has none.
     ...(jobIds.length > 0 ? { jobId: jobIds[0], jobIds } : {}),
+    blockJobs,
     failedBlockIds
   }
 })

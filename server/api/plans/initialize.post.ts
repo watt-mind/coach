@@ -305,12 +305,14 @@ export default defineEventHandler(async (event) => {
       await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
       const newerPlan = await tx.trainingPlan.findFirst({
         where: { userId, isTemplate: false, createdAt: { gt: requestedAt } },
-        select: { id: true }
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, status: true }
       })
       if (newerPlan) {
         throw createError({
           statusCode: 409,
-          message: 'A newer plan was created in the meantime.'
+          message: 'A newer plan was created in the meantime.',
+          data: { newerPlanId: newerPlan.id, newerPlanStatus: newerPlan.status }
         })
       }
 
