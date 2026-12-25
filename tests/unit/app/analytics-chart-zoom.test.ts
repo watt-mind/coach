@@ -45,7 +45,7 @@ it('picks a range of the workout only when the athlete zooms', async () => {
   const wrapper = mount(ChartRenderer, {
     props: {
       data: data(),
-      config: { analysis: { workoutId: 'w1', mode: 'stream' } },
+      config: { analysis: { workoutId: 'w1', mode: 'stream', alignment: 'distance' } },
       axisUnits: { x: '', y: 'W', y1: '' },
       visualType: 'line'
     }
@@ -58,7 +58,13 @@ it('picks a range of the workout only when the athlete zooms', async () => {
   expect(picked).not.toHaveBeenCalled()
 
   zoomComplete()
-  expect(picked).toHaveBeenCalledExactlyOnceWith({ startX: 60, endX: 120, workoutId: 'w1' })
+  // A pinned chart reports its own unit, whatever the main chart shows.
+  expect(picked).toHaveBeenCalledExactlyOnceWith({
+    startX: 60,
+    endX: 120,
+    alignment: 'distance',
+    workoutId: 'w1'
+  })
 
   // Peak power has the length of an effort on this axis.
   await wrapper.setProps({ config: { analysis: { workoutId: 'w1', mode: 'summary' } } })

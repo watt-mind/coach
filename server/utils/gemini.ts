@@ -25,6 +25,11 @@ import { getLlmOperationSettings } from './ai-operation-settings'
 import { getCurrentTaskExecution } from './task-registry'
 import { enforceSchemaTextLimits } from './llm-text-limits'
 import { buildWorkoutAnalysisFactsV2 } from './workout-analysis-facts'
+import {
+  formatCadenceWithUnit,
+  isRunningCadenceFamily,
+  toCanonicalCadence
+} from '../../shared/cadence'
 
 const google = createGeminiProvider()
 
@@ -1086,8 +1091,10 @@ export function buildWorkoutSummary(
       if (w.maxHr) lines.push(`- **Max HR**: ${w.maxHr} bpm`)
 
       // Cadence
-      if (w.averageCadence) lines.push(`- **Average Cadence**: ${w.averageCadence} rpm`)
-      if (w.maxCadence) lines.push(`- **Max Cadence**: ${w.maxCadence} rpm`)
+      const cadence = (value: number) =>
+        formatCadenceWithUnit(toCanonicalCadence(value, isRunningCadenceFamily(w.type)), w.type)
+      if (w.averageCadence) lines.push(`- **Average Cadence**: ${cadence(w.averageCadence)}`)
+      if (w.maxCadence) lines.push(`- **Max Cadence**: ${cadence(w.maxCadence)}`)
 
       // Training load & intensity
       if (w.tss) lines.push(`- **TSS**: ${Math.round(w.tss)}`)

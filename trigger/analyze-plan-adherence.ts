@@ -23,6 +23,12 @@ import {
   getOwnedAnalysisStatuses,
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
+import {
+  formatCadenceWithUnit,
+  isRunningCadenceFamily,
+  resolveCadenceUnit,
+  toCanonicalCadence
+} from '../shared/cadence'
 
 interface AdherenceAnalysis {
   overallScore: number
@@ -155,7 +161,11 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
       - Duration: ${Math.round(workout.durationSec / 60)}m
       - Training load: ${formatStressScore(workout) || 'N/A'}
       - Avg Power: ${workout.averageWatts || 'N/A'}W
-      - Avg Cadence: ${workout.averageCadence || 'N/A'}rpm
+      - Avg Cadence: ${formatCadenceWithUnit(
+        toCanonicalCadence(workout.averageCadence || null, isRunningCadenceFamily(workout.type)),
+        workout.type,
+        ''
+      )}
       - Norm Power: ${workout.normalizedPower || 'N/A'}W
       - Avg HR: ${workout.averageHr || 'N/A'}bpm
       - Description: ${workout.description || 'N/A'}
@@ -188,7 +198,7 @@ ${formatAthleteIdentity(workout.user)}
       5. For planned intensity, trust numeric structured values (power/hr/pace) as source of truth. Do NOT infer targets from step names/titles.
       6. If actual intervals come from stream-detected fallback, treat them as the best available execution evidence rather than assuming the workout was unstructured.
       7. Cadence adherence is a first-class scoring dimension when cadence is prescribed. Score cadence directly using the detected cadence facts and actual interval cadence values, not the whole-workout average cadence alone.
-      8. For steady cadence targets, treat +/- 5 rpm as on-target. For warmup/cooldown ramps, use a looser judgement based on average cadence and trend consistency.
+      8. For steady cadence targets, treat +/- 5 ${resolveCadenceUnit(workout.type)} as on-target. For warmup/cooldown ramps, use a looser judgement based on average cadence and trend consistency.
       9. Weight the final adherence score approximately as: duration 25%, intensity 30%, execution 25%, cadence 20% when cadence is prescribed and Cadence Assessable is Yes. Otherwise leave cadence out of the score and weight the other three proportionally; if it was prescribed, say it could not be assessed rather than that it was missed.
       10. "impact" should describe how the deviation affects the training stimulus (e.g. "Reduced aerobic benefit", "Excessive fatigue risk").
       

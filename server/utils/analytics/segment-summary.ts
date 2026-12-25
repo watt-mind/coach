@@ -1,4 +1,5 @@
 import { prisma } from '../db'
+import { percentCompleteAxis } from './percent-complete'
 import { workoutStreamRepository } from '../repositories/workoutStreamRepository'
 import { calculateZoneSeconds } from '../training-metrics'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
@@ -183,8 +184,7 @@ export async function calculateSegmentSummary(
 
   let alignmentStream: number[]
   if (range.alignment === 'percent_complete') {
-    const maxTime = time[time.length - 1] || 1
-    alignmentStream = time.map((t) => (t / maxTime) * 100)
+    alignmentStream = percentCompleteAxis(time)
   } else {
     alignmentStream = range.alignment === 'elapsed_time' ? time : distance
   }
