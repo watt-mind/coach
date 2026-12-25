@@ -150,4 +150,22 @@ describe('useUserStore Pinia Store', () => {
     expect(store.dataSyncStatus).toEqual({ latestWellnessDate: '2026-11-11' })
     expect(store.missingFields).toEqual(['height'])
   })
+
+  it.each([
+    [500, { id: 'shown' }],
+    [401, null]
+  ])(
+    'keeps the shown profile when a refresh fails with %s, unless signed out',
+    async (statusCode, expected) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.stubGlobal('$fetch', vi.fn().mockRejectedValue({ statusCode }))
+      const store = useUserStore()
+      store.profile = { id: 'shown' }
+
+      await store.fetchProfile(true)
+
+      expect(store.profile).toEqual(expected)
+      expect(store.loading).toBe(false)
+    }
+  )
 })

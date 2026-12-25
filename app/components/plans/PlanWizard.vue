@@ -1220,7 +1220,7 @@
   const emit = defineEmits(['close', 'plan-created'])
   const toast = useToast()
   const upgradeModal = useUpgradeModal()
-  const { getUserLocalDate, timezone, calculateAge } = useFormat()
+  const { getUserLocalDate, timezone } = useFormat()
   const userStore = useUserStore()
 
   // State
@@ -1286,10 +1286,8 @@
   const startingPhase = ref('BASE')
 
   // Determine age-based recommendation
-  const userAge = computed(() => {
-    if (!userStore.profile?.dob) return 0
-    return calculateAge(userStore.profile.dob)
-  })
+  // The dashboard profile carries the age, not the birth date. 0 means unknown.
+  const userAge = computed(() => userStore.profile?.age || 0)
 
   watch(
     userAge,
@@ -1561,10 +1559,10 @@
     if (volumeHours.value > 10) {
       aiRecommendation.value = t.value('wizard_rec_high_volume')
       strategy.value = 'POLARIZED'
-    } else if (isEventBased.value && selectedGoal.value?.eventDate) {
-      // Check time to event
+    } else if (isEventBased.value && endDate.value) {
+      // Check time to event. A goal linked to an event has no date of its own, `endDate` has it.
       const weeks =
-        (new Date(selectedGoal.value.eventDate).getTime() - getUserLocalDate().getTime()) /
+        (new Date(endDate.value).getTime() - getUserLocalDate().getTime()) /
         (1000 * 60 * 60 * 24 * 7)
       if (weeks < 8) {
         aiRecommendation.value = t.value('wizard_rec_block')

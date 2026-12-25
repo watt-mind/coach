@@ -309,4 +309,44 @@ describe('POST /api/integrations/sync', () => {
       )
     })
   })
+
+  it.each([
+    [false, '2025-03-10T00:00:00.000Z'],
+    [true, '2026-03-03T00:00:00.000Z']
+  ])(
+    'asks Intervals.icu for the first import until it succeeded (%s)',
+    async (initialSyncCompleted, startDate) => {
+      const handler = await getHandler()
+      prismaMock.integration.findUnique.mockResolvedValue({
+        id: 'integration-intervals',
+        provider: 'intervals',
+        initialSyncCompleted
+      })
+
+      await handler({ body: { provider: 'intervals' } } as any)
+
+      expect(tasks.trigger).toHaveBeenCalledWith(
+        'ingest-intervals',
+        expect.objectContaining({ startDate }),
+        expect.any(Object)
+      )
+    }
+  )
+
+  it('keeps a range the athlete picked during the first import', async () => {
+    const handler = await getHandler()
+    prismaMock.integration.findUnique.mockResolvedValue({
+      id: 'integration-intervals',
+      provider: 'intervals',
+      initialSyncCompleted: false
+    })
+
+    await handler({ body: { provider: 'intervals', days: 30 } } as any)
+
+    expect(tasks.trigger).toHaveBeenCalledWith(
+      'ingest-intervals',
+      expect.objectContaining({ startDate: '2026-02-08T00:00:00.000Z' }),
+      expect.any(Object)
+    )
+  })
 })

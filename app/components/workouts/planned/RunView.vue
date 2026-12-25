@@ -69,6 +69,8 @@
     getWorkoutChartPreference,
     resolveWorkoutChartSportSettings
   } from '~/utils/workoutChartContext'
+  import { flattenWorkoutSteps } from '~/utils/workout-analytics'
+  import { targetMidpoint, toThresholdShare } from '~/utils/workout-target-share'
   import { paceToMps } from '#shared/structured-workout-contract'
 
   const { t } = useTranslate('planned-workout')
@@ -336,25 +338,21 @@
   })
 
   const avgIntensity = computed(() => {
-    const steps = props.workout.structuredWorkout?.steps
-    if (!steps?.length) return 0
+    const steps = flattenWorkoutSteps(props.workout.structuredWorkout?.steps)
+    if (!steps.length) return 0
 
-    const normalizeHrIntensity = (heartRate: any) => {
-      if (!heartRate) return null
-      const units = String(heartRate?.units || '')
-        .trim()
-        .toLowerCase()
-      if (units === 'hr_zone' || units === 'zone') {
-        const zone = Number(heartRate?.value)
-        if (Number.isFinite(zone) && zone > 0) {
-          return Math.max(0.45, Math.min(1.25, 0.45 + zone * 0.1))
-        }
-      }
-      if (typeof heartRate?.value === 'number') {
-        const value = Number(heartRate.value)
-        return value > 2 ? value / 100 : value
-      }
-      return null
+    const settings = effectiveSportSettings.value
+    const references = {
+      ftp: Number(settings?.ftp || props.userFtp || 0),
+      lthr: Number(settings?.lthr || 0),
+      maxHr: Number(settings?.maxHr || 0),
+      thresholdPace: Number(settings?.thresholdPace || 0)
+    }
+    // Watts and bpm say nothing about intensity without a threshold to compare them with.
+    const toShare = (target: any, metric: 'power' | 'heartRate', zones: any) => {
+      if (getTargetMidpoint(target) === null) return null
+      const share = toThresholdShare(target, metric, references, zones)
+      return share.absolute ? null : targetMidpoint(share)
     }
 
     let totalWeighted = 0
@@ -363,12 +361,8 @@
     steps.forEach((step: any) => {
       const duration = step.durationSeconds || step.duration || 60
       const intensity =
-        normalizeHrIntensity(step.heartRate) ||
-        (typeof step.power?.value === 'number'
-          ? step.power.value > 3
-            ? step.power.value / 100
-            : step.power.value
-          : null) ||
+        toShare(step.heartRate, 'heartRate', settings?.hrZones) ||
+        toShare(step.power, 'power', settings?.powerZones) ||
         (() => {
           const normalizedPace = normalizePaceTarget(step.pace)
           const paceMid = getTargetMidpoint(normalizedPace)

@@ -69,6 +69,17 @@ export default defineEventHandler(async (event) => {
   const data = result.data
   const userId = user.id
 
+  // Only the changes of a stored profile: it can't be created again from them if it was deleted.
+  const partialIds = (data.sportSettings ?? []).flatMap(({ id, types }) =>
+    id && !types ? [id] : []
+  )
+  if (partialIds.length > 0) {
+    const stored = await sportSettingsRepository.getByUserId(userId)
+    if (!partialIds.every((id) => stored.some((setting: any) => setting.id === id))) {
+      throw createError({ statusCode: 404, message: 'Sport settings not found' })
+    }
+  }
+
   try {
     const { sportSettings, deletedSportSettingIds, hrZones, powerZones, ...profile } = data
 

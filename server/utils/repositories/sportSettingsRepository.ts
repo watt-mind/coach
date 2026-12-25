@@ -62,38 +62,74 @@ function changedUserMetrics(existing: any, setting: any, saved: any) {
   )
 }
 
+/** In m/s. Calculated pace zones end here, and no athlete is faster. */
+const MAX_PACE_ZONE_MPS = 20
+
+/**
+ * Intervals.icu has historically returned pace zones in metres/minute, while Coach Watts stores and
+ * consumes pace as m/s. The stored row stays as it is, but every caller gets m/s.
+ */
+function normalizePace(setting: any) {
+  const pace = Number(setting.thresholdPace || 0)
+  const zones: any[] = Array.isArray(setting.paceZones) ? setting.paceZones : []
+  const fastest = Math.max(
+    ...zones.flatMap((zone) => [Number(zone?.min), Number(zone?.max)]).filter(Number.isFinite),
+    0
+  )
+  const isPerMinute = pace > 0 && fastest > MAX_PACE_ZONE_MPS && fastest > pace * 20
+  if (!isPerMinute) return setting
+
+  const toMps = (value: any) => (Number.isFinite(Number(value)) ? Number(value) / 60 : value)
+  return {
+    ...setting,
+    // The threshold itself mostly came in m/s.
+    thresholdPace: pace > MAX_PACE_ZONE_MPS ? pace / 60 : setting.thresholdPace,
+    paceZones: zones.map((zone) => ({ ...zone, min: toMps(zone?.min), max: toMps(zone?.max) }))
+  }
+}
+
+/**
+ * A row in metres/minute is recognised by its pace and zones together. When one of them is written in
+ * m/s, the other has to be too.
+ */
+function convertedPace(stored: any, setting: any, zones: any) {
+  const inMps = normalizePace(stored)
+  if (inMps === stored || (setting.thresholdPace === undefined && !zones.paceZones)) return {}
+  return {
+    thresholdPace:
+      setting.thresholdPace === undefined ? inMps.thresholdPace : setting.thresholdPace,
+    paceZones: zones.paceZones || inMps.paceZones
+  }
+}
+
+const METRICS = ['ftp', 'lthr', 'maxHr', 'thresholdPace'] as const
+const ZONES = ['powerZones', 'hrZones', 'paceZones'] as const
+const filledFields = (setting: any) =>
+  METRICS.filter((key) => setting[key]).length + ZONES.filter((key) => setting[key]?.length).length
+
+/**
+ * Copied accounts can hold a second Default profile. Only the fuller one is used, then the older one;
+ * the rows stay as they are.
+ */
+function withoutExtraDefaults(settings: any[]) {
+  const [main] = settings
+    .filter((setting) => setting.isDefault)
+    .sort(
+      (a, b) =>
+        filledFields(b) - filledFields(a) ||
+        Number(a.createdAt) - Number(b.createdAt) ||
+        String(a.id).localeCompare(String(b.id))
+    )
+  return settings.filter((setting) => !setting.isDefault || setting === main)
+}
+
 function normalizePersistedSetting(setting: any) {
   if (!setting) return setting
   const { targetPolicy, loadPreference, targetFormatPolicy } =
     resolveTargetPolicyAndLoadPreference(setting)
 
-  // Intervals.icu has historically returned running pace-zone bounds in
-  // metres/minute, while Coach Watts stores and consumes pace as m/s. Keep
-  // the persisted database value untouched, but normalize the repository
-  // representation so every caller receives one canonical unit.
-  const thresholdPace = Number(setting.thresholdPace || 0)
-  const paceZones = Array.isArray(setting.paceZones) ? setting.paceZones : []
-  const paceZoneValues = paceZones.flatMap((zone: any) => [Number(zone?.min), Number(zone?.max)])
-  const maxPaceZoneValue = Math.max(
-    ...paceZoneValues.filter((value: number) => Number.isFinite(value)),
-    0
-  )
-  const paceZonesAreMetersPerMinute = thresholdPace > 0 && maxPaceZoneValue > thresholdPace * 20
-  const normalizedThresholdPace =
-    paceZonesAreMetersPerMinute && Number.isFinite(thresholdPace) && thresholdPace > 0
-      ? thresholdPace / 60
-      : setting.thresholdPace
-
   return {
-    ...setting,
-    thresholdPace: normalizedThresholdPace,
-    paceZones: paceZonesAreMetersPerMinute
-      ? paceZones.map((zone: any) => ({
-          ...zone,
-          min: Number.isFinite(Number(zone?.min)) ? Number(zone.min) / 60 : zone?.min,
-          max: Number.isFinite(Number(zone?.max)) ? Number(zone.max) / 60 : zone?.max
-        }))
-      : setting.paceZones,
+    ...normalizePace(setting),
     targetPolicy,
     loadPreference,
     targetFormatPolicy
@@ -110,7 +146,7 @@ export const sportSettingsRepository = {
       where: { userId },
       orderBy: { isDefault: 'desc' } // Default first
     })
-    const normalizedSettings = settings.map(normalizePersistedSetting)
+    const normalizedSettings = withoutExtraDefaults(settings).map(normalizePersistedSetting)
 
     // Lazy create Default if missing
     if (!normalizedSettings.some((s: any) => s.isDefault)) {
@@ -161,6 +197,7 @@ export const sportSettingsRepository = {
           }
         },
         update: {
+          isDefault: true,
           ftp: legacyProfile.ftp,
           lthr: legacyProfile.lthr,
           maxHr: legacyProfile.maxHr,
@@ -251,11 +288,6 @@ export const sportSettingsRepository = {
     const results = []
 
     for (const setting of settingsPayload) {
-      // Prevent unsetting isDefault on the default profile if payload tries to
-      if (setting.isDefault === false && setting.externalId?.startsWith('default_')) {
-        setting.isDefault = true
-      }
-
       // Logic to find existing record
       if (setting.id) {
         const existing = await prisma.sportSettings.findUnique({ where: { id: setting.id } })
@@ -263,7 +295,7 @@ export const sportSettingsRepository = {
           if (existing.userId !== userId) {
             throw createError({ statusCode: 404, message: 'Sport settings not found' })
           }
-          const zones = resolveZonesForUpdate(existing, setting)
+          const zones = resolveZonesForUpdate(normalizePace(existing), setting)
           const updated = await prisma.sportSettings.update({
             where: { id: existing.id, userId },
             data: {
@@ -285,10 +317,11 @@ export const sportSettingsRepository = {
               restingHr: setting.restingHr,
               hrLoadType: setting.hrLoadType,
               thresholdPace: setting.thresholdPace,
-              paceZones: setting.paceZones || undefined,
+              paceZones: zones.paceZones,
               warmupTime: setting.warmupTime,
               cooldownTime: setting.cooldownTime,
               zoneConfiguration: setting.zoneConfiguration || undefined,
+              ...convertedPace(existing, setting, zones),
               ...resolveTargetUpdate(existing, setting)
             }
           })
@@ -317,7 +350,7 @@ export const sportSettingsRepository = {
           }
         })
         // A threshold may arrive without zones; an empty result leaves the stored ones.
-        const zones = current ? resolveZonesForUpdate(current, setting) : setting
+        const zones = current ? resolveZonesForUpdate(normalizePace(current), setting) : setting
         // Use upsert to handle race conditions
         const upserted = await prisma.sportSettings.upsert({
           where: {
@@ -346,15 +379,18 @@ export const sportSettingsRepository = {
             restingHr: setting.restingHr,
             hrLoadType: setting.hrLoadType,
             thresholdPace: setting.thresholdPace,
-            paceZones: setting.paceZones || undefined,
+            paceZones: zones.paceZones || undefined,
             warmupTime: setting.warmupTime,
             cooldownTime: setting.cooldownTime,
             zoneConfiguration: setting.zoneConfiguration || undefined,
+            ...(current ? convertedPace(current, setting, zones) : {}),
             ...resolveTargetUpdate(current, setting)
           },
           create: {
             userId,
             ...setting,
+            // Only createDefault makes the Default profile, so that there is one.
+            isDefault: false,
             loadPreference,
             source: setting.source,
             externalId: setting.externalId,
@@ -380,6 +416,7 @@ export const sportSettingsRepository = {
         data: {
           userId,
           ...setting,
+          isDefault: false,
           loadPreference,
           targetPolicy: toPrismaInputJsonValue(targetPolicy),
           targetFormatPolicy: toPrismaInputJsonValue(targetFormatPolicy),

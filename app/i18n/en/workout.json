@@ -157,7 +157,7 @@
   "charts_scores_30d": "Workout scores (30d)",
   "charts_volume_8w": "Weekly volume (8w)",
   "chart_strength_block": "Strength block",
-  "chart_step_inferred": "{step} @ {cadence} rpm (inferred)",
+  "chart_step_inferred": "{step} @ {cadence} (inferred)",
   "chart_steps_title": "Workout steps",
   "chart_settings_title": "{title} settings",
   "chart_settings_type": "Chart type",

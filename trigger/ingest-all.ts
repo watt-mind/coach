@@ -3,9 +3,10 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { triggerWorkoutDeduplicationIfEnabled } from '../server/utils/trigger-workout-deduplication'
 import { getUserLocalDate, getUserTimezone } from '../server/utils/date'
-import { getSyncEnd } from '../server/utils/sync-range'
+import { getSyncEnd, getSyncStart } from '../server/utils/sync-range'
 import { INSIGHT_RUN_LIMIT_MS } from '../shared/onboarding-status'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
+import { isDailyEmailRecommendationCurrent } from '../server/utils/recommendation-inputs'
 import { auditLogRepository } from '../server/utils/repositories/auditLogRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import type { IngestionResult } from './types'
@@ -87,7 +88,12 @@ export const ingestAllTask = task({
         reachesToday && integration.provider !== 'intervals'
           ? getSyncEnd(integration.provider, timezone).toISOString()
           : endDate
-      const taskPayload = { userId, startDate, endDate: providerEndDate }
+      const providerStartDate = getSyncStart(integration, new Date(startDate), timezone)
+      const taskPayload = {
+        userId,
+        startDate: providerStartDate.toISOString(),
+        endDate: providerEndDate
+      }
 
       switch (integration.provider) {
         case 'strava':
@@ -501,6 +507,12 @@ export const ingestAllTask = task({
               '⏭️ Skipping daily recommendation: already running for user (concurrency guard)',
               { userId }
             )
+          } else if (
+            await isDailyEmailRecommendationCurrent(userId, getUserLocalDate(timezone, new Date()))
+          ) {
+            logger.log('⏭️ Skipping daily recommendation: nothing new since the one of today', {
+              userId
+            })
           } else {
             logger.log('🤖 [Auto-Analyze] Wellness updated: Triggering daily recommendation...')
 
