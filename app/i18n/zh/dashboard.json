@@ -879,5 +879,9 @@
   "task_status_running": "进行中",
   "task_status_done": "已完成",
   "task_status_failed": "失败",
-  "task_status_canceled": "已取消"
+  "task_status_canceled": "已取消",
+  "checkin_loading_recovery": "正在查看你的恢复情况…",
+  "checkin_loading_training": "正在查看你最近的训练…",
+  "checkin_loading_events": "正在查看你接下来的赛事…",
+  "checkin_loading_questions": "正在准备你的问题…"
 }

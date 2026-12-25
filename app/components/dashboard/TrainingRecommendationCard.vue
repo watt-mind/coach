@@ -58,7 +58,7 @@
                   <span class="flex flex-wrap items-center gap-x-2">
                     <span
                       class="break-words font-semibold text-highlighted transition-colors group-hover:text-primary"
-                      :class="decision ? 'text-lg' : 'text-2xl leading-8 sm:text-3xl sm:leading-9'"
+                      :class="decision ? 'text-lg' : 'text-xl leading-7 sm:text-3xl sm:leading-9'"
                       >{{ workout.title }}</span
                     >
                     <UBadge
@@ -75,7 +75,7 @@
                 </span>
               </span>
               <MiniWorkoutChart
-                v-if="workout.structuredWorkout && workout.type !== 'Rest'"
+                v-if="hasIntensityChart(workout)"
                 class="h-20 w-full sm:h-36"
                 :workout="workout"
                 :sport-settings="getChartSportSettings(workout)"
@@ -330,6 +330,13 @@
   import type { RecoveryContextItem, RecoveryContextSourceType } from '~/types/recovery-context'
 
   const { activityTypeLabel } = useEnumLabel()
+
+  /** Strength sessions have sets instead of an intensity over time, so there is nothing to draw. */
+  const hasIntensityChart = (workout: any) =>
+    workout.type !== 'Rest' &&
+    Boolean(workout.structuredWorkout) &&
+    !workout.structuredWorkout.exercises?.length &&
+    !workout.structuredWorkout.blocks?.length
 
   const { t } = useTranslate('dashboard')
 

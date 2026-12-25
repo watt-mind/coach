@@ -431,7 +431,7 @@
     message: currentLoadingMessage,
     start: startMessages,
     stop: stopMessages
-  } = useLoadingMessages('daily-checkin')
+  } = useLoadingMessages()
 
   const isPending = computed(() => {
     return checkin.value?.status === 'PENDING' || checkin.value?.status === 'PROCESSING'

@@ -543,7 +543,7 @@
   "architect_create": "Crea",
   "architect_category": "Categoria",
   "architect_discipline_mix": "Mix di discipline",
-  "architect_drag_items_from": "Trascina elementi da {folder}",
+  "architect_drag_items_from": "Trascina un allenamento su un giorno",
   "architect_expand": "Espandi",
   "architect_expand_drawer": "Espandi pannello",
   "architect_edit": "Modifica",
@@ -708,5 +708,6 @@
   "architect_default_phase": "Nuova fase",
   "architect_time": "Tempo",
   "architect_summary": "Riepilogo",
-  "architect_open": "Apri"
+  "architect_open": "Apri",
+  "dashboard_keep_plan": "Mantieni il piano"
 }

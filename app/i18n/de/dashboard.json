@@ -879,5 +879,9 @@
   "task_status_running": "Läuft",
   "task_status_done": "Fertig",
   "task_status_failed": "Fehlgeschlagen",
-  "task_status_canceled": "Abgebrochen"
+  "task_status_canceled": "Abgebrochen",
+  "checkin_loading_recovery": "Deine Erholung wird geprüft…",
+  "checkin_loading_training": "Dein letztes Training wird ausgewertet…",
+  "checkin_loading_events": "Deine nächsten Events werden geprüft…",
+  "checkin_loading_questions": "Deine Fragen werden vorbereitet…"
 }

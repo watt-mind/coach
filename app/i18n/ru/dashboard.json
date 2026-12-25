@@ -879,5 +879,9 @@
   "task_status_running": "Выполняется",
   "task_status_done": "Готово",
   "task_status_failed": "Ошибка",
-  "task_status_canceled": "Отменено"
+  "task_status_canceled": "Отменено",
+  "checkin_loading_recovery": "Проверяем ваше восстановление…",
+  "checkin_loading_training": "Смотрим ваши последние тренировки…",
+  "checkin_loading_events": "Смотрим ваши ближайшие события…",
+  "checkin_loading_questions": "Готовим ваши вопросы…"
 }

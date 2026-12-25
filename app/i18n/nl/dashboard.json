@@ -879,5 +879,9 @@
   "task_status_running": "Bezig",
   "task_status_done": "Klaar",
   "task_status_failed": "Mislukt",
-  "task_status_canceled": "Geannuleerd"
+  "task_status_canceled": "Geannuleerd",
+  "checkin_loading_recovery": "Je herstel wordt bekeken…",
+  "checkin_loading_training": "Je recente trainingen worden bekeken…",
+  "checkin_loading_events": "Je volgende evenementen worden bekeken…",
+  "checkin_loading_questions": "Je vragen worden voorbereid…"
 }

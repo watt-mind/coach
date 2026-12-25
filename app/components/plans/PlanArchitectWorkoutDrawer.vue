@@ -39,7 +39,7 @@
               {{ t('architect_workouts_drawer') }}
             </div>
             <div class="truncate text-xs text-muted">
-              {{ t('architect_drag_items_from', { folder: selectedFolderLabel.toLowerCase() }) }}
+              {{ t('architect_drag_items_from') }}
             </div>
           </div>
         </div>

@@ -543,7 +543,7 @@
   "architect_create": "创建",
   "architect_category": "类别",
   "architect_discipline_mix": "项目构成",
-  "architect_drag_items_from": "从 {folder} 拖动项目",
+  "architect_drag_items_from": "将训练拖到某一天",
   "architect_expand": "展开",
   "architect_expand_drawer": "展开抽屉",
   "architect_edit": "编辑",
@@ -708,5 +708,6 @@
   "architect_default_phase": "新阶段",
   "architect_time": "时间",
   "architect_summary": "汇总",
-  "architect_open": "展开"
+  "architect_open": "展开",
+  "dashboard_keep_plan": "保留计划"
 }

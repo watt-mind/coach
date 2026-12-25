@@ -879,5 +879,9 @@
   "task_status_running": "In corso",
   "task_status_done": "Fatto",
   "task_status_failed": "Non riuscito",
-  "task_status_canceled": "Annullato"
+  "task_status_canceled": "Annullato",
+  "checkin_loading_recovery": "Controllo del tuo recupero…",
+  "checkin_loading_training": "Analisi dei tuoi ultimi allenamenti…",
+  "checkin_loading_events": "Controllo dei tuoi prossimi eventi…",
+  "checkin_loading_questions": "Preparazione delle tue domande…"
 }

@@ -879,5 +879,9 @@
   "task_status_running": "実行中",
   "task_status_done": "完了",
   "task_status_failed": "失敗",
-  "task_status_canceled": "キャンセル済み"
+  "task_status_canceled": "キャンセル済み",
+  "checkin_loading_recovery": "回復の状態を確認しています…",
+  "checkin_loading_training": "最近のトレーニングを確認しています…",
+  "checkin_loading_events": "今後のイベントを確認しています…",
+  "checkin_loading_questions": "質問を準備しています…"
 }

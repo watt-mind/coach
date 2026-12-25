@@ -879,5 +879,9 @@
   "task_status_running": "Folyamatban",
   "task_status_done": "Kész",
   "task_status_failed": "Sikertelen",
-  "task_status_canceled": "Megszakítva"
+  "task_status_canceled": "Megszakítva",
+  "checkin_loading_recovery": "A regenerációd ellenőrzése…",
+  "checkin_loading_training": "A legutóbbi edzéseid áttekintése…",
+  "checkin_loading_events": "A következő eseményeid áttekintése…",
+  "checkin_loading_questions": "A kérdéseid előkészítése…"
 }

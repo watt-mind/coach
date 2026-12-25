@@ -23,7 +23,8 @@
           <UTextarea
             v-model="instructions"
             :placeholder="t('ai_instructions_placeholder')"
-            class="w-full h-32"
+            class="w-full"
+            :rows="4"
             autofocus
           />
         </UFormField>
@@ -52,13 +53,12 @@
                 @click.stop
               />
               <div class="flex-1 text-xs">
-                <div class="flex justify-between">
-                  <span class="font-medium">{{ workout.title }}</span>
-                  <span class="text-muted">{{
+                <div class="flex justify-between gap-3">
+                  <span class="font-medium line-clamp-2">{{ workout.title }}</span>
+                  <span class="shrink-0 text-muted">{{
                     formatLocalizedDate(workout.date, {
                       month: 'short',
                       day: 'numeric',
-                      year: 'numeric',
                       timeZone: 'UTC'
                     })
                   }}</span>

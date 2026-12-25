@@ -464,6 +464,8 @@
   "validation_required": "Töltsd ki ezt a mezőt.",
   "validation_phone": "Adj meg egy érvényes telefonszámot.",
   "validation_review_fields": "Ellenőrizd a megjelölt mezőket.",
+  "enum_athlete": "Sportoló",
+  "enum_coach": "Edző",
   "enum_pending": "Függőben",
   "enum_processing": "Feldolgozás alatt",
   "enum_completed": "Kész",
