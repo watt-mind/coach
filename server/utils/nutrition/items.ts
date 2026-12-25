@@ -1,4 +1,10 @@
 /** Edits to stored food items, shared by the items endpoint and the chat tools. */
+import {
+  parseQuantity,
+  portionFactor,
+  portionOf,
+  scaleNutrient
+} from '../../../shared/food-portion'
 import { normalizeFluidFields } from './totals'
 
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
@@ -32,28 +38,46 @@ const REPLACED_FIELDS = [
   'addsToSyncedTotal'
 ]
 
-/** The stored values the edit does not give, brought to the new amount of the same unit. */
+/**
+ * The stored values the edit does not give, brought to the new amount of the same unit. Null when
+ * there is nothing to scale.
+ */
 function scaledToAmount(stored: Record<string, any>, edit: Record<string, any>) {
-  const from = Number(stored.amount)
-  const to = Number(edit.amount)
-  const unitChanged = edit.unit !== undefined && edit.unit !== (stored.unit ?? '')
-  const scaled: Record<string, number> = {}
-  // Nothing to scale from, and scaling to zero could not be undone
-  if (!(from > 0) || !(to > 0) || from === to || unitChanged) return scaled
+  const to =
+    edit.amount !== undefined
+      ? { amount: Number(edit.amount), unit: String(edit.unit ?? stored.unit ?? '') }
+      : edit.unit === undefined
+        ? parseQuantity(edit.quantity)
+        : null
+  const factor = portionFactor(portionOf(stored), to)
+  if (!factor) return null
 
   // The fluid fields name one volume: a given one must not be outweighed by a scaled other
   const fluidGiven = FLUID_FIELDS.some((field) => edit[field] !== undefined)
+  const scaled: Record<string, number> = {}
 
   for (const field of PORTION_FIELDS) {
     const value = stored[field]
     if (edit[field] !== undefined || value == null || value === '') continue
     if (fluidGiven && FLUID_FIELDS.includes(field)) continue
     if (Number.isFinite(Number(value))) {
-      scaled[field] = Math.round(((Number(value) * to) / from) * 10) / 10
+      scaled[field] = scaleNutrient(Number(value), factor)
     }
   }
 
   return scaled
+}
+
+/**
+ * An edit of the quantity text alone, with the amount and unit it names. Food that has only the
+ * text keeps it so while the unit stays: its values are scaled by the text.
+ */
+function withQuantityAsAmount(stored: Record<string, any>, edit: Record<string, any>) {
+  const portion = parseQuantity(edit.quantity)
+  if (!portion || edit.amount !== undefined || edit.unit !== undefined) return edit
+  if (edit.quantity === stored.quantity) return edit
+  if (stored.amount == null && portionFactor(portionOf(stored), portion)) return edit
+  return { ...edit, ...portion }
 }
 
 /**
@@ -64,9 +88,11 @@ function scaledToAmount(stored: Record<string, any>, edit: Record<string, any>) 
  */
 export function applyItemEdit(
   stored: Record<string, any>,
-  edit: Record<string, any>,
+  given: Record<string, any>,
   { replaced = false } = {}
 ) {
+  const edit = withQuantityAsAmount(stored, given)
+
   if (replaced) {
     const kept = Object.fromEntries(
       Object.entries(stored).filter(([field]) => !REPLACED_FIELDS.includes(field))
@@ -74,12 +100,21 @@ export function applyItemEdit(
     return normalizeFluidFields({ ...kept, ...edit })
   }
 
-  const merged: Record<string, any> = { ...stored, ...scaledToAmount(stored, edit), ...edit }
+  const scaled = scaledToAmount(stored, edit)
+  const merged: Record<string, any> = { ...stored, ...scaled, ...edit }
   const amountChanged =
     edit.amount !== undefined && Number(edit.amount) !== Number(stored.amount ?? 0)
   const unitChanged = edit.unit !== undefined && edit.unit !== (stored.unit ?? '')
   const storedWater = stored.water_ml ?? stored.fluidMl ?? stored.waterMl
   const waterChanged = edit.water_ml !== undefined && edit.water_ml !== Number(storedWater ?? 0)
+
+  // The quantity text and the amount with its unit name one portion
+  if (edit.quantity === undefined) {
+    if (amountChanged || unitChanged) delete merged.quantity
+  } else if (edit.quantity !== stored.quantity) {
+    if (edit.amount === undefined) delete merged.amount
+    if (edit.amount === undefined && edit.unit === undefined) delete merged.unit
+  }
 
   // A unit that gives no volume (e.g. glass or cup) can't replace the stored one
   const describesFluid =
@@ -93,7 +128,9 @@ export function applyItemEdit(
     return normalizeFluidFields(edit.water_ml === 0 ? { ...rest, noFluid: true } : rest)
   }
 
-  if ((amountChanged || unitChanged) && describesFluid) {
+  // More of a food that was corrected to hold no fluid still holds none
+  const staysDry = scaled && stored.noFluid
+  if ((amountChanged || unitChanged) && describesFluid && !staysDry) {
     const { fluidMl, water_ml, waterMl, noFluid, hydrationFactor, ...rest } = merged
     return normalizeFluidFields(rest)
   }
@@ -123,21 +160,27 @@ function comparableValue(item: Record<string, any>, field: string) {
 /**
  * Reduces an edit to the fields the athlete changed, given the item as it was when the editor
  * opened. Everything else keeps its stored value, which may be newer. Returns null when the same
- * field was changed in both places.
+ * field was changed in both places. With `nutrientsMatchAmount`, the nutrients of a changed amount
+ * count as changed too, as the athlete saw them beside it.
  */
 export function pickChangedFields(
   stored: Record<string, any>,
   original: Record<string, any>,
-  edit: Record<string, any>
+  edit: Record<string, any>,
+  { nutrientsMatchAmount = false } = {}
 ): Record<string, any> | null {
   const changes: Record<string, any> = {}
+  const given =
+    nutrientsMatchAmount && comparableValue(original, 'amount') !== comparableValue(edit, 'amount')
+      ? ['calories', 'protein', 'carbs', 'fat']
+      : []
 
   for (const field of [...EDITABLE_NUMBERS, ...EDITABLE_TEXTS]) {
     if (edit[field] === undefined) continue
     const [now, opened, wanted] = [stored, original, edit].map((item) =>
       comparableValue(item, field)
     )
-    if (wanted === opened) continue
+    if (wanted === opened && !given.includes(field)) continue
     if (now !== opened && now !== wanted) return null
     changes[field] = edit[field]
   }

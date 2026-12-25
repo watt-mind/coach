@@ -66,6 +66,8 @@ const PatchSchema = z.object({
   originalMealType: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']).nullish().catch(null),
   // The editor put another food from the database in this item's place
   replaced: z.boolean().optional(),
+  // The editor showed the energy and macros for the amount it sends
+  nutrientsMatchAmount: z.boolean().optional(),
   itemId: z.preprocess((value) => (value === null ? undefined : value), z.string().optional())
 })
 
@@ -84,7 +86,8 @@ export default defineEventHandler(async (event) => {
       message: `Invalid request body: ${err.message}`
     })
   }
-  const { action, item, itemId, original, originalMealType, replaced } = parsed
+  const { action, item, itemId, original, originalMealType, replaced, nutrientsMatchAmount } =
+    parsed
   let mealType = parsed.mealType
 
   let nutrition: any
@@ -224,7 +227,9 @@ export default defineEventHandler(async (event) => {
 
     if (index === -1) throw createError({ statusCode: 404, message: 'Item not found in any meal' })
 
-    const edit = original ? pickChangedFields(updatedItems[index], original, item) : item
+    const edit = original
+      ? pickChangedFields(updatedItems[index], original, item, { nutrientsMatchAmount })
+      : item
     if (!edit) return rejectStaleEditor()
 
     const isFitbitItem = (updatedItems[index] as any)?.source === 'fitbit'

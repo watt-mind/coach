@@ -529,6 +529,16 @@ describe('PATCH /api/nutrition/:id/items', () => {
       expect(data).toMatchObject({ calories: 400, carbs: 60 })
     })
 
+    it('stores the nutrients the editor showed beside the new amount', async () => {
+      const data = await save({
+        item: { ...stored, amount: 200, carbs: 60 },
+        original: stored,
+        nutrientsMatchAmount: true
+      })
+
+      expect(data.breakfast[0]).toMatchObject({ amount: 200, calories: 200, carbs: 60, fiber: 4 })
+    })
+
     it('stores an amount and nutrients sent without the opened item as sent', async () => {
       const data = await save({ item: { ...stored, amount: 200, calories: 250 } })
 

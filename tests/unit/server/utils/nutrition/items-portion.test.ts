@@ -69,4 +69,58 @@ describe('applyItemEdit with a changed amount', () => {
     expect(replaced).not.toHaveProperty('entryType')
     expect(replaced).not.toHaveProperty('sodium_mg')
   })
+
+  it('scales food logged in the chat, whose portion is a quantity text', () => {
+    const chat = { name: 'Oats', quantity: '100g', calories: 380, carbs: 60 }
+
+    expect(applyItemEdit(chat, { quantity: '150 g' })).toMatchObject({ calories: 570, carbs: 90 })
+    expect(applyItemEdit({ ...chat, quantity: '1 slice' }, { quantity: '2 slices' })).toMatchObject(
+      { calories: 760 }
+    )
+    expect(applyItemEdit(chat, { quantity: '1 bowl' })).toMatchObject({ calories: 380 })
+
+    const byAmount = applyItemEdit(chat, { amount: 200, unit: 'g' })
+    expect(byAmount).toMatchObject({ amount: 200, calories: 760 })
+    expect(byAmount).not.toHaveProperty('quantity')
+  })
+
+  it('brings the fluid of a drink to its new quantity', () => {
+    const cola = { name: 'Cola', quantity: '500ml', calories: 210, water_ml: 500, fluidMl: 500 }
+
+    expect(applyItemEdit(cola, { quantity: '750ml' })).toMatchObject({
+      fluidMl: 750,
+      water_ml: 750,
+      calories: 315
+    })
+    expect(applyItemEdit(cola, { quantity: '1 l' })).toMatchObject({
+      fluidMl: 1000,
+      water_ml: 1000
+    })
+    expect(applyItemEdit(cola, { quantity: '1 can' })).toMatchObject({ fluidMl: 500 })
+  })
+
+  it('keeps the amount in step with a new quantity', () => {
+    expect(applyItemEdit(rice, { quantity: '150g' })).toMatchObject({
+      amount: 150,
+      unit: 'g',
+      calories: 300
+    })
+    expect(applyItemEdit(rice, { quantity: '2 cups' })).toMatchObject({
+      amount: 2,
+      unit: 'cups',
+      calories: 200
+    })
+  })
+
+  it('does not lose a small value on the way to a small amount and back', () => {
+    const small = applyItemEdit({ ...rice, fat: 0.4 }, { amount: 10 })
+
+    expect(applyItemEdit(small, { amount: 100 })).toMatchObject({ fat: 0.4, calories: 200 })
+  })
+
+  it('keeps a food without fluid dry', () => {
+    const oil = { name: 'Oil', amount: 10, unit: 'ml', calories: 88, water_ml: 0, noFluid: true }
+
+    expect(applyItemEdit(oil, { amount: 20 })).toMatchObject({ calories: 176, fluidMl: 0 })
+  })
 })
