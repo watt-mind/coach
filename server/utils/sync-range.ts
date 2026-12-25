@@ -23,7 +23,6 @@ export function getSyncStart(
     provider: string
     initialSyncCompleted?: boolean | null
     lastSyncAt?: Date | null
-    syncStatus?: string | null
   },
   requested: Date,
   timezone: string
@@ -31,12 +30,13 @@ export function getSyncStart(
   const days = FIRST_IMPORT_DAYS[integration.provider]
   if (!days) return requested
 
-  // Only Intervals.icu records its first import. Signing in also sets `lastSyncAt`, so for the
-  // others a failed status counts too.
+  // Only Intervals.icu records its first import. The others have no `lastSyncAt` before it. Their
+  // status says nothing: a later sync can fail too, for example on a rate limit, and asking for
+  // more each time would keep it failing.
   const pending =
     integration.provider === 'intervals'
       ? integration.initialSyncCompleted === false
-      : !integration.lastSyncAt || integration.syncStatus === 'FAILED'
+      : !integration.lastSyncAt
   if (!pending) return requested
 
   const firstImportStart = new Date(getUserLocalDate(timezone).getTime() - days * DAY_MS)

@@ -332,4 +332,21 @@ describe('POST /api/integrations/sync', () => {
       )
     }
   )
+
+  it('keeps a range the athlete picked during the first import', async () => {
+    const handler = await getHandler()
+    prismaMock.integration.findUnique.mockResolvedValue({
+      id: 'integration-intervals',
+      provider: 'intervals',
+      initialSyncCompleted: false
+    })
+
+    await handler({ body: { provider: 'intervals', days: 30 } } as any)
+
+    expect(tasks.trigger).toHaveBeenCalledWith(
+      'ingest-intervals',
+      expect.objectContaining({ startDate: '2026-02-08T00:00:00.000Z' }),
+      expect.any(Object)
+    )
+  })
 })

@@ -377,7 +377,7 @@
 <script setup lang="ts">
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
-  import { resolveCadenceUnit } from '#shared/cadence'
+  import { isRunningCadenceFamily, resolveCadenceUnit, toCanonicalCadence } from '#shared/cadence'
 
   import draggable from 'vuedraggable'
   import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
@@ -426,7 +426,12 @@
   const localIntensityStart = ref(props.step._intensityStartPct || 0)
   const localIntensityEnd = ref(props.step._intensityEndPct || 0)
   const localIsRamp = ref(!!props.step._isRamp)
-  const localCadence = ref(props.step.cadence || null)
+  // Some runs store the cadence of one leg, which is doubled to match the "spm" next to it.
+  const shownCadence = (cadence: any) =>
+    toCanonicalCadence(cadence, isRunningCadenceFamily(props.workoutType)) || null
+  const localCadence = ref(shownCadence(props.step.cadence))
+  // What the input last wrote: showing it converted would change the number while it is typed.
+  let typedCadence: unknown
   const localReps = ref(props.step.reps || 1)
 
   // Watch for external changes
@@ -439,7 +444,9 @@
       localIntensityStart.value = newStep._intensityStartPct || 0
       localIntensityEnd.value = newStep._intensityEndPct || 0
       localIsRamp.value = !!newStep._isRamp
-      localCadence.value = newStep.cadence || null
+      if (typedCadence === undefined || (newStep.cadence || null) !== typedCadence) {
+        localCadence.value = shownCadence(newStep.cadence)
+      }
       localReps.value = newStep.reps || 1
     },
     { deep: true }
@@ -560,7 +567,10 @@
     updatedStep.name = localName.value
     updatedStep.type = localType.value
     updatedStep.reps = localReps.value
-    updatedStep.cadence = localCadence.value
+    if (localCadence.value !== shownCadence(props.step.cadence)) {
+      updatedStep.cadence = localCadence.value
+      typedCadence = localCadence.value || null
+    }
     // The input holds rounded minutes, so only a changed value may overwrite the seconds.
     if (localDurationMin.value !== (props.step._durationMin || 0)) {
       updatedStep.durationSeconds = Math.round(localDurationMin.value * 60)

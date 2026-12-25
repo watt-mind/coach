@@ -13,9 +13,12 @@ describe('getSyncStart', () => {
 
   it('reaches back a year while the first Intervals.icu import has not succeeded', () => {
     expect(start({ provider: 'intervals', initialSyncCompleted: false })).toEqual(day('2025-03-30'))
-    expect(
-      start({ provider: 'intervals', initialSyncCompleted: true, syncStatus: 'FAILED' })
-    ).toEqual(requested)
+    expect(start({ provider: 'intervals', initialSyncCompleted: true })).toEqual(requested)
+  })
+
+  it('does not ask for the long window again when a later sync fails', () => {
+    const failed = { provider: 'strava', lastSyncAt: day('2026-03-29'), syncStatus: 'FAILED' }
+    expect(start(failed)).toEqual(requested)
   })
 
   it.each([
@@ -28,9 +31,7 @@ describe('getSyncStart', () => {
     ['liftosaur', '2025-12-30']
   ])('keeps the first window of %s until a sync has succeeded', (provider, expected) => {
     expect(start({ provider, lastSyncAt: null })).toEqual(day(expected))
-    // Signing in sets `lastSyncAt` before anything was imported.
-    expect(start({ provider, lastSyncAt: new Date(), syncStatus: 'FAILED' })).toEqual(day(expected))
-    expect(start({ provider, lastSyncAt: new Date(), syncStatus: 'SUCCESS' })).toEqual(requested)
+    expect(start({ provider, lastSyncAt: new Date() })).toEqual(requested)
   })
 
   it('leaves Garmin and an already longer range alone', () => {

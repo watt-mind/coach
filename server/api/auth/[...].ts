@@ -157,7 +157,6 @@ const syncIntervalsIntegration = async (user: any, account: any) => {
         expiresAt: account.expires_at ? new Date(account.expires_at * 1000) : undefined,
         externalUserId: account.providerAccountId,
         scope: account.scope,
-        lastSyncAt: new Date(),
         syncStatus: 'SUCCESS'
       },
       create: {
@@ -169,7 +168,6 @@ const syncIntervalsIntegration = async (user: any, account: any) => {
         externalUserId: account.providerAccountId,
         scope: account.scope,
         syncStatus: 'SUCCESS',
-        lastSyncAt: new Date(),
         ingestWorkouts: true
       }
     })
@@ -210,7 +208,6 @@ const syncStravaIntegration = async (user: any, account: any) => {
         expiresAt: account.expires_at ? new Date(account.expires_at * 1000) : undefined,
         externalUserId: account.providerAccountId,
         scope: account.scope,
-        lastSyncAt: new Date(),
         syncStatus: 'SUCCESS'
       },
       create: {
@@ -222,7 +219,6 @@ const syncStravaIntegration = async (user: any, account: any) => {
         externalUserId: account.providerAccountId,
         scope: account.scope,
         syncStatus: 'SUCCESS',
-        lastSyncAt: new Date(),
         ingestWorkouts: true
       }
     })

@@ -217,7 +217,8 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    startDate.setTime(getSyncStart(integration, startDate, timezone).getTime())
+    // A range the athlete picked stays as it is.
+    if (!days) startDate.setTime(getSyncStart(integration, startDate, timezone).getTime())
 
     const providerSyncBlock = await resolveProviderSyncBlock(userId, integration)
     if (providerSyncBlock.blocked) {

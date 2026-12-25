@@ -233,3 +233,36 @@ describe('cadence unit of a step', () => {
     expect(wrapper.text()).not.toContain('rpm')
   })
 })
+
+describe('one-leg run cadence (CW-1347)', () => {
+  const cadenceInputs = (wrapper: ReturnType<typeof mountEditor>) =>
+    wrapper.findAll('input').filter((i) => i.attributes('aria-label')?.includes('cadence'))
+  const mountRun = () =>
+    mountEditor({
+      steps: [step('Stride', { durationSeconds: 60, cadence: 88 })],
+      workoutType: 'Run',
+      preference: 'power'
+    })
+
+  it('shows steps per minute and leaves the stored value alone', async () => {
+    const wrapper = mountRun()
+    expect((cadenceInputs(wrapper)[0]!.element as HTMLInputElement).value).toBe('176')
+
+    await nameInputs(wrapper)[0]!.setValue('Renamed')
+    expect((await save(wrapper))[0]).toMatchObject({ name: 'Renamed', cadence: 88 })
+  })
+
+  it('does not change a number while it is typed', async () => {
+    const wrapper = mountRun()
+    for (const typed of [1, 18, 180]) {
+      wrapper
+        .findAllComponents(UInput)
+        .find((i) => i.attributes('aria-label')?.includes('cadence'))!
+        .vm.$emit('update:modelValue', typed)
+      await nextTick()
+      await nextTick()
+      expect((cadenceInputs(wrapper)[0]!.element as HTMLInputElement).value).toBe(String(typed))
+    }
+    expect((await save(wrapper))[0].cadence).toBe(180)
+  })
+})
