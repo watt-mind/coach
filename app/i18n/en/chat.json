@@ -4,7 +4,7 @@
   "approval_approved": "Approved",
   "approval_back": "Back",
   "approval_cancel_action": "Cancel action",
-  "approval_denied": "Not approved",
+  "approval_denied": "Declined",
   "approval_question": "The AI wants to run {tool}. Do you want to proceed?",
   "approval_reason_placeholder": "Optional reason for cancelling this action...",
   "approval_ticket_placeholder": "Tell the AI what to change in this ticket draft...",

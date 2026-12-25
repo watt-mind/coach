@@ -403,7 +403,7 @@
   "toast_approval_failed_desc": "Impossible d'envoyer votre autorisation. Veuillez réessayer.",
   "toast_chat_not_found": "Conversation introuvable",
   "toast_chat_not_found_desc": "La conversation demandée est introuvable.",
-  "toast_new_chat_failed": "Impossible de démarrer un nouveau chat",
+  "toast_new_chat_failed": "Impossible de démarrer une nouvelle discussion",
   "toast_new_chat_failed_desc": "Vérifiez votre connexion et réessayez.",
   "toast_copied": "Copié",
   "toast_copied_clipboard": "Copié dans le presse-papiers.",
