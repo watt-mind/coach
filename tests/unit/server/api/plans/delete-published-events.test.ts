@@ -18,7 +18,7 @@ vi.mock('../../../../../server/utils/db', () => {
   const tx = {
     $queryRaw: h.findDrafts,
     trainingWeek: { findMany: async () => [{ id: 'week-1' }] },
-    trainingPlan: { delete: h.deletePlan, deleteMany: h.deletePlan },
+    trainingPlan: { findFirst: vi.fn(), delete: h.deletePlan, deleteMany: h.deletePlan },
     integration: { findFirst: async () => ({ id: 'int-1' }) },
     syncQueue: { createMany: h.queued },
     plannedWorkout: {

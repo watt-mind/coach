@@ -1,3 +1,4 @@
+import { knownIntake } from '../../shared/nutrition-intake'
 import { prisma } from './db'
 import { workoutRepository } from './repositories/workoutRepository'
 import { attachStreamsToWorkouts } from './repositories/workoutStreamRepository'
@@ -7,12 +8,15 @@ import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import {
   getUserTimezone,
   getStartOfDaysAgoUTC,
+  getStartOfLocalDateUTC,
   getEndOfDayUTC,
+  getUserLocalDate,
   formatDateUTC,
   formatUserDate,
   calculateAge
 } from './date'
 import { buildWorkoutSummary, buildMetricsSummary } from './gemini'
+import { correctWorkoutLoads } from './training-stress'
 import { formatPromptDistance } from './ai-prompt-format'
 import { withLapPaceUnits } from './pacing'
 
@@ -58,6 +62,10 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
   context.current_date = formatUserDate(new Date(), timezone, 'yyyy-MM-dd')
   context.current_day_of_week = formatUserDate(new Date(), timezone, 'EEEE')
 
+  // What the report covers, as far as the sources say: fixed ranges and the records found
+  const covered: Date[] = []
+  const today = getUserLocalDate(timezone)
+
   // Iterate through sources and fetch data
   if (inputConfig.sources && Array.isArray(inputConfig.sources)) {
     for (const source of inputConfig.sources) {
@@ -66,19 +74,27 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
 
       // Determine date range if specified
       let startDate: Date | undefined
+      let startDay: Date | undefined
       const endDate: Date = getEndOfDayUTC(timezone, new Date())
 
       if (source.range) {
         if (source.range.type === 'days') {
-          startDate = getStartOfDaysAgoUTC(timezone, source.range.value)
+          // Today is one of the days.
+          startDate = getStartOfDaysAgoUTC(timezone, source.range.value - 1)
+          // Wellness and nutrition are stored per calendar day, not by timestamp
+          startDay = getUserLocalDate(timezone, startDate)
+          covered.push(startDate, new Date())
         }
       }
 
       switch (source.entity) {
-        case 'workout':
+        case 'workout': {
+          // Filtered in the query, so that the limit counts only matching workouts
+          const types = [source.filter?.type ?? []].flat()
           data = await workoutRepository.getForUser(userId, {
             startDate,
             endDate,
+            where: types.length ? { type: { in: types } } : undefined,
             limit: source.limit,
             orderBy: source.orderBy || { date: 'desc' },
             includeDuplicates: false
@@ -109,26 +125,20 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
               : workout
           )
 
-          // Apply additional filters (e.g., by sport type)
-          if (source.filter?.type) {
-            const types = Array.isArray(source.filter.type)
-              ? source.filter.type
-              : [source.filter.type]
-            data = data.filter((w: any) => types.includes(w.type))
-          }
-
+          if (!startDate) covered.push(...data.map((w: any) => w.date))
           context[key] = data
           context[`${key}_summary`] = buildWorkoutSummary(
-            data,
+            await correctWorkoutLoads(userId, data),
             timezone,
             context.user?.distanceUnits
           )
           break
+        }
 
         case 'wellness':
           data = await wellnessRepository.getForUser(userId, {
-            startDate,
-            endDate,
+            startDate: startDay,
+            endDate: today,
             orderBy: source.orderBy || { date: 'asc' }
           })
           context[key] = data
@@ -139,14 +149,21 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
           // Only fetch nutrition data if enabled
           if (context.user?.nutritionTrackingEnabled) {
             data = await nutritionRepository.getForUser(userId, {
-              startDate,
-              endDate,
+              startDate: startDay,
+              endDate: today,
               limit: source.limit,
               orderBy: source.orderBy || { date: 'desc' }
             })
 
             // Filter days with data
             data = data.filter((n: any) => n.calories != null)
+            if (!startDay) {
+              covered.push(
+                ...data.map((n: any) =>
+                  getStartOfLocalDateUTC(timezone, n.date.toISOString().slice(0, 10))
+                )
+              )
+            }
 
             context[key] = data
             context[`${key}_summary`] = buildNutritionSummary(data)
@@ -198,6 +215,11 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
     }
   }
 
+  if (covered.length) {
+    const times = covered.map((date) => date.getTime())
+    context.dateRange = { start: new Date(Math.min(...times)), end: new Date(Math.max(...times)) }
+  }
+
   return context
 }
 
@@ -212,9 +234,9 @@ export function buildNutritionSummary(nutritionDays: any[]) {
 
       return `Day ${dayNum} (${dateStr}):
 - Calories: ${day.calories || 'N/A'}${day.caloriesGoal ? ` / ${day.caloriesGoal} goal` : ''} (${day.caloriesGoal && day.calories ? Math.round((day.calories / day.caloriesGoal) * 100) + '%' : 'N/A'})
-- Protein: ${day.protein || 'N/A'}g${day.proteinGoal ? ` / ${day.proteinGoal}g goal` : ''} (${day.proteinGoal && day.protein ? Math.round((day.protein / day.proteinGoal) * 100) + '%' : 'N/A'})
-- Carbs: ${day.carbs || 'N/A'}g${day.carbsGoal ? ` / ${day.carbsGoal}g goal` : ''}
-- Fat: ${day.fat || 'N/A'}g${day.fatGoal ? ` / ${day.fatGoal}g goal` : ''}
+- Protein: ${knownIntake(day, 'protein') ?? 'N/A'}g${day.proteinGoal ? ` / ${day.proteinGoal}g goal` : ''} (${day.proteinGoal && knownIntake(day, 'protein') !== null ? Math.round((day.protein / day.proteinGoal) * 100) + '%' : 'N/A'})
+- Carbs: ${knownIntake(day, 'carbs') ?? 'N/A'}g${day.carbsGoal ? ` / ${day.carbsGoal}g goal` : ''}
+- Fat: ${knownIntake(day, 'fat') ?? 'N/A'}g${day.fatGoal ? ` / ${day.fatGoal}g goal` : ''}
 - Fiber: ${day.fiber || 'N/A'}g
 - Water: ${day.waterMl ? `${day.waterMl}ml` : 'Not tracked'}`
     })

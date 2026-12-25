@@ -606,6 +606,7 @@
   "grocery_week_hint": "“周”范围涵盖你正在查看的计划周（{start} – {end}）。",
   "grocery_forward_hint": "其他范围从今天开始。选择“周”可查看当前计划周。",
   "grocery_rows_note": "清单仅包含计划餐食的食材，不含单独目标或推荐候选。",
+  "grocery_excluded_meals": "未列入此清单：这些计划餐食提及了你现在已排除的食物。请在计划中替换它们。",
   "tasks": "任务",
   "event_fallback": "事件",
   "logged_manually": "手动记录",
@@ -693,5 +694,6 @@
   "fueling_suggestion_light": "少量即可：一份水果或 1 支能量胶。",
   "fueling_suggestion_light_generic": "少量即可：一份小的碳水零食。",
   "prep_carbs": "{grams} 克碳水",
-  "prep_protein": "{grams} 克蛋白质"
+  "prep_protein": "{grams} 克蛋白质",
+  "explanation_period_unavailable": "详细的 AI 分析仅适用于最近 7、14、30 或 90 天。"
 }

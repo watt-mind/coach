@@ -40,6 +40,80 @@ export function resampleToSeconds(watts: number[], time?: number[] | null): numb
   })
 }
 
+/** Sensors report at least this often. In a longer gap nothing was measured. */
+const MAX_READING_SEC = 60
+
+/** For how many seconds each sample stands. */
+export function sampleSeconds(time: number[]): number[] {
+  return time.map((at, i) => {
+    const seconds = Math.round((time[i + 1] ?? 0) - at)
+    return seconds > 1 && seconds <= MAX_READING_SEC ? seconds : 1
+  })
+}
+
+/**
+ * How much of a workout the power meter measured, taken from the recording itself: the stored
+ * streams hold a zero both for coasting and for a missing reading.
+ */
+export type PowerReadings = {
+  /** Time with a reading. Zero watts is one. */
+  readingSec: number
+  /** Time without a reading in which the athlete stood still. */
+  stoppedSec: number
+  /**
+   * Other short times without a reading and without pedalling: some meters go silent then. Missing
+   * on rows from before it was measured.
+   */
+  coastingSec?: number
+}
+
+/** Longer without any power, a ride is taken for one whose meter was off, not for a descent. */
+export const MAX_COASTING_SEC = 10 * 60
+
+/**
+ * Whether the power stream tells the load of the whole workout, or the power meter was off for so
+ * much of the moving time that another source has to.
+ */
+export function coversWorkoutWithPower(
+  streams: { watts?: unknown; time?: unknown; extrasMeta?: unknown } | null | undefined,
+  durationSec?: number | null
+): boolean {
+  const watts = streams?.watts
+  if (!Array.isArray(watts) || watts.length === 0) return false
+
+  const readings = (streams?.extrasMeta as { powerReadings?: PowerReadings } | null | undefined)
+    ?.powerReadings
+  if (readings) {
+    const { readingSec, stoppedSec, coastingSec } = readings
+    const totalSec = durationSec || readingSec
+    const movingSec = totalSec - stoppedSec
+    if (coastingSec === undefined) return readingSec >= movingSec / 2
+    // The load counts for the whole duration, so little of it may be left without an explanation.
+    const knownSec = readingSec + stoppedSec + coastingSec
+    return knownSec >= (totalSec * 3) / 4 && readingSec >= movingSec / 4
+  }
+
+  // Other streams don't tell a missing reading from coasting. But descents have short stretches of
+  // pedalling, and a meter that is off has none.
+  const time = streams?.time
+  const isTimed = Array.isArray(time) && time.length === watts.length
+  const seconds = isTimed ? sampleSeconds(time) : watts.map(() => 1)
+  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
+  let measuredSec = 0
+  let coastedSec = 0
+  watts.forEach((value, i) => {
+    if (!(Number(value) > 0)) {
+      coastedSec += seconds[i]!
+      return
+    }
+    measuredSec += seconds[i]! + (coastedSec < MAX_COASTING_SEC ? coastedSec : 0)
+    coastedSec = 0
+  })
+  // A last stretch of coasting counts too, but not when nothing was measured at all.
+  if (measuredSec > 0 && coastedSec < MAX_COASTING_SEC) measuredSec += coastedSec
+  return measuredSec > 0 && measuredSec >= ((isTimed && durationSec) || sum(seconds)) / 2
+}
+
 export function calculateNormalizedPower(wattsArray: number[]): number {
   if (wattsArray.length < 30) {
     const avg = wattsArray.reduce((sum, w) => sum + w, 0) / wattsArray.length

@@ -46,6 +46,16 @@ const ACTIVE_RUN_STATUSES = new Set([
   'PENDING_VERSION',
   'DELAYED'
 ])
+
+export type TaskRunOutcome = 'running' | 'completed' | 'failed' | 'unknown'
+
+/** What a run's status means for someone waiting for it. Every other way to end is a failure. */
+export function getTaskRunOutcome(status?: string): TaskRunOutcome {
+  if (!status || status === 'UNKNOWN' || status === 'NOT_FOUND') return 'unknown'
+  if (ACTIVE_RUN_STATUSES.has(status)) return 'running'
+  return status === 'COMPLETED' || status === 'SUCCESS' ? 'completed' : 'failed'
+}
+
 const REDIS_RUN_PREFIX = 'redis:'
 const INLINE_RUN_PREFIX = 'inline:'
 const DEFAULT_REDIS_ATTEMPTS = 3
@@ -784,7 +794,7 @@ export async function getTaskStatus(
   taskIdentifier: string,
   runId: string,
   userId?: string
-): Promise<{ isRunning: boolean; status?: string }> {
+): Promise<{ isRunning: boolean; status?: string; output?: unknown }> {
   try {
     const run = await getTaskRun(runId)
     if (
@@ -794,26 +804,27 @@ export async function getTaskStatus(
     ) {
       return { isRunning: false, status: 'NOT_FOUND' }
     }
-    return { isRunning: ACTIVE_RUN_STATUSES.has(run.status), status: run.status }
+    return {
+      isRunning: ACTIVE_RUN_STATUSES.has(run.status),
+      status: run.status,
+      ...(run.output !== undefined ? { output: run.output } : {})
+    }
   } catch {
     return { isRunning: false, status: 'UNKNOWN' }
   }
 }
 
-async function isRedisTaskActiveForUser(
+async function listActiveRedisRuns(
   taskIdentifier: string,
   userId: string,
   requestedId?: string
-): Promise<boolean> {
+): Promise<TaskRunRecord[]> {
   // The list below is limited, and in a long queue the job in question may be beyond it.
   const jobId = buildRedisJobId(taskIdentifier, requestedId)
   const job = jobId && (await mainTaskQueue.getJob(jobId))
-  if (
-    job &&
-    redisJobTags(job).includes(`user:${userId}`) &&
-    ACTIVE_RUN_STATUSES.has(normalizeRedisStatus(await job.getState()))
-  ) {
-    return true
+  if (job && redisJobTags(job).includes(`user:${userId}`)) {
+    const run = await redisJobToRun(job)
+    if (ACTIVE_RUN_STATUSES.has(run.status)) return [run]
   }
 
   const indexClient = await getUserRunIndexClient()
@@ -835,15 +846,15 @@ async function isRedisTaskActiveForUser(
         false
       )
       const ownedJobs = legacyJobs.filter((j) => j && redisJobTags(j).includes(`user:${userId}`))
-      const states = await Promise.all(ownedJobs.map((j) => j.getState()))
+      const runs = await Promise.all(ownedJobs.map(redisJobToRun))
       const activeMembers: string[] = []
-      let foundMatchingActive = false
+      const matchingRuns: TaskRunRecord[] = []
       for (let i = 0; i < ownedJobs.length; i++) {
         const candidate = ownedJobs[i]!
-        const isActive = ACTIVE_RUN_STATUSES.has(normalizeRedisStatus(states[i]!))
-        if (isActive) {
+        const run = runs[i]!
+        if (ACTIVE_RUN_STATUSES.has(run.status)) {
           activeMembers.push(activeRunMember(candidate.name, String(candidate.id)))
-          if (candidate.name === taskIdentifier) foundMatchingActive = true
+          if (candidate.name === taskIdentifier) matchingRuns.push(run)
         }
       }
       const seedOps: Promise<unknown>[] = [
@@ -856,15 +867,15 @@ async function isRedisTaskActiveForUser(
         )
       }
       await Promise.all(seedOps).catch(() => {})
-      return foundMatchingActive
+      return matchingRuns
     }
 
     const prefix = `${taskIdentifier}\0`
     const matchingMembers = members.filter((m) => m.startsWith(prefix))
-    if (matchingMembers.length === 0) return false
+    if (matchingMembers.length === 0) return []
 
     const staleMembers: string[] = []
-    let foundActive = false
+    const activeRuns: TaskRunRecord[] = []
     const checks = await Promise.all(
       matchingMembers.map(async (member) => {
         const memberJobId = member.slice(prefix.length)
@@ -874,20 +885,20 @@ async function isRedisTaskActiveForUser(
           candidate.name !== taskIdentifier ||
           !redisJobTags(candidate).includes(`user:${userId}`)
         ) {
-          return { member, active: false }
+          return { member, run: null as TaskRunRecord | null }
         }
-        const state = await candidate.getState()
-        return { member, active: ACTIVE_RUN_STATUSES.has(normalizeRedisStatus(state)) }
+        const run = await redisJobToRun(candidate)
+        return { member, run: ACTIVE_RUN_STATUSES.has(run.status) ? run : null }
       })
     )
     for (const check of checks) {
-      if (check.active) foundActive = true
+      if (check.run) activeRuns.push(check.run)
       else staleMembers.push(check.member)
     }
     if (staleMembers.length > 0) {
       await indexClient.srem(activeKey, ...staleMembers).catch(() => {})
     }
-    return foundActive
+    return activeRuns
   }
 
   // One call for all states: BullMQ reads them in one step, so a job that moves between two
@@ -896,19 +907,27 @@ async function isRedisTaskActiveForUser(
   const candidates = jobs.filter(
     (job) => job?.name === taskIdentifier && redisJobTags(job).includes(`user:${userId}`)
   )
-  const states = await Promise.all(candidates.map((job) => job.getState()))
-  return states.some((state) => ACTIVE_RUN_STATUSES.has(normalizeRedisStatus(state)))
+  return Promise.all(candidates.map(redisJobToRun))
 }
 
 const TASK_RUNNING_CHECK_MAX_ATTEMPTS = 3
 const TASK_RUNNING_CHECK_RETRY_DELAY_MS = 250
 
+/** Reports whether a task is currently running for a user, under the rules of listActiveTaskRuns. */
+export async function isTaskRunningForUser(
+  taskIdentifier: string,
+  userId: string,
+  requestedId?: string
+): Promise<boolean> {
+  return (await listActiveTaskRuns(taskIdentifier, userId, requestedId)).length > 0
+}
+
 /**
- * Reports whether a task is currently running for a user.
+ * The runs of a task that are queued or running for a user.
  *
  * This backs sync/dispatch guards (see integration-sync-guard.ts), so a
  * transient Trigger.dev/Redis API error must never be reported as "not
- * running" here: a caller that saw `false` would treat it as safe to
+ * running" here: a caller that saw none would treat it as safe to
  * dispatch and could enqueue a duplicate task during an API blip. We retry a
  * few times with a short backoff, and if we still can't get a confident
  * answer we throw so the caller fails closed (treats "couldn't determine"
@@ -916,22 +935,22 @@ const TASK_RUNNING_CHECK_RETRY_DELAY_MS = 250
  *
  * `requestedId`: the `id` its run was dispatched with, if known.
  */
-export async function isTaskRunningForUser(
+export async function listActiveTaskRuns(
   taskIdentifier: string,
   userId: string,
   requestedId?: string
-): Promise<boolean> {
+): Promise<TaskRunRecord[]> {
   let lastError: unknown
   for (let attempt = 1; attempt <= TASK_RUNNING_CHECK_MAX_ATTEMPTS; attempt++) {
     try {
-      if (getTaskDriver() === 'redis') {
-        return await isRedisTaskActiveForUser(taskIdentifier, userId, requestedId)
-      }
+      const driver = getTaskDriver()
       const runsForUser =
-        getTaskDriver() === 'trigger'
-          ? await listTriggerRunsForUser(userId, 100, taskIdentifier)
-          : await listTaskRunsForUser(userId, 100)
-      return runsForUser.some(
+        driver === 'redis'
+          ? await listActiveRedisRuns(taskIdentifier, userId, requestedId)
+          : driver === 'trigger'
+            ? await listTriggerRunsForUser(userId, 100, taskIdentifier)
+            : await listTaskRunsForUser(userId, 100)
+      return runsForUser.filter(
         (run) =>
           run.taskIdentifier === taskIdentifier &&
           ACTIVE_RUN_STATUSES.has(run.status) &&
@@ -941,7 +960,7 @@ export async function isTaskRunningForUser(
       lastError = error
       if (attempt < TASK_RUNNING_CHECK_MAX_ATTEMPTS) {
         console.warn(
-          `[TaskDispatcher] isTaskRunningForUser check failed for "${taskIdentifier}" ` +
+          `[TaskDispatcher] run status check failed for "${taskIdentifier}" ` +
             `(attempt ${attempt}/${TASK_RUNNING_CHECK_MAX_ATTEMPTS}), retrying`,
           error
         )

@@ -86,7 +86,7 @@ describe('Plan Logic Utils', () => {
         date: { gte: today },
         OR: [{ completed: false }, { completed: null }],
         completionStatus: { not: 'COMPLETED' },
-        completedWorkouts: { none: {} }
+        completedWorkouts: { none: { isDuplicate: false } }
       })
       expect(prisma.$executeRaw).toHaveBeenCalledWith(sqlOf('UPDATE "PlannedWorkout"'), daysDelta, [
         'workout1'

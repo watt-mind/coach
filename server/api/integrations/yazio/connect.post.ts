@@ -91,8 +91,7 @@ export default defineEventHandler(async (event) => {
         accessToken: username,
         refreshToken: storedPassword,
         syncStatus: 'SUCCESS',
-        errorMessage: null,
-        lastSyncAt: new Date()
+        errorMessage: null
       },
       create: {
         userId: (session.user as any).id,

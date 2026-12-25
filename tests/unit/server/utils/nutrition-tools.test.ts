@@ -23,6 +23,9 @@ vi.mock('../../../../server/utils/db', () => ({
     },
     user: {
       findUnique: vi.fn()
+    },
+    userNutritionSettings: {
+      findUnique: vi.fn(async () => ({ foodAllergies: ['PEANUTS'] }))
     }
   }
 }))
@@ -61,6 +64,7 @@ vi.mock('../../../../server/utils/services/mealRecommendationService', () => ({
 
 vi.mock('../../../../server/utils/services/nutritionPlanService', () => ({
   nutritionPlanService: {
+    getGroceryList: vi.fn(),
     lockMeal: vi.fn()
   }
 }))
@@ -642,6 +646,21 @@ describe('log_hydration_intake SET', () => {
     }
   })
 
+  it('keeps the moment of "just now" in the hour that the clocks repeat', async () => {
+    // The second 01:30 in New York
+    const now = '2026-11-01T06:30:00.000Z'
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(now))
+    try {
+      const night = nutritionTools('user-123', 'America/New_York', aiSettings)
+      await run(night.log_hydration_intake, { date: '2026-11-01', volume_ml: 300, mode: 'ADD' })
+
+      expect(row.snacks[0].logged_at).toBe(now)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('refuses to move an item to something that is not a time', async () => {
     await logMeal('snacks', { name: 'Banana', calories: 105, logged_at: '09:15' })
     const { id, logged_at } = row.snacks[0]
@@ -754,6 +773,64 @@ describe('log_hydration_intake SET', () => {
     await run(tools().delete_hydration, { date, item_id: 'second' })
     expect(row.snacks.map((i: any) => i.id)).toEqual(['first'])
     expect(row.waterMl).toBe(250)
+  })
+
+  describe('with a sports drink', () => {
+    const drink = {
+      id: 'sport',
+      name: 'Sports drink',
+      entryType: 'HYDRATION',
+      water_ml: 500,
+      calories: 120,
+      carbs: 30,
+      protein: 0,
+      fat: 0
+    }
+    beforeEach(() =>
+      Object.assign(row, {
+        lunch: [{ ...eggs, protein: 12, carbs: 0, fat: 10 }],
+        snacks: [drink],
+        calories: 270,
+        carbs: 30,
+        protein: 12,
+        fat: 10,
+        waterMl: 900
+      })
+    )
+
+    it.each([{ item_id: 'sport' }, { volume_ml: 500 }, {}])(
+      'takes its calories and carbs along when deleted by %o',
+      async (input) => {
+        await run(tools().delete_hydration, { date, ...input })
+        expect(row).toMatchObject({ snacks: [], calories: 150, carbs: 0, protein: 12, fat: 10 })
+        expect(row.waterMl).toBe(400)
+      }
+    )
+
+    it('keeps the drink when the water total is set', async () => {
+      await hydrate(1500, 'SET')
+      expect(row.snacks.map((i: any) => i.name)).toEqual(['Sports drink', 'Water'])
+      expect(row).toMatchObject({ calories: 270, carbs: 30, waterMl: 1500 })
+
+      await hydrate(1000, 'SET')
+      expect(row.snacks.map((i: any) => i.name)).toEqual(['Sports drink', 'Water'])
+      expect(row.waterMl).toBe(1000)
+    })
+  })
+
+  it('leaves unknown calories unknown when plain water is deleted', async () => {
+    Object.assign(row, { calories: null, waterMl: 0 })
+    await hydrate(500, 'ADD')
+    await run(tools().delete_hydration, { date })
+    expect(row).toMatchObject({ calories: null, waterMl: 0 })
+  })
+
+  it('confirms a saved drink when the fueling plan cannot be read', async () => {
+    vi.mocked(metabolicService.calculateFuelingPlanForDate).mockRejectedValueOnce(new Error('down'))
+    await expect(hydrate(500, 'ADD')).resolves.toMatchObject({
+      total_water_ml: 500,
+      intra_workout: null
+    })
   })
 
   it('deletes nothing for a volume of zero', async () => {
@@ -945,5 +1022,72 @@ describe('nutrition chat tool writes (CW-1130)', () => {
     await patch({ logged_at })
 
     expect(row.snacks[0].logged_at).toBe(expected)
+  })
+})
+
+describe('foods the athlete excludes', () => {
+  const tools = () => nutritionTools('user-123', 'UTC', { aiRequireToolApproval: false } as any)
+  const range = { start_date: '2026-03-10', end_date: '2026-03-16' }
+
+  it('tells the model which meals the grocery list leaves out', async () => {
+    const grocery = {
+      items: [],
+      excludedMeals: [{ mealId: 'm1', date: '2026-03-11', title: 'Peanut noodles' }],
+      totals: { ingredients: 0, meals: 0 }
+    }
+    vi.mocked(nutritionPlanService.getGroceryList).mockResolvedValueOnce(grocery)
+    await expect(
+      (tools().export_grocery_list as any).execute(range, {} as any)
+    ).resolves.toMatchObject({ grocery, warning: expect.stringContaining('excludedMeals') })
+
+    vi.mocked(nutritionPlanService.getGroceryList).mockResolvedValueOnce({
+      ...grocery,
+      excludedMeals: []
+    })
+    await expect(
+      (tools().export_grocery_list as any).execute(range, {} as any)
+    ).resolves.not.toHaveProperty('warning')
+  })
+
+  it('marks a saved meal in the fueling plan', async () => {
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue({
+      fuelingPlan: { windows: [{ type: 'PRE_WORKOUT', lockedMeal: { title: 'Peanut toast' } }] }
+    } as any)
+    const result: any = await (tools().get_fueling_recommendations as any).execute(
+      { date: '2026-03-10' },
+      {} as any
+    )
+    expect(result.plan.windows[0].lockedMeal.namesExcludedFood).toBe(true)
+  })
+})
+
+describe('get_nutrition_log with zero macros', () => {
+  const summary = async (days: object[]): Promise<any> => {
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValue(
+      days.map((day, i) => ({ id: `n${i}`, date: new Date(`2026-03-1${i}`), ...day })) as any
+    )
+    const tools = nutritionTools('user-123', 'UTC', {} as any)
+    return (tools.get_nutrition_log as any).execute({ start_date: '2026-03-10' }, {} as any)
+  }
+  const known = { calories: 450, protein: 40, carbs: 50, fat: 10 }
+
+  it('counts a known zero', async () => {
+    const result = await summary([{ calories: 400, protein: 0, carbs: 100, fat: 0 }, known])
+    expect(result.entries[0].macros).toMatchObject({ protein: 0, carbs: 100, fat: 0 })
+    expect(result.averages).toEqual({ calories: 425, protein: 20, carbs: 75 })
+  })
+
+  it.each([
+    ['water alone', { calories: 0, protein: 0, carbs: 0, fat: 0, waterMl: 500 }],
+    ['nothing', { calories: null, protein: null, carbs: null, fat: null }]
+  ])('leaves out a day with %s', async (_label, day) => {
+    const result = await summary([day, known])
+    expect(result.entries[0].macros.protein).toBeNull()
+    expect(result.averages).toEqual({ calories: 450, protein: 40, carbs: 50 })
+  })
+
+  it('does not read a day of calories alone as zero macros', async () => {
+    const result = await summary([{ calories: 2000, protein: 0, carbs: 0, fat: 0 }, known])
+    expect(result.averages).toEqual({ calories: 1225, protein: 40, carbs: 50 })
   })
 })

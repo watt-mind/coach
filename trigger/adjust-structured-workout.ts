@@ -10,7 +10,7 @@ import { calculateAge, getUserLocalDate, getUserTimezone } from '../server/utils
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { checkQuota, resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
-import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
+import { hasRetriedRunUsage, releaseRunUsage } from '../server/utils/quotas/run-usage'
 import { serializeCanonicalForIntervals } from '../server/utils/canonical-workout-serializer'
 import { syncPlannedWorkoutToIntervals } from '../server/utils/intervals-sync'
 import { enforceCyclingCadenceVariation, resolveCyclingCadence } from './utils/cadence'
@@ -755,6 +755,7 @@ export async function runAdjustStructuredWorkout(
     })
 
     // A run takes one unit of the allowance, so only its first successful call is counted.
+    let countedUsageId: string | null = null
     let hasCountedCall = await hasRetriedRunUsage({
       userId: workout.userId,
       entityId: entityId!,
@@ -984,6 +985,14 @@ OUTPUT JSON matching the schema.`
           // preserved from the previous inline options so only attempt 1 changes.
           retryThinkingLevel: 'high'
         })
+        const counted: boolean = !hasCountedCall
+        const usageTracking = {
+          ...aiOptions,
+          counted,
+          onUsageLogged: (usageId: string) => {
+            if (counted) countedUsageId = usageId
+          }
+        }
         const attemptPrompt =
           !ftp && attempt > 1 ? `${promptForAttempt}\n\n${UNKNOWN_FTP_RULE}` : promptForAttempt
         if (generatorMode === 'draft_json_v1') {
@@ -991,7 +1000,7 @@ OUTPUT JSON matching the schema.`
             attemptPrompt,
             workoutPlanDraftSchema,
             'flash',
-            { ...aiOptions, counted: !hasCountedCall }
+            usageTracking
           )
           lastAiOutputForRetry = draft
           console.log('[AdjustStructuredWorkout] Compact draft generated', {
@@ -1012,7 +1021,7 @@ OUTPUT JSON matching the schema.`
             attemptPrompt,
             isStrength ? strengthWorkoutStructureSchema : workoutStructureSchema,
             'flash',
-            { ...aiOptions, counted: !hasCountedCall }
+            usageTracking
           )) as any
           lastAiOutputForRetry = structure
         }
@@ -1491,6 +1500,13 @@ OUTPUT JSON matching the schema.`
         }
       })
       if (write.stale) {
+        if (countedUsageId) {
+          await releaseRunUsage({
+            userId: workout.userId,
+            operation: 'adjust_structured_workout',
+            usageId: countedUsageId
+          })
+        }
         return finalizeAndReturn({ success: false, stale: true, entityId, entityType })
       }
       const updatedWorkout = await prisma.plannedWorkout.findUnique({

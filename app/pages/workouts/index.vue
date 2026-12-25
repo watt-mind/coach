@@ -465,6 +465,7 @@
 </template>
 
 <script setup lang="ts">
+  import { hasExplanationPeriod } from '~/utils/score-explanations'
   import { getStressScore } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
@@ -1117,6 +1118,9 @@
     'Workout Execution': 'index_workout_execution'
   }
 
+  // The modal is shared: only the score opened last may fill it
+  let latestModalRequest = 0
+
   // Open workout modal with AI insights
   async function openWorkoutModal(title: string, score: number | null, color?: string) {
     if (!score) return
@@ -1131,9 +1135,14 @@
       color: color as any
     }
     showModal.value = true
+    const request = ++latestModalRequest
 
     if (selectedWorkoutTags.value.length > 0) {
       modalData.value.explanation = t.value('index_tags_unavailable')
+      return
+    }
+    if (!hasExplanationPeriod(selectedPeriod.value)) {
+      modalData.value.explanation = t.value('index_period_unavailable')
       return
     }
 
@@ -1146,6 +1155,8 @@
         }
       })
 
+      if (request !== latestModalRequest) return
+
       if (response.cached === false && response.generating) {
         // Wait 3 seconds and retry
         await new Promise((resolve) => setTimeout(resolve, 3000))
@@ -1156,6 +1167,7 @@
             metric: metricName
           }
         })
+        if (request !== latestModalRequest) return
         modalData.value.analysisData = retryResponse.analysis
         modalData.value.explanation = null
       } else if (response.cached === false && !response.generating) {
@@ -1166,6 +1178,7 @@
         modalData.value.explanation = null
       }
     } catch (error) {
+      if (request !== latestModalRequest) return
       console.error('Error fetching workout explanation:', error)
       modalData.value.explanation = t.value('index_explanation_failed')
     }

@@ -15,7 +15,11 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
 import { attachStreamToWorkout } from './repositories/workoutStreamRepository'
 import { userRepository } from './repositories/userRepository'
-import { calculateNormalizedPower, resampleToSeconds } from './power-metrics'
+import {
+  calculateNormalizedPower,
+  coversWorkoutWithPower,
+  resampleToSeconds
+} from './power-metrics'
 import { hasEditedTss } from './workout-edits'
 
 export interface TSSNormalizationResult {
@@ -61,14 +65,14 @@ async function calculateHRSSFromHRStream(
 ): Promise<number> {
   // Calculate average HR; 0 means the sensor sent no reading
   const readings = hrArray.filter((hr) => hr > 0)
-  if (readings.length === 0) return 0
+  if (readings.length === 0 || maxHR <= restingHR) return 0
   const avgHR = readings.reduce((a, b) => a + b, 0) / readings.length
 
   // Use LTHR if provided, otherwise estimate as 90% of maxHR
   const thresholdHR = lthr || Math.round(maxHR * 0.9)
 
   // Calculate Heart Rate Reserve
-  const hrr = (avgHR - restingHR) / (maxHR - restingHR)
+  const hrr = Math.max(0, (avgHR - restingHR) / (maxHR - restingHR))
 
   // Calculate HRSS
   const hrss = ((durationSeconds * avgHR * hrr) / (thresholdHR * 3600)) * 100
@@ -221,7 +225,7 @@ export async function normalizeTSS(
   // Get user profile for calculations
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { ftp: true, maxHr: true, restingHr: true }
+    select: { ftp: true, maxHr: true, restingHr: true, lthr: true }
   })
 
   let hrLoad = workout.hrLoad
@@ -235,7 +239,8 @@ export async function normalizeTSS(
         hrData,
         workout.durationSec,
         user.maxHr,
-        user.restingHr
+        user.restingHr,
+        user.lthr ?? undefined
       )
 
       // Only update hrLoad if it's missing or we want to ensure we have the calculated value
@@ -257,7 +262,14 @@ export async function normalizeTSS(
   // 3. Try to calculate from power stream
   // The FTP of the workout's own day, so that the result does not depend on when it is imported.
   const wattsData = workout.streams ? parseStreamData((workout.streams as any).watts) : null
-  if (wattsData && wattsData.length > 0) {
+  const wattsTime = workout.streams ? parseStreamData((workout.streams as any).time) : null
+  if (
+    wattsData &&
+    coversWorkoutWithPower(
+      { ...workout.streams, watts: wattsData, time: wattsTime },
+      workout.durationSec
+    )
+  ) {
     const ftp =
       workout.ftp && workout.ftp > 0
         ? workout.ftp
@@ -291,7 +303,7 @@ export async function normalizeTSS(
       }
 
       const tss = await calculateTSSFromPowerStream(
-        resampleToSeconds(wattsData, parseStreamData((workout.streams as any).time)),
+        resampleToSeconds(wattsData, wattsTime),
         workout.durationSec,
         effectiveFtp
       )
@@ -319,7 +331,8 @@ export async function normalizeTSS(
         hrData,
         workout.durationSec,
         user.maxHr,
-        user.restingHr
+        user.restingHr,
+        user.lthr ?? undefined
       )
       if (hrss > 0) {
         await prisma.workout.update({

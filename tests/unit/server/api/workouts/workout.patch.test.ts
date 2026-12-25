@@ -118,6 +118,22 @@ describe('remembering what the athlete corrected', () => {
     }
   )
 
+  it.each([42, 0])('takes a training load of %s that comes alone as the TSS', async (load) => {
+    vi.mocked(workoutRepository.getById).mockResolvedValue({
+      ...stored,
+      tss: 60,
+      trainingLoad: 60
+    } as any)
+
+    await patch({ trainingLoad: load })
+
+    expect(saved()).toEqual({
+      tss: load,
+      trainingLoad: load,
+      manuallyEditedFields: ['tss', 'trainingLoad']
+    })
+  })
+
   it.each([
     ['strava', null],
     ['intervals', 70]

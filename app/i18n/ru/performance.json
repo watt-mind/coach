@@ -229,5 +229,6 @@
   "scope_tags": "Теги",
   "generation_failed": "Не удалось создать",
   "zones_empty": "За этот период нет данных о тренировках.",
-  "highlights_too_little_data": "Недостаточно данных"
+  "highlights_too_little_data": "Недостаточно данных",
+  "insights_unavailable_selection": "Подробная аналитика ИИ доступна за последние 7, 14, 30 или 90 дней, по всем видам спорта и без фильтра по тегам."
 }

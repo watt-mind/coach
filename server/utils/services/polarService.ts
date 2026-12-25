@@ -5,11 +5,17 @@ import {
   listPolarSleeps,
   listPolarNightlyRecharges,
   fetchPolarSleep,
+  isCompletePolarSleep,
   normalizePolarExercise,
   normalizePolarSleep,
   normalizePolarNightlyRecharge,
   ensureValidToken
 } from '../polar'
+import {
+  IntegrationAuthError,
+  isIntegrationAuthError,
+  isIntegrationProviderError
+} from '../integration-errors'
 import { shouldIngestActivities, shouldIngestWellness } from '../integration-settings'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
@@ -42,19 +48,40 @@ export const polarService = {
     const wellnessEnabled = shouldIngestWellness(settings)
 
     try {
-      // 1. Sync Exercises
+      const steps: Array<[keyof typeof results, () => Promise<number>]> = []
       if (shouldIngestActivities('polar', integration.ingestWorkouts, settings)) {
-        results.exercises = await this.syncExercises(validIntegration)
+        steps.push(['exercises', () => this.syncExercises(validIntegration)])
+      }
+      if (wellnessEnabled) {
+        steps.push(['sleeps', () => this.syncSleep(validIntegration)])
+        steps.push(['recharges', () => this.syncNightlyRecharge(validIntegration)])
       }
 
-      // 2. Sync Sleep
-      if (wellnessEnabled) {
-        results.sleeps = await this.syncSleep(validIntegration)
+      // A failing part does not keep the others from being imported.
+      const failures: unknown[] = []
+      for (const [part, run] of steps) {
+        try {
+          results[part] = await run()
+        } catch (error) {
+          if (isIntegrationAuthError(error)) throw error
+          console.warn(`[Polar] Failed to sync ${part}`, { userId, error })
+          failures.push(error)
+        }
       }
 
-      // 3. Sync Nightly Recharge
-      if (wellnessEnabled) {
-        results.recharges = await this.syncNightlyRecharge(validIntegration)
+      // Polar answers 403 until the athlete accepts its consents, so trying again cannot help.
+      const errors = failures.filter(
+        (error) => !(isIntegrationProviderError(error) && error.statusCode === 403)
+      )
+      if (errors.length > 0) throw errors[0]
+      if (failures.length > 0 && failures.length === steps.length) {
+        throw new IntegrationAuthError({
+          provider: 'polar',
+          integrationId: integration.id,
+          statusCode: 403,
+          message:
+            'Polar does not allow access to your data. Accept the consents in Polar Flow, then sync again.'
+        })
       }
 
       // Update sync status
@@ -120,8 +147,9 @@ export const polarService = {
     let count = 0
 
     for (const entry of sleepsList) {
-      const sleepUrl = typeof entry?.url === 'string' ? entry.url.trim() : ''
-      if (!sleepUrl) {
+      const isComplete = isCompletePolarSleep(entry)
+      const sleepUrl = !isComplete && typeof entry.url === 'string' ? entry.url.trim() : ''
+      if (!isComplete && !sleepUrl) {
         console.warn('[Polar] Skipping sleep entry without details URL', {
           userId: integration.userId,
           date: entry?.date
@@ -130,8 +158,7 @@ export const polarService = {
       }
 
       try {
-        // Fetch full sleep details
-        const fullSleep = await fetchPolarSleep(integration, sleepUrl)
+        const fullSleep = isComplete ? entry : await fetchPolarSleep(integration, sleepUrl)
         if (!fullSleep) continue
 
         const normalized = normalizePolarSleep(fullSleep, integration.userId)
@@ -163,6 +190,9 @@ export const polarService = {
 
     for (const recharge of recharges) {
       const normalized = normalizePolarNightlyRecharge(recharge, integration.userId)
+      // The night's own score is more exact, and each sync would switch between the two.
+      const stored = await wellnessRepository.getByDate(integration.userId, normalized.date)
+      if (stored?.sleepScore != null) normalized.sleepScore = null
 
       await wellnessRepository.upsert(
         integration.userId,

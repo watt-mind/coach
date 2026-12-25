@@ -32,7 +32,7 @@ describe('findActiveNavPage', () => {
     ['/dashboard', 'checkin', 'today/morning_checkin'],
     ['/dashboard', 'wellness', 'today/todays_wellness'],
     ['/recommendations/1', undefined, 'today/recommendations'],
-    ['/plans', undefined, 'plan/training_plan'],
+    ['/plan', undefined, 'plan/training_plan'],
     ['/library/plans/1/architect', undefined, 'plan/library_plans'],
     ['/workouts/1', undefined, 'activities/workouts'],
     ['/workouts/planned/1', undefined, 'activities/coaching_calendar'],

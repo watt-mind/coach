@@ -496,6 +496,10 @@
   const heightIn = ref<number | null>(null)
   const editHeightFt = ref<number | null>(null)
   const editHeightIn = ref<number | null>(null)
+  // What the edit form showed when it opened: rounded, so not the stored value
+  let shownEditValue = ''
+  const editedValueKey = () =>
+    JSON.stringify([editValue.value, editHeightFt.value, editHeightIn.value])
   const recordedAt = ref(toDateTimeLocalInput(new Date()))
   const defaultMetricOption = { label: 'Weight', value: 'weight', unit: 'kg' as const }
   const entries = ref<any[]>([])
@@ -973,6 +977,7 @@
       editHeightFt.value = null
       editHeightIn.value = null
     }
+    shownEditValue = editedValueKey()
     showEditModal.value = true
   }
 
@@ -1006,7 +1011,8 @@
       await $fetch<any, string & {}>(`/api/body-measurements/${editingEntry.value.id}`, {
         method: 'PATCH',
         body: {
-          value: nextValue,
+          // Sending the rounded display value back would count as a correction
+          value: editedValueKey() === shownEditValue ? undefined : nextValue,
           notes: editNotes.value.trim() || null
         }
       })

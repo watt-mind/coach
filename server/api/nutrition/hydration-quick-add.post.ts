@@ -1,6 +1,6 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
-import { parseCalendarDate } from '../../utils/date'
+import { getEntryTimeOnDay, getUserTimezone, parseCalendarDate } from '../../utils/date'
 import {
   CONCURRENT_UPDATE_CONFLICT,
   nutritionRepository
@@ -21,7 +21,7 @@ defineRouteMeta({
     tags: ['Nutrition'],
     summary: 'Quick-add hydration',
     description:
-      'Appends a water volume to today’s nutrition log. Supports session, API key, and OAuth Bearer with nutrition:write.',
+      'Appends a water volume to the nutrition log of a day. Supports session, API key, and OAuth Bearer with nutrition:write.',
     security: [{ bearerAuth: [] }],
     requestBody: {
       content: {
@@ -51,7 +51,6 @@ export default defineEventHandler(async (event) => {
   const userId = user.id
   const body = quickAddSchema.parse(await readBody(event))
   const date = parseCalendarDate(body.date)
-  const now = new Date()
 
   if (!date) {
     throw createError({
@@ -73,7 +72,7 @@ export default defineEventHandler(async (event) => {
     fat: 0,
     entryType: 'HYDRATION',
     addsToSyncedTotal: true,
-    logged_at: now.toISOString(),
+    logged_at: getEntryTimeOnDay(date, await getUserTimezone(userId)).toISOString(),
     source
   })
 

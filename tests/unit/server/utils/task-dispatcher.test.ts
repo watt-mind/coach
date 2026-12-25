@@ -221,7 +221,8 @@ describe('Task Dispatcher Framework', () => {
       expect(result.id).toMatch(/^inline:/)
       await expect(getTaskStatus('hello-world', result.id)).resolves.toEqual({
         isRunning: false,
-        status: 'COMPLETED'
+        status: 'COMPLETED',
+        output: { success: true }
       })
     })
   })

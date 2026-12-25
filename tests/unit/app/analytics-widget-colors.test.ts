@@ -10,7 +10,7 @@ vi.mock('@tolgee/vue', async () => {
   return { useTranslate: () => ({ t: ref((key: string) => key) }) }
 })
 vi.mock('~/composables/useTheme', () => ({
-  useTheme: () => ({ isDark: { value: false }, colors: { value: {} } })
+  useTheme: () => ({ isDark: { value: false }, colors: { value: { chartTooltip: {} } } })
 }))
 
 afterEach(() => setDarkChartColors(false))
@@ -41,5 +41,42 @@ describe('custom chart', () => {
     await flushPromises()
     expect(lines()).toEqual([tokens.dark.line.amber, tokens.dark.data.blue])
     expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('draws the colours that the server names', async () => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn().mockResolvedValue({
+        labels: ['Z1', 'Z2'],
+        datasets: [
+          { label: 'Zones', type: 'bar', data: [60, 40], borderColor: ['green', 'amber'] },
+          { label: 'Average', type: 'line', data: [1, 2], color: 'amber' },
+          { label: 'Load', type: 'bar', data: [1, 2], color: 'amber' },
+          { label: 'Old widget', type: 'line', data: [1, 2], color: '#123456' }
+        ],
+        annotations: [
+          { type: 'line', scaleID: 'y', value: 250, label: 'FTP', borderColor: 'amber' }
+        ]
+      })
+    )
+    const wrapper = mount(BaseWidget, {
+      shallow: true,
+      props: { config: { name: 'Zones', type: 'bar' } }
+    })
+    await flushPromises()
+    const chart = () => wrapper.findComponent({ name: 'ChartRenderer' }).props('data')
+
+    for (const mode of ['light', 'dark'] as const) {
+      setDarkChartColors(mode === 'dark')
+      await flushPromises()
+      const { data, line } = tokens[mode]
+      const [zones, average, load, old] = chart().datasets
+      expect(zones.borderColor).toEqual([data.green, data.amber])
+      expect(zones.backgroundColor).toEqual([`${data.green}cc`, `${data.amber}cc`])
+      expect(average.borderColor).toBe(line.amber)
+      expect(load.borderColor).toBe(data.amber)
+      expect(old.borderColor).toBe('#123456')
+      expect(chart().annotations['response-0'].borderColor).toBe(line.amber)
+    }
   })
 })

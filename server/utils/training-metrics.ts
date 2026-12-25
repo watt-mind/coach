@@ -1,7 +1,7 @@
 import { getStressScore } from '../../shared/training-load'
 import { prisma } from './db'
 import { formatUserDate, formatDateUTC } from './date'
-import { getCurrentFitnessSummary } from './training-stress'
+import { correctWorkoutLoads, getCurrentFitnessSummary } from './training-stress'
 import { sampleCoverageSeconds } from './interval-detection'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
@@ -610,7 +610,8 @@ export async function generateTrainingContext(
   // Determine trend
   let trend: 'increasing' | 'stable' | 'decreasing' | 'unknown' = 'unknown'
   if (workouts.length >= 2) {
-    const oldCTL = workouts[workouts.length - 1]!.ctl
+    const [oldest] = await correctWorkoutLoads(userId, workouts.slice(-1))
+    const oldCTL = oldest!.ctl
     if (currentCTL !== null && oldCTL !== null) {
       const diff = currentCTL - oldCTL
       if (diff > 5) trend = 'increasing'
@@ -685,6 +686,7 @@ export function formatTrainingContextForPrompt(context: TrainingContext): string
   // Load Management
   lines.push('### Training Load & Form')
   if (context.loadTrend.currentCTL !== null) {
+    lines.push('- These are the current values. Different ones elsewhere can be outdated.')
     lines.push(`- Chronic Training Load (CTL/Fitness): ${context.loadTrend.currentCTL.toFixed(1)}`)
   }
   if (context.loadTrend.currentATL !== null) {

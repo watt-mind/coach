@@ -19,7 +19,7 @@ import { metabolicService } from '../services/metabolicService'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { editWorkout } from '../services/workoutEditService'
 import { enqueueWorkoutAnalysis } from '../workout-analysis-enqueue'
-import { isAnalysisInProgress } from '../../../shared/analysis-status'
+import { isAnalysisInProgress, isAnalysisOutdated } from '../../../shared/analysis-status'
 import {
   getStressScore,
   getStressScoreFields,
@@ -32,6 +32,11 @@ import {
   getActualIntervalsForAnalysis,
   getActualIntervalsSourceForAnalysis
 } from '../workout-analysis-facts'
+import {
+  isRunningCadenceFamily,
+  resolveCadenceUnit,
+  toCanonicalCadence
+} from '../../../shared/cadence'
 
 // get_workout_details output is an allowlist: whole records carry provider payloads
 // (rawJson), share tokens and GPS data that must not reach the model or chat history.
@@ -135,11 +140,22 @@ function toPlannedDetails(planned: Record<string, any>) {
   }
 }
 
+// Stored run cadence can be one leg only; rides are passed through as they are
+function runningCadence(workout: Record<string, any>) {
+  if (!isRunningCadenceFamily(workout.type)) return {}
+  return {
+    averageCadence: toCanonicalCadence(workout.averageCadence, true),
+    maxCadence: toCanonicalCadence(workout.maxCadence, true),
+    cadenceUnit: resolveCadenceUnit(workout.type)
+  }
+}
+
 function toCompletedDetails(workout: Record<string, any>, timezone: string) {
   const { streams, plannedWorkout } = workout
 
   return {
     ...pickFields(workout, COMPLETED_DETAIL_FIELDS),
+    ...runningCadence(workout),
     date: formatUserDate(workout.date, timezone),
     plannedWorkout: plannedWorkout
       ? {
@@ -438,7 +454,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
       let queueResult: Awaited<ReturnType<typeof enqueueWorkoutAnalysis>> | undefined
       const status = workout.aiAnalysisStatus
       const quotaSkipped = status === 'QUOTA_EXCEEDED'
-      const isOutdated = status === 'OUTDATED'
+      const isOutdated = isAnalysisOutdated(workout)
       // Edited during its first analysis, which was then dropped.
       const wasDropped = isOutdated && !aiAnalysis && !hasStructuredAnalysis
       const isInterrupted =
@@ -496,8 +512,11 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
           ? {
               analysis_queued: true,
               analysis_run_id: queueResult.runId,
+              ...(isOutdated && !wasDropped ? { outdated: true } : {}),
               message:
-                'Deep analysis was missing, so it has been queued. Summarize the available metrics now and tell the athlete to ask again shortly for the full breakdown.'
+                isOutdated && !wasDropped
+                  ? 'The workout was edited after this analysis, so it describes the old values. A new one has been queued. Say so, take the current numbers from get_workout_details, and tell the athlete to ask again shortly for the full breakdown.'
+                  : 'Deep analysis was missing, so it has been queued. Summarize the available metrics now and tell the athlete to ask again shortly for the full breakdown.'
             }
           : isOutdated && !queueResult
             ? {

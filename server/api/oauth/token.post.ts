@@ -143,11 +143,10 @@ export default defineEventHandler(async (event) => {
 
       return serializeTokenResponse(newToken)
     } catch (error: any) {
-      return sendOAuthError(
-        event,
-        error?.oauthError ?? 'invalid_grant',
-        error instanceof Error ? error.message : 'Refresh token rejected'
-      )
+      // Clients drop their session on a rejected grant, so only a real rejection may say so.
+      // Anything else is a server error, which they retry.
+      if (!error?.oauthError) throw error
+      return sendOAuthError(event, error.oauthError, error.message)
     }
   }
 

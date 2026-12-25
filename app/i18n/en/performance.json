@@ -229,5 +229,6 @@
   "scope_tags": "Tags",
   "generation_failed": "Generation failed",
   "zones_empty": "No training data found for this period.",
-  "highlights_too_little_data": "Not enough data"
+  "highlights_too_little_data": "Not enough data",
+  "insights_unavailable_selection": "Detailed AI insights are available for the last 7, 14, 30 or 90 days, across all sports and without tag filters."
 }

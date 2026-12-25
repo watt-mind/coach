@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getServerSession } from '../../../../../server/utils/session'
 import { tasks } from '@trigger.dev/sdk/v3'
@@ -60,12 +60,17 @@ const getHandler = async () => {
 
 describe('POST /api/integrations/sync', () => {
   beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-03-10T12:00:00.000Z'), toFake: ['Date'] })
     vi.clearAllMocks()
     process.env.TASK_QUEUE_DRIVER = 'trigger'
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'user-1' } } as any)
     vi.mocked(tasks.trigger).mockResolvedValue({ id: 'job-1' } as any)
     resolveProviderSyncBlockMock.mockResolvedValue({ blocked: false })
     resolveSyncAllBlockMock.mockResolvedValue({ blocked: false })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('returns 409 when the provider integration is actively syncing', async () => {
@@ -187,10 +192,25 @@ describe('POST /api/integrations/sync', () => {
       expect.objectContaining({
         userId: 'user-1',
         startDate: '2025-12-10T00:00:00.000Z',
-        endDate: '2026-03-10T00:00:00.000Z'
+        endDate: '2026-03-10T12:00:00.000Z'
       }),
       expect.any(Object)
     )
+  })
+
+  it.each([
+    ['strava', '2026-03-10T12:00:00.000Z'],
+    ['whoop', '2026-03-10T12:00:00.000Z'],
+    ['yazio', '2026-03-10T00:00:00.000Z'],
+    ['oura', '2026-03-11T00:00:00.000Z'],
+    ['intervals', '2026-04-09T00:00:00.000Z']
+  ])('ends a sync of %s at %s', async (provider, endDate) => {
+    const handler = await getHandler()
+    prismaMock.integration.findUnique.mockResolvedValue({ id: 'integration-1', provider })
+
+    await handler({ body: { provider } } as any)
+
+    expect(vi.mocked(tasks.trigger).mock.calls[0]![1]).toMatchObject({ endDate })
   })
 
   it('sends Withings to its shared queue without a per-user concurrency key', async () => {
@@ -224,7 +244,7 @@ describe('POST /api/integrations/sync', () => {
         expect.objectContaining({
           userId: 'user-1',
           startDate: '2026-03-09T00:00:00.000Z',
-          endDate: '2026-03-10T00:00:00.000Z'
+          endDate: '2026-03-10T12:00:00.000Z'
         }),
         expect.any(Object)
       )
@@ -283,7 +303,7 @@ describe('POST /api/integrations/sync', () => {
         expect.objectContaining({
           userId: 'user-1',
           startDate: '2026-03-07T00:00:00.000Z',
-          endDate: '2026-03-10T00:00:00.000Z'
+          endDate: '2026-03-10T12:00:00.000Z'
         }),
         expect.any(Object)
       )

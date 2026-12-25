@@ -8,6 +8,10 @@ import { mcpMetrics } from '../mcp/metrics'
 const clientAuthRequiredError = () =>
   Object.assign(new Error('Client secret required'), { oauthError: 'invalid_client' })
 
+/** The grant itself is not usable, as opposed to an error while it was checked. */
+const grantRejectedError = (message: string) =>
+  Object.assign(new Error(message), { oauthError: 'invalid_grant' })
+
 /**
  * Repository for managing OAuth 2.0 applications and related entities.
  */
@@ -463,7 +467,7 @@ export const oauthRepository = {
     }
 
     if (options?.clientId && oldToken.app.clientId !== options.clientId) {
-      throw new Error('Client mismatch')
+      throw grantRejectedError('Client mismatch')
     }
 
     const clientAuthenticated = options?.clientAuthenticated === true
@@ -479,7 +483,7 @@ export const oauthRepository = {
 
     if (oldToken.resource) {
       if (!options?.resource || options.resource !== oldToken.resource) {
-        throw new Error('Resource mismatch')
+        throw grantRejectedError('Resource mismatch')
       }
 
       const rejectReuse = async () => {
@@ -492,7 +496,7 @@ export const oauthRepository = {
         await prisma.oAuthToken.deleteMany({ where })
         await prisma.oAuthToken.deleteMany({ where })
         mcpMetrics.recordRefreshReuseDetected()
-        throw new Error('Refresh token reuse detected')
+        throw grantRejectedError('Refresh token reuse detected')
       }
 
       if (oldToken.refreshTokenRotatedAt) return rejectReuse()

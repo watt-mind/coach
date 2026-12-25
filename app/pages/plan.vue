@@ -21,6 +21,26 @@
           </h1>
         </div>
 
+        <div
+          v-if="status === 'error'"
+          class="rounded-xl border border-default bg-default p-6 text-sm text-muted"
+        >
+          <p role="alert">{{ t('page_load_failed') }}</p>
+          <UButton
+            color="neutral"
+            variant="outline"
+            class="mt-3"
+            icon="i-ph-arrows-clockwise-bold"
+            @click="
+              () => {
+                void fetchActivePlan()
+              }
+            "
+          >
+            {{ $t({ key: 'retry', ns: 'common' }) }}
+          </UButton>
+        </div>
+
         <!-- Loading State -->
         <div v-if="loading && !activePlan" class="space-y-6">
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -60,7 +80,7 @@
 
         <!-- No Plan State / Onboarding -->
         <UiEmptyState
-          v-else
+          v-else-if="status !== 'error'"
           icon="i-ph-trophy-bold"
           :title="t('page_empty_title')"
           :description="t('page_empty_description')"
@@ -171,13 +191,22 @@
   const shareExpiryValue = ref('2592000')
 
   const { data, status, refresh } = (await (useFetch as any)('/api/plans/active')) as any
-  const activePlan = computed(() => data.value?.plan)
+  // A failed reload empties `data`; what was loaded before stays on screen.
+  const loaded = ref<any>(data.value)
+  watch(
+    data,
+    (value) => {
+      if (value) loaded.value = value
+    },
+    { flush: 'sync' }
+  )
+  const activePlan = computed(() => loaded.value?.plan)
 
   const { shareLink, generatingShareLink, generateShareLink } = useResourceShare(
     'TRAINING_PLAN',
     computed(() => activePlan.value?.id)
   )
-  const userFtp = computed(() => data.value?.userFtp)
+  const userFtp = computed(() => loaded.value?.userFtp)
   const loading = computed(() => status.value === 'pending')
 
   const copyToClipboard = () => {
@@ -215,7 +244,7 @@
     {
       label: t.value('page_my_plans'),
       icon: 'i-ph-bookmark-simple-bold',
-      onSelect: () => void navigateTo('/plans')
+      onSelect: () => void navigateTo('/library/plans')
     },
     { label: t.value('page_new_plan'), icon: 'i-ph-plus-bold', onSelect: startNewPlan }
   ])
@@ -236,7 +265,7 @@
         method: 'POST'
       })
       // Clear local state
-      data.value.plan = null
+      loaded.value.plan = null
     } catch (error) {
       console.error('Failed to abandon plan:', error)
       toast.add({
@@ -253,8 +282,7 @@
 
   function onPlanCreated(plan: any) {
     // Optimistic update
-    if (!data.value) data.value = {}
-    data.value.plan = plan
+    loaded.value = { ...loaded.value, plan }
 
     showWizard.value = false
 

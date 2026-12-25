@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { resolveCadenceUnit } from '#shared/cadence'
   import { formatStressScore, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
@@ -109,10 +110,18 @@
   const streamFieldUnits: Record<string, string> = {
     watts: 'W',
     heartrate: 'bpm',
-    cadence: 'rpm',
     velocity: 'km/h',
     altitude: 'm',
     grade: '%'
+  }
+
+  /** Runs are in steps, other sports in revolutions; a mix of both has no one unit. */
+  function streamUnit(field: string) {
+    if (field !== 'cadence') return streamFieldUnits[field] || ''
+    const units = new Set(
+      selectedWorkoutDetails.value.map((workout) => resolveCadenceUnit(workout.type))
+    )
+    return units.size > 1 ? '' : [...units][0] || 'rpm'
   }
 
   const streamAlignmentUnits: Record<string, string> = {
@@ -637,8 +646,8 @@
         },
         units: {
           x: streamAlignmentUnits[streamAlignment.value] || '',
-          y: streamFieldUnits[streamField.value] || '',
-          datasets: [streamFieldUnits[streamField.value] || '']
+          y: streamUnit(streamField.value),
+          datasets: [streamUnit(streamField.value)]
         },
         metrics: []
       }

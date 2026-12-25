@@ -1,4 +1,5 @@
 import { getStressScore, getStressScoreUnit } from '../../shared/training-load'
+import { readWorkoutEnergy } from '../../shared/workout-energy'
 import fs from 'node:fs'
 import path from 'node:path'
 import { prisma } from './db'
@@ -24,6 +25,11 @@ import { getLlmOperationSettings } from './ai-operation-settings'
 import { getCurrentTaskExecution } from './task-registry'
 import { enforceSchemaTextLimits } from './llm-text-limits'
 import { buildWorkoutAnalysisFactsV2 } from './workout-analysis-facts'
+import {
+  formatCadenceWithUnit,
+  isRunningCadenceFamily,
+  toCanonicalCadence
+} from '../../shared/cadence'
 
 const google = createGeminiProvider()
 
@@ -1085,8 +1091,10 @@ export function buildWorkoutSummary(
       if (w.maxHr) lines.push(`- **Max HR**: ${w.maxHr} bpm`)
 
       // Cadence
-      if (w.averageCadence) lines.push(`- **Average Cadence**: ${w.averageCadence} rpm`)
-      if (w.maxCadence) lines.push(`- **Max Cadence**: ${w.maxCadence} rpm`)
+      const cadence = (value: number) =>
+        formatCadenceWithUnit(toCanonicalCadence(value, isRunningCadenceFamily(w.type)), w.type)
+      if (w.averageCadence) lines.push(`- **Average Cadence**: ${cadence(w.averageCadence)}`)
+      if (w.maxCadence) lines.push(`- **Max Cadence**: ${cadence(w.maxCadence)}`)
 
       // Training load & intensity
       if (w.tss) lines.push(`- **TSS**: ${Math.round(w.tss)}`)
@@ -1094,7 +1102,9 @@ export function buildWorkoutSummary(
       if (!w.tss && !w.trainingLoad && getStressScore(w) > 0)
         lines.push(`- **${getStressScoreUnit(w)}**: ${Math.round(getStressScore(w))}`)
       if (w.intensity) lines.push(`- **Intensity Factor**: ${w.intensity.toFixed(2)}`)
-      if (w.kilojoules) lines.push(`- **Energy**: ${w.kilojoules} kJ`)
+      const { calories, kilojoules } = readWorkoutEnergy(w)
+      if (kilojoules) lines.push(`- **Mechanical Work**: ${kilojoules} kJ`)
+      if (calories) lines.push(`- **Calories Burned**: ${calories} kcal`)
 
       // Distance & elevation
       if (w.distanceMeters)

@@ -1,9 +1,12 @@
+import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adherence'
 import { keepManualEdits } from '../workout-edits'
+import { calculateWorkoutStress } from '../calculate-workout-stress'
 import { prisma } from '../db'
 import { shouldIngestActivities } from '../integration-settings'
 import { secretsMatch } from '../secret-compare'
 import { dispatchTask } from '../task-dispatcher'
 import { normalizeWahooWorkout } from '../wahoo'
+import { buildWahooSummaryUpdate, restoreWahooIdentity } from '../wahoo-identity'
 
 const SYNC_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
 // One run reads the whole workout list, so repeated events join the waiting run. The delay
@@ -90,6 +93,7 @@ export async function processWahooWebhookEvent(payload: any) {
     }
 
     const normalized = normalizeWahooWorkout(wahooWorkout, integration.userId)
+    await restoreWahooIdentity(integration.userId, normalized.externalId)
 
     const existing = await prisma.workout.findUnique({
       where: {
@@ -99,11 +103,13 @@ export async function processWahooWebhookEvent(payload: any) {
           externalId: normalized.externalId
         }
       },
-      select: { manuallyEditedFields: true }
+      select: { manuallyEditedFields: true, ...MEASURED_SELECT }
     })
 
+    const update = await buildWahooSummaryUpdate(integration.userId, normalized)
+
     // Upsert the workout
-    await prisma.workout.upsert({
+    const workout = await prisma.workout.upsert({
       where: {
         userId_source_externalId: {
           userId: integration.userId,
@@ -112,8 +118,15 @@ export async function processWahooWebhookEvent(payload: any) {
         }
       },
       create: normalized,
-      update: keepManualEdits(normalized, existing)
+      update: keepManualEdits(update, existing)
     })
+    await discardAdherenceIfRemeasured(existing, workout)
+
+    try {
+      await calculateWorkoutStress(workout.id, integration.userId)
+    } catch (error) {
+      console.error('[WahooService] Failed to calculate the training load:', error)
+    }
 
     return { handled: true, message: `Processed workout_summary ${workout_summary.id}` }
   }

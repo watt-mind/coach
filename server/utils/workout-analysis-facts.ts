@@ -4,10 +4,19 @@ import {
   MOVING_SPEED
 } from './performance-metrics'
 import { getStressScore, getStressScoreUnit } from '../../shared/training-load'
+import { readWorkoutEnergy } from '../../shared/workout-energy'
+import {
+  formatCadenceWithUnit,
+  getWorkoutFamily,
+  isRunningCadenceFamily,
+  toCanonicalCadence
+} from '../../shared/cadence'
 import { toIntensityFactorFromTarget } from './structured-workout-persistence'
 import {
   detectIntervals,
+  hasReadings,
   resolveHrWorkThreshold,
+  normalizePlannedStepType,
   resolvePlannedStepTypes,
   resolveProviderIntervalTypes,
   smoothData,
@@ -186,6 +195,8 @@ export interface WorkoutAnalysisFactsV2 {
      * overrule a score (CW-1183).
      */
     workIntervalHitRateReliable?: boolean
+    /** Whether efforts outside the matched intervals could be the ones counted as missed (CW-1298). */
+    intervalAlignmentUncertain?: boolean
     recoveryHitRate: number | null
     cadenceHitRate: number | null
     cadencePrescribed: boolean
@@ -266,6 +277,13 @@ function round(value: number | null | undefined, decimals = 1): number | null {
   return Math.round(value * factor) / factor
 }
 
+export {
+  formatCadenceWithUnit,
+  isRunningCadenceFamily,
+  resolveCadenceUnit,
+  toCanonicalCadence
+} from '../../shared/cadence'
+
 /**
  * A gap becomes 0, as in stored streams (`sanitizeIntStreamArray`). Leaving it out would
  * move every later sample away from its time and from the interval it belongs to.
@@ -285,27 +303,6 @@ function asNumberArray(value: unknown): number[] {
   return samples.map((sample) => (Number.isFinite(sample) ? sample : 0))
 }
 
-function getWorkoutFamily(workoutType: string | null | undefined) {
-  const lower = String(workoutType || '').toLowerCase()
-  if (
-    ['ride', 'virtualride', 'ebike', 'bike', 'cycling', 'cycle', 'gravel', 'mtb'].some((token) =>
-      lower.includes(token)
-    )
-  ) {
-    return 'ride'
-  }
-  if (['run', 'trailrun', 'virtualrun', 'treadmill'].some((token) => lower.includes(token))) {
-    return 'run'
-  }
-  if (['gym', 'weighttraining', 'strength', 'crossfit'].some((token) => lower.includes(token))) {
-    return 'strength'
-  }
-  if (['swim', 'ski', 'snowboard', 'row'].some((token) => lower.includes(token))) {
-    return 'nonimpact_cardio'
-  }
-  return 'other'
-}
-
 /** Whether a faster lap is a harder one. On a ride, a slow lap is often a climb. */
 export function speedShowsEffort(workoutType: string | null | undefined): boolean {
   return (
@@ -316,95 +313,8 @@ export function speedShowsEffort(workoutType: string | null | undefined): boolea
   )
 }
 
-/* -------------------------------------------------------------------------- */
-/* Cadence convention (CW-387)                                                 */
-/* -------------------------------------------------------------------------- */
-
-/**
- * The canonical cadence convention for every AI prompt in this codebase:
- *
- * - running-family workouts are expressed in **steps per minute (`spm`)**;
- * - everything else (cycling and friends) is expressed in **revolutions per
- *   minute (`rpm`)** and is never scaled.
- *
- * Only the helpers below implement that convention, and `formatCadenceWithUnit`
- * is the only thing that ever prints a unit — so a value and its label cannot
- * drift apart the way they did before CW-387 (session line said `spm`, the
- * Interval Breakdown said `rpm` for the same doubled number, and the facts
- * interval rows said `rpm` for the *undoubled* number).
- */
-export function isRunningCadenceFamily(workoutType: string | null | undefined): boolean {
-  return getWorkoutFamily(workoutType) === 'run'
-}
-
-/**
- * Convert a stored cadence value into the canonical convention.
- *
- * Running exports arrive in two different shapes depending on the sync writer:
- *
- * - `server/utils/services/garminService.ts` reads Garmin's
- *   `averageRunCadenceInStepsPerMinute`, which is already both feet (~166);
- * - `strava.ts`, `intervals.ts`, `wahoo.ts` and `fit.ts` store the provider's
- *   `average_cadence` verbatim, and for runs those providers report *one leg*
- *   (~83).
- *
- * There is no provenance flag on the workout row that distinguishes the two, so
- * the magnitude heuristic below is what disambiguates them: a one-legged run
- * cadence lives in ~60-100, an already-doubled one in ~140-200. See the
- * threshold note on {@link CANONICAL_RUN_CADENCE_THRESHOLD}.
- *
- * Applying this twice is not harmful for realistic running cadences (the second
- * pass sees a value >= the threshold and leaves it alone), but callers should
- * still normalise exactly once, at the point where the workout row is turned
- * into prompt data.
- */
-export function toCanonicalCadence(
-  cadence: number | null | undefined,
-  isRunningFamily: boolean
-): number | null | undefined {
-  if (!cadence) return cadence
-  return isRunningFamily && cadence < CANONICAL_RUN_CADENCE_THRESHOLD ? cadence * 2 : cadence
-}
-
-/**
- * Below this, a running cadence is read as one-legged and doubled.
- *
- * Safety review (CW-387): the value has to sit above the fastest realistic
- * one-legged cadence (~110, i.e. a 220 spm sprint) and below the slowest
- * already-doubled running cadence a provider will emit. Steady running is
- * 150-190 spm and even a very slow shuffle is ~140 spm, so 120 clears both
- * sides for *running*. The residual (accepted) risk is a Garmin-sourced "Run"
- * that is mostly walking: walking is ~100-120 spm, so such a session can be
- * reported below the threshold in real spm and would then be doubled. That is
- * rare, only affects sessions whose primary activity is not running, and the
- * alternative -- trusting per-source provenance -- is not reliable either,
- * because Intervals.icu re-syncs Garmin activities and does not document which
- * convention it forwards. Revisit if a provenance flag ever lands on the
- * workout row.
- */
-const CANONICAL_RUN_CADENCE_THRESHOLD = 120
 /** Smoothing window for finding intervals in a power stream. */
 export const POWER_SMOOTHING_SAMPLES = 30
-
-/** `spm` for running-family workouts, `rpm` for everything else. */
-export function resolveCadenceUnit(workoutType: string | null | undefined): 'spm' | 'rpm' {
-  return isRunningCadenceFamily(workoutType) ? 'spm' : 'rpm'
-}
-
-/**
- * Render an already-canonical cadence together with the unit its workout family
- * uses. Always pair a value with its label through this helper rather than
- * concatenating a literal `rpm`/`spm`.
- */
-export function formatCadenceWithUnit(
-  canonicalCadence: number | null | undefined,
-  workoutType: string | null | undefined,
-  separator = ' '
-): string {
-  if (canonicalCadence === null || canonicalCadence === undefined) return 'N/A'
-  if (!Number.isFinite(canonicalCadence)) return 'N/A'
-  return `${Math.round(canonicalCadence)}${separator}${resolveCadenceUnit(workoutType)}`
-}
 
 function inferImpactProfile(
   family: ReturnType<typeof getWorkoutFamily>
@@ -1124,10 +1034,10 @@ export function buildWorkoutAnalysisFacts({
   const impactProfile = inferImpactProfile(family)
   const sessionRpeLoad = workout?.sessionRpe ?? (rpe ? rpe * durationMinutes : null)
   const load = workout ?? {}
+  const workKj = readWorkoutEnergy(load).kilojoules
   // The thresholds of the comparison are on the TSS scale, so TRIMP can't stand in.
   const objectiveLoad =
-    (getStressScoreUnit(load) === 'TSS' && getStressScore(load)) ||
-    (workout?.kilojoules ? workout.kilojoules / 4 : null)
+    (getStressScoreUnit(load) === 'TSS' && getStressScore(load)) || (workKj ? workKj / 4 : null)
   const subjectiveObjectiveGap = deriveSubjectiveObjectiveGap(sessionRpeLoad, objectiveLoad)
   const musculoskeletalToll = deriveMusculoskeletalToll({
     impactProfile,
@@ -1493,6 +1403,10 @@ type FlattenedPlannedStep = {
   cadence: number | null
   ramp: boolean
   classification: 'work' | 'recovery'
+  /** A short hard step of the warm-up (CW-1298). Laps may show it as work, which is no mismatch. */
+  isPriming?: boolean
+  /** Position among the executable steps of the plan. */
+  stepIndex?: number
 }
 
 type ActualInterval = {
@@ -1526,6 +1440,8 @@ type ActualInterval = {
    */
   startIndex: number | null
   endIndex: number | null
+  /** The `stepIndex` this was detected as. Provider laps do not say. */
+  plannedStepIndex?: number
 }
 
 type AnalysisRefs = {
@@ -1849,6 +1765,7 @@ function flattenPlannedSteps(
 
     flattened.push({
       type: stepType,
+      stepIndex: index,
       durationSeconds,
       metric,
       targetValue,
@@ -1872,7 +1789,11 @@ function flattenPlannedSteps(
       ramp: Boolean(
         step.ramp || normalizedType.includes('warm') || normalizedType.includes('cool')
       ),
-      classification: (types[index] ?? 'WORK') === 'WORK' ? 'work' : 'recovery'
+      classification: (types[index] ?? 'WORK') === 'WORK' ? 'work' : 'recovery',
+      ...(types[index] === 'WARMUP' &&
+      normalizePlannedStepType({ type: step.type, name: step.name, intensityFactor }) === 'WORK'
+        ? { isPriming: true }
+        : {})
     })
   }
 
@@ -1979,6 +1900,7 @@ function mapIntervalsToActual(intervals: any[]): ActualInterval[] {
         lower.includes('enfriamiento')
           ? ('recovery' as const)
           : ('work' as const)
+      const plannedStepIndex = /^step-(\d+)$/.exec(String(interval?.planned_step_id ?? ''))?.[1]
       return {
         type,
         durationSeconds:
@@ -2014,7 +1936,8 @@ function mapIntervalsToActual(intervals: any[]): ActualInterval[] {
           typeof interval?.ambiguity_note === 'string' ? String(interval.ambiguity_note) : null,
         classification,
         startIndex: toSampleIndex(interval?.start_index),
-        endIndex: toSampleIndex(interval?.end_index)
+        endIndex: toSampleIndex(interval?.end_index),
+        ...(plannedStepIndex ? { plannedStepIndex: Number(plannedStepIndex) } : {})
       }
     })
     .filter((interval) => interval.durationSeconds > 0)
@@ -2212,7 +2135,8 @@ export type DetectedIntervalCandidate = {
  * mismatched arrays anyway (returning `[]`), so a looser check does not rescue a
  * ragged file — it only makes the two sides disagree about which metric was
  * *attempted*, and hides the fact that nothing was detected behind a confident
- * `detectionMetric`. Falling through to the next metric is strictly better.
+ * `detectionMetric`. Falling through to the next metric is strictly better. The same goes for
+ * a stream of zeros, which is a sensor without readings.
  *
  * Family resolution goes through `getWorkoutFamily`, so `VirtualRun`, `TrailRun`
  * and `Treadmill` are runs here exactly as they are everywhere else.
@@ -2260,7 +2184,7 @@ export function buildDetectedIntervalCandidate(
   if (
     time.length > 0 &&
     velocity.length === time.length &&
-    velocity.length > 0 &&
+    hasReadings(velocity) &&
     paceFirstFamily
   ) {
     // Threshold pace is stored in m/s (same convention as calculatePaceZones), so it can be
@@ -2280,7 +2204,7 @@ export function buildDetectedIntervalCandidate(
     }
   }
 
-  if (time.length > 0 && power.length === time.length && power.length > 0) {
+  if (time.length > 0 && power.length === time.length && hasReadings(power)) {
     return {
       metric: 'power',
       intervals: detectIntervals(
@@ -2295,7 +2219,7 @@ export function buildDetectedIntervalCandidate(
     }
   }
 
-  if (time.length > 0 && hr.length === time.length && hr.length > 0) {
+  if (time.length > 0 && hr.length === time.length && hasReadings(hr)) {
     // Profile-sourced reference, taken from the resolved analysis refs
     // (sportSettings, then the user record) rather than off the workout object,
     // which carries no user/sportSettings relation in the analysis path. This
@@ -2387,6 +2311,8 @@ export type PlannedActualAlignment = {
  * matches its own reps.
  */
 const STUB_SEGMENT_MAX_SECONDS = 15
+/** The time between the first and last sample of an effort is less than its full length. */
+const STUB_SEGMENT_PLANNED_SHARE = 0.65
 
 function dropStubSegments(
   actualIntervals: ActualInterval[],
@@ -2397,11 +2323,15 @@ function dropStubSegments(
       step.durationSeconds > 0 ? Math.min(shortest, step.durationSeconds) : shortest,
     Number.POSITIVE_INFINITY
   )
-  const threshold = Math.min(STUB_SEGMENT_MAX_SECONDS, shortestPlanned)
+  const threshold = Math.min(STUB_SEGMENT_MAX_SECONDS, shortestPlanned * STUB_SEGMENT_PLANNED_SHARE)
   const kept = actualIntervals.filter((interval) => interval.durationSeconds >= threshold)
   // Never let the filter empty the list: a session made entirely of very short
   // segments is a segmentation problem, not a reason to report no execution.
   return kept.length > 0 ? kept : actualIntervals
+}
+
+function isSameKind(planned: FlattenedPlannedStep, actual: ActualInterval): boolean {
+  return Boolean(planned.isPriming) || planned.classification === actual.classification
 }
 
 /**
@@ -2412,13 +2342,16 @@ function dropStubSegments(
  * lap - and duration breaks the ties between candidate reps.
  */
 function scorePlannedActualAffinity(planned: FlattenedPlannedStep, actual: ActualInterval): number {
-  const classificationScore = planned.classification === actual.classification ? 1 : -1.5
+  const classificationScore = isSameKind(planned, actual) ? 1 : -1.5
   const longest = Math.max(planned.durationSeconds, actual.durationSeconds)
   const durationRatio =
     longest > 0 ? Math.min(planned.durationSeconds, actual.durationSeconds) / longest : 0
+  // Without this a skipped interval would be taken for the last one of the same length
+  const detectedAsStep =
+    planned.stepIndex !== undefined && planned.stepIndex === actual.plannedStepIndex ? 0.3 : 0
   // Centred on 0.5 so a same-classification pair with wildly different
   // durations is still worth making, while a cross-classification pair is not.
-  return classificationScore + (durationRatio - 0.5)
+  return classificationScore + (durationRatio - 0.5) + detectedAsStep
 }
 
 /**
@@ -2548,7 +2481,7 @@ function scoreIntervalStructure(
     const actual = pair.actual
     // Unpaired planned steps are charged below, once, as a structure penalty.
     if (!actual) continue
-    score += planned.classification === actual.classification ? 1.5 : -1
+    score += isSameKind(planned, actual) ? 1.5 : -1
 
     const durationRatio =
       Math.min(planned.durationSeconds, actual.durationSeconds) /
@@ -4145,6 +4078,64 @@ function deriveSignalApplicability(params: {
 /** With fewer planned intervals than this one of them decides the whole hit rate. */
 const MIN_RELIABLE_WORK_STEPS = 3
 
+function isPlannedRecovery(step: FlattenedPlannedStep): boolean {
+  return step.classification === 'recovery' && !step.isPriming
+}
+
+/** Longest stretch, in seconds, that is averaged to find an effort outside the intervals. */
+const UNCLAIMED_EFFORT_WINDOW_SEC = 30
+
+/**
+ * Whether the recording shows efforts at the level of the missed intervals at other times, for
+ * at least half as long as those were planned. Then the athlete may have done them, and the
+ * steps may be placed wrongly (CW-1298).
+ */
+function hasUnclaimedEffort(
+  workout: any,
+  alignment: PlannedActualAlignment,
+  missed: Array<{ planned: FlattenedPlannedStep; minimum: number }>
+): boolean {
+  const metric = missed[0]?.planned.metric
+  if (metric !== 'power' && metric !== 'pace') return false
+  const steps = missed.filter(({ planned, minimum }) => planned.metric === metric && minimum > 0)
+  const values = asNumberArray(
+    metric === 'power' ? workout?.streams?.watts : workout?.streams?.velocity
+  )
+  const time = asNumberArray(workout?.streams?.time)
+  if (steps.length === 0 || time.length < 2 || values.length !== time.length) return false
+
+  const claimed = new Array<boolean>(values.length).fill(false)
+  for (const { planned, actual } of alignment.pairs) {
+    if (!actual || isPlannedRecovery(planned)) continue
+    if (actual.startIndex === null || actual.endIndex === null) return false
+    claimed.fill(true, actual.startIndex, actual.endIndex + 1)
+  }
+
+  const secondsPerSample = (time[time.length - 1]! - time[0]!) / (time.length - 1)
+  if (!(secondsPerSample > 0)) return false
+  const durations = steps.map(({ planned }) => planned.durationSeconds)
+  const windowSeconds = Math.min(UNCLAIMED_EFFORT_WINDOW_SEC, Math.min(...durations) / 2)
+  const size = Math.max(1, Math.round(windowSeconds / secondsPerSample))
+  const minimum = Math.min(...steps.map((step) => step.minimum))
+
+  let effortSamples = 0
+  for (let start = 0; start + size <= values.length;) {
+    let sum = 0
+    let end = start
+    while (end < start + size && !claimed[end]) sum += values[end++] || 0
+    if (end < start + size) {
+      start = end + 1
+    } else if (sum / size >= minimum) {
+      effortSamples += size
+      start = end
+    } else {
+      start++
+    }
+  }
+  const missedSeconds = durations.reduce((total, seconds) => total + seconds, 0)
+  return effortSamples * secondsPerSample >= missedSeconds / 2
+}
+
 function deriveAdherence(params: {
   workout: any
   plannedWorkout: any
@@ -4196,9 +4187,13 @@ function deriveAdherence(params: {
   const alignment = alignPlannedToActualIntervals(plannedSteps, actualIntervals)
   const comparableActual = alignment.actualSegments
   const plannedWork = plannedSteps.filter((step) => step.classification === 'work')
-  const plannedRecovery = plannedSteps.filter((step) => step.classification === 'recovery')
-  const actualWork = comparableActual.filter((step) => step.classification === 'work')
-  const actualRecovery = comparableActual.filter((step) => step.classification === 'recovery')
+  const plannedRecovery = plannedSteps.filter(isPlannedRecovery)
+  const primingSegments = new Set(
+    alignment.pairs.flatMap(({ planned, actual }) => (planned.isPriming && actual ? [actual] : []))
+  )
+  const comparedActual = comparableActual.filter((segment) => !primingSegments.has(segment))
+  const actualWork = comparedActual.filter((step) => step.classification === 'work')
+  const actualRecovery = comparedActual.filter((step) => step.classification === 'recovery')
 
   if (plannedSteps.length === 0) {
     return {
@@ -4373,6 +4368,8 @@ function deriveAdherence(params: {
   let scorableCadenceSteps = cadencePlanned.length
   const overshoots: number[] = []
   const undershoots: number[] = []
+  const missedWork: Array<{ planned: FlattenedPlannedStep; result: { deltaPct: number | null } }> =
+    []
 
   for (const { planned, actual } of alignment.pairs) {
     if (planned.classification !== 'work') continue
@@ -4385,12 +4382,13 @@ function deriveAdherence(params: {
       doubtfulWorkSteps++
     }
     if (result.hit) workHits++
+    else missedWork.push({ planned, result })
     if (result.deltaPct !== null && result.deltaPct > 0) overshoots.push(result.deltaPct)
     if (result.deltaPct !== null && result.deltaPct < 0) undershoots.push(Math.abs(result.deltaPct))
   }
 
   for (const { planned, actual } of alignment.pairs) {
-    if (planned.classification !== 'recovery') continue
+    if (!isPlannedRecovery(planned)) continue
     const result = pairMetric(planned, actual)
     if (isUnmeasurableRpeStep(planned, actual, result)) {
       scorableRecoverySteps--
@@ -4421,17 +4419,52 @@ function deriveAdherence(params: {
     if (Math.abs(delta) <= tolerance) cadenceHits++
   }
 
+  const isAlignmentUncertain = hasUnclaimedEffort(
+    workout,
+    alignment,
+    missedWork
+      .filter(({ result }) => result.deltaPct === null || result.deltaPct < 0)
+      .map(({ planned }) => ({
+        planned,
+        minimum:
+          resolveComparableTargetBounds(planned, refs)?.start ??
+          (resolveComparableTargetValue(planned, refs) ?? 0) * 0.9
+      }))
+  )
+
   const workIntervalHitRate =
     scorableWorkSteps > 0 ? round((workHits / scorableWorkSteps) * 100, 1) : null
   const recoveryHitRate =
     scorableRecoverySteps > 0 ? round((recoveryHits / scorableRecoverySteps) * 100, 1) : null
   const cadenceHitRate =
     scorableCadenceSteps > 0 ? round((cadenceHits / scorableCadenceSteps) * 100, 1) : null
+  // Laps can be cut differently than the plan, so only the detection shows a skipped interval.
+  // Intervals after the end of the recording are not skipped.
+  const lastDoneStep = Math.max(
+    -1,
+    ...comparableActual.map(({ plannedStepIndex }) => plannedStepIndex ?? -1)
+  )
+  const skippedWork = alignment.pairs.filter(
+    ({ planned, actual }) =>
+      planned.classification === 'work' && !actual && (planned.stepIndex ?? 0) < lastDoneStep
+  )
+  const hasSkippedWork = skippedWork.length > 0
+  // Most of the set, or a set that was stopped early after reps done as planned
+  const doneWork = alignment.pairs.filter(
+    ({ planned, actual }) => planned.classification === 'work' && actual
+  )
+  const stoppedEarly =
+    actualWork.length <= doneWork.length &&
+    doneWork.length > 0 &&
+    doneWork.every(({ planned, actual }) => pairMetric(planned, actual).hit)
+  const followedPlan =
+    hasSkippedWork && (skippedWork.length <= plannedWork.length / 2 || stoppedEarly)
   const structureMatched =
-    plannedWork.length > 0 &&
-    actualWork.length > 0 &&
-    Math.abs(plannedWork.length - actualWork.length) <= 1 &&
-    Math.abs(plannedRecovery.length - actualRecovery.length) <= 1
+    followedPlan ||
+    (plannedWork.length > 0 &&
+      actualWork.length > 0 &&
+      Math.abs(plannedWork.length - actualWork.length) <= 1 &&
+      Math.abs(plannedRecovery.length - actualRecovery.length) <= 1)
 
   const targetOvershootPct =
     overshoots.length > 0
@@ -4444,19 +4477,24 @@ function deriveAdherence(params: {
 
   let executionClassification: ExecutionClassification = 'as_prescribed'
   if (!structureMatched) executionClassification = 'unstructured_substitution'
-  else if ((durationVsPlanPct ?? 100) < 85) executionClassification = 'shortened'
+  else if ((durationVsPlanPct ?? 100) < 85 || hasSkippedWork) executionClassification = 'shortened'
   else if ((targetUndershootPct ?? 0) >= 8) executionClassification = 'intensity_reduced'
   else if ((targetOvershootPct ?? 0) >= 8) executionClassification = 'intensity_inflated'
 
   return {
     planLinked: true,
     adherenceAssessable: true,
-    adherenceReason: null,
+    adherenceReason: isAlignmentUncertain
+      ? 'The recording has efforts at the target of missed intervals at other times, so some intervals may be compared with the wrong part of it. The hit rate is uncertain.'
+      : null,
+    intervalAlignmentUncertain: isAlignmentUncertain,
     completionPct,
     durationVsPlanPct,
     workIntervalHitRate,
     workIntervalHitRateReliable:
-      scorableWorkSteps >= MIN_RELIABLE_WORK_STEPS && doubtfulWorkSteps === 0,
+      scorableWorkSteps >= MIN_RELIABLE_WORK_STEPS &&
+      doubtfulWorkSteps === 0 &&
+      !isAlignmentUncertain,
     recoveryHitRate,
     cadenceHitRate,
     // Assessable means cadence was prescribed AND at least one prescribed step
@@ -5034,7 +5072,9 @@ export function buildWorkoutAnalysisFactsV2({
   const adherenceConfidence = !adherence.planLinked
     ? 'medium'
     : adherence.adherenceAssessable
-      ? 'high'
+      ? adherence.intervalAlignmentUncertain
+        ? 'low'
+        : 'high'
       : adherence.executionClassification === 'unstructured_substitution'
         ? 'medium'
         : 'low'

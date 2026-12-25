@@ -324,6 +324,7 @@
       >
       <UButton
         color="primary"
+        :loading="saving"
         @click="
           () => {
             void saveChanges()
@@ -906,6 +907,7 @@
     ownerScope?: 'athlete' | 'coach'
     initialDurationSec?: number | null
     initialTss?: number | null
+    saving?: boolean
     openStepTarget?: { blockIndex: number; stepIndex: number; requestId?: number } | null
   }>()
 
@@ -1052,7 +1054,7 @@
       ) || 1
     )
     manualTssInput.value =
-      Number.isFinite(Number(props.initialTss)) && Number(props.initialTss) > 0
+      props.initialTss != null && Number.isFinite(Number(props.initialTss))
         ? String(Math.round(Number(props.initialTss)))
         : ''
   }

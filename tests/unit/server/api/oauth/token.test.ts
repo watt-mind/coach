@@ -313,6 +313,31 @@ describe('POST /api/oauth/token MCP resource binding', () => {
     }
   )
 
+  it.each([['invalid_grant'], ['invalid_client']])(
+    'answers a refresh rejected as %s with that error',
+    async (oauthError) => {
+      const handler = await getHandler()
+      rotateRefreshToken.mockRejectedValue(Object.assign(new Error('Rejected'), { oauthError }))
+
+      await expect(
+        handler({
+          body: { grant_type: 'refresh_token', refresh_token: 'refresh-1', client_id: 'client-1' }
+        } as any)
+      ).resolves.toEqual({ error: oauthError, error_description: 'Rejected' })
+    }
+  )
+
+  it('does not report a failure of the server as a rejected grant', async () => {
+    const handler = await getHandler()
+    rotateRefreshToken.mockRejectedValue(new Error('Database unavailable'))
+
+    await expect(
+      handler({
+        body: { grant_type: 'refresh_token', refresh_token: 'refresh-1', client_id: 'client-1' }
+      } as any)
+    ).rejects.toThrow('Database unavailable')
+  })
+
   it('passes resource through refresh grant', async () => {
     const handler = await getHandler()
     rotateRefreshToken.mockResolvedValue({

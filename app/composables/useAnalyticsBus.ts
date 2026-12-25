@@ -16,18 +16,22 @@ const scrubHook = createEventHook<{
 }>()
 
 // Event: Range Selection
-// Payload: { startX: number, endX: number, workoutId: string }
+// Payload: { startX: number, endX: number, alignment, workoutId: string }
 const selectionHook = createEventHook<{
   startX: number
   endX: number
+  /** The unit of startX and endX: the emitting chart's axis. */
+  alignment: 'elapsed_time' | 'distance' | 'percent_complete'
   workoutId: string
 }>()
 
 // Event: Zoom
-// Payload: { startX: number, endX: number, workoutId: string }
+// Payload: { startX: number, endX: number, alignment, workoutId: string }
 const zoomHook = createEventHook<{
   startX: number
   endX: number
+  /** The unit of startX and endX: the emitting chart's axis. */
+  alignment: 'elapsed_time' | 'distance' | 'percent_complete'
   workoutId: string
 }>()
 

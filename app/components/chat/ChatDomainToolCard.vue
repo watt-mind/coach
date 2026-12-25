@@ -3,6 +3,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('chat')
+  const { formatWeight, getUserDateFromLocal, timezone } = useFormat()
 
   interface SummaryStat {
     label: string
@@ -105,26 +106,35 @@
   const { formatToolName } = useToolName()
   const { formatLocalizedDate } = useLocalizedDate()
 
+  /** A time without an offset is the athlete's local time. */
+  const parseInstant = (value: string) => {
+    const local = value.trim().match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/)
+    return local ? getUserDateFromLocal(local[1]!, local[2]) : new Date(value)
+  }
+
   const formatDateTime = (value: unknown) => {
     if (typeof value !== 'string' || !value.trim()) return undefined
-    const parsed = new Date(value)
+    const parsed = parseInstant(value)
     if (Number.isNaN(parsed.getTime())) return value
     return formatLocalizedDate(parsed, {
       month: 'short',
       day: 'numeric',
       hour: 'numeric',
-      minute: '2-digit'
+      minute: '2-digit',
+      timeZone: timezone.value
     })
   }
 
   const formatDateOnly = (value: unknown) => {
     if (typeof value !== 'string' || !value.trim()) return undefined
     if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value
-    const parsed = new Date(value)
+    const parsed = parseInstant(value)
     if (Number.isNaN(parsed.getTime())) return value
     return formatLocalizedDate(parsed, {
       month: 'short',
-      day: 'numeric'
+      day: 'numeric',
+      // Calendar dates are stored as UTC midnight
+      timeZone: /T00:00:00(\.0+)?Z$/.test(value) ? 'UTC' : timezone.value
     })
   }
 
@@ -789,7 +799,7 @@
             formatBadgeValue(
               t.value('label_weight'),
               response.weight
-                ? `${response.weight} ${response.weightUnits || ''}`.trim()
+                ? formatWeight(response.weight, true, response.weightUnits || 'Kilograms')
                 : undefined
             )
           ].filter(Boolean) as string[],
@@ -912,7 +922,7 @@
         response.height
           ? {
               label: t.value('label_height'),
-              value: `${response.height} ${response.heightUnits || ''}`.trim()
+              value: formatHeight(response.height, response.heightUnits)
             }
           : undefined,
         response.restingHr

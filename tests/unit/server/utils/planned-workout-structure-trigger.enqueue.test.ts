@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   enqueuePlannedWorkoutStructureGeneration,
-  enqueuePlannedWorkoutStructureAdjustment
+  enqueuePlannedWorkoutStructureAdjustment,
+  restartStructureGeneration
 } from '../../../../server/utils/planned-workout-structure-trigger'
 import {
   beginStructureGenerationRun,
@@ -11,6 +12,9 @@ import {
 } from '../../../../server/utils/structure-generation-run'
 import { publishTaskRunStartedEvent } from '../../../../server/utils/task-run-events'
 import { dispatchTask } from '../../../../server/utils/task-dispatcher'
+
+const usage = vi.hoisted(() => ({ findFirst: vi.fn(), count: vi.fn(), updateMany: vi.fn() }))
+vi.mock('../../../../server/utils/db', () => ({ prisma: { llmUsage: usage } }))
 
 vi.mock('../../../../server/utils/structure-generation-run', () => ({
   beginStructureGenerationRun: vi.fn(),
@@ -104,5 +108,60 @@ describe('planned workout structure trigger enqueue failures', () => {
       'db-run-1',
       'Adjust trigger failed'
     )
+  })
+})
+
+describe('restartStructureGeneration', () => {
+  const run = {
+    mode: 'generate',
+    source: 'block',
+    requestSnapshot: { targetingOverride: { primary: 'power' }, generatorOverride: 'legacy_json' },
+    startedAt: new Date(),
+    createdAt: new Date()
+  }
+  const restart = (keepOverrides: boolean) =>
+    restartStructureGeneration({ userId: 'u1', plannedWorkoutId: 'pw-1', run, keepOverrides })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(beginStructureGenerationRun).mockResolvedValue({
+      runId: 'db-run-2',
+      generationRevision: 4,
+      idempotencyKey: 'k'
+    })
+    vi.mocked(dispatchTask).mockResolvedValue({ id: 'trigger-run-3' })
+  })
+
+  it('gives back the unit of the superseded run before the new one takes its own', async () => {
+    usage.findFirst.mockResolvedValue({ id: 'usage-1' })
+    usage.count.mockResolvedValue(0)
+
+    await restart(true)
+
+    expect(usage.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'usage-1', counted: true },
+      data: { counted: false, errorType: 'run_failed' }
+    })
+    expect(usage.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(beginStructureGenerationRun).mock.invocationCallOrder[0]!
+    )
+    expect(vi.mocked(beginStructureGenerationRun).mock.calls[0]![0]).toMatchObject({
+      reserveQuota: true,
+      source: 'block',
+      requestSnapshot: run.requestSnapshot
+    })
+  })
+
+  it('drops the overrides of another sport and never fails the edit', async () => {
+    usage.findFirst.mockResolvedValue(null)
+    await restart(false)
+    expect(vi.mocked(beginStructureGenerationRun).mock.calls[0]![0].requestSnapshot).toMatchObject({
+      targetingOverride: null,
+      generatorOverride: null
+    })
+    vi.mocked(beginStructureGenerationRun).mockRejectedValue(
+      Object.assign(new Error('quota'), { statusCode: 429 })
+    )
+    await expect(restart(true)).resolves.toBeUndefined()
   })
 })

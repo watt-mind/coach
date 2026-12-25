@@ -288,12 +288,12 @@ export default defineAppConfig({
         overlay: 'backdrop-blur-sm',
         content: 'rounded-xl shadow-xl ring-1 ring-default',
         // Leaves room for the close button; never squeezed by a long body.
-        header: 'shrink-0 pe-14',
+        header: 'shrink-0 pe-14 sm:pe-14',
         footer: 'justify-end gap-2'
       }
     },
     slideover: {
-      slots: { header: 'shrink-0 pe-14', footer: 'justify-end gap-2' }
+      slots: { header: 'shrink-0 pe-14 sm:pe-14', footer: 'justify-end gap-2' }
     },
     dashboardNavbar: {
       slots: {

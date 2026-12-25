@@ -109,4 +109,25 @@ describe('a provider connects only the account that started it (CW-1157)', () =>
     )
     expect(h.fetch).not.toHaveBeenCalled()
   })
+
+  // Garmin upserts the connection and never set the field.
+  const others = providers.filter((provider) => provider !== 'garmin')
+  it.each(others)('%s is not shown as synced before an import ran', async (provider) => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const token = { access_token: 'a', refresh_token: 'r', expires_in: 3600, scope: 's' }
+    const ids = { id: 1, user_id: 1, x_user_id: 1, userid: 1, userId: '1', athlete: { id: 1 } }
+    h.fetch.mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ ...token, ...ids, status: 0, body: { ...token, ...ids } }))
+    )
+    h.prisma.user.findUnique.mockResolvedValue({ id: 'user-a' })
+    h.prisma.integration.create.mockResolvedValue({ id: 'int-1' })
+    const jar = {}
+    signInAs('user-a')
+
+    await finish(provider, jar, await start(provider, jar))
+
+    expect(h.prisma.integration.create).toHaveBeenCalledTimes(1)
+    expect(h.prisma.integration.create.mock.calls[0]![0].data).not.toHaveProperty('lastSyncAt')
+  })
 })

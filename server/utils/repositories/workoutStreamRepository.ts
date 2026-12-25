@@ -746,6 +746,18 @@ export const workoutStreamRepository = {
     return hasUsableStreamData(normalized) ? normalized : null
   },
 
+  /** For writers that merge into the stored streams: a failed read must not look like none. */
+  async findByWorkoutIdOrThrow(workoutId: string): Promise<NormalizedStream | null> {
+    const stream = await this.findByWorkoutId(workoutId)
+    if (
+      !stream &&
+      (await prisma.workoutStreamV2.count({ where: { workoutId, time: { isEmpty: false } } })) > 0
+    ) {
+      throw new Error(`The stored streams of workout ${workoutId} could not be read`)
+    }
+    return stream
+  },
+
   async existsByWorkoutId(workoutId: string): Promise<boolean> {
     const presence = await findStreamPresenceByWorkoutIds([workoutId])
     return presence.has(workoutId)
