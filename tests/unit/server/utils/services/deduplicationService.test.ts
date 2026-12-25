@@ -48,6 +48,28 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
 }))
 
 describe('deduplicationService.areDuplicates', () => {
+  it.each([
+    ['a run after a walk', 'Run', '08:04:00', false],
+    ['the same activity with another sport', 'Run', '08:01:00', true],
+    ['the same sport', 'Hike', '08:04:00', true]
+  ])('compares a walk with %s of another source', (_name, type, time, expected) => {
+    const workout = (source: string, type: string, time: string) => ({
+      id: source,
+      source,
+      externalId: source,
+      title: `${type} title`,
+      type,
+      durationSec: 240,
+      date: new Date(`2026-05-03T${time}Z`)
+    })
+    expect(
+      deduplicationService.areDuplicates(
+        workout('intervals', 'Walk', '08:00:00'),
+        workout('strava', type, time)
+      )
+    ).toBe(expected)
+  })
+
   describe('sessions of one FIT file', () => {
     const at = (minute: number) => new Date(Date.UTC(2026, 4, 3, 8, minute))
     const session = (n: number, type: string, minute: number, minutes: number) => ({
