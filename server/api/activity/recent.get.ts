@@ -1,3 +1,4 @@
+import { getStressScore, getStressScoreUnit } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 import { getWorkoutIcon } from '../../utils/activity-types'
 import { normalizeStressScore } from '../../utils/wellness'
@@ -91,7 +92,7 @@ export default defineEventHandler(async (event) => {
     const nutrition = nutritionEnabled
       ? await nutritionRepository.getForUser(userId, {
           startDate: calendarStart,
-          endDate: endDate,
+          endDate: todayLocal,
           limit: 10,
           orderBy: { date: 'desc' }
         })
@@ -100,7 +101,7 @@ export default defineEventHandler(async (event) => {
     // Fetch wellness data from the past 5 days
     const wellness = await wellnessRepository.getForUser(userId, {
       startDate: calendarStart,
-      endDate: endDate,
+      endDate: todayLocal,
       limit: 10,
       orderBy: { date: 'desc' }
     })
@@ -123,11 +124,12 @@ export default defineEventHandler(async (event) => {
           color: 'text-gray-500 dark:text-gray-400'
         })
       }
-      if (workout.tss && workout.tss > 0) {
-        description.push(`${Math.round(workout.tss)} TSS`)
+      const load = getStressScore(workout)
+      if (load > 0) {
+        description.push(`${Math.round(load)} ${getStressScoreUnit(workout)}`)
         details.push({
-          label: 'TSS',
-          value: `${Math.round(workout.tss)}`,
+          label: getStressScoreUnit(workout),
+          value: `${Math.round(load)}`,
           icon: 'i-ph-lightning-bold',
           color: 'text-yellow-500'
         })

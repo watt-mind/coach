@@ -651,7 +651,13 @@
                     {{ formatDuration(workout.durationSec) }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ workout.trainingLoad ? formatNumber(workout.trainingLoad) : '-' }}
+                    {{
+                      getStressScoreUnit(workout) === 'TRIMP'
+                        ? formatStressScore(workout)
+                        : getStressScore(workout)
+                          ? formatNumber(getStressScore(workout))
+                          : '-'
+                    }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span
@@ -917,6 +923,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatStressScore, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
   import { getWorkoutCredit, getWorkoutSourceLabel } from '~/utils/workout-source'

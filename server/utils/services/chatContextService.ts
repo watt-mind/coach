@@ -1,4 +1,9 @@
 import { getPreferredAthleteName } from '../athlete-identity'
+import {
+  getStressScore,
+  getStressScoreUnit,
+  WORKOUT_LOAD_SELECT
+} from '../../../shared/training-load'
 import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../event-schedule'
 import { prisma } from '../db'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
@@ -169,9 +174,8 @@ export async function buildAthleteContext(
       averageWatts: true,
       normalizedPower: true,
       averageHr: true,
-      tss: true,
+      ...WORKOUT_LOAD_SELECT,
       intensity: true,
-      trainingLoad: true,
       rpe: true,
       feel: true,
       description: true,
@@ -524,7 +528,8 @@ export async function buildAthleteContext(
       if (workout.distanceMeters)
         athleteContext += ` | Distance: ${formatPromptDistance(workout.distanceMeters, userProfile?.distanceUnits)}`
       if (workout.averageWatts) athleteContext += ` | Avg Power: ${workout.averageWatts}W`
-      if (workout.tss) athleteContext += ` | TSS: ${Math.round(workout.tss)}`
+      const load = getStressScore(workout)
+      if (load > 0) athleteContext += ` | ${getStressScoreUnit(workout)}: ${Math.round(load)}`
       if (workout.overallScore) athleteContext += ` | Score: ${workout.overallScore}/10`
       athleteContext += '\n'
 

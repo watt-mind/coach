@@ -158,4 +158,21 @@ describe('activating a template', () => {
     const workouts = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
     expect(workouts.map((w: any) => w.startTime)).toEqual(['06:00', '17:30', null])
   })
+
+  it('puts each session on its weekday when the plan starts midweek (CW-1272)', async () => {
+    template([
+      { dayIndex: 0, title: 'Monday', type: 'Ride' },
+      { dayIndex: 3, title: 'Thursday', type: 'Ride' },
+      { dayIndex: null, date: new Date('2026-03-03'), title: 'Old Tuesday', type: 'Ride' }
+    ])
+
+    await activate({ body: { startDate: '2026-01-08' } })
+
+    const workouts = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+    expect(workouts.map((w: any) => [w.date.toISOString().slice(0, 10), w.dayIndex])).toEqual([
+      ['2026-01-12', 0],
+      ['2026-01-08', 3],
+      ['2026-01-13', 1]
+    ])
+  })
 })

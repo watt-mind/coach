@@ -80,7 +80,10 @@ vi.mock('../../../../../server/utils/nutrition/settings', () => ({
   getUserNutritionSettings: vi.fn()
 }))
 
-vi.mock('../../../../../server/utils/date', () => ({
+vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
+  parseDateTimeInTimezone: (
+    await importOriginal<typeof import('../../../../../server/utils/date')>()
+  ).parseDateTimeInTimezone,
   getUserTimezone: vi.fn().mockResolvedValue('UTC'),
   getUserLocalDate: vi.fn().mockReturnValue(new Date('2026-02-13T00:00:00.000Z')),
   getStartOfDayUTC: vi.fn().mockReturnValue(new Date('2026-02-13T00:00:00.000Z')),
@@ -1149,6 +1152,27 @@ describe('timeline local day boundaries (CW-1115)', () => {
   })
 })
 
+describe('planned workout queries (CW-1271)', () => {
+  it('leave skipped sessions out, for one day and for a range', async () => {
+    vi.mocked(prisma.plannedWorkout.findMany).mockClear().mockResolvedValue([])
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([])
+    const day = new Date('2026-02-13T00:00:00Z')
+    const build = vi
+      .spyOn(metabolicService, 'buildFuelingPlanFromContexts')
+      .mockReturnValue({} as any)
+
+    await metabolicService.calculateFuelingPlanForDate('user-123', day, { persist: false })
+    await metabolicService.calculateFuelingPlansForRange('user-123', day, day, { persist: false })
+
+    const wheres = vi.mocked(prisma.plannedWorkout.findMany).mock.calls.map(([args]) => args!.where)
+    expect(wheres).toHaveLength(2)
+    for (const where of wheres) {
+      expect(where!.completionStatus).toEqual({ not: 'SKIPPED' })
+    }
+    build.mockRestore()
+  })
+})
+
 describe('getMealTargetContext window credit (CW-928)', () => {
   const at = (time: string) => `2026-02-13T${time}:00.000Z`
   const window = (type: string, start: string, end: string) => ({
@@ -1158,14 +1182,22 @@ describe('getMealTargetContext window credit (CW-928)', () => {
     targetCarbs: 100
   })
 
-  const progress = async (windows: ReturnType<typeof window>[], loggedAt: string) => {
+  const progress = async (
+    windows: ReturnType<typeof window>[],
+    loggedAt: string,
+    storedLoggedAt: string = at(loggedAt)
+  ) => {
     vi.spyOn(metabolicService, 'getMetabolicStateForDate').mockResolvedValue({
       startingGlycogen: 80,
       startingFluid: 0
     })
     vi.spyOn(metabolicService, 'getDailyTimeline').mockResolvedValue({
       points: [],
-      dayNutrition: { carbs: 60, carbsGoal: 400, snacks: [{ carbs: 60, logged_at: at(loggedAt) }] },
+      dayNutrition: {
+        carbs: 60,
+        carbsGoal: 400,
+        snacks: [{ carbs: 60, logged_at: storedLoggedAt }]
+      },
       liveStatus: { percentage: 80 }
     } as any)
     vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({
@@ -1183,6 +1215,20 @@ describe('getMealTargetContext window credit (CW-928)', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it("reads Yazio's time without an offset as the athlete's local time (CW-1271)", async () => {
+    const { getUserTimezone } = await import('../../../../../server/utils/date')
+    vi.mocked(getUserTimezone).mockResolvedValueOnce('Europe/Budapest')
+
+    // 10:30 in Budapest is 09:30 UTC
+    const result = await progress(
+      [window('PRE_WORKOUT', '09:00', '10:00'), window('POST_WORKOUT', '10:00', '11:00')],
+      '10:30',
+      '2026-02-13 10:30:00'
+    )
+
+    expect(result.map((w) => w.actualCarbs)).toEqual([60, 0])
   })
 
   it('credits an item in overlapping windows once, to the pre-workout one', async () => {

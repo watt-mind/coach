@@ -3,6 +3,7 @@ import {
   calculateStabilityMetrics,
   MOVING_SPEED
 } from './performance-metrics'
+import { getStressScore, getStressScoreUnit } from '../../shared/training-load'
 import { toIntensityFactorFromTarget } from './structured-workout-persistence'
 import {
   detectIntervals,
@@ -1122,8 +1123,11 @@ export function buildWorkoutAnalysisFacts({
   } = deriveSharedAnalysisSignals(workout)
   const impactProfile = inferImpactProfile(family)
   const sessionRpeLoad = workout?.sessionRpe ?? (rpe ? rpe * durationMinutes : null)
+  const load = workout ?? {}
+  // The thresholds of the comparison are on the TSS scale, so TRIMP can't stand in.
   const objectiveLoad =
-    workout?.trainingLoad ?? workout?.tss ?? (workout?.kilojoules ? workout.kilojoules / 4 : null)
+    (getStressScoreUnit(load) === 'TSS' && getStressScore(load)) ||
+    (workout?.kilojoules ? workout.kilojoules / 4 : null)
   const subjectiveObjectiveGap = deriveSubjectiveObjectiveGap(sessionRpeLoad, objectiveLoad)
   const musculoskeletalToll = deriveMusculoskeletalToll({
     impactProfile,

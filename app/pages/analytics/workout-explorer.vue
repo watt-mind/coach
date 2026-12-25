@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { getStressScore, getStressScoreUnit, type WorkoutLoad } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
   import { useTranslate } from '@tolgee/vue'
@@ -783,9 +784,11 @@
     return formatElevation(meters, userStore.profile?.distanceUnits || 'Kilometers')
   }
 
-  function formatLoad(value: number | null | undefined) {
-    if (value === null || value === undefined) return '—'
-    return t.value('load_value', { value: formatNumber(value) })
+  function formatLoad(workout: WorkoutLoad) {
+    const load = getStressScore(workout)
+    if (!load) return '—'
+    if (getStressScoreUnit(workout) === 'TRIMP') return `${formatNumber(load)} TRIMP`
+    return t.value('load_value', { value: formatNumber(load) })
   }
 
   function formatNumberWithUnit(value: number | null | undefined, unit = '') {
@@ -1100,7 +1103,7 @@
                           <span>{{ activityTypeLabel(workout.type) || t('workout') }}</span>
                           <span>{{ formatDuration(workout.durationSec) }}</span>
                           <span>{{ formatDistance(workout.distanceMeters) }}</span>
-                          <span>{{ formatLoad(workout.trainingLoad || workout.tss) }}</span>
+                          <span>{{ formatLoad(workout) }}</span>
                         </div>
                       </div>
                     </div>
@@ -1297,7 +1300,7 @@
                         <UIcon name="i-ph-fire-bold" class="h-3.5 w-3.5" />
                         {{ t('load_label') }}
                         <span class="text-toned">
-                          {{ formatLoad(selectedWorkout.trainingLoad || selectedWorkout.tss) }}
+                          {{ formatLoad(selectedWorkout) }}
                         </span>
                       </div>
                     </div>

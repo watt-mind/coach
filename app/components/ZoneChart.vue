@@ -197,6 +197,9 @@
 
   const props = defineProps<Props>()
 
+  // As in the weekly zone aggregation
+  const MAX_SAMPLE_GAP_SEC = 10
+
   const loading = ref(true)
   const error = ref<string | null>(null)
   const localStreamData = ref<any>(null)
@@ -237,26 +240,6 @@
 
   const timeInZones = ref<number[]>([])
   const totalTime = ref(0)
-
-  // Watch for data changes to update timeInZones if cached data is present
-  watch(
-    [localStreamData, selectedZoneType],
-    () => {
-      if (!localStreamData.value) return
-
-      if (selectedZoneType.value === 'hr' && localStreamData.value.hrZoneTimes?.length > 0) {
-        timeInZones.value = localStreamData.value.hrZoneTimes
-        totalTime.value = timeInZones.value.reduce((a, b) => a + b, 0)
-      } else if (
-        selectedZoneType.value === 'power' &&
-        localStreamData.value.powerZoneTimes?.length > 0
-      ) {
-        timeInZones.value = localStreamData.value.powerZoneTimes
-        totalTime.value = timeInZones.value.reduce((a, b) => a + b, 0)
-      }
-    },
-    { immediate: true }
-  )
 
   // Training distribution profile
   interface TrainingProfile {
@@ -411,9 +394,20 @@
 
   // Calculate summary stats whenever chart data inputs change
   watch(
-    () => [localStreamData.value, currentZones.value],
+    [localStreamData, selectedZoneType, currentZones],
     () => {
-      if (!localStreamData.value || !currentZones.value) return
+      if (!localStreamData.value) return
+
+      // The server's zone times cover the whole activity, so they win
+      const stored =
+        selectedZoneType.value === 'hr'
+          ? localStreamData.value.hrZoneTimes
+          : localStreamData.value.powerZoneTimes
+      if (stored?.length > 0) {
+        timeInZones.value = stored
+        totalTime.value = timeInZones.value.reduce((a, b) => a + b, 0)
+        return
+      }
 
       const time = localStreamData.value.time || []
       const values =
@@ -427,27 +421,21 @@
         return
       }
 
-      // Sample data for performance
-      const sampleRate = Math.max(1, Math.floor(values.length / 200))
-      const sampledTime = time.filter((_: any, i: number) => i % sampleRate === 0)
-      const sampledValues = values.filter((_: any, i: number) => i % sampleRate === 0)
-
       const timeInZonesCalc = new Array(currentZones.value.length).fill(0)
 
-      sampledValues.forEach((value: number, i: number) => {
-        const zoneIndex = getZoneIndex(value)
-        if (zoneIndex >= 0) {
-          // Calculate time in zone (approximate from sample rate)
-          if (i > 0) {
-            const timeDiff = sampledTime[i] - sampledTime[i - 1]
-            timeInZonesCalc[zoneIndex] += timeDiff
-          }
-        }
-      })
+      for (let i = 1; i < values.length; i++) {
+        const delta = time[i] - time[i - 1]
+        if (!(delta > 0) || delta > MAX_SAMPLE_GAP_SEC) continue // Skip pauses
+        // 0 bpm is a sensor gap
+        if (values[i] == null || (selectedZoneType.value === 'hr' && values[i] <= 0)) continue
+        const zoneIndex = getZoneIndex(values[i])
+        if (zoneIndex >= 0) timeInZonesCalc[zoneIndex] += delta
+      }
 
       timeInZones.value = timeInZonesCalc
-      totalTime.value = sampledTime[sampledTime.length - 1] - sampledTime[0]
-    }
+      totalTime.value = timeInZonesCalc.reduce((a, b) => a + b, 0)
+    },
+    { immediate: true }
   )
 
   const chartOptions = computed<ChartOptions<'bar'>>(() => {

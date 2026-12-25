@@ -48,6 +48,7 @@ vi.mock('../../../../../../server/utils/canonical-planned-workout-write', () => 
 }))
 
 vi.mock('../../../../../../server/utils/intervals-sync', () => ({
+  intervalsPublishTarget: (_id: string, externalId: string) => ({ externalId }),
   syncPlannedWorkoutToIntervals: vi.fn()
 }))
 
@@ -169,5 +170,32 @@ describe('PATCH /api/workouts/planned/:id/structure', () => {
         })
       })
     )
+  })
+
+  it.each([
+    ['a generated workout the athlete’s', 'COACH_WATTS', { managedBy: 'USER' }],
+    ['nothing else of an athlete’s own workout', 'USER', {}]
+  ])('makes %s (CW-1272)', async (_name, managedBy, takeover) => {
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+      id: 'workout-1',
+      userId: 'user-1',
+      type: 'WeightTraining',
+      externalId: '555',
+      managedBy,
+      publishTargets: [],
+      syncStatus: 'SYNCED',
+      structuredWorkout: {},
+      user: { ftp: 250 }
+    } as any)
+    const handler = await getHandler()
+
+    await handler({ params: { id: 'workout-1' }, body: { blocks: strengthBlocksPayload } } as any)
+
+    expect(vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.calls[0]![0].extra).toEqual({
+      ...takeover,
+      // The published event stays ours, so it can still be updated and removed.
+      ...(managedBy === 'USER' ? {} : { publishTargets: { externalId: '555' } }),
+      modifiedLocally: true
+    })
   })
 })

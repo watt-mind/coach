@@ -6,7 +6,10 @@ import {
 import { z } from 'zod/v3'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
-import { normalizeFluidFields, recalculateNutritionTotals } from '../../../utils/nutrition/totals'
+import {
+  normalizeFluidFields,
+  recalculateTotalsAfterItemChange
+} from '../../../utils/nutrition/totals'
 import { applyItemEdit, separateDuplicateIds } from '../../../utils/nutrition/items'
 
 const ABSORPTION_TYPES = ['RAPID', 'FAST', 'BALANCED', 'DENSE', 'HYPER_LOAD'] as const
@@ -235,15 +238,14 @@ export default defineEventHandler(async (event) => {
 
   // Build every field this mutation touches into a single payload: the meal
   // array(s) and the recalculated totals. Recalculating totals from the
-  // in-memory merged state (rather than re-reading from the DB after a first
+  // in-memory state (rather than re-reading from the DB after a first
   // write) lets the whole mutation land in one atomic statement.
   const mealChanges: Record<string, any[]> = { [mealType]: updatedItems }
   if (movedFromMeal && movedFromMealItems && movedFromMeal !== mealType) {
     mealChanges[movedFromMeal] = movedFromMealItems
   }
 
-  const mergedForTotals = { ...nutrition, ...mealChanges }
-  const totals = recalculateNutritionTotals(mergedForTotals)
+  const totals = recalculateTotalsAfterItemChange(nutrition, mealChanges)
 
   const result = await nutritionRepository.updateWithVersionCheck(nutrition.id, expectedUpdatedAt, {
     ...mealChanges,

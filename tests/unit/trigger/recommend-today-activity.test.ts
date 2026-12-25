@@ -46,14 +46,9 @@ vi.mock('../../../server/utils/ai-user-settings', () => ({
   })
 }))
 
-vi.mock('../../../server/utils/date', () => ({
-  formatUserDate: vi.fn(() => 'March 10, 2026'),
-  getUserLocalDate: vi.fn(() => new Date('2026-03-10T00:00:00.000Z')),
-  formatDateUTC: vi.fn(() => '2026-03-10'),
-  calculateAge: vi.fn(() => 30),
-  getEndOfDayUTC: vi.fn(() => new Date('2026-03-10T23:59:59.999Z')),
-  getStartOfDaysAgoUTC: vi.fn(() => new Date('2026-03-04T00:00:00.000Z')),
-  getTimestampDateKey: vi.fn(() => '2026-03-10')
+vi.mock('../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/date')>()),
+  getUserLocalDate: vi.fn(() => new Date('2026-03-10T00:00:00.000Z'))
 }))
 
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
@@ -195,8 +190,34 @@ describe('recommendTodayActivityTask', () => {
 
     expect(activityRecommendationUpdate).toHaveBeenCalledWith('rec-1', 'user-1', {
       status: 'FAILED',
-      reasoning: 'Gemini unavailable'
+      reasoning: 'We could not generate your recommendation. Please try again.'
     })
+  })
+
+  it("reads recent workouts up to the end of the athlete's local day west of UTC", async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      timezone: 'America/Los_Angeles',
+      nutritionTrackingEnabled: false
+    } as any)
+    const { workoutRepository } =
+      await import('../../../server/utils/repositories/workoutRepository')
+    const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
+
+    await expect(
+      (recommendTodayActivityTask as any).run({
+        userId: 'user-1',
+        date: new Date('2026-03-10T00:00:00.000Z')
+      })
+    ).rejects.toThrow('Gemini unavailable')
+
+    expect(workoutRepository.getForUser).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({
+        startDate: new Date('2026-03-04T08:00:00.000Z'),
+        endDate: new Date('2026-03-11T06:59:59.999Z')
+      })
+    )
   })
 
   it('starts the projection from the loads including the workout still open today', async () => {

@@ -8,6 +8,8 @@ export function selectRelevantWorkouts(completed: any[], planned: any[]): any[] 
 
   return [
     ...completed,
-    ...planned.filter((p: any) => !p.completed && !completedPlannedIds.has(p.id))
+    ...planned.filter(
+      (p: any) => !p.completed && p.completionStatus !== 'SKIPPED' && !completedPlannedIds.has(p.id)
+    )
   ]
 }

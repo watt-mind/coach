@@ -560,7 +560,9 @@
                                     v-for="(item, i) in [
                                       getStressScore(activity) || activity.plannedTss
                                         ? {
-                                            label: `${Math.round(getStressScore(activity) || activity.plannedTss || 0)} TSS`
+                                            label:
+                                              formatStressScore(activity) ??
+                                              `${Math.round(activity.plannedTss)} TSS`
                                           }
                                         : null,
                                       activity.duration || activity.plannedDuration
@@ -1215,7 +1217,7 @@
   import { useStorage } from '@vueuse/core'
   import { CalendarDate, getLocalTimeZone, type DateValue } from '@internationalized/date'
   import type { CalendarActivity } from '~/types/calendar'
-  import { getStressScore } from '~~/shared/training-load'
+  import { formatStressScore, getStressScore } from '~~/shared/training-load'
   import { getWeekSummary } from '~/composables/useWeekSummary'
   import WorkoutMatcher from '~/components/workouts/WorkoutMatcher.vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'

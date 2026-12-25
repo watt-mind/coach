@@ -302,6 +302,7 @@
 </template>
 
 <script setup lang="ts">
+  import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useTranslate } from '@tolgee/vue'
   import { getGarminCredit } from '#shared/garmin'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
@@ -450,7 +451,7 @@
 
   function hasTrainingMetrics(w: any) {
     if (!w) return false
-    return (w.tss !== null || w.trainingLoad !== null) && (w.ctl !== null || w.atl !== null)
+    return getStressScore(w) > 0 && (w.ctl !== null || w.atl !== null)
   }
 
   function calculateForm(w: any) {
@@ -488,7 +489,8 @@
       {
         key: 'load',
         label: t.value('workout_training_load'),
-        value: w.trainingLoad && formatNumber(w.trainingLoad),
+        value: getStressScore(w) && formatNumber(getStressScore(w)),
+        unit: getStressScoreUnit(w) === 'TRIMP' ? 'TRIMP' : undefined,
         hint: tt.value('training_load')
       },
       {
@@ -522,8 +524,8 @@
     return [
       {
         key: 'tss',
-        label: t.value('workout_tss_load'),
-        value: Math.round(w.tss || w.trainingLoad || 0),
+        label: getStressScoreUnit(w) === 'TRIMP' ? 'TRIMP' : t.value('workout_tss_load'),
+        value: formatNumber(getStressScore(w)),
         hint: tt.value('tss_load'),
         tone: 'text-highlighted'
       },

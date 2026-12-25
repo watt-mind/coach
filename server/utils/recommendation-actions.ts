@@ -12,6 +12,7 @@ import { enqueuePlannedWorkoutStructureGeneration } from './planned-workout-stru
 import { recommendationRepository } from './repositories/recommendationRepository'
 import { activityRecommendationRepository } from './repositories/activityRecommendationRepository'
 import { athleteMetricsService } from './athleteMetricsService'
+import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 
 export async function acceptActivityRecommendation(userId: string, recommendationId: string) {
   const recommendation = await prisma.activityRecommendation.findUnique({
@@ -75,7 +76,8 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
       recommendationDate: recommendation.date,
       currentWorkout: targetWorkout,
       targetSnapshot,
-      activeWorkoutCountForDate
+      activeWorkoutCountForDate,
+      plannedWorkoutCandidateCount: analysis?.guardrails?.plannedWorkoutCandidateCount
     })
 
     if (!validation.ok) {
@@ -195,6 +197,12 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
       status: 'COMPLETED'
     }
   })
+
+  await refreshStoredFuelingPlans(
+    userId,
+    [recommendation.date, updatedWorkout.date],
+    'RecommendationAccept'
+  )
 
   return {
     success: true,

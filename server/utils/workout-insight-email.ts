@@ -1,3 +1,4 @@
+import { getStressScore, getStressScoreUnit, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 import { prisma } from './db'
 import { queueEmail } from './email-service'
@@ -706,7 +707,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       maxHr: true,
       averageWatts: true,
       normalizedPower: true,
-      tss: true,
+      ...WORKOUT_LOAD_SELECT,
       kilojoules: true,
       calories: true,
       overallScore: true,
@@ -820,7 +821,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       },
       select: {
         date: true,
-        tss: true
+        ...WORKOUT_LOAD_SELECT
       }
     }),
     sportSettingsRepository.getForActivityType(workout.userId, workout.type || ''),
@@ -843,10 +844,13 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       : undefined
 
   const sportCategory = inferSportCategory(workout.type)
-  const tss28d = windowWorkouts.reduce((sum, entry) => sum + (entry.tss || 0), 0)
+  // The emails label this value TSS, so a TRIMP-only load is left out.
+  const emailTss =
+    getStressScoreUnit(workout) === 'TSS' ? getStressScore(workout) || undefined : undefined
+  const tss28d = windowWorkouts.reduce((sum, entry) => sum + getStressScore(entry), 0)
   const start7d = getStartOfDaysAgoUTC(timezone, 6, workout.date)
   const tss7d = windowWorkouts.reduce((sum, entry) => {
-    return entry.date >= start7d ? sum + (entry.tss || 0) : sum
+    return entry.date >= start7d ? sum + getStressScore(entry) : sum
   }, 0)
   const weeklyTssBaseline28d = tss28d > 0 ? Math.round((tss28d / 4) * 10) / 10 : undefined
   const { loadContextLabel, loadContextBody, loadDeltaPct } = buildLoadContext(
@@ -856,7 +860,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
   const { quickTakeLabel, quickTakeBody, efficiencyMessage, recoveryMessage, cadenceUnit } =
     buildQuickTake({
       sportCategory,
-      tss: workout.tss || undefined,
+      tss: emailTss,
       averageCadence: workout.averageCadence || undefined,
       averageHr: workout.averageHr || undefined,
       averageWatts: workout.averageWatts || undefined,
@@ -905,7 +909,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       workoutTitle: workout.title || 'Workout',
       firstName,
       distanceLabel,
-      tss: workout.tss || undefined,
+      tss: emailTss,
       loadDeltaPct,
       workoutsLast7Days,
       recentVariantIds
@@ -926,7 +930,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     maxHr: workout.maxHr || undefined,
     averageWatts: workout.averageWatts || undefined,
     normalizedPower: workout.normalizedPower || undefined,
-    tss: workout.tss || undefined,
+    tss: emailTss,
     kilojoules: workout.kilojoules || undefined,
     calories: workout.calories || undefined,
     tss7d: tss7d > 0 ? Math.round(tss7d) : undefined,
