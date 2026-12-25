@@ -33,6 +33,7 @@ import { resolveWorkoutTargeting } from '../../../trigger/utils/workout-targetin
 import { buildToolIdempotencyKey, hashToolArgs, type ChatToolExecutionContext } from '../chat/turns'
 import {
   normalizeStructuredWorkoutForPersistence,
+  hasKnownStepDurations,
   hasRenderableStructure
 } from '../structured-workout-persistence'
 import { publishTaskRunStartedEvent } from '../task-run-events'
@@ -951,6 +952,15 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         }
       }
 
+      const fallbackOrder = targetPolicy.fallbackOrder as Array<
+        'power' | 'heartRate' | 'pace' | 'rpe'
+      >
+      const calculatesDuration = hasKnownStepDurations(canonical, {
+        refs,
+        fallbackOrder,
+        workoutType: existing.type
+      })
+
       const write = await prisma.$transaction(async (tx) => {
         if (replacesGeneration) {
           // Takes the workout from the job in one step. Whoever saved first wins, so only one of
@@ -969,10 +979,9 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           zoneProfileSnapshot: canonical.zoneProfileSnapshot,
           syncStatus: existing.syncStatus,
           refs,
-          fallbackOrder: targetPolicy.fallbackOrder as Array<
-            'power' | 'heartRate' | 'pace' | 'rpe'
-          >,
-          preservePlannedDuration: existing.durationSec,
+          fallbackOrder,
+          workoutType: existing.type,
+          preservePlannedDuration: calculatesDuration ? null : existing.durationSec,
           tx
         })
       })
@@ -1102,6 +1111,15 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           }
         }
 
+        const fallbackOrder = targetPolicy.fallbackOrder as Array<
+          'power' | 'heartRate' | 'pace' | 'rpe'
+        >
+        const calculatesDuration = hasKnownStepDurations(canonical, {
+          refs,
+          fallbackOrder,
+          workoutType: existing.type
+        })
+
         const write = await writeCanonicalPlannedWorkoutStructure({
           plannedWorkoutId: workout_id,
           source: 'MANUAL_EDIT',
@@ -1109,10 +1127,9 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           zoneProfileSnapshot: canonical.zoneProfileSnapshot,
           syncStatus: existing.syncStatus,
           refs,
-          fallbackOrder: targetPolicy.fallbackOrder as Array<
-            'power' | 'heartRate' | 'pace' | 'rpe'
-          >,
-          preservePlannedDuration: existing.durationSec
+          fallbackOrder,
+          workoutType: existing.type,
+          preservePlannedDuration: calculatesDuration ? null : existing.durationSec
         })
         const updated = write.workout!
         await takeOverPlannedWorkout(userId, workout_id)
