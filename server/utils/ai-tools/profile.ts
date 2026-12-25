@@ -137,7 +137,13 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
       try {
         const { gender, sex, ...rest } = data
         const normalizedSex = sex ?? gender
-        const payload: any = normalizedSex ? { ...rest, sex: normalizedSex } : rest
+        const payload: any = normalizedSex ? { ...rest, sex: normalizedSex } : { ...rest }
+
+        for (const key of ['ftp', 'maxHr', 'restingHr', 'lthr'] as const) {
+          if (typeof payload[key] === 'number' && Number.isFinite(payload[key])) {
+            payload[key] = Math.round(payload[key])
+          }
+        }
 
         // Metric Conversion Handling
         if (payload.weight !== undefined || payload.height !== undefined) {
@@ -222,10 +228,17 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
             : null
         const paceZones = newPace ? movePaceZones(existing ?? {}, newPace) : undefined
 
+        const roundedData = { ...data }
+        for (const key of ['ftp', 'maxHr', 'lthr', 'restingHr'] as const) {
+          if (typeof roundedData[key] === 'number' && Number.isFinite(roundedData[key])) {
+            roundedData[key] = Math.round(roundedData[key])
+          }
+        }
+
         const payload = {
-          ...data,
+          ...roundedData,
           // The Settings form sends zones; here they have to follow the thresholds.
-          ...(existing ? {} : resolveZonesForUpdate({}, data)),
+          ...(existing ? {} : resolveZonesForUpdate({}, roundedData)),
           ...(paceZones ? { paceZones } : {}),
           source: data.id ? undefined : 'manual' // Mark as manual if new
         }
