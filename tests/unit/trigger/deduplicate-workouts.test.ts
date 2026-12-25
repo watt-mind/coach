@@ -1,6 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { deduplicateWorkoutsTask } from '../../../trigger/deduplicate-workouts'
-const mocks = vi.hoisted(() => ({ groups: vi.fn(), merge: vi.fn(), split: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  groups: vi.fn(),
+  merge: vi.fn(),
+  split: vi.fn(),
+  analyze: vi.fn()
+}))
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../trigger/queues', () => ({ userDeduplicationQueue: {} }))
 vi.mock('@trigger.dev/sdk/v3', () => ({
@@ -18,7 +23,7 @@ vi.mock('../../../server/utils/calculate-workout-stress', () => ({
   recalculateStressAfterDate: vi.fn()
 }))
 vi.mock('../../../server/utils/workout-analysis-enqueue', () => ({
-  enqueueAutomaticWorkoutAnalysesForUser: vi.fn()
+  enqueueAutomaticWorkoutAnalysesForUser: mocks.analyze
 }))
 vi.mock('../../../server/utils/services/garminService', () => ({
   GarminService: { splitWholeFiles: mocks.split }
@@ -83,4 +88,22 @@ it('does not count excluded targets as skipped', async () => {
     workoutsKept: 1
   })
   expect(mocks.merge).toHaveBeenCalledExactlyOnceWith(groups[1])
+})
+it('still scans for workouts to analyze when it fails', async () => {
+  mocks.merge.mockRejectedValue(new Error('merge failed'))
+  mocks.analyze.mockRejectedValueOnce(new Error('scan failed'))
+  await expect(run()).rejects.toThrow('merge failed')
+  expect(mocks.analyze).toHaveBeenCalledExactlyOnceWith('user')
+})
+it('does not scan after a failed dry run, or twice when the scan itself fails', async () => {
+  mocks.groups.mockImplementationOnce(() => {
+    throw new Error('grouping failed')
+  })
+  await expect(run({ dryRun: true })).rejects.toThrow('grouping failed')
+  expect(mocks.analyze).not.toHaveBeenCalled()
+
+  mocks.groups.mockReturnValue([])
+  mocks.analyze.mockRejectedValueOnce(new Error('scan failed'))
+  await expect(run()).rejects.toThrow('scan failed')
+  expect(mocks.analyze).toHaveBeenCalledOnce()
 })

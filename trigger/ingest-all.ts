@@ -16,6 +16,9 @@ import {
   isTaskRunningForUser
 } from '../server/utils/task-dispatcher'
 
+/** Longer than a deduplication takes with its debounce, its queue and its retries. */
+const DEDUPLICATION_GRACE_MS = 60 * 60 * 1000
+
 export const ingestAllTask = task({
   id: 'ingest-all',
   maxDuration: 21600, // 6 hours to allow for sequential sub-tasks (especially historical syncs)
@@ -26,6 +29,7 @@ export const ingestAllTask = task({
     manualSync?: boolean
   }) => {
     const { userId, startDate, endDate, manualSync = false } = payload
+    const startedAt = Date.now()
 
     logger.log('='.repeat(60))
     logger.log('🔄 BATCH INGESTION STARTING')
@@ -345,10 +349,16 @@ export const ingestAllTask = task({
     }
 
     // Includes the existing 30-day backlog. Deduplication runs this scan itself when it is done, so
-    // that no copy it is about to hide gets analyzed.
-    if (successCount > 0 && !deduplicationPending) {
+    // that no copy it is about to hide gets analyzed. A run that is killed at its time limit never
+    // gets there, so workouts that an earlier run should have handled are picked up here.
+    if (successCount > 0) {
       try {
-        const analysis = await enqueueAutomaticWorkoutAnalysesForUser(userId)
+        const analysis = await enqueueAutomaticWorkoutAnalysesForUser(
+          userId,
+          deduplicationPending
+            ? { createdBefore: new Date(startedAt - DEDUPLICATION_GRACE_MS) }
+            : undefined
+        )
         logger.log('🤖 Automatic workout analysis enqueue complete', analysis)
       } catch (error) {
         logger.error('❌ Failed to enqueue automatic workout analysis', { error })
@@ -389,18 +399,24 @@ export const ingestAllTask = task({
             }
           })
 
-          await dispatchTask(
-            'generate-athlete-profile',
-            {
-              userId,
-              reportId: report.id,
-              source: 'AUTOMATIC'
-            },
-            {
-              concurrencyKey: userId,
-              tags: [`user:${userId}`, `report:${report.id}`]
-            }
-          )
+          try {
+            await dispatchTask(
+              'generate-athlete-profile',
+              {
+                userId,
+                reportId: report.id,
+                source: 'AUTOMATIC'
+              },
+              {
+                concurrencyKey: userId,
+                tags: [`user:${userId}`, `report:${report.id}`]
+              }
+            )
+          } catch (error) {
+            // Nothing will ever finish this report.
+            await prisma.report.update({ where: { id: report.id }, data: { status: 'FAILED' } })
+            throw error
+          }
           profileTriggered = true
           logger.log('✅ Triggered generate-athlete-profile')
         } catch (err) {
