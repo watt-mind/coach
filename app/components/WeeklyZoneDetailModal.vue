@@ -43,6 +43,18 @@
           </div>
         </div>
 
+        <p
+          v-if="weekData.fitness != null"
+          class="border-b border-default pb-4 text-center text-sm tabular-nums text-toned"
+        >
+          {{ t('week_fitness') }} {{ Math.round(weekData.fitness) }}
+          <template v-if="weekData.form != null">
+            · {{ t('week_form') }} {{ weekData.form > 0 ? '+' : ''
+            }}{{ Math.round(weekData.form) }}, {{ weekData.formStatus }}
+            <span class="mt-0.5 block text-xs text-muted">{{ weekData.formHint }}</span>
+          </template>
+        </p>
+
         <!-- Zone Distribution Chart -->
         <div>
           <h3 class="text-base font-semibold text-highlighted mb-3">
@@ -163,6 +175,10 @@
       workoutIds: string[]
       activities: any[]
       plannedActivities?: any[]
+      fitness?: number | null
+      form?: number | null
+      formStatus?: string
+      formHint?: string
     } | null
     userZones: any
     allSportSettings?: any[]

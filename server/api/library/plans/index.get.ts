@@ -60,10 +60,9 @@ export default defineEventHandler(async (event) => {
   } else {
     // Default: filtered by ownerIds (my/coach templates)
     where.userId = { in: ownerIds }
+    // A query can't carry null, so plans outside every folder have a word of their own.
     if (folderId) {
-      where.folderId = folderId
-    } else if (folderId === null) {
-      where.folderId = null
+      where.folderId = folderId === 'unfiled' ? null : folderId
     }
   }
 

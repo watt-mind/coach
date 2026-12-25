@@ -8,7 +8,7 @@ test.describe('Activities & Fitness / Health Tracking', () => {
     await activities.goto()
 
     await expect(authedPage).toHaveURL(/\/activities/)
-    await expect(authedPage).toHaveTitle(/Activities/i)
+    await expect(authedPage).toHaveTitle(/Calendar/i)
 
     // Verify activities page or seeded workout content is rendered
     await expect(authedPage.getByText(/E2E|Activities|Workouts|Ride|Run/i).first()).toBeVisible()

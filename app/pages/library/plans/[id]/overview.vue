@@ -387,66 +387,7 @@
     </template>
   </UDashboardPanel>
 
-  <UModal
-    v-model:open="isUseModalOpen"
-    :title="t('overview_use_plan')"
-    :description="t('overview_use_plan_desc')"
-  >
-    <template #body>
-      <div class="space-y-4">
-        <UFormField :label="t('overview_start_date')">
-          <UInput v-model="startDate" type="date" />
-        </UFormField>
-
-        <UFormField
-          v-if="isCoachingMode && athleteTargetOptions.length > 1"
-          :label="t('overview_apply_to')"
-        >
-          <USelectMenu
-            v-model="selectedTargetUserId"
-            value-key="value"
-            :items="athleteTargetOptions"
-            :placeholder="t('overview_choose_target')"
-          />
-        </UFormField>
-
-        <p v-if="selectedTargetUserId === 'self'" class="text-sm text-muted">
-          {{ t('overview_activate_replaces') }}
-        </p>
-        <UCheckbox
-          v-else
-          v-model="replaceFutureWorkouts"
-          :label="t('overview_replace')"
-          :description="t('overview_replace_desc')"
-        />
-      </div>
-    </template>
-
-    <template #footer>
-      <div class="flex w-full justify-end gap-2">
-        <UButton
-          color="neutral"
-          variant="outline"
-          @click="
-            () => {
-              isUseModalOpen = false
-            }
-          "
-          >{{ t('overview_cancel') }}</UButton
-        >
-        <UButton
-          color="primary"
-          :loading="isApplyingPlan"
-          @click="
-            () => {
-              void confirmUsePlan()
-            }
-          "
-          >{{ t('overview_apply') }}</UButton
-        >
-      </div>
-    </template>
-  </UModal>
+  <PlanUseModal v-model:open="isUseModalOpen" :plan="plan" />
 </template>
 
 <script setup lang="ts">
@@ -470,9 +411,9 @@
     Filler
   } from 'chart.js'
   import { Bar, Doughnut } from 'vue-chartjs'
+  import PlanUseModal from '~/components/plans/library/PlanUseModal.vue'
 
   const { activityTypeLabel, enumLabel } = useEnumLabel()
-  const { serverError } = useServerMessage()
 
   const { t } = useTranslate('library')
   const { t: tp } = useTranslate('plans')
@@ -491,32 +432,15 @@
   )
 
   const route = useRoute()
-  const { formatDuration, getUserLocalDate } = useFormat()
-  const toast = useToast()
-  const coachingStore = useCoachingStore()
+  const { formatDuration } = useFormat()
 
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
   const { data, pending } = (await useAsyncData(`library-plan-architect-${route.params.id}`, () =>
     requestFetch(`/api/library/plans/${route.params.id}/architect`)
   )) as any
-  const { data: coachedAthletes } = (await useAsyncData<any[]>(
-    'coached-athletes',
-    () => ($fetch as any)('/api/coaching/athletes'),
-    {
-      server: false,
-      default: () => [],
-      immediate: coachingStore.isCoachingMode
-    }
-  )) as any
-
   const plan = computed<any | null>(() => data.value || null)
-  const isCoachingMode = computed(() => coachingStore.isCoachingMode)
   const isUseModalOpen = ref(false)
-  const isApplyingPlan = ref(false)
-  const startDate = ref(getUserLocalDate().toISOString().split('T')[0])
-  const selectedTargetUserId = ref<string>('self')
-  const replaceFutureWorkouts = ref(false)
 
   const totalBlocks = computed(() => plan.value?.blocks?.length || 0)
   const totalWeeks = computed(
@@ -549,14 +473,6 @@
   const publicPagePath = computed(() => {
     if (!plan.value || plan.value.visibility !== 'PUBLIC') return null
     return buildPublicPlanPath(plan.value)
-  })
-  const athleteTargetOptions = computed(() => {
-    const base = [{ label: t.value('overview_my_calendar'), value: 'self' }]
-    const athletes = (coachedAthletes.value || []).map((entry: any) => ({
-      label: entry.athlete?.name || entry.athlete?.email || t.value('overview_athlete'),
-      value: entry.athleteId
-    }))
-    return [...base, ...athletes]
   })
 
   useSeoMeta({
@@ -792,68 +708,6 @@
   }
 
   function openUseModal() {
-    selectedTargetUserId.value = 'self'
-    startDate.value = getUserLocalDate().toISOString().split('T')[0]
-    replaceFutureWorkouts.value = false
     isUseModalOpen.value = true
-  }
-
-  async function confirmUsePlan() {
-    if (!plan.value?.id) return
-
-    isApplyingPlan.value = true
-    try {
-      if (selectedTargetUserId.value === 'self') {
-        await $fetch<any, string & {}>(`/api/plans/${plan.value.id}/activate`, {
-          method: 'POST',
-          body: {
-            startDate: startDate.value
-          }
-        })
-
-        toast.add({
-          title: t.value('overview_plan_activated'),
-          description: t.value('overview_plan_activated_desc'),
-          color: 'success'
-        })
-        isUseModalOpen.value = false
-        await navigateTo('/plan')
-        return
-      }
-
-      const response: any = await $fetch<any, string & {}>(
-        `/api/library/plans/${plan.value.id}/apply`,
-        {
-          method: 'POST',
-          body: {
-            startDate: startDate.value,
-            athleteId: selectedTargetUserId.value,
-            replaceFutureWorkouts: replaceFutureWorkouts.value
-          }
-        }
-      )
-
-      toast.add({
-        title: t.value('overview_plan_applied'),
-        description: response.deletedCount
-          ? t.value('overview_applied_added_removed', {
-              added: response.createdCount,
-              removed: response.deletedCount
-            })
-          : t.value('overview_applied_added', { added: response.createdCount }),
-        color: 'success'
-      })
-
-      isUseModalOpen.value = false
-      await navigateTo(`/coaching/calendar?athlete=${selectedTargetUserId.value}`)
-    } catch (error: any) {
-      toast.add({
-        title: t.value('overview_apply_failed'),
-        description: serverError(error) || t.value('overview_try_again'),
-        color: 'error'
-      })
-    } finally {
-      isApplyingPlan.value = false
-    }
   }
 </script>
