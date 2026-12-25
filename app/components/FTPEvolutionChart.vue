@@ -188,10 +188,10 @@
 
   const freshnessColor = computed(() => {
     const state = ftpData.value?.freshness?.state
-    if (state === 'fresh') return theme.colors.value.get('blue', 500)
-    if (state === 'aging') return theme.colors.value.get('amber', 500)
-    if (state === 'stale') return theme.colors.value.get('red', 500)
-    return theme.colors.value.get('blue', 500)
+    if (state === 'fresh') return chartColors.blue
+    if (state === 'aging') return chartLineColor('amber')
+    if (state === 'stale') return chartColors.red
+    return chartColors.blue
   })
 
   const showHistory = ref(false)

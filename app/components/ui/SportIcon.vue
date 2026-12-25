@@ -44,32 +44,32 @@
   }
   const GLYPH = { xs: 'size-3', sm: 'size-4', md: 'size-6', lg: 'size-7' }
 
-  // White on each of these reaches 3:1, the minimum for icons.
+  // The values are in shared/colors/tokens.json: `sport` under white, `sportGlyph` on a card or tint.
   const TONE: Record<WorkoutTone, string> = {
-    ride: 'text-white bg-[#0a9150]',
-    run: 'text-white bg-[#e2570f]',
-    water: 'text-white bg-[#1f6feb]',
-    strength: 'text-white bg-[#7c4ddb]',
-    outdoor: 'text-white bg-[#0f8a8a]',
-    mind: 'text-white bg-[#c93a7a]',
-    neutral: 'text-white bg-zinc-500'
+    ride: 'text-white bg-sport-ride',
+    run: 'text-white bg-sport-run',
+    water: 'text-white bg-sport-water',
+    strength: 'text-white bg-sport-strength',
+    outdoor: 'text-white bg-sport-outdoor',
+    mind: 'text-white bg-sport-mind',
+    neutral: 'text-white bg-sport-neutral'
   }
   const COLOR: Record<WorkoutTone, string> = {
-    ride: 'text-[#0a9150] dark:text-[#34d17f]',
-    run: 'text-[#e2570f] dark:text-[#ff8a3d]',
-    water: 'text-[#1f6feb] dark:text-[#5b9dff]',
-    strength: 'text-[#7c4ddb] dark:text-[#a98bff]',
-    outdoor: 'text-[#0f8a8a] dark:text-[#2dd4bf]',
-    mind: 'text-[#c93a7a] dark:text-[#f472b6]',
-    neutral: 'text-muted'
+    ride: 'text-sport-ride-glyph',
+    run: 'text-sport-run-glyph',
+    water: 'text-sport-water-glyph',
+    strength: 'text-sport-strength-glyph',
+    outdoor: 'text-sport-outdoor-glyph',
+    mind: 'text-sport-mind-glyph',
+    neutral: 'text-sport-neutral-glyph'
   }
   const PLANNED: Record<WorkoutTone, string> = {
-    ride: `bg-[#0a9150]/15 ${COLOR.ride}`,
-    run: `bg-[#e2570f]/15 ${COLOR.run}`,
-    water: `bg-[#1f6feb]/15 ${COLOR.water}`,
-    strength: `bg-[#7c4ddb]/15 ${COLOR.strength}`,
-    outdoor: `bg-[#0f8a8a]/15 ${COLOR.outdoor}`,
-    mind: `bg-[#c93a7a]/15 ${COLOR.mind}`,
+    ride: 'bg-sport-ride/15 text-sport-ride-glyph',
+    run: 'bg-sport-run/15 text-sport-run-glyph',
+    water: 'bg-sport-water/15 text-sport-water-glyph',
+    strength: 'bg-sport-strength/15 text-sport-strength-glyph',
+    outdoor: 'bg-sport-outdoor/15 text-sport-outdoor-glyph',
+    mind: 'bg-sport-mind/15 text-sport-mind-glyph',
     neutral: 'bg-elevated text-muted'
   }
 </script>

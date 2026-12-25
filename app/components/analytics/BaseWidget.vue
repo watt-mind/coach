@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { chartAlpha, chartColors } from '~/utils/chart-colors'
+  import { chartAlpha, chartColors, chartLineColor, type ChartColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { chartUnitForField } from '~/utils/display-units'
   import { useAnalyticsOverlays } from '~/composables/useAnalyticsOverlays'
@@ -91,23 +91,27 @@
   const wellnessEvents = ref<WellnessOverlayEvent[]>([])
   const activeRequestId = ref(0)
 
-  const seriesColors = [
+  const seriesColors = computed(() => [
     chartColors.blue,
     chartColors.red,
     chartColors.green,
-    chartColors.amber,
+    chartLineColor('amber'),
     chartColors.purple,
     chartColors.pink,
     chartColors.cyan,
     chartColors.orange
-  ]
+  ])
+
+  /** Saved widgets have a hex value here, presets the name of a data colour. */
+  const overlayColor = (color = 'green') =>
+    color in chartColors ? chartLineColor(color as ChartColor) : color
 
   // The same colours as on /performance (PMCChart).
-  const metricColors: Record<string, string> = {
+  const metricColors = computed<Record<string, string>>(() => ({
     ctl: chartColors.blue,
     atl: chartColors.orange,
-    tsb: chartColors.amber
-  }
+    tsb: chartLineColor('amber')
+  }))
 
   const metricUnits: Record<string, string> = {
     durationSec: 'duration',
@@ -328,7 +332,7 @@
         type: 'line',
         scaleID: overlay.axis || 'y',
         value: overlay.value,
-        borderColor: overlay.color || chartColors.green,
+        borderColor: overlayColor(overlay.color),
         borderDash: [6, 6],
         borderWidth: 1.5,
         label: {
@@ -363,7 +367,8 @@
             : ['bar', 'stackedBar', 'horizontalBar'].includes(visualType.value)
               ? 'bar'
               : props.config.type || 'line')
-    const color = ds.color || ds.borderColor || seriesColors[index % seriesColors.length]
+    const color =
+      ds.color || ds.borderColor || seriesColors.value[index % seriesColors.value.length]
     const isBarDataset = datasetType === 'bar'
     const settings = props.config.settings || {}
     const baseOpacity = Math.round(Math.max(0, Math.min(1, settings.opacity ?? 0.5)) * 255)
@@ -468,7 +473,8 @@
             {
               label: `${dataset.label} · ${presetText(overlay.label)}`,
               data: averaged,
-              color: seriesColors[(overlayIndex + datasetIndex + 4) % seriesColors.length],
+              color:
+                seriesColors.value[(overlayIndex + datasetIndex + 4) % seriesColors.value.length],
               type: 'line',
               pointRadius: 0,
               overlayMeta: { unit: dataset.unit }
@@ -520,8 +526,8 @@
               data: average,
               type: 'line',
               pointRadius: 0,
-              color: chartColors.amber,
-              borderColor: chartColors.amber,
+              color: chartLineColor('amber'),
+              borderColor: chartLineColor('amber'),
               backgroundColor: 'transparent',
               overlayMeta: { unit: primaryDatasets[0]?.unit }
             } as any,
@@ -639,6 +645,35 @@
     })
   }
 
+  /** Builds the chart again from the last answer, or null while there is none to build from. */
+  let redraw: (() => unknown) | null = null
+
+  function buildChart(
+    response: ChartResponsePayload,
+    previousResponse: ChartResponsePayload | null
+  ) {
+    const labels = (response?.labels || []).map((label: any) =>
+      typeof label === 'string' ? seriesText(label) : label
+    )
+    // With several athletes a series stands for a person, so its colour must not be the metric's.
+    const byMetric = props.config.scope?.target !== 'athletes'
+    const taken = byMetric
+      ? (props.config.metrics || []).map((metric: any) => metricColors.value[metric.field])
+      : []
+    const freeColors = seriesColors.value.filter((color) => !taken.includes(color))
+    const datasets = (response?.datasets || []).map((ds: WidgetDataset, index: number) => {
+      const field = byMetric ? props.config.metrics?.[index]?.field : undefined
+      const color = (field && metricColors.value[field]) || ds.color || freeColors.shift()
+      return normalizeDataset({ ...ds, color, label: seriesText(ds.label) }, index, labels.length)
+    })
+
+    const enhanced = enhanceDatasets(response, datasets, previousResponse)
+
+    const chart = { labels, datasets: enhanced.datasets, annotations: enhanced.annotations }
+    chartData.value = chart
+    return chart
+  }
+
   async function fetchData() {
     if (import.meta.server) return
 
@@ -647,6 +682,7 @@
 
     const requestId = activeRequestId.value + 1
     activeRequestId.value = requestId
+    redraw = null
     loading.value = true
     error.value = null
 
@@ -734,35 +770,15 @@
         return
       }
 
-      const labels = (response?.labels || []).map((label: any) =>
-        typeof label === 'string' ? seriesText(label) : label
-      )
-      // With several athletes a series stands for a person, so its colour must not be the metric's.
-      const byMetric = props.config.scope?.target !== 'athletes'
-      const taken = byMetric
-        ? (props.config.metrics || []).map((metric: any) => metricColors[metric.field])
-        : []
-      const freeColors = seriesColors.filter((color) => !taken.includes(color))
-      const datasets = (response?.datasets || []).map((ds: WidgetDataset, index: number) => {
-        const field = byMetric ? props.config.metrics?.[index]?.field : undefined
-        const color = (field && metricColors[field]) || ds.color || freeColors.shift()
-        return normalizeDataset({ ...ds, color, label: seriesText(ds.label) }, index, labels.length)
-      })
-
-      const enhanced = enhanceDatasets(response, datasets, previousResponse)
-
-      chartData.value = {
-        labels,
-        datasets: enhanced.datasets,
-        annotations: enhanced.annotations
-      }
+      const { labels, datasets } = buildChart(response, previousResponse)
+      redraw = () => buildChart(response, previousResponse)
       lastFetchedConfig.value = currentConfigStr
       if (import.meta.dev) {
         console.debug('[Analytics/BaseWidget] fetch:success', {
           requestId,
           name: props.config?.name,
           labels: labels.length,
-          datasets: enhanced.datasets.length,
+          datasets: datasets.length,
           visualType: visualType.value
         })
       }
@@ -793,6 +809,11 @@
       lastFetchedConfig.value = null
       void fetchData()
     }
+  )
+  // The colours are written into the chart data, so light and dark need a new build too
+  watch(
+    () => chartColors.blue,
+    () => redraw?.()
   )
   onMounted(fetchData)
 </script>

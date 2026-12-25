@@ -1,5 +1,3 @@
-import { ZONE_COLORS, FALLBACK_ZONE_COLOR } from './zone-colors'
-
 export interface ZoneDistribution {
   zoneIndex: number
   durationSec: number

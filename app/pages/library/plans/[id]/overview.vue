@@ -133,7 +133,7 @@
                           <span class="text-muted">{{ t('overview_duration_h') }}</span>
                         </div>
                         <div class="flex items-center gap-1.5">
-                          <div class="h-3 w-3 rounded-full bg-data-amber"></div>
+                          <div class="h-3 w-3 rounded-full bg-line-amber"></div>
                           <span class="text-muted">TSS</span>
                         </div>
                       </div>
@@ -451,7 +451,7 @@
 
 <script setup lang="ts">
   import { useEnumLabel } from '~/composables/useEnumLabel'
-  import { chartColors } from '~/utils/chart-colors'
+  import { chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
 
   import { computed } from 'vue'
@@ -607,8 +607,8 @@
         {
           label: 'TSS',
           data: tssData,
-          borderColor: chartColors.amber, // warning-500
-          backgroundColor: chartColors.amber,
+          borderColor: chartLineColor('amber'),
+          backgroundColor: chartLineColor('amber'),
           type: 'line' as const,
           tension: 0.3,
           pointRadius: 4,

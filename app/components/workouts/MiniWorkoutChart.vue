@@ -69,7 +69,7 @@
   import { computed } from 'vue'
   import { flattenWorkoutSteps } from '~/utils/workout-analytics'
   import { normalizeStrengthBlocks, type StrengthBlockType } from '~/utils/strengthWorkout'
-  import { ZONE_COLORS, FALLBACK_ZONE_COLOR } from '~/utils/zone-colors'
+  import { ZONE_COLORS, fallbackZoneColor } from '~/utils/zone-colors'
   import { resolveWorkoutChartSportSettings } from '~/utils/workoutChartContext'
   import { resolveStepChartIntensity, type ChartMetric } from '#shared/workout-render-model'
 
@@ -191,7 +191,7 @@
     thresholdPace: Number(effectiveSportSettings.value?.thresholdPace || 0)
   }))
 
-  const defaultZoneRanges: Array<{ start: number; end: number; color: string }> = [
+  const defaultZoneRanges = computed<Array<{ start: number; end: number; color: string }>>(() => [
     { start: 0, end: 0.55, color: ZONE_COLORS[0] },
     { start: 0.55, end: 0.75, color: ZONE_COLORS[1] },
     { start: 0.75, end: 0.9, color: ZONE_COLORS[2] },
@@ -199,7 +199,7 @@
     { start: 1.05, end: 1.2, color: ZONE_COLORS[4] },
     { start: 1.2, end: 1.5, color: ZONE_COLORS[5] },
     { start: 1.5, end: 2, color: ZONE_COLORS[6] }
-  ]
+  ])
 
   const resolvedZoneRanges = computed(() => {
     if (props.preference === 'power') {
@@ -211,7 +211,7 @@
         return powerZones.map((zone: any, index: number) => ({
           start: Number(zone?.min || 0) / ftp,
           end: Number(zone?.max || 0) / ftp,
-          color: ZONE_COLORS[index] || FALLBACK_ZONE_COLOR
+          color: ZONE_COLORS[index] || fallbackZoneColor()
         }))
       }
     }
@@ -225,7 +225,7 @@
         return hrZones.map((zone: any, index: number) => ({
           start: Number(zone?.min || 0) / lthr,
           end: Number(zone?.max || 0) / lthr,
-          color: ZONE_COLORS[index] || FALLBACK_ZONE_COLOR
+          color: ZONE_COLORS[index] || fallbackZoneColor()
         }))
       }
     }
@@ -239,12 +239,12 @@
         return paceZones.map((zone: any, index: number) => ({
           start: Number(zone?.min || 0) / thresholdPace,
           end: Number(zone?.max || 0) / thresholdPace,
-          color: ZONE_COLORS[index] || FALLBACK_ZONE_COLOR
+          color: ZONE_COLORS[index] || fallbackZoneColor()
         }))
       }
     }
 
-    return defaultZoneRanges
+    return defaultZoneRanges.value
   })
 
   const showCadenceLine = computed(() => {
@@ -356,7 +356,7 @@
     const zone =
       resolvedZoneRanges.value.find((range: { end: number }) => intensity <= range.end) ||
       resolvedZoneRanges.value[resolvedZoneRanges.value.length - 1]
-    return zone?.color || FALLBACK_ZONE_COLOR
+    return zone?.color || fallbackZoneColor()
   }
 
   function getStrengthBlockColor(type: StrengthBlockType): string {
