@@ -37,6 +37,11 @@ let lastPollAt = 0
 
 const FAST_POLL_INTERVAL_MS = 5000
 const IDLE_POLL_INTERVAL_MS = 15000
+// With realtime updates, only in case one was lost.
+const REALTIME_POLL_INTERVAL_MS = 30000
+
+// The server has accepted the socket's token. Before that no updates arrive.
+let isReceivingUpdates = false
 
 function getSessionUserId(session: { user?: { id?: string } } | null | undefined): string | null {
   const id = session?.user?.id
@@ -72,6 +77,7 @@ function cleanupUserRunsConnection() {
   socket?.close()
 
   isConnected.value = false
+  isReceivingUpdates = false
   initPromise = null
   stopPolling()
   stopPing()
@@ -115,16 +121,22 @@ export function useUserRuns() {
     }
   }
 
-  // --- Fallback Polling (only while disconnected and tab is visible) ---
+  // --- Polling, only while the tab is visible ---
   const startPolling = () => {
-    if (pollInterval || isConnected.value || activeSubscribers <= 0) return
+    if (pollInterval || activeSubscribers <= 0) return
     pollInterval = setInterval(() => {
-      if (activeSubscribers <= 0 || !hasUserSession.value || isConnected.value || isTabHidden()) {
+      if (activeSubscribers <= 0 || !hasUserSession.value || isTabHidden()) {
         return
       }
 
       const hasActiveRuns = runs.value.some((run) => ACTIVE_STATUSES.includes(run.status))
-      const minInterval = hasActiveRuns ? FAST_POLL_INTERVAL_MS : IDLE_POLL_INTERVAL_MS
+      if (isReceivingUpdates && !hasActiveRuns) return
+
+      const minInterval = isReceivingUpdates
+        ? REALTIME_POLL_INTERVAL_MS
+        : hasActiveRuns
+          ? FAST_POLL_INTERVAL_MS
+          : IDLE_POLL_INTERVAL_MS
 
       if (Date.now() - lastPollAt >= minInterval) {
         void fetchActiveRuns()
@@ -159,7 +171,6 @@ export function useUserRuns() {
     socket.onopen = async () => {
       if (ws !== socket) return
       isConnected.value = true
-      stopPolling()
       startPing()
       if (getSessionUserId(session.value)) {
         try {
@@ -177,7 +188,11 @@ export function useUserRuns() {
       if (ws !== socket) return
       try {
         const data = JSON.parse(event.data)
-        if (data.type === 'run_update') {
+        if (data.type === 'authenticated') {
+          isReceivingUpdates = true
+          // A run may have ended since the last answer, without an update for this socket.
+          void fetchActiveRuns()
+        } else if (data.type === 'run_update') {
           handleRunUpdate(data)
         } else if (data.type === 'domain_event') {
           realtimeListeners.forEach((listener) => listener(data))
@@ -209,10 +224,10 @@ export function useUserRuns() {
     socket.onclose = () => {
       if (ws !== socket) return
       isConnected.value = false
+      isReceivingUpdates = false
       ws = null
       stopPing()
       if (activeSubscribers > 0 && hasUserSession.value) {
-        startPolling()
         reconnectTimeout = setTimeout(() => {
           reconnectTimeout = null
           connectWebSocket()
@@ -277,6 +292,7 @@ export function useUserRuns() {
     await initPromise
     if (generation !== connectionGeneration || activeSubscribers <= 0) return
     connectWebSocket()
+    startPolling()
   }
 
   if (import.meta.client) {
@@ -306,7 +322,7 @@ export function useUserRuns() {
 
     if (!visibilityListener && typeof document !== 'undefined') {
       visibilityListener = () => {
-        if (!isTabHidden() && activeSubscribers > 0 && hasUserSession.value && !isConnected.value) {
+        if (!isTabHidden() && activeSubscribers > 0 && hasUserSession.value) {
           void fetchActiveRuns()
         }
       }

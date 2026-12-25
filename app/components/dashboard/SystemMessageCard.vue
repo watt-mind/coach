@@ -79,7 +79,7 @@
     </UAlert>
 
     <LazyDashboardShareCoachWattsModal
-      v-if="isShareModalOpen"
+      v-if="hasShareModalOpened"
       v-model:open="isShareModalOpen"
       :reward-enabled="true"
       :message-id="message.id"
@@ -105,6 +105,7 @@
   const message = ref<DashboardSystemMessage | null>(null)
   const parsedContent = ref('')
   const isShareModalOpen = ref(false)
+  const hasShareModalOpened = useOpenedOnce(isShareModalOpen)
   const { trackSharePromptView } = useAnalytics()
 
   const typeConfig: Record<string, { color: string; icon: string }> = {

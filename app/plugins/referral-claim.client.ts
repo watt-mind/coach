@@ -26,9 +26,10 @@ export default defineNuxtPlugin(() => {
 
     inFlight.value = true
     try {
-      await ($fetch as any)('/api/referrals/claim', { method: 'POST' })
+      const { status: result } = await ($fetch as any)('/api/referrals/claim', { method: 'POST' })
       claimed.value = true
-      if (storageKey) {
+      // Without a referral so far, a friend's link can still bring one later.
+      if (storageKey && result !== 'ignored') {
         writeClaimFlag(storageKey)
       }
     } catch {

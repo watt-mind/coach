@@ -175,23 +175,42 @@ describe('useUserRuns socket ownership', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('does not poll /api/runs/active while WebSocket is connected', async () => {
+  const activeCalls = () => fetch.mock.calls.filter(([url]) => url === '/api/runs/active').length
+  const receive = (socket: FakeSocket, message: object) =>
+    socket.onmessage?.({ data: JSON.stringify(message) })
+
+  it('asks once more after the socket is accepted, then only while a run is active', async () => {
     scope.run(() => api.useUserRuns())
     await flush()
     const socket = FakeSocket.peers[0]!
     await socket.open()
+    receive(socket, { type: 'authenticated', userId: 'A' })
+    await flush()
+    expect(activeCalls()).toBe(2)
 
-    const initialActiveCalls = fetch.mock.calls.filter(([url]) => url === '/api/runs/active').length
-    expect(initialActiveCalls).toBe(1)
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(activeCalls()).toBe(2)
 
-    await vi.advanceTimersByTimeAsync(60_000)
-    const afterConnectedCalls = fetch.mock.calls.filter(
-      ([url]) => url === '/api/runs/active'
-    ).length
-    expect(afterConnectedCalls).toBe(1)
+    receive(socket, { type: 'run_update', runId: 'run', status: 'EXECUTING' })
+    await vi.advanceTimersByTimeAsync(62_000)
+    expect(activeCalls()).toBeGreaterThanOrEqual(3)
+    expect(activeCalls()).toBeLessThanOrEqual(5)
   })
 
-  it('polls only while disconnected and visible, pausing when hidden', async () => {
+  it('keeps asking when the server never accepts the socket', async () => {
+    fetch.mockImplementation(async (url: string) => {
+      if (url === '/api/websocket-token') throw new Error('unavailable')
+      return []
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    scope.run(() => api.useUserRuns())
+    await flush()
+    await FakeSocket.peers[0]!.open()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(activeCalls()).toBeGreaterThanOrEqual(4)
+  })
+
+  it('pauses while the tab is hidden and asks at once when it is shown', async () => {
     let hidden = false
     const listeners = new Map<string, Set<() => void>>()
     vi.stubGlobal('document', {

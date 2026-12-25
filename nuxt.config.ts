@@ -504,6 +504,8 @@ export default defineNuxtConfig({
     plugins: [
       {
         name: 'coach-lazy-chartjs',
+        // Before Vite's own resolver, which would find the package itself
+        enforce: 'pre',
         resolveId(source, importer) {
           if (source !== 'vue-chartjs' || !importer) return null
           const cleanImporter = importer.split('?')[0] || ''

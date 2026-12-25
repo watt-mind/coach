@@ -50,6 +50,7 @@
   const ttsLoadingMessageId = ref<string | null>(null)
   const ttsPlayingMessageId = ref<string | null>(null)
   const isVoiceSettingsOpen = ref(false)
+  const hasVoiceSettingsOpened = useOpenedOnce(isVoiceSettingsOpen)
   const defaultVoicePreset = ref<'coach' | 'calm' | 'direct' | 'energetic'>('coach')
   const geminiVoiceName = ref<
     | 'Zephyr'
@@ -1210,7 +1211,7 @@
   </div>
 
   <LazySettingsAiVoiceSettingsModal
-    v-if="isVoiceSettingsOpen"
+    v-if="hasVoiceSettingsOpened"
     v-model:open="isVoiceSettingsOpen"
     v-model:gemini-voice-name="geminiVoiceName"
     v-model:voice-style="defaultVoicePreset"

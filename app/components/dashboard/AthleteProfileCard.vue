@@ -724,7 +724,7 @@
     </div>
 
     <LazyDashboardAthleteProfileSettingsModal
-      v-if="showSettingsModal"
+      v-if="hasSettingsModalOpened"
       v-model:open="showSettingsModal"
     />
   </UCard>
@@ -805,6 +805,7 @@
   defineEmits(['open-wellness', 'open-training-load'])
 
   const showSettingsModal = ref(false)
+  const hasSettingsModalOpened = useOpenedOnce(showSettingsModal)
 
   const defaultSettings = {
     profileInfo: {

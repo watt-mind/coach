@@ -56,7 +56,12 @@ function lazyMessages() {
     ALL_LOCALES.flatMap((locale) =>
       I18N_NAMESPACES.map((ns) => {
         const key = `${locale}:${ns}`
-        return [key, async () => (await loadLanguageBundle(locale))[key] ?? {}]
+        // English instead of raw keys when the file of a language can't be loaded
+        return [
+          key,
+          async () =>
+            (await loadLanguageBundle(locale))[key] ?? (await loadLanguageBundle('en'))[key] ?? {}
+        ]
       })
     )
   )
@@ -84,7 +89,7 @@ export default defineNuxtPlugin(async (nuxtApp) => {
     { uiLanguage?: string | null; language?: string | null } | undefined
   const sessionUiLang = normalizeUiLocale(sessionUser?.uiLanguage)
   const mappedSessionLanguage = sessionUser?.language
-    ? LANGUAGE_MAP[sessionUser.language]
+    ? normalizeUiLocale(LANGUAGE_MAP[sessionUser.language])
     : undefined
   const sessionHasExplicitLanguage =
     !!sessionUser && !isDefaultLanguagePreference(sessionUser.uiLanguage, sessionUser.language)
@@ -208,7 +213,7 @@ export default defineNuxtPlugin(async (nuxtApp) => {
           let newIsoCode: string | null = normalizeUiLocale(resolvedUiLang)
           if (!newIsoCode) {
             if (resolvedAiLang) {
-              newIsoCode = LANGUAGE_MAP[resolvedAiLang] ?? null
+              newIsoCode = normalizeUiLocale(LANGUAGE_MAP[resolvedAiLang])
             }
           }
 

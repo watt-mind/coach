@@ -120,6 +120,8 @@
       QUICK_CAPTURE_PAGES.some((p) => path === p || path.startsWith(p + '/'))
     )
   })
+  // Stays afterwards with its conversation; it hides itself on other pages.
+  const hasQuickCaptureShown = useOpenedOnce(showQuickCapture)
 
   const open = ref(false)
 
@@ -741,7 +743,7 @@
     />
 
     <ClientOnly>
-      <LazyAiQuickCapture v-if="showQuickCapture" />
+      <LazyAiQuickCapture v-if="hasQuickCaptureShown" />
       <LazyDashboardTriggerMonitor v-if="showTriggerMonitor" v-model="showTriggerMonitor" />
       <!-- ImpersonationBanner and CoachingBanner are mounted once in app/app.vue (CW-541) -->
     </ClientOnly>

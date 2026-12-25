@@ -266,14 +266,14 @@
 
   <!-- Wellness Modal -->
   <LazyWellnessModal
-    v-if="showWellnessModal"
+    v-if="hasWellnessModalOpened"
     v-model:open="showWellnessModal"
     :date="wellnessModalDate"
   />
 
   <!-- Recommendation Modal -->
   <LazyDashboardRecommendationDetailModal
-    v-if="showRecommendationModal"
+    v-if="hasRecommendationModalOpened"
     v-model:open="showRecommendationModal"
     :recommendation="recommendationStore.todayRecommendation"
   />
@@ -290,14 +290,14 @@
   />
 
   <!-- Training Load Modal -->
-  <LazyTrainingLoadModal v-if="showTrainingLoadModal" v-model:open="showTrainingLoadModal" />
+  <LazyTrainingLoadModal v-if="hasTrainingLoadModalOpened" v-model:open="showTrainingLoadModal" />
 
   <!-- Daily Check-in Modal -->
-  <LazyDashboardDailyCheckinModal v-if="showCheckinModal" v-model:open="showCheckinModal" />
+  <LazyDashboardDailyCheckinModal v-if="hasCheckinModalOpened" v-model:open="showCheckinModal" />
 
   <!-- Share Coach Watts Modal -->
   <LazyDashboardShareCoachWattsModal
-    v-if="showShareCoachWattsModal"
+    v-if="hasShareCoachWattsModalOpened"
     v-model:open="showShareCoachWattsModal"
   />
 
@@ -625,9 +625,11 @@
 
   // Recommendation state
   const showRecommendationModal = ref(false)
+  const hasRecommendationModalOpened = useOpenedOnce(showRecommendationModal)
 
   // Wellness modal state
   const showWellnessModal = ref(false)
+  const hasWellnessModalOpened = useOpenedOnce(showWellnessModal)
   const wellnessModalDate = ref<Date | null>(null)
 
   // Score detail modal state
@@ -673,6 +675,7 @@
 
   // Training Load modal
   const showTrainingLoadModal = ref(false)
+  const hasTrainingLoadModalOpened = useOpenedOnce(showTrainingLoadModal)
 
   function openTrainingLoadModal() {
     trackWidgetClick('performance_scores', 'open_training_load')
@@ -681,6 +684,7 @@
 
   // Daily Check-in Modal
   const showCheckinModal = ref(false)
+  const hasCheckinModalOpened = useOpenedOnce(showCheckinModal)
   function openCheckinModal() {
     trackWidgetClick('training_recommendation', 'open_checkin')
     showCheckinModal.value = true
@@ -706,6 +710,7 @@
 
   // Share Coach Watts modal
   const showShareCoachWattsModal = ref(false)
+  const hasShareCoachWattsModalOpened = useOpenedOnce(showShareCoachWattsModal)
   const { openReleaseModal } = useReleaseNotes()
   const { toggle: toggleTriggerMonitor } = useTriggerMonitor()
 

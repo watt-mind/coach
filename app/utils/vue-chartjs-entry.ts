@@ -1,5 +1,5 @@
 import { Chart as ChartJS, Legend, Tooltip, defaults, type Plugin } from 'chart.js'
-import { watch } from 'vue'
+import { effectScope, watch } from 'vue'
 import { currentDateLocale } from '~/utils/date-locale'
 import { chartDescriptionPlugin } from '~/utils/chart-description'
 import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
@@ -19,7 +19,8 @@ function ensureNuxtChartBindings() {
 
   nuxtBindingsInitialized = true
 
-  nuxtApp.runWithContext(() => {
+  // Not tied to the chart that happens to be drawn first.
+  const bind = () => {
     const tolgee = () => (nuxtApp as any).$tolgee
     if (tolgee()) {
       ChartJS.register(
@@ -47,7 +48,8 @@ function ensureNuxtChartBindings() {
         { immediate: true }
       )
     }
-  })
+  }
+  effectScope(true).run(() => nuxtApp.runWithContext(bind))
 }
 
 const lazyNuxtChartSetupPlugin: Plugin = {

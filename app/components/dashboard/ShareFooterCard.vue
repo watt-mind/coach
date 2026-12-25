@@ -29,7 +29,7 @@
       </div>
     </div>
 
-    <LazyDashboardShareCoachWattsModal v-if="isOpen" v-model:open="isOpen" />
+    <LazyDashboardShareCoachWattsModal v-if="hasOpened" v-model:open="isOpen" />
   </div>
 </template>
 
@@ -38,4 +38,5 @@
 
   const { t } = useTranslate('dashboard')
   const isOpen = ref(false)
+  const hasOpened = useOpenedOnce(isOpen)
 </script>

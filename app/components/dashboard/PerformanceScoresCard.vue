@@ -114,7 +114,7 @@
     </template>
 
     <LazyDashboardPerformanceScoresSettingsModal
-      v-if="showSettingsModal"
+      v-if="hasSettingsModalOpened"
       v-model:open="showSettingsModal"
     />
   </UCard>
@@ -174,6 +174,7 @@
 
   // Settings State
   const showSettingsModal = ref(false)
+  const hasSettingsModalOpened = useOpenedOnce(showSettingsModal)
 
   const defaultSettings = {
     showTrends: true,

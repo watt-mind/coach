@@ -61,7 +61,7 @@ describe('cookie consent plugin', () => {
     await nextTick()
 
     expect(initialize).toHaveBeenCalledOnce()
-    expect(addIntegration).toHaveBeenCalledWith('replay')
+    await vi.waitFor(() => expect(addIntegration).toHaveBeenCalledWith('replay'))
     expect(reload).not.toHaveBeenCalled()
   })
 
