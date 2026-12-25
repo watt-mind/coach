@@ -14,27 +14,57 @@ function resolveTargetPolicyAndLoadPreference(setting: any) {
   return { targetPolicy, loadPreference, targetFormatPolicy }
 }
 
+const METERS_PER_MINUTE_BOUND_MIN = 15
+
+/**
+ * Intervals.icu historically stored pace-zone boundaries in metres/minute while
+ * Coach Watts uses canonical m/s. Only the final zone's `max` can carry an
+ * open-ended sentinel (`20` from `calculatePaceZones`, or `999/60` / `9999/60`
+ * from Intervals). Every interior transition (`min` of all zones and `max` of
+ * non-final zones) is a real physiological speed: < 15 m/s in m/s for every
+ * swim/run/row athlete, and > 15 m/min in m/min even for slow swimmers.
+ */
+function isMetersPerMinutePaceZones(paceZones: any[]): boolean {
+  if (!Array.isArray(paceZones) || paceZones.length === 0) return false
+
+  const interiorBounds: number[] = []
+  paceZones.forEach((zone: any, index: number) => {
+    const min = Number(zone?.min)
+    const max = Number(zone?.max)
+    if (Number.isFinite(min) && min > 0) interiorBounds.push(min)
+    if (index < paceZones.length - 1 && Number.isFinite(max) && max > 0) {
+      interiorBounds.push(max)
+    }
+  })
+
+  if (interiorBounds.length > 0) {
+    return Math.max(...interiorBounds) > METERS_PER_MINUTE_BOUND_MIN
+  }
+
+  // Single-zone fallback where no interior transition exists; exclude the 20 m/s sentinel.
+  const onlyMax = Number(paceZones[0]?.max)
+  return Number.isFinite(onlyMax) && onlyMax > 20
+}
+
 function normalizePersistedSetting(setting: any) {
   if (!setting) return setting
   const { targetPolicy, loadPreference, targetFormatPolicy } =
     resolveTargetPolicyAndLoadPreference(setting)
 
-  // Intervals.icu has historically returned running pace-zone bounds in
-  // metres/minute, while Coach Watts stores and consumes pace as m/s. Keep
-  // the persisted database value untouched, but normalize the repository
-  // representation so every caller receives one canonical unit.
+  // Keep the persisted database value untouched, but normalize legacy m/min
+  // representations so every caller receives canonical m/s values.
   const thresholdPace = Number(setting.thresholdPace || 0)
   const paceZones = Array.isArray(setting.paceZones) ? setting.paceZones : []
-  const paceZoneValues = paceZones.flatMap((zone: any) => [Number(zone?.min), Number(zone?.max)])
-  const maxPaceZoneValue = Math.max(
-    ...paceZoneValues.filter((value: number) => Number.isFinite(value)),
-    0
-  )
-  const paceZonesAreMetersPerMinute = thresholdPace > 0 && maxPaceZoneValue > thresholdPace * 20
-  const normalizedThresholdPace =
-    paceZonesAreMetersPerMinute && Number.isFinite(thresholdPace) && thresholdPace > 0
-      ? thresholdPace / 60
-      : setting.thresholdPace
+  const paceZonesAreMetersPerMinute = isMetersPerMinutePaceZones(paceZones)
+  // Intervals.icu sends threshold_pace in m/s even when legacy pace_zones were
+  // in m/min; only divide thresholdPace when it is itself in m/min (> 15).
+  const thresholdPaceIsMetersPerMinute =
+    paceZonesAreMetersPerMinute &&
+    Number.isFinite(thresholdPace) &&
+    thresholdPace > METERS_PER_MINUTE_BOUND_MIN
+  const normalizedThresholdPace = thresholdPaceIsMetersPerMinute
+    ? thresholdPace / 60
+    : setting.thresholdPace
 
   return {
     ...setting,

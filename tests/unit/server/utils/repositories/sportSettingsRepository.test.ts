@@ -7,6 +7,7 @@ import {
 } from '../../../../../shared/sport-zones'
 import {
   calculateHrZones,
+  calculatePaceZones,
   calculatePowerZones,
   calculateProfileHrZones
 } from '../../../../../server/utils/zones'
@@ -399,6 +400,119 @@ describe('sportSettingsRepository', () => {
       expect(call.update.powerZones).toEqual(
         calculatePowerZones(250).map((zone, i) => ({ ...zone, name: `Mine ${i}` }))
       )
+    })
+  })
+
+  describe('pace unit normalization across runner, swimmer, and rower profiles', () => {
+    const toMetersPerMinuteZones = (zones: Array<{ name: string; min: number; max: number }>) =>
+      zones.map((z, i) => ({
+        ...z,
+        min: z.min * 60,
+        max: i === zones.length - 1 ? 999 : z.max * 60
+      }))
+
+    it.each([
+      ['runner', ['Run'], 4.0],
+      ['swimmer', ['Swim'], 0.85],
+      ['fast swimmer', ['Swim'], 1.4],
+      ['rower', ['Rowing'], 4.5]
+    ])(
+      'keeps canonical m/s %s thresholdPace and paceZones unchanged',
+      async (_label, types, mps) => {
+        const mpsZones = calculatePaceZones(mps)
+        vi.mocked(prisma.sportSettings.findMany).mockResolvedValue([
+          { isDefault: true, id: 'def' },
+          { id: 'sport-1', isDefault: false, types, thresholdPace: mps, paceZones: mpsZones }
+        ] as any)
+
+        const result = await sportSettingsRepository.getByUserId(userId)
+        const profile = result.find((s: any) => s.id === 'sport-1')
+
+        expect(profile.thresholdPace).toBeCloseTo(mps, 5)
+        expect(profile.paceZones).toEqual(mpsZones)
+      }
+    )
+
+    it.each([
+      ['runner', ['Run'], 4.0],
+      ['swimmer', ['Swim'], 0.85],
+      ['rower', ['Rowing'], 4.5]
+    ])(
+      'normalizes legacy m/min %s paceZones while preserving already-m/s thresholdPace',
+      async (_label, types, mps) => {
+        const mpsZones = calculatePaceZones(mps)
+        const mpmZones = toMetersPerMinuteZones(mpsZones)
+        vi.mocked(prisma.sportSettings.findMany).mockResolvedValue([
+          { isDefault: true, id: 'def' },
+          {
+            id: 'sport-legacy',
+            isDefault: false,
+            source: 'intervals',
+            types,
+            thresholdPace: mps,
+            paceZones: mpmZones
+          }
+        ] as any)
+
+        const result = await sportSettingsRepository.getByUserId(userId)
+        const profile = result.find((s: any) => s.id === 'sport-legacy')
+
+        expect(profile.thresholdPace).toBeCloseTo(mps, 5)
+        expect(profile.paceZones[0].max).toBeCloseTo(mpsZones[0]!.max, 4)
+        expect(profile.paceZones[4].max).toBeCloseTo(mpsZones[4]!.max, 4)
+      }
+    )
+
+    it.each([
+      ['runner', ['Run'], 4.0],
+      ['swimmer', ['Swim'], 0.85],
+      ['rower', ['Rowing'], 4.5]
+    ])(
+      'normalizes %s profiles when both thresholdPace and paceZones are stored in m/min',
+      async (_label, types, mps) => {
+        const mpsZones = calculatePaceZones(mps)
+        const mpmZones = toMetersPerMinuteZones(mpsZones)
+        vi.mocked(prisma.sportSettings.findMany).mockResolvedValue([
+          { isDefault: true, id: 'def' },
+          {
+            id: 'sport-mpm',
+            isDefault: false,
+            types,
+            thresholdPace: mps * 60,
+            paceZones: mpmZones
+          }
+        ] as any)
+
+        const result = await sportSettingsRepository.getByUserId(userId)
+        const profile = result.find((s: any) => s.id === 'sport-mpm')
+
+        expect(profile.thresholdPace).toBeCloseTo(mps, 4)
+        expect(profile.paceZones[0].max).toBeCloseTo(mpsZones[0]!.max, 4)
+        expect(profile.paceZones[4].max).toBeCloseTo(mpsZones[4]!.max, 4)
+      }
+    )
+
+    it('does not divide an Intervals m/s profile with a 9999/60 top-zone sentinel by 60', async () => {
+      const mps = 4.0
+      const zones = calculatePaceZones(mps).map((z, i, arr) =>
+        i === arr.length - 1 ? { ...z, max: 9999 / 60 } : z
+      )
+      vi.mocked(prisma.sportSettings.findMany).mockResolvedValue([
+        { isDefault: true, id: 'def' },
+        {
+          id: 'sport-sentinel',
+          isDefault: false,
+          types: ['Run'],
+          thresholdPace: mps,
+          paceZones: zones
+        }
+      ] as any)
+
+      const result = await sportSettingsRepository.getByUserId(userId)
+      const profile = result.find((s: any) => s.id === 'sport-sentinel')
+
+      expect(profile.thresholdPace).toBeCloseTo(mps, 5)
+      expect(profile.paceZones[0].max).toBeCloseTo(zones[0]!.max, 5)
     })
   })
 })
