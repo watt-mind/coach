@@ -4,7 +4,7 @@ import { notEndedEventWhere, startOfUtcToday } from '../event-schedule'
 import { prisma } from '../db'
 import { athleteMetricsService } from '../athleteMetricsService'
 import { sportSettingsRepository } from './sportSettingsRepository'
-import { getCurrentFitnessSummary } from '../training-stress'
+import { correctWellnessLoads, getCurrentFitnessSummary } from '../training-stress'
 import {
   generateInviteCode,
   isUniqueConstraintError,
@@ -221,11 +221,13 @@ export const coachingRepository = {
                 category: 'WORKOUT'
               }
             }),
-            prisma.wellness.findMany({
-              where: { userId: athleteId, date: { gte: thirtyDaysAgo } },
-              orderBy: { date: 'asc' },
-              select: { date: true, ctl: true, atl: true }
-            }),
+            prisma.wellness
+              .findMany({
+                where: { userId: athleteId, date: { gte: thirtyDaysAgo } },
+                orderBy: { date: 'asc' },
+                select: { date: true, ctl: true, atl: true }
+              })
+              .then((wellness) => correctWellnessLoads(athleteId, wellness)),
             getCurrentFitnessSummary(athleteId, undefined, {
               adjustForTodayUncompletedPlannedTSS: true
             })
@@ -362,6 +364,7 @@ export const coachingRepository = {
       recentPlanned,
       overduePlanned,
       performanceSummary,
+      wellness,
       zones,
       defaultSport
     ] = await Promise.all([
@@ -391,6 +394,7 @@ export const coachingRepository = {
       getCurrentFitnessSummary(athleteIdStr, undefined, {
         adjustForTodayUncompletedPlannedTSS: true
       }),
+      correctWellnessLoads(athleteIdStr, athlete.wellness),
       athleteMetricsService.getCurrentZones(athleteIdStr),
       sportSettingsRepository.getDefault(athleteIdStr)
     ])
@@ -402,6 +406,7 @@ export const coachingRepository = {
 
     return {
       ...athlete,
+      wellness,
       performanceSummary: {
         currentCTL: performanceSummary.ctl,
         currentATL: performanceSummary.atl,
