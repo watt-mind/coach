@@ -885,5 +885,12 @@
   "checkin_loading_training": "Dein letztes Training wird ausgewertet…",
   "checkin_loading_events": "Deine nächsten Events werden geprüft…",
   "checkin_loading_questions": "Deine Fragen werden vorbereitet…",
-  "activity_nutrition": "Ernährung"
+  "activity_nutrition": "Ernährung",
+  "today_ready_label": "Bist du bereit?",
+  "today_ready_optimal": "Gut erholt",
+  "today_ready_balanced": "Bereit fürs Training",
+  "today_ready_strained": "Erholung unter üblich",
+  "today_ready_unknown": "Noch keine Werte von heute",
+  "today_also": "Außerdem heute",
+  "today_see_result": "Ergebnis ansehen"
 }

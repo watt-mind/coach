@@ -885,5 +885,12 @@
   "checkin_loading_training": "Смотрим ваши последние тренировки…",
   "checkin_loading_events": "Смотрим ваши ближайшие события…",
   "checkin_loading_questions": "Готовим ваши вопросы…",
-  "activity_nutrition": "Питание"
+  "activity_nutrition": "Питание",
+  "today_ready_label": "Готовность к тренировке",
+  "today_ready_optimal": "Вы хорошо восстановились",
+  "today_ready_balanced": "Можно тренироваться",
+  "today_ready_strained": "Восстановление ниже обычного",
+  "today_ready_unknown": "За сегодня данных пока нет",
+  "today_also": "Ещё сегодня",
+  "today_see_result": "Посмотреть результат"
 }

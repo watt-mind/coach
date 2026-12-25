@@ -1363,5 +1363,14 @@
   "interval_type": "Típus",
   "detail_copy_failed": "A linket nem sikerült másolni. Jelöld ki, és másold kézzel.",
   "map_no_laps": "Ebben a felvételben nincsenek körök",
-  "pacing_no_recording": "Ez a felvétel nem tartalmaz időbeli távolságadatot, ezért a tempóbeosztás nem jeleníthető meg."
+  "pacing_no_recording": "Ez a felvétel nem tartalmaz időbeli távolságadatot, ezért a tempóbeosztás nem jeleníthető meg.",
+  "result_as_planned": "A terv szerint teljesítve",
+  "result_shorter": "Rövidebb a tervezettnél",
+  "result_longer": "Hosszabb a tervezettnél",
+  "result_easier": "Könnyebb a tervezettnél",
+  "result_harder": "Keményebb a tervezettnél",
+  "result_planned": "tervezett: {value}",
+  "result_target": "cél: {value}",
+  "result_intervals": "{count, plural, other {# intervallum}}",
+  "result_match": "{percent}% egyezés"
 }
