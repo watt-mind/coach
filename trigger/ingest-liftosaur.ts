@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../server/utils/outdated-adherence'
-import { keepManualEdits } from '../server/utils/workout-edits'
+import { EFFORT_SELECT, keepManualEdits } from '../server/utils/workout-edits'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
 import {
   fetchAllLiftosaurHistory,
@@ -154,7 +154,7 @@ export const ingestLiftosaurTask = task({
               where: {
                 userId_source_externalId: { userId, source: 'liftosaur', externalId }
               },
-              select: { id: true, manuallyEditedFields: true, ...MEASURED_SELECT }
+              select: { id: true, manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }
             })
 
             const saved = await prisma.$transaction(async (tx) => {

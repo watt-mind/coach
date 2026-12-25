@@ -5,7 +5,7 @@ import { recalculateStressAfterDate } from '../calculate-workout-stress'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { discardPlanAdherence } from '../outdated-adherence'
 import { normalizeTSS } from '../normalize-tss'
-import { changedWorkoutFields } from '../workout-edits'
+import { changedWorkoutFields, isSessionRpeSetByHand } from '../workout-edits'
 import { getSessionRpe, getStressScore } from '../../../shared/training-load'
 import { metabolicService } from './metabolicService'
 import { pbDetectionService, sportCategory } from './pbDetectionService'
@@ -50,7 +50,8 @@ export async function editWorkout(
   const durationSec = edit.durationSec ?? workout.durationSec
   const isEffortEdited =
     extra.rpe !== undefined && (extra.rpe !== workout.rpe || workout.sessionRpe == null)
-  if (isEffortEdited || durationSec !== workout.durationSec) {
+  const isDurationEdited = durationSec !== workout.durationSec && !isSessionRpeSetByHand(workout)
+  if (extra.sessionRpe === undefined && (isEffortEdited || isDurationEdited)) {
     const effort = extra.rpe ?? workout.rpe
     if (effort || !(durationSec > 0)) updateData.sessionRpe = getSessionRpe(effort, durationSec)
   }

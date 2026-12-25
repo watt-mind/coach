@@ -373,18 +373,23 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
           .join('\n')
       : `- Primary Event Date: ${formatStoredDay(goal.eventDate || block.plan.targetDate || userLocalToday, timezone)}`
 
-  const blockFirstDay = formatDateUTC(block.startDate)
-  const blockEndDay = formatDateUTC(
-    new Date(new Date(block.startDate).getTime() + block.durationWeeks * 7 * 24 * 60 * 60 * 1000)
+  // The two days before a race can fall into the block before the race's own.
+  const daysToSchedule = new Set(
+    weekSchedules.flatMap((week) => week.validDays.map((day) => formatDateUTC(day)))
   )
-  const bRacesInBlock = (goal.events || []).filter((e: any) => {
-    const day = formatDateUTC(new Date(e.date))
-    return (e.priority || 'B') === 'B' && day >= blockFirstDay && day < blockEndDay
+  const bRaceTapers = (goal.events || []).flatMap((e: any) => {
+    if ((e.priority || 'B') !== 'B') return []
+    const taperDays = [2, 1]
+      .map((back) =>
+        formatDateUTC(new Date(new Date(e.date).getTime() - back * 24 * 60 * 60 * 1000))
+      )
+      .filter((day) => daysToSchedule.has(day))
+    return taperDays.length
+      ? [`${e.title} (${formatDateUTC(new Date(e.date))}): taper on ${taperDays.join(' and ')}`]
+      : []
   })
-  const bRaceInstruction = bRacesInBlock.length
-    ? `- **B-RACE HANDLING**: Implement a "Mini-Taper" on the 2 days prior to each of these B-priority races while maintaining the overall block goal: ${bRacesInBlock
-        .map((e: any) => `${e.title} (${formatDateUTC(new Date(e.date))})`)
-        .join(', ')}.\n`
+  const bRaceInstruction = bRaceTapers.length
+    ? `- **B-RACE HANDLING**: Implement a "Mini-Taper" before these B-priority races while maintaining the overall block goal. ${bRaceTapers.join('; ')}.\n`
     : ''
 
   const allowedTypes = (block.plan as any).activityTypes || ['Ride']

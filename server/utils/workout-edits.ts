@@ -1,3 +1,5 @@
+import { getSessionRpe } from '../../shared/training-load'
+
 /** Imported workout values the athlete can correct. A later sync leaves a corrected one alone. */
 const EDITABLE_FIELDS = [
   'title',
@@ -48,10 +50,25 @@ export function hasEditedTss(workout: {
   return workout.source === 'manual' && workout.tss !== workout.tssEstimate
 }
 
+/** The stored values that `keepManualEdits` needs to keep the session-RPE load in step. */
+export const EFFORT_SELECT = { rpe: true, sessionRpe: true, durationSec: true } as const
+
+type StoredEffort = { rpe?: number | null; sessionRpe?: number | null; durationSec?: number }
+
+/** A session-RPE load that is not effort times duration was entered as it is. */
+export function isSessionRpeSetByHand(
+  workout: StoredEffort & { manuallyEditedFields?: string[] | null }
+): boolean {
+  return (
+    !!workout.manuallyEditedFields?.includes('sessionRpe') &&
+    workout.sessionRpe !== getSessionRpe(workout.rpe, workout.durationSec ?? 0)
+  )
+}
+
 /** An import's update without the values the athlete corrected on the stored workout. */
 export function keepManualEdits<T extends object>(
   update: T,
-  stored?: { manuallyEditedFields?: string[] | null } | null
+  stored?: (StoredEffort & { manuallyEditedFields?: string[] | null }) | null
 ): T {
   const edited = stored?.manuallyEditedFields
   if (!edited?.length) return update
@@ -59,5 +76,14 @@ export function keepManualEdits<T extends object>(
   const kept: Record<string, unknown> = { ...(update as Record<string, unknown>) }
   for (const field of edited) Reflect.deleteProperty(kept, field)
   if (edited.includes('tss')) Reflect.deleteProperty(kept, 'tssEstimate')
+
+  // The load derived from effort and duration follows both, whichever side each one comes from.
+  const isEffortHeld = edited.includes('rpe') || edited.includes('durationSec')
+  if (isEffortHeld && !isSessionRpeSetByHand(stored!)) {
+    const rpe = (kept.rpe ?? stored!.rpe) as number | null | undefined
+    const durationSec = (kept.durationSec ?? stored!.durationSec) as number | undefined
+    const load = getSessionRpe(rpe, durationSec ?? 0)
+    if (load !== null) kept.sessionRpe = load
+  }
   return kept as T
 }

@@ -408,9 +408,10 @@ export async function runGenerateWeeklyPlan(payload: {
       orderBy: { date: 'desc' },
       includeDuplicates: false
     }),
+    // The last 7 days up to today, also while the rest of the running week is planned again.
     wellnessRepository.getForUser(userId, {
-      startDate: getStartOfDaysAgoUTC(timezone, 7), // Last 7 days
-      endDate: calendarStart,
+      startDate: new Date(getUserLocalDate(timezone).getTime() - 6 * 86400000),
+      endDate: getUserLocalDate(timezone),
       limit: 7,
       orderBy: { date: 'desc' }
     }),
@@ -533,10 +534,12 @@ export async function runGenerateWeeklyPlan(payload: {
 
   // Calculate recent training load
   const recentTSS = recentWorkouts.reduce((sum, w) => sum + getStressScore(w), 0)
-  const avgRecovery =
-    recentWellness.length > 0
-      ? recentWellness.reduce((sum, w) => sum + (w.recoveryScore || 50), 0) / recentWellness.length
-      : 50
+  const recoveryScores = recentWellness.flatMap((w) => w.recoveryScore ?? [])
+  const avgRecovery = recoveryScores.length
+    ? `${(recoveryScores.reduce((sum, score) => sum + score, 0) / recoveryScores.length).toFixed(0)}%`
+    : 'N/A (no data)'
+  const latestHrv = recentWellness.find((w) => w.hrv != null)?.hrv
+  const latestRestingHr = recentWellness.find((w) => w.restingHr != null)?.restingHr
 
   // Generate training context for load management
   const thirtyDaysAgo = getStartOfDaysAgoUTC(timezone, 30)
@@ -784,9 +787,9 @@ ${
 }
 
 RECENT RECOVERY (Last 7 days):
-- Average recovery score: ${avgRecovery.toFixed(0)}%
-- Latest HRV (rMSSD): ${recentWellness[0]?.hrv || 'N/A'} ms
-- Latest resting HR: ${recentWellness[0]?.restingHr || 'N/A'} bpm
+- Average recovery score: ${avgRecovery}
+- Latest HRV (rMSSD): ${latestHrv ?? 'N/A'} ms
+- Latest resting HR: ${latestRestingHr ?? 'N/A'} bpm
 
 PLANNING PERIOD:
 - Start: ${formatDateUTC(calendarStart)} (YYYY-MM-DD)

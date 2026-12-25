@@ -561,13 +561,36 @@ describe('generateWeeklyPlan task', () => {
         })
         expect(wellnessRepository.getForUser).toHaveBeenCalledWith(
           user.id,
-          expect.objectContaining({ endDate: calendarStart })
+          expect.objectContaining({ endDate: today })
         )
         expect(workoutRepository.getForUser).toHaveBeenCalledWith(
           user.id,
           expect.objectContaining({ endDate: new Date(first) })
         )
       })
+    })
+
+    it('averages only the measured recovery scores of the last week', async () => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      const { wellnessRepository } =
+        await import('../../../server/utils/repositories/wellnessRepository')
+      const promptFor = async (records: object[]) => {
+        vi.mocked(generateStructuredAnalysis).mockClear()
+        vi.mocked(wellnessRepository.getForUser).mockResolvedValueOnce(records as any)
+        await runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+        return vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]
+      }
+
+      const measured = await promptFor([
+        { recoveryScore: null, hrv: null },
+        { recoveryScore: 0, hrv: 40 },
+        { recoveryScore: 30, hrv: 55 }
+      ])
+      expect(measured).toContain('Average recovery score: 15%')
+      expect(measured).toContain('Latest HRV (rMSSD): 40 ms')
+
+      const none = await promptFor([{ recoveryScore: null }])
+      expect(none).toContain('Average recovery score: N/A (no data)')
     })
 
     it('leaves one schedule when two runs for the same week overlap (CW-955)', async () => {

@@ -7,47 +7,48 @@ function latestEventDay(events: EventDates[]) {
   return events.map(eventLastDay).sort().at(-1)!
 }
 
+const GOAL_SELECT = {
+  id: true,
+  targetDate: true,
+  eventDate: true,
+  events: { select: { id: true, date: true, endDate: true } }
+} satisfies Prisma.GoalSelect
+
 /**
- * Runs a change that can move an event, and moves the goal deadlines that were derived from the
- * old date along with it. A deadline the athlete set to another day stays.
+ * Runs a change that can move, delete, link or unlink an event, and moves the goal deadlines that
+ * were derived from the goal's events along with it. A deadline the athlete set to another day
+ * stays, and so does the deadline of a goal left without events. `where` finds the changed event,
+ * if it exists already, and `linkedGoalIds` names the goals the change links it to.
  */
 export async function keepGoalDeadlines<T>(
   userId: string,
-  where: Prisma.EventWhereInput,
+  where: Prisma.EventWhereInput | null,
   change: () => Promise<T>,
-  tx: Prisma.TransactionClient = prisma
+  tx: Prisma.TransactionClient = prisma,
+  linkedGoalIds: string[] = []
 ): Promise<T> {
-  const before = await tx.event.findFirst({
-    where: { ...where, userId },
-    select: {
-      id: true,
-      goals: {
-        where: { userId },
-        select: {
-          id: true,
-          targetDate: true,
-          eventDate: true,
-          events: { select: { id: true, date: true, endDate: true } }
-        }
-      }
-    }
-  })
+  const affected: Prisma.GoalWhereInput[] = []
+  if (where) affected.push({ events: { some: { ...where, userId } } })
+  if (linkedGoalIds.length) affected.push({ id: { in: linkedGoalIds } })
+
+  const before = affected.length
+    ? await tx.goal.findMany({ where: { userId, OR: affected }, select: GOAL_SELECT })
+    : []
 
   const result = await change()
-  if (!before?.goals?.length) return result
+  if (!before?.length) return result
 
-  const moved = await tx.event.findFirst({
-    where: { id: before.id, userId },
-    select: { id: true, date: true, endDate: true, goals: { select: { id: true } } }
+  const after = await tx.goal.findMany({
+    where: { userId, id: { in: before.map(({ id }) => id) } },
+    select: GOAL_SELECT
   })
-  if (!moved) return result
 
   const timezone = await getUserTimezone(userId)
-  for (const goal of before.goals) {
-    // The same change can take the event away from a goal.
-    if (!moved.goals.some(({ id }) => id === goal.id)) continue
+  for (const goal of before) {
+    const events = after.find(({ id }) => id === goal.id)?.events
+    if (!goal.events.length || !events?.length) continue
     const oldDay = latestEventDay(goal.events)
-    const newDay = latestEventDay(goal.events.map((e) => (e.id === moved.id ? moved : e)))
+    const newDay = latestEventDay(events)
     if (oldDay === newDay) continue
 
     const data: Prisma.GoalUpdateInput = {}

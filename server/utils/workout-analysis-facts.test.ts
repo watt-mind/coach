@@ -2706,6 +2706,23 @@ describe('archetype classification robustness (CW-396)', () => {
     ).not.toBe('race')
   })
 
+  it('does not read a warm-up or cooldown of a race as the race', () => {
+    for (const title of [
+      'Race warm-up',
+      'Marathon warm up',
+      'Race day warmup',
+      'Triathlon cooldown',
+      'Warm up for the race',
+      'Cooldown jog Berlin marathon'
+    ]) {
+      expect(archetypeOf({ title }), title).not.toBe('race')
+    }
+    for (const title of ['10k race + warm up', 'Warm up, then parkrun race']) {
+      expect(archetypeOf({ title }), title).toBe('race')
+    }
+    expect(archetypeOf({ title: 'Race warm-up', rawJson: { sub_type: 'RACE' } })).toBe('race')
+  })
+
   it('still recognizes races by their wording in other languages', () => {
     for (const title of [
       'Berlin Marathon',

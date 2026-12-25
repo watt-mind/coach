@@ -2969,6 +2969,12 @@ const RACE_PREPARATION_PATTERN =
 const RACE_PREPOSITION_PATTERN =
   /(?<![\p{L}\p{N}])(?:before|after|until|towards?|ahead of|avant|après|antes|después|prima d(?:i|ella|el)|dopo|vor|nach|voor|перед|после)(?![\p{L}\p{N}])/u
 
+/** "Race warm-up" after the race word, "warm up for the race" before it; not "warm up + race". */
+const WARMUP_AFTER_RACE_PATTERN =
+  /^(?:[- ]day)?[\s:–-]*(?:(?:run|jog) )?(?:warm[- ]?up|cool[- ]?down)(?![\p{L}\p{N}])/u
+const WARMUP_BEFORE_RACE_PATTERN =
+  /(?<![\p{L}\p{N}])(?:warm[- ]?up|cool[- ]?down)(?![\p{L}\p{N}])(?:(?!\bthen\b|\band\b|\bwith\b|[+&,]).)*$/u
+
 const RACE_CATEGORIES = ['EVENT', 'RACE_A', 'RACE_B', 'RACE_C']
 /** Strava's `workout_type` of a run and of a ride marked as a race. */
 const STRAVA_RACE_TYPES = [1, 11]
@@ -2994,7 +3000,9 @@ function detectRaceContext(workout: any, plannedWorkout: any): boolean {
       return (
         race !== null &&
         !RACE_PREPARATION_PATTERN.test(text) &&
-        !RACE_PREPOSITION_PATTERN.test(text.slice(0, race.index))
+        !RACE_PREPOSITION_PATTERN.test(text.slice(0, race.index)) &&
+        !WARMUP_BEFORE_RACE_PATTERN.test(text.slice(0, race.index)) &&
+        !WARMUP_AFTER_RACE_PATTERN.test(text.slice(race.index + race[0].length))
       )
     }
   )
