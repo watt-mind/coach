@@ -21,7 +21,7 @@
 
         <template #title>
           <ClientOnly>
-            <span>{{ draftPlan?.name || t('architect_title') }}</span>
+            <span class="max-lg:sr-only">{{ draftPlan?.name || t('architect_title') }}</span>
             <template #fallback>
               <span>{{ t('architect_title') }}</span>
             </template>
@@ -219,7 +219,7 @@
 
               <!-- Table / Board View Switcher Area -->
               <section v-if="viewMode === 'table'" class="space-y-6">
-                <div class="grid gap-6 xl:grid-cols-[minmax(0,1.8fr)_minmax(320px,1fr)]">
+                <div class="grid gap-4 2xl:grid-cols-[minmax(860px,1fr)_320px]">
                   <PlanArchitectBlockTable
                     :block-analytics="blockAnalytics"
                     :week-analytics="weekAnalytics"
@@ -238,7 +238,7 @@
                   />
 
                   <!-- Selected Week Summary Card -->
-                  <div class="rounded-xl border border-default bg-muted px-4 py-5 sm:p-5">
+                  <div class="rounded-xl border border-default bg-default px-4 py-5 sm:p-5">
                     <div v-if="selectedWeekAnalytics" class="h-full flex flex-col">
                       <div class="flex items-start justify-between gap-3">
                         <div class="min-w-0">
@@ -248,9 +248,18 @@
                           <div
                             class="mt-2 text-xl font-semibold tracking-tight text-highlighted line-clamp-2"
                           >
-                            {{ selectedWeekAnalytics.focus || selectedWeekAnalytics.weekFocus }}
+                            {{
+                              selectedWeekAnalytics.weekFocus ||
+                              t('architect_block_week', {
+                                block: selectedWeekAnalytics.blockName,
+                                week: selectedWeekAnalytics.weekNumber
+                              })
+                            }}
                           </div>
-                          <div class="mt-1 text-sm text-muted">
+                          <div
+                            v-if="selectedWeekAnalytics.weekFocus"
+                            class="mt-1 text-sm text-muted"
+                          >
                             {{
                               t('architect_block_week', {
                                 block: selectedWeekAnalytics.blockName,
@@ -272,7 +281,7 @@
                             }
                           "
                         >
-                          {{ t('architect_board') }}
+                          {{ t('architect_weekly_board') }}
                         </UButton>
                       </div>
 
@@ -632,7 +641,9 @@
       </div>
     </template>
     <template #footer>
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div
+        class="flex w-full flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between"
+      >
         <UButton
           v-if="workoutEditorMode === 'edit'"
           color="error"
@@ -646,9 +657,9 @@
         >
           {{ isEditingNote ? t('architect_delete_note') : t('architect_remove_workout') }}
         </UButton>
-        <div v-else />
+        <div v-else class="max-sm:hidden" />
 
-        <div class="flex flex-col gap-2 sm:flex-row">
+        <div class="flex flex-wrap justify-end gap-2">
           <UButton
             color="neutral"
             variant="outline"
@@ -705,12 +716,7 @@
     @confirm="applyPlacement"
   />
 
-  <USlideover
-    v-model:open="isUtilityPanelOpen"
-    :title="t('architect_utility_panel')"
-    side="right"
-    :ui="{ body: 'p-0 sm:p-4' }"
-  >
+  <USlideover v-model:open="isUtilityPanelOpen" :title="t('architect_utility_panel')" side="right">
     <template #body>
       <PlanArchitectUtilityPanel
         v-if="draftPlan"
@@ -979,7 +985,7 @@
           weekId: week.id,
           weekNumber: globalWeek++,
           focus: week.focus,
-          weekFocus: week.focus || t.value('architect_untitled'),
+          weekFocus: week.focus || '',
           blockId: block.id,
           blockName: block.name,
           blockType: block.type,

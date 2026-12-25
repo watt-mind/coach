@@ -469,6 +469,8 @@
   "validation_required": "Bitte ausfüllen.",
   "validation_phone": "Gib eine gültige Telefonnummer ein.",
   "validation_review_fields": "Bitte prüfe die markierten Felder.",
+  "enum_athlete": "Athlet",
+  "enum_coach": "Coach",
   "enum_pending": "Ausstehend",
   "enum_processing": "Wird verarbeitet",
   "enum_completed": "Abgeschlossen",

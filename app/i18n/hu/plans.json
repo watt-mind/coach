@@ -545,7 +545,7 @@
   "architect_create": "Létrehozás",
   "architect_category": "Kategória",
   "architect_discipline_mix": "Sportágak aránya",
-  "architect_drag_items_from": "Húzz elemeket innen: {folder}",
+  "architect_drag_items_from": "Húzz egy edzést egy napra",
   "architect_expand": "Kibontás",
   "architect_expand_drawer": "Panel kinyitása",
   "architect_edit": "Szerkesztés",
@@ -710,5 +710,6 @@
   "architect_default_phase": "Új fázis",
   "architect_time": "Idő",
   "architect_summary": "Összegzés",
-  "architect_open": "Megnyitás"
+  "architect_open": "Megnyitás",
+  "dashboard_keep_plan": "Terv megtartása"
 }

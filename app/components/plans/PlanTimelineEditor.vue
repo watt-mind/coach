@@ -109,7 +109,7 @@
     </div>
 
     <div
-      class="sticky bottom-0 z-10 flex justify-end gap-2 border-t border-default bg-default py-4"
+      class="sticky -bottom-4 z-10 -mx-4 -mb-4 flex justify-end gap-2 border-t border-default bg-default p-4 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6"
     >
       <UButton
         color="neutral"

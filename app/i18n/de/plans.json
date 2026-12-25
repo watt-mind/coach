@@ -545,7 +545,7 @@
   "architect_create": "Erstellen",
   "architect_category": "Kategorie",
   "architect_discipline_mix": "Sportartenmix",
-  "architect_drag_items_from": "Elemente aus {folder} ziehen",
+  "architect_drag_items_from": "Workout auf einen Tag ziehen",
   "architect_expand": "Ausklappen",
   "architect_expand_drawer": "Leiste ausklappen",
   "architect_edit": "Bearbeiten",
@@ -710,5 +710,6 @@
   "architect_default_phase": "Neue Phase",
   "architect_time": "Zeit",
   "architect_summary": "Übersicht",
-  "architect_open": "Öffnen"
+  "architect_open": "Öffnen",
+  "dashboard_keep_plan": "Plan behalten"
 }

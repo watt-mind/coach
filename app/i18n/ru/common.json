@@ -469,6 +469,8 @@
   "validation_required": "Заполните это поле.",
   "validation_phone": "Введите корректный номер телефона.",
   "validation_review_fields": "Проверьте выделенные поля.",
+  "enum_athlete": "Спортсмен",
+  "enum_coach": "Тренер",
   "enum_pending": "Ожидает",
   "enum_processing": "Обрабатывается",
   "enum_completed": "Готово",

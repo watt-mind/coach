@@ -545,7 +545,7 @@
   "architect_create": "Создать",
   "architect_category": "Категория",
   "architect_discipline_mix": "Соотношение дисциплин",
-  "architect_drag_items_from": "Перетащите элементы из {folder}",
+  "architect_drag_items_from": "Перетащите тренировку на день",
   "architect_expand": "Развернуть",
   "architect_expand_drawer": "Развернуть панель",
   "architect_edit": "Изменить",
@@ -710,5 +710,6 @@
   "architect_default_phase": "Новая фаза",
   "architect_time": "Время",
   "architect_summary": "Итоги",
-  "architect_open": "Открыть"
+  "architect_open": "Открыть",
+  "dashboard_keep_plan": "Оставить план"
 }

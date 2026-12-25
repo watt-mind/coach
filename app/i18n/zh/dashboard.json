@@ -861,5 +861,9 @@
   "training_recommendation_coach_says": "教练建议",
   "today_more": "查看更多训练信息",
   "next_up_header": "接下来",
-  "next_up_open_plan": "打开计划"
+  "next_up_open_plan": "打开计划",
+  "checkin_loading_recovery": "正在查看你的恢复情况…",
+  "checkin_loading_training": "正在查看你最近的训练…",
+  "checkin_loading_events": "正在查看你接下来的赛事…",
+  "checkin_loading_questions": "正在准备你的问题…"
 }

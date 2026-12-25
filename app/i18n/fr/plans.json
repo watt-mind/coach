@@ -545,7 +545,7 @@
   "architect_create": "Créer",
   "architect_category": "Catégorie",
   "architect_discipline_mix": "Répartition des disciplines",
-  "architect_drag_items_from": "Glissez des éléments depuis {folder}",
+  "architect_drag_items_from": "Faites glisser une séance sur un jour",
   "architect_expand": "Développer",
   "architect_expand_drawer": "Développer le tiroir",
   "architect_edit": "Modifier",
@@ -710,5 +710,6 @@
   "architect_default_phase": "Nouvelle phase",
   "architect_time": "Temps",
   "architect_summary": "Résumé",
-  "architect_open": "Ouvrir"
+  "architect_open": "Ouvrir",
+  "dashboard_keep_plan": "Garder le plan"
 }

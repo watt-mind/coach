@@ -469,6 +469,8 @@
   "validation_required": "入力してください。",
   "validation_phone": "有効な電話番号を入力してください。",
   "validation_review_fields": "強調表示された項目を確認してください。",
+  "enum_athlete": "アスリート",
+  "enum_coach": "コーチ",
   "enum_pending": "保留中",
   "enum_processing": "処理中",
   "enum_completed": "完了",

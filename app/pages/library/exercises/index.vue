@@ -209,7 +209,7 @@
             :ui="{
               ...mobileListCardUi,
               header: 'px-4 py-3 sm:px-4',
-              body: 'flex flex-1 flex-col px-4 py-3 sm:px-4',
+              body: 'flex flex-1 flex-col px-4 pt-0 pb-3 sm:px-4 sm:pt-0',
               footer: 'px-4 py-3 sm:px-4'
             }"
             @click="
@@ -223,7 +223,7 @@
                 <div class="min-w-0">
                   <button
                     type="button"
-                    class="block w-full truncate text-left text-sm font-semibold leading-snug text-highlighted"
+                    class="line-clamp-2 w-full text-left text-sm font-semibold leading-snug text-highlighted"
                   >
                     {{ exercise.title }}
                   </button>

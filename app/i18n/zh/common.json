@@ -469,6 +469,8 @@
   "validation_required": "请填写此项。",
   "validation_phone": "请输入有效的电话号码。",
   "validation_review_fields": "请检查标出的字段。",
+  "enum_athlete": "运动员",
+  "enum_coach": "教练",
   "enum_pending": "待处理",
   "enum_processing": "处理中",
   "enum_completed": "已完成",

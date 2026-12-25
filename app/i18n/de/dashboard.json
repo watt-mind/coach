@@ -861,5 +861,9 @@
   "profile_status_none": "Profil noch nicht erstellt",
   "profile_status_new_workouts": "Neue Workouts seit der letzten Aktualisierung. Aktualisiere dein Profil.",
   "profile_status_days_old": "{count, plural, one {Dein Profil ist # Tag alt. Wir empfehlen, es zu aktualisieren.} other {Dein Profil ist # Tage alt. Wir empfehlen, es zu aktualisieren.}}",
-  "profile_status_current": "Profil ist aktuell"
+  "profile_status_current": "Profil ist aktuell",
+  "checkin_loading_recovery": "Deine Erholung wird geprüft…",
+  "checkin_loading_training": "Dein letztes Training wird ausgewertet…",
+  "checkin_loading_events": "Deine nächsten Events werden geprüft…",
+  "checkin_loading_questions": "Deine Fragen werden vorbereitet…"
 }

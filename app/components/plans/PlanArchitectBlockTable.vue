@@ -1,5 +1,5 @@
 <template>
-  <div class="overflow-hidden rounded-none border border-default bg-muted sm:rounded-xl">
+  <div class="overflow-hidden rounded-xl border border-default bg-default">
     <div class="overflow-x-auto">
       <table class="w-full min-w-[860px] table-fixed text-xs text-left">
         <thead class="bg-muted">
@@ -7,9 +7,9 @@
             <th class="px-3 py-2.5 w-[28%]">{{ t('architect_block') }}</th>
             <th class="px-3 py-2.5 w-[10%]">{{ t('architect_span') }}</th>
             <th class="px-3 py-2.5 w-[7%]">{{ t('architect_weeks_abbr') }}</th>
-            <th class="px-3 py-2.5 w-[12%] text-primary">{{ t('architect_target_min') }}</th>
+            <th class="px-3 py-2.5 w-[12%]">{{ t('architect_target_min') }}</th>
             <th class="px-3 py-2.5 w-[12%]">{{ t('architect_scheduled_min') }}</th>
-            <th class="px-3 py-2.5 w-[10%] text-primary">{{ t('architect_target_tss') }}</th>
+            <th class="px-3 py-2.5 w-[10%]">{{ t('architect_target_tss') }}</th>
             <th class="px-3 py-2.5 w-[12%]">{{ t('architect_scheduled_tss') }}</th>
             <th class="px-3 py-2.5 w-[9%] text-right pr-4">{{ t('architect_sessions') }}</th>
           </tr>
@@ -61,7 +61,7 @@
                       color="neutral"
                       variant="ghost"
                       icon="i-ph-note-pencil-bold"
-                      class="opacity-0 group-hover/row:opacity-100 transition-opacity p-0 h-4 w-4"
+                      class="p-0 h-4 w-4 transition-opacity focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100"
                       @click.stop="$emit('edit-block', block.blockId)"
                     />
                   </div>
@@ -104,11 +104,11 @@
                       <tr class="text-left text-2xs font-medium text-muted">
                         <th class="px-8 py-1.5 w-[28%]">{{ t('architect_week') }}</th>
                         <th class="px-3 py-1.5 w-[20%]">{{ t('dashboard_focus') }}</th>
-                        <th class="px-3 py-1.5 text-primary w-[12%]">
+                        <th class="px-3 py-1.5 w-[12%]">
                           {{ t('architect_target_min') }}
                         </th>
                         <th class="px-3 py-1.5 w-[12%]">{{ t('architect_scheduled_min') }}</th>
-                        <th class="px-3 py-1.5 text-primary w-[10%]">
+                        <th class="px-3 py-1.5 w-[10%]">
                           {{ t('architect_target_tss') }}
                         </th>
                         <th class="px-3 py-1.5 w-[12%]">{{ t('architect_scheduled_tss') }}</th>
@@ -193,7 +193,7 @@
                             />
                           </td>
                           <td class="px-3 py-2 text-highlighted">{{ week.scheduledTss }}</td>
-                          <td class="px-3 py-2 text-right font-semibold text-primary pr-4">
+                          <td class="px-3 py-2 text-right font-semibold text-highlighted pr-4">
                             {{ week.workoutCount }}
                           </td>
                         </tr>
@@ -281,7 +281,7 @@
                                           color="neutral"
                                           variant="ghost"
                                           icon="i-ph-plus-circle-bold"
-                                          class="h-5 w-5 p-0 opacity-0 transition-opacity group-hover/day:opacity-100"
+                                          class="h-5 w-5 p-0 transition-opacity focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/day:opacity-100"
                                         />
                                       </UDropdownMenu>
                                     </div>
@@ -300,7 +300,7 @@
                                         )
                                       }}
                                     </template>
-                                    <span v-else>—</span>
+                                    <span v-else>–</span>
                                   </td>
                                   <td class="px-3 py-1.5 text-muted whitespace-nowrap">
                                     <template
@@ -310,10 +310,10 @@
                                         getWorkoutsByDay(week.weekId, dayIdx - 1).reduce(
                                           (s: number, w: any) => s + Math.round(w.tss || 0),
                                           0
-                                        ) || '—'
+                                        ) || '–'
                                       }}
                                     </template>
-                                    <span v-else>—</span>
+                                    <span v-else>–</span>
                                   </td>
                                 </tr>
                               </tbody>
@@ -341,26 +341,22 @@
               </td>
             </tr>
           </template>
-
-          <!-- Quick Add Block Row -->
-          <tr class="border-t border-default">
-            <td colspan="8" class="px-3 py-3">
-              <UButton
-                color="neutral"
-                variant="outline"
-                icon="i-ph-plus-bold"
-                :label="t('architect_add_block')"
-                block
-                @click="
-                  () => {
-                    void $emit('add-block')
-                  }
-                "
-              />
-            </td>
-          </tr>
         </tbody>
       </table>
+    </div>
+    <div class="border-t border-default p-3">
+      <UButton
+        color="neutral"
+        variant="outline"
+        size="sm"
+        icon="i-ph-plus-bold"
+        :label="t('architect_add_block')"
+        @click="
+          () => {
+            void $emit('add-block')
+          }
+        "
+      />
     </div>
   </div>
 </template>

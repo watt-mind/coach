@@ -545,7 +545,7 @@
   "architect_create": "作成",
   "architect_category": "カテゴリ",
   "architect_discipline_mix": "種目の内訳",
-  "architect_drag_items_from": "{folder}から項目をドラッグ",
+  "architect_drag_items_from": "ワークアウトを日にドラッグ",
   "architect_expand": "展開",
   "architect_expand_drawer": "パネルを開く",
   "architect_edit": "編集",
@@ -710,5 +710,6 @@
   "architect_default_phase": "新しいフェーズ",
   "architect_time": "時間",
   "architect_summary": "サマリー",
-  "architect_open": "開く"
+  "architect_open": "開く",
+  "dashboard_keep_plan": "プランを続ける"
 }

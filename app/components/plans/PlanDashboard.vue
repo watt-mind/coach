@@ -49,7 +49,7 @@
                   showAbandonModal = false
                 }
               "
-              >{{ t('dashboard_cancel') }}</UButton
+              >{{ t('dashboard_keep_plan') }}</UButton
             >
             <UButton
               color="error"

@@ -43,8 +43,8 @@
       </div>
     </div>
 
-    <!-- Hydration & Sodium Grid -->
-    <div class="grid grid-cols-2 gap-4">
+    <!-- Only workouts with a fuelling window during the session have these targets -->
+    <div v-if="hasFluidTargets" class="grid grid-cols-2 gap-4">
       <div class="">
         <div class="text-xs font-medium text-muted mb-1">
           {{ t('target_fluid') }}
@@ -57,7 +57,9 @@
         <div class="text-xs font-medium text-muted mb-1">
           {{ t('target_sodium') }}
         </div>
-        <div class="text-xl font-semibold text-highlighted">{{ intraWindow?.targetSodium }} mg</div>
+        <div class="text-xl font-semibold text-highlighted">
+          {{ intraWindow?.targetSodium ?? 0 }} mg
+        </div>
       </div>
     </div>
 
@@ -251,6 +253,7 @@
   const intraWindow = computed(() =>
     props.fuelingPlan?.windows?.find((w: any) => w.type === 'INTRA_WORKOUT')
   )
+  const hasFluidTargets = computed(() => Number.isFinite(intraWindow.value?.targetFluid))
   const preWindow = computed(() =>
     props.fuelingPlan?.windows?.find((w: any) => w.type === 'PRE_WORKOUT')
   )
