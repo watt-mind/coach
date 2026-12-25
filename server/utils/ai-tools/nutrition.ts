@@ -111,6 +111,22 @@ async function changeNutritionDay(
 const toInstant = (value: string, date: Date, timezone: string) =>
   parseDateTimeInTimezone(value, timezone, date)?.toISOString() ?? value
 
+/**
+ * The moment an item was consumed, on the day it is logged for. Without an offset the time is local.
+ * A timestamp on another local day keeps its clock time only: the model often names a wrong day.
+ */
+const toLoggedInstant = (value: string, day: string, dateUtc: Date, timezone: string) => {
+  const parsed = parseDateTimeInTimezone(value, timezone, dateUtc)
+  if (!parsed) return value
+  return formatUserDate(parsed, timezone) === day
+    ? parsed.toISOString()
+    : toInstant(formatUserTime(parsed, timezone, 'HH:mm:ss'), dateUtc, timezone)
+}
+
+/** A bare date says nothing about the time. */
+const withoutBareDate = (value?: string) =>
+  value && /^\d{4}-\d{2}-\d{2}$/.test(value.trim()) ? undefined : value
+
 const UNKNOWN_NUTRITION_MESSAGE =
   'No energy or macro data for this item. Its nutrition is unknown, not zero: do not log it with zero values. Ask the user for the label values, or estimate them and say so.'
 
@@ -278,7 +294,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
       // Add IDs to items and normalize logged_at
       const itemsWithIds = items.map((item) => {
-        let normalizedLoggedAt = item.logged_at
+        let normalizedLoggedAt = withoutBareDate(item.logged_at)
 
         // If no time is provided:
         // 1. If today, default to current local time (High fidelity)
@@ -296,13 +312,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           }
         }
 
-        if (normalizedLoggedAt.includes('T')) {
-          // If it's a full ISO string, ensure the date part matches the intended date
-          const timePart = normalizedLoggedAt.split('T')[1]
-          normalizedLoggedAt = `${date}T${timePart}`
-        } else if (/^\d{2}:\d{2}/.test(normalizedLoggedAt)) {
-          normalizedLoggedAt = toInstant(normalizedLoggedAt, dateUtc, timezone)
-        }
+        normalizedLoggedAt = toLoggedInstant(normalizedLoggedAt, date, dateUtc, timezone)
 
         return normalizeFluidFields({
           id: crypto.randomUUID(),
@@ -358,7 +368,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       'Log hydration volume in ml/L/oz. Use mode="SET" to overwrite the daily total or mode="ADD" (default) to append. If the user references a relative day like "yesterday" or "last night", first call `resolve_temporal_reference` and pass its `resolved_date` here. DO NOT use this for drinks consumed as part of a meal (e.g. breakfast coffee); use log_nutrition_meal for those instead.',
     inputSchema: z.object({
       date: z.string().describe('Date in ISO format (YYYY-MM-DD)'),
-      volume_ml: z.number().describe('Hydration volume in ml'),
+      volume_ml: z.number().min(0).describe('Hydration volume in ml'),
       mode: z
         .enum(['ADD', 'SET'])
         .default('ADD')
@@ -375,21 +385,23 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       if ('error' in parsedDate) return parsedDate.error
 
       const dateUtc = parsedDate.date
-      let normalizedLoggedAt = logged_at
-
-      if (!normalizedLoggedAt) {
-        normalizedLoggedAt = formatUserTime(new Date(), timezone)
+      const volume = Math.round(volume_ml)
+      // A day's total can be zero, a drink can't.
+      if (!(volume >= (mode === 'SET' ? 0 : 1))) {
+        return {
+          success: false,
+          error:
+            'The amount must be greater than zero. Nothing was saved. To take a drink back, use delete_hydration, or mode="SET" with the right total of the day.'
+        }
       }
 
-      if (normalizedLoggedAt.includes('T')) {
-        const timePart = normalizedLoggedAt.split('T')[1]
-        normalizedLoggedAt = `${date}T${timePart}`
-      } else if (/^\d{2}:\d{2}/.test(normalizedLoggedAt)) {
-        normalizedLoggedAt = toInstant(normalizedLoggedAt, dateUtc, timezone)
-      }
-
+      const normalizedLoggedAt = toLoggedInstant(
+        withoutBareDate(logged_at) || formatUserTime(new Date(), timezone),
+        date,
+        dateUtc,
+        timezone
+      )
       const loggedAtDate = new Date(normalizedLoggedAt)
-      const volume = Math.max(0, Math.round(volume_ml))
       const hydrationItem = normalizeFluidFields({
         id: crypto.randomUUID(),
         name: 'Water',
@@ -460,17 +472,16 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         const targetByNowMl = getIntraWorkoutFluidTargetByNowMl(intraWindow, elapsedHours)
         intraStatus = {
           targetByNowMl,
-          loggedMl: Math.round(volume_ml),
-          completionPercent:
-            targetByNowMl > 0 ? Math.round((Math.round(volume_ml) / targetByNowMl) * 100) : 100
+          loggedMl: volume,
+          completionPercent: targetByNowMl > 0 ? Math.round((volume / targetByNowMl) * 100) : 100
         }
       }
 
       return {
         message:
           mode === 'SET'
-            ? `Set total hydration to ${Math.round(volume_ml)}ml for ${date}.`
-            : `Logged ${Math.round(volume_ml)}ml hydration for ${date}.`,
+            ? `Set total hydration to ${volume}ml for ${date}.`
+            : `Logged ${volume}ml hydration for ${date}.`,
         total_water_ml: nutrition.waterMl || 0,
         intra_workout: intraStatus
       }

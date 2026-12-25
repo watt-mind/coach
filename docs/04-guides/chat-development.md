@@ -211,7 +211,11 @@ Scrolling should react to:
 - tool-call/result updates
 - typing-indicator appearance/disappearance
 
-Do not key scroll behavior only off message count.
+Do not key scroll behavior only off message count. Someone who scrolled up is reading: only their own next message, or scrolling back down, resumes following.
+
+### Failed Turns
+
+A turn can fail before it has an answer. `showFailedTurns` gives every such turn a row with the reason and a retry button, so do not filter the list after it by content.
 
 ## 9. In-App Runner Rules
 

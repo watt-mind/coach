@@ -24,6 +24,7 @@ vi.mock('../../../../server/utils/db', () => ({
     $transaction: async (queries: Array<PromiseLike<unknown>>) => {
       for (const query of queries) await query
     },
+    webhookLog: { create: async () => ({ id: 'log-1' }), update: async () => ({}) },
     shareToken: {
       findUnique: async () => ({
         userId: 'user-2',

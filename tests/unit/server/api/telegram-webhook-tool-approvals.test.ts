@@ -22,7 +22,7 @@ const integrationFindFirst = vi.fn()
 const chatRoomFindFirst = vi.fn()
 const chatRoomCreate = vi.fn()
 const chatMessageFindMany = vi.fn()
-const webhookLogCreate = vi.fn()
+const webhookLogUpdate = vi.fn()
 const prepareAI = vi.fn()
 const saveUserMessage = vi.fn()
 const saveAiMessage = vi.fn()
@@ -85,7 +85,11 @@ vi.mock('../../../../server/utils/db', () => ({
     integration: { findFirst: integrationFindFirst },
     chatRoom: { findFirst: chatRoomFindFirst, create: chatRoomCreate },
     chatMessage: { findMany: chatMessageFindMany },
-    webhookLog: { create: webhookLogCreate }
+    webhookLog: {
+      create: async ({ data }: any) => ({ ...data, id: 'log-1' }),
+      update: webhookLogUpdate,
+      deleteMany: vi.fn()
+    }
   }
 }))
 
@@ -152,7 +156,7 @@ describe('POST /api/integrations/telegram/webhook tool-approval sanitization (CW
       messages: [{ createdAt: new Date() }]
     })
     chatMessageFindMany.mockResolvedValue([])
-    webhookLogCreate.mockResolvedValue({})
+    webhookLogUpdate.mockResolvedValue({})
     saveUserMessage.mockResolvedValue({ id: 'msg-user' })
     saveAiMessage.mockResolvedValue({ id: 'msg-ai' })
     logLlmUsage.mockResolvedValue(undefined)
@@ -204,7 +208,7 @@ describe('POST /api/integrations/telegram/webhook tool-approval sanitization (CW
     expect(messages[1].content).toEqual([{ type: 'text', text: 'Logging that now.' }])
     // An assistant message emptied by sanitization must still carry content
     expect(messages[2].content).toEqual([{ type: 'text', text: ' ' }])
-    expect(webhookLogCreate).toHaveBeenCalledWith(
+    expect(webhookLogUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ status: 'PROCESSED' }) })
     )
   })

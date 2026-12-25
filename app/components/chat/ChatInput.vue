@@ -17,7 +17,6 @@
   const props = withDefaults(
     defineProps<{
       modelValue: string
-      status: any
       error?: any
       disabled?: boolean
       queuedCount?: number
@@ -902,16 +901,10 @@
         <UChatPromptSubmit
           v-if="hasAttachmentOnlyMessage"
           class="ml-1"
-          :status="status"
           :disabled="composerDisabled"
           :on-click="handleSubmit"
         />
-        <UChatPromptSubmit
-          v-else-if="!showInlineMic"
-          class="ml-1"
-          :status="status"
-          :disabled="composerDisabled"
-        />
+        <UChatPromptSubmit v-else-if="!showInlineMic" class="ml-1" :disabled="composerDisabled" />
       </UChatPrompt>
     </UContainer>
   </div>

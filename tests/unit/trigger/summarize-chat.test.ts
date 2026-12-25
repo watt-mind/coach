@@ -29,6 +29,7 @@ vi.mock('../../../server/utils/db', () => {
   const client: any = {
     chatRoom: { findUnique: vi.fn(), update: vi.fn() },
     chatMessage: { findMany: vi.fn(), findUnique: vi.fn() },
+    chatTurn: { findMany: vi.fn(async () => []) },
     llmUsage: { create: vi.fn() },
     $queryRaw: vi.fn()
   }
@@ -171,6 +172,36 @@ describe('summarize-chat incremental summary', () => {
       candidates,
       tx: prisma
     })
+  })
+
+  it('stops before an answer that is still being written', async () => {
+    const list = batch(14).map((message, i) => ({ ...message, turnId: `turn-${i >> 1}` }))
+    newMessages(list)
+    // The question of the open turn has no turn id yet, its answer has.
+    list[12]!.turnId = null as any
+    vi.mocked(prisma.chatTurn.findMany).mockResolvedValueOnce([
+      { id: 'turn-6', userMessageId: 'new-12' }
+    ] as any)
+
+    await expect(run(false)).resolves.toMatchObject({ success: true })
+
+    const { prompt } = vi.mocked(generateText).mock.calls[0]![0] as any
+    expect(prompt).toContain('New context 11')
+    expect(prompt).not.toContain('New context 12')
+    const { data } = vi.mocked(prisma.chatRoom.update).mock.calls[0]![0] as any
+    expect(data.metadata.lastSummarizedMessageId).toBe('new-11')
+  })
+
+  it('discards its result when an answer changed meanwhile', async () => {
+    const list = batch(12)
+    vi.mocked(prisma.chatMessage.findMany)
+      .mockResolvedValueOnce(list as any)
+      .mockResolvedValueOnce(
+        list.map((m) => (m.id === 'new-11' ? { ...m, content: 'Rewritten' } : m)) as any
+      )
+
+    await expect(run(false)).resolves.toMatchObject({ reason: 'conversation_changed' })
+    expect(prisma.chatRoom.update).not.toHaveBeenCalled()
   })
 
   it('leaves the cursor alone below both thresholds', async () => {
