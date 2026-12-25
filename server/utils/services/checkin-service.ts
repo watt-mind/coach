@@ -47,6 +47,8 @@ import {
   getOwnedAnalysisStatuses,
   SUPERSEDED_RUN_RESULT
 } from '../analysis-run'
+import { formatReadiness } from '../../../shared/readiness'
+import { getReadinessScale } from '../readiness-scale'
 
 const checkinSchema = {
   type: 'object',
@@ -514,7 +516,13 @@ ${formatAthleteIdentity(aiSettings)}
       if (todayMetric.sleepScore) prompt += `- Sleep Score: ${todayMetric.sleepScore}/100\n`
       if (todayMetric.sleepHours) prompt += `- Sleep Duration: ${todayMetric.sleepHours} hours\n`
       if (todayMetric.hrv) prompt += `- HRV: ${todayMetric.hrv} ms\n`
-      if (todayMetric.readiness) prompt += `- Readiness Score: ${todayMetric.readiness}/10\n`
+      if (todayMetric.readiness) {
+        const origin = {
+          readinessScale: await getReadinessScale(userId),
+          lastSource: todayMetric.lastSource
+        }
+        prompt += `- Readiness Score: ${formatReadiness(todayMetric.readiness, origin)}\n`
+      }
       if (todayMetric.soreness)
         prompt += `- Muscle Soreness: ${getSorenessLabel(todayMetric.soreness)}\n`
       if (todayMetric.fatigue) prompt += `- Fatigue: ${getFatigueLabel(todayMetric.fatigue)}\n`

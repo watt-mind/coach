@@ -1,5 +1,5 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
-import { formatStressScore, getStressScore } from '../shared/training-load'
+import { formatStressScore } from '../shared/training-load'
 import './init'
 import type { Prisma } from '@prisma/client'
 import { logger, task } from '@trigger.dev/sdk/v3'
@@ -403,14 +403,15 @@ export async function runGenerateWeeklyPlan(payload: {
     availabilityRepository.getFullSchedule(userId),
     workoutRepository.getForUser(userId, {
       startDate: getStartOfDaysAgoUTC(timezone, 14), // Last 14 days relative to today
-      endDate: alignedWeekStart, // Up to the start of the plan
-      limit: 10,
+      endDate: getEndOfDayUTC(timezone, new Date()), // Also what was done in the running week
+      limit: 20,
       orderBy: { date: 'desc' },
       includeDuplicates: false
     }),
+    // The last 7 days up to today, also while the rest of the running week is planned again.
     wellnessRepository.getForUser(userId, {
-      startDate: getStartOfDaysAgoUTC(timezone, 7), // Last 7 days
-      endDate: calendarStart,
+      startDate: new Date(getUserLocalDate(timezone).getTime() - 6 * 86400000),
+      endDate: getUserLocalDate(timezone),
       limit: 7,
       orderBy: { date: 'desc' }
     }),
@@ -531,12 +532,30 @@ export async function runGenerateWeeklyPlan(payload: {
   // Build availability summary
   const availabilitySummary = availabilityRepository.formatForPrompt(availability)
 
-  // Calculate recent training load
-  const recentTSS = recentWorkouts.reduce((sum, w) => sum + getStressScore(w), 0)
-  const avgRecovery =
-    recentWellness.length > 0
-      ? recentWellness.reduce((sum, w) => sum + (w.recoveryScore || 50), 0) / recentWellness.length
-      : 50
+  // Each session is listed once: a completed locked one with what was done, the others as recent.
+  const describeAnchor = (w: ExistingWorkout) => {
+    const done = recentWorkouts.filter(({ plannedWorkoutId }) => plannedWorkoutId === w.id)
+    const seconds = done.reduce((sum, workout) => sum + workout.durationSec, 0) || w.durationSec
+    const load = done.map((workout) => formatStressScore(workout)).filter(Boolean)
+    const loadText = load.join(' + ') || (w.tss ? `${Math.round(w.tss)} TSS` : 'TSS unknown')
+    return `- ${formatDateUTC(w.date)}: ${w.title} (${w.type}, ${Math.round((seconds || 0) / 60)}min, ${loadText})`
+  }
+  const otherWorkouts = recentWorkouts.filter(
+    (w) => !anchoredWorkouts.some(({ id }) => id === w.plannedWorkoutId)
+  )
+  const extraThisWeek = otherWorkouts.filter(
+    (w) => w.date >= alignedWeekStart && w.date <= alignedWeekEndUTC
+  )
+  const earlierWorkouts = otherWorkouts.filter((w) => !extraThisWeek.includes(w))
+  const describeWorkout = (w: (typeof recentWorkouts)[number]) =>
+    `${formatUserDate(w.date, timezone)}: ${w.title} (${formatStressScore(w) ?? 'TSS: N/A'}, ${Math.round(w.durationSec / 60)}min)`
+
+  const recoveryScores = recentWellness.flatMap((w) => w.recoveryScore ?? [])
+  const avgRecovery = recoveryScores.length
+    ? `${(recoveryScores.reduce((sum, score) => sum + score, 0) / recoveryScores.length).toFixed(0)}%`
+    : 'N/A (no data)'
+  const latestHrv = recentWellness.find((w) => w.hrv != null)?.hrv
+  const latestRestingHr = recentWellness.find((w) => w.restingHr != null)?.restingHr
 
   // Generate training context for load management
   const thirtyDaysAgo = getStartOfDaysAgoUTC(timezone, 30)
@@ -754,7 +773,7 @@ ${
     ? anchoredWorkouts
         .map(
           (w) =>
-            `- ${formatDateUTC(w.date)}: ${w.title} (${w.type}, ${Math.round((w.durationSec || 0) / 60)}min, ${w.tss ? `${Math.round(w.tss)} TSS` : 'TSS unknown'}) - ${isNotDone(w) ? 'NOT DONE. It adds no load; leave it out of your plan.' : 'KEEP THIS.'}`
+            `${describeAnchor(w)} - ${isNotDone(w) ? 'NOT DONE. It adds no load; leave it out of your plan.' : 'KEEP THIS.'}`
         )
         .join('\n')
     : 'None'
@@ -772,21 +791,20 @@ ${
     : 'None'
 }
 
-RECENT TRAINING (Last 14 days):
 ${
-  recentWorkouts
-    .slice(0, 3)
-    .map(
-      (w) =>
-        `${formatUserDate(w.date, timezone)}: ${w.title} (${formatStressScore(w) ?? 'TSS: N/A'}, ${Math.round(w.durationSec / 60)}min)`
-    )
-    .join(', ') || 'No recent workouts'
-}
+  extraThisWeek.length > 0
+    ? `ALREADY DONE THIS WEEK, OUTSIDE THE PLAN (do not add these to your plan):
+${extraThisWeek.map((w) => `- ${describeWorkout(w)}`).join('\n')}
+
+`
+    : ''
+}RECENT TRAINING (Last 14 days${extraThisWeek.length > 0 || anchoredWorkouts.some(isCompleted) ? ', without this week' : ''}):
+${earlierWorkouts.slice(0, 3).map(describeWorkout).join(', ') || 'No recent workouts'}
 
 RECENT RECOVERY (Last 7 days):
-- Average recovery score: ${avgRecovery.toFixed(0)}%
-- Latest HRV (rMSSD): ${recentWellness[0]?.hrv || 'N/A'} ms
-- Latest resting HR: ${recentWellness[0]?.restingHr || 'N/A'} bpm
+- Average recovery score: ${avgRecovery}
+- Latest HRV (rMSSD): ${latestHrv ?? 'N/A'} ms
+- Latest resting HR: ${latestRestingHr ?? 'N/A'} bpm
 
 PLANNING PERIOD:
 - Start: ${formatDateUTC(calendarStart)} (YYYY-MM-DD)
@@ -805,7 +823,7 @@ INSTRUCTIONS:
    - "Gym" means strength training.
 5. **PROGRESSION**:
    - If User Instructions are absent/minimal, aim for progressive overload based on the current phase.
-   - Weekly TSS target: ${tssTargetText} (unless overridden by instructions). The targetTSS of all days, kept workouts included, must add up to it.${hasPastDays ? ' The days before the first day for new workouts count with what was done. Do not move the load they missed to the remaining days.' : ''}
+   - Weekly TSS target: ${tssTargetText} (unless overridden by instructions). The targetTSS of all days, kept workouts included, must add up to it${extraThisWeek.length > 0 ? ', less the load of the sessions already done this week outside the plan' : ''}.${hasPastDays ? ' The days before the first day for new workouts count with what was done. Do not move the load they missed to the remaining days.' : ''}
    - Do not state a total TSS or total duration in weekSummary.
 6. **INTENSITY DISTRIBUTION**:
    - Keep the week polarized or pyramidal unless user constraints dictate otherwise.

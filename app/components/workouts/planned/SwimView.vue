@@ -55,6 +55,9 @@
       <div v-else-if="activeTab === 'edit'">
         <WorkoutStepsEditor
           :steps="workout.structuredWorkout?.steps || []"
+          :user-ftp="userFtp"
+          :sport-settings="sportSettings"
+          :workout-type="workout.type"
           :saving="saving"
           @save="$emit('save', $event)"
           @cancel="activeTab = 'view'"
@@ -76,6 +79,8 @@
   const { t } = useTranslate('planned-workout')
   const props = defineProps<{
     workout: any
+    userFtp?: number
+    sportSettings?: any
     generating?: boolean
     saving?: boolean
     allowEdit?: boolean

@@ -11,6 +11,7 @@ import {
 } from '../../utils/date'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { prisma } from '../../utils/db'
+import { PLANNED_LOAD_WHERE } from '../../utils/planned-sessions'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['workout:read'])
@@ -76,7 +77,9 @@ export default defineEventHandler(async (event) => {
           gte: startOfCurrentMonth,
           lte: endOfCurrentMonth
         },
-        type: sport ? sport : undefined
+        type: sport ? sport : undefined,
+        // Races count: once ridden they are in the completed totals too.
+        ...PLANNED_LOAD_WHERE
       },
       select: {
         date: true,

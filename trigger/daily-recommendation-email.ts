@@ -219,7 +219,7 @@ async function startRecommendation(
     userId,
     action: AUTO_RUN_ACTION,
     resourceType: 'ActivityRecommendation',
-    metadata: { date: now.toISOString(), day, source: AUDIT_SOURCE, inputs }
+    metadata: { date: now.toISOString(), day, source: AUDIT_SOURCE, ...inputs }
   })
 }
 

@@ -36,6 +36,7 @@ import {
   startReportAttempt,
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
+import { getReadinessScale } from '../server/utils/readiness-scale'
 
 /**
  * Analysis schema for structured JSON output.
@@ -145,6 +146,7 @@ export const generateWeeklyReportTask = task({
       }
 
       const aiSettings = await getUserAiSettings(userId)
+      const readinessScale = await getReadinessScale(userId)
       logger.log('Using AI settings', {
         model: aiSettings.aiModelPreference,
         persona: aiSettings.aiPersona
@@ -199,7 +201,7 @@ WORKOUTS (Last 7 days):
 ${buildWorkoutSummary(workouts, undefined, user?.distanceUnits)}
 
 DAILY METRICS (Recovery & Sleep):
-${metrics.length > 0 ? buildMetricsSummary(metrics) : 'No recovery data available'}
+${metrics.length > 0 ? buildMetricsSummary(metrics, undefined, readinessScale) : 'No recovery data available'}
 ${goalsContext}
 
 ANALYSIS INSTRUCTIONS:

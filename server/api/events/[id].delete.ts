@@ -2,6 +2,7 @@ import { getServerSession } from '../../utils/session'
 import { eventRepository } from '../../utils/repositories/eventRepository'
 import { syncEventToIntervals } from '../../utils/intervals-sync'
 import { prisma } from '../../utils/db'
+import { keepGoalDeadlines } from '../../utils/goal-deadlines'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -22,7 +23,7 @@ export default defineEventHandler(async (event) => {
     }
 
     // 3. Delete locally
-    await eventRepository.delete(id, userId)
+    await keepGoalDeadlines(userId, { id }, () => eventRepository.delete(id, userId))
     return { success: true }
   } catch (error: any) {
     if (error.message.includes('Not authorized')) {

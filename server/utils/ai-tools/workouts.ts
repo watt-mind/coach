@@ -230,7 +230,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
         .string()
         .optional()
         .describe('Filter by sport type (Ride, Run, Swim, WeightTraining, etc)'),
-      days: z.number().optional().describe('Number of days to look back')
+      days: z.number().optional().describe('Number of calendar days to cover, today included')
     }),
     execute: async ({ limit: requestedLimit, type, days }) => {
       const limit = requestedLimit ?? (days ? 50 : 5)
@@ -241,7 +241,8 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
       }
 
       if (days) {
-        where.date = { gte: getStartOfDaysAgoUTC(timezone, days) }
+        // Today is one of the days.
+        where.date = { gte: getStartOfDaysAgoUTC(timezone, Math.max(days - 1, 0)) }
       }
 
       const [workouts, total] = await Promise.all([
