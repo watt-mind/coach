@@ -148,6 +148,59 @@ const METABOLIC_COMPLETED_WORKOUT_SELECT = {
   plannedWorkoutId: true
 } as const
 
+/** Lean planned workout select for metabolic simulation and fueling plan generation (excludes rawJson and generation snapshots). */
+const METABOLIC_PLANNED_SELECT = {
+  id: true,
+  userId: true,
+  date: true,
+  title: true,
+  description: true,
+  type: true,
+  category: true,
+  durationSec: true,
+  distanceMeters: true,
+  tss: true,
+  workIntensity: true,
+  completed: true,
+  completionStatus: true,
+  startTime: true,
+  fuelingStrategy: true,
+  structuredWorkout: true,
+  trainingWeekId: true
+} as const
+
+/** Lean nutrition select for metabolic simulation and fueling plan generation (excludes rawJson, aiAnalysis, aiAnalysisJson, explanations). */
+const METABOLIC_NUTRITION_SELECT = {
+  id: true,
+  userId: true,
+  date: true,
+  calories: true,
+  protein: true,
+  carbs: true,
+  fat: true,
+  fiber: true,
+  sugar: true,
+  waterMl: true,
+  breakfast: true,
+  lunch: true,
+  dinner: true,
+  snacks: true,
+  caloriesGoal: true,
+  proteinGoal: true,
+  carbsGoal: true,
+  fatGoal: true,
+  fuelingPlan: true,
+  isManualLock: true,
+  sourcePrecedence: true,
+  startingGlycogenPercentage: true,
+  startingFluidDeficit: true,
+  endingGlycogenPercentage: true,
+  endingFluidDeficit: true,
+  hydrationResetAt: true,
+  isChainValid: true,
+  updatedAt: true
+} as const
+
 const METABOLIC_STATE_MAX_DEPTH = 5
 
 interface PreloadedMetabolicAthlete {
@@ -323,7 +376,11 @@ export const metabolicService = {
         endDate: rangeEnd,
         select: METABOLIC_WORKOUT_SELECT
       }),
-      plannedWorkoutRepository.list(userId, { startDate: date, endDate: date })
+      plannedWorkoutRepository.list(userId, {
+        startDate: date,
+        endDate: date,
+        select: METABOLIC_PLANNED_SELECT
+      })
     ])
 
     return selectRelevantWorkouts(completed, planned)
@@ -914,14 +971,22 @@ export const metabolicService = {
     const rangeEnd = getEndOfLocalDateUTC(athlete.timezone, formatDateUTC(targetDate))
 
     const [allNutrition, allWorkouts, allPlanned, severeEvents] = await Promise.all([
-      nutritionRepository.getForUser(userId, { startDate: windowStart, endDate: targetDate }),
+      nutritionRepository.getForUser(userId, {
+        startDate: windowStart,
+        endDate: targetDate,
+        select: METABOLIC_NUTRITION_SELECT
+      }),
       workoutRepository.getForUser(userId, {
         startDate: rangeStart,
         endDate: rangeEnd,
         includeDuplicates: false,
         select: METABOLIC_WORKOUT_SELECT
       }),
-      plannedWorkoutRepository.list(userId, { startDate: windowStart, endDate: targetDate }),
+      plannedWorkoutRepository.list(userId, {
+        startDate: windowStart,
+        endDate: targetDate,
+        select: METABOLIC_PLANNED_SELECT
+      }),
       this.fetchSevereSymptomEventsForRange(userId, windowStart, targetDate, athlete.timezone)
     ])
 
@@ -1477,14 +1542,22 @@ export const metabolicService = {
     ] = await Promise.all([
       this.getMetabolicStateForDate(userId, startDate),
       this.getCarryOverInto(userId, startDate, athlete, now),
-      nutritionRepository.getForUser(userId, { startDate, endDate }),
+      nutritionRepository.getForUser(userId, {
+        startDate,
+        endDate,
+        select: METABOLIC_NUTRITION_SELECT
+      }),
       workoutRepository.getForUser(userId, {
         startDate: rangeStart,
         endDate: rangeEnd,
         includeDuplicates: false,
         select: METABOLIC_WORKOUT_SELECT
       }),
-      plannedWorkoutRepository.list(userId, { startDate, endDate }),
+      plannedWorkoutRepository.list(userId, {
+        startDate,
+        endDate,
+        select: METABOLIC_PLANNED_SELECT
+      }),
       prisma.athleteJourneyEvent.findMany({
         where: {
           userId,
@@ -1940,7 +2013,8 @@ export const metabolicService = {
             none: { isDuplicate: false }
           }
         },
-        orderBy: { date: 'asc' }
+        orderBy: { date: 'asc' },
+        select: METABOLIC_PLANNED_SELECT
       }),
       prisma.workout.findMany({
         where: {
@@ -2082,7 +2156,8 @@ export const metabolicService = {
             completionStatus: { not: 'SKIPPED' },
             completedWorkouts: { none: { isDuplicate: false } }
           },
-          orderBy: { date: 'asc' }
+          orderBy: { date: 'asc' },
+          select: METABOLIC_PLANNED_SELECT
         }),
         prisma.workout.findMany({
           where: {
@@ -2096,7 +2171,11 @@ export const metabolicService = {
           orderBy: { date: 'asc' },
           select: METABOLIC_WORKOUT_SELECT
         }),
-        nutritionRepository.getForUser(userId, { startDate: rangeStart, endDate: rangeEnd }),
+        nutritionRepository.getForUser(userId, {
+          startDate: rangeStart,
+          endDate: rangeEnd,
+          select: METABOLIC_NUTRITION_SELECT
+        }),
         this.fetchSevereSymptomEventsForRange(userId, dayCursorStart, dayCursorEnd, timezone)
       ])
 
@@ -2409,7 +2488,11 @@ export const metabolicService = {
         this.getCarryOverInto(userId, startDate, athlete, now),
         preloaded?.nutrition !== undefined
           ? Promise.resolve(preloaded.nutrition)
-          : nutritionRepository.getForUser(userId, { startDate, endDate }),
+          : nutritionRepository.getForUser(userId, {
+              startDate,
+              endDate,
+              select: METABOLIC_NUTRITION_SELECT
+            }),
         preloaded?.workouts !== undefined
           ? Promise.resolve(preloaded.workouts)
           : workoutRepository.getForUser(userId, {
@@ -2420,7 +2503,11 @@ export const metabolicService = {
             }),
         preloaded?.plannedWorkouts !== undefined
           ? Promise.resolve(preloaded.plannedWorkouts)
-          : plannedWorkoutRepository.list(userId, { startDate, endDate }),
+          : plannedWorkoutRepository.list(userId, {
+              startDate,
+              endDate,
+              select: METABOLIC_PLANNED_SELECT
+            }),
         this.fetchSevereSymptomEventsForRange(userId, startDate, endDate, timezone)
       ])
 
@@ -2528,7 +2615,11 @@ export const metabolicService = {
     // Only alert when glycogen is critically low before a hard morning session.
     if (!Number.isFinite(startingGlycogen) || startingGlycogen >= 20) return
 
-    const planned = await plannedWorkoutRepository.list(userId, { startDate: date, endDate: date })
+    const planned = await plannedWorkoutRepository.list(userId, {
+      startDate: date,
+      endDate: date,
+      select: METABOLIC_PLANNED_SELECT
+    })
 
     const timezone = await getUserTimezone(userId)
     const localNow = formatUserTime(new Date(), timezone)

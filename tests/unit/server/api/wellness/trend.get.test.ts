@@ -73,11 +73,15 @@ describe('GET /api/wellness/trend', () => {
       }
     } as any)
 
-    expect(wellnessRepository.getForUser).toHaveBeenCalledWith('user-1', {
-      startDate: new Date('2026-03-05'),
-      endDate: new Date('2026-03-11'),
-      orderBy: { date: 'asc' }
-    })
+    expect(wellnessRepository.getForUser).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({
+        startDate: new Date('2026-03-05'),
+        endDate: new Date('2026-03-11'),
+        orderBy: { date: 'asc' },
+        select: expect.objectContaining({ date: true, sleepHours: true, sleepSecs: true })
+      })
+    )
     expect(result).toEqual([
       expect.objectContaining({
         date: '2026-03-11',

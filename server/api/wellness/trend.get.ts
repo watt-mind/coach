@@ -1,7 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { readinessOutOf } from '../../../shared/readiness'
-import { getReadinessScale } from '../../utils/readiness-scale'
+import { getReadinessHistories, getReadinessScale } from '../../utils/readiness-scale'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 
 const MAX_RANGE_DAYS = 3650
@@ -95,24 +95,49 @@ export default defineEventHandler(async (event) => {
 
   const userId = user.id
 
-  // Fetch wellness data for the date range
-  const wellness = await wellnessRepository.getForUser(userId, {
-    startDate,
-    endDate,
-    orderBy: { date: 'asc' }
-  })
-
-  // Fetch daily metrics for the date range
-  const dailyMetrics = await prisma.dailyMetric.findMany({
-    where: {
-      userId,
-      date: {
-        gte: startDate,
-        lte: endDate
+  const [wellness, dailyMetrics] = await Promise.all([
+    wellnessRepository.getForUser(userId, {
+      startDate,
+      endDate,
+      orderBy: { date: 'asc' },
+      select: {
+        id: true,
+        date: true,
+        hrv: true,
+        restingHr: true,
+        sleepHours: true,
+        sleepSecs: true,
+        sleepScore: true,
+        recoveryScore: true,
+        readiness: true,
+        lastSource: true,
+        weight: true,
+        spO2: true,
+        systolic: true,
+        stress: true,
+        mood: true
       }
-    },
-    orderBy: { date: 'asc' }
-  })
+    }),
+    prisma.dailyMetric.findMany({
+      where: {
+        userId,
+        date: {
+          gte: startDate,
+          lte: endDate
+        }
+      },
+      orderBy: { date: 'asc' },
+      select: {
+        date: true,
+        hrv: true,
+        restingHr: true,
+        hoursSlept: true,
+        sleepScore: true,
+        recoveryScore: true,
+        spO2: true
+      }
+    })
+  ])
 
   // Merge data by date, preferring wellness over dailyMetrics
   const dataByDate = new Map()
@@ -132,12 +157,21 @@ export default defineEventHandler(async (event) => {
   }
 
   const isSmall = (readiness: number | null) => readiness != null && readiness <= 10
-  const readinessScale = wellness.some((w) => isSmall(w.readiness))
-    ? await getReadinessScale(userId)
-    : null
+  const hasSmallReadiness = wellness.some((w) => isSmall(w.readiness))
+  const rowsNeedingHistory = wellness.filter(
+    (w: any) => isSmall(w.readiness) && w.history === undefined && w.id
+  )
+  const [readinessScale, readinessHistories] = hasSmallReadiness
+    ? await Promise.all([
+        getReadinessScale(userId),
+        rowsNeedingHistory.length > 0
+          ? getReadinessHistories(rowsNeedingHistory).catch(() => new Map<string, unknown>())
+          : Promise.resolve(new Map<string, unknown>())
+      ])
+    : [null, new Map<string, unknown>()]
 
   // Override with wellness data where available
-  for (const w of wellness) {
+  for (const w of wellness as any[]) {
     const dateKey = w.date.toISOString().split('T')[0]
     const existing = dataByDate.get(dateKey) || { date: dateKey }
     dataByDate.set(dateKey, {
@@ -149,7 +183,13 @@ export default defineEventHandler(async (event) => {
       recoveryScore: w.recoveryScore ?? existing.recoveryScore,
       readiness: w.readiness ?? existing.readiness,
       ...(isSmall(w.readiness)
-        ? { readinessOutOf: readinessOutOf(w.readiness!, { ...w, readinessScale }) }
+        ? {
+            readinessOutOf: readinessOutOf(w.readiness!, {
+              ...w,
+              history: w.history ?? readinessHistories.get(w.id),
+              readinessScale
+            })
+          }
         : {}),
       weight: w.weight,
       spO2: w.spO2 ?? existing.spO2,

@@ -1,6 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
-import { getReadinessScale } from '../../utils/readiness-scale'
+import { readinessOutOf } from '../../../shared/readiness'
+import { getReadinessHistories, getReadinessScale } from '../../utils/readiness-scale'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 
 /** Default lookback when startDate/endDate are omitted (preserves prior API behavior). */
@@ -140,37 +141,109 @@ export default defineEventHandler(async (event) => {
     const wellness = await wellnessRepository.getForUser(userId, {
       startDate,
       endDate,
-      orderBy: { date: 'desc' }
-    })
-
-    // Fetch LLM usage for these wellness records
-    const wellnessIds = wellness.map((w) => w.id)
-    const llmUsages = await prisma.llmUsage.findMany({
-      where: {
-        entityId: { in: wellnessIds },
-        entityType: 'Wellness'
-      },
-      // The map below keeps the last row of an entry, so the newest one.
-      orderBy: { createdAt: 'asc' },
+      orderBy: { date: 'desc' },
       select: {
         id: true,
-        entityId: true,
-        feedback: true,
-        feedbackText: true
+        userId: true,
+        date: true,
+        hrv: true,
+        hrvSdnn: true,
+        restingHr: true,
+        avgSleepingHr: true,
+        sleepSecs: true,
+        sleepHours: true,
+        sleepScore: true,
+        sleepQuality: true,
+        sleepDeepSecs: true,
+        sleepRemSecs: true,
+        sleepLightSecs: true,
+        sleepAwakeSecs: true,
+        readiness: true,
+        recoveryScore: true,
+        soreness: true,
+        fatigue: true,
+        stress: true,
+        mood: true,
+        motivation: true,
+        weight: true,
+        spO2: true,
+        ctl: true,
+        atl: true,
+        tsb: true,
+        comments: true,
+        customMetrics: true,
+        abdomen: true,
+        bloodGlucose: true,
+        bodyFat: true,
+        diastolic: true,
+        hydration: true,
+        hydrationVolume: true,
+        injury: true,
+        lactate: true,
+        menstrualPhase: true,
+        respiration: true,
+        skinTemp: true,
+        systolic: true,
+        vo2max: true,
+        restingCaloriesBurned: true,
+        activeCaloriesBurned: true,
+        totalCaloriesBurned: true,
+        steps: true,
+        distanceMeters: true,
+        exerciseMinutes: true,
+        floors: true,
+        aiAnalysisStatus: true,
+        aiAnalyzedAt: true,
+        lastSource: true,
+        createdAt: true,
+        updatedAt: true
       }
     })
 
-    // Create a map for faster lookup
+    const wellnessIds = wellness.map((w) => w.id)
+    const rowsNeedingHistory = wellness.filter(
+      (w: any) => w.readiness != null && w.readiness <= 10 && w.history === undefined && w.id
+    )
+    const [llmUsages, readinessScale, readinessHistories] = await Promise.all([
+      wellnessIds.length > 0
+        ? prisma.llmUsage.findMany({
+            where: {
+              entityId: { in: wellnessIds },
+              entityType: 'Wellness'
+            },
+            // The map below keeps the last row of an entry, so the newest one.
+            orderBy: { createdAt: 'asc' },
+            select: {
+              id: true,
+              entityId: true,
+              feedback: true,
+              feedbackText: true
+            }
+          })
+        : Promise.resolve([]),
+      getReadinessScale(userId),
+      rowsNeedingHistory.length > 0
+        ? getReadinessHistories(rowsNeedingHistory).catch(() => new Map<string, unknown>())
+        : Promise.resolve(new Map<string, unknown>())
+    ])
+
     const usageMap = new Map(llmUsages.map((u) => [u.entityId, u]))
 
-    const readinessScale = await getReadinessScale(userId)
-
-    // Attach usage data to wellness records
-    return wellness.map((w) => {
+    return wellness.map((w: any) => {
       const usage = usageMap.get(w.id)
+      const isSmallReadiness = w.readiness != null && w.readiness <= 10
       return {
         ...w,
         readinessScale,
+        ...(isSmallReadiness
+          ? {
+              readinessOutOf: readinessOutOf(w.readiness, {
+                ...w,
+                history: w.history ?? readinessHistories.get(w.id),
+                readinessScale
+              })
+            }
+          : {}),
         llmUsageId: usage?.id,
         feedback: usage?.feedback,
         feedbackText: usage?.feedbackText

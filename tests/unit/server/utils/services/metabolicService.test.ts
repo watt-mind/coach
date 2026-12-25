@@ -154,10 +154,14 @@ describe('metabolicService smoke coverage', () => {
     const result = await metabolicService.getRelevantWorkouts(userId, date, 'UTC')
 
     expect(workoutRepository.getForUser).toHaveBeenCalled()
-    expect(plannedWorkoutRepository.list).toHaveBeenCalledWith(userId, {
-      startDate: date,
-      endDate: date
-    })
+    expect(plannedWorkoutRepository.list).toHaveBeenCalledWith(
+      userId,
+      expect.objectContaining({
+        startDate: date,
+        endDate: date,
+        select: expect.any(Object)
+      })
+    )
     expect(selectRelevantWorkouts).toHaveBeenCalledWith(completed, planned)
     expect(result).toEqual(merged)
   })
@@ -470,10 +474,14 @@ describe('metabolicService smoke coverage', () => {
 
       await metabolicService.checkCriticalAlerts(userId, 15, day)
 
-      expect(plannedWorkoutRepository.list).toHaveBeenCalledWith(userId, {
-        startDate: day,
-        endDate: day
-      })
+      expect(plannedWorkoutRepository.list).toHaveBeenCalledWith(
+        userId,
+        expect.objectContaining({
+          startDate: day,
+          endDate: day,
+          select: expect.any(Object)
+        })
+      )
       expect(alerts).toEqual([
         expect.objectContaining({
           userId,
