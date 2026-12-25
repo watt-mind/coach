@@ -3,9 +3,7 @@
     <template #header>
       <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('ai_logs_detail_title')">
         <template #leading>
-          <UButton icon="i-ph-arrow-left-bold" color="neutral" variant="ghost" to="/ai/logs">{{
-            t('ai_logs_back')
-          }}</UButton>
+          <UiBackButton to="/ai/logs" :label="t('ai_logs_back')" />
         </template>
       </UDashboardNavbar>
     </template>
@@ -13,9 +11,7 @@
     <template #body>
       <div class="space-y-6">
         <!-- Loading State -->
-        <div v-if="loading" class="flex items-center justify-center py-12">
-          <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin" />
-        </div>
+        <UiPageSkeleton v-if="loading" />
 
         <!-- Detail View -->
         <template v-else-if="data">
@@ -31,7 +27,7 @@
                   />
                   <div>
                     <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
-                      {{ formatOperation(data.operation) }}
+                      {{ operationName(data.operation) }}
                     </h1>
                     <p class="text-sm text-muted">{{ formatDate(data.createdAt) }}</p>
                   </div>
@@ -261,18 +257,13 @@
     return num.toLocaleString()
   }
 
-  function formatOperation(op: string): string {
-    return op
-      .split('_')
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ')
-  }
+  const { operationName } = useOperationName()
 
   useHead(() => {
     return {
       title: data.value
         ? t.value('ai_logs_page_title_operation', {
-            operation: formatOperation(data.value.operation)
+            operation: operationName(data.value.operation)
           })
         : t.value('ai_logs_page_title'),
       meta: [

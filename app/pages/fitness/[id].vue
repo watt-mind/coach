@@ -3,7 +3,7 @@
     <template #header>
       <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="navTitle">
         <template #leading>
-          <UDashboardSidebarCollapse />
+          <UiBackButton to="/fitness" history />
         </template>
         <template #right>
           <div class="flex items-center gap-2">
@@ -63,9 +63,7 @@
     </template>
 
     <template #body>
-      <div v-if="loading" class="flex items-center justify-center py-24">
-        <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-muted" />
-      </div>
+      <UiPageSkeleton v-if="loading" title />
 
       <div v-else-if="error" class="p-6 text-center">
         <div class="p-4 bg-error/5 rounded-xl">

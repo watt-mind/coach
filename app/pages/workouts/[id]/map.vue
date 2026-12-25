@@ -5,19 +5,7 @@
         :title="workout ? t('map_title', { title: workout.title }) : t('map_analysis')"
       >
         <template #leading>
-          <UButton
-            icon="i-ph-arrow-left-bold"
-            color="neutral"
-            variant="ghost"
-            :aria-label="t('intervals_back')"
-            @click="
-              () => {
-                void goBack()
-              }
-            "
-          >
-            <span class="hidden lg:inline">{{ t('intervals_back') }}</span>
-          </UButton>
+          <UiBackButton :to="`/workouts/${workoutId}`" :label="t('intervals_back')" icon-only />
         </template>
         <template #right>
           <div v-if="workout" class="flex items-center gap-2 sm:gap-4">
@@ -1412,10 +1400,6 @@
 
   function resetZoom() {
     zoomRange.value = null
-  }
-
-  function goBack() {
-    router.push(`/workouts/${workoutId}`)
   }
 
   async function downloadGPX() {

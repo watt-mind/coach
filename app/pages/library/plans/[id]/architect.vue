@@ -3,20 +3,7 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <div class="flex items-center gap-1">
-            <UDashboardSidebarCollapse />
-            <UButton
-              :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-              color="neutral"
-              variant="ghost"
-              icon="i-ph-caret-left-bold"
-              @click="
-                () => {
-                  void navigateTo('/library/plans')
-                }
-              "
-            />
-          </div>
+          <UiBackButton to="/library/plans" icon-only />
         </template>
 
         <template #title>

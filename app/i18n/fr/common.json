@@ -86,7 +86,6 @@
   "issues_detail_edit_aria": "Modifier le ticket",
   "issues_detail_delete": "Supprimer",
   "issues_detail_delete_aria": "Supprimer le ticket",
-  "issues_detail_loading": "Chargement du ticket...",
   "issues_detail_copy_id_aria": "Copier l'ID du ticket",
   "issues_detail_copy_description_aria": "Copier la description initiale",
   "issues_detail_add_reaction_aria": "Ajouter une réaction",

@@ -278,7 +278,7 @@
               color="neutral"
               variant="link"
               size="xs"
-              class="p-0 text-muted hover:text-primary transition-colors font-medium"
+              class="p-0 text-muted hover:text-primary transition-colors"
               :loading="analyzingWellness"
               :disabled="analyzingWellness"
               @click="

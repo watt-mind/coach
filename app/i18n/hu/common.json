@@ -86,7 +86,6 @@
   "issues_detail_edit_aria": "Hiba szerkesztése",
   "issues_detail_delete": "Törlés",
   "issues_detail_delete_aria": "Hiba törlése",
-  "issues_detail_loading": "Hiba betöltése...",
   "issues_detail_copy_id_aria": "Hibaazonosító másolása",
   "issues_detail_copy_description_aria": "Eredeti leírás másolása",
   "issues_detail_add_reaction_aria": "Reakció hozzáadása",

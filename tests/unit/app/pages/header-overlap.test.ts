@@ -9,7 +9,11 @@ describe('headers with the sidebar open (CW-1125)', () => {
   it('shows icon-only explorer actions until they fit beside the coaching links', () => {
     const page = read('app/pages/analytics/workout-explorer.vue')
 
-    for (const key of ['back_to_analytics', 'explorer_comparison_mode', 'pin_to_dashboard']) {
+    // The way back stays an icon at every width: the title stands beside it.
+    expect(page).toContain(
+      `<UiBackButton to="/analytics" :label="t('back_to_analytics')" icon-only />`
+    )
+    for (const key of ['explorer_comparison_mode', 'pin_to_dashboard']) {
       expect(page).toContain(`:aria-label="t('${key}')"`)
       expect(page).toContain(`<span class="hidden min-[1800px]:inline">{{ t('${key}') }}</span>`)
     }

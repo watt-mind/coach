@@ -41,7 +41,6 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              class="font-semibold"
             />
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
@@ -178,7 +177,7 @@
                 color="primary"
                 variant="solid"
                 size="sm"
-                class="rounded-xl px-2.5 sm:px-4 font-semibold"
+                class="px-2.5 sm:px-4"
                 :loading="chatStatus === 'streaming'"
                 @click="
                   () => {

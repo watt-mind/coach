@@ -16,7 +16,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold max-sm:hidden"
+              class="max-sm:hidden"
             >
               {{ t('history_nav_strategy') }}
             </UButton>
@@ -26,7 +26,7 @@
               variant="solid"
               icon="i-ph-sparkle-bold"
               size="sm"
-              class="font-semibold max-sm:hidden"
+              class="max-sm:hidden"
               @click="
                 () => {
                   void generateExplanations()
@@ -41,7 +41,7 @@
               variant="outline"
               size="sm"
               icon="i-ph-sparkle-bold"
-              class="font-semibold max-sm:hidden"
+              class="max-sm:hidden"
               @click="
                 () => {
                   void analyzeAllNutrition()

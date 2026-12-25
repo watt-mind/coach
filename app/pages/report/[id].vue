@@ -3,15 +3,7 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <UButton
-            icon="i-ph-arrow-left-bold"
-            color="neutral"
-            variant="ghost"
-            to="/reports"
-            :aria-label="tr('back_aria', 'Back to reports')"
-          >
-            <span class="hidden sm:inline">{{ tr('list_title', 'Reports') }}</span>
-          </UButton>
+          <UiBackButton to="/reports" :label="tr('back_aria', 'Back to reports')" />
         </template>
       </UDashboardNavbar>
     </template>

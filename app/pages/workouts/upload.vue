@@ -6,10 +6,7 @@
         :title="t('upload_nav_title', 'Upload Workouts')"
       >
         <template #leading>
-          <UDashboardSidebarCollapse />
-          <UButton to="/data" color="neutral" variant="ghost" icon="i-ph-arrow-left-bold">
-            {{ t('upload_back_to_data', 'Back to Data') }}
-          </UButton>
+          <UiBackButton to="/data" :label="t('upload_back_to_data', 'Back to Data')" />
         </template>
         <template #right>
           <ClientOnly>

@@ -3,19 +3,7 @@
     <template #header>
       <UDashboardNavbar :ui="{ title: 'hidden!' }">
         <template #leading>
-          <UButton
-            color="neutral"
-            variant="ghost"
-            icon="i-ph-arrow-left-bold"
-            class="hidden sm:flex"
-            @click="
-              () => {
-                void goBack()
-              }
-            "
-          >
-            {{ t('workout_back') }}
-          </UButton>
+          <UiBackButton to="/library/workouts" history />
         </template>
         <template #right>
           <TriggerMonitorButton />

@@ -16,7 +16,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold"
               :loading="clearing"
               @click="
                 () => {
@@ -32,7 +31,6 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-semibold"
               :loading="refreshingAdvice"
               @click="
                 () => {

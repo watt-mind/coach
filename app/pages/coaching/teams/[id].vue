@@ -3,16 +3,7 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <div class="flex items-center gap-1">
-            <UDashboardSidebarCollapse />
-            <UButton
-              :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-              color="neutral"
-              variant="ghost"
-              icon="i-ph-arrow-left-bold"
-              to="/coaching/team"
-            />
-          </div>
+          <UiBackButton to="/coaching/team" />
         </template>
         <template #right>
           <div class="flex items-center gap-2">

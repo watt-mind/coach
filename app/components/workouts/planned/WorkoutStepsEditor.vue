@@ -30,7 +30,6 @@
             variant="ghost"
             size="xs"
             icon="i-ph-arrows-clockwise-bold"
-            class="font-semibold text-xs"
             @click="
               () => {
                 void resetSteps()
@@ -69,7 +68,6 @@
           variant="outline"
           size="xs"
           icon="i-ph-plus-bold"
-          class="font-semibold text-xs"
           @click="
             () => {
               void addStep()
@@ -149,7 +147,6 @@
         color="neutral"
         variant="outline"
         size="sm"
-        class="font-semibold text-xs"
         @click="
           () => {
             void $emit('cancel')
@@ -161,7 +158,7 @@
       <UButton
         color="primary"
         size="sm"
-        class="font-semibold text-xs px-6"
+        class="px-6"
         :loading="saving"
         @click="
           () => {

@@ -3,9 +3,7 @@
     <template #header>
       <UDashboardNavbar :title="title">
         <template #leading>
-          <UButton icon="i-ph-arrow-left-bold" variant="ghost" color="neutral" :to="backTo">
-            {{ back() }}
-          </UButton>
+          <UiBackButton :to="backTo" :label="back()" icon-only />
         </template>
       </UDashboardNavbar>
     </template>

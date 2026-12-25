@@ -796,7 +796,7 @@
     <template #body>
       <div class="space-y-8">
         <!-- Dashboard Header -->
-        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 px-1 sm:px-0">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div>
             <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ $t({ key: 'navigation_analytics', ns: 'common' }) }}
@@ -812,7 +812,7 @@
                 variant="outline"
                 icon="i-ph-calendar-dots-bold"
                 size="sm"
-                class="size-11 min-h-11 min-w-11 font-semibold md:size-auto md:min-h-0 md:min-w-0"
+                class="size-11 min-h-11 min-w-11 md:size-auto md:min-h-0 md:min-w-0"
                 :aria-label="dateRangeLabel"
               >
                 <span class="hidden md:inline">{{ dateRangeLabel }}</span>
@@ -893,7 +893,7 @@
         </div>
 
         <div
-          class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-default pb-2 px-1 sm:px-0"
+          class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-default pb-2"
         >
           <div
             v-if="localTabs.length"
@@ -913,7 +913,7 @@
                     :variant="activeTab === index ? 'soft' : 'ghost'"
                     :aria-pressed="activeTab === index"
                     size="sm"
-                    class="font-semibold shrink-0 transition-all duration-200"
+                    class="shrink-0 transition-all duration-200"
                     :class="activeTab === index ? 'px-4' : 'px-3 text-muted hover:text-default'"
                     @click="
                       () => {
@@ -947,7 +947,7 @@
               variant="ghost"
               icon="i-ph-plus-bold"
               size="sm"
-              class="font-semibold shrink-0 opacity-50 hover:opacity-100"
+              class="shrink-0 opacity-50 hover:opacity-100"
               @click="
                 () => {
                   isNewDashboardModalOpen = true
@@ -963,7 +963,7 @@
               icon="i-ph-gear-six-bold"
               :label="t('hub_manage_metrics')"
               size="sm"
-              class="font-semibold hidden sm:flex"
+              class="hidden sm:flex"
               @click="
                 () => {
                   isFieldManagerOpen = true
@@ -978,7 +978,6 @@
               icon="i-ph-plus-bold"
               :label="t('hub_add_widget')"
               size="sm"
-              class="font-semibold"
               @click="
                 () => {
                   isWidgetLibraryOpen = true

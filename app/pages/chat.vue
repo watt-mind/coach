@@ -2300,7 +2300,6 @@
                 icon="i-ph-chat-circle-dots-bold"
                 :aria-label="t('nav_new_chat')"
                 size="sm"
-                class="font-semibold"
                 @click="
                   () => {
                     void createNewChat()

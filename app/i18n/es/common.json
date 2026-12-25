@@ -86,7 +86,6 @@
   "issues_detail_edit_aria": "Editar incidencia",
   "issues_detail_delete": "Eliminar",
   "issues_detail_delete_aria": "Eliminar incidencia",
-  "issues_detail_loading": "Cargando incidencia...",
   "issues_detail_copy_id_aria": "Copiar ID de la incidencia",
   "issues_detail_copy_description_aria": "Copiar la descripción inicial",
   "issues_detail_add_reaction_aria": "Añadir reacción",

@@ -280,13 +280,7 @@
         :title="report?.title || tr('issues_detail_title', 'Issue Details')"
       >
         <template #leading>
-          <UButton
-            icon="i-ph-arrow-left-bold"
-            color="neutral"
-            variant="ghost"
-            to="/issues"
-            :aria-label="tr('issues_detail_back_aria', 'Back to issues')"
-          />
+          <UiBackButton to="/issues" :label="tr('issues_detail_back_aria', 'Back to issues')" />
         </template>
         <template #right>
           <div class="flex items-center gap-2">
@@ -332,14 +326,7 @@
 
     <template #body>
       <div class="max-w-4xl mx-auto w-full">
-        <div v-if="loading" class="flex items-center justify-center py-24">
-          <div class="text-center">
-            <UIcon name="i-ph-circle-notch-bold" class="size-8 animate-spin text-muted mx-auto" />
-            <p class="mt-4 text-xs font-medium text-muted">
-              {{ tr('issues_detail_loading', 'Loading Issue...') }}
-            </p>
-          </div>
-        </div>
+        <UiPageSkeleton v-if="loading" />
 
         <div v-else-if="report" class="space-y-6">
           <!-- 0. Hero Header Card -->

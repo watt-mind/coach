@@ -332,7 +332,6 @@
   "workout_toast_ready": "结构已就绪",
   "workout_toast_ready_desc": "AI 已完成结构生成。",
   "workout_toast_submit_failed": "无法提交调整",
-  "workout_back": "返回",
   "workout_build_ai": "用 AI 生成结构",
   "workout_chat": "聊天",
   "workout_cancel": "取消",

@@ -332,7 +332,6 @@
   "workout_toast_ready": "構成の準備ができました",
   "workout_toast_ready_desc": "AI が構成の生成を完了しました。",
   "workout_toast_submit_failed": "調整を送信できませんでした",
-  "workout_back": "戻る",
   "workout_build_ai": "AIで構成を作成",
   "workout_chat": "チャット",
   "workout_cancel": "キャンセル",

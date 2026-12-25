@@ -1,36 +1,12 @@
 <template>
-  <UDashboardPanel id="workout-detail" :ui="{ body: 'p-0' }">
+  <UDashboardPanel id="workout-detail">
     <template #header>
       <UDashboardNavbar
         :ui="{ title: 'hidden!' }"
         :title="workout ? t('detail_page_title', { title: workout.title }) : t('details_title')"
       >
         <template #leading>
-          <UButton
-            icon="i-ph-arrow-left-bold"
-            color="neutral"
-            variant="ghost"
-            class="hidden whitespace-nowrap sm:flex"
-            @click="
-              () => {
-                void goBack()
-              }
-            "
-          >
-            {{ t('back_to_data') }}
-          </UButton>
-          <UButton
-            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-ph-arrow-left-bold"
-            color="neutral"
-            variant="ghost"
-            class="sm:hidden"
-            @click="
-              () => {
-                void goBack()
-              }
-            "
-          />
+          <UiBackButton to="/workouts" history />
         </template>
 
         <template #right>
@@ -169,7 +145,6 @@
               :color="isAnalyzed ? 'primary' : 'neutral'"
               :variant="isAnalyzed ? 'solid' : 'outline'"
               size="sm"
-              class="font-semibold"
               :aria-label="t('controls_chat_about')"
               @click="
                 () => {
@@ -216,7 +191,7 @@
     </template>
 
     <template #body>
-      <div class="mx-auto w-full max-w-6xl overflow-x-hidden p-3 pb-10 sm:p-6">
+      <div class="mx-auto w-full max-w-6xl shrink-0 overflow-x-clip">
         <WorkoutDetailSkeleton v-if="loading" />
 
         <UAlert
@@ -2555,10 +2530,6 @@
       return acc
     }, {} as WorkoutSectionSettings)
   )
-
-  function goBack() {
-    router.back()
-  }
 
   const plannedKilojoules = computed(() => {
     const work = getPlannedKilojoules(getBlocks('power'))

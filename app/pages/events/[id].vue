@@ -6,15 +6,7 @@
       <template #header>
         <UDashboardNavbar>
           <template #leading>
-            <UButton
-              icon="i-ph-arrow-left-bold"
-              color="neutral"
-              variant="ghost"
-              to="/events"
-              :aria-label="t('page_detail_back')"
-            >
-              <span class="hidden sm:inline">{{ t('page_detail_back') }}</span>
-            </UButton>
+            <UiBackButton to="/events" />
           </template>
 
           <template #right>
@@ -54,9 +46,7 @@
 
       <template #body>
         <div class="max-w-4xl mx-auto w-full space-y-4 sm:space-y-6">
-          <div v-if="loading" class="flex items-center justify-center py-24">
-            <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-muted" />
-          </div>
+          <UiPageSkeleton v-if="loading" title />
 
           <div v-else-if="error" class="p-6 text-center">
             <UAlert

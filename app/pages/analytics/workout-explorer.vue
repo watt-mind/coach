@@ -940,19 +940,7 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <div class="flex items-center gap-1">
-            <UDashboardSidebarCollapse />
-            <UButton
-              color="neutral"
-              variant="ghost"
-              icon="i-ph-arrow-left-bold"
-              to="/analytics"
-              :aria-label="t('back_to_analytics')"
-              :title="t('back_to_analytics')"
-            >
-              <span class="hidden min-[1800px]:inline">{{ t('back_to_analytics') }}</span>
-            </UButton>
-          </div>
+          <UiBackButton to="/analytics" :label="t('back_to_analytics')" icon-only />
         </template>
         <template #title>{{ t('workout_explorer') }}</template>
         <template #right>

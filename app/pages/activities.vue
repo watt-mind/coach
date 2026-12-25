@@ -17,7 +17,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold text-xs"
               :aria-label="t('header_upload')"
             >
               <span class="hidden md:inline">{{ t('header_upload') }}</span>
@@ -38,7 +37,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold text-xs"
               :loading="status === 'pending' || integrationStore.syncingData"
               :aria-label="t('header_refresh')"
               @click="
@@ -56,7 +54,6 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-semibold text-xs"
               :aria-label="t('header_new_chat')"
             >
               <span class="hidden md:inline">{{ t('header_new_chat') }}</span>
@@ -161,7 +158,6 @@
                 variant="outline"
                 trailing-icon="i-ph-caret-down-bold"
                 size="sm"
-                class="font-semibold text-xs"
                 :aria-label="t('page_toggle_columns')"
                 :disabled="columnMenuItems.length === 0"
               />
@@ -206,7 +202,7 @@
                 color="neutral"
                 :variant="viewMode === 'calendar' ? 'soft' : 'ghost'"
                 size="sm"
-                class="size-11 min-h-11 min-w-11 justify-center rounded-lg"
+                class="size-11 min-h-11 min-w-11 justify-center"
                 :aria-label="t('controls_view_calendar')"
                 @click="
                   () => {
@@ -219,7 +215,7 @@
                 color="neutral"
                 :variant="viewMode === 'list' ? 'soft' : 'ghost'"
                 size="sm"
-                class="size-11 min-h-11 min-w-11 justify-center rounded-lg"
+                class="size-11 min-h-11 min-w-11 justify-center"
                 :aria-label="t('controls_view_list')"
                 @click="
                   () => {
@@ -237,7 +233,7 @@
                 size="sm"
                 variant="ghost"
                 color="neutral"
-                class="font-semibold text-xs hidden sm:flex"
+                class="hidden sm:flex"
                 @click="
                   () => {
                     void goToToday()
@@ -248,7 +244,7 @@
                 icon="i-ph-caret-left-bold"
                 variant="ghost"
                 size="sm"
-                class="size-11 min-h-11 min-w-11 justify-center rounded-lg"
+                class="size-11 min-h-11 min-w-11 justify-center"
                 :aria-label="t('controls_previous_month')"
                 @click="
                   () => {
@@ -265,7 +261,7 @@
                 icon="i-ph-caret-right-bold"
                 variant="ghost"
                 size="sm"
-                class="size-11 min-h-11 min-w-11 justify-center rounded-lg"
+                class="size-11 min-h-11 min-w-11 justify-center"
                 :aria-label="t('controls_next_month')"
                 @click="
                   () => {

@@ -193,20 +193,7 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <div class="flex items-center gap-1">
-            <UDashboardSidebarCollapse />
-            <UButton
-              :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-              color="neutral"
-              variant="ghost"
-              icon="i-ph-arrow-left-bold"
-              @click="
-                () => {
-                  void router.back()
-                }
-              "
-            />
-          </div>
+          <UiBackButton to="/analytics/browse" history icon-only />
         </template>
         <template #title>{{ t('chart_builder') }}</template>
         <template #right>

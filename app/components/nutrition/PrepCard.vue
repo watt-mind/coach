@@ -26,7 +26,6 @@
           color="neutral"
           variant="ghost"
           size="xs"
-          class="font-semibold text-xs"
           @click="
             () => {
               showFuelStateModal = true

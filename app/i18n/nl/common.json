@@ -86,7 +86,6 @@
   "issues_detail_edit_aria": "Melding bewerken",
   "issues_detail_delete": "Verwijderen",
   "issues_detail_delete_aria": "Melding verwijderen",
-  "issues_detail_loading": "Melding laden...",
   "issues_detail_copy_id_aria": "Meldings-ID kopiëren",
   "issues_detail_copy_description_aria": "Oorspronkelijke beschrijving kopiëren",
   "issues_detail_add_reaction_aria": "Reactie toevoegen",

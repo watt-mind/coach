@@ -3,22 +3,14 @@
     <template #header>
       <UDashboardNavbar :title="t('intervals_head_title')" :ui="{ title: 'hidden!' }">
         <template #leading>
-          <UButton
-            icon="i-ph-arrow-left-bold"
-            :aria-label="t('intervals_back')"
-            color="neutral"
-            variant="ghost"
-            :to="`/workouts/${route.params.id}`"
-          >
-            <span class="hidden sm:inline">{{ t('intervals_back') }}</span>
-          </UButton>
+          <UiBackButton :to="`/workouts/${route.params.id}`" :label="t('intervals_back')" />
         </template>
       </UDashboardNavbar>
     </template>
 
     <template #body>
       <div class="space-y-4 sm:space-y-6">
-        <div class="px-1 sm:px-0">
+        <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('intervals_head_title') }}
           </h1>
@@ -27,12 +19,7 @@
           </p>
         </div>
 
-        <div v-if="loading" class="flex flex-col items-center justify-center py-20">
-          <UIcon name="i-ph-circle-notch-bold" class="w-10 h-10 animate-spin text-muted mb-4" />
-          <p class="text-sm font-semibold text-muted">
-            {{ t('intervals_executing') }}
-          </p>
-        </div>
+        <UiPageSkeleton v-if="loading" />
 
         <div
           v-else-if="error"

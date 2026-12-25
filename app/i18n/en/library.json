@@ -332,7 +332,6 @@
   "workout_toast_ready": "Structure ready",
   "workout_toast_ready_desc": "AI has finished generating the structure.",
   "workout_toast_submit_failed": "Failed to submit adjustment",
-  "workout_back": "Back",
   "workout_build_ai": "Build structure with AI",
   "workout_chat": "Chat",
   "workout_cancel": "Cancel",

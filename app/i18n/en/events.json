@@ -21,7 +21,6 @@
   "page_detail_title": "Event details",
   "page_detail_meta_description": "Details for {title}",
   "page_detail_load_failed": "Failed to load event",
-  "page_detail_back": "Back",
   "page_detail_data_error": "Data error",
   "page_detail_general_event": "General event",
   "page_detail_priority": "Priority {priority}",
