@@ -173,6 +173,7 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
       - Cadence Assessable: ${adherenceFacts.cadenceAssessable ? 'Yes' : 'No'}
       - Structure Matched: ${adherenceFacts.structureMatched ? 'Yes' : 'No'}
       - Execution Classification: ${adherenceFacts.executionClassification}
+      - Note: ${adherenceFacts.adherenceReason ?? 'None'}
       ${zoneDefinitions}
       USER CONTEXT:
 ${formatAthleteIdentity(workout.user)}
