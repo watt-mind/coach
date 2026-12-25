@@ -31,6 +31,7 @@ interface WorkoutStep {
   }
   rpe?: number
   cadence?: number
+  primaryTarget?: 'power' | 'heartRate' | 'pace' | 'rpe' | string
   name?: string
   steps?: WorkoutStep[]
   reps?: number
@@ -177,6 +178,7 @@ function expandRepeats(
   for (const step of steps) {
     const current = {
       ...step,
+      primaryTarget: step.primaryTarget || parent?.primaryTarget,
       power: step.power || parent?.power,
       pace: step.pace || parent?.pace,
       heartRate: step.heartRate || parent?.heartRate,
@@ -551,10 +553,26 @@ export const WorkoutConverter = {
       let customTargetValueLow: number
       let customTargetValueHigh: number
 
-      // Pace is used when the step has no power target that can be written.
-      const speed = step.power && converted ? null : downloadSpeed(step.pace)
+      const primary = String(step.primaryTarget || '')
+        .trim()
+        .toLowerCase()
+      const preferHeartRate =
+        (primary === 'heartrate' || primary === 'heart_rate' || primary === 'hr') &&
+        Boolean(step.heartRate)
+      const preferPace = primary === 'pace' && Boolean(step.pace)
 
-      if (speed) {
+      // Honor an explicit primaryTarget; otherwise fall back to power, then pace, then HR.
+      const speed =
+        preferPace || (!preferHeartRate && (!step.power || !converted))
+          ? downloadSpeed(step.pace)
+          : null
+
+      if (preferHeartRate) {
+        const heartRate = fitHeartRateWindow(step.heartRate, workout)
+        targetType = heartRate ? 'heart_rate' : 'open' // 1 or 2
+        customTargetValueLow = heartRate?.low ?? 0
+        customTargetValueHigh = heartRate?.high ?? 0
+      } else if (speed) {
         targetType = 'speed' // 0
         // Raw FIT units: millimetres per second.
         customTargetValueLow = Math.round(speed.low * 1000)

@@ -203,4 +203,42 @@ describe('download power units', () => {
       custom_target_value_high: 0
     })
   })
+
+  it('uses heartRate or pace in FIT export when primaryTarget prefers them over a stale power target', () => {
+    WorkoutConverter.toFIT({
+      title: 'HR Primary',
+      description: '',
+      type: 'Run',
+      ftp: 250,
+      sportSettings: { lthr: 170 },
+      steps: [
+        {
+          type: 'Active',
+          durationSeconds: 600,
+          primaryTarget: 'heartRate',
+          power: { value: 0.8, units: '%' },
+          heartRate: { value: 145, units: 'bpm' }
+        } as any,
+        {
+          type: 'Active',
+          durationSeconds: 600,
+          primaryTarget: 'pace',
+          power: { value: 0.8, units: '%' },
+          pace: { range: { start: 3.3, end: 3.5 }, units: 'm/s' }
+        } as any
+      ]
+    })
+
+    const fitSteps = messages.filter((m) => m.name === 'workout_step').map((m) => m.data)
+    expect(fitSteps[0]).toMatchObject({
+      target_type: 'heart_rate',
+      custom_target_value_low: 242,
+      custom_target_value_high: 248
+    })
+    expect(fitSteps[1]).toMatchObject({
+      target_type: 'speed',
+      custom_target_value_low: 3300,
+      custom_target_value_high: 3500
+    })
+  })
 })
