@@ -337,6 +337,7 @@
             ref="verdict"
             class="scroll-mt-20"
             :workout="workout"
+            :numbers="resultNumbers"
             :analyzing="isAnalyzingWorkout"
             :comparing="analyzingAdherence"
             :unlinking="unlinkingPlannedWorkout"
@@ -357,11 +358,11 @@
             :workout-id="workout.id"
             :metric="executionMetric"
             :planned-blocks="plannedBlocks"
-            :is-pace-sport="isPaceSport"
             :intervals="intervalAnalysis?.intervals ?? []"
+            :format-value="formatEffort"
           />
 
-          <KeyNumbers :numbers="keyNumbers" :personal-bests="achievements" />
+          <KeyNumbers :numbers="furtherNumbers" :personal-bests="achievements" />
 
           <UiFold
             v-if="isSectionEnabled('exercises')"
@@ -873,7 +874,9 @@
   import {
     getExecutionMetric,
     getPlannedBlocks,
-    getPlannedKilojoules
+    getPlannedKilojoules,
+    getWorkIntervalRows,
+    summarizeIntervalSet
   } from '~/utils/workout-execution'
   import {
     convertElevation,
@@ -1741,6 +1744,14 @@
     executionMetric.value ? getBlocks(executionMetric.value) : []
   )
 
+  function formatEffort(value: number, metric: ChartMetric): string {
+    if (metric === 'power') return `${Math.round(value)} W`
+    if (metric === 'hr') return `${Math.round(value)} bpm`
+    // Runs, walks and swims are read as pace, everything else as speed.
+    if (!isPaceSport.value) return formatVelocity(value, units.value)
+    return value > 0 ? formatPace(1000 / value, units.value) : '–'
+  }
+
   // Shared by the execution table, the interval section and the advanced section.
   const intervalAnalysis = ref<Record<string, any> | null>(null)
   const workIntervalCount = computed(
@@ -2259,53 +2270,137 @@
   const keyNumbers = computed(() => {
     const w = workout.value
     if (!w) return []
-    const [, speed, speedUnit] = averageSpeedText.value.match(/^([\d:.,]+)\s*(.*)$/) ?? []
+    const [, speed, speedUnit] = averageSpeedText.value.match(/^([\d:.,]+|–)\s*(.*)$/) ?? []
     const speedNumber = speed && {
+      key: 'speed',
       label: t.value(isPaceSport.value ? 'intervals_card_pace' : 'detail_speed'),
       value: speed,
       unit: speedUnit
     }
     return [
-      { label: t.value('detail_time'), value: formatDurationShort(w.durationSec) },
+      { key: 'time', label: t.value('detail_time'), value: formatDurationShort(w.durationSec) },
       w.distanceMeters && {
+        key: 'distance',
         label: t.value('metrics_distance'),
         value: distanceValue(w.distanceMeters),
         unit: distanceUnit.value
       },
       getStressScore(w) > 0 && {
+        key: 'load',
         label: getStressScoreUnit(w) === 'TRIMP' ? 'TRIMP' : t.value('detail_tss_load'),
         value: formatNumber(getStressScore(w))
       },
       isPaceSport.value && speedNumber,
-      w.averageWatts && { label: t.value('metrics_avg_power'), value: w.averageWatts, unit: 'W' },
-      w.normalizedPower && { label: t.value('metrics_np'), value: w.normalizedPower, unit: 'W' },
-      w.averageHr && { label: t.value('metrics_avg_hr'), value: w.averageHr, unit: 'bpm' },
+      w.averageWatts && {
+        key: 'avgPower',
+        label: t.value('metrics_avg_power'),
+        value: w.averageWatts,
+        unit: 'W'
+      },
+      w.normalizedPower && {
+        key: 'np',
+        label: t.value('metrics_np'),
+        value: w.normalizedPower,
+        unit: 'W'
+      },
+      w.averageHr && {
+        key: 'avgHr',
+        label: t.value('metrics_avg_hr'),
+        value: w.averageHr,
+        unit: 'bpm'
+      },
       w.elevationGain && {
+        key: 'gain',
         label: t.value('detail_gain'),
         value: formatNumber(convertElevation(w.elevationGain, units.value)),
         unit: getElevationUnitLabel(units.value)
       },
       !isPaceSport.value && speedNumber,
-      w.intensity && { label: t.value('metrics_if'), value: formatNumber(w.intensity, 2) },
-      w.maxWatts && { label: t.value('metrics_max_power'), value: w.maxWatts, unit: 'W' },
-      w.maxHr && { label: t.value('metrics_max_hr'), value: w.maxHr, unit: 'bpm' },
+      w.intensity && {
+        key: 'if',
+        label: t.value('metrics_if'),
+        value: formatNumber(w.intensity, 2)
+      },
+      w.maxWatts && {
+        key: 'maxPower',
+        label: t.value('metrics_max_power'),
+        value: w.maxWatts,
+        unit: 'W'
+      },
+      w.maxHr && { key: 'maxHr', label: t.value('metrics_max_hr'), value: w.maxHr, unit: 'bpm' },
       w.averageCadence && {
+        key: 'cadence',
         label: t.value('metrics_avg_cadence'),
         value: w.averageCadence,
         unit: 'rpm'
       },
       w.kilojoules && {
+        key: 'work',
         label: t.value('metrics_work'),
         value: formatNumber(w.kilojoules),
         unit: 'kJ'
       },
       w.calories && {
+        key: 'calories',
         label: t.value('metrics_calories'),
         value: formatNumber(w.calories),
         unit: 'kcal'
       },
-      w.rpe && { label: 'RPE', value: w.rpe, unit: '/10' }
-    ].filter(Boolean) as { label: string; value: string | number; unit?: string }[]
+      w.rpe && { key: 'rpe', label: 'RPE', value: w.rpe, unit: '/10' }
+    ].filter(Boolean) as { key: string; label: string; value: string | number; unit?: string }[]
+  })
+
+  const intervalSet = computed(() =>
+    executionMetric.value
+      ? summarizeIntervalSet(
+          getWorkIntervalRows(
+            intervalAnalysis.value?.intervals ?? [],
+            plannedBlocks.value,
+            executionMetric.value
+          )
+        )
+      : null
+  )
+
+  /** The numbers that say how it went: each with what was planned for it. */
+  const resultNumbers = computed(() => {
+    const plan = workout.value?.plannedWorkout
+    const planned = (value: string) => t.value('result_planned', { value })
+    const comparisons: Record<string, string | undefined> = {
+      time: plan?.durationSec && planned(formatDurationShort(plan.durationSec)),
+      distance:
+        plan?.distanceMeters &&
+        planned(`${distanceValue(plan.distanceMeters)} ${distanceUnit.value}`),
+      load:
+        plan?.tss &&
+        getStressScoreUnit(workout.value) === 'TSS' &&
+        planned(formatNumber(Math.round(plan.tss)))
+    }
+    const set = intervalSet.value
+    const metric = executionMetric.value
+    const numbers = keyNumbers.value
+      .slice(0, set ? 3 : 4)
+      .map((number) => ({ ...number, note: comparisons[number.key] || undefined }))
+    if (!set || !metric) return numbers
+
+    const [, value, unit] = formatEffort(set.average, metric).match(/^([\d:.,]+|–)\s*(.*)$/) ?? []
+    return [
+      ...numbers,
+      {
+        key: 'intervals',
+        label: t.value('result_intervals', { count: set.count }),
+        value: value ?? '',
+        unit,
+        note: t.value('result_target', { value: formatEffort(set.target, metric) })
+      }
+    ]
+  })
+
+  // What the first card shows is not repeated below it.
+  const furtherNumbers = computed(() => {
+    if (!isSectionEnabled('analysis')) return keyNumbers.value
+    const shown = new Set<string>(resultNumbers.value.map(({ key }) => key))
+    return keyNumbers.value.filter(({ key }) => !shown.has(key))
   })
 
   const scoreRows = computed(() => {

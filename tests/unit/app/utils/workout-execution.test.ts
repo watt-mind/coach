@@ -5,7 +5,8 @@ import {
   getPlannedKilojoules,
   getPlannedValueAt,
   matchIntervalTargets,
-  smoothOverTime
+  smoothOverTime,
+  summarizeIntervalSet
 } from '../../../../app/utils/workout-execution'
 
 const warmup = { type: 'Warmup', durationSeconds: 1080, power: { value: 0.55 } }
@@ -114,4 +115,28 @@ describe('execution metric', () => {
 it('averages over the time window, not over a number of samples', () => {
   expect(smoothOverTime([0, 10, 60], [100, 200, 300], 30)).toEqual([100, 150, 300])
   expect(smoothOverTime([0, 1], [null, 50], 30)).toEqual([null, 50])
+})
+
+describe('a set of intervals against its target', () => {
+  const row = (number: number, average: number, target?: number, duration = 480) => ({
+    number,
+    average,
+    target,
+    duration,
+    heartRate: 0
+  })
+
+  it('weighs the average by duration', () => {
+    expect(summarizeIntervalSet([row(1, 270, 257), row(2, 240, 257, 240)])).toEqual({
+      count: 2,
+      average: 260,
+      target: 257
+    })
+  })
+
+  it('says nothing for missing or different targets', () => {
+    expect(summarizeIntervalSet([])).toBeNull()
+    expect(summarizeIntervalSet([row(1, 270), row(2, 260)])).toBeNull()
+    expect(summarizeIntervalSet([row(1, 270, 257), row(2, 330, 320)])).toBeNull()
+  })
 })

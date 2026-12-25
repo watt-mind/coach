@@ -1363,5 +1363,13 @@
   "interval_type": "Type",
   "detail_copy_failed": "Impossible de copier le lien. Sélectionnez-le et copiez-le à la main.",
   "map_no_laps": "Aucun tour dans cet enregistrement",
-  "pacing_no_recording": "Cet enregistrement ne contient pas la distance au fil du temps, le pacing ne peut donc pas être affiché."
+  "pacing_no_recording": "Cet enregistrement ne contient pas la distance au fil du temps, le pacing ne peut donc pas être affiché.",
+  "result_as_planned": "Réalisé comme prévu",
+  "result_shorter": "Plus court que prévu",
+  "result_longer": "Plus long que prévu",
+  "result_easier": "Plus facile que prévu",
+  "result_harder": "Plus dur que prévu",
+  "result_planned": "prévu : {value}",
+  "result_target": "cible : {value}",
+  "result_intervals": "{count, plural, one {# intervalle} other {# intervalles}}"
 }
