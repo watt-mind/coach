@@ -6,13 +6,14 @@ import { workoutStreamRepository } from '../../../../../server/utils/repositorie
 
 const db = vi.hoisted(() => ({
   records: [] as any[],
+  backfilledAt: null as Date | null,
   workout: null as any
 }))
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     workout: { findUnique: vi.fn(async () => db.workout) },
-    user: { findUnique: vi.fn(async () => ({ personalBestsBackfilledAt: null })) },
+    user: { findUnique: vi.fn(async () => ({ personalBestsBackfilledAt: db.backfilledAt })) },
     workoutStreamV2: {
       upsert: vi.fn(async ({ create }: any) => ({ ...create, workoutId: 'w1' }))
     },
@@ -48,6 +49,7 @@ describe('personal bests on ingestion', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     db.records = []
+    db.backfilledAt = new Date()
     db.workout = { userId: 'user-1', type: 'Ride', date: new Date(Date.now() - 86_400_000) }
   })
 
@@ -58,6 +60,15 @@ describe('personal bests on ingestion', () => {
     expect(db.records.map((r) => r.type)).toEqual(['POWER_5S', 'POWER_30S', 'POWER_1M'])
     expect(db.records[0]).toMatchObject({ value: 300, date: db.workout.date, workoutId: 'w1' })
     expect(prisma.metricHistory.create).toHaveBeenCalledTimes(3)
+  })
+
+  it('stores records without a new achievement until the history was looked through', async () => {
+    db.backfilledAt = null
+
+    await save()
+
+    expect(db.records).toHaveLength(3)
+    expect(prisma.metricHistory.create).not.toHaveBeenCalled()
   })
 
   it('stores the records of an old workout without a new achievement', async () => {

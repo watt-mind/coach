@@ -44,7 +44,10 @@
         </button>
       </div>
 
-      <div class="inline-flex items-center gap-1 bg-elevated rounded-xl border border-default p-1">
+      <div
+        v-if="!subscriptionCurrency"
+        class="inline-flex items-center gap-1 bg-elevated rounded-xl border border-default p-1"
+      >
         <button
           type="button"
           :aria-pressed="currency === 'usd'"
@@ -226,7 +229,8 @@
     type BillingInterval,
     type PlanChangeKind,
     type PricingPlan,
-    type PricingTier
+    type PricingTier,
+    type SupportedCurrency
   } from '~/utils/pricing'
 
   const { t } = useTranslate('pricing')
@@ -254,7 +258,7 @@
   const { createCheckoutSession, openCustomerPortal, changePlan } = useStripe()
   /** Lifetime access covers every plan, so there is nothing to buy or change. */
   const isLifetime = computed(() => userStore.user?.subscriptionStatus === 'CONTRIBUTOR')
-  const { currency, setCurrency } = useCurrency()
+  const { currency: preferredCurrency, setCurrency } = useCurrency()
   const { priceFor, monthlyEquivalent, annualSavings, bestAnnualSavings } = useLivePricing()
   const {
     data: currentSubscription,
@@ -264,6 +268,7 @@
     tier: Exclude<Uppercase<PricingTier>, 'FREE'> | null
     priceId: string | null
     interval: 'monthly' | 'annual' | null
+    currency?: string | null
     oldStripeAccount?: boolean
   }>('current-stripe-subscription', () => ($fetch as any)('/api/stripe/subscription'), {
     lazy: true,
@@ -272,6 +277,13 @@
     // Visitors see the same plans on /pricing.
     immediate: status.value === 'authenticated'
   })
+
+  /** Stripe can't change the currency of a running subscription, so its own counts, not the switch. */
+  const subscriptionCurrency = computed<SupportedCurrency | null>(() => {
+    const own = currentSubscription.value?.tier && currentSubscription.value.currency
+    return own === 'usd' || own === 'eur' ? own : null
+  })
+  const currency = computed(() => subscriptionCurrency.value ?? preferredCurrency.value)
 
   // Best real saving across paid plans — the toggle used to promise a flat 33%
   // while the cards below it showed the actual (different) figures.

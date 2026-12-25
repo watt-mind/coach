@@ -564,8 +564,25 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
     expect(db.notes.map((row) => row.id).sort()).toEqual(['note-out', 'note-other'].sort())
   })
 
+  it.each([
+    { completed: true },
+    { completionStatus: 'COMPLETED' },
+    { completedWorkouts: [{ id: 'ride-1' }] }
+  ])('keeps the published event of a completed workout: %o', async (completion) => {
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue({ id: 'int-1' } as any)
+    for (const row of db.planned) Object.assign(row, { completedWorkouts: [] })
+    Object.assign(db.planned[2]!, { managedBy: 'COACH_WATTS', ...completion })
+
+    const handler = await getHandler()
+    const result = await handler({ body: rangeBody({ preview: false }) } as any)
+
+    expect(result.deleted!.total).toBe(12)
+    expect(prisma.syncQueue.createMany).not.toHaveBeenCalled()
+  })
+
   it('queues the removal of published events and leaves imported ones', async () => {
     vi.mocked(prisma.integration.findFirst).mockResolvedValue({ id: 'int-1' } as any)
+    for (const row of db.planned) Object.assign(row, { completedWorkouts: [] })
     Object.assign(db.planned[0]!, { managedBy: 'USER' })
     Object.assign(db.planned[2]!, { managedBy: 'COACH_WATTS' })
 

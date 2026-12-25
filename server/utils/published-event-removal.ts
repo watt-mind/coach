@@ -5,8 +5,9 @@ import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
 
 /**
  * Deletes planned workouts and queues the removal of the events Coach Watts published for them, so
- * that the transaction does not wait on Intervals.icu. Imported events stay. Pass `queued` to
- * `processQueuedRemovals` after the commit.
+ * that the transaction does not wait on Intervals.icu. Imported events stay, and so do those of
+ * completed workouts, next to their activity. Pass `queued` to `processQueuedRemovals` after the
+ * commit.
  */
 export async function deletePlannedWorkoutsAndQueueRemovals(
   tx: Prisma.TransactionClient,
@@ -20,6 +21,9 @@ export async function deletePlannedWorkoutsAndQueueRemovals(
       id: true,
       externalId: true,
       managedBy: true,
+      completed: true,
+      completionStatus: true,
+      completedWorkouts: { select: { id: true }, take: 1 },
       publishTargets: PUBLISHED_EVENT_TARGETS
     }
   })
@@ -40,6 +44,13 @@ export async function deletePlannedWorkoutsAndQueueRemovals(
   })
   const removals = candidates.flatMap((workout) => {
     if (survivors.some((s) => s.id === workout.id)) return []
+    if (
+      workout.completed ||
+      workout.completionStatus === 'COMPLETED' ||
+      workout.completedWorkouts.length > 0
+    ) {
+      return []
+    }
     const externalId = getPublishedEventId(workout)
     if (!externalId) return []
     return {

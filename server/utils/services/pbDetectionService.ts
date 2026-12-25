@@ -123,6 +123,13 @@ export const pbDetectionService = {
         select: { type: true, value: true, date: true, workoutId: true }
       })
 
+      // Until the athlete's history was looked through, a stored record can be missing or too low.
+      const user = await globalPrisma.user.findUnique({
+        where: { id: workout.userId },
+        select: { personalBestsBackfilledAt: true }
+      })
+      const isHistoryKnown = Boolean(user?.personalBestsBackfilledAt)
+
       for (const candidate of candidates) {
         const record = records.find((r) => r.type === candidate.type)
         const cannotChange =
@@ -131,7 +138,14 @@ export const pbDetectionService = {
           !isBetter(candidate, record.value) &&
           !(candidate.value === record.value && workout.date < record.date)
         if (cannotChange) continue
-        await this.processCandidate(workout.userId, workoutId, workout.date, candidate)
+        await this.processCandidate(
+          workout.userId,
+          workoutId,
+          workout.date,
+          candidate,
+          undefined,
+          isHistoryKnown
+        )
       }
       await this.rebuildOutdated(workout.userId, workoutId, candidates)
     } catch (error) {
