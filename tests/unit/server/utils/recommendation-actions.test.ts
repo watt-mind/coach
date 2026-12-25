@@ -89,11 +89,11 @@ describe('acceptActivityRecommendation structure', () => {
     expect(await accept()).toMatchObject({ type: 'Run' })
   })
 
-  it('leaves the structure to regeneration for other sports', async () => {
+  it('removes the old steps of a changed session before new ones are generated', async () => {
     const data = await accept('Run')
 
-    expect(data).not.toHaveProperty('structuredWorkout')
-    expect(prisma.workoutStructureGenerationRun.updateMany).not.toHaveBeenCalled()
+    expect(data).toMatchObject({ structuredWorkout: Prisma.JsonNull })
+    expect(prisma.workoutStructureGenerationRun.updateMany).toHaveBeenCalled()
     expect(enqueuePlannedWorkoutStructureGeneration).toHaveBeenCalled()
   })
 })

@@ -99,6 +99,40 @@ export function withoutPlannedWorkout<
   return { ...rest, recommendation: 'rest', suggested_modifications: undefined }
 }
 
+/** What accepting a recommendation saves on the planned workout, or on a new one without `current`. */
+export function buildAcceptedWorkoutFields(
+  analysis: any,
+  current: { title?: string | null; type?: string | null } | null | undefined
+) {
+  const modifications = analysis.suggested_modifications
+  const description = `${modifications.description || ''}${modifications.zone_adjustments ? `\n\nZone Adjustments: ${modifications.zone_adjustments}` : ''}`
+
+  // The advice to rest stands on its own: the details next to it are optional.
+  if (analysis.recommendation === 'rest' || modifications.new_type === 'Rest') {
+    const isSportNamed = modifications.new_type && modifications.new_type !== 'Rest'
+    return {
+      title: (!isSportNamed && modifications.new_title?.trim()) || 'Rest Day',
+      type: 'Rest',
+      durationSec: 0,
+      tss: 0,
+      description
+    }
+  }
+  return {
+    title: modifications.new_title?.trim() || current?.title || 'Updated Workout',
+    type:
+      modifications.new_type === 'Gym'
+        ? 'WeightTraining'
+        : modifications.new_type || current?.type || 'Ride',
+    durationSec:
+      modifications.new_duration_min !== undefined && modifications.new_duration_min !== null
+        ? Math.round(modifications.new_duration_min * 60)
+        : undefined,
+    tss: modifications.new_tss as number | undefined,
+    description
+  }
+}
+
 export function attachRecommendationGuardrails(
   analysis: Record<string, unknown>,
   primaryWorkout: WorkoutPromptSnapshot | null | undefined,

@@ -9,6 +9,7 @@ import { buildStructureClearFields } from './planned-workout-structure-sync'
 import { supersedeActiveStructureGenerationRuns } from './structure-generation-run'
 import {
   OPEN_PLANNED_WORKOUT_WHERE,
+  buildAcceptedWorkoutFields,
   validateRecommendationAcceptanceTarget
 } from './recommendation-guardrails'
 import { enqueuePlannedWorkoutStructureGeneration } from './planned-workout-structure-trigger'
@@ -53,18 +54,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
         })
       : null)
 
-  const newDescription = `${modifications.description || ''}${modifications.zone_adjustments ? `\n\nZone Adjustments: ${modifications.zone_adjustments}` : ''}`
-  const type =
-    modifications.new_type === 'Gym'
-      ? 'WeightTraining'
-      : modifications.new_type || targetWorkout?.type || 'Ride'
-  const title =
-    modifications.new_title?.trim() ||
-    (type === 'Rest' ? 'Rest Day' : targetWorkout?.title || 'Updated Workout')
-  const durationSec =
-    modifications.new_duration_min !== undefined && modifications.new_duration_min !== null
-      ? Math.round(modifications.new_duration_min * 60)
-      : undefined
+  const workoutFields = buildAcceptedWorkoutFields(analysis, targetWorkout)
 
   const activeWorkoutCountForDate = await prisma.plannedWorkout.count({
     where: {
@@ -98,19 +88,16 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   let updatedWorkout
 
   if (targetPlannedWorkoutId) {
-    if (type === 'Rest') await supersedeActiveStructureGenerationRuns(targetPlannedWorkoutId)
+    await supersedeActiveStructureGenerationRuns(targetPlannedWorkoutId)
     updatedWorkout = await prisma.plannedWorkout.update({
       where: { id: targetPlannedWorkoutId },
       data: {
-        title,
-        type,
-        durationSec,
-        tss: modifications.new_tss,
-        description: newDescription,
+        ...workoutFields,
         modifiedLocally: true,
         syncStatus: nextSyncStatus(targetWorkout?.syncStatus),
         syncError: null,
-        ...(type === 'Rest' ? buildStructureClearFields() : {})
+        // The old steps belong to the old session, also when no new ones can be generated.
+        ...buildStructureClearFields()
       }
     })
   } else {
@@ -119,12 +106,12 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
         userId,
         externalId: `recommendation-${recommendationId}`,
         date: recommendation.date,
-        startTime: resolveNewWorkoutStartTime(null, type, await getDefaultWorkoutStartTime(userId)),
-        title,
-        description: newDescription,
-        type,
-        durationSec,
-        tss: modifications.new_tss,
+        startTime: resolveNewWorkoutStartTime(
+          null,
+          workoutFields.type,
+          await getDefaultWorkoutStartTime(userId)
+        ),
+        ...workoutFields,
         completed: false,
         modifiedLocally: true,
         syncStatus: 'LOCAL_ONLY',
@@ -177,7 +164,9 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
     } else if (queued.status === 'queued') {
       structureGenerationRunId = queued.generationRunId
     }
-  } else if (!isLocal) {
+  }
+  if (!structureGenerationRunId && !isLocal) {
+    // Without pending steps nothing else would bring the change to Intervals.
     await syncPlannedWorkoutToIntervals(
       'UPDATE',
       {

@@ -13,6 +13,7 @@ import { buildStructureClearFields } from '../../../utils/planned-workout-struct
 import { supersedeActiveStructureGenerationRuns } from '../../../utils/structure-generation-run'
 import {
   OPEN_PLANNED_WORKOUT_WHERE,
+  buildAcceptedWorkoutFields,
   validateRecommendationAcceptanceTarget
 } from '../../../utils/recommendation-guardrails'
 import { enqueuePlannedWorkoutStructureGeneration } from '../../../utils/planned-workout-structure-trigger'
@@ -37,6 +38,11 @@ defineRouteMeta({
                   type: 'string',
                   enum: ['queued', 'failed'],
                   description: 'Whether new steps are being generated. Not set for a rest day.'
+                },
+                structureJobId: {
+                  type: 'string',
+                  description:
+                    'The job that generates the new steps, when it is queued. /api/plans/status tells how it ends.'
                 }
               }
             }
@@ -95,19 +101,7 @@ export default defineEventHandler(async (event) => {
         })
       : null)
 
-  // Prepare the new description (completely replacing the old one)
-  const newDescription = `${modifications.description || ''}${modifications.zone_adjustments ? `\n\nZone Adjustments: ${modifications.zone_adjustments}` : ''}`
-  const type =
-    modifications.new_type === 'Gym'
-      ? 'WeightTraining'
-      : modifications.new_type || targetWorkout?.type || 'Ride'
-  const title =
-    modifications.new_title?.trim() ||
-    (type === 'Rest' ? 'Rest Day' : targetWorkout?.title || 'Updated Workout')
-  const durationSec =
-    modifications.new_duration_min !== undefined && modifications.new_duration_min !== null
-      ? Math.round(modifications.new_duration_min * 60)
-      : undefined
+  const workoutFields = buildAcceptedWorkoutFields(analysis, targetWorkout)
 
   const activeWorkoutCountForDate = await prisma.plannedWorkout.count({
     where: {
@@ -148,11 +142,7 @@ export default defineEventHandler(async (event) => {
     updatedWorkout = await prisma.plannedWorkout.update({
       where: { id: targetPlannedWorkoutId },
       data: {
-        title,
-        type,
-        durationSec,
-        tss: modifications.new_tss,
-        description: newDescription,
+        ...workoutFields,
         modifiedLocally: true,
         syncStatus: nextSyncStatus(targetWorkout?.syncStatus),
         syncError: null,
@@ -166,12 +156,12 @@ export default defineEventHandler(async (event) => {
         userId,
         externalId: `recommendation-${id}`,
         date: recommendation.date,
-        startTime: resolveNewWorkoutStartTime(null, type, await getDefaultWorkoutStartTime(userId)),
-        title,
-        description: newDescription,
-        type,
-        durationSec,
-        tss: modifications.new_tss,
+        startTime: resolveNewWorkoutStartTime(
+          null,
+          workoutFields.type,
+          await getDefaultWorkoutStartTime(userId)
+        ),
+        ...workoutFields,
         completed: false,
         modifiedLocally: true,
         syncStatus: 'LOCAL_ONLY',
@@ -213,6 +203,7 @@ export default defineEventHandler(async (event) => {
   // Trigger regeneration of structured workout based on the new description/title/params.
   // The generation task is responsible for syncing the final structure to Intervals.
   let structureGeneration: 'queued' | 'failed' | undefined
+  let structureJobId: string | undefined
   if (requiresStructure) {
     const queued = await enqueuePlannedWorkoutStructureGeneration({
       userId,
@@ -220,7 +211,9 @@ export default defineEventHandler(async (event) => {
       source: 'recommendation'
     })
     structureGeneration = queued.status
-    if (queued.status !== 'queued') {
+    if (queued.status === 'queued') {
+      structureJobId = queued.runId
+    } else {
       console.error(
         'Failed to trigger structure generation after recommendation accept:',
         queued.error
@@ -264,6 +257,7 @@ export default defineEventHandler(async (event) => {
   return {
     success: true,
     message: 'Workout updated successfully',
-    ...(structureGeneration ? { structureGeneration } : {})
+    ...(structureGeneration ? { structureGeneration } : {}),
+    ...(structureJobId ? { structureJobId } : {})
   }
 })
