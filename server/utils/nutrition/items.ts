@@ -3,12 +3,78 @@ import { normalizeFluidFields } from './totals'
 
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 
+const FLUID_FIELDS = ['water_ml', 'fluidMl', 'waterMl']
+const EXTRA_NUTRIENTS = [
+  'fiber',
+  'sugar',
+  'sodium',
+  'sodium_mg',
+  'caffeine',
+  'caffeine_mg',
+  'saturated_fat',
+  'saturated_fat_g',
+  'potassium',
+  'magnesium',
+  'alcohol'
+]
+const PORTION_FIELDS = ['calories', 'protein', 'carbs', 'fat', ...EXTRA_NUTRIENTS, ...FLUID_FIELDS]
+
+// What describes the food an item held before another food was put in its place
+const REPLACED_FIELDS = [
+  ...EXTRA_NUTRIENTS,
+  ...FLUID_FIELDS,
+  'noFluid',
+  'hydrationFactor',
+  'hydrationContributionMl',
+  'quantity',
+  'entryType',
+  'setsHydrationTotal',
+  'addsToSyncedTotal'
+]
+
+/** The stored values the edit does not give, brought to the new amount of the same unit. */
+function scaledToAmount(stored: Record<string, any>, edit: Record<string, any>) {
+  const from = Number(stored.amount)
+  const to = Number(edit.amount)
+  const unitChanged = edit.unit !== undefined && edit.unit !== (stored.unit ?? '')
+  const scaled: Record<string, number> = {}
+  // Nothing to scale from, and scaling to zero could not be undone
+  if (!(from > 0) || !(to > 0) || from === to || unitChanged) return scaled
+
+  // The fluid fields name one volume: a given one must not be outweighed by a scaled other
+  const fluidGiven = FLUID_FIELDS.some((field) => edit[field] !== undefined)
+
+  for (const field of PORTION_FIELDS) {
+    const value = stored[field]
+    if (edit[field] !== undefined || value == null || value === '') continue
+    if (fluidGiven && FLUID_FIELDS.includes(field)) continue
+    if (Number.isFinite(Number(value))) {
+      scaled[field] = Math.round(((Number(value) * to) / from) * 10) / 10
+    }
+  }
+
+  return scaled
+}
+
 /**
- * Applies an edit to a stored item and keeps its fluid fields in step. Clients send the stored
- * `water_ml` back unchanged, and it would otherwise win over a corrected amount or unit.
+ * Applies an edit to a stored item and keeps its nutrients and fluid fields in step. A field the
+ * edit gives is stored as given. Clients send the stored `water_ml` back unchanged, and it would
+ * otherwise win over a corrected amount or unit. `replaced` says that the item now holds another
+ * food, so nothing that described the old one is kept or scaled.
  */
-export function applyItemEdit(stored: Record<string, any>, edit: Record<string, any>) {
-  const merged: Record<string, any> = { ...stored, ...edit }
+export function applyItemEdit(
+  stored: Record<string, any>,
+  edit: Record<string, any>,
+  { replaced = false } = {}
+) {
+  if (replaced) {
+    const kept = Object.fromEntries(
+      Object.entries(stored).filter(([field]) => !REPLACED_FIELDS.includes(field))
+    )
+    return normalizeFluidFields({ ...kept, ...edit })
+  }
+
+  const merged: Record<string, any> = { ...stored, ...scaledToAmount(stored, edit), ...edit }
   const amountChanged =
     edit.amount !== undefined && Number(edit.amount) !== Number(stored.amount ?? 0)
   const unitChanged = edit.unit !== undefined && edit.unit !== (stored.unit ?? '')

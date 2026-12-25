@@ -144,6 +144,9 @@
     state.value.fat = food.fat
     state.value.fiber = food.fiber
     state.value.sugar = food.sugar
+    // The fluid belonged to the food that was there before
+    delete state.value.water_ml
+    replaced.value = true
   }
 
   const isEditing = computed(() => props.mode === 'edit')
@@ -195,9 +198,11 @@
   // The item as it was opened, so that the server can tell what was changed here
   const openedItem = ref<any>(null)
   const openedTime = ref<string | null>(null)
+  const replaced = ref(false)
 
   watch(isOpen, (newValue) => {
     if (newValue) {
+      replaced.value = false
       const { formatDate, getUserLocalTime } = useFormat()
       if (props.initialData && props.mode === 'edit') {
         currentItemId.value = props.initialData.id
@@ -271,7 +276,8 @@
           ...(openedItem.value
             ? {
                 original: openedItem.value,
-                originalMealType: openedItem.value.meal || openedItem.value.mealType
+                originalMealType: openedItem.value.meal || openedItem.value.mealType,
+                ...(replaced.value ? { replaced: true } : {})
               }
             : {})
         }

@@ -32,9 +32,9 @@ const rice = {
   logged_at: '2026-07-21T12:10:33.000Z'
 }
 
-async function openEditor() {
+async function openEditor(initialData: Record<string, any> = rice) {
   const wrapper = await mountSuspended(FoodItemModal, {
-    props: { open: false, date: '2026-07-21', mode: 'edit', initialData: rice },
+    props: { open: false, date: '2026-07-21', mode: 'edit', initialData },
     shallow: true
   })
   await wrapper.setProps({ open: true })
@@ -64,5 +64,15 @@ describe('FoodItemModal', () => {
     await vm.onSubmit()
 
     expect(fetchMock.mock.calls[0]![1].body.item.logged_at).toBe('2026-07-21T13:00:00.000Z')
+  })
+
+  it('says that another food replaced the item, without the old fluid', async () => {
+    const vm = await openEditor({ ...rice, name: 'Water', water_ml: 750 })
+    vm.handleSelectFoodFromSearch({ name: 'Rice', amount: 100, unit: 'g', calories: 130 })
+    await vm.onSubmit()
+
+    const { body } = fetchMock.mock.calls[0]![1]
+    expect(body.replaced).toBe(true)
+    expect(body.item).not.toHaveProperty('water_ml')
   })
 })

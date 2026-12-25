@@ -34,6 +34,13 @@ function coerceNumberOrZero(value: unknown) {
   return value
 }
 
+function foodValues(item: Record<string, any>) {
+  const fields = ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar', 'amount', 'unit']
+  return Object.fromEntries(
+    fields.filter((field) => item[field] !== undefined).map((field) => [field, item[field]])
+  )
+}
+
 const ItemSchema = z.object({
   id: z.preprocess((value) => (value === null ? undefined : value), z.string().optional()),
   name: z.string(),
@@ -57,6 +64,8 @@ const PatchSchema = z.object({
   // The item and its meal as the editor opened them. Older clients do not send these.
   original: z.record(z.any()).nullish(),
   originalMealType: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']).nullish().catch(null),
+  // The editor put another food from the database in this item's place
+  replaced: z.boolean().optional(),
   itemId: z.preprocess((value) => (value === null ? undefined : value), z.string().optional())
 })
 
@@ -75,7 +84,7 @@ export default defineEventHandler(async (event) => {
       message: `Invalid request body: ${err.message}`
     })
   }
-  const { action, item, itemId, original, originalMealType } = parsed
+  const { action, item, itemId, original, originalMealType, replaced } = parsed
   let mealType = parsed.mealType
 
   let nutrition: any
@@ -231,7 +240,10 @@ export default defineEventHandler(async (event) => {
 
     // Update the item and ensure it has an ID now
     updatedItems[index] = {
-      ...applyItemEdit(updatedItems[index], edit),
+      // A replacement is stored whole, also where its values equal those of the old food
+      ...applyItemEdit(updatedItems[index], replaced ? { ...edit, ...foodValues(item) } : edit, {
+        replaced
+      }),
       id: updatedItems[index].id || item.id || crypto.randomUUID(),
       ...(isFitbitItem && manuallyOverrodeTime ? { fitbitTimeDerived: false } : {}),
       ...(preserveManualMealOverride ? { fitbitMealDerived: false } : {}),
