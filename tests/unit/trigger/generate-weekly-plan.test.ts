@@ -825,6 +825,48 @@ describe('generateWeeklyPlan task', () => {
         await expectCalendarUntouched()
         expect(prisma.weeklyTrainingPlan.create).not.toHaveBeenCalled()
       })
+
+      it.each([
+        ['the draft was activated', { status: 'ACTIVE' }],
+        ['the week is of another plan', { id: 'plan-2' }]
+      ])('generates nothing when %s before the run started', async (_name, plan) => {
+        const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+        const draft = { id: 'plan-1', ...draftWeek.block.plan, ...plan }
+        vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue({
+          ...draftWeek,
+          block: { ...draftWeek.block, plan: draft }
+        } as any)
+        vi.mocked(prisma.$queryRaw).mockResolvedValue([draft])
+
+        await expect(
+          runGenerateWeeklyPlan({
+            userId: 'user-1',
+            trainingWeekId: 'week-1',
+            planId: 'plan-1',
+            preview: true
+          })
+        ).resolves.toMatchObject({ success: false, reason: 'PLAN_CHANGED' })
+
+        await expectCalendarUntouched()
+        expect(generateStructuredAnalysis).not.toHaveBeenCalled()
+      })
+
+      it('uses no other week when its own was replaced during the generation', async () => {
+        vi.mocked(prisma.trainingWeek.findUnique)
+          .mockResolvedValueOnce(draftWeek as any)
+          .mockResolvedValue(null)
+        vi.mocked(prisma.trainingWeek.findFirst).mockResolvedValue({
+          ...trainingWeek,
+          id: 'live-week'
+        } as any)
+
+        await expect(
+          runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1', preview: true })
+        ).resolves.toMatchObject({ success: false, skipped: true })
+
+        await expectCalendarUntouched()
+        expect(prisma.weeklyTrainingPlan.create).not.toHaveBeenCalled()
+      })
     })
 
     it('asks the AI nothing for a week of a plan that has already ended', async () => {

@@ -293,7 +293,7 @@ export default defineEventHandler(async (event) => {
       }
     )
 
-  let jobId: string | undefined
+  const jobIds: string[] = []
   let anchorLinks: Array<{ id: string; trainingWeekId: string | null }> = []
   try {
     // Unlink anchored workouts
@@ -308,7 +308,7 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    if (plan.blocks.length > 0) jobId = (await dispatchBlock(0)).id
+    if (plan.blocks.length > 0) jobIds.push((await dispatchBlock(0)).id)
   } catch (error) {
     // Nothing is queued: leave the draft as it was, and the current plan in place.
     await trainingPlanRepository.update(planId, userId, {
@@ -326,7 +326,7 @@ export default defineEventHandler(async (event) => {
 
   for (let i = 1; i < plan.blocks.length; i++) {
     try {
-      await dispatchBlock(i)
+      jobIds.push((await dispatchBlock(i)).id)
     } catch (error) {
       // The plan is under way; this block can be generated from the plan page.
       console.error(`Failed to queue generation for block ${plan.blocks[i]!.id}:`, error)
@@ -352,5 +352,9 @@ export default defineEventHandler(async (event) => {
     console.error(`Failed to archive the previous plans of plan ${planId}:`, error)
   }
 
-  return { success: true, ...(jobId ? { jobId } : {}) }
+  return {
+    success: true,
+    // One job per block, in their order. A block that could not be queued has none.
+    ...(jobIds.length > 0 ? { jobId: jobIds[0], jobIds } : {})
+  }
 })

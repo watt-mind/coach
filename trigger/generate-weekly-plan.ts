@@ -212,7 +212,7 @@ ${days}`,
   }
 }
 
-/** The draft was activated, or its activation was undone, while its week was generated. */
+/** The draft was activated, or its activation was undone, after its week was requested. */
 const PLAN_CHANGED_RESULT = { success: false, skipped: true, reason: 'PLAN_CHANGED' }
 const PLAN_ENDED_RESULT = { success: false, skipped: true, reason: 'PLAN_ENDED' }
 
@@ -223,6 +223,10 @@ export async function runGenerateWeeklyPlan(payload: {
   userInstructions?: string
   trainingWeekId?: string
   anchorWorkoutIds?: string[]
+  /** The plan that the week belonged to when it was requested. */
+  planId?: string
+  /** Whether a preview of a draft was requested. Only such a run saves one, and nothing else. */
+  preview?: boolean
   /** First YYYY-MM-DD that may receive a new workout. */
   planFromDate?: string
 }) {
@@ -275,21 +279,39 @@ export async function runGenerateWeeklyPlan(payload: {
   calendarEnd.setUTCDate(calendarEnd.getUTCDate() + (daysToPlan - 1))
   let effectiveDaysToPlan = daysToPlan
 
-  let hasPersistedWeek = false
+  // Read once, so that the week, its plan and the kind of run can't disagree later on.
+  const plannedWeek = trainingWeekId
+    ? await prisma.trainingWeek.findUnique({
+        where: { id: trainingWeekId },
+        include: { block: { include: { plan: { include: { goal: true } } } } }
+      })
+    : null
+  // The week of a draft is only shown in the draft; the live calendar stays as it is.
+  let isPreview = false
   if (trainingWeekId) {
-    const trainingWeek = await prisma.trainingWeek.findUnique({
-      where: { id: trainingWeekId }
-    })
-    if (trainingWeek) {
-      hasPersistedWeek = true
-      calendarStart = new Date(formatDateUTC(trainingWeek.startDate))
-      calendarEnd = new Date(formatDateUTC(trainingWeek.endDate))
-      effectiveDaysToPlan =
-        Math.round((calendarEnd.getTime() - calendarStart.getTime()) / 86400000) + 1
-    } else {
+    if (!plannedWeek) {
       logger.warn('The planned week no longer exists, skipping generation', { trainingWeekId })
       return PLAN_ENDED_RESULT
     }
+    const { plan: masterPlan } = plannedWeek.block
+    if (hasPlanEnded(masterPlan.status)) {
+      logger.log('The plan of this week has ended, skipping generation', { trainingWeekId })
+      return PLAN_ENDED_RESULT
+    }
+    isPreview = payload.preview ?? isPreviewOnlyPlan(masterPlan)
+    if (
+      isPreviewOnlyPlan(masterPlan) !== isPreview ||
+      (payload.planId && masterPlan.id !== payload.planId)
+    ) {
+      logger.warn('The plan changed since this week was requested, skipping generation', {
+        trainingWeekId
+      })
+      return PLAN_CHANGED_RESULT
+    }
+    calendarStart = new Date(formatDateUTC(plannedWeek.startDate))
+    calendarEnd = new Date(formatDateUTC(plannedWeek.endDate))
+    effectiveDaysToPlan =
+      Math.round((calendarEnd.getTime() - calendarStart.getTime()) / 86400000) + 1
   }
 
   // PlannedWorkout, Wellness and WeeklyTrainingPlan dates are calendar days: compare them with
@@ -503,47 +525,24 @@ export async function runGenerateWeeklyPlan(payload: {
   let planContext = ''
   let weekVolumeTargetMinutes: number | null = null
   let weekTssTarget: number | null = null
-  // The week of a draft is only shown in the draft; the live calendar stays as it is.
-  let isPreview = false
-  if (trainingWeekId) {
-    const fullContext = await prisma.trainingWeek.findUnique({
-      where: { id: trainingWeekId },
-      include: {
-        block: {
-          include: {
-            plan: {
-              include: { goal: true }
-            }
-          }
-        }
-      }
-    })
-
-    if (fullContext && hasPlanEnded(fullContext.block.plan.status)) {
-      logger.log('The plan of this week has ended, skipping generation', { trainingWeekId })
-      return PLAN_ENDED_RESULT
-    }
-
-    if (fullContext) {
-      isPreview = isPreviewOnlyPlan(fullContext.block.plan)
-      weekVolumeTargetMinutes = fullContext.volumeTargetMinutes || null
-      weekTssTarget = fullContext.tssTarget || null
-      planContext = `
+  if (plannedWeek) {
+    weekVolumeTargetMinutes = plannedWeek.volumeTargetMinutes || null
+    weekTssTarget = plannedWeek.tssTarget || null
+    planContext = `
 CONTEXT FROM MASTER PLAN:
-- Plan Name: ${fullContext.block.plan.name || fullContext.block.plan.goal?.title || 'Custom Plan'}
-- Current Block: "${fullContext.block.name}" (${fullContext.block.type} Phase)
-- Block Focus: ${fullContext.block.primaryFocus}
-- Current Week: Week ${fullContext.weekNumber} of ${fullContext.block.durationWeeks} in this block.
-- Week Focus: ${fullContext.focus || 'Standard Progression'}
-- Target Weekly Volume: ${Math.round(fullContext.volumeTargetMinutes / 60)} hours
+- Plan Name: ${plannedWeek.block.plan.name || plannedWeek.block.plan.goal?.title || 'Custom Plan'}
+- Current Block: "${plannedWeek.block.name}" (${plannedWeek.block.type} Phase)
+- Block Focus: ${plannedWeek.block.primaryFocus}
+- Current Week: Week ${plannedWeek.weekNumber} of ${plannedWeek.block.durationWeeks} in this block.
+- Week Focus: ${plannedWeek.focus || 'Standard Progression'}
+- Target Weekly Volume: ${Math.round(plannedWeek.volumeTargetMinutes / 60)} hours
 - Target Weekly TSS: ${weekTssTarget ?? 'not set'}
 `
-      if (fullContext.block.plan.customInstructions) {
-        planContext += `- Athlete's instructions for the whole plan: ${fullContext.block.plan.customInstructions}\n`
-      }
-      // Override phase instruction with strict block context
-      phaseInstruction = `\nCURRENT PHASE: ${fullContext.block.type}. Focus strictly on ${fullContext.block.primaryFocus}. This is Week ${fullContext.weekNumber} of the block.`
+    if (plannedWeek.block.plan.customInstructions) {
+      planContext += `- Athlete's instructions for the whole plan: ${plannedWeek.block.plan.customInstructions}\n`
     }
+    // Override phase instruction with strict block context
+    phaseInstruction = `\nCURRENT PHASE: ${plannedWeek.block.type}. Focus strictly on ${plannedWeek.block.primaryFocus}. This is Week ${plannedWeek.weekNumber} of the block.`
   }
 
   if (!phaseInstruction && primaryGoal) {
@@ -1060,25 +1059,23 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       }
     | undefined
 
-  // If explicitly passed, verify it exists and use it
+  // A week that was asked for is the only one these workouts may go to
   if (targetTrainingWeekId) {
     const verifiedWeek = await prisma.trainingWeek.findUnique({
       where: { id: targetTrainingWeekId }
     })
     if (!verifiedWeek) {
-      logger.warn('Explicitly passed trainingWeekId not found in DB', { trainingWeekId })
-      targetTrainingWeekId = undefined // Fallback to search logic
-    } else {
-      targetTrainingWeekRange = {
-        start: getStartOfLocalDateUTC(timezone, verifiedWeek.startDate.toISOString().slice(0, 10)),
-        end: getEndOfLocalDateUTC(timezone, verifiedWeek.endDate.toISOString().slice(0, 10))
-      }
-      logger.log('Using explicitly passed TrainingWeek ID', { trainingWeekId })
+      logger.warn('The planned week was deleted during generation, skipping persistence', {
+        trainingWeekId
+      })
+      return PLAN_ENDED_RESULT
     }
-  }
-
-  // If not found or not passed, search for it
-  if (!targetTrainingWeekId) {
+    targetTrainingWeekRange = {
+      start: getStartOfLocalDateUTC(timezone, verifiedWeek.startDate.toISOString().slice(0, 10)),
+      end: getEndOfLocalDateUTC(timezone, verifiedWeek.endDate.toISOString().slice(0, 10))
+    }
+    logger.log('Using explicitly passed TrainingWeek ID', { trainingWeekId })
+  } else {
     // Find the TrainingWeek ID to link these workouts to, if possible
     const trainingWeek = await prisma.trainingWeek.findFirst({
       where: {
@@ -1103,13 +1100,6 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         end: getEndOfLocalDateUTC(timezone, trainingWeek.endDate.toISOString().slice(0, 10))
       }
     }
-  }
-
-  if (hasPersistedWeek && !targetTrainingWeekId) {
-    logger.warn('The planned week was deleted during generation, skipping persistence', {
-      trainingWeekId
-    })
-    return PLAN_ENDED_RESULT
   }
 
   if (workoutsToCreate.length === 0) {
@@ -1316,6 +1306,8 @@ export const generateWeeklyPlanTask = task({
     userInstructions?: string
     trainingWeekId?: string
     anchorWorkoutIds?: string[]
+    planId?: string
+    preview?: boolean
     planFromDate?: string
   }) => {
     return runGenerateWeeklyPlan(payload)
