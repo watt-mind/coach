@@ -304,7 +304,7 @@
             >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
-            color="warning"
+            color="error"
             :loading="clearingSchedule"
             @click="
               () => {
@@ -342,7 +342,7 @@
             >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
-            color="warning"
+            color="error"
             :loading="clearingPastSchedule"
             @click="
               () => {
@@ -380,7 +380,7 @@
             >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
-            color="warning"
+            color="error"
             :loading="clearingOrphanedSchedule"
             @click="
               () => {
@@ -417,7 +417,7 @@
             >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
-            color="warning"
+            color="error"
             :loading="wipingProfiles"
             @click="
               () => {
@@ -454,7 +454,7 @@
             >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
-            color="warning"
+            color="error"
             :loading="wipingAnalysis"
             @click="
               () => {
@@ -494,7 +494,7 @@
             >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
-            color="warning"
+            color="error"
             :loading="wipingSyncedActivities"
             @click="
               () => {
@@ -534,7 +534,7 @@
             >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
-            color="warning"
+            color="error"
             :loading="wipingWellness"
             @click="
               () => {
@@ -574,7 +574,7 @@
             >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
-            color="warning"
+            color="error"
             :loading="wipingNutrition"
             @click="
               () => {

@@ -1,4 +1,6 @@
 import './init'
+import { checkQuota } from '../server/utils/quotas/engine'
+import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
@@ -16,7 +18,10 @@ interface ImplementationGuide {
 export const generateImplementationGuideTask = task({
   id: 'generate-implementation-guide',
   maxDuration: 300,
-  run: async (payload: { userId: string; recommendationId: string }) => {
+  run: async (
+    payload: { userId: string; recommendationId: string; requestedAt?: string },
+    context?: any
+  ) => {
     const { userId, recommendationId } = payload
 
     logger.log('Starting implementation guide generation', { userId, recommendationId })
@@ -26,6 +31,24 @@ export const generateImplementationGuideTask = task({
 
     if (!recommendation) {
       throw new Error('Recommendation not found')
+    }
+
+    // A run takes one unit, also when it is retried after the model has answered.
+    const isQuotaCounted = await hasRetriedRunUsage({
+      userId: userId,
+      entityId: recommendationId,
+      operation: 'generate_implementation_guide',
+      requestedAt: payload.requestedAt,
+      attemptNumber: context?.ctx?.attempt?.number
+    })
+    try {
+      if (!isQuotaCounted) await checkQuota(userId, 'generate_implementation_guide')
+    } catch (quotaError: any) {
+      if (quotaError.statusCode === 429) {
+        logger.warn('Quota exceeded for generate_implementation_guide', { userId: userId })
+        return { success: false, reason: 'QUOTA_EXCEEDED' }
+      }
+      throw quotaError
     }
 
     // 2. Construct Prompt
@@ -74,6 +97,7 @@ JSON object matching the structure.`
       operation: 'generate_implementation_guide',
       entityType: 'Recommendation',
       entityId: recommendationId,
+      counted: !isQuotaCounted,
       onUsageLogged: (id) => {
         usageId = id
       }

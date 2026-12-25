@@ -693,7 +693,9 @@
   const isRailSurface = computed(() => !isBottomSurface.value)
   const surfaceOpen = computed(() => (isBottomSurface.value ? props.open : true))
   const rootContainerClass = computed(() =>
-    isBottomSurface.value ? 'fixed inset-x-0 bottom-0 z-[70] sm:inset-x-4 sm:bottom-4' : 'h-full'
+    isBottomSurface.value
+      ? 'fixed inset-x-0 bottom-[var(--tab-bar,0px)] z-[70] sm:inset-x-4 sm:bottom-[calc(1rem+var(--tab-bar,0px))]'
+      : 'h-full'
   )
   const shellClass = computed(() =>
     isBottomSurface.value

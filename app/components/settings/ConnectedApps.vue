@@ -1,5 +1,12 @@
 <template>
   <div class="space-y-8">
+    <UAlert
+      v-if="coachingStore.isCoachingMode"
+      color="warning"
+      variant="soft"
+      icon="i-ph-warning-bold"
+      :title="t('apps_coaching_mode')"
+    />
     <section v-for="group in serviceGroups" :key="group.title" class="space-y-3">
       <h2 class="text-lg font-semibold text-highlighted">{{ group.title }}</h2>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
@@ -64,7 +71,7 @@
                   <UButton
                     color="neutral"
                     variant="outline"
-                    :disabled="service.disabled"
+                    :disabled="service.disabled || coachingStore.isCoachingMode"
                     :icon="service.id === 'telegram' ? 'i-ph-paper-plane-tilt-bold' : undefined"
                     @click="
                       () => {
@@ -88,6 +95,7 @@
                     variant="link"
                     size="xs"
                     :padded="false"
+                    :disabled="coachingStore.isCoachingMode"
                     @click="
                       () => {
                         trackIntegrationConnectStart('intervals')
@@ -533,6 +541,7 @@
 
   const { t } = useTranslate('settings')
   const { signIn } = useAuth()
+  const coachingStore = useCoachingStore()
   const { trackIntegrationConnectStart } = useAnalytics()
   const { formatRelativeTime } = useFormat()
   const advancedSyncModalOpen = ref(false)
@@ -900,6 +909,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'intervals')
       }
     ]
@@ -920,6 +930,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'wahoo')
       }
     ]
@@ -938,6 +949,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'whoop')
       }
     ]
@@ -956,6 +968,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'oura')
       }
     ]
@@ -974,6 +987,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'withings')
       }
     ]
@@ -992,6 +1006,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'yazio')
       }
     ]
@@ -1010,6 +1025,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'fitbit')
       }
     ]
@@ -1028,6 +1044,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'hevy')
       }
     ]
@@ -1054,6 +1071,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'liftosaur')
       }
     ]
@@ -1072,6 +1090,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'strava')
       }
     ]
@@ -1083,6 +1102,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'rouvy')
       }
     ]
@@ -1101,6 +1121,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'polar')
       }
     ]
@@ -1119,6 +1140,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'garmin')
       }
     ]
@@ -1144,6 +1166,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'ultrahuman')
       }
     ]
@@ -1155,6 +1178,7 @@
         label: t.value('apps_disconnect'),
         icon: 'i-ph-trash-bold',
         color: 'error' as const,
+        disabled: coachingStore.isCoachingMode,
         onSelect: () => emit('disconnect', 'telegram')
       }
     ]

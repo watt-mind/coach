@@ -787,7 +787,9 @@
                   provider: getProviderName(provider)
                 }
               )
-            : tr('apps_toast_sync_failed_desc', `Failed to sync ${provider}`, { provider })),
+            : tr('apps_toast_sync_failed_desc', `Failed to sync ${getProviderName(provider)}`, {
+                provider: getProviderName(provider)
+              })),
         color: conflict ? 'warning' : 'error'
       })
     } finally {

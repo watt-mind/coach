@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client'
 import { v4 as uuidv4 } from 'uuid'
+import { copyChatFiles, hasPrivateChatFiles } from '../../utils/chat-files'
 import { buildLegacyAdapterWriteData } from '../../utils/canonical-planned-workout-write'
 
 /**
@@ -36,7 +37,7 @@ export class UserUniverseImporter {
 
     const email = universe.profile.email
 
-    return await this.prisma.$transaction(
+    const user = await this.prisma.$transaction(
       async (tx: any) => {
         // 1. Handle existing user by email
         const existingUser = await tx.user.findUnique({ where: { email } })
@@ -82,6 +83,21 @@ export class UserUniverseImporter {
         timeout: 60000 // Extend timeout for large imports
       }
     )
+
+    if (targetUserId !== originalUserId && hasPrivateChatFiles()) {
+      await this.importChatFiles(universe, originalUserId, targetUserId)
+    }
+    return user
+  }
+
+  /** Files belong to the account in their address, so a copy of the account needs its own. */
+  private async importChatFiles(universe: any, fromUserId: string, toUserId: string) {
+    const messages = (universe.ai?.rooms ?? []).flatMap((room: any) => room.messages ?? [])
+    for (const { id, files } of messages) {
+      if (!Array.isArray(files) || files.length === 0) continue
+      const copied = await copyChatFiles(files, fromUserId, toUserId)
+      await this.prisma.chatMessage.update({ where: { id }, data: { files: copied } })
+    }
   }
 
   /**

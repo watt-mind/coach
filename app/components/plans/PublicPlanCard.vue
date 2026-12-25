@@ -1,6 +1,6 @@
 <template>
   <article
-    class="relative rounded-xl border border-default bg-default p-5 transition-colors hover:border-primary sm:p-6"
+    class="relative rounded-xl border border-default bg-default p-4 transition-colors hover:border-primary sm:p-6"
   >
     <div class="flex flex-wrap items-start gap-x-4 gap-y-3">
       <UiSportIcon :type="plan.primarySport" class="mt-0.5 shrink-0" />

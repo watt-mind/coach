@@ -1104,7 +1104,7 @@ async function buildTeamHeatmap(
   const [users, wellness] = await Promise.all([
     prisma.user.findMany({
       where: { id: { in: userIds } },
-      select: { id: true, name: true, email: true }
+      select: { id: true, name: true }
     }),
     prisma.wellness.findMany({
       where: {
@@ -1120,9 +1120,7 @@ async function buildTeamHeatmap(
     })
   ])
 
-  const names = new Map(
-    users.map((entry) => [entry.id, entry.name || entry.email || 'Unknown athlete'])
-  )
+  const names = new Map(users.map((entry) => [entry.id, entry.name || 'Unknown athlete']))
   const xLabels = buildDailyBuckets(startDate, endDate)
   const yLabels = users
     .map((entry) => names.get(entry.id) || 'Unknown athlete')
@@ -1164,11 +1162,9 @@ async function buildTeamComparisonChart(
   const mode = presetOptions.mode as string
   const users = await prisma.user.findMany({
     where: { id: { in: userIds } },
-    select: { id: true, name: true, email: true }
+    select: { id: true, name: true }
   })
-  const names = new Map(
-    users.map((entry) => [entry.id, entry.name || entry.email || 'Unknown athlete'])
-  )
+  const names = new Map(users.map((entry) => [entry.id, entry.name || 'Unknown athlete']))
 
   if (mode === 'compliance') {
     const planned = await prisma.plannedWorkout.findMany({

@@ -81,7 +81,7 @@
             </div>
           </div>
 
-          <div v-if="data?.tier === 'FREE' && !isTrialActive" class="p-3 rounded-lg bg-muted">
+          <div v-if="data?.effectiveTier === 'FREE'" class="p-3 rounded-lg bg-muted">
             <div class="flex items-center justify-between gap-3">
               <div class="flex-1">
                 <p class="text-xs font-semibold text-primary mb-0.5">
@@ -152,10 +152,7 @@
     lazy: true
   }) as any
 
-  const isTrialActive = computed(() => {
-    if (!data.value?.trialEndsAt) return false
-    return new Date(data.value.trialEndsAt) > new Date()
-  })
+  const isTrialActive = computed(() => Boolean(data.value?.isTrialActive))
 
   const trialEndsAtLabel = computed(() => {
     if (!data.value?.trialEndsAt) return ''

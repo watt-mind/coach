@@ -29,7 +29,7 @@ const h = vi.hoisted(() => ({
       updateMany: vi.fn(),
       deleteMany: vi.fn()
     },
-    session: { findUnique: vi.fn(), deleteMany: vi.fn() },
+    session: { findUnique: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
     user: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     oAuthAuthCode: { deleteMany: vi.fn() },
     oAuthToken: { deleteMany: vi.fn() },
@@ -215,6 +215,14 @@ describe('provider callback', () => {
       model.findUnique.mockResolvedValue(null)
     }
     h.prisma.$transaction.mockImplementation((run: any) => run(h.prisma))
+    h.prisma.account.create.mockImplementation(async ({ data }: any) => data)
+    h.prisma.account.update.mockImplementation(async ({ data }: any) => data)
+    // The open sessions of a user, seen through the lookup by token that each test sets up.
+    h.prisma.session.findMany.mockImplementation(async ({ where }: any) => {
+      const row = await h.prisma.session.findUnique({ where: { sessionToken: 'current' } })
+      const isOpen = row && row.expires > new Date() && (row.user.id ?? 'user-1') === where.userId
+      return isOpen ? [{ sessionToken: 'current' }] : []
+    })
     h.prisma.user.updateMany.mockResolvedValue({ count: 0 })
     for (const ended of [
       h.prisma.account.updateMany,
@@ -403,6 +411,20 @@ describe('provider callback', () => {
     expect(h.adapter.createUser).not.toHaveBeenCalled()
   })
 
+  it('gets no session when its login is suspended after the check (CW-1257)', async () => {
+    h.event = eventWith()
+    h.adapter.getUserByAccount.mockResolvedValue(active)
+    h.prisma.account.findUnique
+      .mockResolvedValueOnce({ confirmationRequiredAt: null, user: active })
+      .mockResolvedValueOnce({ confirmationRequiredAt: new Date() })
+
+    expect((await signIn('strava')).redirect).toContain('OAuthAccountNotLinked')
+
+    expect(h.prisma.session.deleteMany).toHaveBeenCalledExactlyOnceWith({
+      where: { sessionToken: 'new-session' }
+    })
+  })
+
   it('creates an account for an unknown email', async () => {
     expect((await signIn('strava')).redirect).toBe('/dashboard')
     expect(h.adapter.createUser).toHaveBeenCalled()
@@ -448,10 +470,33 @@ describe('provider callback', () => {
         user: { id: 'user-1' }
       })
       expect((await signIn('intervals', { session: 'current' })).redirect).toBe('/dashboard')
-      expect(h.adapter.linkAccount).toHaveBeenCalledWith(
-        expect.objectContaining({ userId: 'user-1' })
+      expect(h.prisma.account.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ userId: 'user-1' })
+      })
+      expect(h.prisma.$queryRaw.mock.calls[0]![0].join('?')).toMatch(/"User".*FOR UPDATE/)
+      expect(h.prisma.$queryRaw.mock.invocationCallOrder[0]!).toBeLessThan(
+        h.prisma.session.findMany.mock.invocationCallOrder[0]!
       )
     })
+
+    it.each(['intervals', 'google'])(
+      'links nothing for %s when the session ends in the meantime',
+      async (provider) => {
+        session(60_000)
+        h.adapter.getSessionAndUser.mockResolvedValue({
+          session: { sessionToken: 'current', expires: new Date() },
+          user: { id: 'user-1' }
+        })
+        h.prisma.session.findMany.mockResolvedValue([])
+        const raw = { email_verified: true }
+        expect((await signIn(provider, { raw, session: 'current' })).redirect).toContain(
+          'error=OAuthAccountNotLinked'
+        )
+        expect(h.prisma.account.create).not.toHaveBeenCalled()
+        expect(h.adapter.linkAccount).not.toHaveBeenCalled()
+        expect(h.adapter.createSession).not.toHaveBeenCalled()
+      }
+    )
 
     it('does not fall back to the email when next-auth sees no session', async () => {
       session(60_000)
@@ -897,6 +942,22 @@ describe('provider callback', () => {
           expect.objectContaining({ data: { confirmationRequiredAt: null } })
         )
       })
+
+      it('gets no new session when the old one ends in the meantime', async () => {
+        session('user-1')
+        h.adapter.getSessionAndUser.mockResolvedValue(null)
+        expect((await signIn('intervals', { session: 'current' })).redirect).toContain(
+          'OAuthAccountNotLinked'
+        )
+        expect(h.adapter.createSession).not.toHaveBeenCalled()
+
+        h.prisma.account.update.mockClear()
+        h.prisma.session.findMany.mockResolvedValue([])
+        expect((await signIn('intervals', { session: 'current' })).redirect).toContain(
+          'OAuthAccountNotLinked'
+        )
+        expect(h.prisma.account.update).not.toHaveBeenCalled()
+      })
     })
 
     describe('from sign-up to connecting the first method again', () => {
@@ -954,6 +1015,9 @@ describe('provider callback', () => {
           const row = rows.sessions.find((session) => matches(session, where))
           return row ? { ...row, user: userOf(row) } : null
         })
+        prisma.session.findMany.mockImplementation(async ({ where }: any) =>
+          rows.sessions.filter((row) => row.userId === where.userId)
+        )
         prisma.session.deleteMany.mockImplementation(removeFrom('sessions'))
         prisma.integration.findUnique.mockImplementation(
           async ({ where }: any) =>

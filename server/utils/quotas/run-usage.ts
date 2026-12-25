@@ -7,7 +7,8 @@ import { prisma } from '../db'
 export async function hasRetriedRunUsage(options: {
   userId: string
   entityId: string
-  operation: string
+  /** Several when one unit covers calls that are logged under different operations. */
+  operation: string | string[]
   requestedAt?: string
   attemptNumber?: number
 }): Promise<boolean> {
@@ -17,7 +18,7 @@ export async function hasRetriedRunUsage(options: {
     where: {
       userId: options.userId,
       entityId: options.entityId,
-      operation: options.operation,
+      operation: Array.isArray(options.operation) ? { in: options.operation } : options.operation,
       success: true,
       counted: true,
       createdAt: { gte: new Date(options.requestedAt) }

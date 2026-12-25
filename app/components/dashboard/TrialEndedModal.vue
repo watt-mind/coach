@@ -120,7 +120,8 @@
     await userStore.fetchUser()
     const user = userStore.user
     if (!user?.trialEndsAt || user.subscriptionTier !== 'FREE') return
-    if (userStore.isTrialActive) return
+    // From a partner grant or lifetime access, for example.
+    if (userStore.hasMinimumTier('SUPPORTER')) return
     if (wasDismissed()) return
 
     const trialEnd = new Date(user.trialEndsAt)

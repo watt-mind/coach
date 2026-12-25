@@ -8,7 +8,7 @@
     <div class="public-wrap py-10 lg:py-16">
       <h1 class="public-title">{{ t('common_unavailable') }}</h1>
       <p class="public-lead mt-4">{{ message }}</p>
-      <UButton :to="localePath('/')" size="xl" class="mt-8 min-h-11">
+      <UButton :to="localePath('/')" size="xl" class="public-action mt-8">
         {{ t('common_go_home') }}
       </UButton>
     </div>

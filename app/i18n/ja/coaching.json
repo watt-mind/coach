@@ -380,6 +380,7 @@
   "athletes_modal_share_desc": "Facebookグループ、ニュースレター、コミュニティチャットに投稿できる参加リンクを作成します。アカウントを持つ人は誰でも参加できます。",
   "athletes_modal_best_for": "おすすめの用途",
   "athletes_modal_best_for_desc": "Facebookグループ、WhatsAppコミュニティ、ウェブサイトのボタン、すでに Coach Watts を使うアスリート向けの案内投稿。",
+  "athletes_modal_email_tab": "メール",
   "athletes_modal_email_desc": "アスリートに安全な参加リンクを送ります。相手は自分のアカウントをあなたに直接接続できます。",
   "athletes_modal_code_desc": "アスリートが「マイチーム」ページから個人のコーチコードを共有している場合に使います。",
   "athletes_modal_email_label": "アスリートのメール",

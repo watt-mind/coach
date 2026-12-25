@@ -28,7 +28,7 @@
         <div class="mt-8 flex flex-wrap gap-3">
           <UButton
             size="xl"
-            class="min-h-12 px-6"
+            class="public-action"
             @click="
               () => {
                 void scrollToForm()
@@ -43,7 +43,7 @@
             color="neutral"
             variant="outline"
             size="xl"
-            class="min-h-12 px-5"
+            class="public-action"
           >
             {{ t('log_in_instead') }}
           </UButton>
@@ -53,7 +53,7 @@
             color="neutral"
             variant="outline"
             size="xl"
-            class="min-h-12 px-5"
+            class="public-action"
           >
             {{ t('view_coach_page') }}
           </UButton>
@@ -143,7 +143,7 @@
             <li
               v-for="offer in section.content.offers"
               :key="offer.id"
-              class="flex flex-col items-start rounded-xl border bg-default p-6 break-words"
+              class="flex flex-col items-start rounded-xl border bg-default p-4 break-words sm:p-6"
               :class="offer.highlighted ? 'border-primary' : 'border-default'"
             >
               <div class="flex w-full flex-wrap items-center justify-between gap-2">
@@ -171,7 +171,7 @@
                   color="neutral"
                   variant="outline"
                   size="xl"
-                  class="min-h-12 px-5"
+                  class="public-action"
                 >
                   {{ offer.ctaLabel || t('learn_more') }}
                 </UButton>
@@ -180,7 +180,7 @@
                   color="neutral"
                   variant="outline"
                   size="xl"
-                  class="min-h-12 px-5"
+                  class="public-action"
                   @click="
                     () => {
                       void scrollToForm()
@@ -282,7 +282,7 @@
             <div v-if="!ownerMode" class="flex flex-wrap gap-3">
               <UButton
                 size="xl"
-                class="min-h-12 px-6"
+                class="public-action"
                 :loading="submitting"
                 @click="
                   () => {
@@ -298,7 +298,7 @@
                 color="neutral"
                 variant="outline"
                 size="xl"
-                class="min-h-12 px-5"
+                class="public-action"
               >
                 {{ t('log_in_instead') }}
               </UButton>
@@ -313,7 +313,7 @@
         >
           <UButton
             size="xl"
-            class="min-h-12 px-6"
+            class="public-action"
             @click="
               () => {
                 void scrollToForm()

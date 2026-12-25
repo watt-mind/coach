@@ -130,7 +130,7 @@
                     >
                   </h3>
                 </div>
-                <div class="flex gap-2 shrink-0 self-end sm:self-auto">
+                <div class="flex flex-wrap justify-end gap-2 self-end sm:shrink-0 sm:self-auto">
                   <template v-if="editingIndex !== index">
                     <UButton
                       v-if="!item.content.isDefault"
@@ -2597,7 +2597,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('sports_toast_autodetect_failed_title'),
-        description: error.message || t.value('sports_toast_autodetect_failed_desc'),
+        description: t.value('sports_toast_autodetect_failed_desc'),
         color: 'error'
       })
     } finally {

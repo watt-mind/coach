@@ -180,4 +180,16 @@ describe('GET /api/profile/dashboard', () => {
       })
     )
   })
+
+  it("reads no wellness after the athlete's today (CW-1247)", async () => {
+    vi.mocked(prisma.wellness.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.dailyMetric.findFirst).mockResolvedValue(null)
+
+    const handler = await getHandler()
+    await handler({} as any)
+
+    for (const [query] of vi.mocked(prisma.wellness.findFirst).mock.calls) {
+      expect((query as any).where.date.lte).toEqual(new Date('2026-07-21T00:00:00.000Z'))
+    }
+  })
 })

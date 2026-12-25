@@ -27,7 +27,7 @@ const mount = async (page: any) => {
   })
   await vi.waitFor(async () => {
     await flushPromises()
-    expect(wrapper.text()).toMatch(/My (key|app)/)
+    expect(wrapper.text()).toMatch(/My (key|app)|dev_keys_coaching_mode/)
   })
   return wrapper
 }

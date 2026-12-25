@@ -8,7 +8,7 @@
           :class="[
             'min-h-11 rounded-lg px-3 sm:px-5 text-sm font-semibold transition-colors',
             billingInterval === 'monthly'
-              ? 'bg-primary text-inverted'
+              ? 'bg-default text-highlighted ring-1 ring-default'
               : 'text-muted hover:text-highlighted'
           ]"
           @click="
@@ -25,7 +25,7 @@
           :class="[
             'min-h-11 rounded-lg px-3 sm:px-5 text-sm font-semibold transition-colors flex items-center gap-2',
             billingInterval === 'annual'
-              ? 'bg-primary text-inverted'
+              ? 'bg-default text-highlighted ring-1 ring-default'
               : 'text-muted hover:text-highlighted'
           ]"
           @click="
@@ -92,7 +92,7 @@
         v-for="plan in displayedPlans"
         :key="plan.key"
         :class="[
-          'relative flex flex-col overflow-hidden rounded-xl border bg-default p-6 sm:p-7',
+          'relative flex flex-col overflow-hidden rounded-xl border bg-default p-4 sm:p-6',
           getCardClass(plan),
           getPlanOrderClass(plan)
         ]"

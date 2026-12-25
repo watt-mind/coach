@@ -434,10 +434,15 @@
         <UTabs
           v-model="inviteTab"
           :content="false"
+          :ui="{ leadingIcon: 'hidden sm:block' }"
           :items="[
             { label: t('athletes_share_link'), icon: 'i-ph-link-bold', value: 'share' },
             { label: t('team_quickadd_tab_by_code'), icon: 'i-ph-ticket-bold', value: 'code' },
-            { label: 'Email', icon: 'i-ph-envelope-simple-bold', value: 'email' }
+            {
+              label: t('athletes_modal_email_tab'),
+              icon: 'i-ph-envelope-simple-bold',
+              value: 'email'
+            }
           ]"
         />
 

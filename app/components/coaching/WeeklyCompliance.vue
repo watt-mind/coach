@@ -133,7 +133,12 @@
             <tr v-if="expandedAthleteId === athlete.id">
               <td :colspan="weekDays.length + 1" class="p-6 bg-muted border-b border-default">
                 <div class="max-w-4xl">
-                  <CoachingAthleteCard :athlete="athlete.fullData || athlete" />
+                  <CoachingAthleteCard
+                    :athlete="athlete.fullData || athlete"
+                    @view="viewAthlete"
+                    @message="messageAthlete"
+                    @act-as="actAsAthlete"
+                  />
                 </div>
               </td>
             </tr>
@@ -157,6 +162,19 @@
   const { formatLocalizedDate } = useLocalizedDate()
   const { t } = useTranslate('coaching')
   const expandedAthleteId = ref<string | null>(null)
+  const { messageAthlete } = useCoachingMessageAthlete()
+  const coachingStore = useCoachingStore()
+
+  function viewAthlete(athlete: any) {
+    void navigateTo(`/coaching/athletes/${athlete.id}`)
+  }
+
+  function actAsAthlete(athlete: any) {
+    coachingStore.startActingAs(
+      athlete.id,
+      athlete.name || athlete.email || t.value('team_role_athlete')
+    )
+  }
 
   function toggleExpand(id: string) {
     if (expandedAthleteId.value === id) {

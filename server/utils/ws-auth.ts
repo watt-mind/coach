@@ -16,6 +16,8 @@ type WsTokenPayload = {
   scopes: string[] | null
   /** Signed-in account when it is viewing as `sub` (coach or admin). */
   act?: string
+  /** App whose OAuth token minted this one. */
+  app?: string
 }
 
 export type WsAuthResult = {
@@ -24,6 +26,8 @@ export type WsAuthResult = {
   scopes: string[] | null
   /** Signed-in account when it is viewing as `userId`. */
   actorId?: string
+  /** App whose OAuth token opened the socket. */
+  appId?: string
 }
 
 function getWsAuthSecret() {
@@ -37,11 +41,13 @@ function getWsAuthSecret() {
 /**
  * @param scopes - OAuth scopes to embed, or `null` for unrestricted session/API-key access.
  * @param actorId - The signed-in account when it is viewing as `userId`.
+ * @param appId - The app whose OAuth token asks for it.
  */
 export function generateWsToken(
   userId: string,
   scopes: string[] | null = null,
-  actorId?: string
+  actorId?: string,
+  appId?: string
 ): string {
   const secret = getWsAuthSecret()
   if (!secret) {
@@ -54,7 +60,8 @@ export function generateWsToken(
     exp: Date.now() + WS_TOKEN_TTL_MS,
     nonce: randomBytes(8).toString('hex'),
     scopes,
-    ...(actorId ? { act: actorId } : {})
+    ...(actorId ? { act: actorId } : {}),
+    ...(appId ? { app: appId } : {})
   }
 
   const payloadB64 = Buffer.from(JSON.stringify(payload)).toString('base64url')
@@ -98,7 +105,8 @@ export function verifyWsToken(token: string): WsAuthResult | null {
     return {
       userId: payload.sub,
       scopes: scopes === null ? null : Array.isArray(scopes) ? scopes : [],
-      ...(payload.act ? { actorId: payload.act } : {})
+      ...(payload.act ? { actorId: payload.act } : {}),
+      ...(payload.app ? { appId: payload.app } : {})
     }
   } catch {
     return null

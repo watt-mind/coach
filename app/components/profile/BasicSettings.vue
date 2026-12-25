@@ -573,6 +573,7 @@
   import { countries } from '~/utils/countries'
   import { cmToFtIn, ftInToCm, LBS_TO_KG } from '~/utils/metrics'
   import { useTranslate } from '@tolgee/vue'
+  import { LOGIN_LINK_QUERY, LOGIN_LINK_RESULTS, type LoginLinkResult } from '#shared/login-link'
   import { uiLanguageFormValue } from '#shared/ui-locale'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
   import { currentDateLocale } from '~/utils/date-locale'
@@ -620,6 +621,8 @@
   const emit = defineEmits(['update:modelValue', 'autodetect', 'navigate'])
   const { formatDateUTC } = useFormat()
   const { signIn } = useAuth()
+  const route = useRoute()
+  const router = useRouter()
 
   const { $tolgee } = useNuxtApp()
 
@@ -639,7 +642,9 @@
 
   const localProfile = ref(toFormProfile(props.modelValue))
 
-  const intervalsOauthEnabled = useRuntimeConfig().public.intervalsOauthEnabled !== false
+  const { public: publicConfig } = useRuntimeConfig()
+  const intervalsOauthEnabled = publicConfig.intervalsOauthEnabled !== false
+  const appleSignInEnabled = Boolean(publicConfig.appleSignInEnabled)
 
   const loginMethods = computed(() => {
     const accounts = props.modelValue?.accounts || []
@@ -656,12 +661,22 @@
 
     return [
       {
+        id: 'apple',
+        name: 'Apple',
+        icon: 'i-simple-icons-apple',
+        iconClass: 'text-highlighted',
+        ...signInState('apple'),
+        isIntegrated: false,
+        isAvailable: appleSignInEnabled
+      },
+      {
         id: 'google',
         name: 'Google',
         icon: 'i-simple-icons-google',
         iconClass: 'text-highlighted',
         ...signInState('google'),
-        isIntegrated: false // Google is login-only for now
+        isIntegrated: false, // Google is login-only for now
+        isAvailable: true
       },
       {
         id: 'strava',
@@ -669,7 +684,8 @@
         icon: 'i-simple-icons-strava',
         iconClass: 'text-[#FC4C02]',
         ...signInState('strava'),
-        isIntegrated: integrations.some((i: any) => i.provider === 'strava')
+        isIntegrated: integrations.some((i: any) => i.provider === 'strava'),
+        isAvailable: true
       },
       {
         id: 'intervals',
@@ -677,9 +693,10 @@
         icon: 'i-ph-calendar-dots-bold',
         iconClass: 'text-primary',
         ...signInState('intervals'),
-        isIntegrated: integrations.some((i: any) => i.provider === 'intervals')
+        isIntegrated: integrations.some((i: any) => i.provider === 'intervals'),
+        isAvailable: intervalsOauthEnabled
       }
-    ].filter((method) => method.id !== 'intervals' || intervalsOauthEnabled || method.isConnected)
+    ].filter((method) => method.isAvailable || method.isConnected)
   })
 
   function copyUserId() {
@@ -696,6 +713,35 @@
   function linkAccount(provider: string) {
     signIn(provider, { callbackUrl: window.location.href, link: true })
   }
+
+  const loginLinkMessages = computed<Record<LoginLinkResult, string>>(() => ({
+    linked: tr(
+      'basic_login_methods_result_linked',
+      'Your Apple account is linked. You can now sign in with it.'
+    ),
+    'in-use': tr(
+      'basic_login_methods_result_in_use',
+      'This login is already linked to another Coach Watts account, so nothing was changed. Sign in with it to use that account.'
+    ),
+    'acting-as': tr(
+      'basic_login_methods_result_acting_as',
+      "You are viewing someone else's account. Switch back to your own account to link a login."
+    ),
+    failed: tr('basic_login_methods_result_failed', 'The login was not linked. Please try again.')
+  }))
+
+  onMounted(() => {
+    const { [LOGIN_LINK_QUERY]: value, ...query } = route.query
+    const result = LOGIN_LINK_RESULTS.find((item) => item === value)
+    if (!result) return
+    toast.add({
+      title: tr('basic_login_methods_title', 'Login Methods'),
+      description: loginLinkMessages.value[result],
+      color: result === 'linked' ? 'success' : 'error',
+      duration: 10_000
+    })
+    void router.replace({ query })
+  })
 
   // Imperial Height state
   const heightFt = ref(0)

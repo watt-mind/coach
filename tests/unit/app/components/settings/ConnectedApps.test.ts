@@ -182,3 +182,40 @@ describe('ConnectedApps Intervals.icu connection (CW-1195)', () => {
     expect(navigateToMock).toHaveBeenCalledWith('/connect-intervals')
   })
 })
+
+describe('ConnectedApps while acting as an athlete (CW-1250)', () => {
+  afterEach(() => {
+    useCoachingStore().actingAsUserId = null
+  })
+
+  const mountApps = () =>
+    mountSuspended(ConnectedApps, {
+      props: { ...BASE_PROPS },
+      global: {
+        stubs: { ...STUBS, UAlert: { props: ['title'], template: '<p>{{ title }}</p>' } }
+      }
+    })
+  const connectButtons = (wrapper: Awaited<ReturnType<typeof mountApps>>) =>
+    wrapper.findAll('button').filter((button) => button.text().startsWith('apps_button_connect'))
+  const disconnectItem = (wrapper: Awaited<ReturnType<typeof mountApps>>) =>
+    (wrapper.vm as any).ultrahumanActions.flat().find((item: any) => item.color === 'error')
+
+  it('explains why no app can be connected or disconnected', async () => {
+    useCoachingStore().actingAsUserId = 'athlete-1'
+    const wrapper = await mountApps()
+
+    expect(wrapper.text()).toContain('apps_coaching_mode')
+    expect(connectButtons(wrapper)).toHaveLength(15)
+    const enabled = connectButtons(wrapper).filter((button) => !('disabled' in button.attributes()))
+    expect(enabled.map((button) => button.html())).toEqual([])
+    expect(disconnectItem(wrapper).disabled).toBe(true)
+  })
+
+  it('leaves both to the athlete', async () => {
+    const wrapper = await mountApps()
+
+    expect(wrapper.text()).not.toContain('apps_coaching_mode')
+    expect(connectButtons(wrapper)[0]!.attributes('disabled')).toBeUndefined()
+    expect(disconnectItem(wrapper).disabled).toBe(false)
+  })
+})

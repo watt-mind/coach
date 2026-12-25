@@ -83,6 +83,7 @@
   "athletes_modal_code_label": "Código de invitación del atleta",
   "athletes_modal_code_placeholder": "INTRODUCE-CÓDIGO",
   "athletes_modal_connect": "Conectar atleta",
+  "athletes_modal_email_tab": "Correo",
   "athletes_modal_email_desc": "Enviaremos a tu atleta un enlace seguro para que conecte su cuenta directamente contigo.",
   "athletes_modal_email_help": "El atleta debe aceptar la invitación con el mismo correo.",
   "athletes_modal_email_label": "Correo del atleta",

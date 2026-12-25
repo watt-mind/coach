@@ -620,6 +620,7 @@
   import { Line, Doughnut, Bar } from 'vue-chartjs'
 
   const { errorText } = useServerMessage()
+  const { showQuotaPaywall } = useQuotaPaywall()
 
   ChartJS.register(
     CategoryScale,
@@ -929,6 +930,10 @@
       nutritionExplanations.value = {}
     } catch (error: any) {
       generatingExplanations.value = false
+      if ((error?.statusCode ?? error?.status) === 429) {
+        await showQuotaPaywall({ operation: 'score_explanations', reason: 'quota_exceeded' })
+        return
+      }
       toast.add({
         title: t.value('history_generation_failed_title'),
         description: errorText(error) || t.value('detail_analyze_error_desc'),

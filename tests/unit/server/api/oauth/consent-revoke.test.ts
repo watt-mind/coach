@@ -1,16 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { db, requireAuth, getServerSession, logAction } = vi.hoisted(() => ({
+const { db, requireAuth, getServerSession, logAction, publish } = vi.hoisted(() => ({
   db: { prisma: {} as any },
   requireAuth: vi.fn(),
   getServerSession: vi.fn(),
-  logAction: vi.fn()
+  logAction: vi.fn(),
+  publish: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/db', () => db)
 vi.mock('../../../../../server/utils/auth-guard', () => ({ requireAuth }))
 vi.mock('../../../../../server/utils/session', () => ({ getServerSession }))
 vi.mock('../../../../../server/utils/audit', () => ({ logAction }))
+vi.mock('../../../../../server/utils/realtime-bus', () => ({ publishRealtimeEvent: publish }))
 vi.mock('#app/composables/ssr', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#app/composables/ssr')>()),
   setResponseStatus: (event: any, status: number) => {
@@ -159,6 +161,16 @@ describe('DELETE /api/oauth/consents/[appId]', () => {
     expect(owners('consents')).not.toContain('user-1/app-1')
   })
 
+  it('closes the open connections of the app on every instance, after the tokens are gone', async () => {
+    publish.mockImplementation(async () => void calls.push('published'))
+    await revoke()
+    expect(calls.at(-1)).toBe('published')
+    expect(publish).toHaveBeenCalledExactlyOnceWith('user-1', {
+      type: 'app_access_revoked',
+      appId: 'app-1'
+    })
+  })
+
   it('answers 404 without a consent but still removes codes and tokens', async () => {
     store.consents = []
 
@@ -183,6 +195,7 @@ describe('DELETE /api/oauth/consents/[appId]', () => {
     const error = await revoke().catch((err: any) => err)
 
     expect(error.message).toBe('connection lost')
+    expect(publish).not.toHaveBeenCalled()
     expect(error.statusCode).toBeUndefined()
     expect(owners('codes')).toContain('user-1/app-1')
     expect(owners('consents')).toContain('user-1/app-1')
