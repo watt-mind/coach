@@ -196,6 +196,32 @@ describe('interval sessions with more than their main set (CW-1298)', () => {
     expect(analyze(weak, tens(300)).adherence.workIntervalHitRate).toBe(0)
   })
 
+  it('does not move two sets when the skipped first interval was made up at the end', () => {
+    const on = step(480, 100)
+    const off = step(120, 60)
+    const set = [on, off, on, off, on]
+    const steps = [step(900, 60), ...set, step(600, 60), ...set, off, step(600, 60)]
+    const [hard, easy]: Array<[number, number]> = [
+      [480, 300],
+      [120, 180]
+    ]
+    const workout = ride([
+      [1500, 180],
+      hard,
+      easy,
+      hard,
+      [600, 180],
+      ...[hard, easy, hard, easy, hard],
+      [240, 180],
+      hard,
+      [600, 180]
+    ])
+    expect(analyze(workout, steps).adherence).toMatchObject({
+      intervalAlignmentUncertain: true,
+      workIntervalHitRateReliable: false
+    })
+  })
+
   it('keeps every interval of a set in which each one is harder', () => {
     const set = (seconds: number[], percents: number[]) =>
       getPlannedWorkIntervalsForAnalysis(

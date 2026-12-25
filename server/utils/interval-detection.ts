@@ -1638,6 +1638,8 @@ const ALIGN_LATE_STARTS_SEC = [0, 600, 1200]
  * than this is another effort, and the first planned interval was skipped.
  */
 const ALIGN_LATE_MAX_DRIFT_SEC = 240
+/** After a late start each interval was ridden this close to its level, as a share of the contrast. */
+const ALIGN_LATE_MAX_MISS = 0.3
 /** Below this relative difference between hard and easy, nothing tells the steps apart. */
 const ALIGN_MIN_CONTRAST = 0.15
 /** Seconds of riding at the wrong level that a new alignment has to explain in addition. */
@@ -1758,7 +1760,7 @@ function alignPlannedStepEndTimes(
 
   const reach = ALIGN_MAX_SHIFT_SEC / ALIGN_STEP_SEC
   const firstWork = steps.findIndex((step) => step.type === 'WORK')
-  /** Whether all intervals moved together, and no weak or short first one was passed over. */
+  /** Whether all intervals moved together and were ridden, and none was passed over before them. */
   const isLateStart = (aligned: number[]) => {
     const shiftOf = (index: number) =>
       aligned[index - 1]! - (firstTime + planned[index - 1]! * ALIGN_STEP_SEC)
@@ -1771,8 +1773,18 @@ function alignPlannedStepEndTimes(
     )
     if (!isTogether) return false
 
+    const slotAt = (time: number) =>
+      time >= lastTime ? slots : Math.round((time - firstTime) / ALIGN_STEP_SEC)
+    const isRidden = aligned.every((end, index) => {
+      if (index < firstWork || steps[index]!.type !== 'WORK') return true
+      const [a, b] = [indexAt[slotAt(aligned[index - 1]!)]!, indexAt[slotAt(end)]!]
+      const mean = (sums[b]! - sums[a]!) / Math.max(1, b - a)
+      return Math.abs(mean - expectedLevels[index]!) <= contrast * ALIGN_LATE_MAX_MISS
+    })
+    if (!isRidden) return false
+
     const window = Math.max(1, Math.round(steps[firstWork]!.durationSeconds / 2 / ALIGN_STEP_SEC))
-    const start = Math.round((aligned[firstWork - 1]! - firstTime) / ALIGN_STEP_SEC)
+    const start = slotAt(aligned[firstWork - 1]!)
     const halfway = (expectedLevels[firstWork]! + expectedLevels[firstWork - 1]!) / 2
     for (let from = Math.max(0, planned[firstWork - 1]! - reach); from + window <= start; from++) {
       const [a, b] = [indexAt[from]!, indexAt[from + window]!]
