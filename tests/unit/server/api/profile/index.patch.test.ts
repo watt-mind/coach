@@ -1,0 +1,54 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { findUnique, updateMetrics, recordProfileMetrics, readBodyMock } = vi.hoisted(() => ({
+  findUnique: vi.fn(),
+  updateMetrics: vi.fn(),
+  recordProfileMetrics: vi.fn(),
+  readBodyMock: vi.fn()
+}))
+
+vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+vi.stubGlobal('defineRouteMeta', () => {})
+vi.stubGlobal('readBody', readBodyMock)
+vi.stubGlobal('createError', (options: any) => Object.assign(new Error(options.message), options))
+vi.stubGlobal('prisma', { user: { findUnique, update: vi.fn() } })
+
+vi.mock('../../../../../server/utils/auth-guard', () => ({
+  requireAuth: vi.fn().mockResolvedValue({ id: 'user-1' })
+}))
+vi.mock('../../../../../server/utils/athleteMetricsService', () => ({
+  athleteMetricsService: { updateMetrics }
+}))
+vi.mock('../../../../../server/utils/services/bodyMeasurementService', () => ({
+  bodyMeasurementService: { recordProfileMetrics }
+}))
+vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: { getByUserId: vi.fn().mockResolvedValue([]) }
+}))
+
+async function patch(body: Record<string, unknown>) {
+  readBodyMock.mockResolvedValue(body)
+  const handler = (await import('../../../../../server/api/profile/index.patch')).default
+  await handler({} as any)
+  return updateMetrics.mock.calls[0]![1].weight
+}
+
+describe('PATCH /api/profile weight', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    findUnique.mockResolvedValue({ weight: 70, weightUnits: 'Pounds' })
+  })
+
+  it('reads a weight without a unit as kilograms, whatever the display preference', async () => {
+    expect(await patch({ weight: 71 })).toBe(71)
+  })
+
+  it('converts a weight sent in pounds', async () => {
+    expect(await patch({ weight: 160, weightUnits: 'Pounds' })).toBeCloseTo(72.57, 2)
+  })
+
+  it('records no measurement for the stored weight sent back', async () => {
+    expect(await patch({ weight: 154.324, weightUnits: 'Pounds' })).toBeUndefined()
+    expect(recordProfileMetrics).not.toHaveBeenCalled()
+  })
+})

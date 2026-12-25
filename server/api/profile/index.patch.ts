@@ -3,7 +3,7 @@ import { requireAuth } from '../../utils/auth-guard'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { profileUpdateSchema } from '../../utils/schemas/profile'
 import { athleteMetricsService } from '../../utils/athleteMetricsService'
-import { LBS_TO_KG } from '../../utils/number'
+import { LBS_TO_KG, roundToTwoDecimals } from '../../utils/number'
 import { bodyMeasurementService } from '../../utils/services/bodyMeasurementService'
 import { slugifyPublicName } from '../../../shared/public-plans'
 
@@ -19,7 +19,15 @@ defineRouteMeta({
           schema: {
             type: 'object',
             properties: {
-              weight: { type: 'number', description: 'Weight in kilograms' },
+              weight: {
+                type: 'number',
+                description: 'Weight in kilograms, unless weightUnits is sent as Pounds'
+              },
+              weightUnits: {
+                type: 'string',
+                enum: ['Kilograms', 'Pounds'],
+                description: 'Display preference, and the unit of weight in this request'
+              },
               ftp: { type: 'integer', description: 'Functional Threshold Power in Watts' },
               maxHr: { type: 'integer', description: 'Maximum Heart Rate in bpm' },
               lthr: { type: 'integer', description: 'Lactate Threshold Heart Rate in bpm' },
@@ -68,24 +76,20 @@ export default defineEventHandler(async (event) => {
       where: { id: userId },
       select: {
         weight: true,
-        height: true,
-        weightUnits: true
+        height: true
       }
     })
 
     // 1. Convert weight to KG if provided in Pounds
-    // Database is standardized to Kilograms
+    // Database is standardized to Kilograms, and so is a weight sent without a unit
     let weightKg = data.weight
-    if (weightKg !== undefined && weightKg !== null) {
-      if (data.weightUnits === 'Pounds') {
-        weightKg = weightKg * LBS_TO_KG
-      } else if (!data.weightUnits) {
-        // If units not provided in this patch, check current user units
-        if (currentUser?.weightUnits === 'Pounds') {
-          weightKg = weightKg * LBS_TO_KG
-        }
-      }
+    if (weightKg != null && data.weightUnits === 'Pounds') {
+      weightKg = weightKg * LBS_TO_KG
     }
+    // A weight sent back unchanged is no new measurement
+    const weightChanged =
+      weightKg !== undefined &&
+      (weightKg === null ? null : roundToTwoDecimals(weightKg)) !== currentUser?.weight
 
     // 2. Update Metrics via Service (Weight, FTP, LTHR, MaxHR)
     // This also handles goal syncing and zone recalculation
@@ -93,7 +97,7 @@ export default defineEventHandler(async (event) => {
       userId,
       {
         ftp: data.ftp,
-        weight: weightKg,
+        weight: weightChanged ? weightKg : undefined,
         maxHr: data.maxHr,
         lthr: data.lthr
       },
@@ -143,7 +147,7 @@ export default defineEventHandler(async (event) => {
     }
 
     const measurementWrites: Promise<unknown>[] = []
-    if (weightKg !== undefined && weightKg !== currentUser?.weight) {
+    if (weightChanged) {
       measurementWrites.push(
         bodyMeasurementService.recordProfileMetrics(userId, { weight: weightKg })
       )
@@ -160,18 +164,9 @@ export default defineEventHandler(async (event) => {
     // 3. Update Sport Settings via Repository (if explicitly provided)
     let updatedSettings = []
     if (sportSettings) {
+      const storedSettings = await sportSettingsRepository.getByUserId(userId)
       updatedSettings = await sportSettingsRepository.upsertSettings(userId, sportSettings)
-
-      const resolvedMetrics = {
-        ftp: sportSettings.some((setting: any) => setting.ftp !== undefined) ? 0 : undefined,
-        lthr: sportSettings.some((setting: any) => setting.lthr !== undefined) ? 0 : undefined,
-        maxHr: sportSettings.some((setting: any) => setting.maxHr !== undefined) ? 0 : undefined,
-        thresholdPace: sportSettings.some((setting: any) => setting.thresholdPace !== undefined)
-          ? 0
-          : undefined
-      }
-
-      await athleteMetricsService.resolveThresholdRecommendations(userId, resolvedMetrics)
+      await athleteMetricsService.applySportThresholdChanges(userId, storedSettings, sportSettings)
     }
 
     // After the upsert, so that a deletion wins over a stale entry in the list

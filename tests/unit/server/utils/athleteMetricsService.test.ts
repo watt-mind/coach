@@ -15,6 +15,9 @@ const {
   findManySportSettingsMock,
   updateSportSettingsMock,
   findManyGoalMock,
+  updateGoalMock,
+  findManyRecommendationMock,
+  upsertWellnessMock,
   updateManyMock
 } = vi.hoisted(() => ({
   findUniqueUserMock: vi.fn(),
@@ -23,6 +26,9 @@ const {
   findManySportSettingsMock: vi.fn(),
   updateSportSettingsMock: vi.fn(),
   findManyGoalMock: vi.fn(),
+  updateGoalMock: vi.fn(),
+  findManyRecommendationMock: vi.fn(),
+  upsertWellnessMock: vi.fn(),
   updateManyMock: vi.fn()
 }))
 
@@ -40,15 +46,17 @@ vi.mock('../../../../server/utils/db', () => ({
       update: updateSportSettingsMock
     },
     goal: {
-      findMany: findManyGoalMock
+      findMany: findManyGoalMock,
+      update: updateGoalMock
     },
     wellness: {
-      upsert: vi.fn()
+      upsert: upsertWellnessMock
     },
     metricHistory: {
       createMany: vi.fn()
     },
     recommendation: {
+      findMany: findManyRecommendationMock,
       updateMany: updateManyMock
     }
   }
@@ -383,5 +391,87 @@ describe('athleteMetricsService.updateMetrics stored fueling plans', () => {
       expect(days).toHaveLength(13)
       expect(days[0]).toEqual(new Date('2026-07-22T00:00:00Z'))
     }
+  })
+})
+
+describe('athleteMetricsService.applySportThresholdChanges', () => {
+  const stored = [
+    { id: 'default', name: 'Default', isDefault: true, ftp: 220, lthr: 160, maxHr: 185 },
+    { id: 'run', name: 'Run', isDefault: false, ftp: null, lthr: 170, maxHr: 190 }
+  ]
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(false)
+    findManyGoalMock.mockResolvedValue([{ id: 'goal-1', metric: 'FTP (Watts)' }])
+    findManyRecommendationMock.mockResolvedValue([
+      { id: 'rec-default', history: { sportName: 'Default' } },
+      { id: 'rec-run', history: { sportName: 'Run' } }
+    ])
+  })
+
+  it('leaves recommendations open when no threshold changed', async () => {
+    await athleteMetricsService.applySportThresholdChanges('user-1', stored, [
+      { ...stored[0] },
+      { ...stored[1], name: 'Running', warmupTime: 15 }
+    ])
+
+    expect(updateManyMock).not.toHaveBeenCalled()
+    expect(updateGoalMock).not.toHaveBeenCalled()
+  })
+
+  it('resolves only the recommendation of the sport that changed', async () => {
+    await athleteMetricsService.applySportThresholdChanges('user-1', stored, [
+      { ...stored[0] },
+      { ...stored[1], lthr: 172 }
+    ])
+
+    expect(updateManyMock).toHaveBeenCalledTimes(1)
+    expect(updateManyMock.mock.calls[0]![0].where).toMatchObject({
+      metric: { in: ['LTHR'] },
+      id: { in: ['rec-run'] }
+    })
+    expect(updateGoalMock).not.toHaveBeenCalled()
+  })
+
+  it('moves goal progress with the FTP of the Default profile', async () => {
+    await athleteMetricsService.applySportThresholdChanges('user-1', stored, [
+      { ...stored[0], ftp: 250 }
+    ])
+
+    expect(updateGoalMock).toHaveBeenCalledWith({
+      where: { id: 'goal-1' },
+      data: { currentValue: 250 }
+    })
+  })
+})
+
+describe('athleteMetricsService.updateMetrics', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    findManyGoalMock.mockResolvedValue([])
+    vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(false)
+    vi.mocked(userRepository.getById).mockResolvedValue({
+      id: 'user-1',
+      ftp: 250,
+      timezone: 'America/Los_Angeles'
+    } as any)
+    findUniqueUserMock.mockResolvedValue({ ftp: 250, lthr: null, maxHr: null })
+  })
+
+  it('keeps recommendations open when a sync repeats the same threshold', async () => {
+    await athleteMetricsService.updateMetrics('user-1', { ftp: 250 })
+
+    expect(updateManyMock).not.toHaveBeenCalled()
+  })
+
+  it("records a weight on the athlete's own day", async () => {
+    const day = new Date('2026-12-24T00:00:00Z')
+    vi.mocked(getUserLocalDate).mockReturnValue(new Date(day))
+
+    await athleteMetricsService.updateMetrics('user-1', { weight: 70 })
+
+    expect(getUserLocalDate).toHaveBeenCalledWith('America/Los_Angeles', expect.any(Date))
+    expect(upsertWellnessMock.mock.calls[0]![0].where.userId_date.date).toEqual(day)
   })
 })
