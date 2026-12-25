@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   fetchRemote: vi.fn(),
   deleteRemote: vi.fn(),
   queueRemoval: vi.fn(),
+  refresh: vi.fn(),
   dispatch: vi.fn(),
   queueMany: vi.fn()
 }))
@@ -18,6 +19,9 @@ vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
 vi.stubGlobal('defineRouteMeta', () => {})
 vi.stubGlobal('createError', (options: any) => Object.assign(new Error(options.message), options))
 
+vi.mock('../../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshStoredFuelingPlans: mocks.refresh
+}))
 vi.mock('../../../../../../server/utils/session', () => ({
   getServerSession: vi.fn().mockResolvedValue({ user: { id: 'user-1' } })
 }))
@@ -270,5 +274,24 @@ describe('clear schedule endpoints', () => {
     const today = new Date('2026-06-10T00:00:00Z')
     expect(mocks.findMany.mock.calls[0]![0].where.OR[0].date).toEqual({ lt: today })
     expect(mocks.findMany.mock.calls[1]![0].where.date).toEqual({ gt: today })
+  })
+
+  it.each([
+    ['future', future],
+    ['orphaned', orphaned]
+  ])('refreshes the fueling plans after clearing %s workouts', async (_name, handler) => {
+    const date = new Date('2026-07-01T00:00:00Z')
+    mocks.refresh.mockReset()
+    mocks.findMany.mockResolvedValue([{ id: 'w1', externalId: null, date }])
+
+    await (
+      await handler()
+    )({} as any)
+
+    expect(mocks.refresh).toHaveBeenCalledWith(
+      'user-1',
+      expect.arrayContaining([date]),
+      expect.any(String)
+    )
   })
 })

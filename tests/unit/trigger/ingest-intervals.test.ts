@@ -23,7 +23,9 @@ const {
   isNutritionTrackingEnabled,
   yieldTaskHeartbeat,
   registerTaskHandler,
-  loggerError
+  loggerError,
+  plannedFindMany,
+  refreshStoredFuelingPlans
 } = vi.hoisted(() => ({
   integrationFindUnique: vi.fn(),
   integrationUpdate: vi.fn(),
@@ -37,7 +39,9 @@ const {
   isNutritionTrackingEnabled: vi.fn(),
   yieldTaskHeartbeat: vi.fn(),
   registerTaskHandler: vi.fn(),
-  loggerError: vi.fn()
+  loggerError: vi.fn(),
+  plannedFindMany: vi.fn(async (): Promise<any[]> => []),
+  refreshStoredFuelingPlans: vi.fn()
 }))
 
 vi.mock('../../../trigger/init', () => ({}))
@@ -53,6 +57,7 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
 
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
+    plannedWorkout: { findMany: plannedFindMany },
     integration: {
       findUnique: integrationFindUnique,
       update: integrationUpdate
@@ -82,6 +87,10 @@ vi.mock('../../../server/utils/date', () => ({
 vi.mock('../../../server/utils/integration-settings', () => ({ shouldIngestWellness }))
 
 vi.mock('../../../server/utils/nutrition/feature', () => ({ isNutritionTrackingEnabled }))
+
+vi.mock('../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshStoredFuelingPlans
+}))
 
 vi.mock('../../../server/utils/task-runtime', () => ({ yieldTaskHeartbeat }))
 
@@ -208,5 +217,23 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
 
     await expect(runIngestIntervals(PAYLOAD)).rejects.toThrow('Intervals.icu API returned 502')
     expect(loggerError).toHaveBeenCalled()
+  })
+
+  it('refreshes the later days whose planned workouts changed (CW-1271)', async () => {
+    const row = (id: string, day: string, durationSec = 3600) => ({
+      id,
+      date: new Date(`2026-01-${day}T00:00:00Z`),
+      durationSec
+    })
+    plannedFindMany
+      .mockResolvedValueOnce([row('same', '16'), row('moved', '17'), row('gone', '18')])
+      .mockResolvedValueOnce([row('same', '16'), row('moved', '19'), row('new', '20')])
+    integrationUpdate.mockResolvedValue(INTEGRATION)
+
+    const { runIngestIntervals } = await importTask()
+    await runIngestIntervals(PAYLOAD)
+
+    const [, dates] = refreshStoredFuelingPlans.mock.calls[0]!
+    expect([...new Set(dates.map((d: Date) => d.getUTCDate()))].sort()).toEqual([17, 18, 19, 20])
   })
 })

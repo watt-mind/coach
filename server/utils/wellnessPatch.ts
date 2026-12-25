@@ -139,6 +139,26 @@ export async function handleWellnessPatch(event: H3Event) {
     )
   }
 
+  // The form always sends both sleep durations. When one was edited, the other follows it.
+  // It fills in missing hours from the seconds, rounded to a tenth. That is not an edit.
+  const shownHours =
+    wellness.sleepHours ??
+    (wellness.sleepSecs != null ? Math.round(wellness.sleepSecs / 360) / 10 : null)
+  if (incomingData.sleepHours !== undefined && incomingData.sleepHours === shownHours) {
+    incomingData.sleepHours = wellness.sleepHours
+  }
+  const isEdited = (key: 'sleepSecs' | 'sleepHours') =>
+    incomingData[key] !== undefined && incomingData[key] !== wellness[key]
+  const secsEdited = isEdited('sleepSecs')
+  if (secsEdited !== isEdited('sleepHours')) {
+    const { sleepSecs, sleepHours } = incomingData
+    if (secsEdited) {
+      incomingData.sleepHours = sleepSecs === null ? null : sleepSecs / 3600
+    } else {
+      incomingData.sleepSecs = sleepHours === null ? null : Math.round(sleepHours * 3600)
+    }
+  }
+
   const updateData: Record<string, any> = {}
   const changes: Record<string, { old: any; new: any }> = {}
 

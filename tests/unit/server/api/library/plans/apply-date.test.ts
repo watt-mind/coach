@@ -5,7 +5,8 @@ vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message),
 vi.stubGlobal('readBody', async (event: any) => event.body)
 vi.stubGlobal('getRouterParam', () => 'plan-1')
 
-const { db, createWorkout, deleteWorkout, requireAccess } = vi.hoisted(() => ({
+const { db, createWorkout, deleteWorkout, requireAccess, assertCreatable } = vi.hoisted(() => ({
+  assertCreatable: vi.fn(),
   db: {
     trainingPlan: { findFirst: vi.fn() },
     plannedWorkout: { findMany: vi.fn() }
@@ -23,6 +24,7 @@ vi.mock('../../../../../../server/utils/coaching-auth', () => ({
   requireCoachAccessToAthlete: requireAccess
 }))
 vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
+  assertPlannedWorkoutCanBeCreated: assertCreatable,
   createPlannedWorkoutForUser: createWorkout,
   deletePlannedWorkoutForUser: deleteWorkout
 }))
@@ -49,11 +51,11 @@ describe(`POST /api/library/plans/:id/apply start date (TZ=${process.env.TZ})`, 
   })
 
   it.each([
-    ['2026-01-01', '2026-01-01'],
-    ['2026-07-01', '2026-07-01'],
-    ['2026-01-01T12:00:00.000Z', '2026-01-01'],
-    ['2026-01-01T00:30:00+02:00', '2025-12-31']
-  ])('applies %s from %s', async (input, expected) => {
+    ['2026-01-01', '2026-01-01', '2026-01-05'],
+    ['2026-07-01', '2026-07-01', '2026-07-06'],
+    ['2026-01-01T12:00:00.000Z', '2026-01-01', '2026-01-05'],
+    ['2026-01-01T00:30:00+02:00', '2025-12-31', '2026-01-05']
+  ])('applies %s from %s', async (input, expected, monday) => {
     const day = `${expected}T00:00:00.000Z`
 
     await apply(input)
@@ -64,7 +66,11 @@ describe(`POST /api/library/plans/:id/apply start date (TZ=${process.env.TZ})`, 
       })
     )
     expect(deleteWorkout).toHaveBeenCalledWith('athlete-1', 'future-1')
-    expect(createWorkout).toHaveBeenCalledWith('athlete-1', expect.objectContaining({ date: day }))
+    expect(createWorkout).toHaveBeenCalledWith(
+      'athlete-1',
+      expect.objectContaining({ date: `${monday}T00:00:00.000Z` }),
+      { publish: true }
+    )
     expect(requireAccess).toHaveBeenCalledWith(expect.anything(), 'athlete-1', ['coaching:write'])
   })
 
@@ -78,4 +84,45 @@ describe(`POST /api/library/plans/:id/apply start date (TZ=${process.env.TZ})`, 
       expect(createWorkout).not.toHaveBeenCalled()
     }
   )
+
+  it('puts every session on its weekday, within a week of the start (CW-1272)', async () => {
+    db.trainingPlan.findFirst.mockResolvedValue({
+      blocks: [
+        {
+          order: 1,
+          durationWeeks: 1,
+          weeks: [
+            {
+              weekNumber: 1,
+              workouts: [
+                { dayIndex: 0, title: 'Monday', type: 'Ride' },
+                { dayIndex: 3, title: 'Thursday', type: 'Ride' },
+                { dayIndex: 6, title: 'Sunday', type: 'Rest', durationSec: 0 }
+              ]
+            }
+          ]
+        }
+      ]
+    })
+
+    await apply('2026-01-01')
+
+    expect(createWorkout.mock.calls.map(([, data, options]) => [data.date, options])).toEqual([
+      ['2026-01-05T00:00:00.000Z', { publish: true }],
+      ['2026-01-01T00:00:00.000Z', { publish: true }],
+      ['2026-01-04T00:00:00.000Z', { publish: false }]
+    ])
+  })
+
+  it('leaves the calendar alone when a template workout is invalid (CW-1272)', async () => {
+    assertCreatable.mockRejectedValueOnce(new Error('Invalid structured workout'))
+
+    await expect(apply('2026-01-01')).rejects.toMatchObject({
+      statusCode: 422,
+      message: expect.stringContaining('"Ride" in week 1')
+    })
+
+    expect(deleteWorkout).not.toHaveBeenCalled()
+    expect(createWorkout).not.toHaveBeenCalled()
+  })
 })

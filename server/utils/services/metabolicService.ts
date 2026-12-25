@@ -14,6 +14,7 @@ import {
   getEndOfLocalDateUTC,
   getTimestampDateKey,
   buildZonedDateTimeFromUtcDate,
+  parseDateTimeInTimezone,
   formatDateUTC,
   formatUserTime
 } from '../date'
@@ -527,13 +528,8 @@ export const metabolicService = {
           : []
       return mealItems.map((item: any) => {
         const timeVal = item.logged_at || item.date
-        let at: Date | null = null
-        if (typeof timeVal === 'string' && /^\d{1,2}:\d{2}$/.test(timeVal)) {
-          at = buildZonedDateTimeFromUtcDate(date, timeVal, timezone)
-        } else if (timeVal) {
-          const d = new Date(timeVal)
-          if (!isNaN(d.getTime())) at = d
-        }
+        // Yazio stores the athlete's local time without an offset
+        const at = parseDateTimeInTimezone(timeVal, timezone, date)
         const creditedWindow = at && windowsByCreditOrder.find((w) => at >= w.start && at < w.end)
         return { ...item, at, creditedWindow }
       })
@@ -1124,7 +1120,10 @@ export const metabolicService = {
     allPlanned
       .filter(
         (p: any) =>
-          !p.completed && !completedPlannedIds.has(p.id) && formatDateUTC(p.date) >= todayKey
+          !p.completed &&
+          p.completionStatus !== 'SKIPPED' &&
+          !completedPlannedIds.has(p.id) &&
+          formatDateUTC(p.date) >= todayKey
       )
       .forEach((p) => addWorkout(p, formatDateUTC(p.date)))
 
@@ -1466,6 +1465,8 @@ export const metabolicService = {
           completed: {
             not: true
           },
+          // Never null: the column defaults to PENDING
+          completionStatus: { not: 'SKIPPED' },
           completedWorkouts: {
             none: {}
           }
@@ -1611,6 +1612,7 @@ export const metabolicService = {
           userId,
           date: { gte: rangeStart, lte: rangeEnd },
           completed: { not: true },
+          completionStatus: { not: 'SKIPPED' },
           completedWorkouts: { none: {} }
         },
         orderBy: { date: 'asc' }
@@ -1961,7 +1963,10 @@ export const metabolicService = {
     // PlannedWorkout.date is a @db.Date column (a calendar date, not a timestamp), so it is
     // already keyed by day and does not need timezone conversion.
     allPlanned
-      .filter((p: any) => !p.completed && !completedPlannedIds.has(p.id))
+      .filter(
+        (p: any) =>
+          !p.completed && p.completionStatus !== 'SKIPPED' && !completedPlannedIds.has(p.id)
+      )
       .forEach((p) => addWorkout(p, formatDateUTC(p.date)))
 
     // 3. Single-pass simulation through the range

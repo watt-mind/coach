@@ -23,6 +23,7 @@ export function sanitizeSharedNutrition(nutrition: Record<string, unknown>) {
     startingFluidDeficit: _startingFluidDeficit,
     endingGlycogenPercentage: _endingGlycogenPercentage,
     endingFluidDeficit: _endingFluidDeficit,
+    hydrationResetAt: _hydrationResetAt,
     isManualLock: _isManualLock,
     notes: _notes,
     notesUpdatedAt: _notesUpdatedAt,

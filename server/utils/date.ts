@@ -126,7 +126,7 @@ export function formatUserTime(date: Date, timezone: string, formatStr: string =
 }
 
 const NAIVE_LOCAL_DATETIME_RE = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/
-const TIME_ONLY_RE = /^\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/
+const TIME_ONLY_RE = /^\d{1,2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/
 
 /**
  * Parse a datetime value that may be:
@@ -149,12 +149,14 @@ export function parseDateTimeInTimezone(
   if (!trimmed) return null
 
   if (TIME_ONLY_RE.test(trimmed) && fallbackDate) {
-    return buildZonedDateTimeFromUtcDate(fallbackDate, trimmed, timezone)
+    const anchored = buildZonedDateTimeFromUtcDate(fallbackDate, trimmed.padStart(5, '0'), timezone)
+    return Number.isNaN(anchored.getTime()) ? null : anchored
   }
 
   if (NAIVE_LOCAL_DATETIME_RE.test(trimmed) && !/[zZ]|[+-]\d{2}:\d{2}$/.test(trimmed)) {
     try {
-      return fromZonedTime(trimmed.replace(' ', 'T'), timezone)
+      const zoned = fromZonedTime(trimmed.replace(' ', 'T'), timezone)
+      return Number.isNaN(zoned.getTime()) ? null : zoned
     } catch (e) {
       return null
     }

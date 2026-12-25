@@ -67,8 +67,59 @@ export const pbDetectionService = {
         achievements.push(candidate)
       }
     }
+    await this.rebuildOutdated(userId, workout.id, candidates, prisma)
 
     return achievements
+  },
+
+  /**
+   * Check a workout for records as soon as its streams are saved, AI analysis or not.
+   * Imports run this for every workout, so only candidates that can change a record are
+   * written. Never throws: ingestion must not fail over records.
+   */
+  async detectFromSavedStreams(workoutId: string, streams: any): Promise<void> {
+    try {
+      const workout = await globalPrisma.workout.findUnique({
+        where: { id: workoutId },
+        select: {
+          userId: true,
+          type: true,
+          date: true,
+          isDuplicate: true,
+          elevationGain: true,
+          averageHr: true,
+          averageCadence: true,
+          maxHr: true,
+          maxCadence: true
+        }
+      })
+      if (!workout || workout.isDuplicate) return
+
+      const candidates = this.collectCandidates({ ...workout, streams })
+      if (candidates.length === 0) return
+
+      const records = await globalPrisma.personalBest.findMany({
+        where: { userId: workout.userId, type: { in: candidates.map((c) => c.type) } },
+        select: { type: true, value: true, date: true, workoutId: true }
+      })
+
+      for (const candidate of candidates) {
+        const record = records.find((r) => r.type === candidate.type)
+        const cannotChange =
+          record &&
+          record.workoutId !== workoutId &&
+          !isBetter(candidate, record.value) &&
+          !(candidate.value === record.value && workout.date < record.date)
+        if (cannotChange) continue
+        await this.processCandidate(workout.userId, workoutId, workout.date, candidate)
+      }
+      await this.rebuildOutdated(workout.userId, workoutId, candidates)
+    } catch (error) {
+      console.error('[PBDetection] Failed to check a saved workout for personal bests', {
+        workoutId,
+        error
+      })
+    }
   },
 
   /**
@@ -153,6 +204,38 @@ export const pbDetectionService = {
     if (records.length === 0) return []
     await prisma.personalBest.deleteMany({ where })
     return records.map((record: { type: string }) => record.type)
+  },
+
+  /**
+   * Work out again the records that name this workout with a better value than it has now,
+   * because its streams were corrected or the value came from a merged copy. Another workout
+   * may hold the record then.
+   */
+  async rebuildOutdated(
+    userId: string,
+    workoutId: string,
+    candidates: PersonalBestCandidate[],
+    prismaOverride?: any
+  ): Promise<void> {
+    const prisma = prismaOverride || globalPrisma
+    const records = await prisma.personalBest.findMany({
+      where: { userId, workoutId },
+      select: { type: true, value: true }
+    })
+    const outdated = records
+      .filter((record: { type: string; value: number }) =>
+        candidates.some(
+          (candidate) =>
+            candidate.type === record.type &&
+            candidate.value !== record.value &&
+            !isBetter(candidate, record.value)
+        )
+      )
+      .map((record: { type: string }) => record.type)
+    if (outdated.length === 0) return
+
+    await prisma.personalBest.deleteMany({ where: { userId, workoutId, type: { in: outdated } } })
+    await this.rebuildPBs(userId, outdated)
   },
 
   /**
@@ -280,23 +363,23 @@ export const pbDetectionService = {
     recordHistory = true
   ): Promise<boolean> {
     const prisma = prismaOverride || globalPrisma
-    const existing = await prisma.personalBest.findUnique({
-      where: {
-        userId_type: {
-          userId,
-          type: candidate.type
-        }
-      }
-    })
+    const check = async (db: any) => {
+      const existing = await db.personalBest.findUnique({
+        where: { userId_type: { userId, type: candidate.type } }
+      })
+      return { existing, ...this.compareWithRecord(candidate, workoutId, date, existing) }
+    }
 
-    const isValueImprovement = !existing || isBetter(candidate, existing.value)
+    // Most candidates change nothing, so only the others wait for the lock.
+    if (!(await check(prisma)).changesRecord) return false
 
-    // Also update if it's the SAME workout but metadata is missing (backfill case)
-    const isSameWorkoutBackfill =
-      existing && existing.workoutId === workoutId && (!existing.metadata || candidate.metadata)
+    return await prisma.$transaction(async (tx: any) => {
+      // Imports run side by side: without the lock, a slower one could replace a better record.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`personal-bests:${userId}`}))`
+      const { existing, isValueImprovement, changesRecord } = await check(tx)
+      if (!changesRecord) return false
 
-    if (isValueImprovement || isSameWorkoutBackfill) {
-      await prisma.personalBest.upsert({
+      await tx.personalBest.upsert({
         where: {
           userId_type: {
             userId,
@@ -323,9 +406,10 @@ export const pbDetectionService = {
         }
       })
 
-      // Log achievement to MetricHistory
+      // Log achievement to MetricHistory. Checking the same workout again is not one.
+      if (!isValueImprovement) return false
       if (!recordHistory) return true
-      await prisma.metricHistory.create({
+      await tx.metricHistory.create({
         data: {
           userId,
           type: `PB_${candidate.type}`,
@@ -339,8 +423,30 @@ export const pbDetectionService = {
       })
 
       return true
-    }
+    })
+  },
 
-    return false
+  compareWithRecord(
+    candidate: PersonalBestCandidate,
+    workoutId: string,
+    date: Date,
+    existing: any
+  ): { isValueImprovement: boolean; changesRecord: boolean } {
+    const isValueImprovement = !existing || isBetter(candidate, existing.value)
+
+    // The same effort in an older workout: the record dates from then, imports run in any order
+    const isEarlierTie = !!existing && candidate.value === existing.value && date < existing.date
+
+    // The same effort of the same workout: only its details are filled in
+    const isSameWorkoutBackfill =
+      !!existing &&
+      existing.workoutId === workoutId &&
+      candidate.value === existing.value &&
+      Boolean(candidate.metadata)
+
+    return {
+      isValueImprovement,
+      changesRecord: isValueImprovement || isEarlierTie || isSameWorkoutBackfill
+    }
   }
 }

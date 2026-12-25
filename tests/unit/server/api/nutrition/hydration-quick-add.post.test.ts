@@ -95,4 +95,20 @@ describe('POST /api/nutrition/hydration-quick-add', () => {
       } as any)
     ).rejects.toMatchObject({ statusCode: 409 })
   })
+
+  it('keeps a synced water total that has no items behind it (CW-1271)', async () => {
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue({
+      id: 'n1',
+      updatedAt: new Date('2026-07-21T10:00:00Z'),
+      waterMl: 1200,
+      snacks: []
+    } as any)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue({ id: 'n1' } as any)
+
+    const handler = await getHandler()
+    await handler({ context: {}, body: { date: '2026-07-21', volumeMl: 300 } } as any)
+
+    const [, , data] = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]!
+    expect(data.waterMl).toBe(1500)
+  })
 })

@@ -7,6 +7,7 @@ import { queuePlannedWorkoutRemoval } from '../../../utils/intervals-sync'
 import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
 import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
+import { refreshStoredFuelingPlans } from '../../../utils/nutrition/refresh-stored-fueling'
 import { PUBLISHED_EVENT_TARGETS } from '../../../utils/published-event'
 import { removePublishedEventsNow } from '../../../utils/published-event-removal'
 
@@ -66,6 +67,8 @@ export default defineEventHandler(async (event) => {
     }
   })
 
+  const removedDates: Date[] = localWorkouts.map((workout) => workout.date)
+
   // 2. Remote Cleanup (Extended Range)
   // Fetch future events from Intervals to find and delete CoachWatts events
   // that might not be in our local DB (beyond sync horizon or synced incorrectly)
@@ -111,6 +114,13 @@ export default defineEventHandler(async (event) => {
 
         // Ensure they are gone locally too (in case they were mis-labeled in DB)
         const externalIds = cwEvents.map((e) => String(e.id)).filter((id) => !keptEventIds.has(id))
+        removedDates.push(
+          ...cwEvents.flatMap((e) =>
+            e.start_date_local && !keptEventIds.has(String(e.id))
+              ? [new Date(`${e.start_date_local.slice(0, 10)}T00:00:00Z`)]
+              : []
+          )
+        )
         if (externalIds.length > 0) {
           await prisma.plannedWorkout.deleteMany({
             where: {
@@ -125,6 +135,8 @@ export default defineEventHandler(async (event) => {
       // Non-blocking error
     }
   }
+
+  await refreshStoredFuelingPlans(userId, removedDates, 'PlanFutureDelete')
 
   return {
     success: true,
