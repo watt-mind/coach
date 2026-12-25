@@ -59,20 +59,20 @@ export default defineEventHandler(async (event) => {
   const today = getUserLocalDate(timezone)
 
   try {
-    // 1. Calculate Fueling Matrix (7 days: Today + 6 ahead)
-    // CW-83: a single batched call for the whole 7-day window instead of 7 sequential
-    // calculateFuelingPlanForDate() calls, each of which independently re-fetched timezone,
-    // nutrition settings, weight and that single day's workouts. (The per-day settings/user/weight
-    // fetches this replaced were already unused by the rest of this handler - calculateFuelingPlansForRange
-    // resolves them itself from the shared context it fetches once.)
+    // 1. Run fueling matrix (7 days), hydration debt wave (last 72h + today), and active symptom
+    // override in parallel rather than sequentially.
     const matrixEndDate = new Date(today)
     matrixEndDate.setUTCDate(today.getUTCDate() + 6)
-    const dayPlans = await metabolicService.calculateFuelingPlansForRange(
-      userId,
-      today,
-      matrixEndDate,
-      { persist: false }
-    )
+    const startDate = new Date(today)
+    startDate.setUTCDate(today.getUTCDate() - 3)
+
+    const [dayPlans, { currentHydrationDebtMl: hydrationDebt }, override] = await Promise.all([
+      metabolicService.calculateFuelingPlansForRange(userId, today, matrixEndDate, {
+        persist: false
+      }),
+      metabolicService.getWaveRange(userId, startDate, today),
+      remediationService.getActiveFuelingOverride(userId, new Date())
+    ])
 
     const fuelingMatrix = []
     for (let i = 0; i < 7; i++) {
@@ -94,18 +94,6 @@ export default defineEventHandler(async (event) => {
         isRest: !plan.windows.some((w: any) => w.type !== 'DAILY_BASE')
       })
     }
-
-    // 2. Calculate Hydration Debt (Last 72h + Today)
-    const startDate = new Date(today)
-    startDate.setUTCDate(today.getUTCDate() - 3)
-    const { currentHydrationDebtMl: hydrationDebt } = await metabolicService.getWaveRange(
-      userId,
-      startDate,
-      today
-    )
-
-    // 2.5 The symptom that changes the plans right now, by the same rule the plans use
-    const override = await remediationService.getActiveFuelingOverride(userId, new Date())
 
     // 3. Simple Strategic Summary (Static for now, could be AI later)
     const highIntensityDays = fuelingMatrix.filter((d) => d.state >= 2).length
