@@ -111,8 +111,13 @@ function requireDownloadPower(
   })
 }
 
+function getRepeatCount(step: WorkoutStep) {
+  const raw = step.reps ?? (step as any).repeat ?? (step as any).intervals
+  return Math.max(1, Math.trunc(Number(raw)) || 1)
+}
+
 // The download formats are written step by step, so every repetition of a repeat set
-// is written out in order. A nested step without its own target takes the set's one.
+// or a repeated step is written out in order. A nested step without its own target takes the set's one.
 function expandRepeats(
   steps: WorkoutStep[],
   parent?: WorkoutStep,
@@ -126,19 +131,18 @@ function expandRepeats(
       heartRate: step.heartRate || parent?.heartRate,
       cadence: step.cadence || parent?.cadence
     }
+    const reps = getRepeatCount(current)
     if (current.steps?.length) {
-      const raw = current.reps ?? (current as any).repeat ?? (current as any).intervals
-      const reps = Math.max(1, Math.trunc(Number(raw)) || 1)
       for (let i = 0; i < reps; i++) expandRepeats(current.steps, current, expanded)
       continue
     }
-    if (expanded.length >= DEFAULT_WORKOUT_LIMITS.maxExpandedSteps) {
+    if (expanded.length + reps > DEFAULT_WORKOUT_LIMITS.maxExpandedSteps) {
       throw createError({
         statusCode: 422,
         message: 'This workout has too many repeated steps to export.'
       })
     }
-    expanded.push(current)
+    for (let i = 0; i < reps; i++) expanded.push(current)
   }
   return expanded
 }
@@ -187,6 +191,52 @@ function fitPowerWindow(start: number, end: number) {
   return { low: encode(low), high: encode(high) }
 }
 
+// FIT reads a heart rate target of 0-100 as a percentage of the maximum heart rate and anything
+// above as bpm + 100.
+const FIT_BPM_OFFSET = 100
+
+// The heart rate target of a step as a FIT window. null means the step has none.
+function fitHeartRateWindow(target: WorkoutStep['heartRate'], workout: WorkoutData) {
+  const start = Number(target?.range?.start ?? target?.value) || 0
+  const end = Number(target?.range?.end ?? target?.value) || 0
+  if (!target || (start <= 0 && end <= 0)) return null
+
+  const units = String(target.units || '')
+    .trim()
+    .toLowerCase()
+  // A single value becomes a window of 2% on each side, like a single pace.
+  const window = (a: number, b: number) =>
+    a === b ? { low: a * 0.98, high: a * 1.02 } : { low: Math.min(a, b), high: Math.max(a, b) }
+  const inBpm = ({ low, high }: { low: number; high: number }) => ({
+    low: FIT_BPM_OFFSET + Math.max(1, Math.round(low)),
+    high: FIT_BPM_OFFSET + Math.max(1, Math.round(high))
+  })
+  const toFraction = (value: number) => (value > 3 ? value / 100 : value)
+
+  if (units === 'bpm') return inBpm(window(start, end))
+  if (units.includes('zone')) {
+    const snapshotZones = workout.generationSettingsSnapshot?.zones?.heartRate
+    const zones = snapshotZones?.length ? snapshotZones : workout.sportSettings?.hrZones || []
+    const low = Number(zones[Math.round(Math.min(start, end)) - 1]?.min)
+    const high = Number(zones[Math.round(Math.max(start, end)) - 1]?.max)
+    if (Number.isFinite(low) && high > 0) return inBpm({ low, high })
+  } else if (units.includes('max') || units === 'hr' || units === '%hr') {
+    const { low, high } = window(toFraction(start), toFraction(end))
+    const percent = (value: number) => Math.min(100, Math.max(0, Math.round(value * 100)))
+    return { low: percent(low), high: percent(high) }
+  } else {
+    const lthr = Number(
+      workout.generationSettingsSnapshot?.thresholds?.lthr || workout.sportSettings?.lthr
+    )
+    if (lthr > 0) return inBpm(window(toFraction(start) * lthr, toFraction(end) * lthr))
+  }
+
+  throw createError({
+    statusCode: 422,
+    message: 'Set your threshold heart rate and heart rate zones to export this workout as FIT.'
+  })
+}
+
 function fitSport(type: string | undefined) {
   const sport = normalizeWorkoutSport(type)
   if (sport === 'run') return 'running'
@@ -194,9 +244,12 @@ function fitSport(type: string | undefined) {
   return 'cycling'
 }
 
+function hasStepTarget(steps: WorkoutStep[], metric: 'power' | 'heartRate'): boolean {
+  return steps.some((step) => Boolean(step[metric]) || hasStepTarget(step.steps || [], metric))
+}
+
 function assertHasPowerTargets(workout: WorkoutData) {
-  const hasPower = (step: any): boolean => Boolean(step.power || step.steps?.some(hasPower))
-  if (workout.steps.some(hasPower)) return
+  if (hasStepTarget(workout.steps, 'power')) return
   throw createError({
     statusCode: 422,
     message: 'This workout has no power targets, so it cannot be exported in this format.'
@@ -205,6 +258,7 @@ function assertHasPowerTargets(workout: WorkoutData) {
 
 export const WorkoutConverter = {
   toZWO(workout: WorkoutData): string {
+    if (hasStepTarget(workout.steps, 'heartRate')) assertHasPowerTargets(workout)
     const root = create({ version: '1.0', encoding: 'UTF-8' })
       .ele('workout_file')
       .ele('author')
@@ -227,7 +281,8 @@ export const WorkoutConverter = {
       // Safely access power
       const power = downloadPower(step.power, workout.ftp, false)
       const duration = downloadSeconds(step, workout)
-      if (!power) {
+      // Without a power target, a power of 0 would tell the trainer to drop all resistance.
+      if (!power || (!step.power && step.heartRate)) {
         const el = root.ele('FreeRide').att('Duration', String(duration))
         if (step.cadence) el.att('Cadence', String(step.cadence))
         if (step.name) el.att('Text', step.name)
@@ -323,8 +378,8 @@ export const WorkoutConverter = {
       // target_type: 0 (speed), 1 (heart_rate), 2 (open), 3 (cadence), 4 (power)
 
       let targetType: 'power' | 'heart_rate' | 'speed' | 'open' = 'power' // 4
-      let customTargetValueLow = 0
-      let customTargetValueHigh = 0
+      let customTargetValueLow: number
+      let customTargetValueHigh: number
 
       // Pace is used when the step has no power target that can be written.
       const speed = step.power && converted ? null : downloadSpeed(step.pace)
@@ -335,17 +390,10 @@ export const WorkoutConverter = {
         customTargetValueLow = Math.round(speed.low * 1000)
         customTargetValueHigh = Math.round(speed.high * 1000)
       } else if (!converted || !step.power || (!power.value && !power.range && step.heartRate)) {
-        // targetType = 'heart_rate'; // 1
-
-        // HR values are typically BPM in FIT files, or % max HR?
-        // FIT SDK usually expects BPM for absolute values.
-        // But we store % LTHR.
-        // We'd need the user's LTHR to convert to BPM.
-        // Or we use zone numbers (1-5).
-
-        // For now, let's assume we can't easily export HR targets without knowing absolute BPM zones reliably here.
-        // We'll skip complex HR export logic for FIT for now or use open targets.
-        targetType = 'open' // 2
+        const heartRate = fitHeartRateWindow(step.heartRate, workout)
+        targetType = heartRate ? 'heart_rate' : 'open' // 1 or 2
+        customTargetValueLow = heartRate?.low ?? 0
+        customTargetValueHigh = heartRate?.high ?? 0
       } else {
         // Power has already been converted to absolute watts.
         // A steady target becomes a window of 10 W on each side.
@@ -530,7 +578,7 @@ export const WorkoutConverter = {
       if (startPct && endPct) {
         return startPct === endPct ? `${startPct}% LTHR` : `${startPct}-${endPct}% LTHR`
       }
-      return 'HR'
+      return end === undefined || end === start ? `${start}bpm` : `${start}-${end}bpm`
     }
     const normalizeUnits = (units: unknown): string | undefined => {
       if (typeof units !== 'string') return undefined
@@ -981,8 +1029,8 @@ export const WorkoutConverter = {
           currentType = step.type
         }
 
+        const reps = getRepeatCount(step)
         if (step.steps && step.steps.length > 0) {
-          const reps = Number(step.reps ?? (step as any).repeat ?? (step as any).intervals) || 1
           if (reps > 1) {
             const lastLine = lines.length > 0 ? lines[lines.length - 1] : null
             if (lastLine && typeof lastLine === 'string' && !lastLine.endsWith('\n')) lines.push('')
@@ -991,6 +1039,12 @@ export const WorkoutConverter = {
           } else {
             formatSteps(step.steps, indent, step)
           }
+          return
+        }
+        if (reps > 1) {
+          if (lines.length > 0 && !lines[lines.length - 1]!.endsWith('\n')) lines.push('')
+          lines.push(`${indent}${reps}x`)
+          formatSteps([{ ...step, reps: 1 }], `${indent}  `, parentStep)
           return
         }
 
