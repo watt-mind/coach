@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { moveRecords, restoreRecords, type RecordsStep } from '../../cli/backfill/sport-records'
 import { prisma } from '../../server/utils/db'
 import { workoutStreamRepository } from '../../server/utils/repositories/workoutStreamRepository'
 import { pbDetectionService } from '../../server/utils/services/pbDetectionService'
@@ -123,5 +124,31 @@ describe('records per sport (CW-1274)', () => {
       RUN_POWER_5S: ['RUN', 400, 'good-run'],
       ELEVATION_GAIN: ['RUN', 900, 'good-run']
     })
+  })
+  it('puts the records back as they were before a repair', async () => {
+    await storeRecord('POWER_5S', 'RUN', 400, 'good-run')
+    const db = prisma as any
+    const before = await prisma.personalBest.findMany({ where: { userId } })
+    const steps: RecordsStep[] = []
+    const undo = { save: (step: RecordsStep) => steps.push(JSON.parse(JSON.stringify(step))) }
+
+    expect(await moveRecords(db, userId, ['POWER_5S'], undo as any)).toBe(true)
+    const [unfinished, step] = steps
+    const moved = await storedRecords()
+    expect(moved).toHaveProperty('RUN_POWER_5S')
+
+    expect(await restoreRecords(db, unfinished!, { apply: true })).toBe('unfinished')
+    expect(await restoreRecords(db, step!, { apply: false })).toBe('restored')
+    expect(await storedRecords()).toEqual(moved)
+
+    expect(await restoreRecords(db, step!, { apply: true })).toBe('restored')
+    const restored = await prisma.personalBest.findMany({ where: { userId } })
+    expect(restored.map(({ updatedAt: _, ...record }) => record)).toEqual(
+      before.map(({ updatedAt: _, ...record }) => record)
+    )
+    expect(await restoreRecords(db, step!, { apply: true })).toBe('already')
+
+    await prisma.personalBest.updateMany({ where: { userId }, data: { value: 450 } })
+    expect(await restoreRecords(db, step!, { apply: true })).toBe('changed')
   })
 })
