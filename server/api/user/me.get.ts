@@ -25,6 +25,8 @@ export default defineEventHandler(async (event) => {
       subscriptionTier: true,
       subscriptionStatus: true,
       subscriptionPeriodEnd: true,
+      pendingSubscriptionTier: true,
+      pendingSubscriptionPeriodEnd: true,
       trialEndsAt: true,
       shareRewardClaimedAt: true,
       shareRewardDaysGranted: true,
