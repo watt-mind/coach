@@ -275,6 +275,12 @@ export type DestinationValidationIssue = {
 
 const INTERVAL_FILE_FORMATS = new Set<WorkoutDestination>(['zwo', 'fit', 'mrc', 'erg'])
 
+/** Cues that go along with a target. A format that cannot hold one leaves it out. */
+const SECONDARY_CUES = new Set<TargetKind>(['cadence', 'rpe'])
+
+/** Formats with a step that has no target, which is what a step with cadence alone becomes. */
+const OPEN_STEP_DESTINATIONS = new Set<WorkoutDestination>(['zwo', 'fit', 'rouvy'])
+
 /** Validates whether canonical steps can be exported to a destination. */
 export function validateCanonicalForDestination(
   structure: { steps?: any[]; exercises?: any[]; blocks?: any[] },
@@ -317,8 +323,21 @@ export function validateCanonicalForDestination(
         visit(step.steps, `${stepPath}.steps`)
         continue
       }
-      for (const target of detectStepTargetKinds(step)) {
+      const targets = detectStepTargetKinds(step)
+      const hasSupportedTarget = targets.some((target) =>
+        destinationAllowsExport(getSupportLevel(sport, target, destination))
+      )
+      for (const target of targets) {
         const level = getSupportLevel(sport, target, destination)
+        if (hasSupportedTarget && SECONDARY_CUES.has(target)) continue
+        if (
+          target === 'cadence' &&
+          targets.length === 1 &&
+          level === 'display_only' &&
+          OPEN_STEP_DESTINATIONS.has(destination)
+        ) {
+          continue
+        }
         if (!destinationAllowsExport(level)) {
           issues.push({
             path: stepPath,

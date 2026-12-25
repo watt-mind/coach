@@ -68,7 +68,8 @@ export function resolveWorkoutExportContext(input: {
         maxHr: thresholds.maxHr ?? input.liveSportSettings?.maxHr ?? null,
         thresholdPace: thresholds.thresholdPace ?? null,
         hrZones: (snapshot.zones as any)?.heartRate || [],
-        paceZones: (snapshot.zones as any)?.pace || []
+        paceZones: (snapshot.zones as any)?.pace || [],
+        powerZones: (snapshot.zones as any)?.power || []
       }
     : input.liveSportSettings
       ? {
@@ -80,7 +81,8 @@ export function resolveWorkoutExportContext(input: {
           maxHr: input.liveSportSettings.maxHr ?? null,
           thresholdPace: input.liveSportSettings.thresholdPace ?? null,
           hrZones: input.liveSportSettings.hrZones || [],
-          paceZones: input.liveSportSettings.paceZones || []
+          paceZones: input.liveSportSettings.paceZones || [],
+          powerZones: input.liveSportSettings.powerZones || []
         }
       : null
 

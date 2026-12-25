@@ -12,6 +12,20 @@ export function secondsFromDistance(distanceMeters: number, speedMps?: number | 
   return Math.round(speedMps && speedMps > 0 ? distanceMeters / speedMps : distanceMeters * 0.36)
 }
 
+/**
+ * How long a step lasts on a device. A distance wins over a duration, which on such a step is the
+ * estimate made from it: no field says that the time is what was prescribed.
+ */
+export function prescribedStepLength(step: any): {
+  type: 'distance' | 'time' | 'open'
+  value: number
+} {
+  const distance = Number(step?.distance) || 0
+  if (distance > 0) return { type: 'distance', value: distance }
+  const seconds = Number(step?.durationSec || step?.durationSeconds || step?.duration) || 0
+  return { type: seconds > 0 ? 'time' : 'open', value: Math.max(0, seconds) }
+}
+
 export function getTargetMidpoint(target: any): number | null {
   if (!target || typeof target !== 'object') return null
   if (

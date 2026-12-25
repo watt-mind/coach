@@ -343,3 +343,38 @@ describe('leaving the editor with unsaved changes (CW-1337)', () => {
     editor.unmount()
   })
 })
+
+describe('WorkoutStepsEditor length and metric', () => {
+  it('drops the distance of a step whose time is typed', async () => {
+    const wrapper = mountEditor({
+      steps: [step('Kilometre', { durationSeconds: 270, distance: 1000 })]
+    })
+    const duration = wrapper
+      .findAll('input')
+      .find((i) => (i.element as HTMLInputElement).value === '4.5')!
+    await duration.setValue('5')
+
+    const [saved] = await save(wrapper)
+    expect(saved).toMatchObject({ durationSeconds: 300 })
+    expect(saved).not.toHaveProperty('distance')
+
+    ;(wrapper.vm as any).durationFactor = 1.5
+    ;(wrapper.vm as any).applyScaling()
+    expect((await save(wrapper))[0].distance).toBeFalsy()
+  })
+
+  it('opens in the metric the steps name, over the preference', () => {
+    const wrapper = mountEditor({
+      preference: 'hr',
+      steps: [
+        step('Tempo', {
+          durationSeconds: 60,
+          heartRate: { value: 0.8, units: 'LTHR' },
+          primaryTarget: 'power'
+        })
+      ]
+    })
+
+    expect((wrapper.vm as any).activeMetric).toBe('power')
+  })
+})

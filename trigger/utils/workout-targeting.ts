@@ -1096,7 +1096,11 @@ function normalizeCadenceTarget(step: any, targetFormatPolicy: TargetFormatPolic
   }
 }
 
-export function applyTargetPolicyToStep(step: any, targetPolicy: TargetPolicy) {
+export function applyTargetPolicyToStep(
+  step: any,
+  targetPolicy: TargetPolicy,
+  options: { keepPrimaryTarget?: boolean } = {}
+) {
   // A metric missing from the policy (swim) is forbidden, even if the model returned it.
   if (!targetPolicy.fallbackOrder.includes('power')) delete step.power
   if (!targetPolicy.fallbackOrder.includes('pace')) delete step.pace
@@ -1129,13 +1133,25 @@ export function applyTargetPolicyToStep(step: any, targetPolicy: TargetPolicy) {
     if (!orderedMetrics.includes(m)) orderedMetrics.push(m)
   })
 
+  // A target the athlete chose by hand goes before the configured primary.
+  const chosen = step.primaryTarget as TargetStepMetric
+  const keepsChosen =
+    Boolean(options.keepPrimaryTarget) &&
+    candidateMetrics.includes(chosen) &&
+    // Kept without a value too: the save then reports it instead of putting another one back.
+    (hasMetricTarget(step, chosen) || Boolean(step[chosen]?.unresolved))
+
   // 2. Find the first metric that actually has data. In strict mode the configured
   // primary remains authoritative even when generation returned only fallback data.
-  let selectedMetric = targetPolicy.strictPrimary
-    ? policyPrimary
-    : orderedMetrics.find((metric) => hasMetricTarget(step, metric))
+  let selectedMetric = keepsChosen
+    ? chosen
+    : targetPolicy.strictPrimary
+      ? policyPrimary
+      : orderedMetrics.find((metric) => hasMetricTarget(step, metric))
 
-  if (!selectedMetric) {
+  if (keepsChosen && step[chosen]?.unresolved) {
+    // No default value: it would stand for what the athlete typed.
+  } else if (!selectedMetric) {
     // Fallback if nothing found: use policy primary or first candidate
     selectedMetric = policyPrimary || candidateMetrics[0] || 'heartRate'
     ensureMetricTarget(step, selectedMetric, defaultMetricValue(step?.type))

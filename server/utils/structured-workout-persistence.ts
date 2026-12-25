@@ -31,6 +31,8 @@ type NormalizeContext = {
   targetPolicy: TargetPolicy
   targetFormatPolicy: TargetFormatPolicy
   workoutType?: string | null
+  /** A save by hand: the structure it replaces, to tell which metric the athlete switched to. */
+  manualEdit?: { previous: unknown }
 }
 
 export const toPositiveInt = (value: unknown): number | undefined => {
@@ -344,6 +346,19 @@ export function estimateStepDistanceMeters(
   return Math.round(durationSec * speedMps)
 }
 
+function collectPrimaryTargets(
+  steps: any[] | undefined,
+  fallbackOrder: StepMetric[],
+  found = new Set<StepMetric>()
+) {
+  for (const step of steps || []) {
+    const primary = normalizePrimaryTarget(step, fallbackOrder)
+    if (primary) found.add(primary)
+    collectPrimaryTargets(step?.steps, fallbackOrder, found)
+  }
+  return found
+}
+
 export function normalizeStructuredWorkoutForPersistence(
   structuredWorkout: any,
   context: NormalizeContext
@@ -352,6 +367,12 @@ export function normalizeStructuredWorkoutForPersistence(
   const isRun = String(context.workoutType || '')
     .toLowerCase()
     .includes('run')
+  const { manualEdit, targetPolicy } = context
+  const previousPrimaryTargets = collectPrimaryTargets(
+    (manualEdit?.previous as any)?.steps,
+    targetPolicy.fallbackOrder as StepMetric[]
+  )
+  const isSingleTarget = targetPolicy.strictPrimary || !targetPolicy.allowMixedTargetsPerStep
 
   const visitStep = (step: any) => {
     if (!step || typeof step !== 'object') return
@@ -361,6 +382,8 @@ export function normalizeStructuredWorkoutForPersistence(
       if (duration) step.durationSeconds = duration
     }
 
+    const chosenTarget = manualEdit ? (step.primaryTarget as StepMetric) : undefined
+
     const primaryTarget = normalizePrimaryTarget(
       step,
       context.targetPolicy.fallbackOrder as StepMetric[]
@@ -368,7 +391,19 @@ export function normalizeStructuredWorkoutForPersistence(
     if (primaryTarget) step.primaryTarget = primaryTarget
 
     if (isRun) {
-      applyRunTargetPolicyToStep(step, context.targetPolicy)
+      applyRunTargetPolicyToStep(step, context.targetPolicy, {
+        keepPrimaryTarget: Boolean(chosenTarget) && chosenTarget === step.primaryTarget
+      })
+    } else if (
+      // Other sports keep the targets they have, except those left behind by a switch of metric.
+      isSingleTarget &&
+      chosenTarget &&
+      hasMetricTarget(step, chosenTarget) &&
+      !previousPrimaryTargets.has(chosenTarget)
+    ) {
+      if (chosenTarget !== 'power') delete step.power
+      if (chosenTarget !== 'heartRate') delete step.heartRate
+      if (chosenTarget !== 'pace') delete step.pace
     }
 
     applyTargetFormatPolicyToStep(step, context.targetFormatPolicy, {
