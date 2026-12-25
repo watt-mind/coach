@@ -88,57 +88,65 @@ export default defineEventHandler(async (event) => {
     startDate = subDays(now, days)
   }
 
-  // Fetch workouts for the selected period
-  const workouts = await workoutRepository.getForUser(userId, {
-    startDate,
-    endDate: now,
-    tags,
-    includeDuplicates: false,
-    where: sport ? { type: sport } : undefined
-  })
-
-  // Calculate aggregated stats
-  let totalDuration = 0
-  let totalDistance = 0
-  let totalTSS = 0
-  const workoutCount = workouts.length
-
-  workouts.forEach((w) => {
-    totalDuration += w.durationSec || 0
-    totalDistance += w.distanceMeters || 0
-    totalTSS += getStressScore(w)
-  })
-
-  // Calculate Load Ratios (ACWR) - also respecting sport filter
   const acuteStartDate = subDays(now, 7)
   const chronicStartDate = subDays(now, 42)
+  const unionStartDate = startDate < chronicStartDate ? startDate : chronicStartDate
 
-  const acuteWorkouts = await workoutRepository.getForUser(userId, {
-    startDate: acuteStartDate,
-    endDate: now,
-    tags,
-    includeDuplicates: false,
-    where: sport ? { type: sport } : undefined
-  })
-
-  const chronicWorkouts = await workoutRepository.getForUser(userId, {
-    startDate: chronicStartDate,
-    endDate: now,
-    tags,
-    includeDuplicates: false,
-    where: sport ? { type: sport } : undefined
-  })
-
-  const acuteLoad = acuteWorkouts.reduce((sum, w) => sum + getStressScore(w), 0) / 7
-  const chronicLoad = chronicWorkouts.reduce((sum, w) => sum + getStressScore(w), 0) / 42
-
-  // The ratio compares a week with six; below four recorded weeks it only shows the start.
-  const hasEnoughHistory =
-    (await workoutRepository.count(userId, {
+  // Single lean query covering period, acute (7d), and chronic (42d) windows in parallel with
+  // the 28-day history check.
+  const [unionWorkouts, historyCount] = await Promise.all([
+    workoutRepository.getForUser(userId, {
+      startDate: unionStartDate,
+      endDate: now,
+      tags,
+      includeDuplicates: false,
+      where: sport ? { type: sport } : undefined,
+      select: {
+        date: true,
+        durationSec: true,
+        distanceMeters: true,
+        tss: true,
+        trainingLoad: true,
+        hrLoad: true,
+        trimp: true
+      }
+    }),
+    // The ratio compares a week with six; below four recorded weeks it only shows the start.
+    workoutRepository.count(userId, {
       endDate: subDays(now, 28),
       tags,
       where: sport ? { type: sport } : undefined
-    })) > 0
+    })
+  ])
+
+  let totalDuration = 0
+  let totalDistance = 0
+  let totalTSS = 0
+  let workoutCount = 0
+  let acuteStressSum = 0
+  let chronicStressSum = 0
+
+  for (const w of unionWorkouts) {
+    const workoutDate = w.date instanceof Date ? w.date : new Date(w.date)
+    const stress = getStressScore(w)
+
+    if (workoutDate >= startDate) {
+      workoutCount += 1
+      totalDuration += w.durationSec || 0
+      totalDistance += w.distanceMeters || 0
+      totalTSS += stress
+    }
+    if (workoutDate >= acuteStartDate) {
+      acuteStressSum += stress
+    }
+    if (workoutDate >= chronicStartDate) {
+      chronicStressSum += stress
+    }
+  }
+
+  const acuteLoad = acuteStressSum / 7
+  const chronicLoad = chronicStressSum / 42
+  const hasEnoughHistory = historyCount > 0
 
   const workloadRatio = chronicLoad > 0 ? acuteLoad / chronicLoad : 0
 

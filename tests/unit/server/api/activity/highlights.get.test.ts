@@ -1,0 +1,92 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
+
+const queryRef = vi.hoisted(() => ({ current: { days: '14' } as Record<string, any> }))
+
+vi.stubGlobal('defineRouteMeta', () => {})
+
+vi.mock('h3', () => ({
+  defineEventHandler: (fn: unknown) => fn,
+  getQuery: () => queryRef.current,
+  createError: (err: any) => err
+}))
+
+vi.mock('../../../../../server/utils/auth-guard', () => ({
+  requireAuth: vi.fn().mockResolvedValue({ id: 'user-1' })
+}))
+
+vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: {
+    getForUser: vi.fn(),
+    count: vi.fn()
+  }
+}))
+
+describe('GET /api/activity/highlights', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-25T12:00:00.000Z'))
+    queryRef.current = { days: '14' }
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('fetches the union range once with lean select and computes period, acute, and chronic loads accurately', async () => {
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([
+      // 3 days ago: inside 7d acute, 14d period, 42d chronic
+      {
+        date: new Date('2026-12-22T10:00:00.000Z'),
+        durationSec: 3600,
+        distanceMeters: 30000,
+        tss: 70
+      },
+      // 10 days ago: inside 14d period & 42d chronic, outside 7d acute
+      {
+        date: new Date('2026-12-15T10:00:00.000Z'),
+        durationSec: 5400,
+        distanceMeters: 45000,
+        tss: 100
+      },
+      // 30 days ago: inside 42d chronic only
+      {
+        date: new Date('2026-11-25T10:00:00.000Z'),
+        durationSec: 7200,
+        distanceMeters: 60000,
+        tss: 140
+      }
+    ] as any)
+    vi.mocked(workoutRepository.count).mockResolvedValue(2)
+
+    const handler = (await import('../../../../../server/api/activity/highlights.get'))
+      .default as any
+    const result = await handler({})
+
+    expect(workoutRepository.getForUser).toHaveBeenCalledTimes(1)
+    expect(workoutRepository.getForUser).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({
+        includeDuplicates: false,
+        select: expect.objectContaining({
+          date: true,
+          durationSec: true,
+          distanceMeters: true,
+          tss: true
+        })
+      })
+    )
+    expect(result.period).toEqual({
+      days: 14,
+      totalDuration: 9000,
+      totalDistance: 75000,
+      totalTSS: 170,
+      workoutCount: 2,
+      avgTSS: 85
+    })
+    expect(result.load.acuteLoad).toBeCloseTo(70 / 7, 5)
+    expect(result.load.chronicLoad).toBeCloseTo(310 / 42, 5)
+    expect(result.load.hasEnoughHistory).toBe(true)
+  })
+})
