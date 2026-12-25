@@ -167,7 +167,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { useNow } from '@vueuse/core'
+  import { useIntervalFn, useNow } from '@vueuse/core'
   import type { TriggerRun } from '~/utils/user-runs-client'
   import { ACTIVE_STATUSES } from '~/utils/user-runs-client'
 
@@ -182,7 +182,7 @@
 
   const { runs, refresh, isLoading, cancelRun, isConnected } = useUserRuns()
   const { formatDate } = useFormat()
-  const now = useNow({ interval: 1000 })
+  const now = useNow({ scheduler: (cb) => useIntervalFn(cb, 1000) })
   const cancellingId = ref<string | null>(null)
 
   const isRunning = (status: string) => {

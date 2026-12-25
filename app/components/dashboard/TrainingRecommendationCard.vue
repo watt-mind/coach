@@ -317,7 +317,7 @@
 </template>
 
 <script setup lang="ts">
-  import { useNow } from '@vueuse/core'
+  import { useIntervalFn, useNow } from '@vueuse/core'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import DashboardCreateAdHocModal from '~/components/dashboard/DashboardCreateAdHocModal.vue'
@@ -426,7 +426,7 @@
   const allDone = computed(
     () => plannedToday.value.length > 0 && plannedToday.value.every((w: any) => w.completed)
   )
-  const now = useNow({ interval: 60_000 })
+  const now = useNow({ scheduler: (cb) => useIntervalFn(cb, 60_000) })
   const isMorning = computed(() => !!now.value && getUserLocalTime() < '11:00')
 
   /** A planned workout that is still open late in the day may only be missing its upload. */

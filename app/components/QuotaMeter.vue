@@ -29,7 +29,7 @@
 </template>
 
 <script setup lang="ts">
-  import { useNow } from '@vueuse/core'
+  import { useIntervalFn, useNow } from '@vueuse/core'
   import { useTranslate } from '@tolgee/vue'
   import type { QuotaStatus } from '~/types/quotas'
   import { hasQuotaResetPassed } from '~~/shared/quota-paywall'
@@ -42,7 +42,7 @@
   const { formatRelative } = useCoachingRelativeTime()
   const { formatQuotaWindow } = useQuotaWindow()
   const { quotaSummary, ensureQuotasLoaded, isQuotaExhausted, showQuotaPaywall } = useQuotaPaywall()
-  const now = useNow({ interval: 30_000 })
+  const now = useNow({ scheduler: (cb) => useIntervalFn(cb, 30_000) })
 
   const quota = computed<QuotaStatus | null>(() => {
     const quotas = quotaSummary.value?.quotas
