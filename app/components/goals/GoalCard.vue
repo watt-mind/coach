@@ -200,20 +200,19 @@
     return event && formatDay(event) === due ? null : due
   })
 
-  // Weights are stored in kilograms; other metrics keep the unit of their name.
+  // Weights are stored in kilograms.
   const progress = computed(() => {
     const { metric, startValue, currentValue, targetValue } = props.goal
+    const isWeight = metric === 'weight_kg'
+    const isFtp =
+      metric === 'FTP (Watts)' ||
+      (/^ftp/i.test(metric ?? '') && /ftp/i.test(props.goal.title ?? ''))
+    // The server keeps only weight and FTP current; other values are still those of day one.
+    if (!isWeight && !isFtp) return null
     if (currentValue == null || targetValue == null || startValue === targetValue) return null
 
-    const isWeight = metric === 'weight_kg'
     const factor = isWeight && userStore.profile?.weightUnits === 'Pounds' ? 1 / LBS_TO_KG : 1
-    const unit = isWeight
-      ? userStore.weightUnitLabel
-      : metric?.startsWith('FTP')
-        ? 'W'
-        : metric === 'Max Heart Rate'
-          ? 'bpm'
-          : ''
+    const unit = isWeight ? userStore.weightUnitLabel : 'W'
     const format = (value: number) =>
       `${(value * factor).toLocaleString(currentDateLocale().code, { maximumFractionDigits: 1 })} ${unit}`.trim()
 

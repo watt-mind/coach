@@ -670,7 +670,7 @@
   "stripe_change_failed_desc": "Dein Tarif konnte nicht geändert werden. Versuche es über die Abrechnungsseite.",
   "coach_card_title": "So arbeitet dein Coach",
   "apps_more_services": "Weitere Dienste",
-  "apps_connection_lost": "Verbindung unterbrochen",
+  "apps_last_sync_failed": "Letzte Synchronisierung fehlgeschlagen",
   "apps_button_reconnect": "Neu verbinden",
   "apps_last_synced": "Zuletzt synchronisiert {time}",
   "apps_authorized_header": "Apps mit Zugriff auf dein Konto",

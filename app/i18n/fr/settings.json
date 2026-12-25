@@ -670,7 +670,7 @@
   "stripe_change_failed_desc": "Impossible de modifier votre forfait. Réessayez depuis la page de facturation.",
   "coach_card_title": "Comment votre coach travaille",
   "apps_more_services": "Autres services",
-  "apps_connection_lost": "Connexion perdue",
+  "apps_last_sync_failed": "Échec de la dernière synchronisation",
   "apps_button_reconnect": "Reconnecter",
   "apps_last_synced": "Dernière synchro {time}",
   "apps_authorized_header": "Applications ayant accès à votre compte",

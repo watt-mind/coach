@@ -36,7 +36,7 @@
               <h3 class="text-base font-semibold text-highlighted">{{ service.name }}</h3>
               <p class="text-sm text-muted">{{ t(`apps_card_${service.id}_desc`) }}</p>
               <p v-if="service.failed" class="mt-1 text-sm font-medium text-warning">
-                {{ t('apps_connection_lost') }}
+                {{ t('apps_last_sync_failed') }}
               </p>
               <p v-if="service.lastSyncAt" class="mt-1 text-xs text-muted">
                 {{ t('apps_last_synced', { time: formatRelativeTime(service.lastSyncAt) }) }}
@@ -1266,12 +1266,25 @@
     ].map((service) => {
       const connected = Boolean(props[`${service.id}Connected` as keyof typeof props])
       const status = props.integrations?.find((entry) => entry.provider === service.id)
+      // Not "connected" to the server, but the athlete did set it up.
+      const failed = !connected && status?.syncStatus === 'FAILED'
       return {
         ...service,
-        actions: service.actions.value,
+        // An outage can fail a sync while the connection still works, so offer both ways out.
+        actions: failed
+          ? [
+              [
+                {
+                  label: t.value('apps_button_sync_now'),
+                  icon: 'i-ph-arrows-clockwise-bold',
+                  onSelect: () => emit('sync', service.id)
+                }
+              ],
+              ...service.actions.value
+            ]
+          : service.actions.value,
         connected,
-        // A failed connection is not "connected", but the athlete did set it up.
-        failed: !connected && status?.syncStatus === 'FAILED',
+        failed,
         lastSyncAt: connected ? status?.lastSyncAt : null
       }
     })

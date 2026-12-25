@@ -670,7 +670,7 @@
   "stripe_change_failed_desc": "Impossibile modificare il tuo piano. Riprova dalla pagina di fatturazione.",
   "coach_card_title": "Come lavora il tuo coach",
   "apps_more_services": "Altri servizi",
-  "apps_connection_lost": "Connessione persa",
+  "apps_last_sync_failed": "Ultima sincronizzazione non riuscita",
   "apps_button_reconnect": "Ricollega",
   "apps_last_synced": "Ultima sincronizzazione {time}",
   "apps_authorized_header": "App con accesso al tuo account",

@@ -670,7 +670,7 @@
   "stripe_change_failed_desc": "无法变更你的套餐，请在账单页面重试。",
   "coach_card_title": "教练的工作方式",
   "apps_more_services": "更多服务",
-  "apps_connection_lost": "连接已断开",
+  "apps_last_sync_failed": "上次同步失败",
   "apps_button_reconnect": "重新连接",
   "apps_last_synced": "上次同步：{time}",
   "apps_authorized_header": "可访问你账户的应用",

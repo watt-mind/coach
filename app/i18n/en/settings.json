@@ -670,7 +670,7 @@
   "stripe_change_failed_desc": "Your plan could not be changed. Try again on the billing page.",
   "coach_card_title": "How your coach works",
   "apps_more_services": "More services",
-  "apps_connection_lost": "Connection lost",
+  "apps_last_sync_failed": "Last sync failed",
   "apps_button_reconnect": "Reconnect",
   "apps_last_synced": "Last synced {time}",
   "apps_authorized_header": "Apps with access to your account",

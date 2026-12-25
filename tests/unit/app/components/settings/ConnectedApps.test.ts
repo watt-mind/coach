@@ -219,3 +219,22 @@ describe('ConnectedApps while acting as an athlete (CW-1250)', () => {
     expect(disconnectItem(wrapper).disabled).toBe(false)
   })
 })
+
+describe('ConnectedApps after a failed sync', () => {
+  it('says so and offers to sync again next to reconnecting', async () => {
+    const wrapper = await mountSuspended(ConnectedApps, {
+      props: { ...BASE_PROPS, integrations: [{ provider: 'hevy', syncStatus: 'FAILED' }] },
+      global: { stubs: STUBS }
+    })
+
+    expect(wrapper.text()).toContain('apps_last_sync_failed')
+    expect(wrapper.text()).toContain('apps_button_reconnect')
+    const hevy = (wrapper.vm as any).serviceGroups
+      .flatMap((group: any) => group.services)
+      .find((service: any) => service.id === 'hevy')
+    const [syncAgain] = hevy.actions.flat()
+    expect(syncAgain.label).toBe('apps_button_sync_now')
+    syncAgain.onSelect()
+    expect(wrapper.emitted('sync')).toEqual([['hevy']])
+  })
+})

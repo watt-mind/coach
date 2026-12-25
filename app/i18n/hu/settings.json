@@ -670,7 +670,7 @@
   "stripe_change_failed_desc": "Nem sikerült módosítani a csomagodat. Próbáld meg a számlázási oldalon.",
   "coach_card_title": "Így dolgozik az edződ",
   "apps_more_services": "További szolgáltatások",
-  "apps_connection_lost": "Megszakadt a kapcsolat",
+  "apps_last_sync_failed": "Az utolsó szinkronizálás nem sikerült",
   "apps_button_reconnect": "Újracsatlakoztatás",
   "apps_last_synced": "Utolsó szinkronizálás: {time}",
   "apps_authorized_header": "A fiókodhoz hozzáférő alkalmazások",

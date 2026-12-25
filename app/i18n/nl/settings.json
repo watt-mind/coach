@@ -670,7 +670,7 @@
   "stripe_change_failed_desc": "Je abonnement kon niet worden gewijzigd. Probeer het via de factureringspagina.",
   "coach_card_title": "Zo werkt je coach",
   "apps_more_services": "Meer diensten",
-  "apps_connection_lost": "Verbinding verbroken",
+  "apps_last_sync_failed": "Laatste synchronisatie mislukt",
   "apps_button_reconnect": "Opnieuw verbinden",
   "apps_last_synced": "Laatst gesynchroniseerd {time}",
   "apps_authorized_header": "Apps met toegang tot je account",

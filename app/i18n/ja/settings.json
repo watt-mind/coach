@@ -670,7 +670,7 @@
   "stripe_change_failed_desc": "プランを変更できませんでした。請求ページからお試しください。",
   "coach_card_title": "コーチの進め方",
   "apps_more_services": "その他のサービス",
-  "apps_connection_lost": "接続が切れました",
+  "apps_last_sync_failed": "前回の同期に失敗しました",
   "apps_button_reconnect": "再接続",
   "apps_last_synced": "最終同期: {time}",
   "apps_authorized_header": "アカウントにアクセスできるアプリ",
