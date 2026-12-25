@@ -1038,7 +1038,7 @@
 <script setup lang="ts">
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
-  import { nextTick } from 'vue'
+  import { markRaw, nextTick } from 'vue'
   import { useStorage } from '@vueuse/core'
   import { CalendarDate, getLocalTimeZone, type DateValue } from '@internationalized/date'
   import type { CalendarActivity } from '~/types/calendar'
@@ -1184,11 +1184,23 @@
     refresh: refreshWorkoutTemplates
   } = (useLazyFetch as any)('/api/library/workouts', {
     server: false,
+    immediate: false,
+    watch: false,
     default: () => [] as any[],
     query: computed(() => ({
       scope: workoutLibrarySource.value
     }))
   }) as any
+
+  watch(
+    [isWorkoutDrawerVisible, workoutLibrarySource],
+    ([visible]) => {
+      if (visible) {
+        void refreshWorkoutTemplates()
+      }
+    },
+    { immediate: true }
+  )
 
   const activityMenuItems = computed(() => {
     const isTReady = typeof t.value === 'function'
@@ -1380,7 +1392,7 @@
   const metabolicWavePoints = computed(() => metabolicWaveResponse.value?.points || [])
 
   // Bulk fetch streams for visible activities
-  const streamsMap = ref<Record<string, any>>({})
+  const streamsMap = shallowRef<Record<string, any>>({})
   const streamsLoading = ref(false)
   let latestStreamsRequest = 0
 
@@ -1419,9 +1431,9 @@
         })) as any[]
         if (request !== latestStreamsRequest) return
 
-        // Create map
+        // Create map (raw stream arrays do not need deep reactive proxies)
         const map: Record<string, any> = {}
-        streams.forEach((s) => (map[s.workoutId] = s))
+        streams.forEach((s) => (map[s.workoutId] = markRaw(s)))
         streamsMap.value = map
       } catch (e) {
         console.error('Error fetching bulk streams:', e)
@@ -1432,10 +1444,12 @@
     { immediate: true }
   )
 
-  // User Profile for Zones
-  const { data: profile } = (useFetch as any)('/api/profile') as any
+  // Reuse sport settings already loaded into userStore by the default layout
+  if (!userStore.profile) {
+    void userStore.fetchProfile()
+  }
 
-  const allSportSettings = computed(() => profile.value?.profile?.sportSettings || [])
+  const allSportSettings = computed(() => userStore.profile?.sportSettings || [])
 
   const userZones = computed(() => {
     const defaultProfile = getDefaultSportSettings(allSportSettings.value)
