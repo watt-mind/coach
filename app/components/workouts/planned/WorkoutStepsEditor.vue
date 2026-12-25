@@ -154,7 +154,7 @@
         size="sm"
         @click="
           () => {
-            void $emit('cancel')
+            void cancelEditing()
           }
         "
       >
@@ -165,6 +165,7 @@
         size="sm"
         class="px-6"
         :loading="saving"
+        :disabled="!editedSteps.length"
         @click="
           () => {
             void saveChanges()
@@ -180,11 +181,13 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
+  import { heartRateShareOfThreshold, isMaxHeartRateUnit } from '#shared/heart-rate-units'
+  import { estimateDistanceStepSeconds } from '#shared/planned-step-distance'
   import { plannedStepReps } from '#shared/planned-step-traversal'
 
   import draggable from 'vuedraggable'
   import { moveItem } from '~/utils/reorder'
-  import { hasStructureDraft } from '~/utils/structure-draft'
+  import { confirmStructureDiscard, hasStructureDraft } from '~/utils/structure-draft'
   import { getTargetForMetric, getUnconvertibleUnit } from '~/utils/step-target-units'
   import {
     cleanDraftSteps,
@@ -372,6 +375,10 @@
       const lthr = props.sportSettings?.lthr || 0
       return lthr > 0 ? Math.round((val / lthr) * 100) : val
     }
+    if (metric === 'hr' && isMaxHeartRateUnit(units)) {
+      const share = val > 3 ? val / 100 : val
+      return Math.round(heartRateShareOfThreshold(share, units, props.sportSettings || {}) * 100)
+    }
     if (units === 'm/s') {
       const threshold = props.sportSettings?.thresholdPace || 0
       return threshold > 0 ? Math.round((val / threshold) * 100) : val
@@ -531,7 +538,14 @@
       return steps.reduce((acc, s) => {
         const reps = plannedStepReps(s)
         if (s.steps && s.steps.length > 0) return acc + calc(s.steps) * reps
-        return acc + (s.durationSeconds || s.duration || 0) * reps
+        const seconds =
+          s.durationSeconds ||
+          s.duration ||
+          estimateDistanceStepSeconds(s, {
+            refs: { thresholdPace: Number(props.sportSettings?.thresholdPace || 0) },
+            workoutType: props.workoutType
+          })
+        return acc + seconds * reps
       }, 0)
     }
     return calc(editedSteps.value)
@@ -596,6 +610,10 @@
   function resetSteps() {
     durationFactor.value = 1
     applyScaling()
+  }
+
+  async function cancelEditing() {
+    if (await confirmStructureDiscard()) emit('cancel')
   }
 
   function saveChanges() {

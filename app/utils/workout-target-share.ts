@@ -1,3 +1,5 @@
+import { isMaxHeartRateUnit } from '#shared/heart-rate-units'
+
 export type TargetMetric = 'power' | 'heartRate' | 'pace'
 
 export interface WorkoutTarget {
@@ -137,7 +139,7 @@ export function toThresholdShare(
   }
 
   const percent = topOf(target) > 3 ? 0.01 : 1
-  if (units === 'hr' || units === 'maxhr') {
+  if (metric === 'heartRate' && isMaxHeartRateUnit(units)) {
     const known = references.maxHr > 0 && references.lthr > 0
     return {
       ...scale(known ? (percent * references.maxHr) / references.lthr : percent),

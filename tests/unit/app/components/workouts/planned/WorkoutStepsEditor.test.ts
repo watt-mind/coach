@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick } from 'vue'
 
-import { hasStructureDraft } from '../../../../../../app/utils/structure-draft'
+import {
+  confirmStructureDiscard,
+  hasStructureDraft
+} from '../../../../../../app/utils/structure-draft'
 import StructureActions from '../../../../../../app/components/workouts/planned/StructureActions.vue'
 import WorkoutStepRow from '../../../../../../app/components/workouts/planned/WorkoutStepRow.vue'
 import WorkoutStepsEditor from '../../../../../../app/components/workouts/planned/WorkoutStepsEditor.vue'
@@ -309,5 +312,34 @@ describe('leaving the editor with unsaved changes (CW-1337)', () => {
 
     editor.unmount()
     expect(hasStructureDraft.value).toBe(false)
+  })
+
+  it('asks before Cancel and before leaving the page', async () => {
+    hasStructureDraft.value = false
+    const editor = mountEditor()
+    const actions = mountActions()
+    const answer = async (index: number) => {
+      await actions.findAll('[data-modal] button')[index]!.trigger('click')
+      await flushPromises()
+    }
+    expect(await confirmStructureDiscard()).toBe(true)
+
+    await nameInputs(editor)[0]!.setValue('Changed')
+    void (editor.vm as any).cancelEditing()
+    await nextTick()
+    await answer(0)
+    expect(editor.emitted('cancel')).toBeUndefined()
+
+    const leaving = confirmStructureDiscard()
+    await nextTick()
+    await answer(0)
+    expect(await leaving).toBe(false)
+
+    void (editor.vm as any).cancelEditing()
+    await nextTick()
+    await answer(1)
+    expect(editor.emitted('cancel')).toHaveLength(1)
+    expect(actions.find('[data-modal]').exists()).toBe(false)
+    editor.unmount()
   })
 })

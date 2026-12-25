@@ -3,6 +3,8 @@ import {
   computeStrengthExerciseMetrics,
   computeStructuredWorkoutMetrics
 } from '../../../../server/utils/structured-workout-persistence'
+import { validateStructuredWorkoutLimits } from '../../../../shared/structured-workout-contract'
+import { resolveStepChartIntensity } from '../../../../shared/workout-render-model'
 import { normalizeSwimStructure } from '../../../../server/utils/swim-structure'
 
 const context = {
@@ -22,6 +24,11 @@ describe('planned repeats', () => {
     }
   })
 
+  it.each(['reps', 'repeat', 'intervals'])('limits %s', (alias) => {
+    const steps = [{ [alias]: 51, durationSeconds: 10 }]
+    expect(validateStructuredWorkoutLimits({ steps })[0]?.code).toBe('max_repeat_exceeded')
+  })
+
   it('counts repeated lengths of a swim group once', () => {
     const swim = normalizeSwimStructure({
       steps: [{ repeat: 2, steps: [{ repeat: 4, distance: 50 }] }]
@@ -39,4 +46,24 @@ describe('sets per side', () => {
   ])('counts both sides of %s', (_name, exercise) => {
     expect(computeStrengthExerciseMetrics([exercise])).toMatchObject({ durationSec: 570, tss: 6 })
   })
+})
+
+it.each([
+  ['a share of the maximum', { value: 0.8, units: 'HR' }, 160 / 170],
+  ['an imported share of the maximum', { value: 0.8, units: '%hr' }, 160 / 170],
+  [
+    'a percentage range of the maximum',
+    { range: { start: 70, end: 80 }, units: 'maxHr' },
+    150 / 170
+  ],
+  ['a percentage of the threshold', { value: 90, units: 'LTHR' }, 0.9],
+  ['bpm', { value: 153, units: 'bpm' }, 0.9]
+])('reads %s the same when saving and drawing', (_name, heartRate, share) => {
+  const step = { durationSeconds: 3600, heartRate }
+  const metrics = computeStructuredWorkoutMetrics(
+    { steps: [step] },
+    { ...context, fallbackOrder: ['heartRate'] }
+  )
+  expect(metrics.tss).toBe(Math.round(share * share * 100))
+  expect(resolveStepChartIntensity(step, 'hr', context.refs)).toBeCloseTo(share)
 })

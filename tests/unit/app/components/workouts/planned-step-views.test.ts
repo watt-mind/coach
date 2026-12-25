@@ -7,6 +7,8 @@ import { describe, expect, it, vi } from 'vitest'
 import WorkoutChart from '../../../../../app/components/workouts/WorkoutChart.vue'
 import WorkoutRunChart from '../../../../../app/components/workouts/WorkoutRunChart.vue'
 import RunView from '../../../../../app/components/workouts/planned/RunView.vue'
+import WorkoutStepsEditor from '../../../../../app/components/workouts/planned/WorkoutStepsEditor.vue'
+import { computeStructuredWorkoutMetrics } from '../../../../../server/utils/structured-workout-persistence'
 import SwimView from '../../../../../app/components/workouts/planned/SwimView.vue'
 import WorkoutStepRow from '../../../../../app/components/workouts/planned/WorkoutStepRow.vue'
 
@@ -93,6 +95,34 @@ describe('steps planned by distance', () => {
     })
     expect(state.totalDuration).toBe(600)
   })
+
+  it.each([
+    ['Swim', { distance: 650 }, {}],
+    ['TrailRun', { distance: 3000, pace: { value: 3, units: 'm/s' } }, {}],
+    ['Ride', { distance: 5000 }, {}]
+  ])(
+    'take as long in the chart and the editor as when saved (%s)',
+    async (type, step, settings) => {
+      const saved = computeStructuredWorkoutMetrics(
+        { steps: [step] },
+        {
+          refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
+          fallbackOrder: ['power', 'heartRate', 'pace', 'rpe'],
+          workoutType: type
+        }
+      ).durationSec
+      const chart = await mount(WorkoutChart, {
+        workout: { type, structuredWorkout: { steps: [step] } }
+      })
+      const editor = await mount(WorkoutStepsEditor, {
+        steps: [step],
+        workoutType: type,
+        sportSettings: settings
+      })
+      expect(chart.state.totalDuration).toBe(saved)
+      expect(editor.state.totalDuration).toBe(saved)
+    }
+  )
 })
 
 it.each([
@@ -109,6 +139,26 @@ it.each([
   await nextTick()
 
   expect(editor().exists()).toBe(true)
+})
+
+it('reads a share of the maximum heart rate in the editor against the threshold', async () => {
+  const { state } = await mount(WorkoutStepsEditor, {
+    steps: [{ durationSeconds: 60, heartRate: { value: 0.85, units: 'HR' } }],
+    sportSettings,
+    preference: 'hr'
+  })
+  expect(state.editedSteps[0]._intensityStartPct).toBe(100)
+})
+
+it('cannot save a workout without steps', async () => {
+  const { wrapper, state } = await mount(WorkoutStepsEditor, {
+    steps: [{ name: 'A', durationSeconds: 60 }]
+  })
+  const save = () => wrapper.findAllComponents({ name: 'UButton' }).at(-1)!
+  expect(save().props('disabled')).toBeFalsy()
+  state.removeStep(0)
+  await nextTick()
+  expect(save().props('disabled')).toBe(true)
 })
 
 it('keeps imported repeats when a step is renamed', async () => {

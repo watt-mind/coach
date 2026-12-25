@@ -3,9 +3,14 @@ import {
   applyTargetFormatPolicyToStep,
   applyStepIntentGuard
 } from '../../trigger/utils/workout-targeting'
-import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 import { plannedStepReps } from '../../shared/planned-step-traversal'
-import { RIDE_SPEED_MPS, secondsFromDistance } from '../../shared/planned-step-distance'
+import {
+  RIDE_SPEED_MPS,
+  estimateDistanceStepSeconds,
+  getTargetMidpoint,
+  inferStepSpeedMps
+} from '../../shared/planned-step-distance'
+import { heartRateShareOfThreshold, isMaxHeartRateUnit } from '../../shared/heart-rate-units'
 import type { TargetPolicy } from './workout-target-policy'
 import type { TargetFormatPolicy } from './workout-target-format-policy'
 
@@ -84,26 +89,6 @@ function normalizePrimaryTarget(step: any, fallbackOrder: StepMetric[]) {
   return undefined
 }
 
-function getTargetMidpoint(target: any): number | null {
-  if (!target || typeof target !== 'object') return null
-  if (
-    target.rangeMps &&
-    typeof target.rangeMps.min === 'number' &&
-    typeof target.rangeMps.max === 'number'
-  ) {
-    return (target.rangeMps.min + target.rangeMps.max) / 2
-  }
-  if (typeof target.value === 'number') return target.value
-  if (
-    target.range &&
-    typeof target.range.start === 'number' &&
-    typeof target.range.end === 'number'
-  ) {
-    return (target.range.start + target.range.end) / 2
-  }
-  return null
-}
-
 function getZoneBoundsFromRefs(
   kind: 'heartRate' | 'power' | 'pace',
   zoneValue: number,
@@ -180,119 +165,6 @@ function defaultRunSpeedFromIntent(
   return thresholdPace * factor
 }
 
-function inferStepSpeedMps(
-  step: any,
-  refs: { ftp: number; lthr: number; maxHr: number; thresholdPace: number },
-  fallbackOrder: StepMetric[]
-): number | null {
-  const orderedMetrics: StepMetric[] = []
-  const primaryTarget = normalizePrimaryTarget(step, fallbackOrder)
-  if (primaryTarget) orderedMetrics.push(primaryTarget)
-  for (const metric of fallbackOrder) {
-    if (!orderedMetrics.includes(metric)) orderedMetrics.push(metric)
-  }
-
-  for (const metric of orderedMetrics) {
-    if (metric !== 'pace') continue
-    const target = step?.pace
-    if (target?.unresolved || target?.kind === 'freeform') continue
-    if (target?.rangeMps) {
-      const min = Number(target.rangeMps.min)
-      const max = Number(target.rangeMps.max)
-      if (Number.isFinite(min) && Number.isFinite(max)) return (min + max) / 2
-    }
-    const value = getTargetMidpoint(target)
-    if (value === null || !Number.isFinite(value)) continue
-    const units = String(target?.units || target?.sourceUnit || '')
-      .trim()
-      .toLowerCase()
-    if (units === 'm/s') return value
-    if (units.includes('/')) {
-      const secondsPerKm = value * 60
-      if (secondsPerKm > 0) return 1000 / secondsPerKm
-    }
-    if ((units === 'pace' || units === 'relative') && refs.thresholdPace > 0)
-      return value * refs.thresholdPace
-    if ((units === '%pace' || units === 'percentpace') && refs.thresholdPace > 0)
-      return (value / 100) * refs.thresholdPace
-  }
-
-  return null
-}
-
-function parseSwimTargetSplitMps(targetSplit: unknown): number | null {
-  if (typeof targetSplit !== 'string') return null
-  const text = targetSplit.trim()
-  if (!text) return null
-
-  const candidate = text.includes('-') ? text.split('-')[0]! : text
-  const match = candidate.match(/(\d+):(\d+)\s*\/\s*(25|50|100)m/i)
-  if (!match) return null
-
-  const minutes = Number(match[1])
-  const seconds = Number(match[2])
-  const meters = Number(match[3])
-  if (
-    !Number.isFinite(minutes) ||
-    !Number.isFinite(seconds) ||
-    !Number.isFinite(meters) ||
-    meters <= 0
-  ) {
-    return null
-  }
-
-  const totalSeconds = minutes * 60 + seconds
-  if (totalSeconds <= 0) return null
-  return meters / totalSeconds
-}
-
-function inferSwimSpeedMps(
-  step: any,
-  refs: { ftp: number; lthr: number; maxHr: number; thresholdPace: number },
-  fallbackOrder: StepMetric[]
-): number | null {
-  const splitSpeed = parseSwimTargetSplitMps(step?.targetSplit)
-  if (splitSpeed && splitSpeed > 0) return splitSpeed
-
-  const orderedMetrics: StepMetric[] = []
-  const primaryTarget = normalizePrimaryTarget(step, fallbackOrder)
-  if (primaryTarget) orderedMetrics.push(primaryTarget)
-  for (const metric of fallbackOrder) {
-    if (!orderedMetrics.includes(metric)) orderedMetrics.push(metric)
-  }
-
-  for (const metric of orderedMetrics) {
-    if (metric !== 'pace') continue
-    const target = step?.pace
-    const value = getTargetMidpoint(target)
-    if (value === null || !Number.isFinite(value) || value <= 0) continue
-    const units = String(target?.units || '')
-      .trim()
-      .toLowerCase()
-
-    if (units === 'm/s') return value
-    if (units.includes('/')) {
-      const splitText =
-        units === '/km'
-          ? `${value}:00/1000m`
-          : units === '/100m' || units === '/50m' || units === '/25m'
-            ? `${value}`
-            : ''
-      const parsed = parseSwimTargetSplitMps(splitText)
-      if (parsed && parsed > 0) return parsed
-    }
-    if (units === 'pace' || units === '') {
-      if (value >= 0.2 && value <= 3) return value
-      if (refs.thresholdPace > 0 && value > 0 && value <= 1.5) {
-        return value * refs.thresholdPace
-      }
-    }
-  }
-
-  if (refs.thresholdPace > 0) return refs.thresholdPace * 0.75
-  return 0.65
-}
-
 export function toIntensityFactorFromTarget(
   target: any,
   kind: 'heartRate' | 'power' | 'pace',
@@ -344,7 +216,9 @@ export function toIntensityFactorFromTarget(
       if (bounds) return clamp((bounds.start + bounds.end) / 2)
       return clamp(0.45 + Math.max(1, Math.min(7, value)) * 0.1)
     }
-    return isRelative || value <= 2 ? clamp(value) : null
+    const isShare = isRelative || units === 'lthr' || isMaxHeartRateUnit(units)
+    if (!isShare && value > 2) return null
+    return clamp(heartRateShareOfThreshold(value > 3 ? value / 100 : value, units, refs))
   }
 
   if (kind === 'power') {
@@ -422,24 +296,8 @@ export function estimateStepDurationSeconds(
   const explicitDuration = Number(step?.durationSeconds || step?.duration || 0)
   if (explicitDuration > 0) return explicitDuration
 
-  const explicitDistance = Number(step?.distance || 0)
-  if (explicitDistance > 0) {
-    const workoutType = String(context.workoutType || '').toLowerCase()
-    if (workoutType.includes('run')) {
-      const speedMps = inferStepSpeedMps(step, context.refs, context.fallbackOrder)
-      if (speedMps && speedMps > 0) return Math.round(explicitDistance / speedMps)
-    }
-    if (workoutType.includes('swim')) {
-      const speedMps = inferSwimSpeedMps(step, context.refs, context.fallbackOrder)
-      if (speedMps && speedMps > 0) return Math.round(explicitDistance / speedMps)
-      return Math.round(explicitDistance * 2)
-    }
-
-    if (normalizeWorkoutSport(workoutType) === 'ride') {
-      return secondsFromDistance(explicitDistance, RIDE_SPEED_MPS)
-    }
-    return secondsFromDistance(explicitDistance)
-  }
+  const fromDistance = estimateDistanceStepSeconds(step, context)
+  if (fromDistance > 0) return fromDistance
 
   if (step?.type !== 'Rest') return 60
   return 0

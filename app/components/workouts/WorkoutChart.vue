@@ -391,8 +391,7 @@
     type TargetMetric
   } from '~/utils/workout-target-share'
   import { getStepRepeats } from '~/utils/workout-analytics'
-  import { RIDE_SPEED_MPS, secondsFromDistance } from '#shared/planned-step-distance'
-  import { normalizeWorkoutSport } from '#shared/workout-support-matrix'
+  import { estimateDistanceStepSeconds } from '#shared/planned-step-distance'
   import { moveTargetTop, targetTop } from '~/utils/workout-step-draft'
   import { stepTypeRepeatsName } from '~/utils/step-type-label'
   import WorkoutStepsEditor from './planned/WorkoutStepsEditor.vue'
@@ -953,11 +952,10 @@
         pace: normalizeStepTarget(step, 'pace')
       }
       if (!(Number(flat.durationSeconds || flat.duration) > 0) && Number(flat.distance) > 0) {
-        const isRide = normalizeWorkoutSport(props.workout?.type) === 'ride'
-        flat.durationSeconds = secondsFromDistance(
-          Number(flat.distance),
-          isRide ? RIDE_SPEED_MPS : null
-        )
+        flat.durationSeconds = estimateDistanceStepSeconds(step, {
+          refs: chartTargetRefs.value,
+          workoutType: props.workout?.type
+        })
       }
       for (let i = 0; i < reps; i++) flattened.push(flat)
     })

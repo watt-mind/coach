@@ -1259,6 +1259,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { ACTIVE_STATUSES } from '~/utils/user-runs-client'
   import { downloadFile } from '~/utils/download-file'
+  import { confirmStructureDiscard, hasStructureDraft } from '~/utils/structure-draft'
 
   const { activityTypeLabel } = useEnumLabel()
   const { serverError, errorText } = useServerMessage()
@@ -2238,6 +2239,7 @@
         color: pending ? 'warning' : 'success'
       })
       showDeleteModal.value = false
+      hasStructureDraft.value = false
       router.push('/activities') // Or wherever appropriate
     } catch (error: any) {
       toast.add({
@@ -3074,6 +3076,9 @@
   function goBack() {
     void goBackOr('/activities')
   }
+
+  onBeforeRouteLeave(() => confirmStructureDiscard())
+  onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || confirmStructureDiscard())
 
   function navigateToNeighbor(direction: 'previous' | 'next') {
     const neighbor = direction === 'previous' ? previousWorkout.value : nextWorkout.value
