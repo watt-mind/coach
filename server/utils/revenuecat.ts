@@ -1,4 +1,8 @@
-import type { SubscriptionEnvironment, SubscriptionProvider } from '@prisma/client'
+import type {
+  SubscriptionEnvironment,
+  SubscriptionProvider,
+  SubscriptionTier
+} from '@prisma/client'
 import { ofetch } from 'ofetch'
 import { isProviderSubscriptionEntitled } from '../../shared/provider-subscriptions'
 import { prisma } from './db'
@@ -54,6 +58,9 @@ type RevenueCatRequestOptions = {
   body?: Record<string, string>
 }
 
+/** `ofetch` repeats a failed GET once, so a webhook waits at most twice as long. */
+const REVENUECAT_TIMEOUT_MS = 12_000
+
 /** RevenueCat's own flag decides; the test transaction prefix only counts when it is missing. */
 function isSandboxSubscription(item: RevenueCatSubscription) {
   return item.is_sandbox ?? item.store_transaction_id?.startsWith('test') ?? false
@@ -62,7 +69,7 @@ function isSandboxSubscription(item: RevenueCatSubscription) {
 // Lazy $fetch access (top-level $fetch breaks Nitro prerender) + cast to bypass
 // Nitro internal-route inference for dynamic external RevenueCat URLs. Workers have no $fetch.
 function revenueCatFetch<T = unknown>(url: string, options: RevenueCatRequestOptions): Promise<T> {
-  return ((globalThis.$fetch ?? ofetch) as any)(url, options)
+  return ((globalThis.$fetch ?? ofetch) as any)(url, { ...options, timeout: REVENUECAT_TIMEOUT_MS })
 }
 
 function requiredRevenueCatKey(config: RevenueCatConfig): string {
@@ -84,6 +91,24 @@ export async function fetchRevenueCatSubscriber(
         Accept: 'application/json'
       }
     }
+  )
+}
+
+/** Whether a store plan of the user, or the given one, has not ended in our data. */
+export async function hasRunningStorePlan(
+  userId: string,
+  plan?: { provider: SubscriptionProvider; externalId: string }
+) {
+  const rows = await prisma.providerSubscription.findMany({
+    where: { userId, provider: { in: ['APPLE', 'GOOGLE'] } }
+  })
+  return rows.some(
+    (row) =>
+      (row.status === 'ACTIVE' || isProviderSubscriptionEntitled(row)) &&
+      (!plan ||
+        (row.provider === plan.provider &&
+          // An older Google row has its base plan in the id.
+          (row.externalId === plan.externalId || row.externalId.startsWith(`${plan.externalId}:`))))
   )
 }
 
@@ -121,18 +146,20 @@ function isBetterAccess(a: RevenueCatAccess, b: RevenueCatAccess) {
 
 /**
  * Store what RevenueCat shows for a user. It creates a customer it does not know, so an empty
- * answer can also mean the key of another project. With `keepMissing`, a store plan we hold that the
- * answer does not list stays, and the ids of such plans are returned. Then only an answer with
- * another paid store plan is stored.
+ * answer can also mean the key of another project; `hasListed` says that it was not empty. With
+ * `keepMissing`, a store plan we hold that the answer does not list stays, and the ids of such plans
+ * are returned. Then only an answer with another paid store plan is stored, and the first refund of
+ * a plan we hold, which the right project alone can know.
  */
 export async function reconcileRevenueCatSubscriber(
   userId: string,
   config: RevenueCatConfig = useRuntimeConfig(),
   { keepMissing = false } = {}
-): Promise<{ missingIds: string[] }> {
+): Promise<{ missingIds: string[]; hasListed: boolean }> {
   const acceptSandbox = config.revenueCatAcceptSandbox === 'true'
   const response = await fetchRevenueCatSubscriber(userId, config)
   const eventAt = response.request_date ? new Date(response.request_date) : new Date()
+  const hasListed = Object.keys(response.subscriber.subscriptions ?? {}).length > 0
   const seen: string[] = []
   const mappingFailures: string[] = []
   const entitlementByProduct = new Map<string, string[]>()
@@ -193,6 +220,25 @@ export async function reconcileRevenueCatSubscriber(
     if (sameRow < 0) listed.push(entry)
     else if (isBetterAccess(entry.access, listed[sameRow]!.access)) listed[sameRow] = entry
   }
+  const mapped: ((typeof listed)[number] & { tier: SubscriptionTier })[] = []
+  for (const entry of listed) {
+    const { productId, planId, externalId, provider, item } = entry
+    try {
+      const tier = resolveProviderProductTier(planId, entitlementByProduct.get(productId), config)
+      mapped.push({ ...entry, tier })
+    } catch {
+      mappingFailures.push(productId)
+      // Only a refund of a plan we already recorded can be applied without the mapping.
+      const tier = item.refunded_at
+        ? await findRecordedTier(
+            userId,
+            provider,
+            provider === 'STRIPE' ? pickStripeSubscriptionId(item.store_transaction_id) : externalId
+          )
+        : null
+      if (tier) mapped.push({ ...entry, tier })
+    }
+  }
   const unseen = await prisma.providerSubscription.findMany({
     where: { userId, provider: { in: ['APPLE', 'GOOGLE'] }, externalId: { notIn: seen } }
   })
@@ -203,33 +249,24 @@ export async function reconcileRevenueCatSubscriber(
   const missingIds = missing
     .filter((row) => row.status === 'ACTIVE' || isProviderSubscriptionEntitled(row))
     .map((row) => row.externalId)
+  let toStore = mapped
   if (keepMissing && missingIds.length > 0) {
     console.error(
       `RevenueCat does not list the store plan of user ${userId}, so it was kept. If this happens for many users, check that the key belongs to the right project`
     )
     // Storing anything recomputes the plan, which would drop a kept one that is past its end.
-    const isPaid = listed.some(
+    const isPaid = mapped.some(
       ({ provider, access }) => provider !== 'STRIPE' && isProviderSubscriptionEntitled(access)
     )
-    if (!isPaid) return { missingIds }
-  }
-  for (const { productId, planId, externalId, provider, item, isSandbox, access } of listed) {
-    let tier
-    try {
-      tier = resolveProviderProductTier(planId, entitlementByProduct.get(productId), config)
-    } catch {
-      mappingFailures.push(productId)
-      // Only a refund of a plan we already recorded can be applied without the mapping.
-      const recordedTier = item.refunded_at
-        ? await findRecordedTier(
-            userId,
-            provider,
-            provider === 'STRIPE' ? pickStripeSubscriptionId(item.store_transaction_id) : externalId
-          )
-        : null
-      if (!recordedTier) continue
-      tier = recordedTier
+    if (!isPaid) {
+      toStore = []
+      for (const entry of mapped) {
+        if (!entry.item.refunded_at || entry.provider === 'STRIPE') continue
+        if (await hasRunningStorePlan(userId, entry)) toStore.push(entry)
+      }
     }
+  }
+  for (const { planId, externalId, provider, item, isSandbox, access, tier } of toStore) {
     await recordRevenueCatSubscription(
       {
         userId,
@@ -270,7 +307,7 @@ export async function reconcileRevenueCatSubscriber(
       metadata: { productIds: mappingFailures, source: 'reconcile' }
     })
   }
-  return { missingIds: keepMissing ? missingIds : [] }
+  return { missingIds: keepMissing ? missingIds : [], hasListed }
 }
 
 export async function trackStripeInRevenueCat(userId: string, subscriptionId: string) {
