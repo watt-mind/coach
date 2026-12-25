@@ -54,4 +54,26 @@ describe('threshold pace input', () => {
     vm.copySettings(1, run)
     expect(vm.editThresholdPaceInput).toBe('4:10')
   })
+
+  it('accepts a running pace in a profile for swimming and running', async () => {
+    const { wrapper, vm } = await edit([{ ...run, types: ['Swim', 'Run'] }])
+    vm.onThresholdPaceInputChange('edit', '4:00')
+    vm.saveEdit(0)
+    expect(saved(wrapper)[0].thresholdPace).toBe(4.167)
+  })
+
+  it('saves an old implausible threshold that was not touched', async () => {
+    const { wrapper, vm } = await edit([{ ...run, thresholdPace: 240 }])
+    vm.saveEdit(0)
+    expect(saved(wrapper)[0].thresholdPace).toBe(240)
+  })
+
+  it('reads zone limits as min:sec only', async () => {
+    const { vm } = await edit()
+    expect(vm.parsePaceZoneText('4:10', vm.editForm)).toBe(4)
+    expect(toast).not.toHaveBeenCalled()
+    // Under a /km heading this may be meant as 4:30
+    expect(vm.parsePaceZoneText('4.5', vm.editForm)).toBeNull()
+    expect(toast).toHaveBeenCalledWith({ title: 'sports_pace_zone_error', color: 'error' })
+  })
 })

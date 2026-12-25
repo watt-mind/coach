@@ -604,6 +604,7 @@
   "sports_pace_warning_title": "閾値ペースを確認してください",
   "sports_pace_error_format": "ペース（分:秒、例：4:10）または速度（m/s、例：4.0）を入力してください。",
   "sports_pace_error_range": "現実的な範囲（{min}～{max} m/s）外です。数値のみの場合は m/s として扱います。ペースは分:秒で入力してください。",
+  "sports_pace_zone_error": "ゾーンの上限と下限は、選択した単位の現実的なペース（分:秒、例：4:10）で入力してください。",
   "sports_pace_format": "ペース目標の形式",
   "sports_pace_format_help": "ステップでのペース目標の表し方。",
   "sports_pace_zones": "ペースゾーン",

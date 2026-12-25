@@ -604,6 +604,7 @@
   "sports_pace_warning_title": "Überprüfe deine Schwellenpace",
   "sports_pace_error_format": "Gib eine Pace als min:sek (z. B. 4:10) oder eine Geschwindigkeit in m/s (z. B. 4,0) ein.",
   "sports_pace_error_range": "Das liegt außerhalb des plausiblen Bereichs von {min} bis {max} m/s. Eine reine Zahl wird als m/s gelesen; schreibe eine Pace als min:sek.",
+  "sports_pace_zone_error": "Gib Zonengrenzen als plausible Pace in min:sek für die gewählte Einheit ein, z. B. 4:10.",
   "sports_pace_format": "Format für Pace-Ziele",
   "sports_pace_format_help": "Wie Pace-Ziele in den Schritten dargestellt werden.",
   "sports_pace_zones": "Pace-Zonen",

@@ -604,6 +604,7 @@
   "sports_pace_warning_title": "Controleer je drempeltempo",
   "sports_pace_error_format": "Voer een tempo in als min:sec (bijv. 4:10) of een snelheid in m/s (bijv. 4,0).",
   "sports_pace_error_range": "Dit valt buiten het aannemelijke bereik van {min} tot {max} m/s. Een los getal wordt als m/s gelezen; schrijf een tempo als min:sec.",
+  "sports_pace_zone_error": "Voer zonegrenzen in als een aannemelijk tempo in min:sec voor de gekozen eenheid, bijv. 4:10.",
   "sports_pace_format": "Notatie tempodoel",
   "sports_pace_format_help": "Hoe tempodoelen in stappen worden weergegeven.",
   "sports_pace_zones": "Tempozones",

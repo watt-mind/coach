@@ -604,6 +604,7 @@
   "sports_pace_warning_title": "Check your threshold pace",
   "sports_pace_error_format": "Enter a pace as min:sec (e.g. 4:10) or a speed in m/s (e.g. 4.0).",
   "sports_pace_error_range": "This is outside the plausible range of {min} to {max} m/s. A bare number is read as m/s; write a pace as min:sec.",
+  "sports_pace_zone_error": "Enter zone limits as a plausible pace in min:sec for the selected unit, e.g. 4:10.",
   "sports_pace_format": "Pace target format",
   "sports_pace_format_help": "How pace targets are represented in steps.",
   "sports_pace_zones": "Pace zones",

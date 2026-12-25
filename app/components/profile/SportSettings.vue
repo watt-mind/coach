@@ -2137,31 +2137,25 @@
     return form.zoneConfiguration.paceDisplayUnit
   }
 
-  // Zones reach above and below the threshold, so they get more room than the threshold itself.
+  // The zone columns are headed /km or /mi, so a bare 4.5 may be meant as minutes: only min:sec is
+  // read here. Zones reach above and below the threshold, so they get more room than it does.
   function parsePaceZoneText(value: string, form: any): number | null {
-    const speed = parsePaceText(value, getPaceUnitForForm(form))
+    const speed = value.includes(':') ? parsePaceText(value, getPaceUnitForForm(form)) : null
     const max = maxThresholdPaceMps(form) * 1.5
     if (speed !== null && speed >= MIN_THRESHOLD_PACE_MPS / 2 && speed <= max) return speed
 
-    if (value.trim()) {
-      const description = paceTextError(value, form, max, MIN_THRESHOLD_PACE_MPS / 2)
-      toast.add({ title: description, color: 'error' })
-    }
+    if (value.trim()) toast.add({ title: t.value('sports_pace_zone_error'), color: 'error' })
     return null
   }
 
-  function paceTextError(
-    value: string,
-    form: any,
-    max = maxThresholdPaceMps(form),
-    min = MIN_THRESHOLD_PACE_MPS
-  ): string | undefined {
+  function paceTextError(value: string, form: any): string | undefined {
     if (!value.trim()) return undefined
     const speed = parsePaceText(value, getPaceUnitForForm(form))
     if (speed === null) return t.value('sports_pace_error_format')
-    if (speed < min || speed > max) {
+    const max = maxThresholdPaceMps(form)
+    if (speed < MIN_THRESHOLD_PACE_MPS || speed > max) {
       return t.value('sports_pace_error_range', {
-        min: formatNumber(min, 2, { trimZeros: true }),
+        min: formatNumber(MIN_THRESHOLD_PACE_MPS, 2, { trimZeros: true }),
         max: formatNumber(max, 2, { trimZeros: true })
       })
     }

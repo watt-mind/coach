@@ -604,6 +604,7 @@
   "sports_pace_warning_title": "Vérifiez votre allure au seuil",
   "sports_pace_error_format": "Saisissez une allure en min:s (ex. 4:10) ou une vitesse en m/s (ex. 4,0).",
   "sports_pace_error_range": "Cette valeur est hors de la plage plausible de {min} à {max} m/s. Un nombre seul est lu en m/s ; écrivez une allure en min:s.",
+  "sports_pace_zone_error": "Saisissez les limites de zone sous forme d’allure plausible en min:s pour l’unité choisie, ex. 4:10.",
   "sports_pace_format": "Format de cible allure",
   "sports_pace_format_help": "Comment les cibles d'allure apparaissent dans les étapes.",
   "sports_pace_zones": "Zones d'allure",

@@ -17,7 +17,8 @@ interface PaceProfile {
 
 export function maxThresholdPaceMps(profile: PaceProfile) {
   const types = profile.types ?? []
-  if (types.some((type) => /swim/i.test(type))) return MAX_SWIM_MPS
+  // A profile that also covers another sport may hold that sport's pace.
+  if (types.length && types.every((type) => /swim/i.test(type))) return MAX_SWIM_MPS
   if (profile.isDefault || types.some((type) => /run/i.test(type))) return MAX_RUN_MPS
   return MAX_OTHER_MPS
 }

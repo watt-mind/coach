@@ -1051,13 +1051,12 @@
     }
 
     const initialDurationSec = Number(props.initialDurationSec || 0)
+    // Two decimals of a minute give the stored seconds back when saving.
     manualDurationMinutes.value = Math.max(
       1,
-      Math.round(
-        (initialDurationSec > 0
-          ? initialDurationSec
-          : summarizeStrengthBlocks(localBlocks.value).durationSec) / 60
-      ) || 1
+      initialDurationSec > 0
+        ? Number((initialDurationSec / 60).toFixed(2))
+        : Math.round(summarizeStrengthBlocks(localBlocks.value).durationSec / 60) || 1
     )
     manualTssInput.value =
       props.initialTss != null && Number.isFinite(Number(props.initialTss))

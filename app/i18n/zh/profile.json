@@ -604,6 +604,7 @@
   "sports_pace_warning_title": "请检查你的阈值配速",
   "sports_pace_error_format": "请输入配速（分:秒，例如 4:10）或速度（米/秒，例如 4.0）。",
   "sports_pace_error_range": "超出合理范围 {min} 至 {max} 米/秒。单独的数字按米/秒处理；配速请写成分:秒。",
+  "sports_pace_zone_error": "请按所选单位以分:秒输入合理的区间上下限配速，例如 4:10。",
   "sports_pace_format": "配速目标格式",
   "sports_pace_format_help": "配速目标在步骤中的表示方式。",
   "sports_pace_zones": "配速区间",

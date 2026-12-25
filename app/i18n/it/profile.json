@@ -604,6 +604,7 @@
   "sports_pace_warning_title": "Controlla il tuo passo di soglia",
   "sports_pace_error_format": "Inserisci un passo in min:sec (es. 4:10) o una velocità in m/s (es. 4,0).",
   "sports_pace_error_range": "Il valore è fuori dall’intervallo plausibile da {min} a {max} m/s. Un numero da solo è letto come m/s; scrivi un passo in min:sec.",
+  "sports_pace_zone_error": "Inserisci i limiti delle zone come passo plausibile in min:sec per l’unità scelta, es. 4:10.",
   "sports_pace_format": "Formato obiettivo passo",
   "sports_pace_format_help": "Come sono indicati gli obiettivi di passo nelle fasi.",
   "sports_pace_zones": "Zone di passo",

@@ -604,6 +604,7 @@
   "sports_pace_warning_title": "Revisa tu ritmo umbral",
   "sports_pace_error_format": "Introduce un ritmo como min:s (p. ej. 4:10) o una velocidad en m/s (p. ej. 4,0).",
   "sports_pace_error_range": "Está fuera del rango posible de {min} a {max} m/s. Un número solo se lee como m/s; escribe un ritmo como min:s.",
+  "sports_pace_zone_error": "Introduce los límites de zona como un ritmo posible en min:s para la unidad elegida, p. ej. 4:10.",
   "sports_pace_format": "Formato de objetivo de ritmo",
   "sports_pace_format_help": "Cómo se muestran los objetivos de ritmo en los pasos.",
   "sports_pace_zones": "Zonas de ritmo",

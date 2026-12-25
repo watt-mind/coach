@@ -604,6 +604,7 @@
   "sports_pace_warning_title": "Ellenőrizd a küszöbtempódat",
   "sports_pace_error_format": "Adj meg tempót perc:mp formában (pl. 4:10) vagy sebességet m/s-ban (pl. 4,0).",
   "sports_pace_error_range": "Ez kívül esik a reális {min}–{max} m/s tartományon. A puszta számot m/s-ként olvassuk; a tempót perc:mp formában írd.",
+  "sports_pace_zone_error": "A zónahatárokat reális tempóként, perc:mp formában add meg a kiválasztott egységben, pl. 4:10.",
   "sports_pace_format": "Tempócél formátuma",
   "sports_pace_format_help": "A tempócélok megjelenítése a lépésekben.",
   "sports_pace_zones": "Tempózónák",
