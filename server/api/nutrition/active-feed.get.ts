@@ -125,11 +125,10 @@ export default defineEventHandler(async (event) => {
       currentTank: context.currentTank
     }
   } catch (error: any) {
-    if (error?.statusCode && error.statusCode < 500) throw error
     console.error('Error fetching active fueling feed:', error)
     throw createError({
       statusCode: 500,
-      message: 'Failed to fetch active fueling feed'
+      message: error.message || 'Failed to fetch active fueling feed'
     })
   }
 })

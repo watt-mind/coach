@@ -57,53 +57,19 @@ defineRouteMeta({
   }
 })
 
-const optionalNullableNumber = z
-  .union([z.literal(''), z.null(), z.coerce.number().finite()])
-  .optional()
-  .transform((val) => (val === '' || val === undefined || val === null ? null : val))
-
-const optionalNullableInt = z
-  .union([z.literal(''), z.null(), z.coerce.number().int()])
-  .optional()
-  .transform((val) => (val === '' || val === undefined || val === null ? null : val))
-
-const manualWorkoutSchema = z.object({
-  title: z.string().trim().min(1),
-  description: z.string().nullable().optional(),
-  type: z.string().trim().min(1).optional(),
-  date: z
-    .string()
-    .min(1)
-    .refine((val) => !Number.isNaN(new Date(val).getTime()), 'Invalid date'),
-  durationSec: z.coerce.number().int().positive(),
-  distanceMeters: optionalNullableNumber,
-  tss: optionalNullableNumber,
-  rpe: optionalNullableInt,
-  plannedWorkoutId: z.string().min(1).nullable().optional()
-})
-
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['workout:write'])
 
   const userId = user.id
-  const rawBody = await readBody(event)
+  const body = await readBody(event)
 
   // Validate required fields
-  if (!rawBody?.title || !rawBody?.date || !rawBody?.durationSec) {
+  if (!body.title || !body.date || !body.durationSec) {
     throw createError({
       statusCode: 400,
       message: 'Title, date, and duration are required'
     })
   }
-
-  const parsed = manualWorkoutSchema.safeParse(rawBody)
-  if (!parsed.success) {
-    throw createError({
-      statusCode: 400,
-      message: 'Invalid workout input'
-    })
-  }
-  const body = parsed.data
 
   // Authorize the optional link before creating anything. The centralized session
   // resolves coach "act as" requests to the athlete, so userId is the effective owner.
@@ -134,11 +100,11 @@ export default defineEventHandler(async (event) => {
       description: body.description || null,
       type: body.type || 'Activity',
       date: parseWorkoutInstant(body.date, await getUserTimezone(userId)),
-      durationSec: body.durationSec,
-      distanceMeters: body.distanceMeters,
+      durationSec: parseInt(body.durationSec),
+      distanceMeters: body.distanceMeters ? parseFloat(body.distanceMeters) : null,
       // An entered 0 is a load of 0, not a missing one.
-      tss: body.tss,
-      rpe: body.rpe,
+      tss: body.tss || body.tss === 0 ? parseFloat(body.tss) : null,
+      rpe: body.rpe ? parseInt(body.rpe) : null,
       plannedWorkoutId: body.plannedWorkoutId || null
     })
 
@@ -180,11 +146,10 @@ export default defineEventHandler(async (event) => {
       workout
     }
   } catch (error: any) {
-    if (error?.statusCode && error.statusCode < 500) throw error
     console.error('Error creating manual workout:', error)
     throw createError({
       statusCode: 500,
-      message: 'Failed to create manual workout'
+      message: error.message || 'Failed to create manual workout'
     })
   }
 })

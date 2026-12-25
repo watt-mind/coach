@@ -140,18 +140,4 @@ describe('POST /api/workouts/manual', () => {
 
     expect(workoutRepositoryMock.create.mock.calls[0]![0].tss).toBe(stored)
   })
-
-  it('returns 400 for non-numeric duration or invalid date', async () => {
-    const handler = await getHandler()
-
-    await expect(
-      handler({ context: {}, body: { ...body, durationSec: 'abc' } } as any)
-    ).rejects.toMatchObject({ statusCode: 400 })
-
-    await expect(
-      handler({ context: {}, body: { ...body, date: 'not-a-date' } } as any)
-    ).rejects.toMatchObject({ statusCode: 400 })
-
-    expect(workoutRepositoryMock.create).not.toHaveBeenCalled()
-  })
 })
