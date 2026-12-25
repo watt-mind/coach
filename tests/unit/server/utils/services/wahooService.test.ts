@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { add, findFirst, upsert } = vi.hoisted(() => ({
+const { add, calculateWorkoutStress, findFirst, upsert } = vi.hoisted(() => ({
+  calculateWorkoutStress: vi.fn(),
   add: vi.fn(),
   findFirst: vi.fn(),
   upsert: vi.fn()
@@ -8,6 +9,7 @@ const { add, findFirst, upsert } = vi.hoisted(() => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: { integration: { findFirst }, workout: { upsert, findUnique: vi.fn() } }
 }))
+vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({ calculateWorkoutStress }))
 // The real dispatcher runs, so these tests see the options the queue gets.
 vi.mock('../../../../../server/utils/queue', () => ({ mainTaskQueue: { add } }))
 
@@ -37,7 +39,8 @@ describe('processWahooWebhookEvent', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     vi.spyOn(console, 'error').mockImplementation(() => {})
     add.mockReset().mockResolvedValue({ id: 'job-1' })
-    upsert.mockReset()
+    upsert.mockReset().mockResolvedValue({ id: 'workout-1' })
+    calculateWorkoutStress.mockReset()
     findFirst
       .mockReset()
       .mockImplementation(async ({ where }: any) =>
@@ -110,8 +113,15 @@ describe('processWahooWebhookEvent', () => {
         externalId: '99',
         title: 'Posted ride'
       })
+      expect(calculateWorkoutStress).toHaveBeenCalledWith('workout-1', 'user-1')
       expect(add).not.toHaveBeenCalled()
       expect(warn).not.toHaveBeenCalled()
+    })
+
+    it('keeps the workout when its training load cannot be calculated', async () => {
+      calculateWorkoutStress.mockRejectedValue(new Error('offline'))
+
+      expect(await processEvent(buildPayload())).toMatchObject({ handled: true })
     })
 
     it.each([undefined, 'wrong-key', 'test-kez'])('rejects the token %s', async (webhook_token) => {

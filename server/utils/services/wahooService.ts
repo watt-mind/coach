@@ -1,4 +1,5 @@
 import { keepManualEdits } from '../workout-edits'
+import { calculateWorkoutStress } from '../calculate-workout-stress'
 import { prisma } from '../db'
 import { shouldIngestActivities } from '../integration-settings'
 import { secretsMatch } from '../secret-compare'
@@ -103,7 +104,7 @@ export async function processWahooWebhookEvent(payload: any) {
     })
 
     // Upsert the workout
-    await prisma.workout.upsert({
+    const workout = await prisma.workout.upsert({
       where: {
         userId_source_externalId: {
           userId: integration.userId,
@@ -114,6 +115,12 @@ export async function processWahooWebhookEvent(payload: any) {
       create: normalized,
       update: keepManualEdits(normalized, existing)
     })
+
+    try {
+      await calculateWorkoutStress(workout.id, integration.userId)
+    } catch (error) {
+      console.error('[WahooService] Failed to calculate the training load:', error)
+    }
 
     return { handled: true, message: `Processed workout_summary ${workout_summary.id}` }
   }
