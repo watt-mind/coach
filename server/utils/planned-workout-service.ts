@@ -166,7 +166,7 @@ async function isHandSetLibraryLoad(userId: string, body: any) {
     where: { id: body.libraryTemplateId },
     select: { userId: true }
   })
-  return isHandSetLoad(body.tss, body.structuredWorkout, body.type || 'Ride', [
+  return isHandSetLoad(body.tss, body.workIntensity, body.structuredWorkout, body.type || 'Ride', [
     userId,
     ...(template ? [template.userId] : [])
   ])

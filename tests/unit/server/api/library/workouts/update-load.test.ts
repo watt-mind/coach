@@ -25,13 +25,13 @@ const ride = (durationSeconds: number) => ({
 })
 
 /** Saves an hour at 80% FTP, which comes to 64 TSS, and returns what was written. */
-async function save(stored: number | null, body: Record<string, unknown>) {
+async function save(stored: number | null, body: Record<string, unknown>, workIntensity = 0.8) {
   h.findFirst.mockResolvedValue({
     id: 'template-1',
     userId: 'user-1',
     type: 'Ride',
     tss: stored,
-    workIntensity: 0.8,
+    workIntensity,
     structuredWorkout: ride(3600)
   })
   await handler({ body })
@@ -54,9 +54,36 @@ describe('the load of a library session after an edit', () => {
     expect(written.tss).toBe(90)
   })
 
+  it('keeps the intensity of the steps next to a load entered by hand', async () => {
+    const harder = ride(3600)
+    harder.steps[0]!.power.value = 0.9
+    const first = await save(95, { structuredWorkout: harder, tss: 95, workIntensity: 0.8 })
+    expect(first).toMatchObject({ tss: 95, workIntensity: 0.9 })
+  })
+
   it('is the one sent with the new steps', async () => {
     const written = await save(64, { structuredWorkout: ride(1800), tss: 70 })
     expect(written.tss).toBe(70)
+  })
+
+  it('follows the steps when it stems from the steps before an earlier edit', async () => {
+    // 90 minutes at 90% FTP came to 122 TSS; the stored steps have been an hour at 80% since.
+    const written = await save(
+      122,
+      { structuredWorkout: ride(1800), tss: 122, workIntensity: 0.9 },
+      0.9
+    )
+    expect(written).toMatchObject({ tss: 32, workIntensity: 0.8 })
+  })
+
+  it('is calculated from the exercises again when it was emptied', async () => {
+    const exercises = [{ name: 'Squat', sets: 3, reps: 10 }]
+    const kept = await save(90, { structuredWorkout: { exercises } })
+    expect(kept.tss).toBeUndefined()
+    h.update.mockClear()
+    const emptied = await save(90, { structuredWorkout: { exercises }, tss: null })
+    expect(emptied.tss).toBeGreaterThan(0)
+    expect(emptied.tss).not.toBe(90)
   })
 
   it('is left alone when the steps come to the same load', async () => {

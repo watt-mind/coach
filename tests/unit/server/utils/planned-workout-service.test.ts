@@ -769,16 +769,35 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
     const hour = (power: { value: number; units: string }) => ({
       steps: [{ type: 'Active', durationSeconds: 3600, power, name: 'Steady' }]
     })
-    const schedule = async (tss: number, structuredWorkout: unknown) => {
+    const schedule = async (tss: number, structuredWorkout: unknown, workIntensity?: number) => {
       vi.mocked(prisma.workoutTemplate.findUnique).mockResolvedValue({ userId: 'coach-1' } as any)
       vi.mocked(sportSettingsRepository.getForActivityType).mockImplementation(
         async (userId: string) => ({ ftp: userId === 'coach-1' ? 250 : 200 }) as any
       )
-      return await create({ type: 'Ride', tss, structuredWorkout, libraryTemplateId: 't1' })
+      return await create({
+        type: 'Ride',
+        tss,
+        workIntensity,
+        structuredWorkout,
+        libraryTemplateId: 't1'
+      })
     }
 
     it('keeps a TSS entered by hand', async () => {
       expect((await schedule(90, hour({ value: 0.8, units: '%' }))).tss).toBe(90)
+    })
+
+    it('keeps a TSS entered by hand over the intensity of the steps', async () => {
+      expect((await schedule(90, hour({ value: 0.8, units: '%' }), 0.8)).tss).toBe(90)
+    })
+
+    it('calculates a TSS again that came from thresholds nobody has any more', async () => {
+      // 200 W was 44 TSS at an FTP of 300; now the athlete has 200 and the coach 250.
+      expect((await schedule(44, hour({ value: 200, units: 'W' }), 0.67)).tss).toBe(100)
+    })
+
+    it('calculates a TSS again that belongs to steps edited since', async () => {
+      expect((await schedule(122, hour({ value: 0.8, units: '%' }), 0.9)).tss).toBe(64)
     })
 
     it("calculates the coach's calculated TSS again for the athlete's FTP", async () => {

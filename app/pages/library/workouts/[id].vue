@@ -412,9 +412,8 @@
           ...(isStrength && Number(payload?.durationSec) > 0
             ? { durationSec: Number(payload.durationSec) }
             : {}),
-          ...(isStrength && Number.isFinite(Number(payload?.tss))
-            ? { tss: Number(payload.tss) }
-            : {})
+          // An emptied load is sent as such, so that it is calculated again.
+          ...(isStrength ? { tss: payload?.tss ?? null } : {})
         }
       })
       toast.add({ title: t.value('workout_toast_updated'), color: 'success' })

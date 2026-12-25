@@ -124,20 +124,22 @@ export default defineEventHandler(async (event) => {
   }
   if (Array.isArray(data.structuredWorkout?.exercises)) {
     const strengthMetrics = computeStrengthExerciseMetrics(data.structuredWorkout.exercises)
-    if (!data.tss && !existing.tss && strengthMetrics.tss > 0) data.tss = strengthMetrics.tss
+    // An emptied load is calculated again; one that was not sent stays.
+    const needsLoad = data.tss === undefined ? !existing.tss : !data.tss
+    if (needsLoad && strengthMetrics.tss > 0) data.tss = strengthMetrics.tss
     if (!data.workIntensity && strengthMetrics.workIntensity !== null) {
       data.workIntensity = strengthMetrics.workIntensity
     }
   }
 
-  if (data.structuredWorkout && !setsLoad) {
+  if (data.structuredWorkout) {
     const load = await recalculateTemplateLoad(
       existing,
       { type: data.type ?? existing.type, structuredWorkout: data.structuredWorkout },
       [ownerUserId, context.effectiveUserId]
     )
     if (load) {
-      data.tss = load.tss
+      if (!setsLoad) data.tss = load.tss
       if (!setsIntensity) data.workIntensity = load.workIntensity
     }
   }
