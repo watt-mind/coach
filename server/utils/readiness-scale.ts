@@ -34,3 +34,23 @@ export async function getReadinessScales(userIds: string[]): Promise<Map<string,
     return new Map()
   }
 }
+
+/**
+ * The history entries that `readinessOutOf` needs, by wellness ID, for reading many days at once.
+ * A whole history can hold every sync of its day; a readiness over 10 needs none of it.
+ */
+export async function getReadinessHistories(
+  rows: { id: string; readiness: number | null }[]
+): Promise<Map<string, unknown>> {
+  const ids = rows.flatMap(({ id, readiness }) =>
+    readiness != null && readiness <= 10 ? [id] : []
+  )
+  if (ids.length === 0) return new Map()
+  const histories = await prisma.$queryRaw<{ id: string; history: unknown }[]>`
+    SELECT "id", jsonb_path_query_array(
+      "history", '$[*] ? (exists(@.changes.readiness) || @.changes == "created")'
+    ) AS "history"
+    FROM "Wellness"
+    WHERE "id" = ANY(${ids})`
+  return new Map(histories.map(({ id, history }) => [id, history]))
+}
