@@ -27,6 +27,12 @@ const PORTION_FIELDS = ['calories', 'protein', 'carbs', 'fat', ...EXTRA_NUTRIENT
 
 // What describes the food an item held before another food was put in its place
 const REPLACED_FIELDS = [
+  'calories',
+  'protein',
+  'carbs',
+  'fat',
+  'absorptionType',
+  'absorption_type',
   'amount',
   'unit',
   ...EXTRA_NUTRIENTS,
@@ -109,7 +115,7 @@ export function applyItemEdit(
     const kept = Object.fromEntries(
       Object.entries(stored).filter(([field]) => !REPLACED_FIELDS.includes(field))
     )
-    return normalizeFluidFields({ ...kept, ...edit })
+    return normalizeFluidFields({ calories: 0, protein: 0, carbs: 0, fat: 0, ...kept, ...edit })
   }
 
   const scaled = scaledToAmount(stored, edit)

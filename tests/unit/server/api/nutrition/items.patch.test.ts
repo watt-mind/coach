@@ -603,6 +603,22 @@ describe('PATCH /api/nutrition/:id/items', () => {
       })
     })
 
+    it('accepts an empty unit and time as the form sends them back', async () => {
+      const data = await save({
+        item: { ...stored, unit: null, logged_at: null, calories: 200 },
+        original: { ...stored, unit: null, logged_at: null }
+      })
+
+      expect(data.breakfast[0]).toMatchObject({ calories: 200, unit: stored.unit })
+    })
+
+    it('stores how fast the food that replaces another is absorbed', async () => {
+      const item = { ...stored, name: 'Oats', absorptionType: 'FAST' }
+      const data = await save({ item, original: item, replaced: true })
+
+      expect(data.breakfast[0].absorptionType).toBe('FAST')
+    })
+
     it('stores a replacement whole, also where it equals the old food', async () => {
       const data = await save({
         item: { ...stored, name: 'Oats', amount: 50, calories: 190 },

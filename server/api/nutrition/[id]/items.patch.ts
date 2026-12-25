@@ -36,15 +36,27 @@ function emptyAsZero(value: unknown) {
 
 const OptionalNumber = z.preprocess(emptyAsZero, z.coerce.number().optional())
 
+const OptionalText = z.preprocess((value) => value ?? undefined, z.string().optional())
+
 function foodValues(item: Record<string, any>) {
-  const fields = ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar', 'amount', 'unit']
+  const fields = [
+    'calories',
+    'protein',
+    'carbs',
+    'fat',
+    'fiber',
+    'sugar',
+    'amount',
+    'unit',
+    'absorptionType'
+  ]
   return Object.fromEntries(
     fields.filter((field) => item[field] !== undefined).map((field) => [field, item[field]])
   )
 }
 
 const ItemSchema = z.object({
-  id: z.preprocess((value) => (value === null ? undefined : value), z.string().optional()),
+  id: OptionalText,
   name: z.string(),
   calories: OptionalNumber,
   protein: OptionalNumber,
@@ -54,8 +66,8 @@ const ItemSchema = z.object({
   sugar: z.coerce.number().optional(),
   water_ml: z.coerce.number().optional(),
   amount: z.coerce.number().optional(),
-  unit: z.string().optional(),
-  logged_at: z.string().optional(),
+  unit: OptionalText,
+  logged_at: OptionalText,
   absorptionType: z.preprocess(normalizeAbsorptionType, z.enum(ABSORPTION_TYPES).optional())
 })
 

@@ -152,6 +152,15 @@ describe('food logged in the chat, edited by amount alone', () => {
 })
 
 describe('applyItemEdit with another food in place of a drink', () => {
+  it('keeps neither its energy nor how fast it is absorbed', () => {
+    const cola = { id: 'a', name: 'Cola', calories: 139, carbs: 35, absorptionType: 'RAPID' }
+
+    const water = applyItemEdit(cola, { name: 'Water', water_ml: 330 }, { replaced: true })
+
+    expect(water).toMatchObject({ id: 'a', calories: 0, protein: 0, carbs: 0, fat: 0 })
+    expect(water).not.toHaveProperty('absorptionType')
+  })
+
   it('keeps neither its fluid nor its portion', () => {
     const water = { name: 'Water', amount: 500, unit: 'ml', water_ml: 500, fluidMl: 500 }
 
