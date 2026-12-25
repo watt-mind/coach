@@ -76,7 +76,6 @@
   "pmc_form_tip": "El rango de forma «óptimo» para competir suele estar entre +5 y +25. Un TSB muy negativo (menor que -20) indica mucha fatiga y necesidad de recuperar.",
   "pmc_load_error": "No se pudieron cargar las métricas de rendimiento",
   "pmc_modal_tip": "Consejo",
-  "pmc_modal_description": "Explicación científica de las métricas de carga y su efecto en tu forma física, fatiga y estado de forma.",
   "pmc_modal_formula": "Método de cálculo",
   "pmc_per_session": "Por sesión",
   "pmc_recovery_context": "Notas de recuperación: {events}",
@@ -87,7 +86,7 @@
   "profile_header": "Perfil del atleta",
   "profile_nutrition_title": "Cumplimiento nutricional",
   "profile_recovery_title": "Capacidad de recuperación",
-  "profile_sync": "Sincronización: {date}",
+  "profile_sync": "Actualizado: {date}",
   "toast_generation_started_desc": "La IA está generando análisis para todas las métricas. Esto puede tardar unos minutos.",
   "toast_generation_started_title": "Generación de análisis iniciada",
   "toast_generation_failed_title": "Error en la generación",
@@ -193,7 +192,7 @@
   "highlights_training_load": "Carga de entrenamiento (TSS)",
   "highlights_points": "puntos",
   "highlights_load_ratio": "Ratio de carga (ACWR)",
-  "highlights_load_ratio_help": "Ratio de carga aguda:crónica. 0,8-1,3 es óptimo. >1,5 indica alto riesgo de lesión.",
+  "highlights_load_ratio_help": "Carga de los últimos 7 días comparada con tu media de 6 semanas. De 0,8 a 1,3 es un buen rango; por encima de 1,5 aumenta el riesgo de lesión. Requiere al menos 4 semanas de entrenamientos.",
   "highlights_no_data": "Sin datos",
   "highlights_optimal": "Óptimo",
   "highlights_high_risk": "Riesgo alto",
@@ -203,8 +202,6 @@
   "bests_summary_running": "Carrera a pie",
   "bests_summary_cycling": "Ciclismo",
   "bests_summary_swimming": "Natación",
-  "bests_summary_peak": "Máximo {value}",
-  "bests_summary_max_climb": "Máximo ascenso",
   "chart_empty": "Aún no hay datos",
   "chart_power": "Potencia",
   "chart_heart_rate": "Frecuencia cardíaca",
@@ -232,5 +229,6 @@
   "scope_sports": "Deportes",
   "scope_tags": "Etiquetas",
   "generation_failed": "Error al generar",
-  "zones_empty": "No hay datos de entrenamiento en este periodo."
+  "zones_empty": "No hay datos de entrenamiento en este periodo.",
+  "highlights_too_little_data": "Datos insuficientes"
 }

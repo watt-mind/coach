@@ -76,7 +76,6 @@
   "pmc_form_tip": "An \"Optimal\" form range for racing is usually between +5 and +25. A very negative TSB (below -20) indicates high fatigue and a need for recovery.",
   "pmc_load_error": "Failed to load performance metrics",
   "pmc_modal_tip": "Tip",
-  "pmc_modal_description": "Scientific explanation of training load metrics and their impact on your fitness, fatigue, and form.",
   "pmc_modal_formula": "Calculation method",
   "pmc_per_session": "Per session",
   "pmc_recovery_context": "Recovery notes: {events}",
@@ -86,7 +85,7 @@
   "profile_header": "Athlete profile",
   "profile_nutrition_title": "Nutrition compliance",
   "profile_recovery_title": "Recovery capacity",
-  "profile_sync": "Sync: {date}",
+  "profile_sync": "Updated {date}",
   "toast_generation_started_desc": "AI is generating insights for all metrics. This may take a few minutes.",
   "toast_generation_started_title": "Insights generation started",
   "toast_generation_failed_title": "Generation failed",
@@ -193,7 +192,7 @@
   "highlights_training_load": "Training load (TSS)",
   "highlights_points": "points",
   "highlights_load_ratio": "Load ratio (ACWR)",
-  "highlights_load_ratio_help": "Acute:Chronic Workload Ratio. 0.8-1.3 is optimal. >1.5 indicates high injury risk.",
+  "highlights_load_ratio_help": "Load of the last 7 days compared with your average over 6 weeks. 0.8 to 1.3 is a good range; above 1.5 the injury risk goes up. Needs at least 4 weeks of workouts.",
   "highlights_no_data": "No data",
   "highlights_optimal": "Optimal",
   "highlights_high_risk": "High risk",
@@ -203,8 +202,6 @@
   "bests_summary_running": "Running",
   "bests_summary_cycling": "Cycling",
   "bests_summary_swimming": "Swimming",
-  "bests_summary_peak": "Peak {value}",
-  "bests_summary_max_climb": "Max climb",
   "chart_empty": "No data yet",
   "chart_power": "Power",
   "chart_heart_rate": "Heart rate",
@@ -232,5 +229,6 @@
   "scope_sports": "Sports",
   "scope_tags": "Tags",
   "generation_failed": "Generation failed",
-  "zones_empty": "No training data found for this period."
+  "zones_empty": "No training data found for this period.",
+  "highlights_too_little_data": "Not enough data"
 }

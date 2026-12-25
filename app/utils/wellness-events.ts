@@ -3,6 +3,8 @@ import type { RecoveryContextItem } from '~/types/recovery-context'
 
 export type WellnessOverlayEvent = RecoveryContextItem
 
+const LABEL_HEIGHT = 16
+
 function toDateKey(value: string | Date | null | undefined) {
   if (!value) return null
   const date = value instanceof Date ? value : new Date(value)
@@ -59,7 +61,6 @@ function drawMarker(
   x: number,
   top: number,
   bottom: number,
-  right: number,
   event: RecoveryContextItem
 ) {
   const markerTop = top + 10
@@ -76,15 +77,6 @@ function drawMarker(
   ctx.beginPath()
   ctx.arc(x, markerTop + 6, 5, 0, Math.PI * 2)
   ctx.fill()
-
-  ctx.fillStyle = 'rgba(100, 116, 139, 0.95)'
-  ctx.font = '600 10px sans-serif'
-  ctx.textBaseline = 'top'
-  // Near the right edge the label goes on the left, or the canvas would cut it off.
-  const fitsOnRight = x + 8 + ctx.measureText(event.label).width <= right
-  ctx.textAlign = fitsOnRight ? 'left' : 'right'
-  ctx.fillText(event.label, fitsOnRight ? x + 8 : x - 8, markerTop)
-  ctx.textAlign = 'left'
 }
 
 export const wellnessOverlayPlugin = {
@@ -106,7 +98,7 @@ export const wellnessOverlayPlugin = {
 
       if (event.overlayStyle === 'marker' || !event.isRange) {
         const markerX = getCenter(xScale, visibleRange.start)
-        drawMarker(ctx, markerX, chartArea.top, chartArea.bottom, chartArea.right, event)
+        drawMarker(ctx, markerX, chartArea.top, chartArea.bottom, event)
         continue
       }
 
@@ -120,16 +112,49 @@ export const wellnessOverlayPlugin = {
         endBounds.right - startBounds.left,
         chartArea.bottom - chartArea.top
       )
-
-      if (visibleRange.start === visibleRange.end) continue
-      if (endBounds.right - startBounds.left < 44) continue
-
-      ctx.fillStyle = 'rgba(100, 116, 139, 0.9)'
-      ctx.font = '600 10px sans-serif'
-      ctx.textBaseline = 'top'
-      ctx.fillText(event.label, startBounds.left + 6, chartArea.top + 6)
     }
 
+    ctx.restore()
+  },
+  afterDatasetsDraw(chart: any, _args: unknown, pluginOptions: any) {
+    const { chartArea, ctx, scales } = chart
+    const events = (pluginOptions?.events || []) as RecoveryContextItem[]
+    const dateKeys = (pluginOptions?.dateKeys || []) as string[]
+    if (!chartArea || !ctx || !scales?.x || !events.length || !dateKeys.length) return
+    // Labels stand above the plot, where no line runs through them. Without room there, the
+    // tooltip is the only place that names the events.
+    if (chartArea.top < LABEL_HEIGHT) return
+
+    ctx.save()
+    ctx.fillStyle = getComputedStyle(chart.canvas).getPropertyValue('--ui-text-muted') || '#64748b'
+    ctx.font = `500 12px 'Inter Variable', system-ui, sans-serif`
+    ctx.textBaseline = 'bottom'
+    ctx.textAlign = 'left'
+
+    // Labels that would run into the one before are left out; the tooltip names every event.
+    let occupiedUntil = -Infinity
+    const labels = events
+      .flatMap((event) => {
+        const range = getVisibleRangeIndices(dateKeys, event)
+        if (!range) return []
+        const isMarker = event.overlayStyle === 'marker' || !event.isRange
+        if (!isMarker) {
+          const left = getBoxBounds(scales.x, range.start, dateKeys.length).left
+          const right = getBoxBounds(scales.x, range.end, dateKeys.length).right
+          return right - left < 44 ? [] : [{ text: event.label, x: left }]
+        }
+        return [{ text: event.label, x: getCenter(scales.x, range.start) }]
+      })
+      .sort((a, b) => a.x - b.x)
+
+    for (const label of labels) {
+      const width = ctx.measureText(label.text).width
+      // Near the right edge the label goes on the left, or the canvas would cut it off.
+      const x = label.x + width <= chartArea.right ? label.x : chartArea.right - width
+      if (x < occupiedUntil) continue
+      ctx.fillText(label.text, x, chartArea.top - 2)
+      occupiedUntil = x + width + 8
+    }
     ctx.restore()
   }
 }

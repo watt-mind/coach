@@ -18,7 +18,6 @@
   "page_delete_desc": "Dit kan niet ongedaan worden gemaakt.",
   "page_delete_confirm": "Weet je zeker dat je {title} wilt verwijderen?",
   "page_detail_title": "Evenementdetails",
-  "page_detail_target_event": "Doelevenement",
   "page_detail_tbd": "Nog onbekend",
   "page_detail_meta_description": "Details van {title}",
   "page_detail_load_failed": "Evenement laden mislukt",
@@ -87,7 +86,7 @@
   "table_add": "Evenement toevoegen",
   "table_actions": "Acties",
   "table_date": "Datum",
-  "table_days_left": "{count}d",
+  "table_days_left": "{count, plural, one {over # dag} other {over # dagen}}",
   "table_delete_aria": "Evenement verwijderen",
   "table_done": "Klaar",
   "table_priority": "Prioriteit",
@@ -134,5 +133,6 @@
   "form_end_date": "Laatste dag",
   "form_end_date_help": "Alleen voor evenementen van meerdere dagen",
   "form_end_date_early": "De laatste dag kan niet voor de eerste liggen",
-  "table_running": "Bezig"
+  "table_running": "Bezig",
+  "page_detail_link_goal": "Doel koppelen"
 }

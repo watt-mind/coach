@@ -2,6 +2,7 @@
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
   import { useTranslate } from '@tolgee/vue'
+  import { getWorkoutSourceLabel } from '~/utils/workout-source'
   import {
     WORKOUT_COMPARISON_CATEGORIES,
     WORKOUT_COMPARISON_PRESETS,
@@ -285,7 +286,8 @@
     return [
       { label: t.value('all_athletes'), value: 'all' },
       ...athletes.map((athlete: any) => ({
-        label: athlete.name,
+        // The server names the signed-in user's own entry in English.
+        label: athlete.isSelf && athlete.name === 'My Data' ? t.value('my_data') : athlete.name,
         value: athlete.id
       }))
     ]
@@ -298,7 +300,7 @@
     return [
       { label: t.value('all_workout_types'), value: 'all' },
       ...types.map((type) => ({
-        label: type,
+        label: activityTypeLabel(type),
         value: type
       }))
     ]
@@ -311,7 +313,7 @@
     return [
       { label: t.value('all_sources'), value: 'all' },
       ...sources.map((source) => ({
-        label: source,
+        label: getWorkoutSourceLabel({ source }),
         value: source
       }))
     ]
@@ -423,6 +425,14 @@
     })
   }
 
+  const rail = ref<HTMLElement | null>(null)
+
+  // Below lg the workout list sits above the chart area, so bring it into view.
+  function chooseWorkouts() {
+    leftRailTab.value = 'workouts'
+    rail.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
   function resetWorkoutFilters() {
     athleteFilter.value = 'all'
     workoutTypeFilter.value = 'all'
@@ -454,34 +464,6 @@
     if (value === null || value === undefined) return '—'
     const rounded = Math.round(value)
     return suffix ? `${rounded} ${suffix}` : t.value('load_value', { value: rounded })
-  }
-
-  function workoutTypeIcon(type: string | null | undefined) {
-    const normalized = String(type || '')
-      .toLowerCase()
-      .trim()
-
-    if (
-      normalized.includes('ride') ||
-      normalized.includes('bike') ||
-      normalized.includes('cycling')
-    ) {
-      return 'i-ph-person-simple-bike-bold'
-    }
-
-    if (normalized.includes('run')) return 'i-ph-person-bold'
-    if (normalized.includes('swim')) return 'i-ph-waves-bold'
-    if (
-      normalized.includes('strength') ||
-      normalized.includes('gym') ||
-      normalized.includes('lift')
-    ) {
-      return 'i-ph-barbell-bold'
-    }
-
-    if (normalized.includes('walk') || normalized.includes('hike')) return 'i-ph-footprints-bold'
-
-    return 'i-ph-pulse-bold'
   }
 
   function formatAlignmentLabel(value: string) {
@@ -739,23 +721,23 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <UDashboardSidebarCollapse />
-        </template>
-        <template #title>{{ t('workout_comparison') }}</template>
-        <template #right>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-1">
+            <UDashboardSidebarCollapse />
             <UButton
               color="neutral"
-              variant="outline"
+              variant="ghost"
               icon="i-ph-arrow-left-bold"
-              size="sm"
-              class="font-semibold"
               to="/analytics"
               :aria-label="t('back_to_analytics')"
               :title="t('back_to_analytics')"
             >
               <span class="hidden min-[1800px]:inline">{{ t('back_to_analytics') }}</span>
             </UButton>
+          </div>
+        </template>
+        <template #title>{{ t('workout_comparison') }}</template>
+        <template #right>
+          <div class="flex items-center gap-2">
             <UButton
               color="primary"
               variant="solid"
@@ -781,6 +763,7 @@
     <template #body>
       <div class="flex h-full min-h-0 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
         <aside
+          ref="rail"
           class="w-full shrink-0 border-b border-default bg-default lg:h-auto lg:w-[25rem] lg:border-r lg:border-b-0"
         >
           <div class="flex h-full max-h-[60dvh] flex-col gap-4 p-4 lg:max-h-none">
@@ -842,11 +825,7 @@
                     :key="workout.id"
                     class="flex items-start justify-between gap-3 rounded-xl bg-muted p-3"
                   >
-                    <div
-                      class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-default"
-                    >
-                      <UIcon :name="workoutTypeIcon(workout.type)" class="h-4 w-4 text-primary" />
-                    </div>
+                    <UiSportIcon :type="workout.type" />
                     <div class="min-w-0 flex-1 space-y-2">
                       <div class="truncate font-semibold text-highlighted">{{ workout.title }}</div>
                       <div class="truncate text-xs text-muted">
@@ -857,8 +836,10 @@
                         <span>{{ activityTypeLabel(workout.type) || t('workout') }}</span>
                         <span>{{ formatDuration(workout.durationSec) }}</span>
                         <span>{{ formatDistance(workout.distanceMeters) }}</span>
-                        <span>{{ formatLoad(workout.tss, 'TSS') }}</span>
-                        <span>{{ formatLoad(workout.trainingLoad) }}</span>
+                        <span v-if="workout.tss != null">{{ formatLoad(workout.tss, 'TSS') }}</span>
+                        <span v-if="workout.trainingLoad != null">{{
+                          formatLoad(workout.trainingLoad)
+                        }}</span>
                       </div>
                     </div>
                     <UButton
@@ -888,6 +869,16 @@
                     "
                   >
                     {{ t('comparison_add_workouts') }}
+                  </UButton>
+                  <UButton
+                    color="neutral"
+                    variant="ghost"
+                    size="sm"
+                    icon="i-ph-trash-bold"
+                    class="w-full justify-center"
+                    @click="comparisonStore.clear()"
+                  >
+                    {{ t('clear') }}
                   </UButton>
                 </div>
               </div>
@@ -1006,10 +997,7 @@
                     "
                   >
                     <div class="flex items-start justify-between gap-3">
-                      <UIcon
-                        :name="workoutTypeIcon(workout.type)"
-                        class="size-5 shrink-0 text-muted"
-                      />
+                      <UiSportIcon :type="workout.type" />
                       <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
                           <div class="truncate font-semibold text-highlighted">
@@ -1105,7 +1093,7 @@
 
                 <div v-else class="space-y-5">
                   <div v-for="group in groupedPresets" :key="group.value" class="space-y-2">
-                    <div class="text-xs font-medium capitalize text-muted">
+                    <div class="text-xs font-medium text-muted">
                       {{ categoryText(group) }}
                     </div>
 
@@ -1130,9 +1118,6 @@
                             <div class="font-semibold text-highlighted">
                               {{ presetText(preset.name) }}
                             </div>
-                            <UBadge v-if="preset.flagship" color="primary" variant="soft" size="xs">
-                              {{ t('flagship') }}
-                            </UBadge>
                             <UBadge color="neutral" variant="outline" size="xs">
                               {{ chartTypeText(preset.visualType) }}
                             </UBadge>
@@ -1159,9 +1144,6 @@
                     <h2 class="text-2xl font-semibold tracking-tight text-highlighted">
                       {{ presetText(selectedPreset.name) }}
                     </h2>
-                    <UBadge v-if="selectedPreset.flagship" color="primary" variant="soft">
-                      {{ t('flagship') }}
-                    </UBadge>
                     <UBadge color="neutral" variant="outline">
                       {{ selectedCategoryLabel }}
                     </UBadge>
@@ -1191,31 +1173,24 @@
                 </div>
               </div>
 
-              <div class="mt-4 flex flex-wrap gap-2 text-xs text-muted">
-                <div class="rounded-full border border-default bg-muted px-3 py-1.5">
+              <div class="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-xs text-muted">
+                <div>
                   {{ t('mode') }}
                   <span class="font-semibold text-highlighted">{{ selectedModeLabel }}</span>
                 </div>
-                <div class="rounded-full border border-default bg-muted px-3 py-1.5">
+                <div>
                   {{ t('viewing') }}
                   <span class="font-semibold text-highlighted">{{
                     selectedWorkoutCountLabel
                   }}</span>
                 </div>
-                <div class="rounded-full border border-default bg-muted px-3 py-1.5">
-                  {{ t('category') }}
-                  <span class="font-semibold text-highlighted">{{ selectedCategoryLabel }}</span>
-                </div>
-                <div class="rounded-full border border-default bg-muted px-3 py-1.5">
+                <div>
                   {{ t('source') }}
                   <span class="font-semibold text-highlighted">{{
                     selectedWorkoutSourceLabel
                   }}</span>
                 </div>
-                <div
-                  v-if="selectedPreset.mode === 'stream'"
-                  class="rounded-full border border-default bg-muted px-3 py-1.5"
-                >
+                <div v-if="selectedPreset.mode === 'stream'">
                   {{ t('alignment_label') }}
                   <span class="font-semibold text-highlighted">{{
                     formatAlignmentLabel(streamAlignment)
@@ -1343,6 +1318,9 @@
                   <p class="text-sm leading-6 text-muted">
                     {{ t('comparison_select_two_hint') }}
                   </p>
+                  <UButton icon="i-ph-plus-bold" @click="chooseWorkouts">
+                    {{ t('comparison_choose_workouts') }}
+                  </UButton>
                 </div>
               </div>
 
@@ -1364,8 +1342,4 @@
       </div>
     </template>
   </UDashboardPanel>
-
-  <ClientOnly>
-    <WorkoutsWorkoutComparisonDock />
-  </ClientOnly>
 </template>

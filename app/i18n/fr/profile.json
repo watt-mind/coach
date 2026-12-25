@@ -847,5 +847,7 @@
   "comm_load_failed_title": "Impossible de charger vos préférences de communication",
   "comm_load_failed_desc": "Nous n'avons pas pu charger vos préférences enregistrées ; les options ci-dessous peuvent ne pas refléter vos paramètres réels. L'enregistrement est désactivé jusqu'à leur chargement pour éviter de les écraser.",
   "comm_retry": "Réessayer",
-  "sports_sport_profile": "Profil sportif"
+  "sports_sport_profile": "Profil sportif",
+  "trophy_half_marathon": "Semi-marathon",
+  "trophy_marathon": "Marathon"
 }
