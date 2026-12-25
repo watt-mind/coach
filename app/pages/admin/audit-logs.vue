@@ -21,7 +21,7 @@
   const searchAction = ref('')
   const searchUser = ref('')
 
-  const { data, pending, refresh } = await useFetch('/api/admin/audit-logs', {
+  const { data, pending, error, refresh } = await useFetch('/api/admin/audit-logs', {
     query: {
       page,
       limit,
@@ -121,7 +121,15 @@
               <tbody
                 class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700"
               >
-                <tr v-for="row in logs as any[]" :key="row.id">
+                <tr v-if="error">
+                  <td colspan="7" class="px-6 py-12 text-center text-sm space-y-3">
+                    <p class="font-medium text-error">Failed to load audit logs.</p>
+                    <UButton color="neutral" variant="outline" size="sm" @click="() => refresh()">
+                      Retry
+                    </UButton>
+                  </td>
+                </tr>
+                <tr v-for="row in logs as any[]" v-else :key="row.id">
                   <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
                     {{ formatDate(row.createdAt) }}
                   </td>

@@ -9,7 +9,11 @@
   const { t } = useTranslate('changelog')
   const tolgee = useTolgee(['language'])
 
-  const { data: releases } = await useFetch('/api/releases')
+  const {
+    data: releases,
+    error: releasesError,
+    refresh: refreshReleases
+  } = await useFetch('/api/releases')
 
   /** Release dates have no time, so they must not move with the reader's time zone. */
   function formatDate(date: string, options: Intl.DateTimeFormatOptions) {
@@ -65,7 +69,22 @@
 
     <section class="bg-default">
       <div class="public-wrap py-10 lg:py-16">
-        <p v-if="!releases?.length" class="text-lg text-muted">{{ t('empty') }}</p>
+        <div v-if="releasesError" class="space-y-4">
+          <p class="text-lg font-semibold text-highlighted">
+            {{ $t({ key: 'error_page_failed_title', ns: 'common' }) }}
+          </p>
+          <p class="text-muted">{{ $t({ key: 'please_try_again', ns: 'common' }) }}</p>
+          <UButton
+            color="neutral"
+            variant="outline"
+            size="lg"
+            class="min-h-11"
+            @click="() => refreshReleases()"
+          >
+            {{ $t({ key: 'retry', ns: 'common' }) }}
+          </UButton>
+        </div>
+        <p v-else-if="!releases?.length" class="text-lg text-muted">{{ t('empty') }}</p>
 
         <article
           v-for="release in releases"

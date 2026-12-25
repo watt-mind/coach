@@ -14,7 +14,7 @@
       ? route.query.userId
       : undefined
   )
-  const { data, refresh, status } = await useFetch('/api/admin/emails', {
+  const { data, error, refresh, status } = await useFetch('/api/admin/emails', {
     query: { page, limit, userId: userIdFilter },
     watch: [page, userIdFilter]
   })
@@ -184,7 +184,15 @@
               <tbody
                 class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700"
               >
-                <tr v-if="!data?.deliveries?.length">
+                <tr v-if="error">
+                  <td colspan="6" class="px-6 py-12 text-center text-sm space-y-3">
+                    <p class="font-medium text-error">Failed to load email deliveries.</p>
+                    <UButton color="neutral" variant="outline" size="sm" @click="() => refresh()">
+                      Retry
+                    </UButton>
+                  </td>
+                </tr>
+                <tr v-else-if="!data?.deliveries?.length">
                   <td
                     colspan="6"
                     class="px-6 py-12 text-center text-sm text-gray-500 dark:text-gray-400"

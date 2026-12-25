@@ -19,7 +19,7 @@
     page.value = 1
   })
 
-  const { data, pending, refresh } = await useFetch('/api/admin/users', {
+  const { data, pending, error, refresh } = await useFetch('/api/admin/users', {
     query: {
       page,
       limit: pageCount,
@@ -125,6 +125,13 @@
           <div v-if="pending" class="p-8 text-center text-gray-600 dark:text-gray-400">
             <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 mx-auto mb-2" />
             Loading users...
+          </div>
+
+          <div v-else-if="error" class="p-8 text-center space-y-3">
+            <p class="text-sm font-medium text-error">Failed to load users.</p>
+            <UButton color="neutral" variant="outline" size="sm" @click="() => refresh()">
+              Retry
+            </UButton>
           </div>
 
           <div v-else-if="!users.length" class="p-8 text-center text-gray-600 dark:text-gray-400">

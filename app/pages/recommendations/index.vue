@@ -95,6 +95,20 @@
             <div v-if="activePending" class="col-span-full py-8 flex justify-center">
               <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-dimmed" />
             </div>
+            <div
+              v-else-if="activeError"
+              class="col-span-full rounded-xl border border-default bg-default p-6 text-center space-y-3"
+            >
+              <p class="text-base font-semibold text-highlighted">
+                {{ $t({ key: 'error_page_failed_title', ns: 'common' }) }}
+              </p>
+              <p class="text-sm text-muted">
+                {{ $t({ key: 'please_try_again', ns: 'common' }) }}
+              </p>
+              <UButton color="neutral" variant="outline" size="sm" @click="() => refreshAll()">
+                {{ $t({ key: 'retry', ns: 'common' }) }}
+              </UButton>
+            </div>
             <template v-else>
               <UiEmptyState
                 v-if="sortedActiveRecs?.length === 0"
@@ -352,6 +366,7 @@
   const {
     data: activeRecs,
     pending: activePending,
+    error: activeError,
     refresh: refreshActive
   } = await useFetch('/api/recommendations', {
     query: { status: 'ACTIVE', isPinned: false, category: selectedCategory },
