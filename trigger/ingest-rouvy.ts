@@ -13,6 +13,7 @@ import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress
 import type { IngestionResult } from './types'
 import { dispatchTask } from '../server/utils/task-dispatcher'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
+import { areConsecutiveSports } from '../server/utils/services/deduplicationService'
 
 /**
  * Earlier FIT enrichment replaced the externalId with `fit_<time>_rouvy_<id>_fit`.
@@ -133,7 +134,7 @@ export const ingestRouvyTask = task({
         const fiveMinutesBefore = new Date(activityDate.getTime() - 5 * 60 * 1000)
         const fiveMinutesAfter = new Date(activityDate.getTime() + 5 * 60 * 1000)
 
-        const existingHighPriority = await prisma.workout.findFirst({
+        const similarHighPriority = await prisma.workout.findMany({
           where: {
             userId,
             source: { in: ['fit_file', 'intervals'] },
@@ -147,6 +148,14 @@ export const ingestRouvyTask = task({
             }
           }
         })
+        const existingHighPriority = similarHighPriority.find(
+          (existing) =>
+            !areConsecutiveSports(existing, {
+              date: activityDate,
+              durationSec: activity.movingTimeSeconds,
+              type: 'VirtualRide'
+            })
+        )
 
         if (existingHighPriority) {
           logger.log(

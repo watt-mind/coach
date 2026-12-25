@@ -133,28 +133,33 @@ export async function runIngestFitFile(payload: {
   })
 
   // Retrieve the file from DB
-  const fitFile = await prisma.fitFile.findUnique({
+  let fitFile = await prisma.fitFile.findUnique({
     where: { id: fitFileId }
   })
 
   if (!fitFile) return missingFitFile(fitFileId)
 
+  const fitFileMeta = { id: fitFile.id, filename: fitFile.filename }
+
   // A file is linked once everything of it is saved, so a repeated request has nothing to add.
   if (isHealthFile && fitFile.workoutId) {
-    return { success: true, workoutId: fitFile.workoutId, filename: fitFile.filename }
+    return { success: true, workoutId: fitFile.workoutId, filename: fitFileMeta.filename }
   }
 
   let releaseLock: Awaited<ReturnType<typeof waitForSharedLock>> = null
   try {
-    // Parse file content
-    logger.log(`Parsing FIT file ${fitFile.id}`)
+    // Parse file content, then drop the local reference to `fitFile` so V8 can GC the raw
+    // binary `fileData` buffer before stream extraction and DB writes.
+    logger.log(`Parsing FIT file ${fitFileMeta.id}`)
     let fitData: FitData
     try {
-      fitData = await parseFitFile(Buffer.from(fitFile.fileData))
+      const buffer = Buffer.from(fitFile.fileData)
+      fitFile = null
+      fitData = await parseFitFile(buffer)
     } catch (error) {
       return await rejectFitFile(
         payload,
-        fitFile,
+        fitFileMeta,
         error instanceof Error ? error.message : String(error)
       )
     }
@@ -170,7 +175,7 @@ export async function runIngestFitFile(payload: {
     if (parts.length === 0) {
       return await rejectFitFile(
         payload,
-        fitFile,
+        fitFileMeta,
         'No session data found in FIT file and could not reconstruct from records'
       )
     }
@@ -179,12 +184,12 @@ export async function runIngestFitFile(payload: {
     const baseExternalId =
       providedExternalId ||
       (fitData.sessions?.length > 1
-        ? normalizeFitSession(fitData.sessions[0], userId, fitFile.filename).externalId
+        ? normalizeFitSession(fitData.sessions[0], userId, fitFileMeta.filename).externalId
         : undefined)
 
     // One import of a workout at a time. Everything that depends on what is stored is decided inside
     // the lock: an upload can't know which other files are still waiting.
-    const firstSession = normalizeFitSession(parts[0]!.session, userId, fitFile.filename)
+    const firstSession = normalizeFitSession(parts[0]!.session, userId, fitFileMeta.filename)
     const identity = {
       source: source === 'wahoo' ? source : firstSession.source,
       externalId: baseExternalId || firstSession.externalId
@@ -202,7 +207,7 @@ export async function runIngestFitFile(payload: {
     })
     if (!current) return missingFitFile(fitFileId)
     if (isHealthFile && current.workoutId) {
-      return { success: true, workoutId: current.workoutId, filename: fitFile.filename }
+      return { success: true, workoutId: current.workoutId, filename: fitFileMeta.filename }
     }
     const known = await workoutRepository.getByExternalId(
       userId,
@@ -213,7 +218,7 @@ export async function runIngestFitFile(payload: {
     if (known && !turn) {
       logger.log('A newer file of this workout is stored already', { fitFileId })
       await removeOutdatedFitFile(fitFileId, current.createdAt)
-      return { success: true, workoutId: known.id, filename: fitFile.filename }
+      return { success: true, workoutId: known.id, filename: fitFileMeta.filename }
     }
     const replacedFileId = turn?.replacedId ?? null
 
@@ -223,7 +228,7 @@ export async function runIngestFitFile(payload: {
       // Normalize to workout
       logger.log('Normalizing session data...')
       const workoutData: ReturnType<typeof normalizeFitSession> & { oauthAppId?: string } =
-        normalizeFitSession(part.session, userId, fitFile.filename, activityName)
+        normalizeFitSession(part.session, userId, fitFileMeta.filename, activityName)
       if (baseExternalId) {
         workoutData.externalId =
           index === 0 ? baseExternalId : `${baseExternalId}_session_${index + 1}`
@@ -387,7 +392,7 @@ export async function runIngestFitFile(payload: {
     return {
       success: true,
       workoutId: firstWorkoutId,
-      filename: fitFile.filename
+      filename: fitFileMeta.filename
     }
   } catch (error) {
     logger.error('Error processing FIT file', { error, fitFileId })

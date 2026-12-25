@@ -5,6 +5,7 @@ import { normalizeTargetPolicy } from './workout-target-policy'
 import { DEFAULT_WORKOUT_LIMITS } from '../../shared/structured-workout-contract'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 import { RIDE_SPEED_MPS } from './structured-workout-persistence'
+import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
 
 interface WorkoutStep {
   type: 'Warmup' | 'Active' | 'Rest' | 'Cooldown'
@@ -31,6 +32,7 @@ interface WorkoutStep {
   }
   rpe?: number
   cadence?: number
+  primaryTarget?: 'power' | 'heartRate' | 'pace' | 'rpe' | string
   name?: string
   steps?: WorkoutStep[]
   reps?: number
@@ -58,6 +60,7 @@ interface WorkoutData {
     intervalsHrRangeTolerancePct?: number | null
     lthr?: number | null
     hrZones?: Array<{ name?: string; min?: number; max?: number }> | null
+    powerZones?: Array<{ name?: string; min?: number; max?: number }> | null
     thresholdPace?: number | null
     paceZones?: Array<{ name?: string; min?: number; max?: number }> | null
   }
@@ -65,10 +68,12 @@ interface WorkoutData {
     loadPreference?: string | null
     targetPolicy?: any
     thresholds?: {
+      ftp?: number | null
       lthr?: number | null
       thresholdPace?: number | null
     } | null
     zones?: {
+      power?: Array<{ name?: string; min?: number; max?: number }> | null
       heartRate?: Array<{ name?: string; min?: number; max?: number }> | null
       pace?: Array<{ name?: string; min?: number; max?: number }> | null
     } | null
@@ -77,15 +82,69 @@ interface WorkoutData {
 
 // Download formats express power either as FTP fractions or absolute watts.
 // Keep relative targets (including legacy omitted units) in their existing representation.
-// null means the target cannot be expressed (zone number, or no FTP to convert with)
-function downloadPower(power: WorkoutStep['power'], ftp: number | undefined, absolute: boolean) {
+// null means the target cannot be expressed (unresolved zone number, or no FTP to convert with)
+function downloadPower(
+  power: WorkoutStep['power'],
+  ftp: number | undefined,
+  absolute: boolean,
+  workout?: WorkoutData
+) {
   const target = power || { value: 0 }
-  const inWatts = target.units === 'w' || target.units === 'watts'
-  if (String(target.units || '').includes('zone')) return null
+  const units = String(target.units || '')
+    .trim()
+    .toLowerCase()
+  const effectiveFtp = ftp || Number(workout?.generationSettingsSnapshot?.thresholds?.ftp) || 0
+
+  if (units.includes('zone')) {
+    const snapshotZones = workout?.generationSettingsSnapshot?.zones?.power
+    const zones = snapshotZones?.length ? snapshotZones : workout?.sportSettings?.powerZones || []
+    const from = Number(target.range ? target.range.start : target.value)
+    const to = Number(target.range ? target.range.end : target.value)
+    if (!Number.isFinite(from) || !Number.isFinite(to) || zones.length === 0) return null
+
+    const lowZone = zones[Math.round(Math.min(from, to)) - 1]
+    const highZone = zones[Math.round(Math.max(from, to)) - 1]
+    const lowWatts = Number(lowZone?.min)
+    const topWatts = Number(highZone?.max)
+    if (!lowZone || !highZone || !Number.isFinite(lowWatts) || !(topWatts > 0)) return null
+    // The last zone has no real end, only a placeholder like 2000 W
+    const lastZoneLimit =
+      highZone === zones[zones.length - 1] && Number(highZone.min) > 0
+        ? Number(highZone.min) * 1.5
+        : Infinity
+    const highWatts = topWatts > lastZoneLimit ? Math.round(lastZoneLimit * 0.8) : topWatts
+
+    const wattsStart = target.ramp === true && from > to ? highWatts : lowWatts
+    const wattsEnd = target.ramp === true && from > to ? lowWatts : highWatts
+
+    if (absolute) {
+      return {
+        ...target,
+        units: 'w',
+        value: undefined,
+        range: { start: wattsStart, end: wattsEnd }
+      }
+    }
+    if (!effectiveFtp) return null
+    return {
+      ...target,
+      units: '%',
+      value: undefined,
+      range: { start: wattsStart / effectiveFtp, end: wattsEnd / effectiveFtp }
+    }
+  }
+
+  const inWatts = units === 'w' || units === 'watts'
   const hasTarget = Boolean(target.value || target.range?.start || target.range?.end)
-  if (hasTarget && absolute !== inWatts && !ftp) return null
+  if (hasTarget && absolute !== inWatts && !effectiveFtp) return null
   const convert = (value: number) =>
-    absolute ? (inWatts ? value : value * (ftp || 0)) : inWatts && value ? value / ftp! : value
+    absolute
+      ? inWatts
+        ? value
+        : value * effectiveFtp
+      : inWatts && value
+        ? value / effectiveFtp
+        : value
   return {
     ...target,
     value: convert(target.value ?? 0),
@@ -126,6 +185,9 @@ function expandRepeats(
   for (const step of steps) {
     const current = {
       ...step,
+      primaryTarget:
+        step.primaryTarget ||
+        (step.power || step.pace || step.heartRate ? undefined : parent?.primaryTarget),
       power: step.power || parent?.power,
       pace: step.pace || parent?.pace,
       heartRate: step.heartRate || parent?.heartRate,
@@ -196,7 +258,8 @@ function fitPowerWindow(start: number, end: number) {
 const FIT_BPM_OFFSET = 100
 
 // The heart rate target of a step as a FIT window. null means the step has none.
-function fitHeartRateWindow(target: WorkoutStep['heartRate'], workout: WorkoutData) {
+function fitHeartRateWindow(step: WorkoutStep, workout: WorkoutData, isRequired = true) {
+  const target = withPlausibleHeartRateUnit(step.heartRate, step.type)
   const start = Number(target?.range?.start ?? target?.value) || 0
   const end = Number(target?.range?.end ?? target?.value) || 0
   if (!target || (start <= 0 && end <= 0)) return null
@@ -220,7 +283,7 @@ function fitHeartRateWindow(target: WorkoutStep['heartRate'], workout: WorkoutDa
     const low = Number(zones[Math.round(Math.min(start, end)) - 1]?.min)
     const high = Number(zones[Math.round(Math.max(start, end)) - 1]?.max)
     if (Number.isFinite(low) && high > 0) return inBpm({ low, high })
-  } else if (units.includes('max') || units === 'hr' || units === '%hr') {
+  } else if (isMaxHeartRateUnit(units)) {
     const { low, high } = window(toFraction(start), toFraction(end))
     const percent = (value: number) => Math.min(100, Math.max(0, Math.round(value * 100)))
     return { low: percent(low), high: percent(high) }
@@ -230,6 +293,7 @@ function fitHeartRateWindow(target: WorkoutStep['heartRate'], workout: WorkoutDa
     )
     if (lthr > 0) return inBpm(window(toFraction(start) * lthr, toFraction(end) * lthr))
   }
+  if (!isRequired) return null
 
   throw createError({
     statusCode: 422,
@@ -398,7 +462,7 @@ export const WorkoutConverter = {
 
     expandRepeats(workout.steps).forEach((step) => {
       // Safely access power
-      const power = downloadPower(step.power, workout.ftp, false)
+      const power = downloadPower(step.power, workout.ftp, false, workout)
       const duration = downloadSeconds(step, workout)
       // Without a power target, a power of 0 would tell the trainer to drop all resistance.
       if (!power || (!step.power && step.heartRate)) {
@@ -487,7 +551,7 @@ export const WorkoutConverter = {
     // 3. Workout Steps
     steps.forEach((step, index) => {
       // Safely access power
-      const converted = downloadPower(step.power, workout.ftp, true)
+      const converted = downloadPower(step.power, workout.ftp, true, workout)
       const power = converted || { value: 0, range: undefined }
 
       // Target Value: Power
@@ -500,16 +564,34 @@ export const WorkoutConverter = {
       let customTargetValueLow: number
       let customTargetValueHigh: number
 
-      // Pace is used when the step has no power target that can be written.
-      const speed = step.power && converted ? null : downloadSpeed(step.pace)
+      const primary = String(step.primaryTarget || '')
+        .trim()
+        .toLowerCase()
+      const hasOtherTarget = Boolean((step.power && converted) || downloadSpeed(step.pace))
+      const preferHeartRate =
+        ['heartrate', 'heart_rate', 'hr'].includes(primary) &&
+        Boolean(step.heartRate) &&
+        (!hasOtherTarget || fitHeartRateWindow(step, workout, false) !== null)
+      const preferPace = primary === 'pace' && Boolean(step.pace)
 
-      if (speed) {
+      // Honor an explicit primaryTarget; otherwise fall back to power, then pace, then HR.
+      const speed =
+        preferPace || (!preferHeartRate && (!step.power || !converted))
+          ? downloadSpeed(step.pace)
+          : null
+
+      if (preferHeartRate) {
+        const heartRate = fitHeartRateWindow(step, workout)
+        targetType = heartRate ? 'heart_rate' : 'open' // 1 or 2
+        customTargetValueLow = heartRate?.low ?? 0
+        customTargetValueHigh = heartRate?.high ?? 0
+      } else if (speed) {
         targetType = 'speed' // 0
         // Raw FIT units: millimetres per second.
         customTargetValueLow = Math.round(speed.low * 1000)
         customTargetValueHigh = Math.round(speed.high * 1000)
       } else if (!converted || !step.power || (!power.value && !power.range && step.heartRate)) {
-        const heartRate = fitHeartRateWindow(step.heartRate, workout)
+        const heartRate = fitHeartRateWindow(step, workout)
         targetType = heartRate ? 'heart_rate' : 'open' // 1 or 2
         customTargetValueLow = heartRate?.low ?? 0
         customTargetValueHigh = heartRate?.high ?? 0
@@ -801,14 +883,31 @@ export const WorkoutConverter = {
       const normalizedUnits = String(units || '')
         .trim()
         .toLowerCase()
-      if (normalizedUnits.includes('/')) {
-        const secondsPerKm = value * 60
+      const isSecondsUnit = normalizedUnits.startsWith('s/') || normalizedUnits.startsWith('sec')
+      if (normalizedUnits.includes('/100m')) {
+        const secondsPer100m = isSecondsUnit || value > 10 ? value : value * 60
+        return secondsPer100m > 0 ? 100 / secondsPer100m : null
+      }
+      if (normalizedUnits.includes('/500m')) {
+        const secondsPer500m = isSecondsUnit || value > 10 ? value : value * 60
+        return secondsPer500m > 0 ? 500 / secondsPer500m : null
+      }
+      if (normalizedUnits.includes('/mi')) {
+        const secondsPerMile = isSecondsUnit || value > 30 ? value : value * 60
+        return secondsPerMile > 0 ? 1609.344 / secondsPerMile : null
+      }
+      if (normalizedUnits.includes('/km') || normalizedUnits.includes('/')) {
+        const secondsPerKm = isSecondsUnit || value > 20 ? value : value * 60
         return secondsPerKm > 0 ? 1000 / secondsPerKm : null
+      }
+      if (normalizedUnits === '%pace' || normalizedUnits === 'percentpace') {
+        if (thresholdPace > 0) return (value > 3 ? value / 100 : value) * thresholdPace
+        return null
       }
       if (normalizedUnits === 'm/s') return value
       if (value > 1.5 && value < 8) return value
       if (thresholdPace > 0) {
-        if (value > 3) return value / thresholdPace
+        if (value > 3) return (value / 100) * thresholdPace
         return value * thresholdPace
       }
       return null
@@ -886,7 +985,7 @@ export const WorkoutConverter = {
         const maxAbs = Math.max(...values.map((v) => Math.abs(v)))
         return maxAbs > 3 ? 'w' : units
       })()
-      const hrLabel = units === 'hr' || units === 'maxhr' ? 'HR' : 'LTHR'
+      const hrLabel = isMaxHeartRateUnit(units) ? 'HR' : 'LTHR'
 
       const formatValue = (value: number) => {
         if (!Number.isFinite(value)) return ''

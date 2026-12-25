@@ -1,5 +1,5 @@
 import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adherence'
-import { keepManualEdits } from '../workout-edits'
+import { EFFORT_SELECT, keepManualEdits } from '../workout-edits'
 import crypto from 'node:crypto'
 import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
@@ -131,7 +131,7 @@ export async function ingestRouvyFitFile(payload: IngestRouvyFitPayload) {
     } = workoutData
     const stored = await prisma.workout.findUnique({
       where: { id: workoutId },
-      select: { manuallyEditedFields: true, ...MEASURED_SELECT }
+      select: { manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }
     })
     const updated = await workoutRepository.update(
       workoutId,

@@ -193,7 +193,8 @@ describe('GET /api/calendar threshold milestones', () => {
       expect.objectContaining({
         id: 'mh-1',
         source: 'threshold',
-        date: workoutDate.toISOString(),
+        // The web app reads the UTC day of a milestone
+        date: '2025-02-05T00:00:00.000Z',
         title: 'Cycling FTP: 250 → 266W',
         sportProfileName: 'Cycling'
       })

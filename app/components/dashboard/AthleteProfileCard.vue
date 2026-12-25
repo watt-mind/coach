@@ -496,7 +496,11 @@
                   <template v-else>N/A</template>
                 </template>
                 <template v-else-if="metric.key === 'readiness'">
-                  {{ userStore.profile.recentReadiness || 'N/A' }}
+                  {{
+                    userStore.profile.recentReadiness != null
+                      ? formatReadiness(userStore.profile.recentReadiness, readinessOrigin)
+                      : 'N/A'
+                  }}
                 </template>
                 <template v-else-if="metric.key === 'fatigue'">
                   {{ userStore.profile.recentFatigue || 'N/A' }}
@@ -724,11 +728,12 @@
 </template>
 
 <script setup lang="ts">
+  import { formatReadiness, readinessPercent } from '#shared/readiness'
   import { useTranslate } from '@tolgee/vue'
   import { isMultiDayEventRunning } from '#shared/event-dates'
   import { countries } from '~/utils/countries'
   import { formatHeight, LBS_TO_KG } from '~/utils/metrics'
-  import { normalizeStressScore } from '~/utils/wellness'
+  import { normalizeStressScore, withSleepHours } from '~/utils/wellness'
 
   const { t } = useTranslate('dashboard')
   const { t: tEvents } = useTranslate('events')
@@ -1036,8 +1041,8 @@
     pmcLoading.value = true
     try {
       const today = getUserLocalDate()
-      const start = new Date(today)
-      start.setDate(today.getDate() - 7)
+      // The day is a UTC calendar date; local date arithmetic gains a day across a clock change.
+      const start = new Date(today.getTime() - 7 * 86_400_000)
 
       const startDate = start.toISOString().split('T')[0]
       const endDate = today.toISOString().split('T')[0]
@@ -1112,6 +1117,10 @@
     return 'text-highlighted'
   }
 
+  const readinessOrigin = computed(() => ({
+    readinessOutOf: userStore.profile?.recentReadinessOutOf
+  }))
+
   function getValueForKey(key: string) {
     if (!userStore.profile) return null
     if (key === 'sleep') return userStore.profile.recentSleep
@@ -1119,7 +1128,10 @@
     if (key === 'rhr') return userStore.profile.restingHr
     if (key === 'bodyFat') return userStore.profile.recentBodyFat
     if (key === 'recovery') return userStore.profile.recentRecoveryScore
-    if (key === 'readiness') return userStore.profile.recentReadiness
+    if (key === 'readiness') {
+      const readiness = userStore.profile.recentReadiness
+      return readiness == null ? null : readinessPercent(readiness, readinessOrigin.value)
+    }
     if (key === 'fatigue') return userStore.profile.recentFatigue
     if (key === 'stress') return normalizeStressScore(userStore.profile.recentStress)
     if (key === 'mood') return userStore.profile.recentMood
@@ -1134,7 +1146,9 @@
   function getHistoryForKey(key: string) {
     if (!wellnessHistory.value.length) return []
     if (key === 'sleep')
-      return wellnessHistory.value.map((d: any) => d.sleepHours).filter((v: any) => v != null)
+      return wellnessHistory.value
+        .map((d: any) => withSleepHours(d).sleepHours)
+        .filter((v: any) => v != null)
     if (key === 'hrv')
       return wellnessHistory.value.map((d: any) => d.hrv).filter((v: any) => v != null)
     if (key === 'rhr')
@@ -1144,7 +1158,9 @@
     if (key === 'recovery')
       return wellnessHistory.value.map((d: any) => d.recoveryScore).filter((v: any) => v != null)
     if (key === 'readiness')
-      return wellnessHistory.value.map((d: any) => d.readiness).filter((v: any) => v != null)
+      return wellnessHistory.value
+        .filter((d: any) => d.readiness != null)
+        .map((d: any) => readinessPercent(d.readiness, d))
     if (key === 'fatigue')
       return wellnessHistory.value.map((d: any) => d.fatigue).filter((v: any) => v != null)
     if (key === 'stress')
@@ -1182,8 +1198,7 @@
   function formatWellnessDate(dateStr: string): string {
     const date = new Date(dateStr)
     const today = getUserLocalDate()
-    const yesterday = new Date(today)
-    yesterday.setDate(yesterday.getDate() - 1)
+    const yesterday = new Date(today.getTime() - 86_400_000)
 
     const dStr = formatDateUTC(date, 'yyyy-MM-dd')
     const tStr = formatDateUTC(today, 'yyyy-MM-dd')

@@ -4,6 +4,7 @@ import {
   buildWithingsRateLimitDeferral,
   fetchWithingsMeasures,
   fetchWithingsSleep,
+  fetchWithingsWorkouts,
   isWithingsRateLimitError,
   parseWithingsRetryAfterMs,
   refreshWithingsToken,
@@ -449,5 +450,76 @@ describe('withings request pacer', () => {
     expect(timeout).toHaveBeenCalledWith(WITHINGS_REQUEST_TIMEOUT_MS)
     expect(fetchMock.mock.calls[0]![1].signal).toBe(timeout.mock.results[0]!.value)
     timeout.mockRestore()
+  })
+})
+
+describe('withings token refresh propagation and pagination', () => {
+  it('updates the caller integration object in place so sequential fetches reuse the refreshed token', async () => {
+    const expired = {
+      id: 'int-expired',
+      userId: 'user-1',
+      provider: 'withings',
+      accessToken: 'old-access',
+      refreshToken: 'old-refresh',
+      expiresAt: new Date(Date.now() - 60_000)
+    } as any
+    const refreshed = {
+      ...expired,
+      accessToken: 'new-access',
+      refreshToken: 'new-refresh',
+      expiresAt: new Date(Date.now() + 3_600_000)
+    }
+    prismaIntegrationUpdate.mockResolvedValueOnce(refreshed)
+
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({
+          status: 0,
+          body: { access_token: 'new-access', refresh_token: 'new-refresh', expires_in: 3600 }
+        })
+      )
+      .mockResolvedValueOnce(jsonResponse({ status: 0, body: { measuregrps: [] } }))
+      .mockResolvedValueOnce(jsonResponse({ status: 0, body: { series: [] } }))
+
+    await fetchWithingsMeasures(expired, START, END)
+    await fetchWithingsSleep(expired, START, END)
+
+    expect(prismaIntegrationUpdate).toHaveBeenCalledTimes(1)
+    expect(expired.accessToken).toBe('new-access')
+    expect(expired.refreshToken).toBe('new-refresh')
+    expect(String(fetchMock.mock.calls[2]![0])).toContain('access_token=new-access')
+  })
+
+  it('paginates measures, sleep summaries, and workouts when body.more is set', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({ status: 0, body: { measuregrps: [{ grpid: 1 }], more: 1, offset: 50 } })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ status: 0, body: { measuregrps: [{ grpid: 2 }], more: 0, offset: 0 } })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ status: 0, body: { series: [{ id: 10 }], more: true, offset: 25 } })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ status: 0, body: { series: [{ id: 11 }], more: false, offset: 0 } })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ status: 0, body: { series: [{ id: 20 }], more: true, offset: 10 } })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ status: 0, body: { series: [{ id: 21 }], more: false, offset: 0 } })
+      )
+
+    const measures = await fetchWithingsMeasures(integration, START, END)
+    const sleeps = await fetchWithingsSleep(integration, START, END)
+    const workouts = await fetchWithingsWorkouts(integration, START, END)
+
+    expect(measures.map((m: any) => m.grpid)).toEqual([1, 2])
+    expect(String(fetchMock.mock.calls[1]![0])).toContain('offset=50')
+    expect(sleeps.map((s: any) => s.id)).toEqual([10, 11])
+    expect(String(fetchMock.mock.calls[3]![0])).toContain('offset=25')
+    expect(workouts.map((w: any) => w.id)).toEqual([20, 21])
+    expect(String(fetchMock.mock.calls[5]![0])).toContain('offset=10')
   })
 })

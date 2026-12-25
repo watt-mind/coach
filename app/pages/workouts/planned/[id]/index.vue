@@ -1259,6 +1259,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { ACTIVE_STATUSES } from '~/utils/user-runs-client'
   import { downloadFile } from '~/utils/download-file'
+  import { confirmStructureDiscard, hasStructureDraft } from '~/utils/structure-draft'
 
   const { activityTypeLabel } = useEnumLabel()
   const { serverError, errorText } = useServerMessage()
@@ -1294,6 +1295,9 @@
   const showPublishModal = ref(false)
   const showFullDescription = ref(false)
   const activeStepsTab = ref<'view' | 'edit'>('view')
+  const isStrengthWorkout = computed(() =>
+    ['Gym', 'WeightTraining'].includes(String(workout.value?.type || ''))
+  )
   /**
    * The workout as it was when its editor opened. A refresh in the background must not replace the
    * athlete's edits, and the save has to name the revision those edits started from.
@@ -1747,11 +1751,13 @@
     }
 
     // Edit Structure action
-    if (workout.value) {
+    if (workout.value && (!isStrengthWorkout.value || workout.value.structuredWorkout)) {
       items.push({
         label: t.value('detail_menu_edit_structure'),
         onSelect: () => {
-          editStructure()
+          // The text editor writes intervals, which would replace the exercises.
+          if (isStrengthWorkout.value) activeStepsTab.value = 'edit'
+          else editStructure()
         }
       })
     }
@@ -2233,6 +2239,7 @@
         color: pending ? 'warning' : 'success'
       })
       showDeleteModal.value = false
+      hasStructureDraft.value = false
       router.push('/activities') // Or wherever appropriate
     } catch (error: any) {
       toast.add({
@@ -2504,11 +2511,10 @@
     if (!workout.value?.id || isSavingStructure.value) return
     isSavingStructure.value = true
     try {
-      const isStrength = ['Gym', 'WeightTraining'].includes(String(workout.value?.type || ''))
       await ($fetch as any)(`/api/workouts/planned/${workout.value.id}/structure`, {
         method: 'PATCH',
         body: {
-          ...(isStrength ? payload : { steps: payload }),
+          ...(isStrengthWorkout.value ? payload : { steps: payload }),
           structureRevision: (editedWorkout.value || workout.value).structureRevision
         }
       })
@@ -3070,6 +3076,9 @@
   function goBack() {
     void goBackOr('/activities')
   }
+
+  onBeforeRouteLeave(() => confirmStructureDiscard())
+  onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || confirmStructureDiscard())
 
   function navigateToNeighbor(direction: 'previous' | 'next') {
     const neighbor = direction === 'previous' ? previousWorkout.value : nextWorkout.value

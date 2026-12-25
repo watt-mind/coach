@@ -61,7 +61,8 @@ const readRoutes = [
 
 beforeEach(() => {
   vi.clearAllMocks()
-  db.goal.findMany.mockImplementation(async ({ where }: any) => matching(where))
+  // The goal deadline lookup asks with `OR`, and finds nothing here.
+  db.goal.findMany.mockImplementation(async ({ where }: any) => (where?.OR ? [] : matching(where)))
   db.event.findUnique.mockResolvedValue({ userId: 'user-1' })
   db.event.create.mockResolvedValue({ id: 'ev-1' })
   db.event.update.mockResolvedValue({ id: 'ev-1' })

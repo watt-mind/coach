@@ -340,7 +340,8 @@ describe('findWattsByWorkoutIds', () => {
       expect(table.findMany.mock.calls[0]?.[0].select).toEqual({
         workoutId: true,
         watts: true,
-        time: true
+        time: true,
+        updatedAt: true
       })
     }
   })

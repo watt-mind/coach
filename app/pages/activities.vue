@@ -1104,8 +1104,15 @@
   )
 
   const showCalendarSettingsModal = ref(false)
-  const { formatDate, formatDateUTC, formatDateTime, formatTime, getUserLocalDate, timezone } =
-    useFormat()
+  const {
+    formatDate,
+    formatDateUTC,
+    formatDateTime,
+    formatTime,
+    getUserLocalDate,
+    getUserDateFromLocal,
+    timezone
+  } = useFormat()
   const { onTaskCompleted } = useUserRunsState()
 
   function isWorkoutInComparison(workoutId: string) {
@@ -1586,20 +1593,7 @@
       })
 
       // Sort activities by time within the day, newest first.
-      dayActivities.sort((a, b) => {
-        const getTimestamp = (activity: CalendarActivity) => {
-          if (activity.source === 'planned' && typeof activity.startTime === 'string') {
-            const baseDate = String(activity.date).split('T')[0]
-            const plannedDate = new Date(`${baseDate}T${activity.startTime}`)
-            if (!isNaN(plannedDate.getTime())) return plannedDate.getTime()
-          }
-
-          const date = new Date(activity.date)
-          return isNaN(date.getTime()) ? 0 : date.getTime()
-        }
-
-        return getTimestamp(b) - getTimestamp(a)
-      })
+      dayActivities.sort((a, b) => getActivityTimestamp(b) - getActivityTimestamp(a))
 
       // Check if other month based on UTC month index
       // currentDate.value is already UTC midnight User Local Date
@@ -2561,6 +2555,22 @@
     }))
   })
 
+  /**
+   * When an entry takes place. The date of a planned workout, goal or note is a day and not a
+   * moment; a planned workout keeps its local time apart from it.
+   */
+  function getActivityTimestamp(activity: CalendarActivity) {
+    if (['planned', 'goal', 'note'].includes(activity.source)) {
+      const day = getCalendarActivityDateKey(activity, timezone.value)
+      const time = (activity.source === 'planned' && activity.startTime) || '00:00'
+      const local = getUserDateFromLocal(day, time)
+      if (!isNaN(local.getTime())) return local.getTime()
+    }
+
+    const date = new Date(activity.date)
+    return isNaN(date.getTime()) ? 0 : date.getTime()
+  }
+
   const sortedActivities = computed(() => {
     const list = Array.isArray(activities.value) ? activities.value : []
     if (list.length === 0) return []
@@ -2568,7 +2578,7 @@
     // Filter out wellness dummy entries from the list view
     let result = list.filter((a) => a.type !== 'wellness')
 
-    result = [...result].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    result = [...result].sort((a, b) => getActivityTimestamp(b) - getActivityTimestamp(a))
 
     if (tableSearch.value) {
       const q = tableSearch.value.toLowerCase()
@@ -2608,7 +2618,7 @@
   }
 
   function formatActivityDateForList(activity: CalendarActivity) {
-    if (activity.source === 'goal') return formatListDay(activity.date)
+    if (['goal', 'note'].includes(activity.source)) return formatListDay(activity.date)
     if (activity.source === 'planned') {
       const dateLabel = formatListDay(activity.date)
       const timeLabel = activity.startTime ? formatTime(activity.startTime) : ''

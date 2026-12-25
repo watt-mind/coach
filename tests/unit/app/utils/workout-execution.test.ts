@@ -64,12 +64,13 @@ describe('planned blocks', () => {
     const steps = [
       { type: 'Active', durationSeconds: 60, heartRate: { value: 0.8 } },
       { type: 'Active', durationSeconds: 60, heartRate: { value: 0.8, units: '%hrmax' } },
+      { type: 'Active', durationSeconds: 60, heartRate: { value: 0.8, units: 'HR' } },
       { type: 'Active', durationSeconds: 60, heartRate: { value: 150, units: 'bpm' } }
     ]
     const targets = getPlannedBlocks(plan(steps), 'hr', SETTINGS).map(({ from }) =>
       Math.round(from)
     )
-    expect(targets).toEqual([136, 152, 150])
+    expect(targets).toEqual([136, 152, 152, 150])
   })
 
   it('draws nothing when the place of a step is unknown or the reference is missing', () => {

@@ -16,14 +16,15 @@ vi.mock('@tolgee/vue', () => ({
   useTolgee: () => ({ value: { getLanguage: () => 'en' } })
 }))
 
-const openWith = async (wellness: Record<string, unknown>) => {
+const openWith = async (wellness: Record<string, unknown>, trend: unknown[] = []) => {
   // The analysis request never settles, which keeps the modal in its analyzing state
   const fetchMock = vi.fn((url: string, options?: { method?: string; body?: object }) => {
     if (options?.method === 'PATCH') {
       return Promise.resolve({ success: true, wellness: { ...wellness, ...options.body } })
     }
     if (url === '/api/wellness/analyze') return new Promise(() => {})
-    if (url.includes('/trend') || url.includes('/definitions')) return Promise.resolve([])
+    if (url.includes('/trend')) return Promise.resolve(trend)
+    if (url.includes('/definitions')) return Promise.resolve([])
     return Promise.resolve(url.startsWith('/api/wellness/') ? { ...wellness } : {})
   })
   vi.stubGlobal('$fetch', fetchMock)
@@ -194,5 +195,77 @@ describe('WellnessModal reload after an analysis (CW-1343)', () => {
 
     expect(modal.localWellness.comments).toBe('')
     expect(modal.loading).toBe(false)
+  })
+})
+
+// Fails on local date arithmetic only when run with a zone that changes clocks
+describe(`WellnessModal seven day trend (TZ=${process.env.TZ})`, () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('asks for seven calendar days across a clock change', async () => {
+    const { wrapper, fetchMock } = await openWith({ id: 'wellness-1' })
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ date: new Date('2026-11-03T00:00:00Z'), open: true })
+
+    await vi.waitFor(() =>
+      expect(fetchMock.mock.calls.map(([url]) => url)).toContain(
+        '/api/wellness/trend?startDate=2026-10-28&endDate=2026-11-03'
+      )
+    )
+  })
+})
+
+describe('WellnessModal sleep and readiness', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it.each([
+    ['a wellness record', { sleepHours: 5.5 }],
+    ['a record in seconds', { sleepHours: null, sleepSecs: 19800 }],
+    ['a daily metric', { sleepHours: null, hoursSlept: 5.5 }]
+  ])('shows and uses the sleep of %s', async (_name, sleep) => {
+    const { wrapper } = await openWith({ id: 'wellness-1', ...sleep }, [
+      { date: '2026-01-01', hoursSlept: 7 },
+      { date: '2026-01-02', hoursSlept: 5.5 }
+    ])
+
+    await vi.waitFor(() => expect(wrapper.text()).toContain('wellness_modal_sleep_duration'))
+    expect(wrapper.text()).toContain('athlete_profile_short_sleep')
+    expect((wrapper.vm as any).getTrainingRecommendation()).toBe('wellness_modal_rec_low')
+  })
+
+  it('keeps showing sleep stored in seconds after saving', async () => {
+    const { wrapper } = await openWith({ id: 'wellness-1', sleepHours: null, sleepSecs: 19800 })
+    const modal = wrapper.vm as any
+    modal.localWellness.comments = 'Slept badly'
+    await modal.saveWellness()
+
+    expect(modal.wellnessData.sleepHours).toBe(5.5)
+  })
+
+  it('reads each day of the trend on its own scale', async () => {
+    const { wrapper } = await openWith(
+      {
+        id: 'wellness-1',
+        readiness: 7,
+        readinessScale: 'HRV4TRAINING',
+        history: [{ source: 'garmin', changes: 'created' }]
+      },
+      [{ date: '2026-01-01', readiness: 9, readinessOutOf: 10 }]
+    )
+    await vi.waitFor(() => expect((wrapper.vm as any).readinessTrend).toEqual([90]))
+    expect(wrapper.text()).toContain('7/10')
+  })
+
+  it('compares readiness on one scale', async () => {
+    const { wrapper } = await openWith({ id: 'wellness-1', readiness: 77 }, [
+      { date: '2026-01-01', readiness: 7 }
+    ])
+
+    await vi.waitFor(() => expect(wrapper.text()).toContain('+10%'))
+    expect(wrapper.text()).toContain('77%')
   })
 })

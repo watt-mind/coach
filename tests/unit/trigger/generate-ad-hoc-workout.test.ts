@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../server/utils/db'
-import { generateStructuredAnalysis } from '../../../server/utils/gemini'
+import { buildWorkoutSummary, generateStructuredAnalysis } from '../../../server/utils/gemini'
+import { workoutRepository } from '../../../server/utils/repositories/workoutRepository'
 
 import { runGenerateAdHocWorkout } from '../../../trigger/generate-ad-hoc-workout'
 
@@ -93,6 +94,12 @@ describe('ad-hoc workout structure allowance (CW-1150)', () => {
       name: true,
       nickname: true
     })
+  })
+
+  it('dates recent workouts in the timezone of the athlete (CW-1361)', async () => {
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([{ id: 'w-1' }] as any)
+    await run()
+    expect(vi.mocked(buildWorkoutSummary).mock.calls[0]![1]).toBe('UTC')
   })
 
   it('reserves a unit when it queues the structure run', async () => {

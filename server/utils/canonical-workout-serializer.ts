@@ -181,7 +181,11 @@ export function serializeCanonicalForProvider(
         {
           ftp: exportContext.ftp ?? undefined,
           lthr: Number(exportContext.sportSettings?.lthr) || undefined,
-          maxHr: Number(exportContext.sportSettings?.maxHr) || undefined
+          maxHr: Number(exportContext.sportSettings?.maxHr) || undefined,
+          hrZones:
+            (generationSettingsSnapshot as any)?.zones?.heartRate?.length > 0
+              ? (generationSettingsSnapshot as any).zones.heartRate
+              : exportContext.sportSettings?.hrZones || undefined
         },
         { sourceId: options.sourceId }
       )

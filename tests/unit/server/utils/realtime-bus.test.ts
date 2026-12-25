@@ -306,6 +306,54 @@ describe('realtime Redis lifecycle', () => {
     await bus.startRealtimeSubscription(vi.fn())
     await bus.publishRealtimeEvent('user', {})
     expect(state.clients).toHaveLength(0)
+    expect(bus.isRealtimeSubscribed()).toBe(false)
+  })
+
+  it('tracks subscription readiness and dispatches cross-instance signals', async () => {
+    const statuses: boolean[] = []
+    const offStatus = bus.onRealtimeSubscriptionStatus((connected) => statuses.push(connected))
+    const signalHandler = vi.fn()
+    const offSignal = bus.onRealtimeSignal('webhook_pending', signalHandler)
+    const userHandler = vi.fn()
+
+    expect(bus.isRealtimeSubscribed()).toBe(false)
+    await bus.startRealtimeSubscription()
+    expect(bus.isRealtimeSubscribed()).toBe(true)
+    expect(statuses).toEqual([true])
+
+    // A later user-event subscription attaches without creating a second client.
+    await bus.startRealtimeSubscription(userHandler)
+    expect(state.clients).toHaveLength(1)
+
+    const client = state.clients[0]
+    // Remote signal wakes listener and does not invoke user handler.
+    client.emit(
+      'message',
+      'app:realtime',
+      JSON.stringify({ originInstanceId: 'remote', signal: 'webhook_pending' })
+    )
+    // Own-instance signal is ignored.
+    client.emit(
+      'message',
+      'app:realtime',
+      JSON.stringify({ originInstanceId: 'local', signal: 'webhook_pending' })
+    )
+    expect(signalHandler).toHaveBeenCalledTimes(1)
+    expect(userHandler).not.toHaveBeenCalled()
+
+    await bus.publishRealtimeSignal('chat_turn_queued')
+    expect(state.clients[1].publish).toHaveBeenCalledWith(
+      'app:realtime',
+      JSON.stringify({ originInstanceId: 'local', signal: 'chat_turn_queued' })
+    )
+
+    client.status = 'end'
+    client.emit('end')
+    expect(bus.isRealtimeSubscribed()).toBe(false)
+    expect(statuses).toEqual([true, false])
+
+    offSignal()
+    offStatus()
   })
 })
 

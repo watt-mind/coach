@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { peerContext, sendToUser, sendToUserLocal } from '../../../../server/utils/ws-state'
+import {
+  addPendingPeer,
+  admitPeer,
+  forgetPeer,
+  peerContext,
+  sendToUser,
+  sendToUserLocal
+} from '../../../../server/utils/ws-state'
 import type { PeerContext } from '../../../../server/utils/ws-state'
 
 const mocks = vi.hoisted(() => ({
@@ -221,5 +228,31 @@ describe('the end of all access of a user (CW-819, CW-1257)', () => {
     }
     expect(other.close).not.toHaveBeenCalled()
     expect(peerContext.has(other)).toBe(true)
+  })
+})
+
+describe('Indexed peer delivery (Finding 18)', () => {
+  it('tracks userId and actorId mutations after admitPeer and skips serialization when no peer matches', () => {
+    const socket = { send: vi.fn(), close: vi.fn() }
+    addPendingPeer(socket)
+    const ctx = admitPeer(socket)!
+    expect(peerContext.get(socket)).toBe(ctx)
+
+    ctx.userId = 'user-42'
+    ctx.scopes = null
+    expect(sendToUserLocal('user-42', { type: 'chat_assistant_text_delta', textDelta: 'hi' })).toBe(
+      1
+    )
+    expect(socket.send).toHaveBeenCalledTimes(1)
+
+    // Unrelated user hits zero peers and skips JSON.stringify completely.
+    const stringifySpy = vi.spyOn(JSON, 'stringify')
+    expect(sendToUserLocal('user-absent', { type: 'chat_assistant_text_delta' })).toBe(0)
+    expect(stringifySpy).not.toHaveBeenCalled()
+    stringifySpy.mockRestore()
+
+    // Forgetting the peer removes it from the index.
+    forgetPeer(socket)
+    expect(sendToUserLocal('user-42', { type: 'chat_assistant_text_delta' })).toBe(0)
   })
 })

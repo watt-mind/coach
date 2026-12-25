@@ -1679,6 +1679,7 @@
   } from '#shared/sport-zones'
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
+  import { changedFields } from '~/utils/sportSettings'
   import { getWorkoutIcon, WORKOUT_ICONS } from '~/utils/activity-types'
 
   const { t } = useTranslate('profile')
@@ -1697,6 +1698,8 @@
   const toast = useToast()
   const editingIndex = ref<number | null>(null)
   const editForm = ref<any>({})
+  /** The form as it was opened, with its defaults filled in. */
+  let openedForm: any = {}
   const editThresholdPaceInput = ref('')
 
   const addFormId = useId()
@@ -1983,6 +1986,7 @@
       editForm.value.thresholdPace,
       getPaceUnitForForm(editForm.value)
     )
+    openedForm = JSON.parse(JSON.stringify(editForm.value))
   }
 
   function cancelEdit() {
@@ -2001,6 +2005,7 @@
 
     // Find the original item in props.settings to update
     const modifiedItem = item.content
+    const changes = changedFields(openedForm, editForm.value)
     // Map back to original array
     const newSettings = props.settings.map((s) => {
       // Match by ID if exists, or reference equality if simple object
@@ -2009,7 +2014,7 @@
         (s.id && s.id === modifiedItem.id) ||
         (s.externalId && s.externalId === modifiedItem.externalId)
       ) {
-        return { ...s, ...editForm.value }
+        return { ...s, ...changes }
       }
       return s
     })
@@ -2054,6 +2059,7 @@
 
     // Clone target to editForm first to keep its identity (name/types)
     editForm.value = JSON.parse(JSON.stringify(targetProfile))
+    openedForm = JSON.parse(JSON.stringify(targetProfile))
 
     // List of fields to copy (everything except identity and ID)
     const fieldsToCopy = [

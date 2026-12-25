@@ -36,6 +36,7 @@ import { roundToTwoDecimals } from '../server/utils/number'
 import { triggerReadinessCheckIfNeeded } from '../server/utils/services/wellness-analysis'
 import { athleteMetricsService } from '../server/utils/athleteMetricsService'
 import { bodyMeasurementService } from '../server/utils/services/bodyMeasurementService'
+import { isIntegrationAuthError } from '../server/utils/integration-errors'
 import { buildAuthFailureResult } from '../server/utils/ingestion-failure'
 import type { IngestionResult } from './types'
 
@@ -267,8 +268,8 @@ export const ingestWithingsTask = task({
         } catch (error) {
           // A 601 is not a "sleep didn't work, carry on" error — the whole application is
           // rate-limited, so continuing would just burn more quota and, worse, let the run
-          // report SUCCESS while silently skipping data. Let it reach the deferral handler.
-          if (isWithingsRateLimitError(error)) throw error
+          // report SUCCESS while silently skipping data. Auth failures also abort the run.
+          if (isWithingsRateLimitError(error) || isIntegrationAuthError(error)) throw error
           logger.error('[Withings Ingest] Error fetching sleep', { error })
         }
       }

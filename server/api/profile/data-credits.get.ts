@@ -5,13 +5,16 @@ defineRouteMeta({
     tags: ['Profile'],
     summary: 'Get data credits',
     description:
-      "Tells which device makers have to be credited on views that combine the athlete's data.",
+      "Tells which services and device makers have to be credited on views that combine the athlete's data.",
     responses: {
       200: {
         description: 'Success',
         content: {
           'application/json': {
-            schema: { type: 'object', properties: { garmin: { type: 'boolean' } } }
+            schema: {
+              type: 'object',
+              properties: { garmin: { type: 'boolean' }, strava: { type: 'boolean' } }
+            }
           }
         }
       },
@@ -24,7 +27,7 @@ export default defineEventHandler(async (event) => {
   const userId = await getEffectiveUserId(event)
 
   // Garmin has to be credited however its data arrived, so the device name counts too.
-  const [workout, wellness] = await Promise.all([
+  const [workout, wellness, stravaWorkout] = await Promise.all([
     prisma.workout.findFirst({
       where: {
         userId,
@@ -32,8 +35,9 @@ export default defineEventHandler(async (event) => {
       },
       select: { id: true }
     }),
-    prisma.wellness.findFirst({ where: { userId, lastSource: 'garmin' }, select: { id: true } })
+    prisma.wellness.findFirst({ where: { userId, lastSource: 'garmin' }, select: { id: true } }),
+    prisma.workout.findFirst({ where: { userId, source: 'strava' }, select: { id: true } })
   ])
 
-  return { garmin: Boolean(workout || wellness) }
+  return { garmin: Boolean(workout || wellness), strava: Boolean(stravaWorkout) }
 })

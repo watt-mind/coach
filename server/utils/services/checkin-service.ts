@@ -2,7 +2,6 @@ import { formatAthleteIdentity } from '../athlete-identity'
 import { formatStressScore } from '../../../shared/training-load'
 import { describeEventDates, notEndedEventWhere } from '../event-schedule'
 import type { Prisma } from '@prisma/client'
-import { attachStreamsToWorkouts } from '../repositories/workoutStreamRepository'
 import { dailyCheckinRepository } from '../repositories/dailyCheckinRepository'
 import {
   formatUserDate,
@@ -48,6 +47,8 @@ import {
   getOwnedAnalysisStatuses,
   SUPERSEDED_RUN_RESULT
 } from '../analysis-run'
+import { formatReadiness } from '../../../shared/readiness'
+import { getReadinessScale } from '../readiness-scale'
 
 const checkinSchema = {
   type: 'object',
@@ -297,13 +298,11 @@ export async function runGenerateDailyCheckin(
 
       wellnessRepository.getByDate(userId, today),
 
-      workoutRepository
-        .getForUser(userId, {
-          startDate: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000),
-          orderBy: { date: 'desc' },
-          includeDuplicates: false
-        })
-        .then((workouts) => attachStreamsToWorkouts(workouts, { baselineOnly: true })),
+      workoutRepository.getForUser(userId, {
+        startDate: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000),
+        orderBy: { date: 'desc' },
+        includeDuplicates: false
+      }),
 
       prisma.user.findUnique({
         where: { id: userId },
@@ -346,10 +345,11 @@ export async function runGenerateDailyCheckin(
 
       getCurrentFitnessSummary(userId),
 
+      // Check-ins are stored by calendar day, so the bounds are days, not instants.
       getCheckinHistoryContext(
         userId,
-        new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
-        new Date(Date.now() - 24 * 60 * 60 * 1000),
+        new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000),
+        new Date(today.getTime() - 24 * 60 * 60 * 1000),
         userTimezone
       ),
 
@@ -358,7 +358,7 @@ export async function runGenerateDailyCheckin(
           userId,
           date: {
             gt: today,
-            lte: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+            lte: new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000)
           }
         },
         orderBy: { date: 'asc' }
@@ -440,9 +440,8 @@ export async function runGenerateDailyCheckin(
     const activeGoals = filterGoalsForContext(rawActiveGoals, userTimezone, today)
     const activeNotes = calendarNotes.filter((note) => {
       if (note.startDate > today) return false
-      const displayEndDate = getCalendarNoteDisplayEndDate(note)
-      if (!displayEndDate) return note.startDate <= today
-      return displayEndDate >= today
+      // A note without an end is about its own day only, as in the calendar.
+      return (getCalendarNoteDisplayEndDate(note) ?? note.startDate) >= today
     })
 
     // The projection starts after today, so it counts today's completed and open workouts.
@@ -517,7 +516,13 @@ ${formatAthleteIdentity(aiSettings)}
       if (todayMetric.sleepScore) prompt += `- Sleep Score: ${todayMetric.sleepScore}/100\n`
       if (todayMetric.sleepHours) prompt += `- Sleep Duration: ${todayMetric.sleepHours} hours\n`
       if (todayMetric.hrv) prompt += `- HRV: ${todayMetric.hrv} ms\n`
-      if (todayMetric.readiness) prompt += `- Readiness Score: ${todayMetric.readiness}/10\n`
+      if (todayMetric.readiness != null) {
+        const origin = {
+          ...todayMetric,
+          readinessScale: await getReadinessScale(userId)
+        }
+        prompt += `- Readiness Score: ${formatReadiness(todayMetric.readiness, origin)}\n`
+      }
       if (todayMetric.soreness)
         prompt += `- Muscle Soreness: ${getSorenessLabel(todayMetric.soreness)}\n`
       if (todayMetric.fatigue) prompt += `- Fatigue: ${getFatigueLabel(todayMetric.fatigue)}\n`
@@ -556,7 +561,7 @@ ${formatAthleteIdentity(aiSettings)}
     if (recentWorkouts.length > 0) {
       prompt += `\nRECENT COMPLETED WORKOUTS:\n`
       recentWorkouts.slice(0, 5).forEach((w: any) => {
-        prompt += `- ${formatDateUTC(w.date, 'yyyy-MM-dd')}: ${w.title || w.type} (${formatStressScore(w) ?? 'TSS n/a'})\n`
+        prompt += `- ${formatUserDate(w.date, userTimezone, 'yyyy-MM-dd')}: ${w.title || w.type} (${formatStressScore(w) ?? 'TSS n/a'})\n`
       })
     }
 

@@ -17,6 +17,12 @@ describe('stress score labels', () => {
     expect(getStressScoreFields({ trimp: 40 })).toEqual({ tss: null, trimp: 40 })
   })
 
+  it('labels a TSS of 0 as entered', () => {
+    expect(formatStressScore({ tss: 0 })).toBe('0 TSS')
+    expect(formatStressScore({ tss: 0, trimp: 40 })).toBe('0 TSS')
+    expect(formatStressScore({ trainingLoad: 0 })).toBeNull()
+  })
+
   it('has no label without a load', () => {
     expect(formatStressScore({ tss: null })).toBeNull()
     expect(getStressScoreUnit({ tss: 0, trimp: 40 })).toBe('TSS')

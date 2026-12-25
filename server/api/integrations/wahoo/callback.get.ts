@@ -4,6 +4,7 @@ import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { prisma } from '../../../utils/db'
 import { fetchWahooUser } from '../../../utils/wahoo'
 import { excerptUpstreamBody } from '../../../utils/upstream-error'
+import { startImportAfterConnect } from '../../../utils/deferred-provider-ingest'
 
 defineRouteMeta({
   openAPI: {
@@ -135,6 +136,8 @@ export default defineEventHandler(async (event) => {
         }
       })
     }
+
+    await startImportAfterConnect(user.id, 'wahoo')
 
     return sendRedirect(event, '/settings?wahoo_success=true')
   } catch (error: any) {

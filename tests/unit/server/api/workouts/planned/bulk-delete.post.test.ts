@@ -34,6 +34,8 @@ vi.mock('../../../../../../server/utils/db', () => ({
       count: vi.fn(),
       deleteMany: vi.fn()
     },
+    goal: { findMany: vi.fn(async () => []), update: vi.fn() },
+    user: { findUnique: vi.fn() },
     integration: { findFirst: vi.fn() },
     syncQueue: { createMany: vi.fn() },
     $transaction: vi.fn()
@@ -435,6 +437,26 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
     })
     const findWhere = vi.mocked(prisma.plannedWorkout.findMany).mock.calls[0][0]!.where
     expect(findWhere).not.toHaveProperty('externalId')
+  })
+
+  it('moves a goal deadline that was taken from a deleted race', async () => {
+    const goal = (days: string[]) => ({
+      id: 'goal',
+      targetDate: new Date('2026-07-20'),
+      eventDate: null,
+      events: days.map((day) => ({ id: day, date: new Date(day), endDate: null }))
+    })
+    vi.mocked(prisma.goal.findMany)
+      .mockResolvedValueOnce([goal(['2026-06-01', '2026-07-20'])] as any)
+      .mockResolvedValueOnce([goal(['2026-06-01'])] as any)
+    const handler = await getHandler()
+
+    await handler({ body: rangeBody({ preview: false }) } as any)
+
+    expect(prisma.goal.update).toHaveBeenCalledWith({
+      where: { id: 'goal' },
+      data: { targetDate: new Date('2026-06-01') }
+    })
   })
 
   it('uses equivalent selection rules for preview and deletion', async () => {

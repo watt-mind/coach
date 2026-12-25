@@ -63,3 +63,13 @@ export function getInjuryLabel(val: string | number | null | undefined): string 
   }
   return map[score] || ''
 }
+
+/**
+ * The wellness record with its sleep in `sleepHours`. Trends and daily metrics call it
+ * `hoursSlept`, and some providers store seconds only.
+ */
+export function withSleepHours<T extends Record<string, any>>(record: T) {
+  const fromSeconds =
+    record.sleepSecs == null ? null : Math.round((record.sleepSecs / 3600) * 10) / 10
+  return { ...record, sleepHours: record.sleepHours ?? record.hoursSlept ?? fromSeconds }
+}

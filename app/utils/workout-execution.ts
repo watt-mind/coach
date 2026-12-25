@@ -1,5 +1,6 @@
 import { flattenWorkoutSteps, getStepDuration } from '~/utils/workout-analytics'
 import { resolveWorkoutChartSportSettings } from '~/utils/workoutChartContext'
+import { isMaxHeartRateUnit } from '#shared/heart-rate-units'
 import { resolveStepChartIntensity, type ChartMetric } from '#shared/workout-render-model'
 
 export interface PlannedBlock {
@@ -58,7 +59,11 @@ export function getPlannedBlocks(
       pace: asTarget(step.pace)
     }
     const target = { power: targets.power, hr: targets.heartRate, pace: targets.pace }[metric]
-    const isShareOfMaxHr = metric === 'hr' && /max/i.test(String(target?.units ?? ''))
+    // With both heart rates known, a share of the maximum was converted to one of the threshold.
+    const isShareOfMaxHr =
+      metric === 'hr' &&
+      isMaxHeartRateUnit(target?.units) &&
+      !(settings.lthr > 0 && settings.maxHr > 0)
     const middle =
       resolveStepChartIntensity(targets, metric, settings, zones) *
       (isShareOfMaxHr ? settings.maxHr : references[metric])

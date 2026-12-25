@@ -52,7 +52,8 @@ async function validateOAuthToken(event: H3Event) {
         lastIp:
           getHeader(event, 'x-forwarded-for')?.toString().split(',')[0] ||
           event.node.req.socket.remoteAddress
-      }
+      },
+      select: { id: true }
     })
     .catch((e) => console.error('Failed to update token usage:', e))
 
@@ -65,6 +66,12 @@ async function validateOAuthToken(event: H3Event) {
  * after verifying the coaching relationship.
  */
 export async function getEffectiveUserId(event: H3Event): Promise<string> {
+  // Reuse user already resolved by requireAuth() on this request
+  if (event?.context?.user?.id) {
+    ensureActiveUser(event.context.user)
+    return event.context.user.id
+  }
+
   // 1. Try centralized session (handles Acting As and Impersonation)
   const session = await getServerSession(event)
   if (session?.user?.id) {

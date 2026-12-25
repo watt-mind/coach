@@ -872,7 +872,7 @@
 
   const { units, distanceText, distanceValue, distanceUnit } = useDistanceUnits()
 
-  const { formatDate, formatDateUTC } = useFormat()
+  const { formatDate, formatDateUTC, getUserDateFromLocal } = useFormat()
   const toast = useToast()
 
   const props = withDefaults(
@@ -1221,13 +1221,20 @@
         ? distanceInputToKm(parseFloat(manualWorkout.value.distanceKm), units.value)! * 1000
         : null
 
+      // Planned dates are calendar days. With a planned start time, send that moment; without one,
+      // send the day so the server applies the user's timezone.
+      const day = formatDateUTC(props.plannedWorkout.date, 'yyyy-MM-dd')
+      const startTime = props.plannedWorkout.startTime
+      const date = /^\d{2}:\d{2}$/.test(startTime || '')
+        ? getUserDateFromLocal(day, `${startTime}:00`).toISOString()
+        : day
+
       await $fetch<any, string & {}>('/api/workouts/manual', {
         method: 'POST',
         body: {
           title: manualWorkout.value.title,
           type: props.plannedWorkout.type || 'Activity',
-          // Planned dates are calendar days; send the day so the server applies the user's timezone.
-          date: formatDateUTC(props.plannedWorkout.date, 'yyyy-MM-dd'),
+          date,
           durationSec,
           distanceMeters,
           tss: String(manualWorkout.value.tss ?? '') ? Number(manualWorkout.value.tss) : null,
@@ -1361,16 +1368,15 @@
   }
 
   function formatStrengthSet(step: StrengthBlockStep, setRow: StrengthSetRow) {
-    const parts = [t.value('modal_set_number', { number: setRow.index + 1 })]
+    const parts = [t.value('modal_set_number', { number: setRow.index })]
 
     if (setRow.value) {
-      if (step.prescriptionMode === 'duration') parts.push(`${setRow.value}s`)
-      else if (step.prescriptionMode === 'reps_per_side')
-        parts.push(t.value('modal_value_side', { value: setRow.value }))
-      else parts.push(setRow.value)
+      parts.push(formatStrengthSetValue(step.prescriptionMode, setRow.value, t.value))
     }
 
-    if (setRow.loadValue) parts.push(`@ ${setRow.loadValue}`)
+    if (setRow.loadValue) {
+      parts.push(`@ ${formatStrengthLoad(step.loadMode, setRow.loadValue, t.value)}`)
+    }
     if (setRow.restOverride) parts.push(t.value('modal_set_rest', { value: setRow.restOverride }))
 
     return parts.join(' • ')

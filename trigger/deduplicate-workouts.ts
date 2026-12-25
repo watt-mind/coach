@@ -1,13 +1,19 @@
 import './init'
+import { Prisma } from '@prisma/client'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { attachStreamsToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
 import { recalculateStressAfterDate } from '../server/utils/calculate-workout-stress'
 import { userDeduplicationQueue } from './queues'
-import { deduplicationService } from '../server/utils/services/deduplicationService'
+import {
+  DEDUPLICATE_WORKOUT_SELECT,
+  deduplicationService
+} from '../server/utils/services/deduplicationService'
 import { GarminService } from '../server/utils/services/garminService'
 import { enqueueAutomaticWorkoutAnalysesForUser } from '../server/utils/workout-analysis-enqueue'
+
+export { DEDUPLICATE_WORKOUT_SELECT }
 
 export const deduplicateWorkoutsTask = task({
   id: 'deduplicate-workouts',
@@ -54,23 +60,36 @@ export const deduplicateWorkoutsTask = task({
       }
 
       // Here we explicitly want ALL workouts, including potential duplicates, to analyze them.
-      // So we use includeDuplicates: true
-      // Include stream ID to check for existence
+      // Use a narrow select to avoid loading multi-MB rawJson / aiAnalysis blobs across the whole history.
       const workoutRecords = await workoutRepository.getForUser(actualUserId, {
         includeDuplicates: true,
         orderBy: { date: 'desc' },
-        include: {
-          exercises: {
-            select: { id: true }
-          },
-          oauthApp: {
-            select: {
-              name: true,
-              sourceName: true
+        select: DEDUPLICATE_WORKOUT_SELECT
+      })
+
+      // deduplicationService reads `rawJson.parentSummaryId` only for Garmin multisport parts.
+      // Extract that single scalar in Postgres instead of fetching `rawJson` for every workout.
+      const garminWorkouts = workoutRecords.filter((w) => w.source === 'garmin')
+      if (garminWorkouts.length > 0 && typeof prisma.$queryRaw === 'function') {
+        const parentRows = await prisma.$queryRaw<
+          Array<{ id: string; parentSummaryId: string }>
+        >(Prisma.sql`
+          SELECT "id", "rawJson"->>'parentSummaryId' AS "parentSummaryId"
+          FROM "Workout"
+          WHERE "userId" = ${actualUserId}
+            AND "source" = 'garmin'
+            AND "rawJson"->>'parentSummaryId' IS NOT NULL
+        `)
+        if (parentRows.length > 0) {
+          const parentById = new Map(parentRows.map((row) => [row.id, row.parentSummaryId]))
+          for (const workout of garminWorkouts) {
+            const parentSummaryId = parentById.get(workout.id)
+            if (parentSummaryId) {
+              ;(workout as any).rawJson = { parentSummaryId }
             }
           }
         }
-      })
+      }
 
       // deduplicationService.findDuplicateGroups()/calculateCompletenessScore
       // only check whether `streams` is truthy (never read a specific field),

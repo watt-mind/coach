@@ -1,3 +1,4 @@
+import { readinessPercent, type ReadinessOrigin } from '../../../shared/readiness'
 import { WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { Prisma } from '@prisma/client'
 import { notEndedEventWhere, startOfUtcToday } from '../event-schedule'
@@ -5,6 +6,7 @@ import { getUserLocalDate } from '../date'
 import { prisma } from '../db'
 import { PLANNED_SESSION_WHERE } from '../planned-sessions'
 import { athleteMetricsService } from '../athleteMetricsService'
+import { getReadinessScale, getReadinessScales } from '../readiness-scale'
 import { sportSettingsRepository } from './sportSettingsRepository'
 import {
   addDays,
@@ -19,13 +21,15 @@ import {
   MAX_INVITE_CODE_RETRIES
 } from '../invite-code'
 
-function normalizeReadinessScore(
-  readiness: number | null | undefined,
-  recoveryScore: number | null | undefined
+function getReadinessScore(
+  wellness:
+    (ReadinessOrigin & { readiness?: number | null; recoveryScore?: number | null }) | undefined,
+  readinessScale: string | null | undefined
 ) {
+  const { readiness, recoveryScore } = wellness ?? {}
   if (typeof readiness === 'number' && Number.isFinite(readiness)) {
-    if (readiness > 10) return Math.max(0, Math.min(100, readiness))
-    return Math.max(0, Math.min(100, readiness * 10))
+    const percent = readinessPercent(readiness, { ...wellness, readinessScale })
+    return Math.max(0, Math.min(100, percent))
   }
 
   if (typeof recoveryScore === 'number' && Number.isFinite(recoveryScore)) {
@@ -160,7 +164,14 @@ async function getLatestWellness(athleteIds: string[]) {
   if (latest.length === 0) return []
   return prisma.wellness.findMany({
     where: { OR: latest.map(({ userId, _max }) => ({ userId, date: _max.date! })) },
-    select: { userId: true, date: true, readiness: true, recoveryScore: true }
+    select: {
+      userId: true,
+      date: true,
+      readiness: true,
+      recoveryScore: true,
+      lastSource: true,
+      history: true
+    }
   })
 }
 
@@ -217,39 +228,47 @@ export const coachingRepository = {
     const thirtyDaysAgo = addDays(today, -30)
 
     // One query each for all athletes: a coach can have many, and every page asks for this list.
-    const [loadRows, plannedCounts, latestWellness, nextSessions, nextEvents, recommendations] =
-      await Promise.all([
-        loadRowsForUsers(athleteIds, prisma),
-        prisma.plannedWorkout.groupBy({
-          by: ['userId', 'completed'],
-          where: {
-            ...ofAthletes,
-            ...PLANNED_SESSION_WHERE,
-            date: { gte: sevenDaysAgo, lte: new Date() }
-          },
-          _count: { _all: true }
-        }),
-        getLatestWellness(athleteIds),
-        prisma.plannedWorkout.findMany({
-          where: {
-            ...ofAthletes,
-            ...PLANNED_SESSION_WHERE,
-            date: { gte: today },
-            completed: false,
-            completionStatus: { not: 'SKIPPED' }
-          },
-          distinct: ['userId'],
-          orderBy: [{ userId: 'asc' }, { date: 'asc' }],
-          select: { id: true, userId: true, date: true, title: true, type: true, tss: true }
-        }),
-        prisma.event.findMany({
-          where: { ...ofAthletes, ...notEndedEventWhere(today), priority: 'A' },
-          distinct: ['userId'],
-          orderBy: [{ userId: 'asc' }, { date: 'asc' }],
-          select: { id: true, userId: true, date: true, title: true }
-        }),
-        getCurrentRecommendations(athleteIds)
-      ])
+    const [
+      loadRows,
+      plannedCounts,
+      latestWellness,
+      nextSessions,
+      nextEvents,
+      recommendations,
+      readinessScales
+    ] = await Promise.all([
+      loadRowsForUsers(athleteIds, prisma),
+      prisma.plannedWorkout.groupBy({
+        by: ['userId', 'completed'],
+        where: {
+          ...ofAthletes,
+          ...PLANNED_SESSION_WHERE,
+          date: { gte: sevenDaysAgo, lte: new Date() }
+        },
+        _count: { _all: true }
+      }),
+      getLatestWellness(athleteIds),
+      prisma.plannedWorkout.findMany({
+        where: {
+          ...ofAthletes,
+          ...PLANNED_SESSION_WHERE,
+          date: { gte: today },
+          completed: false,
+          completionStatus: { not: 'SKIPPED' }
+        },
+        distinct: ['userId'],
+        orderBy: [{ userId: 'asc' }, { date: 'asc' }],
+        select: { id: true, userId: true, date: true, title: true, type: true, tss: true }
+      }),
+      prisma.event.findMany({
+        where: { ...ofAthletes, ...notEndedEventWhere(today), priority: 'A' },
+        distinct: ['userId'],
+        orderBy: [{ userId: 'asc' }, { date: 'asc' }],
+        select: { id: true, userId: true, date: true, title: true }
+      }),
+      getCurrentRecommendations(athleteIds),
+      getReadinessScales(athleteIds)
+    ])
 
     const byAthlete = <T extends { userId: string }>(rows: T[]) =>
       new Map(rows.map((row) => [row.userId, row]))
@@ -267,7 +286,7 @@ export const coachingRepository = {
         const plannedCount = counts.reduce((sum, { _count }) => sum + _count._all, 0)
         const completedCount = counts.find(({ completed }) => completed)?._count._all ?? 0
         const latest = wellnessOf.get(athlete.id)
-        const readinessScore = normalizeReadinessScore(latest?.readiness, latest?.recoveryScore)
+        const readinessScore = getReadinessScore(latest, readinessScales.get(athlete.id))
 
         const [wellnessHistory, performanceSummary] = await Promise.all([
           correctWellnessLoads(
@@ -415,7 +434,9 @@ export const coachingRepository = {
       wellness,
       zones,
       defaultSport,
-      recommendations
+      recommendations,
+      [latestReadiness],
+      readinessScale
     ] = await Promise.all([
       prisma.plannedWorkout.count({
         where: {
@@ -450,13 +471,12 @@ export const coachingRepository = {
       correctWellnessLoads(athleteIdStr, athlete.wellness),
       athleteMetricsService.getCurrentZones(athleteIdStr),
       sportSettingsRepository.getDefault(athleteIdStr),
-      getCurrentRecommendations([athleteIdStr])
+      getCurrentRecommendations([athleteIdStr]),
+      getLatestWellness([athleteIdStr]),
+      getReadinessScale(athleteIdStr)
     ])
 
-    const readinessScore = normalizeReadinessScore(
-      latestWellness?.readiness,
-      latestWellness?.recoveryScore
-    )
+    const readinessScore = getReadinessScore(latestReadiness, readinessScale)
 
     return {
       ...athlete,

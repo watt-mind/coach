@@ -17,6 +17,7 @@ import {
   TARGET_WORKOUT_CHANGED_MESSAGE,
   validateRecommendationAcceptanceTarget
 } from './recommendation-guardrails'
+import { plannedSession, type RecommendationAcceptance } from './recommendation-inputs'
 import { enqueuePlannedWorkoutStructureGeneration } from './planned-workout-structure-trigger'
 import { recommendationRepository } from './repositories/recommendationRepository'
 import { activityRecommendationRepository } from './repositories/activityRecommendationRepository'
@@ -185,9 +186,14 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
         })
       }
 
+      const acceptance: RecommendationAcceptance = {
+        plannedWorkoutId: workout.id,
+        before: targetWorkout && plannedSession(targetWorkout),
+        after: plannedSession(workout)
+      }
       await tx.activityRecommendation.update({
         where: { id: recommendationId },
-        data: { plannedWorkoutId: workout.id }
+        data: { plannedWorkoutId: workout.id, analysisJson: { ...analysis, acceptance } }
       })
       return workout
     })
@@ -334,6 +340,7 @@ export async function completeProfileRecommendation(
   recommendationId: string,
   displayedGeneratedAt?: string
 ) {
+  let ftpApplied = false
   try {
     const found = await prisma.$transaction(async (tx) => {
       // The locks keep a detection or a change by the athlete from coming between check and write.
@@ -351,7 +358,8 @@ export async function completeProfileRecommendation(
 
       await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
       await tx.$queryRaw`SELECT "id" FROM "SportSettings" WHERE "userId" = ${userId} ORDER BY "id" FOR UPDATE`
-      await athleteMetricsService.applyThresholdRecommendation(rec, tx)
+      const applied = await athleteMetricsService.applyThresholdRecommendation(rec, tx)
+      ftpApplied = applied && rec.metric === 'FTP' && rec.status !== 'COMPLETED'
 
       if (rec.status !== 'COMPLETED') {
         await tx.recommendation.update({
@@ -371,6 +379,9 @@ export async function completeProfileRecommendation(
     }
     return { error: error.message, code: 'conflict' }
   }
+
+  // After the commit, because the plans are calculated from the stored FTP.
+  if (ftpApplied) await athleteMetricsService.updateFuelingPlans(userId, true)
 
   return {
     success: true,

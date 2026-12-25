@@ -8,6 +8,7 @@ import { nutritionRepository } from '../server/utils/repositories/nutritionRepos
 import { userReportsQueue } from './queues'
 import {
   getUserTimezone,
+  getStartOfLocalDateUTC,
   formatUserDate,
   formatDateUTC,
   getStartOfDaysAgoUTC,
@@ -309,8 +310,12 @@ export const analyzeLast3NutritionTask = task({
       })
 
       // Calculate date range from nutrition data
-      const dateRangeStart = new Date(nutritionDays[nutritionDays.length - 1]!.date)
-      const dateRangeEnd = new Date(nutritionDays[0]!.date)
+      // Shown in the athlete's timezone, so each calendar day starts where theirs does.
+      const dateRangeStart = getStartOfLocalDateUTC(
+        timezone,
+        formatDateUTC(nutritionDays[nutritionDays.length - 1]!.date)
+      )
+      const dateRangeEnd = getStartOfLocalDateUTC(timezone, formatDateUTC(nutritionDays[0]!.date))
 
       // Save both formats to the database and link nutrition entries
       await prisma.$transaction(async (tx) => {

@@ -6,7 +6,7 @@ import {
   integrationDisconnectedResult,
   writeSyncStatus
 } from '../server/utils/integration-sync-status'
-import { shouldIngestNutrition } from '../server/utils/integration-settings'
+import { shouldIngestNutrition, shouldIngestWellness } from '../server/utils/integration-settings'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { saveImportedNutritionDay } from '../server/utils/nutrition/import-save'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
@@ -73,8 +73,10 @@ export const ingestFitbitTask = task({
 
     try {
       const settings = (integration.settings as Record<string, any> | null) || {}
-      if (!shouldIngestNutrition(settings)) {
-        logger.log('[Fitbit Ingest] Nutrition Disabled - Skipping')
+      const nutritionEnabled = shouldIngestNutrition(settings)
+      const wellnessEnabled = shouldIngestWellness(settings)
+      if (!nutritionEnabled && !wellnessEnabled) {
+        logger.log('[Fitbit Ingest] Nutrition and Wellness Disabled - Skipping')
         await writeSyncStatus(integration.id, {
           syncStatus: 'SUCCESS',
           lastSyncAt: new Date(),
@@ -84,7 +86,8 @@ export const ingestFitbitTask = task({
         return {
           success: true,
           counts: {
-            nutrition: 0
+            nutrition: 0,
+            wellness: 0
           },
           userId,
           startDate,
@@ -154,10 +157,12 @@ export const ingestFitbitTask = task({
 
       let foodGoals: any = null
 
-      try {
-        foodGoals = await fetchFitbitFoodGoals(integration)
-      } catch (error) {
-        logger.warn('Failed to fetch Fitbit food goals', { error })
+      if (nutritionEnabled) {
+        try {
+          foodGoals = await fetchFitbitFoodGoals(integration)
+        } catch (error) {
+          logger.warn('Failed to fetch Fitbit food goals', { error })
+        }
       }
 
       const intradayHeartRateEnabled =
@@ -182,27 +187,29 @@ export const ingestFitbitTask = task({
 
           if (!isRecentDate) {
             const [existingNutrition, existingWellness] = await Promise.all([
-              nutritionRepository.getByDate(userId, dateObj),
-              wellnessRepository.getByDate(userId, dateObj)
+              nutritionEnabled ? nutritionRepository.getByDate(userId, dateObj) : null,
+              wellnessEnabled ? wellnessRepository.getByDate(userId, dateObj) : null
             ])
 
             hasExistingNutrition =
-              !!existingNutrition &&
-              !!(
-                existingNutrition.calories ||
-                existingNutrition.breakfast ||
-                existingNutrition.lunch
-              )
+              !nutritionEnabled ||
+              (!!existingNutrition &&
+                !!(
+                  existingNutrition.calories ||
+                  existingNutrition.breakfast ||
+                  existingNutrition.lunch
+                ))
 
             hasExistingWellness =
-              !!existingWellness &&
-              !!(
-                existingWellness.hrv ||
-                existingWellness.restingHr ||
-                existingWellness.sleepHours ||
-                existingWellness.sleepSecs ||
-                existingWellness.sleepQuality
-              )
+              !wellnessEnabled ||
+              (!!existingWellness &&
+                !!(
+                  existingWellness.hrv ||
+                  existingWellness.restingHr ||
+                  existingWellness.sleepHours ||
+                  existingWellness.sleepSecs ||
+                  existingWellness.sleepQuality
+                ))
 
             if (hasExistingNutrition && hasExistingWellness) {
               skippedCount++
@@ -213,8 +220,8 @@ export const ingestFitbitTask = task({
             logger.log(`[${date}] Recent date - will update even if data exists`)
           }
 
-          const shouldFetchNutrition = isRecentDate || !hasExistingNutrition
-          const shouldFetchWellness = isRecentDate || !hasExistingWellness
+          const shouldFetchNutrition = nutritionEnabled && (isRecentDate || !hasExistingNutrition)
+          const shouldFetchWellness = wellnessEnabled && (isRecentDate || !hasExistingWellness)
 
           logger.log(`[${date}] Fetching Fitbit nutrition + wellness logs...`)
 

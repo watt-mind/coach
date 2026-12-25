@@ -1,5 +1,6 @@
 import { createError, defineEventHandler, deleteCookie, getCookie, sendRedirect } from 'h3'
 import { prisma } from '../utils/db'
+import { lookupSessionByToken, setCachedSessionLookup } from '../utils/session-lookup'
 
 const SESSION_COOKIE_NAMES = [
   'next-auth.session-token',
@@ -10,7 +11,11 @@ const DEACTIVATED_LOGIN_PATH = '/login?error=deactivated'
 
 function clearSessionCookies(event: Parameters<typeof deleteCookie>[0]) {
   for (const name of SESSION_COOKIE_NAMES) {
-    deleteCookie(event, name, { path: '/' })
+    deleteCookie(
+      event,
+      name,
+      name.startsWith('__Secure-') ? { path: '/', secure: true } : { path: '/' }
+    )
   }
 }
 
@@ -37,19 +42,10 @@ export default defineEventHandler(async (event) => {
     return
   }
 
-  const session = await prisma.session.findUnique({
-    where: { sessionToken },
-    select: {
-      userId: true,
-      user: {
-        select: {
-          deactivatedAt: true
-        }
-      }
-    }
-  })
+  const session = await lookupSessionByToken(sessionToken)
 
   if (!session?.user?.deactivatedAt) {
+    setCachedSessionLookup(event, sessionToken, session)
     return
   }
 

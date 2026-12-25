@@ -19,6 +19,7 @@ import { buildWorkoutSummary, buildMetricsSummary } from './gemini'
 import { correctWorkoutLoads } from './training-stress'
 import { formatPromptDistance } from './ai-prompt-format'
 import { withLapPaceUnits } from './pacing'
+import { getReadinessScale } from './readiness-scale'
 
 /**
  * Fetches data for a report based on the template input configuration.
@@ -142,7 +143,11 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
             orderBy: source.orderBy || { date: 'asc' }
           })
           context[key] = data
-          context[`${key}_summary`] = buildMetricsSummary(data, timezone)
+          context[`${key}_summary`] = buildMetricsSummary(
+            data,
+            timezone,
+            await getReadinessScale(userId)
+          )
           break
 
         case 'nutrition':
