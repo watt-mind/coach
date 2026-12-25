@@ -13,7 +13,10 @@ import {
   parseIsoDateOrTimestamp,
   toStoredDay
 } from '../../utils/date'
-import { recalculateNutritionTotals } from '../../utils/nutrition/totals'
+import {
+  recalculateNutritionTotals,
+  recalculateTotalsAfterItemChange
+} from '../../utils/nutrition/totals'
 import { pickMealScheduledTime } from '../../utils/nutrition/meal-pattern'
 
 const foodItemSchema = z.object({
@@ -250,7 +253,12 @@ export default defineEventHandler(async (event) => {
       rawJson: rawJson || (existing as any)?.rawJson || null
     }
 
-    const mergedTotals: Record<string, any> = recalculateNutritionTotals(finalData)
+    // Appended items add to the stored totals, which can hold more than the items (a sync of
+    // daily totals). A replacing upload counts the items of the merged day.
+    const mergedTotals: Record<string, any> =
+      event.context.authType === 'oauth'
+        ? recalculateTotalsAfterItemChange(existing || {}, finalMeals)
+        : recalculateNutritionTotals(finalData)
     mergedTotals.calories = Math.round(mergedTotals.calories)
 
     // A day without items has nothing to derive from, so its stored totals are kept.
