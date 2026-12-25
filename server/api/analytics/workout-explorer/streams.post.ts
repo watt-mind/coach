@@ -8,6 +8,9 @@ import { calculateVirtualStream, type VirtualField } from '../../../utils/analyt
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { formatAlignmentLabel } from '../../../utils/analytics/format-alignment-label'
 import { metresPerSecondToKmh } from '../../../../shared/units'
+import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
+import { formatUserDate } from '../../../utils/date'
+import { toCanonicalCadenceStream } from '../../../../shared/cadence'
 
 const schema = z.object({
   analysis: z.object({
@@ -156,7 +159,7 @@ export default defineEventHandler(async (event) => {
       title: true,
       date: true,
       type: true,
-      user: { select: { name: true } }
+      user: { select: { name: true, timezone: true } }
     }
   })
 
@@ -204,6 +207,9 @@ export default defineEventHandler(async (event) => {
         // The velocity stream is persisted in m/s; the explorer charts km/h.
         values = values.map((v) => Number(metresPerSecondToKmh(v).toFixed(1)))
       }
+      if (field === 'cadence') {
+        values = toCanonicalCadenceStream(values, workout!.type)
+      }
       return values
     }
 
@@ -225,7 +231,7 @@ export default defineEventHandler(async (event) => {
       labels: [],
       datasets: [],
       unsupportedReason:
-        primarySeries?.field === 'w_balance' && !ftp
+        primarySeries?.field === 'w_balance' && !ftp && rawStreams.watts.some((w) => w > 0)
           ? "Set an FTP to see the W' balance of this workout."
           : `No ${analysis.field} data was available for this workout.`
     }
@@ -235,20 +241,22 @@ export default defineEventHandler(async (event) => {
   const axisFor = (alignment: typeof analysis.alignment) => {
     if (alignment === 'elapsed_time') return rawStreams.time
     if (alignment === 'distance') return rawStreams.distance
-    return values.map((_, i) => (i / (values.length - 1)) * 100)
+    return percentCompleteAxis(rawStreams.time, values.length)
   }
   const axis = axisFor(analysis.alignment)
 
   interface Point {
     x: number
     y: number
+    /** Position in the raw streams; x values repeat while the athlete stands still. */
+    index?: number
     lat?: number
     lng?: number
   }
 
   const latlng = workout.streams.latlng as any[]
   const fullPrimaryPoints: Point[] = axis.map((x, i) => {
-    const point: Point = { x, y: values[i] || 0 }
+    const point: Point = { x, y: values[i] || 0, index: i }
     const coord = Array.isArray(latlng) ? latlng[i] : null
     if (Array.isArray(coord) && coord.length >= 2) {
       point.lat = coord[0]
@@ -268,7 +276,6 @@ export default defineEventHandler(async (event) => {
     (p) => p.x,
     (p) => p.y
   )
-  const sampledXValues = sampledPrimaryPoints.map((point) => point.x)
 
   const athleteLabel = workout.user?.name || 'Athlete'
   const isSingleField = fieldSeries.length === 1
@@ -278,8 +285,8 @@ export default defineEventHandler(async (event) => {
   const datasets: any[] = fieldSeries
     .filter((series) => series.values.length > 0)
     .map((series) => {
-      const points = sampledXValues.map((x) => {
-        const originalIndex = axis.findIndex((axisValue) => axisValue === x)
+      const points = sampledPrimaryPoints.map(({ x, index }) => {
+        const originalIndex = index!
         const point: Point = {
           x,
           y: series.values[originalIndex] || 0
@@ -298,7 +305,7 @@ export default defineEventHandler(async (event) => {
       const shouldFill = isSingleField && FILL_FIELDS.has(series.field)
 
       return {
-        label: `${formatFieldLabel(series.field)} · ${new Date(workout.date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })} · ${workout.title} · ${athleteLabel}`,
+        label: `${formatFieldLabel(series.field)} · ${formatUserDate(workoutRecord!.date, workout.user?.timezone || 'UTC', 'MMM d')} · ${workout.title} · ${athleteLabel}`,
         data: points,
         type: 'line',
         showLine: true,
@@ -321,13 +328,10 @@ export default defineEventHandler(async (event) => {
     const smoothed = rollingAverage(rawFieldValues, windowSize)
 
     // Sample the smoothed series at the same x positions
-    const smoothedPoints = sampledXValues.map((x) => {
-      const originalIndex = axis.findIndex((axisValue) => axisValue === x)
-      return {
-        x,
-        y: smoothed[originalIndex] ?? 0
-      }
-    })
+    const smoothedPoints = sampledPrimaryPoints.map(({ x, index }) => ({
+      x,
+      y: smoothed[index!] ?? 0
+    }))
 
     const color = STREAM_FIELD_COLORS[primaryField] || 'blue'
     datasets.push({

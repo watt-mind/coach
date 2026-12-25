@@ -7,7 +7,9 @@ import { z } from 'zod/v3'
 
 const updateSchema = z.object({
   status: z.enum(['ACTIVE', 'COMPLETED', 'DISMISSED']).optional(),
-  isPinned: z.boolean().optional()
+  isPinned: z.boolean().optional(),
+  /** The version the athlete saw, for completing it. Clients may leave it out. */
+  generatedAt: z.string().datetime().optional()
 })
 
 export default defineEventHandler(async (event) => {
@@ -36,7 +38,11 @@ export default defineEventHandler(async (event) => {
 
   const data: any = {}
   if (result.data.status === 'COMPLETED') {
-    const completion = await completeProfileRecommendation(user.id, recommendation.id)
+    const completion = await completeProfileRecommendation(
+      user.id,
+      recommendation.id,
+      result.data.generatedAt
+    )
     if ('error' in completion) {
       throw createError({
         statusCode: completion.code === 'not_found' ? 404 : 409,

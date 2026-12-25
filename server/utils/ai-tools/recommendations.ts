@@ -219,6 +219,7 @@ export const recommendationTools = (userId: string, timezone: string) => ({
           recommendation: {
             source: 'profile_recommendation' as const,
             recommendation_id: selected.id,
+            generatedAt: selected.generatedAt,
             title: selected.title,
             description: selected.description,
             category: selected.category,
@@ -276,12 +277,18 @@ export const recommendationTools = (userId: string, timezone: string) => ({
         .optional()
         .describe(
           'Recommendation source. Defaults to activity when accepting a daily workout suggestion.'
+        ),
+      generated_at: z
+        .string()
+        .optional()
+        .describe(
+          'For a profile recommendation: its generatedAt, copied exactly from the version you showed the user. If it was updated since, nothing is changed: read it again and show the new version.'
         )
     }),
     needsApproval: async () => true,
-    execute: async ({ recommendation_id, source = 'activity' }) => {
+    execute: async ({ recommendation_id, source = 'activity', generated_at }) => {
       if (source === 'profile') {
-        return completeProfileRecommendation(userId, recommendation_id)
+        return completeProfileRecommendation(userId, recommendation_id, generated_at)
       }
       return acceptActivityRecommendation(userId, recommendation_id)
     }

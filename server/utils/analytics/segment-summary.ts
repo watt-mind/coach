@@ -1,4 +1,6 @@
 import { prisma } from '../db'
+import { percentCompleteAxis } from './percent-complete'
+import { toCanonicalCadenceStream } from '../../../shared/cadence'
 import { workoutStreamRepository } from '../repositories/workoutStreamRepository'
 import { calculateZoneSeconds } from '../training-metrics'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
@@ -178,13 +180,13 @@ export async function calculateSegmentSummary(
   const distance = s.distance as number[]
   const watts = s.watts as number[]
   const heartrate = s.heartrate as number[]
-  const cadence = s.cadence as number[]
+  // Converted as a whole stream: the average of a walked segment looks like a one-leg cadence
+  const cadence = toCanonicalCadenceStream(s.cadence as number[], workout.type)
   const altitude = s.altitude as number[]
 
   let alignmentStream: number[]
   if (range.alignment === 'percent_complete') {
-    const maxTime = time[time.length - 1] || 1
-    alignmentStream = time.map((t) => (t / maxTime) * 100)
+    alignmentStream = percentCompleteAxis(time)
   } else {
     alignmentStream = range.alignment === 'elapsed_time' ? time : distance
   }

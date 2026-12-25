@@ -144,6 +144,8 @@
   "wizard_create": "Crear objetivo",
   "wizard_current_weight_in": "Peso actual en {unit}",
   "wizard_current_value": "Valor actual",
+  "wizard_current_from_ftp": "Viene del FTP de tus ajustes deportivos. Cámbialo allí.",
+  "wizard_current_from_weight": "Viene del peso de tu perfil. Cámbialo en los ajustes básicos.",
   "wizard_ai_suggest": "Sugerencia IA",
   "wizard_back_to_config": "Volver a configurar",
   "wizard_description": "Descripción",

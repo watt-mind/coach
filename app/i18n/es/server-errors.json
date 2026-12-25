@@ -165,6 +165,7 @@
   "recommendation_accepted": "La recomendación ya se ha aceptado.",
   "recommendation_no_changes": "No hay cambios sugeridos.",
   "recommendation_threshold_changed": "Este umbral ha cambiado desde que se creó la recomendación, así que se ha mantenido tu valor actual.",
+  "recommendation_updated": "Esta recomendación se ha actualizado después de que la abrieras. Revisa la nueva versión antes de marcarla como hecha.",
   "recommendation_profile_gone": "El perfil deportivo de esta recomendación ya no existe, así que no se ha cambiado nada.",
   "recommendation_sport_missing": "Esta recomendación no indica un deporte, así que no se pudo crear el entrenamiento.",
   "metric_key_taken": "Ya existe una métrica con esta clave en este ámbito.",

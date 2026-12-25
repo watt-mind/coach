@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { repository, applyThreshold, prismaMock } = vi.hoisted(() => {
   const prismaMock: any = {
@@ -19,7 +19,8 @@ vi.stubGlobal('defineRouteMeta', () => {})
 vi.stubGlobal('getQuery', () => ({}))
 vi.stubGlobal('getRouterParam', () => 'rec-1')
 vi.stubGlobal('createError', (error: any) => Object.assign(new Error(error.message), error))
-vi.stubGlobal('readBody', async () => ({ status: 'COMPLETED' }))
+const requestBody = vi.hoisted(() => ({ value: { status: 'COMPLETED' } as object }))
+vi.stubGlobal('readBody', async () => requestBody.value)
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: prismaMock
 }))
@@ -119,4 +120,34 @@ it('lists only closed recommendations for the history (CW-1327)', async () => {
       take: 50
     })
   )
+})
+
+describe('completing the displayed version (CW-1338)', () => {
+  const generatedAt = new Date('2026-08-10T10:00:00.123Z')
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    prismaMock.recommendation.findUnique.mockResolvedValue({ ...stored(change), generatedAt })
+  })
+  afterEach(() => {
+    requestBody.value = { status: 'COMPLETED' }
+  })
+
+  it('answers 409 without changing anything when it was updated since', async () => {
+    requestBody.value = { status: 'COMPLETED', generatedAt: '2026-08-09T10:00:00.000Z' }
+
+    await expect(load.update()).rejects.toMatchObject({ statusCode: 409 })
+    expect(applyThreshold).not.toHaveBeenCalled()
+    expect(repository.update).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the current version', { generatedAt: generatedAt.toISOString() }],
+    ['no version, as an older client', {}]
+  ])('applies %s', async (_case, version) => {
+    requestBody.value = { status: 'COMPLETED', ...version }
+
+    await load.update()
+    expect(applyThreshold).toHaveBeenCalledTimes(1)
+  })
 })

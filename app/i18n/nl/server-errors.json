@@ -165,6 +165,7 @@
   "recommendation_accepted": "De aanbeveling is al geaccepteerd.",
   "recommendation_no_changes": "Geen voorgestelde wijzigingen gevonden.",
   "recommendation_threshold_changed": "Deze drempelwaarde is veranderd sinds de aanbeveling is gemaakt, dus je huidige waarde is behouden.",
+  "recommendation_updated": "Deze aanbeveling is bijgewerkt nadat je haar had geopend. Bekijk de nieuwe versie voordat je haar afrondt.",
   "recommendation_profile_gone": "Het sportprofiel van deze aanbeveling bestaat niet meer, dus er is niets gewijzigd.",
   "recommendation_sport_missing": "Deze aanbeveling noemt geen sport, dus er kon geen training worden gemaakt.",
   "metric_key_taken": "Er bestaat hier al een metriek met deze sleutel.",

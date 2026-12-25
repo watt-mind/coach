@@ -147,6 +147,22 @@ describe('strength workouts through Intervals.icu', () => {
     expect(load('weight_per_side_lb')).toEqual(['weight_per_side_lb', '80 lb/side'])
   })
 
+  it('keeps a load without repetitions as a load', () => {
+    const setRows = [
+      { value: '5', loadValue: '80' },
+      { value: '', loadValue: '90', restOverride: '60s' },
+      { value: '', loadValue: '@RPE8' }
+    ]
+    const { text, stored } = sync([{ name: 'Press', setRows }])
+    expect(text).toContain('Set 2: @ 90, rest 60s')
+    const step = normalizeStructuredStrengthWorkout(stored).blocks[0]!.steps[0]
+    expect(rows(step)).toEqual([
+      ['5', '80', ''],
+      ['', '90', '60s'],
+      ['', '@RPE8', '']
+    ])
+  })
+
   it.each([
     ['1m', '60'],
     ['2 min', '120'],
@@ -162,6 +178,22 @@ describe('strength workouts through Intervals.icu', () => {
 describe('texts written by athletes', () => {
   const parse = (...lines: string[]) =>
     WorkoutConverter.parseIntervalsGymDescription(['- **Lift**', ...lines].join('\n'))[0]
+
+  it('reads sets that were published before a load alone had a marker', () => {
+    const { setRows } = parse(
+      '- 4 sets',
+      '- Set 1: 90',
+      '- Set 2: 90 kg',
+      '- Set 3: Heavy',
+      '- Set 4: @RPE8'
+    )
+    expect(setRows.map((row: any) => [row.value, row.loadValue])).toEqual([
+      ['90', ''],
+      ['', '90 kg'],
+      ['', 'Heavy'],
+      ['', '@RPE8']
+    ])
+  })
 
   it('reads what it always read', () => {
     expect(parse('- 3 sets x 5-7 reps @ Heavy (RPE 8)', '- Rest: 120s', '- Note: Slow')).toEqual({

@@ -96,4 +96,73 @@ describe('POST /api/analytics/workout-explorer/streams settings owner', () => {
 
     expect(result.datasets[0].data.map((point: any) => point.x)).toEqual([100, 200])
   })
+
+  async function chartOf(streams: object, analysis: object = {}) {
+    vi.mocked(getAccessibleWorkout).mockResolvedValue({
+      id: 'w-1',
+      userId: 'athlete',
+      title: 'Run',
+      type: 'Run',
+      date: new Date('2026-12-25T04:00:00Z'),
+      user: { name: 'Athlete', timezone: 'America/Los_Angeles' }
+    } as any)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({ ftp: 250 } as any)
+    vi.mocked(attachStreamToWorkout).mockImplementationOnce(
+      async (workout: any) => ({ ...workout, streams }) as any
+    )
+    return (handler as any)({
+      body: { analysis: { type: 'single_workout', mode: 'stream', workoutId: 'w-1', ...analysis } }
+    })
+  }
+
+  const ys = (dataset: any) => dataset.data.map((point: any) => point.y)
+
+  it.each(['decoupling_ratio', 'power_hr_ratio', 'w_balance', 'torque'])(
+    'reports %s as unavailable without power',
+    async (field) => {
+      const result = await chartOf(
+        { time: [0, 1, 2], heartrate: [120, 130, 140], cadence: [80, 80, 80] },
+        { field }
+      )
+
+      expect(result.datasets).toEqual([])
+      expect(result.unsupportedReason).toContain('was available')
+    }
+  )
+
+  it('cuts a percent range by elapsed time', async () => {
+    const result = await chartOf(
+      { time: [0, 1, 2, 9, 10], heartrate: [120, 130, 140, 150, 160] },
+      {
+        field: 'heartrate',
+        alignment: 'percent_complete',
+        range: { start: 24, end: 92, alignment: 'percent_complete' }
+      }
+    )
+
+    expect(result.datasets[0].data.map((point: any) => point.x)).toEqual([90])
+  })
+
+  it('keeps every reading while the distance stands still', async () => {
+    const result = await chartOf(
+      {
+        time: [0, 1, 2, 3, 4],
+        distance: [0, 5, 5, 5, 10],
+        heartrate: [120, 130, 140, 150, 160],
+        latlng: [1, 2, 3, 4, 5].map((n) => [n, n])
+      },
+      { field: 'heartrate', alignment: 'distance' }
+    )
+
+    expect(ys(result.datasets[0])).toEqual([120, 130, 140, 150, 160])
+    expect(result.datasets[0].data.map((point: any) => point.lat)).toEqual([1, 2, 3, 4, 5])
+    expect(ys(result.datasets[1])).toEqual([120, 125, 130, 135, 140])
+  })
+
+  it("dates the legend in the athlete's time zone and charts run cadence in steps", async () => {
+    const result = await chartOf({ time: [0, 1], cadence: [83, 85] }, { field: 'cadence' })
+
+    expect(result.datasets[0].label).toContain('Dec 24')
+    expect(ys(result.datasets[0])).toEqual([166, 170])
+  })
 })

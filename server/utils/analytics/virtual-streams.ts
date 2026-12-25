@@ -20,6 +20,11 @@ export interface RawStreams {
 
 export type VirtualField = 'torque' | 'vam' | 'decoupling_ratio' | 'power_hr_ratio' | 'w_balance'
 
+// A sensor that was not there is an empty stream, or all zeros
+function hasReadings(stream: number[] | undefined): stream is number[] {
+  return Boolean(stream?.some((value) => Number.isFinite(value) && value !== 0))
+}
+
 /**
  * Calculates virtual streams derived from raw sensor data.
  */
@@ -36,7 +41,7 @@ export function calculateVirtualStream(
 
   switch (field) {
     case 'torque': {
-      if (!watts || !cadence) return []
+      if (!hasReadings(watts) || !hasReadings(cadence)) return []
       for (let i = 0; i < length; i++) {
         const w = watts[i]
         const c = cadence[i]
@@ -51,7 +56,7 @@ export function calculateVirtualStream(
     }
 
     case 'vam': {
-      if (!altitude || !time) return []
+      if (!hasReadings(altitude) || !hasReadings(time)) return []
       // VAM = (Vertical meters / time in seconds) * 3600
       // We use a rolling window of 30 seconds for smoother VAM
       const windowSize = 30
@@ -69,7 +74,7 @@ export function calculateVirtualStream(
 
     case 'decoupling_ratio':
     case 'power_hr_ratio': {
-      if (!watts || !heartrate) return []
+      if (!hasReadings(watts) || !hasReadings(heartrate)) return []
       for (let i = 0; i < length; i++) {
         const w = watts[i]
         const hr = heartrate[i]
@@ -83,7 +88,8 @@ export function calculateVirtualStream(
     }
 
     case 'w_balance': {
-      if (!watts || !time || !settings?.ftp || !settings?.w_prime) return []
+      if (!hasReadings(watts) || !hasReadings(time) || !settings?.ftp || !settings?.w_prime)
+        return []
       const ftp = settings.ftp
       const wPrime = settings.w_prime
       let currentW = wPrime

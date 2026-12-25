@@ -8,6 +8,9 @@ import {
 } from '../../../utils/repositories/workoutStreamRepository'
 import { formatAlignmentLabel } from '../../../utils/analytics/format-alignment-label'
 import { metresPerSecondToKmh } from '../../../../shared/units'
+import { formatUserDate } from '../../../utils/date'
+import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
+import { toCanonicalCadenceStream } from '../../../../shared/cadence'
 
 // The page adds compared workouts one at a time, from a list of 80.
 const MAX_WORKOUTS = 200
@@ -49,9 +52,12 @@ function resolveAlignedSeries(
   workoutStream: any,
   field: 'watts' | 'heartrate' | 'cadence' | 'velocity' | 'altitude' | 'grade',
   alignment: 'elapsed_time' | 'distance' | 'percent_complete',
-  distanceUnits?: string | null
+  distanceUnits?: string | null,
+  workoutType?: string | null
 ) {
-  const valueStream = toNumberArray(workoutStream?.[field])
+  const rawValues = toNumberArray(workoutStream?.[field])
+  const valueStream =
+    field === 'cadence' ? toCanonicalCadenceStream(rawValues, workoutType) : rawValues
   if (valueStream.length === 0) return null
 
   let axisStream: number[] = []
@@ -61,9 +67,7 @@ function resolveAlignedSeries(
   } else if (alignment === 'distance') {
     axisStream = toNumberArray(workoutStream?.distance)
   } else {
-    axisStream = Array.from({ length: valueStream.length }, (_, index) =>
-      valueStream.length === 1 ? 100 : (index / (valueStream.length - 1)) * 100
-    )
+    axisStream = percentCompleteAxis(toNumberArray(workoutStream?.time), valueStream.length)
   }
 
   if (axisStream.length === 0) return null
@@ -120,7 +124,8 @@ export default defineEventHandler(async (event) => {
         id: true,
         title: true,
         date: true,
-        user: { select: { name: true } }
+        type: true,
+        user: { select: { name: true, timezone: true } }
       }
     }),
     workoutStreamRepository.findManyByWorkoutIds(
@@ -139,12 +144,13 @@ export default defineEventHandler(async (event) => {
         streamMap.get(workout.id) ?? null,
         comparison.field,
         comparison.alignment,
-        user.distanceUnits
+        user.distanceUnits,
+        workout.type
       )
       if (!series) return null
 
       return {
-        label: `${new Date(workout.date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })} · ${workout.title} · ${workout.user?.name || 'Athlete'}`,
+        label: `${formatUserDate(workout.date, workout.user?.timezone || 'UTC', 'MMM d')} · ${workout.title} · ${workout.user?.name || 'Athlete'}`,
         ...series
       }
     })

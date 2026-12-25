@@ -15,7 +15,7 @@ const { rows, streams, prismaMock } = vi.hoisted(() => {
     streams: new Map<string, unknown>(),
     prismaMock: {
       integration: { findUnique: vi.fn(async () => ({ id: 'integration-1' })) },
-      fitFile: { upsert: vi.fn() },
+      fitFile: { findFirst: vi.fn(async () => null), upsert: vi.fn() },
       workout: {
         findUnique: vi.fn(async () => null),
         findFirst: vi.fn(async ({ where }: any) =>

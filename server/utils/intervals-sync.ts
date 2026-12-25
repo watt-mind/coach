@@ -733,7 +733,8 @@ async function runSyncQueueItem(queueItem: any): Promise<boolean> {
           syncStatus: 'SYNCED',
           lastSyncedAt: new Date(),
           syncError: null,
-          ...(publishStructure && (payload?.structuredWorkout || payload?.workout_doc)
+          // A workout without steps, such as a rest day, was sent completely.
+          ...(!publishStructure || payload?.structuredWorkout || payload?.workout_doc
             ? buildStructurePublishFields(publishStructure)
             : {})
         }

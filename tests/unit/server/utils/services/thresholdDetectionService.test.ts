@@ -15,8 +15,11 @@ import {
   thresholdDetectionService
 } from '../../../../../server/utils/services/thresholdDetectionService'
 
-vi.mock('../../../../../server/utils/db', () => ({
-  prisma: {
+vi.mock('../../../../../server/utils/db', () => {
+  const prisma: any = {
+    $transaction: (run: any) => run(prisma),
+    $executeRaw: vi.fn(),
+    $queryRaw: vi.fn(),
     metricHistory: {
       create: vi.fn(),
       createMany: vi.fn()
@@ -27,7 +30,8 @@ vi.mock('../../../../../server/utils/db', () => ({
       updateMany: vi.fn(async () => ({ count: 1 }))
     }
   }
-}))
+  return { prisma }
+})
 
 vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
   sportSettingsRepository: {
@@ -1399,6 +1403,40 @@ describe('thresholdDetectionService', () => {
       })
     })
   })
+
+  it.each([
+    [false, 0],
+    [true, 1]
+  ])(
+    'tells about a new maximum heart rate only when it is recommended: %s (CW-1338)',
+    async (isRecommended, notifications) => {
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+        id: 'ride',
+        name: 'Ride',
+        maxHr: 180
+      } as any)
+      const create = vi
+        .spyOn(thresholdDetectionService, 'createThresholdRecommendation')
+        .mockResolvedValue(isRecommended)
+      const time = Array.from({ length: 600 }, (_, second) => second)
+
+      await thresholdDetectionService.detectThresholdIncreases({
+        id: 'workout-1',
+        userId: 'user-1',
+        type: 'Ride',
+        date: new Date('2026-03-01T06:00:00Z'),
+        user: {},
+        streams: { time, heartrate: time.map(() => 185) }
+      })
+
+      expect(create).toHaveBeenCalledWith(
+        ...['user-1', 'workout-1', 'MAX_HR', 180, 185],
+        ...Array(7).fill(expect.toSatisfy(() => true))
+      )
+      create.mockRestore()
+      expect(createUserNotification).toHaveBeenCalledTimes(notifications)
+    }
+  )
 
   describe('createThresholdRecommendation with one already open', () => {
     const profiles = [

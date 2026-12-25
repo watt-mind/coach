@@ -196,6 +196,8 @@ export const SERVER_MESSAGES = {
   recommendation_no_changes: 'No suggested modifications found',
   recommendation_threshold_changed:
     'This threshold has changed since the recommendation was created, so your current value was kept.',
+  recommendation_updated:
+    'This recommendation was updated after you opened it. Check the new version before you complete it.',
   recommendation_profile_gone:
     'The sport profile of this recommendation no longer exists, so nothing was changed.',
   recommendation_sport_missing:

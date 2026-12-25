@@ -144,6 +144,8 @@
   "wizard_create": "Создать цель",
   "wizard_current_weight_in": "Текущий вес, {unit}",
   "wizard_current_value": "Текущее значение",
+  "wizard_current_from_ftp": "Берётся из FTP в спортивных настройках. Изменить его можно там.",
+  "wizard_current_from_weight": "Берётся из веса в профиле. Изменить его можно в основных настройках.",
   "wizard_ai_suggest": "Совет ИИ",
   "wizard_back_to_config": "Назад к настройке",
   "wizard_description": "Описание",

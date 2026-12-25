@@ -32,6 +32,11 @@ import {
   getActualIntervalsForAnalysis,
   getActualIntervalsSourceForAnalysis
 } from '../workout-analysis-facts'
+import {
+  isRunningCadenceFamily,
+  resolveCadenceUnit,
+  toCanonicalCadence
+} from '../../../shared/cadence'
 
 // get_workout_details output is an allowlist: whole records carry provider payloads
 // (rawJson), share tokens and GPS data that must not reach the model or chat history.
@@ -135,11 +140,22 @@ function toPlannedDetails(planned: Record<string, any>) {
   }
 }
 
+// Stored run cadence can be one leg only; rides are passed through as they are
+function runningCadence(workout: Record<string, any>) {
+  if (!isRunningCadenceFamily(workout.type)) return {}
+  return {
+    averageCadence: toCanonicalCadence(workout.averageCadence, true),
+    maxCadence: toCanonicalCadence(workout.maxCadence, true),
+    cadenceUnit: resolveCadenceUnit(workout.type)
+  }
+}
+
 function toCompletedDetails(workout: Record<string, any>, timezone: string) {
   const { streams, plannedWorkout } = workout
 
   return {
     ...pickFields(workout, COMPLETED_DETAIL_FIELDS),
+    ...runningCadence(workout),
     date: formatUserDate(workout.date, timezone),
     plannedWorkout: plannedWorkout
       ? {

@@ -144,6 +144,8 @@
   "wizard_create": "目標を作成",
   "wizard_current_weight_in": "現在の体重（{unit}）",
   "wizard_current_value": "現在の値",
+  "wizard_current_from_ftp": "スポーツ設定のFTPの値です。変更はスポーツ設定で行えます。",
+  "wizard_current_from_weight": "プロフィールの体重の値です。変更は基本設定で行えます。",
   "wizard_ai_suggest": "AI提案",
   "wizard_back_to_config": "設定に戻る",
   "wizard_description": "説明",

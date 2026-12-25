@@ -356,6 +356,7 @@
             id="timeline"
             class="scroll-mt-20"
             :workout-id="workout.id"
+            :activity-type="workout.type"
             :metric="executionMetric"
             :planned-blocks="plannedBlocks"
             :intervals="intervalAnalysis?.intervals ?? []"
@@ -850,6 +851,12 @@
 </template>
 
 <script setup lang="ts">
+  import {
+    formatCadenceWithUnit,
+    isRunningCadenceFamily,
+    resolveCadenceUnit,
+    toCanonicalCadence
+  } from '#shared/cadence'
   import { hasIntervalSection, hasZoneSection } from '~/utils/workout-sections'
   import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { getExerciseCalories, readWorkoutEnergy } from '~~/shared/workout-energy'
@@ -1297,7 +1304,13 @@
         key: 'cadence',
         label: t.value('metrics_avg_cadence'),
         metricKey: 'Avg Cadence',
-        value: `${workout.value.averageCadence} rpm`
+        value: formatCadenceWithUnit(
+          toCanonicalCadence(
+            workout.value.averageCadence,
+            isRunningCadenceFamily(workout.value.type)
+          ),
+          workout.value.type
+        )
       })
     const { calories, kilojoules } = readWorkoutEnergy(workout.value)
     if (calories)
@@ -1557,7 +1570,11 @@
       },
       velocity: { label: velocityLabel, color: chartColors.blue, unit: velocityUnit },
       heartrate: { label: t.value('detail_heart_rate'), color: chartColors.red, unit: 'bpm' },
-      cadence: { label: t.value('detail_cadence'), color: chartLineColor('amber'), unit: 'rpm' },
+      cadence: {
+        label: t.value('detail_cadence'),
+        color: chartLineColor('amber'),
+        unit: resolveCadenceUnit(workout.value?.type)
+      },
       watts: { label: t.value('metrics_avg_power'), color: chartColors.purple, unit: 'W' },
       altitude: {
         label: t.value('detail_altitude'),
@@ -2336,8 +2353,8 @@
       w.averageCadence && {
         key: 'cadence',
         label: t.value('metrics_avg_cadence'),
-        value: w.averageCadence,
-        unit: 'rpm'
+        value: toCanonicalCadence(w.averageCadence, isRunningCadenceFamily(w.type)),
+        unit: resolveCadenceUnit(w.type)
       },
       energy.kilojoules && {
         key: 'work',

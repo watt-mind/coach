@@ -4,6 +4,7 @@ import { registerTaskHandler } from '../task-registry'
 import { prisma } from '../db'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
 import { isEstimatedTSS, normalizeTSS } from '../normalize-tss'
+import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adherence'
 import { hasEditedTss, keepManualEdits } from '../workout-edits'
 import { writeSyncStatus } from '../integration-sync-status'
 import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '../../../shared/garmin'
@@ -1425,16 +1426,15 @@ export const GarminService = {
       ...(fitMetrics?.normalizedPower && { normalizedPower: fitMetrics.normalizedPower })
     }
     if (Object.keys(workoutUpdate).length > 0) {
-      const stored = replacesOtherSession
-        ? await prisma.workout.findUnique({
-            where: { id: workoutId },
-            select: { manuallyEditedFields: true }
-          })
-        : null
-      await prisma.workout.update({
+      const stored = await prisma.workout.findUnique({
+        where: { id: workoutId },
+        select: { manuallyEditedFields: true, ...MEASURED_SELECT }
+      })
+      const updated = await prisma.workout.update({
         where: { id: workoutId },
         data: keepManualEdits(workoutUpdate, stored)
       })
+      await discardAdherenceIfRemeasured(stored, updated)
     }
 
     await workoutStreamRepository.upsert(workoutId, {

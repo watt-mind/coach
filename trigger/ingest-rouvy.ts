@@ -3,6 +3,7 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import { fetchRouvyActivities, normalizeRouvyActivity } from '../server/utils/rouvy'
 import { prisma } from '../server/utils/db'
+import { MEASURED_FIELDS } from '../server/utils/outdated-adherence'
 import {
   integrationDisconnectedResult,
   writeSyncStatus
@@ -159,12 +160,21 @@ export const ingestRouvyTask = task({
 
         await restoreRouvyIdentity(userId, activity.activityId, workout.externalId)
 
+        // The file replaced these values of the summary. Writing them back on every sync would look
+        // like a correction, although the same file follows.
+        const storedFile = await prisma.fitFile.findFirst({
+          where: { workout: { userId, source: 'rouvy', externalId: workout.externalId } },
+          select: { id: true }
+        })
+        const update: Partial<typeof workout> = { ...workout }
+        if (storedFile) MEASURED_FIELDS.forEach((field) => Reflect.deleteProperty(update, field))
+
         const { isNew, record: upsertedWorkout } = await workoutRepository.upsert(
           userId,
           'rouvy',
           workout.externalId,
           workout as any,
-          workout as any
+          update as any
         )
 
         if (isNew) {
