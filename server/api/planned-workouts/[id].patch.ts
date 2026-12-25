@@ -84,7 +84,7 @@ export default defineEventHandler(async (event) => {
     console.error('Error updating planned workout:', error)
     throw createError({
       statusCode: 500,
-      message: error.message || 'Failed to update planned workout'
+      message: 'Failed to update planned workout'
     })
   }
 })

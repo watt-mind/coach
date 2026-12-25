@@ -152,10 +152,11 @@ export default defineEventHandler(async (event) => {
       summary
     }
   } catch (error: any) {
+    if (error?.statusCode && error.statusCode < 500) throw error
     console.error('Error fetching strategy summary:', error)
     throw createError({
       statusCode: 500,
-      message: error.message || 'Failed to fetch metabolic strategy'
+      message: 'Failed to fetch metabolic strategy'
     })
   }
 })

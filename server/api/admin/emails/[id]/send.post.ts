@@ -20,11 +20,12 @@ export default defineEventHandler(async (event) => {
     const updated = await EmailDeliveryService.dispatch(id)
     return { success: updated.status === 'SENT', data: updated }
   } catch (error: any) {
+    if (error?.statusCode && error.statusCode < 500) throw error
     console.error('Failed to manually send email:', error)
 
     throw createError({
-      statusCode: error.statusCode || 500,
-      statusMessage: error.message || 'Failed to send email'
+      statusCode: 500,
+      statusMessage: 'Failed to send email'
     })
   }
 })

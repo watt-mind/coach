@@ -152,7 +152,7 @@ export default defineEventHandler(async (event) => {
     console.error('Error marking planned workout complete:', error)
     throw createError({
       statusCode: 500,
-      message: error.message || 'Failed to mark planned workout complete'
+      message: 'Failed to mark planned workout complete'
     })
   }
 })

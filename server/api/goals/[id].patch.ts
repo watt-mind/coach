@@ -301,10 +301,12 @@ export default defineEventHandler(async (event) => {
       success: true,
       goal
     }
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.statusCode && error.statusCode < 500) throw error
+    console.error('Failed to update goal:', error)
     throw createError({
       statusCode: 500,
-      message: `Failed to update goal: ${error instanceof Error ? error.message : 'Unknown error'}`
+      message: 'Failed to update goal'
     })
   }
 })

@@ -86,7 +86,7 @@ export default defineEventHandler(async (event) => {
     console.error('Error fetching planned workout:', error)
     throw createError({
       statusCode: 500,
-      message: error.message || 'Failed to fetch planned workout'
+      message: 'Failed to fetch planned workout'
     })
   }
 })

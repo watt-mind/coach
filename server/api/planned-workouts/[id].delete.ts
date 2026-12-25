@@ -57,7 +57,7 @@ export default defineEventHandler(async (event) => {
     console.error('Error deleting planned workout:', error)
     throw createError({
       statusCode: 500,
-      message: error.message || 'Failed to delete planned workout'
+      message: 'Failed to delete planned workout'
     })
   }
 })

@@ -67,9 +67,10 @@ export default defineEventHandler(async (event) => {
     }
   } catch (error: any) {
     if (error?.statusCode) throw error
+    console.error('Failed to retrieve goal suggestions:', error)
     throw createError({
       statusCode: 500,
-      message: `Failed to retrieve suggestions: ${error instanceof Error ? error.message : 'Unknown error'}`
+      message: 'Failed to retrieve suggestions'
     })
   }
 })
