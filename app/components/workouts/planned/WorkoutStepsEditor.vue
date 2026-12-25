@@ -181,6 +181,7 @@
 
   import draggable from 'vuedraggable'
   import { moveItem } from '~/utils/reorder'
+  import { getTargetForMetric, getUnconvertibleUnit } from '~/utils/step-target-units'
   import WorkoutStepRow from './WorkoutStepRow.vue'
 
   const { t } = useTranslate('planned-workout')
@@ -215,7 +216,7 @@
     fromMetric: 'power' | 'hr' | 'pace',
     toMetric: 'power' | 'hr' | 'pace'
   ): MetricChangeSummary {
-    const preview = migrateStepsToMetric(editedSteps.value, toMetric, { dryRun: true })
+    const preview = migrateStepsToMetric(editedSteps.value, toMetric, fromMetric)
     let converted = 0
     let retained = 0
     let unresolved = 0
@@ -289,8 +290,8 @@
     const previousMetric = activeMetric.value
     activeMetric.value = newMetric
     targetPolicyChangeNotice.value = notice
-    editedSteps.value = migrateStepsToMetric(editedSteps.value, newMetric)
-    originalSteps.value = migrateStepsToMetric(originalSteps.value, newMetric)
+    editedSteps.value = migrateStepsToMetric(editedSteps.value, newMetric, previousMetric)
+    originalSteps.value = migrateStepsToMetric(originalSteps.value, newMetric, previousMetric)
     if (durationFactor.value !== 1) applyScaling()
     if (previousMetric !== newMetric && !notice) {
       targetPolicyChangeNotice.value = t.value('steps_policy_changed', {
@@ -371,16 +372,25 @@
     return val > 3 ? Math.round(val) : Math.round(val * 100)
   }
 
-  function getTargetForMetric(step: any, metric: 'power' | 'hr' | 'pace') {
-    if (metric === 'power') return step.power
-    if (metric === 'hr') return step.heartRate
-    return step.pace
-  }
-
   function isRampRange(step: any, target: any) {
     if (!target?.range) return false
     if (target.ramp === true) return true
     return step?.type === 'Warmup' || step?.type === 'Cooldown'
+  }
+
+  /** The values of the intensity inputs for the target of a step. */
+  function readIntensity(step: any, metric: 'power' | 'hr' | 'pace') {
+    const target = getTargetForMetric(step, metric)
+    const toPct = (value: unknown) => resolveIntensityPct({ ...target, value }, metric)
+    if (target?.range) {
+      return {
+        _intensityStartPct: toPct(target.range.start),
+        _intensityEndPct: toPct(target.range.end),
+        _isRamp: isRampRange(step, target)
+      }
+    }
+    const intensity = resolveIntensityPct(target, metric)
+    return { _intensityStartPct: intensity, _intensityEndPct: intensity, _isRamp: false }
   }
 
   // Minutes shown in the duration input; fractions keep short intervals visible.
@@ -395,23 +405,7 @@
       const dur = s.durationSeconds || s.duration || 0
       s._durationMin = toDurationMin(dur)
 
-      const target = getTargetForMetric(s, activeMetric.value)
-
-      if (target?.range) {
-        s._intensityStartPct = resolveIntensityPct(
-          { ...target, value: target.range.start },
-          activeMetric.value
-        )
-        s._intensityEndPct = resolveIntensityPct(
-          { ...target, value: target.range.end },
-          activeMetric.value
-        )
-        s._isRamp = isRampRange(s, target)
-      } else {
-        s._intensityStartPct = resolveIntensityPct(target, activeMetric.value)
-        s._intensityEndPct = s._intensityStartPct
-        s._isRamp = false
-      }
+      Object.assign(s, readIntensity(s, activeMetric.value))
 
       if (s.steps) s.steps = initializeSteps(s.steps)
       return s
@@ -447,13 +441,20 @@
   function migrateStepsToMetric(
     steps: any[],
     metric: 'power' | 'hr' | 'pace',
-    options: { dryRun?: boolean } = {}
+    from: 'power' | 'hr' | 'pace'
   ): any[] {
     return steps.map((s) => {
       const news = JSON.parse(JSON.stringify(s))
 
-      // news already has _intensityStartPct and _intensityEndPct from previous edits or initialization
-      // We use these numbers to build the new target object
+      // Without a threshold, an absolute target says nothing about the new metric.
+      if (getUnconvertibleUnit(getTargetForMetric(s, from), from, props)) {
+        Object.assign(news, readIntensity(s, metric))
+        if (news.steps) news.steps = migrateStepsToMetric(news.steps, metric, from)
+        return news
+      }
+      if (news._intensityStartPct === undefined) Object.assign(news, readIntensity(s, from))
+
+      // We use the values of the intensity inputs to build the new target object
       const start = (news._intensityStartPct || 0) / 100
       const end = (news._intensityEndPct || 0) / 100
       const isRamp = !!news._isRamp
@@ -503,7 +504,7 @@
         news.primaryTarget = 'pace'
       }
 
-      if (news.steps) news.steps = migrateStepsToMetric(news.steps, metric)
+      if (news.steps) news.steps = migrateStepsToMetric(news.steps, metric, from)
       return news
     })
   }
@@ -544,23 +545,7 @@
       if (s.distance) news.distance = Math.round(s.distance * factor)
       news._durationMin = toDurationMin(news.durationSeconds || news.duration || 0)
 
-      // Initialize internal intensity fields based on selected metric
-      const target = getTargetForMetric(s, activeMetric.value)
-      if (target?.range) {
-        news._intensityStartPct = resolveIntensityPct(
-          { ...target, value: target.range.start },
-          activeMetric.value
-        )
-        news._intensityEndPct = resolveIntensityPct(
-          { ...target, value: target.range.end },
-          activeMetric.value
-        )
-        news._isRamp = isRampRange(news, target)
-      } else {
-        news._intensityStartPct = resolveIntensityPct(target, activeMetric.value)
-        news._intensityEndPct = news._intensityStartPct
-        news._isRamp = false
-      }
+      Object.assign(news, readIntensity(s, activeMetric.value))
 
       if (s.steps) news.steps = scaleStepsRecursive(s.steps, factor)
       return news
