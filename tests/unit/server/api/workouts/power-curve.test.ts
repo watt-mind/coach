@@ -88,17 +88,16 @@ describe('GET /api/workouts/power-curve', () => {
     }
   })
 
-  it('resolves streams once for the union of the current and all-time workout sets', async () => {
+  it('resolves workouts and streams once for the union of the current and all-time sets', async () => {
     const handler = await getHandler()
     const recent = { id: 'workout-recent', date: daysAgo(10) }
     const old = { id: 'workout-old', date: daysAgo(400) }
 
-    vi.mocked(workoutRepository.getForUser)
-      .mockResolvedValueOnce([recent] as any) // current period (90d)
-      .mockResolvedValueOnce([recent, old] as any) // all-time (730d)
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([recent, old] as any)
 
     await handler({ query: { days: 90 } } as any)
 
+    expect(workoutRepository.getForUser).toHaveBeenCalledTimes(1)
     expect(workoutStreamRepository.findWattsByWorkoutIds).toHaveBeenCalledTimes(1)
     expect(workoutStreamRepository.findWattsByWorkoutIds).toHaveBeenCalledWith([
       'workout-recent',
@@ -123,9 +122,7 @@ describe('GET /api/workouts/power-curve', () => {
     const recent = { id: 'workout-recent', date: daysAgo(10) }
     const old = { id: 'workout-old', date: daysAgo(400) }
 
-    vi.mocked(workoutRepository.getForUser)
-      .mockResolvedValueOnce([recent] as any)
-      .mockResolvedValueOnce([recent, old] as any)
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([recent, old] as any)
     vi.mocked(workoutStreamRepository.findWattsByWorkoutIds).mockResolvedValue(
       new Map([
         ['workout-recent', steadyRide(250)],
@@ -143,9 +140,7 @@ describe('GET /api/workouts/power-curve', () => {
     const handler = await getHandler()
     const old = { id: 'workout-old', date: daysAgo(400) }
 
-    vi.mocked(workoutRepository.getForUser)
-      .mockResolvedValueOnce([] as any) // nothing in the current 90-day window
-      .mockResolvedValueOnce([old] as any)
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([old] as any)
     vi.mocked(workoutStreamRepository.findWattsByWorkoutIds).mockResolvedValue(
       new Map([['workout-old', steadyRide(320)]])
     )
@@ -169,9 +164,7 @@ describe('GET /api/workouts/power-curve', () => {
     const recent = { id: 'workout-recent', date: daysAgo(7) }
     const old = { id: 'workout-old', date: daysAgo(400) }
 
-    vi.mocked(workoutRepository.getForUser)
-      .mockResolvedValueOnce([recent] as any) // current 90-day window: easy riding only
-      .mockResolvedValueOnce([recent, old] as any) // all-time
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([recent, old] as any)
     vi.mocked(workoutStreamRepository.findWattsByWorkoutIds).mockResolvedValue(
       new Map([
         ['workout-recent', steadyRide(250)],
@@ -201,9 +194,7 @@ describe('GET /api/workouts/power-curve', () => {
     const recent = { id: 'workout-recent', date: daysAgo(7) }
     const old = { id: 'workout-old', date: daysAgo(400) }
 
-    vi.mocked(workoutRepository.getForUser)
-      .mockResolvedValueOnce([recent] as any)
-      .mockResolvedValueOnce([recent, old] as any)
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([recent, old] as any)
     vi.mocked(workoutStreamRepository.findWattsByWorkoutIds).mockResolvedValue(
       new Map([
         ['workout-recent', steadyRide(315)], // 98.4% of the 320W all-time best
@@ -232,9 +223,7 @@ describe('GET /api/workouts/power-curve', () => {
       { id: 'workout-easy', date: daysAgo(3) }
     ]
 
-    vi.mocked(workoutRepository.getForUser)
-      .mockResolvedValueOnce([] as any)
-      .mockResolvedValueOnce(workouts as any)
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce(workouts as any)
     vi.mocked(workoutStreamRepository.findWattsByWorkoutIds).mockResolvedValue(
       new Map([
         ['workout-peak', steadyRide(400)],

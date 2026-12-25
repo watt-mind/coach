@@ -19,7 +19,23 @@ export default defineEventHandler(async (event) => {
 
   const templates = await (prisma as any).workoutTemplate.findMany({
     where: { userId: { in: ownerIds } },
-    include: {
+    select: {
+      id: true,
+      userId: true,
+      folderId: true,
+      title: true,
+      description: true,
+      type: true,
+      sport: true,
+      category: true,
+      structuredWorkout: true,
+      durationSec: true,
+      tss: true,
+      workIntensity: true,
+      tags: true,
+      usageCount: true,
+      createdAt: true,
+      updatedAt: true,
       folder: {
         select: {
           id: true,

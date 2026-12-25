@@ -51,7 +51,11 @@ async function closeUnfinishedUpdate(updateId: number, chatId: string) {
       await sendTelegramMessage(chatId, UNFINISHED_REPLY)
     } catch (error) {
       // Open again, so the next delivery tells the athlete.
-      await prisma.webhookLog.update({ where: { id }, data: { status: ANSWERING } })
+      await prisma.webhookLog.update({
+        where: { id },
+        data: { status: ANSWERING },
+        select: { id: true }
+      })
       throw error
     }
   }
@@ -70,7 +74,8 @@ async function claimUpdate(updateId: number | undefined, text: string) {
         provider: 'telegram',
         eventType: text.startsWith('/') ? 'command' : 'message',
         status: ANSWERING
-      }
+      },
+      select: { id: true }
     })
     return log.id
   } catch (error: any) {
@@ -123,7 +128,8 @@ export default defineEventHandler(async (event) => {
         message: processed ? undefined : result.status,
         error: result.error,
         processedAt: new Date()
-      }
+      },
+      select: { id: true }
     })
   } catch (e) {
     console.error('Failed to log webhook', e)

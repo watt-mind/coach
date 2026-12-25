@@ -21,14 +21,32 @@ export default defineEventHandler(async (event) => {
       return Number.isFinite(numeric) ? numeric : 0
     }
 
-    // 1. Get Next Fueling Window and Suggested Intake
-    const context = await metabolicService.getMealTargetContext(userId, today, now)
+    // Run target context, latest activity recommendation, and recent logged items in parallel.
+    const startDate = new Date(today)
+    startDate.setUTCDate(today.getUTCDate() - 1)
 
-    // 2. Get Latest Activity Recommendation (for specific meal advice consistency)
-    const latestRec = await prisma.activityRecommendation.findFirst({
-      where: { userId, date: today, status: 'COMPLETED' },
-      orderBy: { createdAt: 'desc' }
-    })
+    const [context, latestRec, recentRecords] = await Promise.all([
+      metabolicService.getMealTargetContext(userId, today, now),
+      prisma.activityRecommendation.findFirst({
+        where: { userId, date: today, status: 'COMPLETED' },
+        orderBy: { createdAt: 'desc' },
+        select: { analysisJson: true }
+      }),
+      nutritionRepository.getForUser(userId, {
+        startDate,
+        endDate: today,
+        orderBy: { date: 'desc' },
+        limit: 2,
+        select: {
+          id: true,
+          date: true,
+          breakfast: true,
+          lunch: true,
+          dinner: true,
+          snacks: true
+        }
+      })
+    ])
     const mealRecCandidate = (latestRec?.analysisJson as any)?.meal_recommendation
     const nextWindowType = context.nextFuelingWindow?.type as string | undefined
     const recWindowType = mealRecCandidate?.windowType as string | undefined
@@ -47,18 +65,6 @@ export default defineEventHandler(async (event) => {
       windowMismatch ||
       context.dailyCarbStatus?.reached === true
     const mealRec = staleMealRec ? null : mealRecCandidate
-
-    // 3. Get Recent Activity (History) - last 3 items
-    // We look back at the last 2 days to find the 3 most recent logged items
-    const startDate = new Date(today)
-    startDate.setUTCDate(today.getUTCDate() - 1)
-
-    const recentRecords = await nutritionRepository.getForUser(userId, {
-      startDate,
-      endDate: today,
-      orderBy: { date: 'desc' },
-      limit: 2
-    })
 
     const allLoggedItems: any[] = []
     const meals = ['breakfast', 'lunch', 'dinner', 'snacks'] as const

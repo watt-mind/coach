@@ -230,12 +230,16 @@ export default defineEventHandler(async (event) => {
       const timezone = await getUserTimezone(userId)
       const today = getUserLocalDate(timezone)
 
-      // Refresh today's plan plus upcoming days so saved settings are reflected consistently.
-      // calculateFuelingPlanForDate already skips records with manual lock enabled.
-      for (const targetDate of upcomingFuelingDays(today)) {
-        await metabolicService.calculateFuelingPlanForDate(userId, targetDate, {
-          persist: true
-        })
+      // Refresh today's plan plus upcoming days in a single batched pass.
+      // calculateFuelingPlansForRange already skips records with manual lock enabled.
+      const targetDays = upcomingFuelingDays(today)
+      if (targetDays.length > 0) {
+        await metabolicService.calculateFuelingPlansForRange(
+          userId,
+          targetDays[0]!,
+          targetDays[targetDays.length - 1]!,
+          { persist: true }
+        )
       }
     }
   } catch (err) {
