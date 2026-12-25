@@ -42,3 +42,8 @@ export function getStressScoreFields(workout: WorkoutLoad) {
     ? { tss: null, trimp: load }
     : { tss: load > 0 ? load : (workout.tss ?? null) }
 }
+
+/** Session-RPE load: effort times minutes. Null without both. */
+export function getSessionRpe(rpe: number | null | undefined, durationSec: number): number | null {
+  return rpe && durationSec > 0 ? Math.round(rpe * (durationSec / 60)) : null
+}

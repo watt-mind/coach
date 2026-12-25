@@ -1,3 +1,4 @@
+import { plannedStepReps } from '../../shared/planned-step-traversal'
 import { createHash } from 'node:crypto'
 import { Prisma } from '@prisma/client'
 import { hasKnownStepDurations } from './structured-workout-persistence'
@@ -56,7 +57,7 @@ export function getStructuredWorkoutStepDurationSec(structuredWorkout: unknown):
     return steps.reduce((total, step) => {
       if (!step || typeof step !== 'object') return total
       const value = step as Record<string, unknown>
-      const reps = readPositiveInt(value.reps) || readPositiveInt(value.repeat) || 1
+      const reps = plannedStepReps(value)
       const nestedDuration = walk(value.steps)
       const ownDuration =
         nestedDuration || readPositiveInt(value.durationSeconds) || readPositiveInt(value.duration)
@@ -107,7 +108,7 @@ function settleRounding(steps: any[], durationSec: number) {
   const leaves: { step: any; times: number }[] = []
   const collect = (list: any[], times: number) => {
     for (const step of list) {
-      const count = times * (Math.trunc(Number(step.reps) || Number(step.repeat)) || 1)
+      const count = times * plannedStepReps(step)
       if (step.steps?.length) collect(step.steps, count)
       else leaves.push({ step, times: count })
     }

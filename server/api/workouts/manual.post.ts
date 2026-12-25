@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { getSessionRpe } from '../../../shared/training-load'
 import { calculateWorkoutStress } from '../../utils/calculate-workout-stress'
 import { getUserTimezone, parseWorkoutInstant } from '../../utils/date'
 import { metabolicService } from '../../utils/services/metabolicService'
@@ -105,6 +106,7 @@ export default defineEventHandler(async (event) => {
       // An entered 0 is a load of 0, not a missing one.
       tss: body.tss || body.tss === 0 ? parseFloat(body.tss) : null,
       rpe: body.rpe ? parseInt(body.rpe) : null,
+      sessionRpe: getSessionRpe(body.rpe ? parseInt(body.rpe) : null, parseInt(body.durationSec)),
       plannedWorkoutId: body.plannedWorkoutId || null
     })
 

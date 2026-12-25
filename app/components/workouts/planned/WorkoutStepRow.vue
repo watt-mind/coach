@@ -379,6 +379,8 @@
   import { useTranslate } from '@tolgee/vue'
   import { isRunningCadenceFamily, resolveCadenceUnit, toCanonicalCadence } from '#shared/cadence'
 
+  import { plannedStepReps } from '#shared/planned-step-traversal'
+
   import draggable from 'vuedraggable'
   import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
   import { moveItem } from '~/utils/reorder'
@@ -432,7 +434,7 @@
   const localCadence = ref(shownCadence(props.step.cadence))
   // What the input last wrote: showing it converted would change the number while it is typed.
   let typedCadence: unknown
-  const localReps = ref(props.step.reps || 1)
+  const localReps = ref(plannedStepReps(props.step))
 
   // Watch for external changes
   watch(
@@ -447,7 +449,7 @@
       if (typedCadence === undefined || (newStep.cadence || null) !== typedCadence) {
         localCadence.value = shownCadence(newStep.cadence)
       }
-      localReps.value = newStep.reps || 1
+      localReps.value = plannedStepReps(newStep)
     },
     { deep: true }
   )
@@ -567,6 +569,9 @@
     updatedStep.name = localName.value
     updatedStep.type = localType.value
     updatedStep.reps = localReps.value
+    // Imported steps count repeats under other names, which would come back once `reps` is cleared.
+    delete updatedStep.repeat
+    delete updatedStep.intervals
     if (localCadence.value !== shownCadence(props.step.cadence)) {
       updatedStep.cadence = localCadence.value
       typedCadence = localCadence.value || null
@@ -697,7 +702,10 @@
   function addNestedToChild(child: any) {
     const updatedChild = { ...child }
     if (!updatedChild.steps) updatedChild.steps = []
-    if (!updatedChild.reps) updatedChild.reps = 2
+    if (!updatedChild.reps) {
+      const reps = plannedStepReps(child)
+      updatedChild.reps = reps > 1 ? reps : 2
+    }
 
     updatedChild.steps = [
       ...updatedChild.steps,

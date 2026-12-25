@@ -52,7 +52,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     planAdherence: { deleteMany: vi.fn() },
     syncQueue: { findMany: vi.fn(async () => []) },
     workoutStream: { upsert: vi.fn() },
-    event: { deleteMany: vi.fn() }
+    event: { deleteMany: vi.fn(), findFirst: vi.fn() }
   }
 }))
 
@@ -966,6 +966,7 @@ describe('a race changed into a regular workout on Intervals (CW-840)', () => {
     ;(prisma as any).calendarNote = { findMany: vi.fn(async () => []) }
     ;(prisma as any).event = {
       findUnique: vi.fn().mockResolvedValue(null),
+      findFirst: vi.fn(),
       findMany: vi.fn(async () => []),
       deleteMany: vi.fn(async ({ where }: any) => {
         events = events.filter((row) => !matches(row, where))

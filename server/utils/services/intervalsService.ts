@@ -26,6 +26,7 @@ import {
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { PROVIDER_RAW_KEYS } from '../wellness-edits'
 import { eventRepository } from '../repositories/eventRepository'
+import { keepGoalDeadlines } from '../goal-deadlines'
 import { calendarNoteRepository } from '../repositories/calendarNoteRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { athleteMetricsService } from '../athleteMetricsService'
@@ -293,7 +294,7 @@ async function upsertIntervalsWellnessSnapshot(
     }
   }
 
-  const { record, isNew } = await wellnessRepository.upsert(
+  const { record, isChanged } = await wellnessRepository.upsert(
     userId,
     wellnessDate,
     normalizedWellness,
@@ -327,7 +328,7 @@ async function upsertIntervalsWellnessSnapshot(
     context.latestWeight = { value: normalizedWellness.weight, date: wellnessDate }
   }
 
-  return isNew
+  return isChanged
 }
 
 /**
@@ -1180,16 +1181,16 @@ export const IntervalsService = {
       for (const wellness of sortedWellness) {
         await yieldTaskHeartbeat()
 
-        const isNew = await upsertIntervalsWellnessSnapshot(userId, wellness, context)
+        const isChanged = await upsertIntervalsWellnessSnapshot(userId, wellness, context)
 
-        if (isNew) {
+        if (isChanged) {
           chunkUpsertedCount++
         }
       }
 
       totalUpsertedCount += chunkUpsertedCount
       console.log(
-        `[Intervals Sync] Wellness chunk ${chunkIndex}/${totalChunks} complete. New entries: ${chunkUpsertedCount}. Total new entries: ${totalUpsertedCount}`
+        `[Intervals Sync] Wellness chunk ${chunkIndex}/${totalChunks} complete. New or changed entries: ${chunkUpsertedCount}. Total: ${totalUpsertedCount}`
       )
 
       // Move to the day before currentStart
@@ -1530,7 +1531,10 @@ export const IntervalsService = {
       if (['EVENT', 'RACE_A', 'RACE_B', 'RACE_C'].includes(planned.category || '')) {
         const eventData = racingEventData(planned, normalizedPlanned, planned.category!)
 
-        await eventRepository.upsertExternal(userId, 'intervals', planned.id.toString(), eventData)
+        const externalId = planned.id.toString()
+        await keepGoalDeadlines(userId, { source: 'intervals', externalId }, () =>
+          eventRepository.upsertExternal(userId, 'intervals', externalId, eventData)
+        )
         eventsUpserted++
       } else if (category === 'WORKOUT') {
         await deleteFormerRacingEvent(userId, normalizedPlanned.externalId)
@@ -2172,11 +2176,9 @@ export const IntervalsService = {
             if (['EVENT', 'RACE_A', 'RACE_B', 'RACE_C'].includes(category)) {
               const eventData = racingEventData(planned, normalizedPlanned, category)
 
-              await eventRepository.upsertExternal(
-                userId,
-                'intervals',
-                planned.id.toString(),
-                eventData
+              const externalId = planned.id.toString()
+              await keepGoalDeadlines(userId, { source: 'intervals', externalId }, () =>
+                eventRepository.upsertExternal(userId, 'intervals', externalId, eventData)
               )
             } else if (category === 'WORKOUT') {
               await deleteFormerRacingEvent(userId, normalizedPlanned.externalId)

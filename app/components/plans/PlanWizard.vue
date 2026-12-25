@@ -1561,9 +1561,8 @@
       strategy.value = 'POLARIZED'
     } else if (isEventBased.value && endDate.value) {
       // Check time to event. A goal linked to an event has no date of its own, `endDate` has it.
-      const weeks =
-        (new Date(endDate.value).getTime() - getUserLocalDate().getTime()) /
-        (1000 * 60 * 60 * 24 * 7)
+      const from = startDate.value ? new Date(startDate.value) : getUserLocalDate()
+      const weeks = (new Date(endDate.value).getTime() - from.getTime()) / (1000 * 60 * 60 * 24 * 7)
       if (weeks < 8) {
         aiRecommendation.value = t.value('wizard_rec_block')
         strategy.value = 'BLOCK'

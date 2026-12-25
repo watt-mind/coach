@@ -4,6 +4,8 @@
  * numeric value: returning `null` means the target is unresolved.
  */
 
+import { plannedStepReps } from './planned-step-traversal'
+
 export const STRUCTURED_WORKOUT_SCHEMA_VERSION = 1
 export const DEFAULT_WORKOUT_LIMITS = {
   maxDepth: 8,
@@ -363,11 +365,8 @@ export function validateStructuredWorkoutLimits(
         })
         return
       }
-      const reps = Math.max(
-        1,
-        Math.trunc(Number((step as any)?.reps ?? (step as any)?.repeat ?? 1))
-      )
-      if (!Number.isFinite(reps) || reps > limits.maxRepeat) {
+      const reps = plannedStepReps(step || {})
+      if (reps > limits.maxRepeat) {
         issues.push({
           code: 'max_repeat_exceeded',
           path: stepPath,
