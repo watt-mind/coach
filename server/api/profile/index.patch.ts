@@ -2,10 +2,8 @@ import { z } from 'zod'
 import { requireAuth } from '../../utils/auth-guard'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { profileUpdateSchema } from '../../utils/schemas/profile'
-import { athleteMetricsService } from '../../utils/athleteMetricsService'
-import { LBS_TO_KG, roundToTwoDecimals } from '../../utils/number'
-import { bodyMeasurementService } from '../../utils/services/bodyMeasurementService'
-import { slugifyPublicName } from '../../../shared/public-plans'
+import { LBS_TO_KG } from '../../utils/number'
+import { profileUpdateService } from '../../utils/services/profileUpdateService'
 
 defineRouteMeta({
   openAPI: {
@@ -72,101 +70,18 @@ export default defineEventHandler(async (event) => {
   const userId = user.id
 
   try {
-    const currentUser = await prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        weight: true,
-        height: true
-      }
-    })
+    const { sportSettings, deletedSportSettingIds, hrZones, powerZones, ...profile } = data
 
-    // 1. Convert weight to KG if provided in Pounds
     // Database is standardized to Kilograms, and so is a weight sent without a unit
-    let weightKg = data.weight
-    if (weightKg != null && data.weightUnits === 'Pounds') {
-      weightKg = weightKg * LBS_TO_KG
+    if (profile.weight != null && profile.weightUnits === 'Pounds') {
+      profile.weight = profile.weight * LBS_TO_KG
     }
-    // A weight sent back unchanged is no new measurement
-    const weightChanged =
-      weightKg !== undefined &&
-      (weightKg === null ? null : roundToTwoDecimals(weightKg)) !== currentUser?.weight
+    await profileUpdateService.updateProfile(userId, profile)
 
-    // 2. Update Metrics via Service (Weight, FTP, LTHR, MaxHR)
-    // This also handles goal syncing and zone recalculation
-    await athleteMetricsService.updateMetrics(
-      userId,
-      {
-        ftp: data.ftp,
-        weight: weightChanged ? weightKg : undefined,
-        maxHr: data.maxHr,
-        lthr: data.lthr
-      },
-      { sportType: (data as any).sportType, weightUpdateSource: 'manual' }
-    )
-
-    // 2. Update remaining User fields
-    const {
-      sportSettings,
-      deletedSportSettingIds,
-      hrZones,
-      powerZones,
-      ftp,
-      weight,
-      maxHr,
-      lthr,
-      ...otherData
-    } = data
-
-    if (Object.keys(otherData).length > 0) {
-      // Normalize sex
-      if (otherData.sex === 'M') otherData.sex = 'Male'
-      if (otherData.sex === 'F') otherData.sex = 'Female'
-
-      // Handle date conversion for DOB
-      const updatePayload: any = { ...otherData }
-      if (updatePayload.dob) {
-        updatePayload.dob = new Date(updatePayload.dob)
-      }
-
-      // Explicitly include uiLanguage if provided
-      if (data.uiLanguage !== undefined) {
-        updatePayload.uiLanguage = data.uiLanguage
-      }
-
-      if (updatePayload.publicAuthorSlug !== undefined) {
-        updatePayload.publicAuthorSlug =
-          updatePayload.publicAuthorSlug && updatePayload.publicAuthorSlug.trim()
-            ? slugifyPublicName(updatePayload.publicAuthorSlug)
-            : null
-      }
-
-      await prisma.user.update({
-        where: { id: userId },
-        data: updatePayload
-      })
-    }
-
-    const measurementWrites: Promise<unknown>[] = []
-    if (weightChanged) {
-      measurementWrites.push(
-        bodyMeasurementService.recordProfileMetrics(userId, { weight: weightKg })
-      )
-    }
-    if (data.height !== undefined && data.height !== currentUser?.height) {
-      measurementWrites.push(
-        bodyMeasurementService.recordProfileMetrics(userId, { height: data.height })
-      )
-    }
-    if (measurementWrites.length > 0) {
-      await Promise.all(measurementWrites)
-    }
-
-    // 3. Update Sport Settings via Repository (if explicitly provided)
-    let updatedSettings = []
+    // Update Sport Settings (if explicitly provided)
+    let updatedSettings: any[] = []
     if (sportSettings) {
-      const storedSettings = await sportSettingsRepository.getByUserId(userId)
-      updatedSettings = await sportSettingsRepository.upsertSettings(userId, sportSettings)
-      await athleteMetricsService.applySportThresholdChanges(userId, storedSettings, sportSettings)
+      updatedSettings = await profileUpdateService.updateSportSettings(userId, sportSettings)
     }
 
     // After the upsert, so that a deletion wins over a stale entry in the list

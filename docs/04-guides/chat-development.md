@@ -113,6 +113,7 @@ Mutating tools must remain idempotent across retries and restarts.
 - Identical changes in one step run one after the other, and the second one gets the first one's result.
 - A tool that succeeded is never recorded as failed. When its record can't be saved, the execution stays `STARTED`, which blocks a retry of the turn.
 - `createTurnOnce` gives a message, or an approval, one turn even when it is sent twice at the same time.
+- A retry returns the attempt that is already running for the message, under a lock on the lineage.
 
 Use the turn-aware execution ledger:
 
