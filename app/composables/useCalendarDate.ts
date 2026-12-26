@@ -1,4 +1,4 @@
-import { computed, type Ref } from 'vue'
+import { computed, shallowRef, watch, type Ref } from 'vue'
 
 function parseCalendarDate(value: unknown) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
@@ -10,12 +10,27 @@ function parseCalendarDate(value: unknown) {
 export function useCalendarDate(localDay: Ref<Date>) {
   const route = useRoute()
   const router = useRouter()
+  const selected = shallowRef(parseCalendarDate(route.query.date))
+  watch(
+    () => route.query.date,
+    (value) => {
+      selected.value = parseCalendarDate(value)
+    },
+    { flush: 'sync' }
+  )
+
   return computed({
-    get: () => parseCalendarDate(route.query.date) ?? localDay.value,
+    get: () => selected.value ?? localDay.value,
     set(date: Date) {
       const key = date.toISOString().slice(0, 10)
-      if (key === route.query.date) return
-      void router.replace({ query: { ...route.query, date: key }, hash: route.hash })
+      if (selected.value?.getTime() === date.getTime()) return
+      selected.value = date
+      void router
+        .replace({ query: { ...route.query, date: key }, hash: route.hash })
+        .then((failure) => {
+          if (failure && selected.value === date)
+            selected.value = parseCalendarDate(route.query.date)
+        })
     }
   })
 }
