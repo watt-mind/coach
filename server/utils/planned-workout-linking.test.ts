@@ -41,6 +41,22 @@ describe('planned workout linking', () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ timezone: 'Europe/Budapest' } as any)
   })
 
+  it.each([
+    ['Swimming', 'Swim'],
+    ['Cycling', 'Ride'],
+    ['Running', 'Run']
+  ])('matches a FIT %s leg with the %s plan on a multisport day', async (type, planType) => {
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue(
+      ['Swim', 'Ride', 'Run'].map((sport) => ({ id: sport, type: sport, durationSec: 2400 })) as any
+    )
+    const match = await findMatchingPlannedWorkoutForWorkout({
+      ...workout,
+      type,
+      autoLinkDisabledAt: null
+    })
+    expect(match?.id).toBe(planType)
+  })
+
   it('matches a Strava workout to the planned workout on the athlete local day', async () => {
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
       {
