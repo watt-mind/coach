@@ -5,26 +5,26 @@ import { listAvailableMcpToolNames } from '../../../../../server/utils/mcp/tool-
 vi.mock('../../../../../server/utils/db', () => ({ prisma: {} }))
 
 const settings = { nutritionTrackingEnabled: true } as any
-const asyncTools = ['analyze_activity', 'generate_report', 'sync_data']
-const names = (...phases: ('read' | 'write' | 'async')[]) => [
-  ...listAvailableMcpToolNames('user-1', 'UTC', settings, new Set(phases))
-]
+const paidTools = ['analyze_activity', 'generate_report', 'sync_data']
+const phases = new Set(['read', 'write', 'async'] as const)
 
-describe('MCP tools that the chat leaves out (CW-1437)', () => {
-  it('offers them in the async phase only, and has a tool for each', () => {
-    expect(names('read', 'write', 'async')).toEqual(expect.arrayContaining(asyncTools))
-    expect(names('read', 'write').filter((name) => asyncTools.includes(name))).toEqual([])
-    expect(names('read', 'write', 'async')).not.toContain('report_bug')
-
-    const registry = getToolsWithContext('user-1', 'UTC', settings, undefined, undefined, {
-      scopes: new Set(),
-      enabledPhases: new Set(['async'])
-    })
-    expect(Object.keys(registry)).toEqual(expect.arrayContaining(asyncTools))
+describe('MCP tools that stay unavailable because of their AI cost (CW-1437)', () => {
+  it('offers the other async tools only', () => {
+    const names = [...listAvailableMcpToolNames('user-1', 'UTC', settings, phases)]
+    expect(names).toEqual(
+      expect.arrayContaining(['generate_planned_workout_structure', 'generate_athlete_profile'])
+    )
+    expect(names.filter((name) => paidTools.includes(name))).toEqual([])
   })
 
-  it('still hides them from the chat', () => {
-    const chat = Object.keys(getToolsWithContext('user-1', 'UTC', settings))
-    expect(chat.filter((name) => asyncTools.includes(name))).toEqual([])
+  it('has no such tool to run, for MCP or for the chat', () => {
+    const mcp = getToolsWithContext('user-1', 'UTC', settings, undefined, undefined, {
+      scopes: new Set(['ai:generate']),
+      enabledPhases: phases
+    })
+    const chat = getToolsWithContext('user-1', 'UTC', settings)
+    for (const registry of [mcp, chat]) {
+      expect(Object.keys(registry).filter((name) => paidTools.includes(name))).toEqual([])
+    }
   })
 })

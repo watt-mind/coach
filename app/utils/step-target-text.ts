@@ -10,7 +10,10 @@ function endsOf(target: any): [number, number] | null {
   const ends = finite(target?.range?.start)
     ? [target.range.start, target.range.end ?? target.range.start]
     : [target?.value ?? target?.zone, target?.value ?? target?.zone]
-  return ends.every((end) => finite(end) && end > 0) ? (ends as [number, number]) : null
+  // A range can start at 0, such as an easy spin at 0-50%.
+  return ends.every((end) => finite(end) && end >= 0) && Math.max(...ends) > 0
+    ? (ends as [number, number])
+    : null
 }
 
 function join(ends: [number, number], format: (value: number) => string | number) {

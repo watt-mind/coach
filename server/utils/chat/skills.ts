@@ -639,6 +639,7 @@ const DIRECT_TIME_QUESTION_PATTERNS = [
   /\bdo you know what time it is\b/i,
   // Hungarian
   /\bhány óra van\b/i,
+  /\bmennyi az idő(?!\p{L})/iu,
   // German
   /\bwie spät ist es\b/i,
   /\bwie viel uhr ist es\b/i,
@@ -648,7 +649,16 @@ const DIRECT_TIME_QUESTION_PATTERNS = [
   /\bque hora es\b/i,
   // French
   /\bquelle heure est[- ]il\b/i,
-  /\bquelle heure il est\b/i
+  /\bquelle heure il est\b/i,
+  // Italian
+  /\bche ore sono\b/i,
+  /\bche ora è(?!\p{L})/iu,
+  // Dutch
+  /\bhoe laat is het\b/i,
+  // Russian, Japanese and Chinese have no word boundaries that \b knows
+  /(?<!\p{L})(?:который (?:сейчас )?час|сколько (?:сейчас )?времени$)(?!\p{L})/iu,
+  /(?:今|いま)(?:は)?何時(?:ですか)?/u,
+  /(?:现在|現在)(?:是)?(?:几点|幾點)(?:了)?/u
 ]
 
 const NON_TIME_DOMAIN_PATTERN =
