@@ -347,10 +347,14 @@ export const workoutRepository = {
    * The workout changed in a way its analysis describes. The text stays readable, its scores no
    * longer count (see `isAnalysisOutdated`), and a run still working from the old version stores
    * its result as OUTDATED. Returns whether the status is OUTDATED now: an attempt that waits or failed
-   * keeps its own.
+   * keeps its own. Without PROCESSING in `statuses`, a run that notices the change by itself when it
+   * saves stays visible as running, so that nobody starts a second one beside it.
    */
-  async markAnalysisOutdated(id: string): Promise<boolean> {
-    const isOutdated = await this.updateAnalysis(id, ['COMPLETED', 'PROCESSING'], {
+  async markAnalysisOutdated(
+    id: string,
+    statuses: string[] = ['COMPLETED', 'PROCESSING']
+  ): Promise<boolean> {
+    const isOutdated = await this.updateAnalysis(id, statuses, {
       aiAnalysisStatus: 'OUTDATED',
       ...WITHOUT_ANALYSIS_SCORES
     })

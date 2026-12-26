@@ -163,6 +163,13 @@ describe('GET /api/share/workouts/[token]/streams pacing verdict gate (CW-441)',
     findByWorkoutId.mockResolvedValue(makeStream())
   })
 
+  it('does not share the serial numbers of the devices', async () => {
+    const extrasMeta = { deviceInfos: [{ productName: 'Edge', serialNumber: 12345 }] }
+    findByWorkoutId.mockResolvedValue(makeStream({ extrasMeta }))
+
+    expect(await callShareStreams()).not.toHaveProperty('extrasMeta')
+  })
+
   describe('the verdict', () => {
     it('withholds the split-strategy verdict for a shared intervalled session', async () => {
       buildWorkoutAnalysisFactsV2.mockReturnValue(factsWithSteadiness('intervalled'))

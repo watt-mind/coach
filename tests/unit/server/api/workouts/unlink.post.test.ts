@@ -12,7 +12,9 @@ import {
 } from '../../../../../server/utils/planned-workout-linking'
 
 // Hoisted so the globals exist when the handler modules are evaluated.
-const markAnalysisOutdated = vi.hoisted(() => vi.fn(async (_id: string) => true))
+const markAnalysisOutdated = vi.hoisted(() =>
+  vi.fn(async (_id: string, _statuses?: string[]) => true)
+)
 const db = vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
   vi.stubGlobal('defineRouteMeta', () => {})
@@ -168,13 +170,17 @@ describe('POST /api/workouts/[id]/unlink', () => {
 
     await unlink('a')
 
-    expect(markAnalysisOutdated.mock.calls).toEqual([['a'], ['b']])
+    expect(markAnalysisOutdated.mock.calls).toEqual([
+      ['a', ['COMPLETED']],
+      ['b', ['COMPLETED']]
+    ])
   })
 
   it.each([
-    ['another plan', null, 1],
-    ['the plan it already had', 'plan-1', 0]
-  ])('completing %s marks %s -> %i analyses outdated', async (_name, before, count) => {
+    ['another', 'plan-0', 1],
+    ['a first', null, 0],
+    ['the same', 'plan-1', 0]
+  ])('completing %s plan (before: %s) marks %i analyses outdated', async (_name, before, count) => {
     db.workouts = [workout('a', before)]
 
     await (completeHandler as any)({

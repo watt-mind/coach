@@ -2136,6 +2136,7 @@
 
   // The message that a run has ended can get lost, so the stored state is looked up as well.
   useIntervalFn(async () => {
+    if (document.hidden) return
     const { id, aiAnalysisStatus, updatedAt } = workout.value ?? {}
     const wasAnalyzing = isAnalysisInProgress(aiAnalysisStatus, updatedAt)
     if (!id || (!wasAnalyzing && !analyzingAdherence.value)) return

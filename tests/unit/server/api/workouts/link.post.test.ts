@@ -143,7 +143,8 @@ describe('POST /api/workouts/[id]/link', () => {
       data: { completed: true, completionStatus: 'COMPLETED' }
     })
     expect(tx.plannedWorkout.update).toHaveBeenCalledTimes(1)
-    expect(markAnalysesOutdatedByPlan).toHaveBeenCalledWith(['workout-1'])
+    // The analysis from before the first link still holds
+    expect(markAnalysesOutdatedByPlan).not.toHaveBeenCalled()
     expect(tx.workout.count).not.toHaveBeenCalled()
   })
 

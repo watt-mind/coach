@@ -735,7 +735,7 @@ export const workoutTools = (
           })
           if (replacesAnalyzedNote(workout, nextNotes)) {
             await workoutRepository
-              .markAnalysisOutdated(workout_id)
+              .markAnalysisOutdated(workout_id, ['COMPLETED'])
               .catch((err) => console.error('Failed to mark the analysis outdated:', err))
           }
           return {

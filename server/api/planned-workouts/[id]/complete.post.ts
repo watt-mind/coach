@@ -119,7 +119,8 @@ export default defineEventHandler(async (event) => {
       })
       updatedWorkout = linked.workout
       updatedPlannedWorkout = linked.plannedWorkout
-      if (linked.previousPlannedWorkoutId !== plannedWorkoutId) {
+      // An analysis from before the first link says nothing about another plan
+      if (linked.previousPlannedWorkoutId && linked.previousPlannedWorkoutId !== plannedWorkoutId) {
         await markAnalysesOutdatedByPlan([updatedWorkout.id])
       }
       await publishLinkEvents(userId, updatedWorkout.id, plannedWorkoutId)

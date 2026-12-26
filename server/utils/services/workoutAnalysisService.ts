@@ -309,7 +309,7 @@ export async function runWorkoutAnalysis(
         pacingStrategyExplanation: structuredAnalysis.scores?.pacing_explanation,
         executionConsistencyExplanation: structuredAnalysis.scores?.execution_explanation
       },
-      source === 'AUTOMATIC' ? { isDuplicate: false } : undefined
+      source
     )
     if (!saved) {
       if (source === 'AUTOMATIC') {
@@ -339,7 +339,8 @@ export async function runWorkoutAnalysis(
 
     if (saved === 'OUTDATED') {
       logger.log('The workout changed during its analysis', { workoutId })
-      return { success: true, workoutId, outdated: true }
+      // Not announced as a new analysis, here or on the open page
+      return { success: true, skipped: true, reason: 'OUTDATED', workoutId, outdated: true }
     }
 
     if (source === 'AUTOMATIC') {

@@ -4,11 +4,18 @@ import { saveWorkoutAnalysis } from '../../../../server/utils/workout-analysis-r
 /** The stored row, with the conditional write of the repository. */
 const db = vi.hoisted(() => ({ row: {} as any }))
 
+vi.mock('../../../../server/utils/db', () => ({
+  prisma: { workout: { findUnique: async () => ({ ...db.row }) } }
+}))
 vi.mock('../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {
     updateAnalysis: async (_id: string, statuses: string[], data: any, where: any = {}) => {
       const matches = Object.entries(where).every(([key, value]: [string, any]) =>
-        value?.gt ? db.row[key] > value.gt : db.row[key] === value
+        value?.gt
+          ? db.row[key] > value.gt
+          : value?.gte
+            ? db.row[key] >= value.gte && db.row[key] <= value.lte
+            : db.row[key] === value
       )
       if (!statuses.includes(db.row.aiAnalysisStatus) || !matches) return null
       return Object.assign(db.row, data)
@@ -61,6 +68,24 @@ describe('saving the answer of an analysis', () => {
     read.notes = null
 
     await expect(saveWorkoutAnalysis(read, readAt, answer)).resolves.toBe('COMPLETED')
+  })
+
+  it.each([
+    ['a first plan is linked', { plannedWorkoutId: null }, {}],
+    ['only the spacing of the note changes', {}, { notes: 'Tired  legs\n' }],
+    ['a sync corrects the time by seconds', {}, { durationSec: 3604 }]
+  ])('stays current when %s meanwhile', async (_name, before, change) => {
+    Object.assign(read, before)
+    Object.assign(db.row, change)
+
+    await expect(saveWorkoutAnalysis(read, readAt, answer)).resolves.toBe('COMPLETED')
+  })
+
+  it('leaves a changed workout without analysis to the next automatic one', async () => {
+    Object.assign(db.row, { type: 'Run', aiAnalysis: null, isDuplicate: false })
+
+    await expect(saveWorkoutAnalysis(read, readAt, answer, 'AUTOMATIC')).resolves.toBe('OUTDATED')
+    expect(db.row).toMatchObject({ aiAnalysis: null, aiAnalysisStatus: 'OUTDATED' })
   })
 
   it('replaces the outdated answer that an older run saved meanwhile', async () => {

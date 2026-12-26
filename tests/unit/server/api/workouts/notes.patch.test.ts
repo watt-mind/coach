@@ -42,8 +42,22 @@ const save = (workout: any, notes: string) => {
 it('marks the analysis outdated when a note it read is replaced', async () => {
   const { workout } = await save(analyzed, 'Fresh legs')
 
-  expect(repository.markAnalysisOutdated).toHaveBeenCalledWith('w1')
+  expect(repository.markAnalysisOutdated).toHaveBeenCalledWith('w1', ['COMPLETED'])
   expect(workout.aiAnalysisStatus).toBe('OUTDATED')
+})
+
+it('notices an analysis that finished while the note was saved', async () => {
+  await save({ ...analyzed, aiAnalysisStatus: 'PROCESSING', aiAnalyzedAt: null }, 'Fresh legs')
+
+  expect(repository.markAnalysisOutdated).toHaveBeenCalled()
+})
+
+it('leaves a note that is saved twice during the first analysis to the run', async () => {
+  const running = { ...analyzed, aiAnalysisStatus: 'PROCESSING', aiAnalyzedAt: null }
+  repository.update.mockResolvedValue(running)
+  await save(running, 'Fresh legs')
+
+  expect(repository.markAnalysisOutdated).not.toHaveBeenCalled()
 })
 
 it.each([
