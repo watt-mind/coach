@@ -449,6 +449,15 @@ describe('normalizeTSS power load', () => {
     expect((await recalculateDerivedTSS('w-1', 'user-1')).tss).toBe(108)
   })
 
+  it('saves a load only for the date it was worked out for', async () => {
+    vi.mocked(prisma.workout.update).mockClear()
+    state.loads = { durationSec: 7200, tss: 36, tssEstimate: 36 }
+    await recalculateDerivedTSS('w-1', 'user-1')
+    expect(vi.mocked(prisma.workout.update).mock.calls[0]![0].where).toMatchObject({
+      date: new Date('2024-05-01T00:00:00Z')
+    })
+  })
+
   it('keeps a 0 that was entered during the first calculation', async () => {
     state.loads = { durationSec: 3600 }
     vi.mocked(prisma.workout.update).mockClear()

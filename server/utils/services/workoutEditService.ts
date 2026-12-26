@@ -1,4 +1,5 @@
 import type { Prisma, Workout } from '@prisma/client'
+import { createError } from 'h3'
 import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { recalculateStressAfterDate } from '../calculate-workout-stress'
@@ -8,12 +9,14 @@ import { readIntervalsLoad } from '../intervals-loads'
 import { discardPlanAdherence } from '../outdated-adherence'
 import {
   fillPowerValues,
+  hasPowerLoad,
   isDerivedTSS,
   normalizeTSS,
   recalculateDerivedTSS
 } from '../normalize-tss'
 import { publishLinkEvents, unlinkMovedWorkout } from '../planned-workout-linking'
-import { changedWorkoutFields } from '../workout-edits'
+import { changedWorkoutFields, hasEditedTss } from '../workout-edits'
+import { workoutValueError } from '../workout-values'
 import { getWorkoutFamily } from '../../../shared/cadence'
 import { usesGeneralFtp } from '../workout-ftp'
 import { getSessionRpe, getStressScore } from '../../../shared/training-load'
@@ -35,6 +38,11 @@ export type WorkoutEdit = {
   elevationGain?: number | null
 }
 
+export type WorkoutEditOptions = {
+  /** The load was typed in for this edit, not sent back with the others, so an equal one counts too. */
+  isLoadEntered?: boolean
+}
+
 const SUBJECTIVE_FIELDS = ['rpe', 'feel', 'sessionRpe'] as const
 
 const CALCULATED_FIELDS = {
@@ -46,16 +54,34 @@ const CALCULATED_FIELDS = {
   normalizedPower: true
 } as const
 
+/** What an edit is checked against and calculated from. A save needs them as they were read. */
+const EDIT_INPUTS = [
+  'type',
+  'date',
+  'durationSec',
+  'distanceMeters',
+  'elevationGain',
+  'tss',
+  'trainingLoad',
+  'ftp',
+  'rpe'
+] as const satisfies Array<keyof Workout>
+
 const MAX_SAVE_ATTEMPTS = 5
 
 /**
  * Leaves out the values that the athlete did not change, which older pages send back too. Another
  * edit can have replaced them since the workout was read.
  */
-function changedValues(workout: Workout, edit: WorkoutEdit): WorkoutEdit {
+function changedValues(
+  workout: Workout,
+  edit: WorkoutEdit,
+  { isLoadEntered }: WorkoutEditOptions
+): WorkoutEdit {
   const changedFields = changedWorkoutFields(workout, edit)
   const storedLoad = workout.tss ?? workout.trainingLoad ?? null
   const isLoadSentBack =
+    !isLoadEntered &&
     !changedFields.includes('tss') &&
     [edit.tss, edit.trainingLoad].every((load) => load === undefined || load === storedLoad)
 
@@ -71,7 +97,7 @@ function changedValues(workout: Workout, edit: WorkoutEdit): WorkoutEdit {
 
 /**
  * Saves an edit and adds its fields to the corrected ones, which the next calculation or sync then
- * leaves alone. Null, without saving anything, when another edit has marked fields meanwhile.
+ * leaves alone. Null, without saving anything, when the workout was changed meanwhile.
  */
 async function saveEditedFields(
   workout: Workout,
@@ -88,7 +114,10 @@ async function saveEditedFields(
     return await workoutRepository.update(
       workout.id,
       { ...data, manuallyEditedFields: [...new Set([...kept, ...editedFields])] },
-      { manuallyEditedFields: { equals: stored } },
+      {
+        ...Object.fromEntries(EDIT_INPUTS.map((field) => [field, workout[field]])),
+        manuallyEditedFields: { equals: stored }
+      },
       afterUpdate
     )
   } catch (error: any) {
@@ -105,37 +134,50 @@ async function isOtherDay(userId: string, before: Date, after: Date) {
 /**
  * Saves an athlete's corrections of a completed workout, from the editor or the chat, and brings
  * everything that depends on them up to date. `extra` holds other columns to save with them, and
- * `merge` works out those that depend on what is stored, from the locked row.
+ * `merge` works out those that depend on what is stored, from the locked row. Throws a 400 when
+ * another edit was saved meanwhile and the values are impossible together with it.
  */
 export async function editWorkout(
   userId: string,
   workout: Workout,
   edit: WorkoutEdit,
   extra: Record<string, any> = {},
-  merge?: (stored: Workout) => Prisma.WorkoutUpdateInput
+  merge?: (stored: Workout) => Prisma.WorkoutUpdateInput,
+  options: WorkoutEditOptions = {}
 ): Promise<Workout> {
   // The TSS wins over the training load, so a load that comes alone has to replace both.
   if (typeof edit.trainingLoad === 'number' && edit.tss === undefined) {
     edit = { ...edit, tss: edit.trainingLoad }
   }
 
-  const changes = changedValues(workout, edit)
+  const changes = changedValues(workout, edit, options)
   let current: Workout | null = workout
   for (let attempt = 0; current && attempt < MAX_SAVE_ATTEMPTS; attempt++) {
-    const updated = await applyEdit(userId, current, changes, extra, merge)
+    const updated = await applyEdit(userId, current, changes, extra, merge, options)
     if (updated) return updated
     current = await prisma.workout.findUnique({ where: { id: workout.id } })
+    const valueError = current && workoutValueError(changes, current)
+    if (valueError) throw createError({ statusCode: 400, message: valueError })
   }
   throw new Error(`Workout ${workout.id} was deleted or kept changing while it was edited`)
 }
 
-/** Null, without saving anything, when the workout was edited since it was read. */
+/** Whether a cleared FTP is worked out again, which takes the recorded power and an FTP of the date. */
+async function canFillFtp(workout: Workout) {
+  return hasPowerLoad({ ...workout, ftp: null, intensity: null }).catch((err) => {
+    console.error('[WorkoutUpdate] Failed to look up where the FTP comes from:', err)
+    return false
+  })
+}
+
+/** Null, without saving anything, when the workout was changed since it was read. */
 async function applyEdit(
   userId: string,
   workout: Workout,
   edit: WorkoutEdit,
   extra: Record<string, any>,
-  merge?: (stored: Workout) => Prisma.WorkoutUpdateInput
+  merge: ((stored: Workout) => Prisma.WorkoutUpdateInput) | undefined,
+  options: WorkoutEditOptions
 ): Promise<Workout | null> {
   const updateData: any = { ...extra }
   for (const [field, value] of Object.entries(edit)) {
@@ -147,8 +189,9 @@ async function applyEdit(
   const isEffortEdited =
     extra.rpe !== undefined && (extra.rpe !== workout.rpe || workout.sessionRpe == null)
   if (isEffortEdited || durationSec !== workout.durationSec) {
-    const effort = extra.rpe ?? workout.rpe
-    if (effort || !(durationSec > 0)) updateData.sessionRpe = getSessionRpe(effort, durationSec)
+    const effort = extra.rpe === undefined ? workout.rpe : extra.rpe
+    if (effort || isEffortEdited || !(durationSec > 0))
+      updateData.sessionRpe = getSessionRpe(effort, durationSec)
   }
 
   const isLoadCleared =
@@ -168,8 +211,14 @@ async function applyEdit(
       : unedited
   }
 
+  // Without the mark, a load that equals our estimate would still count as one.
+  const isEstimateEntered =
+    Boolean(options.isLoadEntered) && typeof edit.tss === 'number' && !hasEditedTss(workout)
+  if (isEstimateEntered) updateData.tssEstimate = null
+
   const editedFields = [
     ...changedWorkoutFields(workout, edit),
+    ...(isEstimateEntered ? ['tss', 'trainingLoad'] : []),
     ...SUBJECTIVE_FIELDS.filter(
       (field) => updateData[field] !== undefined && updateData[field] !== workout[field]
     )
@@ -200,7 +249,10 @@ async function applyEdit(
       return false
     }))
   const isLoadOutdated = isLoadDerived && !isLoadCleared && !editedFields.includes('tss')
-  const isFtpOutdated = isFtpDated && isLoadDerived
+  // An entered load hides where the FTP comes from, but no provider sent it (see `isFtpDated`).
+  const isFtpOutdated =
+    isFtpDated &&
+    (isLoadDerived || (hasEditedTss(workout) && (await canFillFtp({ ...workout, ...updateData }))))
   if (isFtpOutdated) {
     // Cleared before they are worked out again, so that the FTP is looked up for the new date.
     updateData.ftp = null
@@ -271,7 +323,7 @@ async function applyEdit(
     }
   }
 
-  if (isFtpOutdated && !isLoadOutdated && !isLoadCleared) {
+  if (isFtpOutdated && !isLoadOutdated) {
     try {
       await fillPowerValues(workout.id, userId)
     } catch (err) {

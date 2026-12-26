@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../server/utils/db'
+import * as calculatedLoad from '../../server/utils/calculated-load'
 import * as streams from '../../server/utils/repositories/workoutStreamRepository'
 import { editWorkout } from '../../server/utils/services/workoutEditService'
 
@@ -63,6 +64,43 @@ describe('a load entered while the duration is edited (CW-1423)', () => {
   it('follows the duration without one', async () => {
     await editWorkout(userId, await read(), { durationSec: 7200 })
     expect(await read()).toMatchObject({ tss: 72, tssEstimate: 72 })
+  })
+})
+
+describe('two edits at the same moment', () => {
+  it('are checked together, also when their fields were corrected before', async () => {
+    await prisma.workout.update({
+      where: { id },
+      data: {
+        type: 'Run',
+        // Not a round number, as the save has to find the row by it
+        distanceMeters: 10_000.123,
+        averageSpeed: 2.8,
+        manuallyEditedFields: ['distanceMeters', 'durationSec']
+      }
+    })
+    const workout = await read()
+    await editWorkout(userId, workout, { durationSec: 1200 })
+
+    await expect(editWorkout(userId, workout, { distanceMeters: 30_000 })).rejects.toMatchObject({
+      statusCode: 400
+    })
+    expect(await read()).toMatchObject({ durationSec: 1200, distanceMeters: 10_000.123 })
+
+    await editWorkout(userId, workout, { distanceMeters: 12_000 })
+    expect(await read()).toMatchObject({ distanceMeters: 12_000, averageSpeed: 10 })
+  })
+})
+
+describe('a load typed in that equals our estimate', () => {
+  it('stays when the duration is corrected with it and after it', async () => {
+    const options = { isLoadEntered: true }
+    await prisma.workout.update({ where: { id }, data: { source: 'manual' } })
+    await editWorkout(userId, await read(), { durationSec: 7200, tss: 36 }, {}, undefined, options)
+    expect(await read()).toMatchObject({ durationSec: 7200, tss: 36, tssEstimate: null })
+
+    await editWorkout(userId, await read(), { durationSec: 5400 })
+    expect(await read()).toMatchObject({ durationSec: 5400, tss: 36 })
   })
 })
 
@@ -140,6 +178,52 @@ describe('a ride moved to a date with another FTP (CW-1458)', () => {
     const expected = { ftp: 250, intensity: 0.8, tss: 60, trainingLoad: 60 }
     expect(updated).toMatchObject(expected)
     expect(await read()).toMatchObject(expected)
+  })
+
+  it('takes the FTP of that date also after a load was entered', async () => {
+    await editWorkout(userId, await read(), { tss: 60, trainingLoad: 60 })
+    const updated = await editWorkout(userId, await read(), { date: movedTo })
+
+    const expected = { ftp: 250, intensity: 0.8, tss: 60, trainingLoad: 60 }
+    expect(updated).toMatchObject(expected)
+    expect(await read()).toMatchObject(expected)
+  })
+
+  it('keeps its FTP beside an entered load when no power is recorded', async () => {
+    await prisma.workoutStream.deleteMany({ where: { workoutId: id } })
+    await editWorkout(userId, await read(), { tss: 60, trainingLoad: 60 })
+    await editWorkout(userId, await read(), { date: movedTo })
+
+    expect(await read()).toMatchObject({ ftp: 200, intensity: 1, tss: 60 })
+  })
+
+  it('takes the FTP of the last date when it is moved again during the calculation', async () => {
+    const lastDate = new Date('2024-06-02T08:00:00Z')
+    await prisma.workout.create({
+      data: {
+        userId,
+        externalId: 'earliest',
+        source: 'fit_file',
+        date: new Date('2024-06-01T08:00:00Z'),
+        title: 'Earliest ride',
+        type: 'Ride',
+        durationSec: 3600,
+        ftp: 400,
+        intensity: 0.5,
+        tss: 25
+      }
+    })
+    const save = calculatedLoad.saveCalculatedLoad
+    const spy = vi
+      .spyOn(calculatedLoad, 'saveCalculatedLoad')
+      .mockImplementationOnce(async (...args) => {
+        await editWorkout(userId, await read(), { date: lastDate })
+        return save(...args)
+      })
+    await editWorkout(userId, await read(), { date: movedTo, tss: 60, trainingLoad: 60 })
+    spy.mockRestore()
+
+    expect(await read()).toMatchObject({ date: lastDate, ftp: 400, intensity: 0.5, tss: 60 })
   })
 
   it('keeps its FTP when only the time of day is corrected', async () => {

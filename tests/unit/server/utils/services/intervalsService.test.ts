@@ -101,6 +101,7 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
     upsert: vi.fn(),
     getByExternalId: vi.fn(),
     markAnalysisOutdated: vi.fn(),
+    markAnalysisOutdatedIfRemeasured: vi.fn(),
     update: vi.fn(async (id: string, data: object) => ({ id, ...data }))
   }
 }))
@@ -378,6 +379,21 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
 
     syncSpy.mockRestore()
     expect(calculateWorkoutStress).toHaveBeenCalledWith('w-thin', userId)
+  })
+
+  it('compares the values of a thin payload with those that the analysis describes', async () => {
+    const existing = { id: 'w-thin', distanceMeters: 5000, rawJson: {}, tags: [] }
+    const updated = { ...existing, distanceMeters: 10_000 }
+    vi.mocked(workoutRepository.getByExternalId).mockResolvedValue(existing as any)
+    vi.mocked(workoutRepository.update).mockResolvedValueOnce(updated as any)
+
+    const event = { activity: { id: 'i999', distance: 10_000 } }
+    await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPDATED', event)
+
+    expect(workoutRepository.markAnalysisOutdatedIfRemeasured).toHaveBeenCalledExactlyOnceWith(
+      existing,
+      updated
+    )
   })
 
   it('replaces the stored TSS when a thin payload only has a new load', async () => {

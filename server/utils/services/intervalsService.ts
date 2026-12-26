@@ -2412,6 +2412,7 @@ export const IntervalsService = {
                 keepManualEdits(deltaData, existing)
               )
               await discardAdherenceIfRemeasured(existing, updated)
+              await workoutRepository.markAnalysisOutdatedIfRemeasured(existing, updated)
               await updateWorkoutLoad(
                 userId,
                 existing.id,

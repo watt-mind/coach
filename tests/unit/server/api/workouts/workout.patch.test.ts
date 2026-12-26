@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { prisma } from '../../../../../server/utils/db'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
@@ -334,6 +335,23 @@ describe('a load of our own after an edit (CW-1392)', () => {
     vi.mocked(isDerivedTSS).mockResolvedValue(isDerived)
     await patch(body)
     expect(recalculateDerivedTSS).not.toHaveBeenCalled()
+  })
+})
+
+describe('an edit beside another one', () => {
+  it('is refused when both together are impossible', async () => {
+    vi.clearAllMocks()
+    const run = { ...workout, type: 'Run', distanceMeters: 10_000, manuallyEditedFields: [] }
+    vi.mocked(workoutRepository.getById).mockResolvedValue(run as any)
+    vi.mocked(workoutRepository.update).mockRejectedValueOnce({ code: 'P2025' })
+    vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({ ...run, durationSec: 1200 } as any)
+
+    await expect(patch({ distanceMeters: 30_000 })).rejects.toMatchObject({ statusCode: 400 })
+    expect(workoutRepository.update).toHaveBeenCalledOnce()
+    expect(vi.mocked(workoutRepository.update).mock.calls[0]![2]).toMatchObject({
+      durationSec: 3600,
+      distanceMeters: 10_000
+    })
   })
 })
 

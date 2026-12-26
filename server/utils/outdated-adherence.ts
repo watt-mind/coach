@@ -31,6 +31,18 @@ export function isMeasuredDifferently(before: MeasuredWorkout, after: MeasuredWo
   })
 }
 
+/** Whether an import changed what the analysis of a workout describes: its sport or measurements. */
+export function isAnalyzedDifferently(
+  before: MeasuredWorkout & Partial<Pick<Workout, 'type' | 'averageHr'>>,
+  after: MeasuredWorkout & Partial<Pick<Workout, 'type' | 'averageHr'>>
+) {
+  if (before.type && after.type && before.type !== after.type) return true
+  if (isMeasuredDifferently(before, after)) return true
+  const { averageHr } = after
+  if (!averageHr || before.averageHr === undefined) return false
+  return Math.abs(averageHr - (before.averageHr || 0)) > averageHr * SOURCE_TOLERANCE
+}
+
 /**
  * The comparison with the plan no longer fits the activity. An analysis that is still running cannot
  * save its result without the record. Call it after the activity is saved, or with the transaction
