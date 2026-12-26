@@ -1,5 +1,5 @@
 import { z } from 'zod/v3'
-import { parseIsoDateOrTimestamp } from '../../utils/date'
+import { getUserLocalDate, parseIsoDateOrTimestamp } from '../../utils/date'
 import { requireAuth } from '../../utils/auth-guard'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 import { bodyMeasurementService } from '../../utils/services/bodyMeasurementService'
@@ -204,9 +204,8 @@ export default defineEventHandler(async (event) => {
   if (!parsedDate) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid date' })
   }
-  const targetDate = new Date(
-    Date.UTC(parsedDate.getUTCFullYear(), parsedDate.getUTCMonth(), parsedDate.getUTCDate())
-  )
+  const targetDate =
+    date.length === 10 ? parsedDate : getUserLocalDate(user.timezone || 'UTC', parsedDate)
 
   const { record } = await wellnessRepository.upsert(
     user.id,

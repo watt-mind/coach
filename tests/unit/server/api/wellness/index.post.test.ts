@@ -51,6 +51,21 @@ describe('POST /api/wellness measurement attribution', () => {
   })
 
   it.each([
+    ['healthkit', 'Europe/Berlin', '2026-03-29T00:30:00+01:00', '2026-03-29'],
+    ['health_connect', 'America/Los_Angeles', '2026-11-01T22:30:00-08:00', '2026-11-01'],
+    ['healthkit', 'America/Los_Angeles', '2026-03-29', '2026-03-29'],
+    ['health_connect', 'Asia/Tokyo', '2026-03-29T20:00:00-04:00', '2026-03-30']
+  ])('uses the athlete day for %s in %s at %s', async (source, timezone, date, expected) => {
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1', timezone } as any)
+    vi.mocked(prisma.oAuthApp.findUnique).mockResolvedValue({ isOfficial: true } as any)
+    await upload(
+      { date, hrv: 53, rawJson: { source } },
+      { authType: 'oauth', oauthAppId: 'mobile' }
+    )
+    expect(vi.mocked(wellnessRepository.upsert).mock.calls[0]![1]).toEqual(new Date(expected))
+  })
+
+  it.each([
     ['manual', {}, {}],
     ['oauth:app-1', { authType: 'oauth', oauthAppId: 'app-1' }, {}],
     ['healthkit', { authType: 'oauth', oauthAppId: 'app-1' }, { rawJson: { source: 'healthkit' } }]
