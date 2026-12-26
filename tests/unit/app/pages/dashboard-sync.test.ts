@@ -652,7 +652,8 @@ it('replaces day-specific widgets at athlete midnight and ignores late replies',
     '/api/workouts/planned/today',
     '/api/recommendations/today',
     '/api/checkin/today',
-    '/api/workouts/planned/upcoming'
+    '/api/workouts/planned/upcoming',
+    '/api/performance/pmc'
   ]
   const requests = routes.map(() => [
     Promise.withResolvers<unknown>(),
@@ -675,22 +676,27 @@ it('replaces day-specific widgets at athlete midnight and ignores late replies',
     store.todayRecommendation = { id: 'old' }
     checkin.currentCheckin = { id: 'old' }
     page.upcomingWorkouts = [{ id: 'old' }]
-    expect(counts).toEqual([1, 1, 1, 1])
+    page.dashboardPmcData = { id: 'old' }
+    expect(counts).toEqual([1, 1, 1, 1, 1])
     await vi.advanceTimersByTimeAsync(1000)
-    expect(counts).toEqual([2, 2, 2, 2])
+    expect(counts).toEqual([2, 2, 2, 2, 2])
+    expect(page.dashboardPmcData).toBeNull()
+    expect(page.loadingDashboardPmc).toBe(true)
     expect(store.todayWorkouts).toEqual([])
     expect(store.todayRecommendation).toBeNull()
     expect(checkin.currentCheckin).toBeNull()
     expect(page.upcomingWorkouts).toEqual([])
     for (const index of [1, 0]) {
       const row = { id: index === 1 ? 'new' : 'late' }
-      const replies = [[row], row, row, { workouts: [row] }]
+      const replies = [[row], row, row, { workouts: [row] }, row]
       requests.forEach((pair, route) => pair[index]!.resolve(replies[route]))
       await flushPromises()
       expect(store.todayWorkouts).toEqual([{ id: 'new' }])
       expect(store.todayRecommendation).toEqual({ id: 'new' })
       expect(checkin.currentCheckin).toEqual({ id: 'new' })
       expect(page.upcomingWorkouts).toEqual([{ id: 'new' }])
+      expect(page.dashboardPmcData).toEqual({ id: 'new' })
+      expect(page.loadingDashboardPmc).toBe(false)
     }
   } finally {
     wrapper.unmount()

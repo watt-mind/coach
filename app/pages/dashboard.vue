@@ -571,17 +571,29 @@
     }
   }
 
+  // A sleeping tab can receive a response before its midnight timer fires.
+  function isCurrentDay(date: string) {
+    return (
+      date === dayKey.value && date === (dashboardDay(athleteZone.value) ?? dashboardDay('UTC'))
+    )
+  }
+
+  let pmcRequest = 0
   async function fetchDashboardPmc() {
+    const request = ++pmcRequest
+    const date = dayKey.value
     loadingDashboardPmc.value = true
     try {
-      dashboardPmcData.value = await ($fetch as any)('/api/performance/pmc', {
+      const data = await ($fetch as any)('/api/performance/pmc', {
         query: { days: 8, displayMode: trainingLoadDisplayMode.value }
       })
+      if (request === pmcRequest && isCurrentDay(date)) dashboardPmcData.value = data
     } catch (error) {
+      if (request !== pmcRequest || !isCurrentDay(date)) return
       console.error('Failed to fetch dashboard PMC:', error)
       dashboardPmcData.value = null
     } finally {
-      loadingDashboardPmc.value = false
+      if (request === pmcRequest) loadingDashboardPmc.value = false
     }
   }
 
@@ -613,11 +625,13 @@
     recommendationStore.todayRecommendation = null
     checkinStore.currentCheckin = null
     upcomingWorkouts.value = []
+    dashboardPmcData.value = null
     if (!hasLoadedDashboardWidgets.value) return
     void recommendationStore.fetchTodayWorkout()
     void recommendationStore.fetchTodayRecommendation()
     void checkinStore.fetchToday()
     void fetchUpcomingWorkouts()
+    void fetchDashboardPmc()
   })
 
   let nutritionRequest = 0
@@ -637,11 +651,7 @@
       return
     }
 
-    // A sleeping tab can receive a response before its midnight timer fires.
-    function isCurrent() {
-      if (request !== nutritionRequest || date !== dayKey.value) return false
-      return date === (dashboardDay(athleteZone.value) ?? dashboardDay('UTC'))
-    }
+    const isCurrent = () => request === nutritionRequest && isCurrentDay(date)
 
     loadingNutrition.value = true
     try {
