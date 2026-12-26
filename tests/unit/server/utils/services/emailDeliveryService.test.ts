@@ -6,6 +6,8 @@ import { EmailDeliveryService } from '../../../../../server/utils/services/email
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    $transaction: async (cb: (tx: unknown) => Promise<unknown>) => cb(prisma),
+    $executeRaw: vi.fn(),
     user: { findUnique: vi.fn() },
     emailSuppression: { findFirst: vi.fn() },
     emailDelivery: {
@@ -23,6 +25,52 @@ vi.mock('../../../../../server/utils/email', () => ({
 
 describe('dispatch consent revalidation', () => {
   let row: any
+  it('reserves one delivery when two workout notifications finish rendering together', async () => {
+    vi.stubEnv('DISABLE_EMAILS', 'true')
+    let created = false
+    let tail = Promise.resolve()
+    const lock = vi.mocked(prisma.$executeRaw)
+    const transaction = vi.spyOn(prisma, '$transaction').mockImplementation((async (cb: any) => {
+      let release!: () => void
+      const previous = tail
+      tail = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      try {
+        return await cb({
+          ...prisma,
+          $executeRaw: async (...args: any[]) => {
+            await previous
+            return lock(...(args as [any]))
+          }
+        })
+      } finally {
+        release()
+      }
+    }) as any)
+    vi.mocked(prisma.emailDelivery.findFirst).mockImplementation(() => (created ? row : null))
+    vi.mocked(prisma.emailDelivery.create).mockImplementation(() => {
+      created = true
+      return row
+    })
+    await Promise.all(
+      ['Ride 1', 'Ride 2'].map((workoutTitle) =>
+        EmailDeliveryService.runSendEmail({
+          userId: user.id,
+          templateKey: 'WorkoutAnalysisReady',
+          eventKey: 'ready',
+          idempotencyKey: workoutTitle,
+          audience: 'ENGAGEMENT',
+          subject: 'Ready',
+          props: { workoutTitle }
+        })
+      )
+    )
+    transaction.mockRestore()
+    expect(lock).toHaveBeenCalledTimes(2)
+    expect(lock.mock.calls[0]![1]).toBe('email-cooldown:user-1:WORKOUT_INSIGHTS')
+    expect(prisma.emailDelivery.create).toHaveBeenCalledTimes(1)
+  })
   let user: any
   let suppression: any
   const send = vi.fn()
