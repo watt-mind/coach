@@ -49,7 +49,7 @@ const PLANT = list('vegan, plant based, veggie, vegetarian, meatless, meat free'
 const PEANUT: Rule = {
   local: [t.PEANUT_TERMS],
   terms: list(
-    'peanut, groundnut, ground nut, monkey nut, nut, nut butter, peanutbutter, satay, trail mix, pad thai'
+    'peanut, groundnut, ground nut, monkey nut, nut, nut butter, peanutbutter, satay, trail mix, pad thai, gado gado, kung pao'
   ),
   safe: list('pine nut, brazil nut, tiger nut'),
   stems: ['peanut\\p{L}*']
@@ -59,7 +59,7 @@ const TREE_NUT: Rule = {
   local: [t.TREE_NUT_TERMS],
   labels: [t.NUT_FREE_LABELS],
   terms: list(
-    'nut, tree nut, almond, almondmilk, walnut, cashew, pecan, pistachio, hazelnut, macadamia, chestnut, marzipan, praline, nutella, gianduja, nougat, frangipane, pesto, trail mix, granola, muesli'
+    'nut, tree nut, almond, almondmilk, walnut, cashew, pecan, pistachio, hazelnut, macadamia, chestnut, marzipan, praline, nutella, gianduja, nougat, frangipane, pesto, trail mix, granola, muesli, baklava, amaretto, amaretti, korma, bakewell'
   ),
   safe: list('water chestnut, tiger nut'),
   qualifiers: ['nut free'],
@@ -73,7 +73,7 @@ const DAIRY: Rule = {
   local: [t.DAIRY_TERMS],
   labels: [t.DAIRY_FREE_LABELS, t.PLANT_LABELS],
   terms: list(
-    'milk, dairy, butter, buttermilk, cream, cheese, cheesecake, yoghurt, yogurt, yoghourt, whey, casein, ghee, curd, kefir, milkshake, parmesan, mozzarella, cheddar, feta, ricotta, halloumi, mascarpone, paneer, quark, skyr, labneh, gouda, brie, camembert, pecorino, gruyere, emmental, provolone, burrata, fromage, queso, custard, pudding, gelato, creme fraiche, latte, cappuccino, white chocolate, tzatziki, raita, alfredo, bechamel, pesto'
+    'milk, dairy, butter, buttermilk, cream, cheese, cheesecake, yoghurt, yogurt, yoghourt, whey, casein, ghee, curd, kefir, milkshake, parmesan, mozzarella, cheddar, feta, ricotta, halloumi, mascarpone, paneer, quark, skyr, labneh, gouda, brie, camembert, pecorino, gruyere, emmental, provolone, burrata, fromage, queso, custard, pudding, gelato, creme fraiche, latte, cappuccino, white chocolate, tzatziki, raita, alfredo, bechamel, pesto, roquefort, stilton, gorgonzola, manchego, comte, raclette, havarti, taleggio, fontina, panna cotta, tiramisu, half and half, lassi, ghi'
   ),
   safe: [
     ...pairs(
@@ -85,7 +85,7 @@ const DAIRY: Rule = {
       'butter'
     ),
     ...list(
-      'butter bean, butter lettuce, cream of tartar, almondmilk, soymilk, soyamilk, oatmilk, ricemilk, coconutmilk, cashewmilk, hempmilk'
+      'butter bean, butter lettuce, cream of tartar, cream of rice, cream of wheat, almondmilk, soymilk, soyamilk, oatmilk, ricemilk, coconutmilk, cashewmilk, hempmilk'
     )
   ],
   qualifiers: list('dairy free, non dairy, vegan, plant based'),
@@ -104,7 +104,7 @@ const EGG: Rule = {
   local: [t.EGG_TERMS],
   labels: [t.EGG_FREE_LABELS, t.PLANT_LABELS],
   terms: list(
-    'egg, eggwhite, eggnog, mayonnaise, mayo, aioli, meringue, omelette, omelet, frittata, quiche, custard, hollandaise, albumen, brioche, french toast, pancake, waffle, crepe'
+    'egg, eggwhite, eggnog, mayonnaise, mayo, aioli, meringue, omelette, omelet, frittata, quiche, custard, hollandaise, albumen, brioche, french toast, pancake, waffle, crepe, yolk, shakshuka, carbonara, tamagoyaki, pavlova, souffle, tiramisu, tartar sauce, bearnaise, remoulade'
   ),
   safe: list('flax egg, chia egg'),
   qualifiers: list('egg free, vegan, plant based'),
@@ -115,7 +115,7 @@ const WHEAT: Rule = {
   local: [t.WHEAT_TERMS],
   labels: [t.GLUTEN_FREE_LABELS],
   terms: list(
-    'wheat, wholewheat, wholemeal, flour, bread, breadcrumb, pasta, spaghetti, penne, macaroni, fusilli, linguine, fettuccine, tagliatelle, lasagne, lasagna, ravioli, tortellini, rigatoni, vermicelli, soba, orzo, gnocchi, noodle, udon, ramen, couscous, semolina, durum, bulgur, spelt, farro, freekeh, kamut, einkorn, seitan, bagel, baguette, ciabatta, focaccia, sourdough, brioche, croissant, bun, roll, toast, sandwich, burger, wrap, tortilla, burrito, quesadilla, pita, pitta, naan, chapati, roti, flatbread, pizza, cracker, crouton, panko, pretzel, biscuit, cookie, cake, brownie, muffin, pancake, waffle, crepe, crumpet, scone, pastry, pie, doughnut, donut, dumpling, granola, muesli, cereal, soy sauce, teriyaki'
+    'wheat, wholewheat, wholemeal, flour, bread, breadcrumb, pasta, spaghetti, penne, macaroni, fusilli, linguine, fettuccine, tagliatelle, lasagne, lasagna, ravioli, tortellini, rigatoni, vermicelli, soba, orzo, gnocchi, noodle, udon, ramen, couscous, semolina, durum, bulgur, spelt, farro, freekeh, kamut, einkorn, seitan, bagel, baguette, ciabatta, focaccia, sourdough, brioche, croissant, bun, roll, toast, sandwich, burger, wrap, tortilla, burrito, quesadilla, pita, pitta, naan, chapati, roti, flatbread, pizza, cracker, crouton, panko, pretzel, biscuit, cookie, cake, brownie, muffin, pancake, waffle, crepe, crumpet, scone, pastry, pie, doughnut, donut, dumpling, granola, muesli, cereal, soy sauce, teriyaki, hoisin, ponzu, shoyu, filo, phyllo, tabbouleh, tempura, wonton, gyoza, samosa, empanada, strudel, triticale, farfalle, conchiglie, pappardelle, cannelloni, bucatini'
   ),
   safe: [
     ...list('lettuce wrap, rice paper wrap, corn tortilla, corn cake'),
@@ -132,7 +132,7 @@ const WHEAT: Rule = {
 }
 
 const GLUTEN = extend(WHEAT, {
-  terms: list('gluten, barley, rye, malt, beer'),
+  terms: list('gluten, barley, rye, malt, beer, cornflake, corn flake'),
   always: list('gluten, barley, rye, malt'),
   local: [t.GLUTEN_TERMS]
 })
@@ -141,16 +141,16 @@ const SOY: Rule = {
   local: [t.SOY_TERMS],
   labels: [t.SOY_FREE_LABELS],
   terms: list(
-    'soy, soya, soybean, soymilk, tofu, tempeh, edamame, miso, tamari, natto, teriyaki, soy sauce'
+    'soy, soya, soybean, soymilk, tofu, tempeh, edamame, miso, tamari, natto, teriyaki, soy sauce, hoisin, ponzu, shoyu, okara, tvp, textured vegetable protein'
   ),
   stems: ['soy\\p{L}*']
 }
 
 const FISH: Rule = {
   local: [t.FISH_TERMS],
-  labels: [t.PLANT_LABELS],
+  labels: [t.PLANT_LABELS, t.VEGETARIAN_LABELS],
   terms: list(
-    'fish, salmon, tuna, cod, haddock, trout, mackerel, sardine, anchovy, herring, kipper, tilapia, basa, halibut, sea bass, seabass, bass, bream, snapper, mahi mahi, swordfish, pollock, hake, sole, plaice, flounder, carp, catfish, perch, pike, monkfish, barramundi, branzino, sprat, whitebait, eel, surimi, roe, caviar, worcestershire, caesar, sushi'
+    'fish, salmon, tuna, cod, haddock, trout, mackerel, sardine, anchovy, herring, kipper, tilapia, basa, halibut, sea bass, seabass, bass, bream, snapper, mahi mahi, swordfish, pollock, hake, sole, plaice, flounder, carp, catfish, perch, pike, monkfish, barramundi, branzino, sprat, whitebait, eel, surimi, roe, caviar, worcestershire, caesar, sushi, sashimi, lox, gravlax, bonito, unagi, ikura, dashi, nam pla, bouillabaisse, ceviche, poke bowl, arctic char, turbot, pilchard, pollack, hoki, grouper, sturgeon, whiting, marlin, mullet, taramasalata'
   ),
   // Shellfish is a separate allergy
   safe: list('shellfish, crayfish, crawfish, cuttlefish'),
@@ -160,9 +160,9 @@ const FISH: Rule = {
 
 const SHELLFISH: Rule = {
   local: [t.SHELLFISH_TERMS],
-  labels: [t.PLANT_LABELS],
+  labels: [t.PLANT_LABELS, t.VEGETARIAN_LABELS],
   terms: list(
-    'shellfish, seafood, shrimp, prawn, crab, lobster, crayfish, crawfish, langoustine, scampi, mussel, clam, oyster, scallop, squid, calamari, octopus, cuttlefish, krill, cockle, whelk'
+    'shellfish, seafood, shrimp, prawn, crab, lobster, crayfish, crawfish, langoustine, scampi, mussel, clam, oyster, scallop, squid, calamari, octopus, cuttlefish, krill, cockle, whelk, surimi, abalone, conch, periwinkle, cioppino, bouillabaisse, paella, bisque, ebi, xo sauce'
   ),
   safe: list('oyster mushroom'),
   qualifiers: PLANT,
@@ -172,15 +172,19 @@ const SHELLFISH: Rule = {
 const SESAME: Rule = {
   local: [t.SESAME_TERMS],
   terms: list(
-    'sesame, tahini, hummus, houmous, halva, halvah, zaatar, za atar, gomasio, baba ganoush, falafel'
+    'sesame, tahini, hummus, houmous, halva, halvah, zaatar, za atar, gomasio, baba ganoush, falafel, furikake, dukkah, benne seed'
   )
 }
 
 const MUSTARD: Rule = {
-  local: [t.MUSTARD_TERMS], terms: list('mustard, dijon, mayonnaise, mayo') }
+  local: [t.MUSTARD_TERMS],
+  terms: list('mustard, dijon, mayonnaise, mayo, remoulade, piccalilli')
+}
 
 const CELERY: Rule = {
-  local: [t.CELERY_TERMS], terms: list('celery, celeriac, stock, broth, bouillon') }
+  local: [t.CELERY_TERMS],
+  terms: list('celery, celeriac, stock, broth, bouillon, mirepoix')
+}
 
 const FRUCTOSE: Rule = {
   local: [t.FRUCTOSE_TERMS],
@@ -239,7 +243,7 @@ const ALCOHOL: Rule = {
   local: [t.ALCOHOL_TERMS],
   labels: [t.ALCOHOL_FREE_LABELS],
   terms: list(
-    'alcohol, wine, beer, lager, ale, stout, cider, rum, vodka, whisky, whiskey, bourbon, gin, brandy, tequila, liqueur, champagne, prosecco, sherry, vermouth, sake, mirin, cocktail'
+    'alcohol, wine, beer, lager, ale, stout, cider, rum, vodka, whisky, whiskey, bourbon, gin, brandy, tequila, liqueur, champagne, prosecco, sherry, vermouth, sake, mirin, cocktail, cognac, schnapps, kirsch, kahlua, baileys, amaretto, limoncello, grappa, soju, calvados, sangria'
   ),
   safe: [
     ...list('ginger beer, ginger ale, root beer, wine vinegar, cider vinegar'),
@@ -296,9 +300,9 @@ const SODA: Rule = {
 
 const PORK: Rule = {
   local: [t.PORK_TERMS],
-  labels: [t.PLANT_LABELS],
+  labels: [t.PLANT_LABELS, t.VEGETARIAN_LABELS],
   terms: list(
-    'pork, ham, bacon, prosciutto, pancetta, guanciale, mortadella, salami, chorizo, pepperoni, sausage, hot dog, lard, gelatin, gelatine'
+    'pork, ham, bacon, prosciutto, pancetta, guanciale, mortadella, salami, chorizo, pepperoni, sausage, hot dog, lard, lardo, lardon, gammon, nduja, soppressata, frankfurter, carbonara, gelatin, gelatine'
   ),
   safe: pairs('turkey, chicken, beef', 'bacon, sausage, ham, salami, chorizo, pepperoni, hot dog'),
   qualifiers: PLANT
@@ -306,15 +310,21 @@ const PORK: Rule = {
 
 const OTHER_RED_MEAT: Rule = {
   local: [t.RED_MEAT_TERMS],
-  labels: [t.PLANT_LABELS],
+  labels: [t.PLANT_LABELS, t.VEGETARIAN_LABELS],
   terms: list(
-    'meat, beef, steak, lamb, veal, venison, bison, goat, mutton, meatball, mince, burger'
+    'meat, beef, steak, lamb, veal, venison, bison, goat, mutton, meatball, meatloaf, mince, burger, sirloin, brisket, ribeye, rib eye, tenderloin, filet mignon, rib, oxtail, jerky, kebab, gyros, doner, pastrami, bresaola, rabbit, liver, haggis, bone broth, bolognese'
   ),
   safe: [
-    ...pairs('turkey, chicken', 'burger, meatball, mince'),
+    ...pairs(
+      'turkey, chicken',
+      'burger, meatball, meatloaf, mince, tenderloin, jerky, kebab, liver'
+    ),
+    ...pairs('lentil, mushroom, soy', 'bolognese'),
     ...pairs('tuna, salmon, swordfish, cauliflower', 'steak'),
     ...pairs('goat, goats', 'cheese, milk, yoghurt, yogurt'),
-    ...list('salmon burger, fish burger, bean burger, beef tomato, white meat')
+    ...list(
+      'salmon burger, fish burger, bean burger, beef tomato, white meat, celery rib, pork tenderloin, pork rib'
+    )
   ],
   qualifiers: PLANT,
   stems: ['(?:ham|cheese|beef)burger\\p{L}*']
@@ -324,7 +334,11 @@ const RED_MEAT = [PORK, OTHER_RED_MEAT]
 
 const POULTRY: Rule = {
   local: [t.POULTRY_TERMS],
-  labels: [t.PLANT_LABELS], terms: list('chicken, turkey, duck, goose, poultry'), qualifiers: PLANT }
+  labels: [t.PLANT_LABELS, t.VEGETARIAN_LABELS],
+  terms: list('chicken, turkey, duck, goose, poultry, quail, pheasant, foie gras'),
+  safe: list('chicken egg, duck egg, quail egg'),
+  qualifiers: PLANT
+}
 
 // Lists of rules are matched one by one, so a phrase that is safe for one kind of food ("salmon
 // burger" is not red meat) cannot hide it from another.
@@ -439,8 +453,7 @@ const FOOD_WORDS = `(?<=^|[,;|]\\s*)(?!\\S*\\s*(?:${stripAccents(CONNECTORS)})(?
  * One food of up to three words with a "free from" label in parentheses. Longer or combined names
  * don't match, because the label may not cover all of it.
  */
-const labelledFood = (label: string) =>
-  new RegExp(`${FOOD_WORDS}\\(\\s*(${label})\\s*\\)`, 'giu')
+const labelledFood = (label: string) => new RegExp(`${FOOD_WORDS}\\(\\s*(${label})\\s*\\)`, 'giu')
 
 const LABELLED_BEFORE = labelledFood(
   `(?:gluten|wheat|dairy|lactose|egg|nut)[\\s-]free|${labelPattern('before')}`
@@ -456,7 +469,9 @@ function normalize(text: string): string {
       .replace(LABELLED_AFTER, '$1 $2')
       .toLowerCase()
       .replace(/œ/g, 'oe')
-      .replace(/['’]/g, '')
+      // French and Italian elisions: "beurre d'arachide", "pasta all'uovo"
+      .replace(/(?<!\p{L})(l|d|un|all|dell|nell|sull|dall|coll)['’`´ʼ](?=\p{L})/gu, '$1 ')
+      .replace(/['’`´ʼ]/g, '')
       .replace(/&/g, ' and ')
       .replace(/[-_]/g, ' ')
       .replace(/[^\p{L}\p{N}\s]/gu, ' | ')
@@ -534,10 +549,7 @@ function compile(rule: Rule): (text: string) => boolean {
     ...words,
     ...always
   ]
-  const present = new RegExp(
-    [...(whole.length ? [wholeWord(whole)] : []), ...cjk].join('|'),
-    'u'
-  )
+  const present = new RegExp([...(whole.length ? [wholeWord(whole)] : []), ...cjk].join('|'), 'u')
 
   return (text) => present.test(removals.reduce((rest, safe) => rest.replace(safe, ' | '), text))
 }
@@ -565,7 +577,10 @@ export function namesExcludedFood(texts: unknown[], values: string[]): boolean {
     if (matchers) return matchers.some((matches) => matches(text))
 
     const literal = normalize(value)
-    return literal.length >= 3 && text.includes(literal)
+    // One Japanese or Chinese character can be a whole food
+    const long =
+      literal.length >= 3 || /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(literal)
+    return long && text.includes(literal)
   })
 }
 
