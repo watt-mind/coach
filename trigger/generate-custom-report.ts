@@ -141,7 +141,8 @@ ${formatAthleteIdentity(user)}
 
   if (config.dataType === 'workouts' || config.dataType === 'both') {
     prompt += `\nWORKOUTS${config.workoutTypes?.length > 0 ? ` (${config.workoutTypes.join(', ')})` : ''}:\n`
-    prompt += buildWorkoutSummary(workouts, timezone, user?.distanceUnits) + '\n'
+    prompt +=
+      buildWorkoutSummary(workouts, timezone, user?.distanceUnits, user?.temperatureUnits) + '\n'
   }
 
   if (config.dataType === 'nutrition' || config.dataType === 'both') {
@@ -218,7 +219,8 @@ export const generateCustomReportTask = task({
           language: true,
           name: true,
           nickname: true,
-          distanceUnits: true
+          distanceUnits: true,
+          temperatureUnits: true
         }
       })
 

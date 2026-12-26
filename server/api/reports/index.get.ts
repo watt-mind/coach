@@ -1,4 +1,5 @@
 import { requireAuth } from '../../utils/auth-guard'
+import { coveredDays } from '../../utils/report-period'
 
 defineRouteMeta({
   openAPI: {
@@ -48,6 +49,8 @@ defineRouteMeta({
                   updatedAt: { type: 'string', format: 'date-time' },
                   dateRangeStart: { type: 'string', format: 'date-time' },
                   dateRangeEnd: { type: 'string', format: 'date-time' },
+                  coveredFrom: { type: 'string', format: 'date-time' },
+                  coveredTo: { type: 'string', format: 'date-time' },
                   modelVersion: { type: 'string', nullable: true },
                   analysisJson: { type: 'object', nullable: true }
                 }
@@ -112,6 +115,7 @@ export default defineEventHandler(async (event) => {
       dateRangeStart: true,
       dateRangeEnd: true,
       modelVersion: true,
+      nutrition: { select: { nutrition: { select: { date: true } } } },
       // The athlete profile requests one historical report and renders its full analysis.
       analysisJson: type === 'ATHLETE_PROFILE' && limit === 1
     }
@@ -139,10 +143,11 @@ export default defineEventHandler(async (event) => {
   const usageMap = new Map(llmUsages.map((u) => [u.entityId, u]))
 
   // Attach usage data to reports
-  return reports.map((report) => {
+  return reports.map(({ nutrition, ...report }) => {
     const usage = usageMap.get(report.id)
     return {
       ...report,
+      ...coveredDays(report.type, nutrition),
       llmUsageId: usage?.id,
       feedback: usage?.feedback,
       feedbackText: usage?.feedbackText

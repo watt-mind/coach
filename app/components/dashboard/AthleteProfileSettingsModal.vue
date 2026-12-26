@@ -154,7 +154,7 @@
   import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
   import { moveItem } from '~/utils/reorder'
   import { useDebounceFn } from '@vueuse/core'
-  import { formatHeight, formatPace } from '~/utils/metrics'
+  import { formatHeight, formatPace, formatSkinTemperature } from '~/utils/metrics'
 
   const { t } = useTranslate('dashboard')
   const isOpen = defineModel<boolean>('open', { default: false })
@@ -484,7 +484,12 @@
         ? `${userStore.profile.recentSystolic}/${userStore.profile.recentDiastolic}`
         : '?'
     if (key === 'respiration') return (userStore.profile.recentRespiration || '?') + ' brpm'
-    if (key === 'skinTemp') return (userStore.profile.recentSkinTemp || '?') + '°C'
+    if (key === 'skinTemp') {
+      const { recentSkinTemp, temperatureUnits } = userStore.profile
+      return recentSkinTemp == null
+        ? '?'
+        : formatSkinTemperature(recentSkinTemp, temperatureUnits || 'Celsius')
+    }
     if (key === 'vo2max') return userStore.profile.recentVo2max || '?'
 
     return '?'

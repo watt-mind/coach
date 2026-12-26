@@ -512,6 +512,7 @@
 <script setup lang="ts">
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
+  import { searchKey } from '~/utils/search-key'
   import TrainingPlanFolderSelector from '~/components/plans/library/TrainingPlanFolderSelector.vue'
   import PastPlans from '~/components/plans/library/PastPlans.vue'
   import PlanUseModal from '~/components/plans/library/PlanUseModal.vue'
@@ -631,13 +632,13 @@
 
   const filteredPlans = computed(() => {
     let result = planItems.value
-    const query = searchQuery.value.trim().toLowerCase()
+    const query = searchKey(searchQuery.value.trim())
     if (query) {
       result = result.filter(
         (p: any) =>
-          p.name?.toLowerCase().includes(query) ||
-          p.description?.toLowerCase().includes(query) ||
-          p.goal?.title?.toLowerCase().includes(query)
+          searchKey(p.name).includes(query) ||
+          searchKey(p.description).includes(query) ||
+          searchKey(p.goal?.title).includes(query)
       )
     }
     return result

@@ -319,7 +319,8 @@ export async function runRecommendTodayActivity(
         nutritionTrackingEnabled: true,
         aiAutoAnalyzeReadiness: true,
         aiConsentGranted: true,
-        distanceUnits: true
+        distanceUnits: true,
+        temperatureUnits: true
       }
     })
 
@@ -1008,10 +1009,10 @@ ${mealTargetContextText}
 ${checkinsSummary}
 
 TODAY'S COMPLETED TRAINING:
-${todaysWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, todaysWorkouts), userTimezone, user?.distanceUnits) : 'None so far'}
+${todaysWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, todaysWorkouts), userTimezone, user?.distanceUnits, user?.temperatureUnits) : 'None so far'}
 
 RECENT TRAINING (Last 7 days):
-${pastWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, pastWorkouts), userTimezone, user?.distanceUnits) : 'No recent workouts'}
+${pastWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, pastWorkouts), userTimezone, user?.distanceUnits, user?.temperatureUnits) : 'No recent workouts'}
 
 ${
   userFeedback

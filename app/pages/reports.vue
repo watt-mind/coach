@@ -239,7 +239,7 @@
                       </div>
                     </td>
                     <td class="px-3 py-4 lg:px-6 whitespace-nowrap text-sm text-toned">
-                      {{ formatDateRange(report.dateRangeStart, report.dateRangeEnd) }}
+                      {{ formatDateRange(report) }}
                     </td>
                     <td class="px-3 py-4 lg:px-6 whitespace-nowrap text-sm">
                       <span :class="getStatusBadgeClass(report.status)">
@@ -299,7 +299,7 @@
                       </NuxtLink>
                     </h2>
                     <p class="mt-0.5 text-sm text-muted">
-                      {{ formatDateRange(report.dateRangeStart, report.dateRangeEnd) }}
+                      {{ formatDateRange(report) }}
                     </p>
                     <span
                       v-if="report.status !== 'COMPLETED'"
@@ -349,7 +349,7 @@
   const templates = ref<any[]>([])
   const loadingTemplates = ref(false)
   const toast = useToast()
-  const { formatDate: baseFormatDate, formatDateTime } = useFormat()
+  const { formatDate: baseFormatDate, formatDateUTC, formatDateTime } = useFormat()
 
   const reportStore = useReportStore()
 
@@ -514,9 +514,11 @@
     return `${baseClass} bg-muted text-muted`
   }
 
-  const formatDateRange = (start: string, end: string) => {
-    const startDateStr = baseFormatDate(start, 'MMM d')
-    const endDateStr = baseFormatDate(end, 'MMM d, yyyy')
+  const formatDateRange = (report: any) => {
+    // Calendar days stay as they are; the stored instants are read in the athlete's zone
+    const format = report.coveredFrom ? formatDateUTC : baseFormatDate
+    const startDateStr = format(report.coveredFrom || report.dateRangeStart, 'MMM d')
+    const endDateStr = format(report.coveredTo || report.dateRangeEnd, 'MMM d, yyyy')
     return `${startDateStr} - ${endDateStr}`
   }
 </script>

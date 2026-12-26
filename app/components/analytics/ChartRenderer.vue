@@ -91,14 +91,13 @@
 
   const theme = useTheme()
   const { units: distanceUnits } = useDistanceUnits()
+  const userStore = useUserStore()
+  const localize = (value: number, unit: string) =>
+    localizeChartValue(value, unit, distanceUnits.value, userStore.profile?.weightUnits)
   // Internal names of values without a unit; the legend already names what is shown.
   const UNITLESS = ['load', 'score', 'duration', 'sessions']
   const axisTitle = (unit = '') =>
-    UNITLESS.includes(unit)
-      ? ''
-      : unit === 'tss'
-        ? 'TSS'
-        : localizeChartValue(0, unit, distanceUnits.value).unit
+    UNITLESS.includes(unit) ? '' : unit === 'tss' ? 'TSS' : localize(0, unit).unit
   const isZoomLoaded = ref(false)
   const chartRef = ref<any>(null)
   /** The zoom plugin reports a reset like a zoom by the athlete, who then would have picked a range. */
@@ -173,7 +172,7 @@
 
   function formatUnitValue(rawValue: number | null | undefined, unit = '') {
     if (rawValue === null || rawValue === undefined || Number.isNaN(rawValue)) return '—'
-    const { value, unit: shown } = localizeChartValue(Number(rawValue), unit, distanceUnits.value)
+    const { value, unit: shown } = localize(Number(rawValue), unit)
 
     if (unit === 'duration') {
       if (Math.abs(value) >= 3600) return `${formatNumber(value / 3600, 1)} h`
@@ -210,7 +209,7 @@
   function formatAxisTick(value: number | string, rawUnit = '', ticks: { value: number }[] = []) {
     const raw = Number(value)
     if (Number.isNaN(raw)) return String(value)
-    const { value: numeric, unit } = localizeChartValue(raw, rawUnit, distanceUnits.value)
+    const { value: numeric, unit } = localize(raw, rawUnit)
 
     if (unit === 'duration') {
       if (Math.abs(numeric) >= 3600) return `${roundValue(numeric / 3600)} h`

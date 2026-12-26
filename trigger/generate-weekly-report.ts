@@ -277,7 +277,8 @@ export const generateWeeklyReportTask = task({
             maxHr: true,
             language: true,
             uiLanguage: true,
-            distanceUnits: true
+            distanceUnits: true,
+            temperatureUnits: true
           }
         }),
         prisma.goal.findMany({
@@ -380,7 +381,7 @@ ${formatAthleteIdentity(aiSettings)}
 - W/kg: ${user?.ftp && effectiveWeight.value ? (user.ftp / effectiveWeight.value).toFixed(2) : 'Unknown'}
 
 WORKOUTS (Last 7 days):
-${buildWorkoutSummary(workouts, timezone, user?.distanceUnits)}
+${buildWorkoutSummary(workouts, timezone, user?.distanceUnits, user?.temperatureUnits)}
 
 PLANNED SESSIONS OF THE PERIOD:
 ${hasPlan ? describeSchedule(schedule, today, interruptions) : 'No sessions were planned. Do not judge adherence to a plan.'}

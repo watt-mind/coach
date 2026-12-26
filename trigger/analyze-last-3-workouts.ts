@@ -82,7 +82,7 @@ ${formatAthleteIdentity(user)}
 
   prompt += `
 RECENT WORKOUTS (Last 3 Cycling Sessions):
-${buildWorkoutSummary(workouts, timezone, user?.distanceUnits)}
+${buildWorkoutSummary(workouts, timezone, user?.distanceUnits, user?.temperatureUnits)}
 
 ANALYSIS FOCUS:
 1. **Training Progression**: Are they building fitness effectively? Getting stronger or showing fatigue?
@@ -232,7 +232,8 @@ export const analyzeLast3WorkoutsTask = task({
           language: true,
           name: true,
           nickname: true,
-          distanceUnits: true
+          distanceUnits: true,
+          temperatureUnits: true
         }
       })
 

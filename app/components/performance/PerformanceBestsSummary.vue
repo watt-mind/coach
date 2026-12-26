@@ -41,6 +41,7 @@
   const { t } = useTranslate('performance')
   const { t: tp } = useTranslate('profile')
   const { formatLocalizedDate } = useLocalizedDate()
+  const { formatUserDate, timezone } = useFormat()
   const { elevationUnit, elevationValue } = useDistanceUnits()
 
   const props = defineProps<{
@@ -76,11 +77,12 @@
 
   /** The year shows only for a best of an earlier year. */
   function bestDate(date: string) {
-    const thisYear = new Date(date).getFullYear() === new Date().getFullYear()
+    const yearOf = (value: string | Date) => formatUserDate(value, timezone.value, 'yyyy')
     return formatLocalizedDate(date, {
       month: 'short',
       day: 'numeric',
-      year: thisYear ? undefined : 'numeric'
+      year: yearOf(date) === yearOf(new Date()) ? undefined : 'numeric',
+      timeZone: timezone.value
     })
   }
 

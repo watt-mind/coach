@@ -105,6 +105,8 @@ const SERIES_KEYS: Record<string, string> = {
   'Ending Fluid Deficit': 'series_ending_fluid_deficit'
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
 /** Names that carry a number. */
 const NUMBERED: Array<[RegExp, string]> = [
   [/^Athlete (\d+)$/, 'series_athlete_n'],
@@ -152,6 +154,20 @@ const FIELD_KEYS: Record<string, string> = {
 
 export function useSeriesText() {
   const { t } = useTranslate('analytics')
+  const { formatLocalizedDate } = useLocalizedDate()
+
+  /** The API writes the day of a workout as `Mar 3`. */
+  const day = (text: string) => {
+    const [, name = '', dayOfMonth] = /^([A-Z][a-z]{2}) (\d{1,2})$/.exec(text) ?? []
+    const month = MONTHS.indexOf(name)
+    if (month < 0) return text
+    // A leap year, so that Feb 29 stays in February
+    return formatLocalizedDate(new Date(Date.UTC(2024, month, Number(dayOfMonth))), {
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC'
+    })
+  }
 
   const translate = (key: string, fallback: string, params?: Record<string, string>) => {
     const translated = t.value(key, params)
@@ -181,7 +197,11 @@ export function useSeriesText() {
       return translate('series_30s_avg_field', label, { field })
     }
     // `Watts · Mar 3 · workout · athlete`
-    if (parts.length >= 4) return [known(first), ...rest].join(' · ')
+    if (parts.length >= 4) {
+      return [known(first), day(rest[0]!), ...rest.slice(1)].join(' · ')
+    }
+    // `Mar 3 · workout · athlete`
+    if (parts.length === 3) return [day(first), ...rest].join(' · ')
     // `athlete · Average Power`
     if (parts.length === 2) return `${first} · ${known(rest[0]!)}`
     return label

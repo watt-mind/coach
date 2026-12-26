@@ -569,7 +569,8 @@ export async function runGenerateAthleteProfile(
           lthr: true,
           sex: true,
           language: true,
-          distanceUnits: true
+          distanceUnits: true,
+          temperatureUnits: true
         }
       }),
       workoutRepository
@@ -911,7 +912,7 @@ WORKOUT INSIGHTS (from AI analysis):
 ${workoutInsights || 'No detailed workout analysis available'}
 
 RECENT TRAINING DETAILS (Last 20 sessions):
-${buildWorkoutSummary(await correctWorkoutLoads(userId, recentWorkouts), timezone, user?.distanceUnits)}
+${buildWorkoutSummary(await correctWorkoutLoads(userId, recentWorkouts), timezone, user?.distanceUnits, user?.temperatureUnits)}
 
 RECOVERY METRICS:
 ${wellnessSummary}${wellnessAnalysisSummary}

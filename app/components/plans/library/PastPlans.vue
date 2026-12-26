@@ -77,6 +77,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { searchKey } from '~/utils/search-key'
   import PlanOverviewModal from '~/components/plans/PlanOverviewModal.vue'
 
   /** The plans an athlete finished, stopped or never started. The active one is on the plan page. */
@@ -101,11 +102,11 @@
 
   const isExpanded = ref(false)
   const shownPlans = computed(() => {
-    const query = props.search?.trim().toLowerCase()
+    const query = searchKey(props.search?.trim())
     return (data.value || []).filter(
       (plan: any) =>
         !plan.isTemplate &&
-        (!query || `${plan.name || ''} ${plan.goal?.title || ''}`.toLowerCase().includes(query))
+        (!query || searchKey(`${plan.name || ''} ${plan.goal?.title || ''}`).includes(query))
     )
   })
   const visiblePlans = computed(() =>

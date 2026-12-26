@@ -98,8 +98,13 @@ export function chartUnitForField(unit: string, field: string | null | undefined
 export function localizeChartValue(
   value: number,
   unit: string,
-  units: Units
+  units: Units,
+  weightUnits?: string | null
 ): { value: number; unit: string } {
+  if (unit === 'kg') {
+    const weight = bodyWeightUnit(weightUnits)
+    return { value: value / weight.factor, unit: weight.label }
+  }
   const imperial = usesImperialDistance(units)
   if (unit === 'elevation') {
     return imperial ? { value: convertElevation(value, units), unit: 'ft' } : { value, unit: 'm' }
