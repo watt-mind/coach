@@ -53,6 +53,7 @@ describe('GET /api/admin/stats/llm/quotas', () => {
             subscriptionPeriodEnd: null,
             trialEndsAt: null,
             timezone: 'UTC',
+            operation: 'chat',
             used: 5
           },
           {
@@ -64,6 +65,7 @@ describe('GET /api/admin/stats/llm/quotas', () => {
             subscriptionPeriodEnd: null,
             trialEndsAt: null,
             timezone: 'UTC',
+            operation: 'chat',
             used: 4
           },
           {
@@ -75,6 +77,7 @@ describe('GET /api/admin/stats/llm/quotas', () => {
             subscriptionPeriodEnd: null,
             trialEndsAt: null,
             timezone: 'UTC',
+            operation: 'chat',
             used: 4
           }
         ])
@@ -92,6 +95,7 @@ describe('GET /api/admin/stats/llm/quotas', () => {
             subscriptionPeriodEnd: null,
             trialEndsAt: null,
             timezone: 'UTC',
+            operation: 'daily_checkin',
             createdAt: new Date('2026-04-14T23:30:00.000Z')
           },
           {
@@ -103,6 +107,7 @@ describe('GET /api/admin/stats/llm/quotas', () => {
             subscriptionPeriodEnd: null,
             trialEndsAt: null,
             timezone: 'UTC',
+            operation: 'daily_checkin',
             createdAt: new Date('2026-04-15T01:00:00.000Z')
           }
         ])

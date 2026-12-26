@@ -1,10 +1,8 @@
 import { defineEventHandler, createError } from 'h3'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
-import type { SubscriptionTier } from '@prisma/client'
-import { Prisma } from '@prisma/client'
 import { webhookQueue, pingQueue } from '../../utils/queue'
-import { QUOTA_REGISTRY, quotaUsageOperations } from '../../utils/quotas/registry'
+import { countUniqueNearLimitUsers, getAdminQuotaNearLimits } from '../../utils/admin-quota-usage'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -17,33 +15,9 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Quota Near Limit Check
-  const nearLimitChecks: Promise<any[]>[] = []
-  const validDbTiers = ['FREE', 'SUPPORTER', 'PRO']
-
-  for (const tier of Object.keys(QUOTA_REGISTRY) as SubscriptionTier[]) {
-    if (!validDbTiers.includes(tier)) continue
-
-    const tierQuotas = QUOTA_REGISTRY[tier]
-    for (const [op, def] of Object.entries(tierQuotas)) {
-      if (!def) continue
-      const threshold = Math.max(1, Math.floor(def.limit * 0.8))
-      nearLimitChecks.push(prisma.$queryRaw<any[]>`
-        SELECT u.id
-        FROM "User" u
-        JOIN "LlmUsage" l ON l."userId" = u.id
-        WHERE u."subscriptionTier"::text = ${tier}
-          AND l.operation = ANY(${quotaUsageOperations(op)})
-          AND l.success = true
-          AND l.counted = true
-          AND l."createdAt" >= NOW() - CAST(${def.window} AS interval)
-        GROUP BY u.id
-        HAVING COUNT(l.id) >= ${threshold}
-      `)
-    }
-  }
-  const nearLimitResults = await Promise.all(nearLimitChecks)
-  const uniqueNearLimitUsers = new Set(nearLimitResults.flat().map((r) => r.id))
+  // Quota Near Limit Check (shared batched helper matching /api/admin/stats/llm/quotas)
+  const nearLimitGroups = await getAdminQuotaNearLimits({ showAll: false })
+  const nearLimitUserCount = countUniqueNearLimitUsers(nearLimitGroups)
 
   // Basic totals & System Status
   const [totalUsers, totalWorkouts, dbCheck] = await Promise.all([
@@ -62,7 +36,7 @@ export default defineEventHandler(async (event) => {
     database: dbCheck ? 'Online' : 'Offline',
     trigger: process.env.TRIGGER_SECRET_KEY ? 'Connected' : 'Not Configured',
     queues: !webhookPaused && !pingPaused ? 'Running' : 'Paused',
-    nearLimitUsers: uniqueNearLimitUsers.size
+    nearLimitUsers: nearLimitUserCount
   }
 
   // AI Costs & Usage (last 30 days)
