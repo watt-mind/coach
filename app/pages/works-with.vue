@@ -3,8 +3,7 @@
 
   definePageMeta({
     layout: 'public',
-    auth: false,
-    startInPage: true
+    auth: false
   })
 
   const { t } = useTranslate('works-with')
