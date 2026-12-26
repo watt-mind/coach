@@ -145,6 +145,7 @@
   "race_plan_basis_run": "D'après {distance} en {time} le {date} :",
   "race_plan_basis_threshold": "D'après votre allure au seuil, car il n'y a aucune course de 5 km ou plus sur les 12 dernières semaines.",
   "race_plan_today": "Ce temps correspond à votre forme du jour.",
+  "race_plan_no_long_run": "Sans sortie longue récente, le temps le plus lent de la fourchette est plus probable.",
   "race_plan_long_run": "Votre plus longue course récente était de {distance}. C'est peu pour cette distance : la fin lente de la fourchette est plus probable.",
   "race_plan_none_distance_missing": "Ajoutez la distance de la course pour obtenir un temps d'arrivée probable.",
   "race_plan_none_distance_range": "Le temps d'arrivée probable est disponible pour les courses sur route de 5 km au marathon.",

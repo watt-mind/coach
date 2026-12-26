@@ -240,7 +240,7 @@ export function raceTarget(
   distanceM: number
 ): Pick<RacePlan, 'target' | 'unlikelyDuration'> {
   const { fastSec, slowSec } = prediction
-  const likelySec = prediction.shortLongestRunM ? slowSec : prediction.middleSec
+  const likelySec = prediction.shortLongestRunM !== null ? slowSec : prediction.middleSec
   if (!(expectedSec > 0)) {
     return { target: { seconds: likelySec, source: 'prediction' }, unlikelyDuration: null }
   }
@@ -248,14 +248,14 @@ export function raceTarget(
   const { basis, middleSec, shortLongestRunM } = prediction
   const isBeyondHalf = distanceM > HALF_MARATHON_M
   let limitSec = isBeyondHalf ? fastSec : Math.min(fastSec, middleSec * 0.85)
-  if (shortLongestRunM) limitSec = middleSec * 0.95
+  if (shortLongestRunM !== null) limitSec = middleSec * 0.95
   // Nobody holds the pace of a shorter run for a longer race.
   if (distanceM > basis.distanceM * 1.02) {
     limitSec = Math.max(limitSec, (basis.durationSec * distanceM) / basis.distanceM)
   }
 
   const isFollowed = expectedSec >= limitSec
-  const likelyFromSec = shortLongestRunM ? middleSec : fastSec
+  const likelyFromSec = shortLongestRunM !== null ? middleSec : fastSec
   const isLikely = isFollowed && expectedSec >= likelyFromSec && expectedSec <= slowSec
   return {
     target: isFollowed

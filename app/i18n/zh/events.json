@@ -145,6 +145,7 @@
   "race_plan_basis_run": "依据 {date} 的 {distance}，用时 {time}：",
   "race_plan_basis_threshold": "依据你的阈值配速，因为过去 12 周没有 5 公里以上的跑步。",
   "race_plan_today": "这是按你目前状态得出的时间。",
+  "race_plan_no_long_run": "近期没有长距离跑步记录，完赛时间更可能接近预测范围中较慢的一端。",
   "race_plan_long_run": "你最近最长的一次跑步是 {distance}。对这个距离来说偏短，因此更可能接近较慢的时间。",
   "race_plan_none_distance_missing": "添加比赛距离即可查看预计完赛时间。",
   "race_plan_none_distance_range": "预计完赛时间适用于 5 公里至马拉松的公路跑。",
