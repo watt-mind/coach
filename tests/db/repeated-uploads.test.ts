@@ -64,7 +64,11 @@ const findLaterGroups = async () => {
     orderBy: { id: 'desc' }
   })
   return deduplicationService.findDuplicateGroups(
-    await attachRecordingSizes(prisma, await attachStreamsToWorkouts(workouts, { fields: [] }))
+    await attachRecordingSizes(
+      prisma,
+      await attachStreamsToWorkouts(workouts, { fields: [] }),
+      workouts.map((w) => w.id)
+    )
   )
 }
 const newUndoFile = () => new UndoFile(join(folder, `${++run}.jsonl`), false)
