@@ -111,7 +111,8 @@ model User {
   pendingSubscriptionTier            SubscriptionTier?
   pendingSubscriptionPeriodEnd       DateTime?
   aiDeepAnalysisEnabled              Boolean                      @default(false)
-  aiProactivityEnabled               Boolean                      @default(false)
+  aiProactivityEnabled               Boolean                      @default(true)
+  aiWeeklySummaryEnabled             Boolean                      @default(true)
   aiAutoAnalyzeReadiness             Boolean                      @default(false)
   aiRequireToolApproval              Boolean                      @default(false)
   aiConversationalEngagement         Boolean                      @default(true)

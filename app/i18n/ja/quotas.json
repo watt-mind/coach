@@ -45,6 +45,7 @@
   "operation_trend_explanation": "トレンドの解説",
   "operation_nutrition_photo_estimate": "食事写真からの推定",
   "operation_automatic_workout_analysis": "ワークアウトの自動分析",
+  "operation_automatic_weekly_report": "週間レポートの自動生成",
   "operation_LOG_NUTRITION_AI": "AIによる食事記録",
   "operation_chat_title_generation": "チャット名の生成",
   "operation_chat_skill_router": "チャットの振り分け",
