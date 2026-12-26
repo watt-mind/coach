@@ -1,3 +1,4 @@
+import { dailyCopy } from './daily-recommendation-i18n'
 export const LOCALIZED_SUBJECTS: Record<string, Record<string, string>> = {
   Welcome: {
     en: 'Welcome to Coach Watts!',
@@ -27,13 +28,9 @@ export const LOCALIZED_SUBJECTS: Record<string, Record<string, string>> = {
     es: '¡Nivel arriba! Nuevo umbral detectado',
     fr: 'Niveau supérieur ! Nouveau seuil détecté'
   },
-  DailyRecommendation: {
-    en: "Today's Training",
-    hu: 'Mai edzésajánlás',
-    de: 'Heutiges Training',
-    es: 'Entrenamiento de hoy',
-    fr: 'Entraînement du jour'
-  },
+  DailyRecommendation: Object.fromEntries(
+    Object.entries(dailyCopy).map(([lang, c]) => [lang, c.subject])
+  ),
   SubscriptionStarted: {
     en: 'Welcome to Coach Watts Pro!',
     hu: 'Üdvözlünk a Coach Watts Pro-ban!',

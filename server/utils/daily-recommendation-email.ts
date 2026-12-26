@@ -51,7 +51,8 @@ export async function queueDailyRecommendationEmail(
       audience: 'ENGAGEMENT',
       subject: `Today's Training: ${decision}`,
       props: {
-        name: name || 'Athlete',
+        name: name || '',
+        localDay: today.toISOString().slice(0, 10),
         date: formatDateUTC(today, 'EEEE, MMM d'),
         recommendation: decision,
         reasoning,

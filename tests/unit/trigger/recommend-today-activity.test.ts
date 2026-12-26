@@ -367,6 +367,29 @@ describe('recommendTodayActivityTask', () => {
       await Promise.all([start(), start()])
       expect(sendExpoPushToUser).toHaveBeenCalledOnce()
     })
+    it.each(['de-AT', null])(
+      'uses the same German text for inbox and push with UI locale %s',
+      async (uiLanguage) => {
+        const { prisma } = await import('../../../server/utils/db')
+        vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+          id: 'user-1',
+          uiLanguage,
+          language: 'German',
+          timezone: 'UTC',
+          aiAutoAnalyzeReadiness: true,
+          aiConsentGranted: true
+        } as any)
+        await run({ earlier: false, notified: false })
+        expect(createUserNotification.mock.calls[0]![1]).toMatchObject({
+          title: 'Deine Empfehlung für heute ist da',
+          message: 'Ruhetag'
+        })
+        expect(sendExpoPushToUser.mock.calls[0]![1]).toMatchObject({
+          title: 'Deine Empfehlung für heute ist da',
+          body: 'Ruhetag'
+        })
+      }
+    )
     it('does not tell the athlete again on the same day', async () => {
       await run({ earlier: true, notified: true })
       expect(createUserNotification).not.toHaveBeenCalled()

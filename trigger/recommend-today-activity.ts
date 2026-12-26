@@ -1,3 +1,7 @@
+import {
+  dailyRecommendationCopy,
+  dailyRecommendationLocale
+} from '../server/utils/daily-recommendation-i18n'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
@@ -197,8 +201,6 @@ const unplannedRecommendationSchema = {
   }
 }
 
-const READY_TITLE = "Today's recommendation is ready"
-
 function recommendationEvent(today: Date) {
   return 'recommendation-ready:' + today.toISOString().slice(0, 10)
 }
@@ -284,6 +286,7 @@ export async function runRecommendTodayActivity(
         dob: true,
         sex: true,
         language: true,
+        uiLanguage: true,
         nutritionTrackingEnabled: true,
         aiAutoAnalyzeReadiness: true,
         aiConsentGranted: true,
@@ -1208,8 +1211,10 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
 
     // Inbox + Expo push for AUTOMATIC daily recommendations (companion app)
     if (source === 'AUTOMATIC') {
-      const pushTitle = READY_TITLE
-      const pushBody = `Coach Watts suggests: ${decisionLabel}`
+      const { ready: pushTitle, label: pushBody } = dailyRecommendationCopy(
+        dailyRecommendationLocale(user),
+        decisionLabel
+      )
       try {
         if (!(await wasNotifiedToday(userId, today, recommendation.id))) {
           const notification = await createUserNotification(
