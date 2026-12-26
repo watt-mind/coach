@@ -206,9 +206,11 @@ describe('Strava activity deletion duplicate promotion', () => {
     expect(vi.mocked(recalculateStressAfterDate).mock.calls).toEqual([['user', earlier]])
 
     state.rows = saved
-    row('primary').isDuplicate = true
+    Object.assign(row('primary'), { isDuplicate: true, duplicateOf: 'canonical' })
+    state.rows.push(copy('canonical', { isDuplicate: false, duplicateOf: null }))
     await remove()
     expect(recalculateStressAfterDate).toHaveBeenCalledTimes(1)
+    expect(row('survivor')).toMatchObject({ isDuplicate: true, duplicateOf: 'canonical' })
   })
 
   it('deletes a sole copy and handles missing/replayed events', async () => {

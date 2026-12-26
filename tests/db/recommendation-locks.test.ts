@@ -371,6 +371,42 @@ describe('completing a threshold recommendation (CW-1327)', () => {
     expect(await cards()).toMatchObject([{ status: 'COMPLETED' }])
   })
 
+  it('keeps the power of a run out of the cycling FTP (CW-1406)', async () => {
+    const before = await stored('ftp')
+    // Such a run shares its profile with rides, or has none and falls back to the general one
+    await prisma.sportSettings.update({
+      where: { id: profileIds.ride },
+      data: { types: ['Ride', 'Run'] }
+    })
+    await thresholdDetectionService.createThresholdRecommendation(
+      userId,
+      'locks-run-workout',
+      'FTP',
+      250,
+      310,
+      320,
+      'Ride',
+      new Date('2026-03-01T06:00:00Z'),
+      undefined,
+      true,
+      undefined,
+      profileIds.ride
+    )
+    const [card] = await cards()
+    expect(await completeProfileRecommendation(userId, card!.id)).toMatchObject({
+      code: 'conflict'
+    })
+    expect(await stored('ftp')).toEqual(before)
+    expect((await cards())[0]!.status).toBe('ACTIVE')
+
+    // A run with a profile of its own still raises that one
+    await prisma.recommendation.deleteMany({ where: { userId } })
+    await detect('FTP', 'run', 250, 310)
+    const [own] = await cards()
+    expect(await completeProfileRecommendation(userId, own!.id)).toMatchObject({ success: true })
+    expect(await stored('ftp')).toEqual({ ...before, run: 310 })
+  })
+
   it('refuses a version that is no longer the current one (CW-1338)', async () => {
     await detect('FTP', 'ride', 250, 262)
     const [seen] = await prisma.recommendation.findMany({ where: { userId } })

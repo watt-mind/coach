@@ -413,7 +413,7 @@ describe('workoutStreamRepository', () => {
   })
 
   // CW-296: `fields: []` means "does this workout have usable streams at all?".
-  // Callers: trigger/deduplicate-workouts.ts and intervalsService.deleteActivity,
+  // Callers: trigger/deduplicate-workouts.ts and duplicate-promotion.ts,
   // both of which only test `workout.streams` for truthiness.
   describe('findManyByWorkoutIds (presence-only, `fields: []`)', () => {
     beforeEach(() => {
