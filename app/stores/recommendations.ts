@@ -217,6 +217,8 @@ export const useRecommendationStore = defineStore('recommendation', () => {
 
       return true
     } catch (error: any) {
+      if ((error.statusCode ?? error.status) === 409)
+        await Promise.all([fetchTodayRecommendation(), fetchTodayWorkout()])
       toast.add({
         title: t('store_update_failed'),
         description: serverError(error) || t('store_accept_failed_desc'),

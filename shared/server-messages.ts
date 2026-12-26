@@ -207,6 +207,8 @@ export const SERVER_MESSAGES = {
   recommendation_no_changes: 'No suggested modifications found',
   recommendation_threshold_changed:
     'This threshold has changed since the recommendation was created, so your current value was kept.',
+  recommendation_outdated:
+    'This advice is out of date. Review the latest recommendation before changing your plan.',
   recommendation_updated:
     'This recommendation was updated after you opened it. Check the new version before you complete it.',
   recommendation_profile_gone:
