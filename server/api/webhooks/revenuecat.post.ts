@@ -252,10 +252,15 @@ export default defineEventHandler(async (h3Event) => {
       ...(event.aliases ?? []),
       ...(event.transferred_to ?? [])
     ].filter((value): value is string => Boolean(value))
-    const user = await prisma.user.findFirst({
-      where: { id: { in: userCandidates } },
-      select: { id: true, stripeSubscriptionId: true }
-    })
+    const matchedUsers =
+      userCandidates.length > 0
+        ? await prisma.user.findMany({
+            where: { id: { in: userCandidates } },
+            select: { id: true, stripeSubscriptionId: true }
+          })
+        : []
+    const usersById = new Map(matchedUsers.map((candidate) => [candidate.id, candidate]))
+    const user = userCandidates.map((id) => usersById.get(id)).find(Boolean) ?? null
 
     if (['TRANSFER', 'TEMPORARY_ENTITLEMENT_GRANT'].includes(event.type)) {
       const accountIds = event.type === 'TRANSFER' ? await findTransferAccounts(event) : []
