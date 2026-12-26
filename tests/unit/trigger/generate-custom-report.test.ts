@@ -98,6 +98,14 @@ describe('generateCustomReportTask', () => {
     expect(generateStructuredAnalysis).not.toHaveBeenCalled()
   })
 
+  it('counts trail and virtual runs as runs', async () => {
+    await run(undefined, { dataType: 'workouts', workoutTypes: ['Run'] })
+
+    expect(getWorkouts.mock.calls[0]![1].where.type.in).toEqual(
+      expect.arrayContaining(['Run', 'TrailRun', 'VirtualRun'])
+    )
+  })
+
   it('dates workouts in the prompt by the athlete timezone', async () => {
     const { buildWorkoutSummary } = await import('../../../server/utils/gemini')
     getWorkouts.mockResolvedValue([{ id: 'w-1', date: new Date('2026-12-25T04:00:00Z') }])
