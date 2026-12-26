@@ -251,9 +251,11 @@ export function pickChangedFields(
 
   for (const field of [...EDITABLE_NUMBERS, ...EDITABLE_TEXTS]) {
     if (edit[field] === undefined) continue
-    const [now, opened, wanted] = [withPortion(stored), withPortion(original), edit].map((item) =>
+    const [now, shown, wanted] = [withPortion(stored), withPortion(original), edit].map((item) =>
       comparableValue(item, field)
     )
+    // A time that was left to the server can't have been changed by anyone else
+    const opened = field === 'logged_at' && !original.logged_at && edit.logged_at ? now : shown
     if (wanted === opened && !given.includes(field)) continue
     if (now !== opened && now !== wanted) return null
     changes[field] = edit[field]

@@ -120,8 +120,8 @@ export const nutritionRepository = {
   /**
    * Get nutrition entry by date for a user
    */
-  async getByDate(userId: string, date: Date) {
-    return prisma.nutrition.findUnique({
+  async getByDate(userId: string, date: Date, client: Prisma.TransactionClient = prisma) {
+    return client.nutrition.findUnique({
       where: {
         userId_date: {
           userId,
@@ -221,8 +221,11 @@ export const nutritionRepository = {
   /**
    * Create a new nutrition entry
    */
-  async create(data: Prisma.NutritionUncheckedCreateInput) {
-    return prisma.nutrition.create({
+  async create(
+    data: Prisma.NutritionUncheckedCreateInput,
+    client: Prisma.TransactionClient = prisma
+  ) {
+    return client.nutrition.create({
       data
     })
   },
@@ -256,20 +259,21 @@ export const nutritionRepository = {
   async updateWithVersionCheck(
     id: string,
     expectedUpdatedAt: Date,
-    data: Prisma.NutritionUpdateInput
+    data: Prisma.NutritionUpdateInput,
+    client?: Prisma.TransactionClient
   ) {
-    try {
-      return await prisma.$transaction(async (tx) => {
-        return tx.nutrition.update({
-          where: { id, updatedAt: expectedUpdatedAt },
-          data: {
-            ...clearStaleAnalysis(data),
-            // Prisma @updatedAt may equal the snapshot within the same millisecond.
-            // Advance in the guarded statement, even if the clock moved backwards.
-            updatedAt: new Date(Math.max(Date.now(), expectedUpdatedAt.getTime() + 1))
-          }
-        })
+    const update = (tx: Prisma.TransactionClient) =>
+      tx.nutrition.update({
+        where: { id, updatedAt: expectedUpdatedAt },
+        data: {
+          ...clearStaleAnalysis(data),
+          // Prisma @updatedAt may equal the snapshot within the same millisecond.
+          // Advance in the guarded statement, even if the clock moved backwards.
+          updatedAt: new Date(Math.max(Date.now(), expectedUpdatedAt.getTime() + 1))
+        }
       })
+    try {
+      return await (client ? update(client) : prisma.$transaction(update))
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
         return CONCURRENT_UPDATE_CONFLICT

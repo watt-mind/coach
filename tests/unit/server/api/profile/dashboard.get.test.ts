@@ -18,6 +18,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     wellness: { findFirst: vi.fn() },
+    bodyMeasurementEntry: { findMany: vi.fn() },
     dailyMetric: { findFirst: vi.fn() },
     report: { count: vi.fn() },
     integration: { findMany: vi.fn(), findUnique: vi.fn() },
@@ -259,5 +260,33 @@ describe('GET /api/profile/dashboard', () => {
     for (const [query] of vi.mocked(prisma.wellness.findFirst).mock.calls) {
       expect((query as any).where.date.lte).toEqual(new Date('2026-07-21T00:00:00.000Z'))
     }
+  })
+
+  it('shows the body fat before one that was deleted in Measurements', async () => {
+    const days = [
+      { id: 'tuesday', date: new Date('2026-07-21'), bodyFat: 21 },
+      { id: 'monday', date: new Date('2026-07-20'), bodyFat: 20 }
+    ]
+    vi.mocked(prisma.wellness.findFirst).mockImplementation((async ({ where, select }: any) => {
+      if (!select?.id) return null
+      return days.find((day) => !where.date.lt || day.date < where.date.lt) ?? null
+    }) as any)
+    vi.mocked(prisma.dailyMetric.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.bodyMeasurementEntry.findMany)
+      .mockResolvedValueOnce([
+        {
+          id: 'm1',
+          sourceRefId: 'tuesday',
+          metricKey: 'body_fat_pct',
+          value: 21,
+          isDeleted: true,
+          recordedAt: days[0]!.date
+        }
+      ] as any)
+      .mockResolvedValue([])
+
+    const result: any = await (await getHandler())({} as any)
+
+    expect(result.profile.recentBodyFat).toBe(20)
   })
 })

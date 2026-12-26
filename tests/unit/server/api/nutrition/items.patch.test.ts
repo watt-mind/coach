@@ -545,6 +545,22 @@ describe('PATCH /api/nutrition/:id/items', () => {
       })
     })
 
+    it('takes a time typed for food whose first send left it to the server', async () => {
+      const stored = { ...eggs, id: 'e', logged_at: '2026-07-21T08:00:00.000Z' }
+      await patch(
+        { breakfast: [stored] },
+        {
+          action: 'update',
+          mealType: 'breakfast',
+          originalMealType: 'breakfast',
+          original: { ...eggs, id: 'e', logged_at: '' },
+          item: { ...eggs, id: 'e', logged_at: '2026-07-21T09:00:00.000Z' }
+        }
+      )
+      const data: any = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
+      expect(data.breakfast[0].logged_at).toBe('2026-07-21T09:00:00.000Z')
+    })
+
     it('accepts an unused caller-supplied id', async () => {
       await patch(
         { breakfast: [eggs] },

@@ -198,4 +198,29 @@ describe('FoodItemModal', () => {
     expect(fetchMock.mock.calls[0]![0]).toBe('/api/nutrition/yesterday/items')
     expect(fetchMock.mock.calls[0]![1].body.item.logged_at).toBe('2026-07-21T23:59:00.000Z')
   })
+
+  it('sends what was first sent with a food that turns out to be saved already', async () => {
+    const wrapper = await mountSuspended(FoodItemModal, {
+      props: { open: false, date: '2026-07-21', mode: 'add' },
+      shallow: true
+    })
+    await wrapper.setProps({ open: true })
+    const vm = wrapper.vm as any
+    vm.state.name = 'Toast'
+    fetchMock
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce({ statusCode: 409, data: { data: { exists: true } } })
+    await vm.onSubmit()
+    vm.state.calories = 120
+    await vm.onSubmit()
+    await flushPromises()
+
+    const [first, , update] = fetchMock.mock.calls.map((call) => call[1].body)
+    expect(update).toMatchObject({
+      action: 'update',
+      item: { id: first.item.id, calories: 120 },
+      original: { name: 'Toast', calories: 0, mealType: 'breakfast' },
+      originalMealType: 'breakfast'
+    })
+  })
 })
