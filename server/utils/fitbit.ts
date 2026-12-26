@@ -691,7 +691,7 @@ export function normalizeFitbitWellness(
 
   const sleepQuality =
     typeof mainSleep?.efficiency === 'number' && Number.isFinite(mainSleep.efficiency)
-      ? Math.round(mainSleep.efficiency)
+      ? Math.max(1, Math.min(10, Math.round(mainSleep.efficiency / 10)))
       : null
 
   const asNumber = (value: unknown): number | null => {

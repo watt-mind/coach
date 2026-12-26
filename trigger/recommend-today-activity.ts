@@ -818,11 +818,13 @@ ${analysis.recommendations ? 'Recommendations:\n' + analysis.recommendations.map
       .filter((metric) => metric.date.getTime() < today.getTime())
       .map((metric) => metric.hrv)
 
+    // The alert expects a percentage. Older Fitbit records already contain one.
+    const quality = enrichedTodayMetric?.sleepQuality
     const fitbitRecoveryAlert = evaluateFitbitRecoveryAlert({
       lastSource: enrichedTodayMetric?.lastSource,
       hrv: enrichedTodayMetric?.hrv,
       sleepHours: enrichedTodayMetric?.sleepHours,
-      sleepQuality: enrichedTodayMetric?.sleepQuality,
+      sleepQuality: quality != null && quality <= 10 ? quality * 10 : quality,
       sleepScore: enrichedTodayMetric?.sleepScore,
       atl: currentFitness?.atl,
       recentHrvValues: priorHrvValues

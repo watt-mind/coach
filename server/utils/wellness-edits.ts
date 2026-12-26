@@ -99,6 +99,7 @@ export function valueWithoutSource(
 
 export const SLEEP_DETAILS = [
   'sleepScore',
+  'sleepQuality',
   'sleepDeepSecs',
   'sleepRemSecs',
   'sleepLightSecs',
