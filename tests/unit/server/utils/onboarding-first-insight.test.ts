@@ -7,6 +7,7 @@ import { prisma } from '../../../../server/utils/db'
 import { isProviderActivelySyncing } from '../../../../server/utils/integration-sync-guard'
 import { nutritionRepository } from '../../../../server/utils/repositories/nutritionRepository'
 import { workoutRepository } from '../../../../server/utils/repositories/workoutRepository'
+import { getActiveOnboardingRestart } from '../../../../server/utils/onboarding-restart'
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
@@ -45,7 +46,7 @@ vi.mock('../../../../server/utils/task-dispatcher', () => ({
   isTaskRunningForUser: vi.fn(async () => false)
 }))
 vi.mock('../../../../server/utils/onboarding-restart', () => ({
-  getActiveOnboardingRestart: async () => null,
+  getActiveOnboardingRestart: vi.fn(async () => null),
   hasFirstValueViewedSinceRestart: async () => false
 }))
 
@@ -161,5 +162,44 @@ describe('setup of a new athlete', () => {
 
     vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValueOnce({ id: 'plan-1' } as any)
     expect((await resolveOnboardingStatus('user-1')).showFullSetupHub).toBe(false)
+  })
+
+  it('names the services that failed also when others have delivered data', async () => {
+    withIntegration({ provider: 'oura', syncStatus: 'FAILED' })
+    vi.mocked(workoutRepository.count).mockResolvedValue(3)
+    vi.mocked(isProviderActivelySyncing).mockResolvedValueOnce(false)
+
+    expect(await resolveOnboardingStatus('user-1')).toMatchObject({
+      importState: 'ready',
+      failedProviders: ['oura']
+    })
+  })
+
+  it('leads to the weekly report when that is the only insight', async () => {
+    withIntegration({ provider: 'strava', syncStatus: 'SUCCESS' })
+    vi.mocked(prisma.report.count).mockResolvedValueOnce(1)
+    vi.mocked(prisma.report.findFirst)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'weekly' } as any)
+
+    expect((await resolveOnboardingStatus('user-1')).insightPath).toBe('/report/weekly')
+  })
+
+  it('shows the setup page after a full restart only until the athlete moves on', async () => {
+    withIntegration({ provider: 'strava', syncStatus: 'SUCCESS' })
+    vi.mocked(getActiveOnboardingRestart).mockResolvedValue({
+      createdAt: new Date(),
+      metadata: { mode: 'full', providers: ['strava'] }
+    } as any)
+    const hub = async (connectLater = false) =>
+      (await resolveOnboardingStatus('user-1', { connectLater })).showFullSetupHub
+
+    expect(await hub()).toBe(true)
+    expect(await hub(true)).toBe(false)
+
+    withIntegration({ provider: 'oura', syncStatus: 'SUCCESS' })
+    expect(await hub()).toBe(false)
+    vi.mocked(getActiveOnboardingRestart).mockResolvedValue(null)
   })
 })

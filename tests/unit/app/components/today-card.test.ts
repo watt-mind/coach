@@ -5,6 +5,7 @@ import { flushPromises } from '@vue/test-utils'
 import { computed } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import TrainingRecommendationCard from '../../../../app/components/dashboard/TrainingRecommendationCard.vue'
+import MiniWorkoutChart from '../../../../app/components/workouts/MiniWorkoutChart.vue'
 import NextFueling from '../../../../app/components/nutrition/NextFueling.vue'
 
 vi.mock('@tolgee/vue', () => {
@@ -45,6 +46,26 @@ describe('Today card', () => {
   it('shows for a plan made by hand, without any connected app', async () => {
     const wrapper = await mountCard()
     expect(wrapper.find('[data-testid="today-answer"]').exists()).toBe(true)
+  })
+
+  it('shows on a day without a workout for an athlete with a plan and no data', async () => {
+    useRecommendationStore().todayWorkouts = []
+    const status = useState<any>('onboarding-status')
+    status.value = { hasActivePlan: true }
+    const wrapper = await mountCard()
+    expect(wrapper.find('[data-testid="today-answer"]').exists()).toBe(true)
+    status.value = null
+  })
+
+  it('draws the chart with the saved settings of the sport', async () => {
+    useRecommendationStore().todayWorkouts = [
+      { ...ride, type: 'Run', structuredWorkout: { steps: [{}] } }
+    ]
+    const running = { types: ['Run'], thresholdPace: 4.2 }
+    useUserStore().profile = { sportSettings: [running] } as any
+    const wrapper = await mountCard()
+    expect(wrapper.findComponent(MiniWorkoutChart).props('sportSettings')).toEqual(running)
+    useUserStore().profile = null
   })
 
   it('says so when the check-in changed after the advice', async () => {

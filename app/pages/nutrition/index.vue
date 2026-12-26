@@ -35,7 +35,7 @@
             </UButton>
 
             <UButton
-              to="/chat"
+              to="/chat?new=1"
               icon="i-ph-chat-circle-dots-bold"
               color="neutral"
               variant="outline"

@@ -14,11 +14,11 @@ const INITIAL_INGEST_WINDOWS: Record<string, number> = {
   intervals: FIRST_IMPORT_DAYS.intervals!,
   strava: FIRST_IMPORT_DAYS.strava!,
   wahoo: FIRST_IMPORT_DAYS.wahoo!,
-  polar: 90,
+  polar: FIRST_IMPORT_DAYS.polar!,
   oura: FIRST_IMPORT_DAYS.oura!,
   whoop: FIRST_IMPORT_DAYS.whoop!,
   withings: FIRST_IMPORT_DAYS.withings!,
-  rouvy: 30,
+  rouvy: FIRST_IMPORT_DAYS.rouvy!,
   fitbit: 7,
   ultrahuman: 7,
   yazio: 5
