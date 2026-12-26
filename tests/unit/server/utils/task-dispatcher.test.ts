@@ -144,6 +144,16 @@ describe('Task Dispatcher Framework', () => {
       expect(result).toEqual({ id: 'run_trigger_999' })
     })
 
+    it('uses a range-specific BullMQ key released on completion or failure', async () => {
+      process.env.TASK_QUEUE_DRIVER = 'redis'
+      vi.mocked(mainTaskQueue.add).mockResolvedValue({ id: 'job' } as any)
+      for (const days of [7, 30, 30])
+        await dispatchTask('ingest-all', {}, { activeKey: 'sync-u-' + days })
+      const keys = vi.mocked(mainTaskQueue.add).mock.calls.map((call) => call[2]!.deduplication)
+      expect(keys[0]).toEqual({ id: expect.any(String) })
+      expect(keys[1]).not.toEqual(keys[0])
+      expect(keys[2]).toEqual(keys[1])
+    })
     it('postpones the pending run of a debounced task', async () => {
       const options = { debounce: { key: 'u1', delaySec: 120 } }
       process.env.TASK_QUEUE_DRIVER = 'redis'
