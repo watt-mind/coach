@@ -264,7 +264,7 @@ async function fetchDetailedIntervalsActivityIfNeeded(
       error
     )
     const status = (error as { status?: number })?.status
-    if (status === 404 || status === 410) return { activity: fallbackActivity }
+    if (status === 404 || status === 410) return { activity: fallbackActivity, gone: true }
     return { activity: fallbackActivity, failure: error }
   }
 }
@@ -629,6 +629,35 @@ function getIntervalsDeletedEventIds(deletedEvents: any[]): string[] {
       return null
     })
     .filter((id: string | null): id is string => !!id)
+}
+
+type WebhookRetry = { logId?: string; queuedAt?: number }
+
+async function laterCalendarDeletions(retry: WebhookRetry, athleteId: string | number) {
+  const original = retry.logId
+    ? await prisma.webhookLog.findUnique({
+        where: { id: retry.logId },
+        select: { createdAt: true }
+      })
+    : null
+  const since = original?.createdAt ?? (retry.queuedAt != null ? new Date(retry.queuedAt) : null)
+  if (!since) return new Set<string>()
+  const later = await prisma.webhookLog.findMany({
+    where: {
+      provider: 'intervals',
+      eventType: 'CALENDAR_UPDATED',
+      status: 'PROCESSED',
+      createdAt: { gt: since },
+      payload: { path: ['athlete_id'], equals: athleteId }
+    },
+    select: { payload: true }
+  })
+  return new Set(
+    later.flatMap(({ payload }) => {
+      const deleted = (payload as { deleted_events?: unknown } | null)?.deleted_events
+      return Array.isArray(deleted) ? getIntervalsDeletedEventIds(deleted) : []
+    })
+  )
 }
 
 function isIncompleteStravaIntervalsActivity(activity: any): boolean {
@@ -1849,14 +1878,24 @@ export const IntervalsService = {
   /**
    * Process a single webhook event.
    */
-  async processWebhookEvent(userId: string, type: string, intervalEvent: any) {
-    const handle = () => IntervalsService._handleWebhookEvent(userId, type, intervalEvent)
+  async processWebhookEvent(
+    userId: string,
+    type: string,
+    intervalEvent: any,
+    retry?: WebhookRetry
+  ) {
+    const handle = () => IntervalsService._handleWebhookEvent(userId, type, intervalEvent, retry)
     return type.startsWith('ACTIVITY_')
       ? refreshFuelingAfterImport(userId, 'IntervalsWebhook', handle)
       : handle()
   },
 
-  async _handleWebhookEvent(userId: string, type: string, intervalEvent: any) {
+  async _handleWebhookEvent(
+    userId: string,
+    type: string,
+    intervalEvent: any,
+    retry?: WebhookRetry
+  ) {
     const integration = await prisma.integration.findUnique({
       where: {
         userId_provider: {
@@ -1906,8 +1945,13 @@ export const IntervalsService = {
         }
         // Without stream_types nothing says whether there are streams to read.
         let detailFailure: unknown
-        if (!hasDate || activity.stream_types === undefined) {
+        if (retry || !hasDate || activity.stream_types === undefined) {
           const detail = await fetchDetailedIntervalsActivityIfNeeded(userId, activityId, activity)
+          if (retry && detail.gone) {
+            await IntervalsService.deleteActivity(userId, activityId)
+            break
+          }
+          if (retry && detail.failure) throw detail.failure
           activity = detail.activity
           detailFailure = detail.failure
         }
@@ -2218,6 +2262,8 @@ export const IntervalsService = {
         }
 
         if (changedEvents.length > 0) {
+          const deletedLater =
+            retry && athleteId ? await laterCalendarDeletions(retry, athleteId) : null
           const externalIds = changedEvents
             .map((e: any) => (e?.id != null ? String(e.id) : null))
             .filter((id: string | null): id is string => !!id)
@@ -2233,7 +2279,7 @@ export const IntervalsService = {
           const removedIds = await findUnconfirmedRemovals(userId)
 
           for (const planned of changedEvents) {
-            if (!planned?.id) continue
+            if (!planned?.id || deletedLater?.has(String(planned.id))) continue
             if (isInternalWeeklyNote(planned)) continue
             if (removedIds.has(String(planned.id)) && !existingMap.has(String(planned.id))) continue
 

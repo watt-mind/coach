@@ -1029,12 +1029,19 @@ export async function processIntervalsBulkJob(
 }
 
 /** Process a single event of Intervals.icu. A job rebuilt from its log has no user yet. */
-export async function processIntervalsWebhookJob(job: Pick<Job, 'id' | 'data'>) {
+export async function processIntervalsWebhookJob(
+  job: Pick<Job, 'id' | 'data'> & Partial<Pick<Job, 'attemptsMade' | 'timestamp'>>
+) {
   const { type, event, logId } = job.data
   try {
     const userId = job.data.userId || (await findIntervalsUserId(event?.athlete_id))
     const result = userId
-      ? await IntervalsService.processWebhookEvent(userId, type, event)
+      ? await IntervalsService.processWebhookEvent(
+          userId,
+          type,
+          event,
+          ...(job.attemptsMade ? [{ logId, queuedAt: job.timestamp }] : [])
+        )
       : { handled: false, message: 'User not found' }
 
     if (logId) {

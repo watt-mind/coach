@@ -34,6 +34,7 @@ vi.mock('../../../../../server/utils/activity-realtime', () => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     integration: { findUnique: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
+    webhookLog: { findUnique: vi.fn(), findMany: vi.fn() },
     plannedWorkout: {
       findUnique: vi.fn(),
       update: vi.fn(),
@@ -395,6 +396,84 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
     expect(workoutRepository.update).toHaveBeenCalledWith(
       'w-load',
       expect.objectContaining({ trainingLoad: null, tss: null, ctl: null })
+    )
+  })
+
+  const retry = { logId: 'old', queuedAt: Date.parse('2026-03-20T08:02:00Z') }
+  const repeatedUpload = () =>
+    IntervalsService.processWebhookEvent(
+      userId,
+      'ACTIVITY_UPLOADED',
+      {
+        athlete_id: 'i1',
+        activity: { id: 'gone', start_date: '2026-03-19T10:00:00Z', stream_types: [] }
+      },
+      retry
+    )
+
+  it('does not recreate a deleted activity from a fully populated retry', async () => {
+    vi.mocked(workoutRepository.upsert).mockResolvedValue({
+      record: { id: 'w' },
+      isNew: true
+    } as any)
+    vi.mocked(fetchIntervalsActivity).mockRejectedValue(
+      Object.assign(new Error('gone'), { status: 404 })
+    )
+    const remove = vi.spyOn(IntervalsService, 'deleteActivity').mockResolvedValue(undefined)
+    try {
+      await repeatedUpload()
+      expect(workoutRepository.upsert).not.toHaveBeenCalled()
+      expect(remove).toHaveBeenCalledWith(userId, 'gone')
+    } finally {
+      remove.mockRestore()
+    }
+  })
+
+  it('does not fall back to stale upload data if retry verification is unavailable', async () => {
+    vi.mocked(fetchIntervalsActivity).mockRejectedValue(new Error('offline'))
+    await expect(repeatedUpload()).rejects.toThrow('offline')
+    expect(workoutRepository.upsert).not.toHaveBeenCalled()
+  })
+
+  it('retries only the calendar entries that later processed deliveries did not delete', async () => {
+    const createdAt = new Date('2026-03-20T08:00:00Z')
+    vi.mocked(prisma.webhookLog.findUnique).mockResolvedValueOnce({ createdAt } as any)
+    vi.mocked(prisma.webhookLog.findMany).mockResolvedValueOnce([
+      { payload: { athlete_id: 'i1', deleted_events: [{ id: 12 }, '13'] } }
+    ] as any)
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.upsert).mockResolvedValue({ id: 'pw' } as any)
+    vi.mocked(normalizeIntervalsPlannedWorkout).mockImplementation(
+      (plan: any) =>
+        ({ externalId: String(plan.id), date: new Date('2026-03-19'), type: 'Ride', userId }) as any
+    )
+    await IntervalsService.processWebhookEvent(
+      userId,
+      'CALENDAR_UPDATED',
+      {
+        athlete_id: 'i1',
+        events: [12, 13, 14].map((id) => ({
+          id,
+          type: 'Ride',
+          category: 'WORKOUT',
+          start_date_local: '2026-03-19T07:00:00'
+        }))
+      },
+      retry
+    )
+    expect(vi.mocked(normalizeIntervalsPlannedWorkout).mock.calls.map(([plan]) => plan.id)).toEqual(
+      [14]
+    )
+    expect(prisma.webhookLog.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          provider: 'intervals',
+          eventType: 'CALENDAR_UPDATED',
+          status: 'PROCESSED',
+          createdAt: { gt: createdAt },
+          payload: { path: ['athlete_id'], equals: 'i1' }
+        })
+      })
     )
   })
 

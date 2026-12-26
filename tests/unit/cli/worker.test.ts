@@ -910,6 +910,19 @@ describe('Intervals.icu events (CW-1222)', () => {
     )
   })
 
+  it('passes the delivery identity and original queue time on a retry', async () => {
+    await processIntervalsWebhookJob({
+      id: 'job',
+      data: { userId: 'u', event: events[1], type: 'CALENDAR_UPDATED', logId: 'original' },
+      attemptsMade: 1,
+      timestamp: 123
+    })
+    expect(processIntervalsEvent).toHaveBeenCalledWith('u', 'CALENDAR_UPDATED', events[1], {
+      logId: 'original',
+      queuedAt: 123
+    })
+  })
+
   it('ignores an event whose athlete is not connected any more', async () => {
     findIntegration.mockResolvedValue(null)
     await processIntervalsWebhookJob({ id: 'job', data: { event: events[0], logId: 'log' } })
