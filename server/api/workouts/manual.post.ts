@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
@@ -75,7 +76,16 @@ export default defineEventHandler(async (event) => {
 
   const id = z.string().uuid().optional().safeParse(body.clientId)
   if (!id.success) throw createError({ statusCode: 400, message: 'clientId must be a UUID' })
-  const externalId = id.data ? 'manual-client-' + id.data.toLowerCase() : undefined
+  const { entryId } = body
+  if (entryId && !(typeof entryId === 'string' && /^[\w-]{1,64}$/.test(entryId))) {
+    throw createError({ statusCode: 400, message: 'Invalid entry ID' })
+  }
+  // The web form sends `entryId`, the mobile app `clientId`.
+  const externalId = id.data
+    ? 'manual-client-' + id.data.toLowerCase()
+    : entryId
+      ? `manual-${entryId}`
+      : undefined
   const replay = () =>
     externalId
       ? prisma.workout.findUnique({
@@ -119,11 +129,6 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'A workout cannot be logged for a future day.' })
   }
 
-  const { entryId } = body
-  if (entryId && !(typeof entryId === 'string' && /^[\w-]{1,64}$/.test(entryId))) {
-    throw createError({ statusCode: 400, message: 'Invalid entry ID' })
-  }
-
   // Authorize the optional link before creating anything. The centralized session
   // resolves coach "act as" requests to the athlete, so userId is the effective owner.
   if (body.plannedWorkoutId) {
@@ -149,7 +154,7 @@ export default defineEventHandler(async (event) => {
     const data = {
       userId,
       // Unique ID for manual entries
-      externalId: externalId ?? `manual-${entryId || randomUUID()}`,
+      externalId: externalId ?? `manual-${randomUUID()}`,
       source: 'manual',
       title: body.title,
       description: body.description || null,
@@ -163,18 +168,7 @@ export default defineEventHandler(async (event) => {
       sessionRpe: getSessionRpe(rpe && Math.trunc(rpe), durationSec),
       plannedWorkoutId: body.plannedWorkoutId || null
     }
-    const workout = await workoutRepository
-      .create(data, { completePlanned: true })
-      .catch(async (error: any) => {
-        // Saved by an earlier request whose answer the client did not get.
-        const saved =
-          error?.code === 'P2002' &&
-          (await prisma.workout.findFirst({
-            where: { userId, source: data.source, externalId: data.externalId }
-          }))
-        if (!saved) throw error
-        return saved
-      })
+    const workout = await workoutRepository.create(data, { completePlanned: true })
 
     // Calculate CTL/ATL for the new workout
     try {

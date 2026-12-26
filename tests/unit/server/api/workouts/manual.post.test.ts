@@ -29,8 +29,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     plannedWorkout: {
       findFirst: vi.fn(),
       update: vi.fn()
-    },
-    workout: { findFirst: vi.fn() }
+    }
   }
 }))
 
@@ -154,7 +153,9 @@ describe('POST /api/workouts/manual', () => {
     const handler = await getHandler()
     const saved = { id: 'workout-1', date: new Date(body.date) }
     vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'planned-1' } as any)
-    vi.mocked(prisma.workout.findFirst).mockResolvedValue(saved as any)
+    vi.mocked(prisma.workout.findUnique)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(saved as any)
     workoutRepositoryMock.create.mockRejectedValue(
       Object.assign(new Error('Unique constraint'), { code: 'P2002' })
     )
@@ -162,8 +163,14 @@ describe('POST /api/workouts/manual', () => {
     await expect(
       handler({ context: {}, body: { ...body, entryId: 'entry-1' } } as any)
     ).resolves.toMatchObject({ success: true, workout: { id: 'workout-1' } })
-    expect(prisma.workout.findFirst).toHaveBeenCalledWith({
-      where: { userId: 'user-1', source: 'manual', externalId: 'manual-entry-1' }
+    expect(prisma.workout.findUnique).toHaveBeenLastCalledWith({
+      where: {
+        userId_source_externalId: {
+          userId: 'user-1',
+          source: 'manual',
+          externalId: 'manual-entry-1'
+        }
+      }
     })
   })
 
