@@ -37,6 +37,12 @@ const NOT_SKIPPED = {
   completionStatus: { not: 'SKIPPED' }
 } satisfies Prisma.PlannedWorkoutWhereInput
 
+// A reopened plan may still have the recording from its previous date.
+const COMPLETED_WITHOUT_RECORDING = {
+  completed: true,
+  completedWorkouts: { none: { isDuplicate: false } }
+} satisfies Prisma.PlannedWorkoutWhereInput
+
 // Deleting a plan clears the foreign key but leaves the edit list intact. Remove only
 // the obsolete marker, and only if neither the link nor the other edits changed.
 function clearOrphanedLinkEdit(
@@ -157,8 +163,7 @@ export async function findMatchingPlannedWorkoutForWorkout(
     where: {
       userId: workout.userId,
       date: plannedDate,
-      // Athletes can mark a plan complete before its recording arrives.
-      completedWorkouts: { none: { isDuplicate: false } },
+      OR: [{ completed: false }, COMPLETED_WITHOUT_RECORDING],
       ...NOT_SKIPPED
     },
     select: {
@@ -290,8 +295,7 @@ async function tryMatchingPlan(workout: WorkoutForPlannedLink) {
         id: plannedWorkout.id,
         userId: workout.userId,
         date: plannedWorkout.date,
-        completed: plannedWorkout.completed,
-        completedWorkouts: { none: { isDuplicate: false } },
+        ...(plannedWorkout.completed ? COMPLETED_WITHOUT_RECORDING : { completed: false }),
         ...NOT_SKIPPED
       },
       data: {

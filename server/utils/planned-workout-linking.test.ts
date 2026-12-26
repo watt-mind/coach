@@ -261,11 +261,52 @@ describe('planned workout linking', () => {
     })
   })
 
-  it('leaves plans with visible recordings out of the match even if their status is pending', async () => {
+  function matchesWithRecording(where: any, completed: boolean): boolean {
+    if (where.completed !== undefined && where.completed !== completed) return false
+    if (where.completedWorkouts?.none?.isDuplicate === false) return false
+    return !where.OR || where.OR.some((branch: any) => matchesWithRecording(branch, completed))
+  }
+
+  it('links a reopened and rescheduled plan even with an older visible recording', async () => {
+    const plan = { ...evening, completed: false, completionStatus: 'PENDING' }
     vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
-      where.completedWorkouts?.none?.isDuplicate === false
-        ? []
-        : [{ id: 'taken', type: 'Run' }]) as any)
+      matchesWithRecording(where, false) ? [plan] : []) as any)
+    const ride = rideAt(18, 3600)
+    const tx = {
+      workout: {
+        findFirst: vi.fn().mockResolvedValue(ride),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 })
+      },
+      plannedWorkout: {
+        updateMany: vi.fn(async ({ where }: any) => ({
+          count: matchesWithRecording(where, false) ? 1 : 0
+        }))
+      },
+      planAdherence: { deleteMany: vi.fn() }
+    }
+    vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => callback(tx))
+    expect(await linkWorkoutToMatchingPlannedWorkout(ride)).toEqual({
+      linked: true,
+      plannedWorkoutId: plan.id
+    })
+    expect(tx.workout.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { plannedWorkoutId: plan.id } })
+    )
+  })
+
+  it('leaves completed plans with visible recordings out even if their status is pending', async () => {
+    vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
+      matchesWithRecording(where, true)
+        ? [
+            {
+              id: 'taken',
+              type: 'Run',
+              durationSec: 2602,
+              completed: true,
+              completionStatus: 'PENDING'
+            }
+          ]
+        : []) as any)
     expect(
       await findMatchingPlannedWorkoutForWorkout({ ...workout, autoLinkDisabledAt: null })
     ).toBeNull()
@@ -305,7 +346,10 @@ describe('planned workout linking', () => {
         where: expect.objectContaining({
           userId: 'user-1',
           date: new Date('2026-04-17T00:00:00.000Z'),
-          completedWorkouts: { none: { isDuplicate: false } },
+          OR: [
+            { completed: false },
+            { completed: true, completedWorkouts: { none: { isDuplicate: false } } }
+          ],
           completionStatus: { not: 'SKIPPED' }
         })
       })
@@ -349,7 +393,6 @@ describe('planned workout linking', () => {
         userId: 'user-1',
         date: new Date('2026-04-17T00:00:00Z'),
         completed: false,
-        completedWorkouts: { none: { isDuplicate: false } },
         completionStatus: { not: 'SKIPPED' }
       },
       data: {
@@ -599,10 +642,18 @@ describe('planned workout linking', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled()
   })
 
-  it.each(['plan moved', 'activity moved', 'plan taken', 'activity linked'])(
+  it.each([
+    'plan moved',
+    'activity moved',
+    'plan taken',
+    'completed plan taken',
+    'activity linked'
+  ])(
     'leaves both records alone if the match is stale inside the transaction (%s)',
     async (change) => {
-      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([{ ...runPlan }] as any)
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+        { ...runPlan, completed: change === 'completed plan taken' }
+      ] as any)
       const tomorrow = new Date('2026-04-18T00:00:00Z')
       const activity = {
         ...workout,
@@ -621,7 +672,9 @@ describe('planned workout linking', () => {
           updateMany: vi.fn(async ({ where }: any) => {
             const moved = where.date && where.date.getTime() !== planDate.getTime()
             const taken =
-              change === 'plan taken' && where.completedWorkouts?.none?.isDuplicate === false
+              (change === 'plan taken' && where.completed === false) ||
+              (change === 'completed plan taken' &&
+                where.completedWorkouts?.none?.isDuplicate === false)
             return { count: moved || taken ? 0 : 1 }
           })
         },
