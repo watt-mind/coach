@@ -1702,6 +1702,10 @@ function resolvePlannedStepMetric(
   return null
 }
 
+function plannedMetricTarget(step: any, metric: FlattenedPlannedStep['metric']) {
+  return metric === 'heartRate' ? step.heartRate || step.hr : metric ? step[metric] : null
+}
+
 function getPlannedStepIntensity(
   step: any,
   metric: FlattenedPlannedStep['metric'],
@@ -1730,7 +1734,7 @@ function classifyPlannedSteps(steps: any[], refs: AnalysisRefs) {
         intensityFactor: getPlannedStepIntensity(step, metric, refs),
         durationSeconds: plannedStepDurationSeconds(step),
         metric,
-        ramp: Boolean(step.ramp)
+        ramp: Boolean(step.ramp || plannedMetricTarget(step, metric)?.ramp === true)
       }
     })
   )
@@ -1753,7 +1757,8 @@ function flattenPlannedSteps(
     const stepType = String(step.type || 'Interval')
     const normalizedType = stepType.toLowerCase()
     const metric = resolvePlannedStepMetric(step, metricOrder, demotedMetrics)
-    const target = metric === 'heartRate' ? step.heartRate || step.hr : metric ? step[metric] : null
+    const target = plannedMetricTarget(step, metric)
+    const ramp = step.ramp || target?.ramp === true
     const targetValue = metric === 'rpe' ? Number(step.rpe) : getTargetValue(target)
     const intensityFactor = getPlannedStepIntensity(step, metric, refs)
 
@@ -1767,13 +1772,11 @@ function flattenPlannedSteps(
         String(target?.units || '')
           .trim()
           .toLowerCase() || null,
-      targetRange: step.ramp ? undefined : target?.range,
+      targetRange: ramp ? undefined : target?.range,
       intensityFactor,
       cadence:
         typeof step.cadence === 'number' && Number.isFinite(step.cadence) ? step.cadence : null,
-      ramp: Boolean(
-        step.ramp || normalizedType.includes('warm') || normalizedType.includes('cool')
-      ),
+      ramp: Boolean(ramp || normalizedType.includes('warm') || normalizedType.includes('cool')),
       classification: (types[index] ?? 'WORK') === 'WORK' ? 'work' : 'recovery',
       ...(types[index] === 'WARMUP' &&
       normalizePlannedStepType({ type: step.type, name: step.name, intensityFactor }) === 'WORK'
@@ -1988,7 +1991,9 @@ function toDetectionPlannedSteps(
         typeof step.cadence === 'number' && Number.isFinite(step.cadence)
           ? step.cadence
           : undefined,
-      ramp: Boolean(step.ramp)
+      ramp: Boolean(
+        step.ramp || plannedMetricTarget(step, resolvePlannedStepMetric(step))?.ramp === true
+      )
     })
   }
 
@@ -2003,14 +2008,13 @@ function resolveComparableTargetBounds(
   if (targetUnits?.includes('zone') && targetValue !== null) {
     const zones =
       metric === 'power' ? refs.powerZones : metric === 'heartRate' ? refs.hrZones : refs.paceZones
-    const zone = zones?.[Math.round(targetValue) - 1]
-    if (
-      zone?.min != null &&
-      zone.max != null &&
-      Number.isFinite(+zone.min) &&
-      Number.isFinite(+zone.max)
-    )
-      return { start: +zone.min, end: +zone.max }
+    const from = targetRange?.start ?? targetValue
+    const to = targetRange?.end ?? targetValue
+    const start = zones?.[Math.round(Math.min(from, to)) - 1]?.min
+    const end = zones?.[Math.round(Math.max(from, to)) - 1]?.max
+    if (start == null || end == null || !Number.isFinite(+start) || !Number.isFinite(+end))
+      return null
+    return { start: +start, end: +end }
   }
   if (!targetRange || targetRange.start === targetRange.end) return null
   const a = resolveComparableTargetValue(planned, refs, targetRange.start)
@@ -4273,7 +4277,13 @@ function deriveAdherence(params: {
       actualValue > 0 &&
       bounds.end > 0
     ) {
-      if (actualValue >= bounds.start && actualValue <= bounds.end) {
+      // Default formatting wraps single targets in a narrow range. Preserve their tolerance.
+      const midpoint = (bounds.start + bounds.end) / 2
+      if (
+        (actualValue >= bounds.start && actualValue <= bounds.end) ||
+        (!planned.targetUnits?.includes('zone') &&
+          Math.abs(actualValue - midpoint) <= (midpoint * threshold) / 100)
+      ) {
         return { deltaPct: 0, hit: true, comparable: true }
       }
 
