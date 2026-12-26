@@ -72,6 +72,7 @@ backfillBodyMeasurementsCommand
   .option('--user-id <uuid>', 'Filter to a specific user ID')
   .option('--batch-size <number>', 'Rows to process per batch', String(DEFAULT_BATCH_SIZE))
   .option('--concurrency <number>', 'Concurrent writes per batch', String(DEFAULT_CONCURRENCY))
+  .option('--apply', 'Save body measurements')
   .action(async (options) => {
     const isProd = Boolean(options.prod)
     const userEmail = options.user ? String(options.user).trim().toLowerCase() : null
@@ -121,6 +122,10 @@ backfillBodyMeasurementsCommand
 
       console.log(chalk.cyan(`Wellness rows to process: ${wellnessTotal}`))
       console.log(chalk.cyan(`Users to scan: ${usersTotal}`))
+      if (!options.apply) {
+        console.log('Dry run. Use --apply to backfill measurements from these sources.')
+        return
+      }
       console.log(chalk.cyan(`Batch size: ${batchSize}`))
       console.log(chalk.cyan(`Concurrency: ${concurrency}`))
 
