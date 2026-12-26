@@ -73,6 +73,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   const props = defineProps<{
+    today: string
     workouts: any[]
     events?: any[] | null
     loading: boolean
@@ -81,17 +82,16 @@
   defineEmits<{ retry: [] }>()
 
   const { t } = useTranslate('dashboard')
-  const { formatDateUTC, getUserLocalDate } = useFormat()
+  const { formatDateUTC } = useFormat()
   const { trackWidgetClick } = useAnalytics()
 
   const DAY_MS = 86_400_000
-  const today = computed(() => getUserLocalDate().toISOString().slice(0, 10))
   const dayOf = (date: string) => new Date(date).toISOString().slice(0, 10)
 
   // Today's own workout is already the headline of the page.
   const next = computed(() =>
     props.workouts
-      .filter((w) => dayOf(w.date) > today.value && w.type !== 'Rest' && !isPlannedNote(w))
+      .filter((w) => dayOf(w.date) > props.today && w.type !== 'Rest' && !isPlannedNote(w))
       .slice(0, 3)
   )
 
@@ -115,13 +115,13 @@
     if (!Array.isArray(list)) return null
     return (
       list
-        .filter((e: any) => dayOf(e.date) >= today.value)
+        .filter((e: any) => dayOf(e.date) >= props.today)
         .sort((a: any, b: any) => Date.parse(a.date) - Date.parse(b.date))[0] ?? null
     )
   })
   const eventCountdown = computed(() => {
     const days = Math.round(
-      (Date.parse(dayOf(event.value.date)) - Date.parse(today.value)) / DAY_MS
+      (Date.parse(dayOf(event.value.date)) - Date.parse(props.today)) / DAY_MS
     )
     return days === 0
       ? t.value('athlete_profile_date_today_title')

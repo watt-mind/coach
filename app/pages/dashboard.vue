@@ -138,7 +138,7 @@
                   v-if="nutritionEnabled"
                   class="lg:col-span-2"
                   :nutrition="todayNutrition"
-                  :nutrition-date="nutritionDate"
+                  :nutrition-date="dayKey"
                   :active-feed="nutritionActiveFeed"
                   :loading-feed="loadingNutrition"
                   :settings="nutritionSettings"
@@ -147,6 +147,7 @@
                   @refresh="handleNutritionRefresh"
                 />
                 <DashboardNextUpCard
+                  :today="dayKey"
                   :class="{ 'lg:col-span-3': !nutritionEnabled }"
                   :workouts="upcomingWorkouts"
                   :events="dashboardEvents"
@@ -241,7 +242,7 @@
                 <div class="flex flex-col gap-3 sm:gap-5">
                   <DashboardAthleteProfileCard
                     :today-nutrition="todayNutrition"
-                    :nutrition-date="nutritionDate"
+                    :today="dayKey"
                     :events="dashboardEvents"
                     :pmc-data="dashboardPmcData"
                     :pmc-loading="loadingDashboardPmc"
@@ -342,7 +343,7 @@
   const { serverError } = useServerMessage()
   const { trackWidgetClick } = useAnalytics()
 
-  const { formatDate, timezone, getUserLocalDate } = useFormat()
+  const { formatDate, timezone } = useFormat()
 
   definePageMeta({
     middleware: 'auth'
@@ -374,7 +375,7 @@
   const userStore = useUserStore()
   const athleteZone = computed<string>(() => userStore.profile?.timezone || timezone.value)
   const localDay = useLocalDay(athleteZone)
-  const nutritionDate = computed(() => localDay.value.toISOString().slice(0, 10))
+  const dayKey = computed(() => localDay.value.toISOString().slice(0, 10))
   const todayLabel = computed(() => {
     return formatLocalizedDate(localDay.value, {
       weekday: 'long',
@@ -621,7 +622,7 @@
 
   let nutritionRequest = 0
 
-  watch([nutritionDate, nutritionEnabled], () => {
+  watch([dayKey, nutritionEnabled], () => {
     todayNutrition.value = null
     nutritionActiveFeed.value = null
     nutritionSettings.value = null
@@ -630,7 +631,7 @@
 
   async function fetchTodayNutrition() {
     const request = ++nutritionRequest
-    const date = nutritionDate.value
+    const date = dayKey.value
     if (!nutritionEnabled.value) {
       loadingNutrition.value = false
       return
@@ -638,7 +639,7 @@
 
     // A sleeping tab can receive a response before its midnight timer fires.
     function isCurrent() {
-      if (request !== nutritionRequest || date !== nutritionDate.value) return false
+      if (request !== nutritionRequest || date !== dayKey.value) return false
       return date === (dashboardDay(athleteZone.value) ?? dashboardDay('UTC'))
     }
 
@@ -838,13 +839,9 @@
   // Wellness modal handlers
   function openWellnessModal() {
     trackWidgetClick('athlete_profile', 'open_wellness')
-    // Use today's date or the latest wellness date
-    const latestDate = userStore.profile?.latestWellnessDate
-      ? new Date(userStore.profile.latestWellnessDate)
-      : getUserLocalDate()
-
-    const today = getUserLocalDate()
-    wellnessModalDate.value = latestDate > today ? today : latestDate
+    const latest = userStore.profile?.latestWellnessDate
+    const latestDate = latest ? new Date(latest) : localDay.value
+    wellnessModalDate.value = latestDate < localDay.value ? latestDate : localDay.value
     showWellnessModal.value = true
   }
 

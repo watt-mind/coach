@@ -116,6 +116,7 @@ async function mountPage() {
           template:
             '<div><slot name="title" /><slot name="leading" /><slot name="right" /><slot /></div>'
         },
+        LazyDashboardMonthlyComparisonCard: true,
         DashboardNutritionFuelingCard: FuelingCard,
         DashboardPerformanceScoresCard: PerformanceScoresCardStub
       }
@@ -422,6 +423,9 @@ it('labels today in the coached athlete’s timezone after loading their profile
   try {
     const wrapper = await mountPage()
     expect(wrapper.text()).toContain('Saturday, August 1')
+    const page = wrapper.vm as any
+    page.openWellnessModal()
+    expect(page.wellnessModalDate.toISOString().slice(0, 10)).toBe('2026-08-01')
     wrapper.unmount()
   } finally {
     coaching.actingAsUserId = null
