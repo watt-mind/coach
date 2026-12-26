@@ -171,6 +171,14 @@ function requireDownloadPower(
   })
 }
 
+// ERG and MRC draw a line between two points, so a range that is no ramp is held at its middle.
+function steadyOrRamp(range: { start?: number; end?: number }, ramp?: boolean) {
+  const start = range.start ?? 0
+  const end = range.end ?? 0
+  const middle = (start + end) / 2
+  return ramp === true ? { start, end } : { start: middle, end: middle }
+}
+
 function getRepeatCount(step: WorkoutStep) {
   const raw = step.reps ?? (step as any).repeat ?? (step as any).intervals
   return Math.max(1, Math.trunc(Number(raw)) || 1)
@@ -258,6 +266,14 @@ function fitPowerWindow(start: number, end: number) {
 // above as bpm + 100.
 const FIT_BPM_OFFSET = 100
 
+// A share of the FTP as a FIT window, as wide as the one around a single pace or heart rate.
+function fitPercentWindow(start: number, end: number) {
+  const [low, high] =
+    start === end ? [start * 0.98, start * 1.02] : [Math.min(start, end), Math.max(start, end)]
+  const percent = (value: number) => Math.min(FIT_WATTS_OFFSET, Math.round(value * 100))
+  return { low: percent(low), high: percent(high) }
+}
+
 // The heart rate target of a step as a FIT window. null means the step has none.
 function fitHeartRateWindow(step: WorkoutStep, workout: WorkoutData, isRequired = true) {
   const target = withPlausibleHeartRateUnit(step.heartRate, step.type)
@@ -304,7 +320,10 @@ function fitHeartRateWindow(step: WorkoutStep, workout: WorkoutData, isRequired 
 
 function fitSport(type: string | undefined) {
   const sport = normalizeWorkoutSport(type)
-  if (sport === 'run') return isHike(type) ? 'hiking' : 'running'
+  if (sport === 'run') {
+    if (isHike(type)) return 'hiking'
+    return /walk/i.test(type!) && !/run|jog/i.test(type!) ? 'walking' : 'running'
+  }
   if (sport === 'swim') return 'swimming'
   return 'cycling'
 }
@@ -469,6 +488,13 @@ export const WorkoutConverter = {
       // Safely access power
       const power = downloadPower(step.power, workout.ftp, false, workout)
       const duration = downloadSeconds(step, workout)
+      // Watts have no place in ZWO without the FTP that turns them into a share of it.
+      if (!power && downloadPower(step.power, workout.ftp, true, workout)) {
+        throw createError({
+          statusCode: 422,
+          message: 'Set your FTP to export this workout in this format.'
+        })
+      }
       // Without a power target, a power of 0 would tell the trainer to drop all resistance.
       if (!step.power || !power) {
         const el = root.ele('FreeRide').att('Duration', String(duration))
@@ -556,7 +582,10 @@ export const WorkoutConverter = {
     // 3. Workout Steps
     steps.forEach((step, index) => {
       // Safely access power
-      const converted = downloadPower(step.power, workout.ftp, true, workout)
+      const watts = downloadPower(step.power, workout.ftp, true, workout)
+      // Without an FTP a relative target stays one, as FIT also reads a share of the FTP.
+      const percent = watts ? null : downloadPower(step.power, workout.ftp, false, workout)
+      const converted = watts || percent
       const power = converted || { value: 0, range: undefined }
 
       // Target Value: Power
@@ -601,12 +630,13 @@ export const WorkoutConverter = {
         customTargetValueLow = heartRate?.low ?? 0
         customTargetValueHigh = heartRate?.high ?? 0
       } else {
-        // Power has already been converted to absolute watts.
-        // A steady target becomes a window of 10 W on each side.
+        // A steady target in watts becomes a window of 10 W on each side.
         const val = power.value || 0
-        const target = power.range
-          ? fitPowerWindow(power.range.start ?? 0, power.range.end ?? 0)
-          : fitPowerWindow(val && val - 10, val && val + 10)
+        const target = percent
+          ? fitPercentWindow(power.range?.start ?? val, power.range?.end ?? val)
+          : power.range
+            ? fitPowerWindow(power.range.start ?? 0, power.range.end ?? 0)
+            : fitPowerWindow(val && val - 10, val && val + 10)
         customTargetValueLow = target.low
         customTargetValueHigh = target.high
       }
@@ -668,8 +698,9 @@ export const WorkoutConverter = {
       let endPercent: number
 
       if (power.range) {
-        startPercent = (power.range.start ?? 0) * 100
-        endPercent = (power.range.end ?? 0) * 100
+        const { start, end } = steadyOrRamp(power.range, power.ramp)
+        startPercent = start * 100
+        endPercent = end * 100
       } else {
         startPercent = (power.value || 0) * 100
         endPercent = startPercent
@@ -716,8 +747,9 @@ export const WorkoutConverter = {
       let endWatts: number
 
       if (power.range) {
-        startWatts = power.range.start ?? 0
-        endWatts = power.range.end ?? 0
+        const { start, end } = steadyOrRamp(power.range, power.ramp)
+        startWatts = start
+        endWatts = end
       } else {
         startWatts = power.value || 0
         endWatts = startWatts

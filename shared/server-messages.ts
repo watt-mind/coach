@@ -184,6 +184,9 @@ export const SERVER_MESSAGES = {
     'Strength workouts cannot be sent to Garmin yet. Publish to Intervals.icu instead.',
   export_open_step_power:
     'The step "{step}" has no power target, which MRC and ERG files cannot express. Use FIT or ZWO instead.',
+  export_heart_rate_step:
+    'The step "{step}" has a heart rate target and no power target, which ZWO files cannot express. Use FIT instead.',
+  export_needs_ftp: 'Set your FTP to export this workout in this format.',
   step_pace_unresolved:
     'Step {step} has a pace that cannot be calculated. Set the pace again, or add your threshold pace in the sport settings.',
   step_out_of_range:

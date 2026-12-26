@@ -152,6 +152,8 @@
   "export_ride_only": "ROUVY, ZWO, MRC y ERG solo admiten entrenamientos de ciclismo. Usa FIT o Intervals.icu para este entrenamiento.",
   "export_garmin_strength": "Los entrenamientos de fuerza aún no se pueden enviar a Garmin. Publícalos en Intervals.icu.",
   "export_open_step_power": "El paso «{step}» no tiene objetivo de potencia, algo que los archivos MRC y ERG no pueden expresar. Usa FIT o ZWO.",
+  "export_heart_rate_step": "El paso «{step}» tiene un objetivo de frecuencia cardíaca y ninguno de potencia, algo que los archivos ZWO no pueden expresar. Usa FIT.",
+  "export_needs_ftp": "Configura tu FTP para exportar este entrenamiento en este formato.",
   "step_pace_unresolved": "No se puede calcular el ritmo del paso {step}. Vuelve a definirlo o añade tu ritmo umbral en los ajustes del deporte.",
   "step_out_of_range": "El paso {step} tiene una longitud o un ritmo fuera del rango posible. Corrígelo y guarda.",
   "link_same_day": "Para vincularlos, el entrenamiento y el planificado deben ser del mismo día.",

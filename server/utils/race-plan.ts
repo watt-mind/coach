@@ -4,6 +4,7 @@ import {
   RACE_EFFORT_WINDOW_DAYS,
   noPredictionReason,
   predictRace,
+  longestRunMeters,
   raceDistance,
   raceFueling,
   raceSections,
@@ -90,7 +91,13 @@ async function recentRunEfforts(userId: string, now: Date) {
     await new Promise<void>((resolve) => setImmediate(resolve))
   }
 
-  return { efforts, longestRunM: Math.max(0, ...runs.map((run) => run.distanceMeters!)) }
+  const longestRunM = longestRunMeters(
+    runs.map((run) => ({
+      distanceM: run.distanceMeters!,
+      durationSec: run.durationSec || run.elapsedTimeSec || 0
+    }))
+  )
+  return { efforts, longestRunM }
 }
 
 /** Null for events without a race plan: over, several days long, or not an endurance race. */
