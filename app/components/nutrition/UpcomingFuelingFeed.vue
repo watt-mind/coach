@@ -439,10 +439,13 @@
       { carbs: 0, protein: 0, kcal: 0 }
     )
     const currentlyAssignedCarbs = day.windows
-      .filter((candidate: any) =>
-        windowAssignments.some(
-          (assignment: any) => assignment.windowKey === resolveWindowKey(candidate)
-        )
+      .filter(
+        (candidate: any) =>
+          // Keys are unique within the day a window is planned with
+          candidate.dateKey === window.dateKey &&
+          windowAssignments.some(
+            (assignment: any) => assignment.windowKey === resolveWindowKey(candidate)
+          )
       )
       .reduce((sum: number, candidate: any) => {
         return sum + Number(candidate.isLocked ? candidate.lockedMeal?.totals?.carbs || 0 : 0)

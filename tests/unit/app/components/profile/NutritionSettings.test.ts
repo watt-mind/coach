@@ -86,6 +86,35 @@ describe('NutritionSettings save', () => {
     )
   })
 
+  it('saves other changes while the stored meal list is empty', async () => {
+    const wrapper = await mountSuspended(NutritionSettings, {
+      shallow: true,
+      props: { settings: { mealPattern: [], nutritionTrackingEnabled: true }, profile: {} }
+    })
+    const vm = wrapper.vm as any
+    vm.localSettings.nutritionTrackingEnabled = false
+
+    await vm.saveSettings()
+
+    const { body } = fetchMock.mock.calls[0]![1]
+    expect(body.nutritionTrackingEnabled).toBe(false)
+    expect(body.mealPattern).toBeUndefined()
+  })
+
+  it('keeps the calorie adjustment that comes with a goal from the server', async () => {
+    const wrapper = await mountSuspended(NutritionSettings, {
+      shallow: true,
+      props: { settings: { goalProfile: 'MAINTAIN', targetAdjustmentPercent: 0 }, profile: {} }
+    })
+    const vm = wrapper.vm as any
+    await wrapper.setProps({ settings: { goalProfile: 'LOSE', targetAdjustmentPercent: -20 } })
+    expect(vm.localSettings.targetAdjustmentPercent).toBe(-20)
+
+    vm.localSettings.goalProfile = 'GAIN'
+    await wrapper.vm.$nextTick()
+    expect(vm.localSettings.targetAdjustmentPercent).toBe(10)
+  })
+
   it('says that the plans were not recalculated and tries again without other changes', async () => {
     fetchMock.mockResolvedValueOnce({
       settings: { currentCarbMax: 60, ultimateCarbGoal: 90 },

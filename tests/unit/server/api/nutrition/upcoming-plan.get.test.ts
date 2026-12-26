@@ -49,4 +49,18 @@ describe('GET /api/nutrition/upcoming-plan', () => {
       }
     ])
   })
+
+  it('counts a window on the day it is eaten', async () => {
+    const { metabolicService } =
+      await import('../../../../../server/utils/services/metabolicService')
+    vi.mocked(metabolicService.getUpcomingFuelingWindows).mockResolvedValueOnce([
+      window(1),
+      { ...window(2, 40), dateKey: '2026-03-11', eatingDateKey: '2026-03-10' }
+    ] as any)
+    const handler = (await import('../../../../../server/api/nutrition/upcoming-plan.get')).default
+
+    const { days } = await handler({} as any)
+
+    expect(days).toMatchObject([{ dateKey: '2026-03-10', totalCarbs: 114, plannedCarbs: 40 }])
+  })
 })

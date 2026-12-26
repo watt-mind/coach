@@ -160,6 +160,16 @@ describe('POST /api/profile/nutrition relational validation', () => {
     expect(nutritionSettingsRepository.upsert).toHaveBeenCalled()
   })
 
+  it('refuses an empty meal list unless it was stored empty', async () => {
+    const getStored = vi.mocked(nutritionSettingsRepository.getByUserId)
+    const payload = { ...VALID, mealPattern: [] }
+    getStored.mockResolvedValueOnce({ mealPattern: [{ name: 'Lunch', time: '12:00' }] } as any)
+    expect((await postExpectingError(payload)).message).toMatch(/At least one meal/)
+
+    getStored.mockResolvedValueOnce({ mealPattern: [] } as any)
+    await expect(post(payload)).resolves.toBeDefined()
+  })
+
   it('surfaces a readable message the settings form can show', async () => {
     // NutritionSettings.vue renders err.data.message, so the reason has to be prose.
     const err = await postExpectingError({ ...VALID, fuelState3Max: 1 })

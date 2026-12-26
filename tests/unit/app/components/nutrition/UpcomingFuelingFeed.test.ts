@@ -36,4 +36,25 @@ describe('UpcomingFuelingFeed', () => {
     const [payload] = wrapper.emitted('suggest')![0] as any
     expect(payload.windowAssignments.map((entry: any) => entry.slotName)).toEqual(['Snack', 'Tea'])
   })
+
+  it("does not count the next day's window of the same key as replaced", async () => {
+    const meal = (carbs: number) => ({ isLocked: true, lockedMeal: { totals: { carbs } } })
+    const own = window('Lunch', meal(50))
+    // Eaten this evening, planned with tomorrow
+    const next = window('Lunch', {
+      ...meal(30),
+      dateKey: '2026-03-11',
+      eatingDateKey: '2026-03-10',
+      startTime: '2026-03-10T22:00:00.000Z'
+    })
+    const wrapper = await mountSuspended(UpcomingFuelingFeed, {
+      props: { windows: [own, next] },
+      shallow: true
+    })
+    const vm = wrapper.vm as any
+    vm.emitSuggestion(vm.groupedDays[0], own)
+
+    const [payload] = wrapper.emitted('suggest')![0] as any
+    expect(payload.currentAssignedCarbs).toBe(50)
+  })
 })

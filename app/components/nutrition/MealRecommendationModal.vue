@@ -30,7 +30,7 @@
 
         <!-- Options State -->
         <div v-else-if="recommendations && recommendations.length" class="space-y-4">
-          <div class="rounded-lg bg-muted p-3">
+          <div v-if="dayPlannedCarbs != null" class="rounded-lg bg-muted p-3">
             <p class="text-xs font-medium text-muted">
               {{ t('daily_impact') }}
             </p>
@@ -221,6 +221,7 @@
       targetProtein?: number
       targetKcal?: number
     }>
+    /** The figures of the day. Without them the effect on the day is not shown. */
     dayTargetCarbs?: number
     dayPlannedCarbs?: number
     currentAssignedCarbs?: number
@@ -448,7 +449,8 @@
     })
     const generation = requestGeneration
     const output = run.output ?? (await fetchRunOutput(run.id))
-    if (generation !== requestGeneration) return
+    // The socket and the poll can both bring the end of the run: the first one counts.
+    if (generation !== requestGeneration || !runIdsMatch(currentRunId.value, run.id)) return
     if ((output?.reason ?? output?.output?.reason) === 'QUOTA_EXCEEDED') {
       await showQuotaExhausted()
       return
@@ -483,6 +485,7 @@
       }
     }
 
+    currentRunId.value = null
     loading.value = false
     loadingLlm.value = false
     console.log('[MealRecommendationModal] applyRunOutput:done', {
@@ -541,25 +544,26 @@
     finishWithError(t.value('rec_failed'), run.error?.message || t.value('rec_failed_desc'))
   })
 
-  // The window the dialog shows can also change while it stays open
-  watch(
-    () => [isOpen.value, props.date, props.windowKey || props.windowType, props.slotName].join('|'),
-    () => {
-      console.log('[MealRecommendationModal] context changed', { isOpen: isOpen.value })
-      abandonRequest()
-      recommendations.value = []
-      selectedOption.value = null
-      failure.value = null
-      if (!isOpen.value) {
-        loadingStageIndex.value = 0
-        stopLoadingStageRotation()
-        return
-      }
-
-      // The server reuses a recent answer while targets, food eaten and dietary settings are the same
-      void triggerRecommendations()
-    }
+  const shownWindow = computed(() =>
+    [isOpen.value, props.date, props.windowKey || props.windowType, props.slotName].join('|')
   )
+
+  // The window the dialog shows can also change while it stays open
+  watch(shownWindow, () => {
+    console.log('[MealRecommendationModal] context changed', { isOpen: isOpen.value })
+    abandonRequest()
+    recommendations.value = []
+    selectedOption.value = null
+    failure.value = null
+    if (!isOpen.value) {
+      loadingStageIndex.value = 0
+      stopLoadingStageRotation()
+      return
+    }
+
+    // The server reuses a recent answer while targets, food eaten and dietary settings are the same
+    void triggerRecommendations()
+  })
 
   async function triggerRecommendations(request: typeof lastRequest = {}) {
     const { forceLlm = false, refresh = false } = request
@@ -702,6 +706,7 @@
   function finishWithError(title: string, description: string) {
     stopPolling()
     stopLoadingStageRotation()
+    currentRunId.value = null
     loading.value = false
     loadingLlm.value = false
     failure.value = { title, description }
@@ -799,6 +804,7 @@
   async function confirmSelection() {
     if (!selectedOption.value) return
     confirming.value = true
+    const savedWindow = shownWindow.value
 
     try {
       console.log('[MealRecommendationModal] confirmSelection:start', {
@@ -828,7 +834,8 @@
             })
       console.log('[MealRecommendationModal] confirmSelection:success', response)
 
-      isOpen.value = false
+      // The athlete may have closed the dialog and opened it for another window
+      if (shownWindow.value === savedWindow) isOpen.value = false
       emit('updated')
     } catch (e: any) {
       console.error('Failed to confirm selection:', e)
