@@ -8,7 +8,16 @@
         <UFormField :label="t('library_visibility')" :help="t('public_visibility_help')">
           <USelect v-model="plan.visibility" :items="visibilityOptions" class="w-full" />
         </UFormField>
-        <UFormField :label="t('public_access')" :help="t('public_access_help')">
+        <UFormField v-if="plan.visibility === 'TEAM'" :label="t('library_select_team')">
+          <USelectMenu
+            v-model="plan.teamId"
+            value-key="id"
+            :items="teams"
+            :loading="loadingTeams"
+            :placeholder="t('library_choose_team')"
+          />
+        </UFormField>
+        <UFormField v-else :label="t('public_access')" :help="t('public_access_help')">
           <USelect v-model="plan.accessState" :items="accessStateOptions" class="w-full" />
         </UFormField>
       </div>
@@ -175,13 +184,29 @@
   }>()
   const plan = defineModel<any>('plan', { required: true })
 
+  const { teams, loadingTeams, fetchTeams } = usePlanTeams()
+  watch(
+    () => plan.value.visibility,
+    (visibility) => {
+      if (visibility === 'TEAM') void fetchTeams()
+    },
+    { immediate: true }
+  )
+
   const label = (group: string, value: string) =>
     publicPlanLabel((key) => t.value(key), group, value)
   const toOptions = (group: string, values: readonly string[]) =>
     values.map((value) => ({ label: label(group, value), value }))
 
   const visibilityOptions = computed(() => toOptions('option', PLAN_VISIBILITY_OPTIONS))
-  const accessStateOptions = computed(() => toOptions('option', PLAN_ACCESS_STATE_OPTIONS))
+  const accessStateOptions = computed(() =>
+    toOptions(
+      'option',
+      PLAN_ACCESS_STATE_OPTIONS.filter(
+        (option) => plan.value.visibility !== 'PUBLIC' || option !== 'PRIVATE'
+      )
+    )
+  )
   const languageOptions = computed(() => toOptions('language', PLAN_LANGUAGE_OPTIONS))
   const skillLevelOptions = computed(() => toOptions('option', PLAN_SKILL_LEVEL_OPTIONS))
   const volumeBandOptions = computed(() => toOptions('option', PLAN_VOLUME_BAND_OPTIONS))

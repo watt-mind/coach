@@ -100,6 +100,7 @@
   "acting_not_available": "No puedes hacer esto mientras actúas como un atleta.",
   "athlete_slug_taken": "Esa dirección de atleta ya está en uso.",
   "coach_slug_taken": "Esa dirección de entrenador ya está en uso.",
+  "plan_public_access": "Elige acceso gratuito o restringido para un plan público.",
   "plan_slug_taken": "Esa dirección de plan ya está en uso.",
   "plan_preview_only": "Este plan es solo una vista previa. Pide a su autor que comparta contigo el plan completo.",
   "team_plan_needs_team": "Los planes de equipo requieren un equipo.",

@@ -26,8 +26,8 @@ function flattenWeeks(plan: any) {
 }
 
 export function getPlanLengthWeeks(plan: any) {
-  return sortBlocks(plan.blocks || []).reduce(
-    (sum, block) => sum + sortWeeks(block.weeks || []).length,
+  return (plan.blocks || []).reduce(
+    (sum: number, block: any) => sum + (block._count?.weeks ?? block.weeks?.length ?? 0),
     0
   )
 }

@@ -239,6 +239,10 @@ export const sportSettingsRepository = {
   ) {
     const allSettings = await this.getByUserId(userId, prismaOverride, options)
 
+    return this.forActivityType(allSettings, activityType)
+  },
+
+  forActivityType(allSettings: any[], activityType: string) {
     // 1. Exact match in types array (Prioritize profiles with actual data)
     const matchingTypes = sportProfileTypes(activityType)
     const specificMatches = allSettings.filter(

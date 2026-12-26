@@ -187,8 +187,10 @@ export async function getCalendarDataForUser(
         plannedWorkout: {
           select: {
             id: true,
+            date: true,
             title: true,
             durationSec: true,
+            distanceMeters: true,
             tss: true,
             type: true,
             fuelingStrategy: true,
@@ -569,6 +571,7 @@ export async function getCalendarDataForUser(
   }
 
   for (const w of workouts) {
+    const linkedPlan = (w as any).plannedWorkout
     const dateKey = getTimestampDateKey(w.date, timezone)
     if (!activitiesByDate.has(dateKey)) activitiesByDate.set(dateKey, [])
     activitiesByDate.get(dateKey)!.push({
@@ -604,14 +607,16 @@ export async function getCalendarDataForUser(
       gearId: w.gearId,
       hasStreams: workoutsWithStreams.has(w.id),
       plannedWorkoutId: w.plannedWorkoutId,
-      linkedPlannedWorkout: (w as any).plannedWorkout
+      linkedPlannedWorkout: linkedPlan
         ? {
-            id: (w as any).plannedWorkout.id,
-            title: (w as any).plannedWorkout.title,
-            duration: (w as any).plannedWorkout.durationSec,
-            durationSec: (w as any).plannedWorkout.durationSec,
-            tss: (w as any).plannedWorkout.tss,
-            type: (w as any).plannedWorkout.type
+            id: linkedPlan.id,
+            date: linkedPlan.date.toISOString(),
+            title: linkedPlan.title,
+            duration: linkedPlan.durationSec,
+            distance: linkedPlan.distanceMeters,
+            durationSec: linkedPlan.durationSec,
+            tss: linkedPlan.tss,
+            type: linkedPlan.type
           }
         : null,
       originalId: w.id

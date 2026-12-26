@@ -35,6 +35,7 @@
   const editingGoal = computed(() => goals.value.find((g: any) => g.id === editingGoalId.value))
 
   const showDeleteModal = ref(false)
+  const deleting = ref(false)
   const goalToDelete = ref<string | null>(null)
 
   // AI Features
@@ -43,7 +44,13 @@
   const suggestions = ref<any>(null)
   const review = ref<any>(null)
   const showSuggestions = ref(false)
+  watch(suggestionsLoading, (busy) => {
+    if (!busy && !suggestions.value) showSuggestions.value = false
+  })
   const showReview = ref(false)
+  watch(reviewLoading, (busy) => {
+    if (!busy && !review.value) showReview.value = false
+  })
   const acceptingSuggestionKeys = ref<string[]>([])
   const acceptedSuggestionKeys = ref<string[]>([])
 
@@ -103,6 +110,10 @@
 
   function formatGoalType(type?: string) {
     return enumLabel('type', type) || t.value('enum_type_goal')
+  }
+
+  function adjustmentReason(adjustments?: { reasoningText?: string; reasoning?: string }) {
+    return adjustments?.reasoningText || adjustments?.reasoning
   }
 
   function getGoalBalanceColor(balance?: string) {
@@ -212,23 +223,32 @@
     reviewLoading.value = false
   })
 
-  onTaskFailed('suggest-goals', async (run) => {
-    suggestionsLoading.value = false
-    toast.add({
-      title: t.value('page_toast_suggestion_failed'),
-      description: run.error?.message || t.value('page_toast_suggestion_failed_desc'),
-      color: 'error'
-    })
-  })
+  const failureOptions = { statuses: ['FAILED', 'TIMED_OUT', 'CANCELED'] }
+  onTaskFailed(
+    'suggest-goals',
+    async (run) => {
+      suggestionsLoading.value = false
+      toast.add({
+        title: t.value('page_toast_suggestion_failed'),
+        description: run.error?.message || t.value('page_toast_suggestion_failed_desc'),
+        color: 'error'
+      })
+    },
+    failureOptions
+  )
 
-  onTaskFailed('review-goals', async (run) => {
-    reviewLoading.value = false
-    toast.add({
-      title: t.value('page_toast_review_failed'),
-      description: run.error?.message || t.value('page_toast_review_failed_desc'),
-      color: 'error'
-    })
-  })
+  onTaskFailed(
+    'review-goals',
+    async (run) => {
+      reviewLoading.value = false
+      toast.add({
+        title: t.value('page_toast_review_failed'),
+        description: run.error?.message || t.value('page_toast_review_failed_desc'),
+        color: 'error'
+      })
+    },
+    failureOptions
+  )
 
   function handleEdit(goal: any) {
     router.push({ query: { edit: goal.id } })
@@ -271,7 +291,8 @@
   }
 
   async function confirmDelete() {
-    if (!goalToDelete.value) return
+    if (!goalToDelete.value || deleting.value) return
+    deleting.value = true
 
     try {
       await $fetch<any, string & {}>(`/api/goals/${goalToDelete.value}`, {
@@ -285,10 +306,11 @@
     } catch (error) {
       toast.add({
         title: t.value('page_toast_error'),
-        description: t.value('page_toast_delete_failed'),
+        description: serverError(error) || t.value('page_toast_delete_failed'),
         color: 'error'
       })
     } finally {
+      deleting.value = false
       showDeleteModal.value = false
       goalToDelete.value = null
     }
@@ -314,7 +336,7 @@
     } catch (error) {
       toast.add({
         title: t.value('page_toast_error'),
-        description: t.value('page_toast_generate_failed'),
+        description: serverError(error) || t.value('page_toast_generate_failed'),
         color: 'error'
       })
       suggestionsLoading.value = false
@@ -839,7 +861,8 @@
                         v-if="
                           goalReview.suggested_adjustments?.targetValue ||
                           goalReview.suggested_adjustments?.targetDate ||
-                          goalReview.suggested_adjustments?.priority
+                          goalReview.suggested_adjustments?.priority ||
+                          adjustmentReason(goalReview.suggested_adjustments)
                         "
                         class="grid gap-3 sm:grid-cols-2"
                       >
@@ -868,14 +891,14 @@
                           </p>
                         </div>
                         <div
-                          v-if="goalReview.suggested_adjustments?.reasoning"
+                          v-if="adjustmentReason(goalReview.suggested_adjustments)"
                           class="rounded-xl bg-muted p-3 sm:col-span-2"
                         >
                           <p class="text-xs font-semibold text-primary">
                             {{ t('page_adjustment_reasoning') }}
                           </p>
                           <p class="mt-2 text-sm leading-6 text-default">
-                            {{ goalReview.suggested_adjustments.reasoning }}
+                            {{ adjustmentReason(goalReview.suggested_adjustments) }}
                           </p>
                         </div>
                       </div>
@@ -1103,6 +1126,7 @@
                 "
               />
               <UButton
+                :loading="deleting"
                 :label="t('page_delete_confirm')"
                 color="error"
                 @click="

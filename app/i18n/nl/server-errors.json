@@ -100,6 +100,7 @@
   "acting_not_available": "Dit kan niet terwijl je als atleet handelt.",
   "athlete_slug_taken": "Dat atleetadres is al in gebruik.",
   "coach_slug_taken": "Dat coachadres is al in gebruik.",
+  "plan_public_access": "Kies gratis of beperkte toegang voor een openbaar plan.",
   "plan_slug_taken": "Dat planadres is al in gebruik.",
   "plan_preview_only": "Dit plan is alleen een voorbeeld. Vraag de auteur het volledige plan met je te delen.",
   "team_plan_needs_team": "Voor een teamplan is een team nodig.",

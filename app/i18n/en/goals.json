@@ -224,5 +224,6 @@
   "wizard_notes": "Notes & motivation (optional)",
   "wizard_notes_placeholder": "Add some details about why this goal is important, specific sub-goals, or motivation...",
   "wizard_title_and_others": "{title} and others",
-  "card_running": "In progress"
+  "card_running": "In progress",
+  "wizard_save_failed": "Could not save goal"
 }

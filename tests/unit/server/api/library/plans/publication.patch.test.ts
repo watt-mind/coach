@@ -53,6 +53,21 @@ describe('plan publication team authorization', () => {
     vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
     vi.mocked(prisma.trainingPlan.update).mockResolvedValue(plan)
   })
+  it('shares a team draft without public marketing fields', async () => {
+    plan.publicDescription = null
+    plan.primarySport = null
+    plan.skillLevel = null
+    vi.mocked(prisma.teamMember.findFirst).mockResolvedValue({ role: 'ATHLETE' } as any)
+    await expect(
+      handler({ visibility: 'TEAM', teamId: 'team', accessState: 'PRIVATE' })
+    ).resolves.toMatchObject({ success: true })
+  })
+  it('rejects private access for a public listing', async () => {
+    await expect(handler({ visibility: 'PUBLIC', accessState: 'PRIVATE' })).rejects.toMatchObject({
+      statusCode: 400
+    })
+    noWrites()
+  })
   it.each(['missing', 'INACTIVE', 'different-team', 'unknown-team'])(
     'rejects %s membership before writes',
     async (membership) => {

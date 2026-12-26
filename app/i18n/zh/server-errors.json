@@ -100,6 +100,7 @@
   "acting_not_available": "代表运动员操作时无法执行此操作。",
   "athlete_slug_taken": "该运动员网址已被使用。",
   "coach_slug_taken": "该教练网址已被使用。",
+  "plan_public_access": "请为公开计划选择免费或受限访问。",
   "plan_slug_taken": "该计划网址已被使用。",
   "plan_preview_only": "此计划仅为预览。请让作者与你分享完整计划。",
   "team_plan_needs_team": "团队计划需要指定团队。",

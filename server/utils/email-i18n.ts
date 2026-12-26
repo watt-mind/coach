@@ -1,3 +1,70 @@
+import de from '../../app/i18n/de/email-subjects.json'
+import en from '../../app/i18n/en/email-subjects.json'
+import es from '../../app/i18n/es/email-subjects.json'
+import fr from '../../app/i18n/fr/email-subjects.json'
+import hu from '../../app/i18n/hu/email-subjects.json'
+import it from '../../app/i18n/it/email-subjects.json'
+import ja from '../../app/i18n/ja/email-subjects.json'
+import nl from '../../app/i18n/nl/email-subjects.json'
+import ru from '../../app/i18n/ru/email-subjects.json'
+import zh from '../../app/i18n/zh/email-subjects.json'
+
+const subjectsWithData: Record<string, typeof en> = { de, en, es, fr, hu, it, ja, nl, ru, zh }
+
+function subjectValue(key: string, props: Record<string, unknown>, messages: typeof en) {
+  switch (key) {
+    case 'SubscriptionStarted': {
+      const tier = String(props.tier ?? '')
+        .trim()
+        .toLowerCase()
+      return tier.charAt(0).toUpperCase() + tier.slice(1)
+    }
+    case 'DailyRecommendation': {
+      const decisions: Record<string, string> = {
+        PROCEED: messages.decision_proceed,
+        MODIFY: messages.decision_modify,
+        'REDUCE INTENSITY': messages.decision_reduce,
+        REST: messages.decision_rest,
+        'OPTIONAL SESSION': messages.decision_optional
+      }
+      return decisions[
+        String(props.recommendation ?? '')
+          .trim()
+          .toUpperCase()
+          .replaceAll('_', ' ')
+      ]
+    }
+    case 'WorkoutReceived': {
+      const workout =
+        props.distanceValue && props.distanceUnitLabel
+          ? `${props.distanceValue} ${props.distanceUnitLabel}`
+          : props.workoutTitle
+      const firstName = String(props.name ?? '')
+        .trim()
+        .split(/\s+/)[0]
+      return workout && firstName ? `${firstName}, ${workout}` : workout
+    }
+    case 'WorkoutAnalysisReady':
+      return props.workoutTitle
+    case 'ThresholdUpdateDetected': {
+      const metrics: Record<string, string> = {
+        'Lactate Threshold Heart Rate': 'LTHR',
+        'Functional Threshold Power': 'FTP',
+        'Peak Heart Rate': 'HRmax',
+        'Threshold Pace': messages.threshold_pace,
+        FTP: 'FTP',
+        LTHR: 'LTHR'
+      }
+      const metric = metrics[String(props.metricLabel ?? '')]
+      return [props.sportProfileName, metric].filter(Boolean).join(' ')
+    }
+    case 'CoachInvite':
+      return props.coachName
+    case 'TeamInvite':
+      return props.teamName
+  }
+}
+
 export const LOCALIZED_SUBJECTS: Record<string, Record<string, string>> = {
   Welcome: {
     en: 'Welcome to Coach Watts!',
@@ -33,13 +100,6 @@ export const LOCALIZED_SUBJECTS: Record<string, Record<string, string>> = {
     de: 'Heutiges Training',
     es: 'Entrenamiento de hoy',
     fr: 'Entraînement du jour'
-  },
-  SubscriptionStarted: {
-    en: 'Welcome to Coach Watts Pro!',
-    hu: 'Üdvözlünk a Coach Watts Pro-ban!',
-    de: 'Willkommen bei Coach Watts Pro!',
-    es: '¡Bienvenido a Coach Watts Pro!',
-    fr: 'Bienvenue sur Coach Watts Pro !'
   },
   AccountDeletionScheduled: {
     en: 'Your Coach Watts account deletion has been scheduled',
@@ -116,9 +176,18 @@ export const LOCALIZED_SUBJECTS: Record<string, Record<string, string>> = {
 export function resolveEmailSubject(
   templateKey: string,
   lang?: string | null,
-  fallbackSubject?: string
+  fallbackSubject?: string,
+  props: Record<string, unknown> = {}
 ): string {
   const normLang = (lang || 'en').toLowerCase().slice(0, 2)
+  if (templateKey === 'MarketingBroadcast' && fallbackSubject) return fallbackSubject
+  const messages = subjectsWithData[normLang] ?? en
+  const value = subjectValue(templateKey, props, messages)
+  if (value) {
+    return messages[templateKey as keyof typeof en].replace('{value}', () =>
+      String(value).replace(/[\r\n]+/g, ' ')
+    )
+  }
   const templateSubjects = LOCALIZED_SUBJECTS[templateKey]
 
   if (templateSubjects && templateSubjects[normLang]) {

@@ -5,13 +5,17 @@ import {
   getLibraryAccessContext,
   getReadableLibraryOwnerIds
 } from '../../../../utils/library-access'
-import { templateWorkoutDate } from '../../../../utils/plans/template-dates'
+import { templateWeekday, templateWorkoutDate } from '../../../../utils/plans/template-dates'
 import { z } from 'zod/v3'
 import { adaptStructuredWorkout } from '../../../../../shared/structured-workout-contract'
 import { buildTemplateStructureWriteData } from '../../../../utils/canonical-planned-workout-write'
 import { countLibrarySessionUses, type LibraryUser } from '../../../../utils/library-usage'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
-import { processQueuedRemovals } from '../../../../utils/planned-workout-service'
+import {
+  markMovedPlannedWorkouts,
+  queueMovedPlannedWorkouts,
+  processQueuedRemovals
+} from '../../../../utils/planned-workout-service'
 import { deletePlannedWorkoutsAndQueueRemovals } from '../../../../utils/published-event-removal'
 
 const architectPatchSchema = z.object({
@@ -38,6 +42,8 @@ const architectPatchSchema = z.object({
           volumeTargetMinutes: z.number().int(),
           tssTarget: z.number().int(),
           focus: z.string().nullable().optional(),
+          focusKey: z.string().nullable().optional(),
+          focusLabel: z.string().nullable().optional(),
           workouts: z.array(
             z.object({
               id: z.string().optional(),
@@ -79,7 +85,17 @@ export default defineEventHandler(async (event) => {
     where: { id, userId: { in: ownerIds } },
     include: {
       blocks: {
-        include: { weeks: { include: { workouts: true } } }
+        include: {
+          weeks: {
+            include: {
+              workouts: {
+                include: {
+                  _count: { select: { completedWorkouts: { where: { isDuplicate: false } } } }
+                }
+              }
+            }
+          }
+        }
       }
     }
   })
@@ -195,218 +211,265 @@ export default defineEventHandler(async (event) => {
     return firstBlockStart ? toUtcMidnight(firstBlockStart) : toUtcMidnight(new Date())
   })()
 
+  const previousSlots = new Map<string, { weekId: string; dayIndex: number; completed: boolean }>()
+  for (const week of existingWeeksById.values()) {
+    for (const workout of week.workouts) {
+      previousSlots.set(workout.id, {
+        weekId: week.id,
+        dayIndex: templateWeekday(workout),
+        completed: Boolean(
+          workout.completed ||
+          workout.completionStatus === 'COMPLETED' ||
+          workout._count?.completedWorkouts
+        )
+      })
+    }
+  }
+  const hasStructures = incomingBlocks.some((block) =>
+    block.weeks.some((week) => week.workouts.some((workout) => workout.structuredWorkout))
+  )
+  const profiles = hasStructures ? await sportSettingsRepository.getByUserId(planOwnerId) : []
   let queuedRemovals = 0
-  const result = await prisma.$transaction(async (tx) => {
-    // Client temp ID -> database ID, so the editor can keep referring to new rows
-    const idMap: Record<string, string> = {}
-    const usedTemplateIds: string[] = []
+  let movedPublishedIds: string[] = []
+  const result = await prisma.$transaction(
+    async (tx) => {
+      // Client temp ID -> database ID, so the editor can keep referring to new rows
+      const idMap: Record<string, string> = {}
+      const usedTemplateIds: string[] = []
+      const movedIds: string[] = []
 
-    // 1. Update Plan Level Meta
-    await tx.trainingPlan.update({
-      where: { id },
-      data: {
-        name: name !== undefined ? name : undefined,
-        description: description !== undefined ? description : undefined,
-        coachNotes: coachNotes !== undefined ? coachNotes : undefined,
-        athleteNotes: athleteNotes !== undefined ? athleteNotes : undefined,
-        difficulty: difficulty !== undefined ? difficulty : undefined,
-        strategy: strategy !== undefined ? strategy : undefined,
-        recoveryRhythm: recoveryRhythm !== undefined ? recoveryRhythm : undefined,
-        isPublic: isPublic !== undefined ? isPublic : undefined
-      }
-    })
+      // 1. Update Plan Level Meta
+      await tx.trainingPlan.update({
+        where: { id },
+        data: {
+          name: name !== undefined ? name : undefined,
+          description: description !== undefined ? description : undefined,
+          coachNotes: coachNotes !== undefined ? coachNotes : undefined,
+          athleteNotes: athleteNotes !== undefined ? athleteNotes : undefined,
+          difficulty: difficulty !== undefined ? difficulty : undefined,
+          strategy: strategy !== undefined ? strategy : undefined,
+          recoveryRhythm: recoveryRhythm !== undefined ? recoveryRhythm : undefined,
+          isPublic: isPublic !== undefined ? isPublic : undefined
+        }
+      })
 
-    // 2. Iterate Blocks
-    for (const bData of incomingBlocks) {
-      let blockId = bData.id
-      const weeksBefore = incomingBlocks
-        .filter((candidate) => candidate.order < bData.order)
-        .reduce((sum, candidate) => sum + Math.max(0, candidate.durationWeeks || 0), 0)
-      const computedBlockStart = isActivePlan
-        ? addUtcDays(activePlanBaseStart, weeksBefore * 7)
-        : new Date(0)
-      const existingBlock = blockId ? existingBlocksById.get(blockId) : null
-      const blockStartDate =
-        isActivePlan && existingBlock?.startDate && new Date(existingBlock.startDate).getTime() > 0
-          ? toUtcMidnight(existingBlock.startDate)
-          : computedBlockStart
-
-      if (blockId && !blockId.startsWith('temp-')) {
-        // Update existing block (id already verified against this plan)
-        await tx.trainingBlock.update({
-          where: { id: blockId },
-          data: {
-            name: bData.name,
-            type: bData.type,
-            primaryFocus: bData.primaryFocus,
-            durationWeeks: bData.durationWeeks,
-            order: bData.order
-          }
-        })
-      } else {
-        // Create new block
-        const newBlock = await tx.trainingBlock.create({
-          data: {
-            plan: { connect: { id } },
-            name: bData.name,
-            type: bData.type,
-            primaryFocus: bData.primaryFocus,
-            durationWeeks: bData.durationWeeks,
-            order: bData.order,
-            startDate: blockStartDate
-          }
-        })
-        blockId = newBlock.id
-        if (bData.id) idMap[bData.id] = newBlock.id
-      }
-
-      // 3. Iterate Weeks
-      for (const wData of bData.weeks) {
-        let weekId = wData.id
-        const computedWeekStart = isActivePlan
-          ? addUtcDays(blockStartDate, Math.max(0, wData.weekNumber - 1) * 7)
+      // 2. Iterate Blocks
+      for (const bData of incomingBlocks) {
+        let blockId = bData.id
+        const weeksBefore = incomingBlocks
+          .filter((candidate) => candidate.order < bData.order)
+          .reduce((sum, candidate) => sum + Math.max(0, candidate.durationWeeks || 0), 0)
+        const computedBlockStart = isActivePlan
+          ? addUtcDays(activePlanBaseStart, weeksBefore * 7)
           : new Date(0)
-        const computedWeekEnd = isActivePlan ? addUtcDays(computedWeekStart, 6) : new Date(0)
-        const existingWeek = weekId ? existingWeeksById.get(weekId) : null
-        const weekStartDate =
-          isActivePlan && existingWeek?.startDate && new Date(existingWeek.startDate).getTime() > 0
-            ? toUtcMidnight(existingWeek.startDate)
-            : computedWeekStart
+        const existingBlock = blockId ? existingBlocksById.get(blockId) : null
+        const blockStartDate =
+          isActivePlan &&
+          existingBlock?.startDate &&
+          new Date(existingBlock.startDate).getTime() > 0
+            ? toUtcMidnight(existingBlock.startDate)
+            : computedBlockStart
 
-        if (weekId && !weekId.startsWith('temp-')) {
-          // id already verified against this plan's weeks
-          await tx.trainingWeek.update({
-            where: { id: weekId },
+        if (blockId && !blockId.startsWith('temp-')) {
+          // Update existing block (id already verified against this plan)
+          await tx.trainingBlock.update({
+            where: { id: blockId },
             data: {
-              blockId,
-              weekNumber: wData.weekNumber,
-              volumeTargetMinutes: wData.volumeTargetMinutes,
-              tssTarget: wData.tssTarget,
-              focus: wData.focus
+              name: bData.name,
+              type: bData.type,
+              primaryFocus: bData.primaryFocus,
+              durationWeeks: bData.durationWeeks,
+              order: bData.order
             }
           })
         } else {
-          const newWeek = await tx.trainingWeek.create({
+          // Create new block
+          const newBlock = await tx.trainingBlock.create({
             data: {
-              blockId: blockId!,
-              weekNumber: wData.weekNumber,
-              volumeTargetMinutes: wData.volumeTargetMinutes,
-              tssTarget: wData.tssTarget,
-              focus: wData.focus,
-              startDate: computedWeekStart,
-              endDate: computedWeekEnd
+              plan: { connect: { id } },
+              name: bData.name,
+              type: bData.type,
+              primaryFocus: bData.primaryFocus,
+              durationWeeks: bData.durationWeeks,
+              order: bData.order,
+              startDate: blockStartDate
             }
           })
-          weekId = newWeek.id
-          if (wData.id) idMap[wData.id] = newWeek.id
+          blockId = newBlock.id
+          if (bData.id) idMap[bData.id] = newBlock.id
         }
 
-        // 4. Iterate Workouts
-        for (const woData of wData.workouts) {
-          const sportSettings = await sportSettingsRepository.getForActivityType(
-            planOwnerId,
-            woData.type || ''
-          )
-          const canonicalWrite = woData.structuredWorkout
-            ? buildTemplateStructureWriteData({
-                structure: woData.structuredWorkout,
-                sportSettings,
-                preservePlannedDuration: woData.durationSec
-              })
-            : null
-          // An explicit null clears the saved prescription; an omitted structure keeps it
-          const clearsStructure =
-            woData.structuredWorkout === null && structuredWorkoutIds.has(woData.id)
-          const structureFields = clearsStructure
-            ? {
-                structuredWorkout: Prisma.JsonNull,
-                structureHash: null,
-                distanceMeters: null,
-                workIntensity: null
-              }
-            : {
-                ...canonicalWrite?.data,
-                // A TSS the coach entered stands over the structure's estimate. The editor
-                // sends 0 for a session that has none yet.
-                ...(canonicalWrite && (woData.tss ?? 0) > 0 ? { tss: woData.tss } : {})
-              }
-          if (woData.id && !woData.id.startsWith('temp-')) {
-            // id already verified against this plan's workouts
-            await tx.plannedWorkout.update({
-              where: { id: woData.id },
+        // 3. Iterate Weeks
+        for (const wData of bData.weeks) {
+          let weekId = wData.id
+          const computedWeekStart = isActivePlan
+            ? addUtcDays(blockStartDate, Math.max(0, wData.weekNumber - 1) * 7)
+            : new Date(0)
+          const computedWeekEnd = isActivePlan ? addUtcDays(computedWeekStart, 6) : new Date(0)
+          const existingWeek = weekId ? existingWeeksById.get(weekId) : null
+          const weekStartDate =
+            isActivePlan &&
+            existingWeek?.startDate &&
+            new Date(existingWeek.startDate).getTime() > 0
+              ? toUtcMidnight(existingWeek.startDate)
+              : computedWeekStart
+
+          if (weekId && !weekId.startsWith('temp-')) {
+            // id already verified against this plan's weeks
+            const clearFocus = wData.focus !== undefined && wData.focus !== existingWeek?.focus
+            await tx.trainingWeek.update({
+              where: { id: weekId },
               data: {
-                trainingWeekId: weekId,
-                dayIndex: woData.dayIndex,
-                weekIndex: woData.weekIndex,
-                title: woData.title,
-                description: woData.description,
-                type: woData.type,
-                durationSec: woData.durationSec,
-                tss: woData.tss,
-                category: woData.category,
-                ...structureFields,
-                // An editor opened before this save must not overwrite the new structure.
-                ...(canonicalWrite || clearsStructure
-                  ? { structureRevision: { increment: 1 } }
-                  : {}),
-                modifiedLocally: true // Explicitly set if updating
+                blockId,
+                weekNumber: wData.weekNumber,
+                volumeTargetMinutes: wData.volumeTargetMinutes,
+                tssTarget: wData.tssTarget,
+                focus: wData.focus,
+                focusKey:
+                  wData.focusKey !== undefined ? wData.focusKey : clearFocus ? null : undefined,
+                focusLabel:
+                  wData.focusLabel !== undefined ? wData.focusLabel : clearFocus ? null : undefined
               }
             })
           } else {
-            const workoutDate = isActivePlan
-              ? templateWorkoutDate(weekStartDate, woData.dayIndex)
-              : new Date(woData.dayIndex * DAY_MS)
-            const newWorkout = await tx.plannedWorkout.create({
+            const newWeek = await tx.trainingWeek.create({
               data: {
-                userId: planOwnerId,
-                trainingWeekId: weekId,
-                externalId: `tmpl_${id}_${Math.random().toString(36).substr(2, 9)}`,
-                date: workoutDate,
-                dayIndex: woData.dayIndex,
-                weekIndex: woData.weekIndex,
-                title: woData.title,
-                description: woData.description,
-                type: woData.type,
-                durationSec: woData.durationSec,
-                tss: woData.tss,
-                category: woData.category,
-                ...structureFields,
-                managedBy: 'COACH_WATTS',
-                modifiedLocally: true
+                blockId: blockId!,
+                weekNumber: wData.weekNumber,
+                volumeTargetMinutes: wData.volumeTargetMinutes,
+                tssTarget: wData.tssTarget,
+                focus: wData.focus,
+                focusKey: wData.focusKey,
+                focusLabel: wData.focusLabel,
+                startDate: computedWeekStart,
+                endDate: computedWeekEnd
               }
             })
-            if (woData.id) idMap[woData.id] = newWorkout.id
-            if (woData.libraryTemplateId) usedTemplateIds.push(woData.libraryTemplateId)
+            weekId = newWeek.id
+            if (wData.id) idMap[wData.id] = newWeek.id
+          }
+
+          // 4. Iterate Workouts
+          for (const woData of wData.workouts) {
+            const canonicalWrite = woData.structuredWorkout
+              ? buildTemplateStructureWriteData({
+                  structure: woData.structuredWorkout,
+                  sportSettings: sportSettingsRepository.forActivityType(
+                    profiles,
+                    woData.type || ''
+                  ),
+                  preservePlannedDuration: woData.durationSec
+                })
+              : null
+            // An explicit null clears the saved prescription; an omitted structure keeps it
+            const clearsStructure =
+              woData.structuredWorkout === null && structuredWorkoutIds.has(woData.id)
+            const structureFields = clearsStructure
+              ? {
+                  structuredWorkout: Prisma.JsonNull,
+                  structureHash: null,
+                  distanceMeters: null,
+                  workIntensity: null
+                }
+              : {
+                  ...canonicalWrite?.data,
+                  // A TSS the coach entered stands over the structure's estimate. The editor
+                  // sends 0 for a session that has none yet.
+                  ...(canonicalWrite && (woData.tss ?? 0) > 0 ? { tss: woData.tss } : {})
+                }
+            if (woData.id && !woData.id.startsWith('temp-')) {
+              // id already verified against this plan's workouts
+              const previous = previousSlots.get(woData.id)
+              const moved =
+                isActivePlan &&
+                (previous?.weekId !== weekId || previous?.dayIndex !== woData.dayIndex)
+              if (moved && previous?.completed) continue
+              if (moved) movedIds.push(woData.id)
+              await tx.plannedWorkout.update({
+                where: { id: woData.id },
+                data: {
+                  trainingWeekId: weekId,
+                  ...(moved ? { date: templateWorkoutDate(weekStartDate, woData.dayIndex) } : {}),
+                  dayIndex: woData.dayIndex,
+                  weekIndex: woData.weekIndex,
+                  title: woData.title,
+                  description: woData.description,
+                  type: woData.type,
+                  durationSec: woData.durationSec,
+                  tss: woData.tss,
+                  category: woData.category,
+                  ...structureFields,
+                  // An editor opened before this save must not overwrite the new structure.
+                  ...(canonicalWrite || clearsStructure
+                    ? { structureRevision: { increment: 1 } }
+                    : {}),
+                  modifiedLocally: true // Explicitly set if updating
+                }
+              })
+            } else {
+              const workoutDate = isActivePlan
+                ? templateWorkoutDate(weekStartDate, woData.dayIndex)
+                : new Date(woData.dayIndex * DAY_MS)
+              const newWorkout = await tx.plannedWorkout.create({
+                data: {
+                  userId: planOwnerId,
+                  trainingWeekId: weekId,
+                  externalId: `tmpl_${id}_${Math.random().toString(36).substr(2, 9)}`,
+                  date: workoutDate,
+                  dayIndex: woData.dayIndex,
+                  weekIndex: woData.weekIndex,
+                  title: woData.title,
+                  description: woData.description,
+                  type: woData.type,
+                  durationSec: woData.durationSec,
+                  tss: woData.tss,
+                  category: woData.category,
+                  ...structureFields,
+                  managedBy: 'COACH_WATTS',
+                  modifiedLocally: true
+                }
+              })
+              if (woData.id) idMap[woData.id] = newWorkout.id
+              if (woData.libraryTemplateId) usedTemplateIds.push(woData.libraryTemplateId)
+            }
           }
         }
       }
-    }
 
-    // 5. Handle Deletions last, once moved workouts and weeks have left their old parent.
-    // Workouts go first: deleting a week only detaches the workouts still in it.
-    if (workoutsToDelete.length > 0) {
-      const removal = await deletePlannedWorkoutsAndQueueRemovals(tx, planOwnerId, {
-        id: { in: workoutsToDelete },
-        trainingWeek: { block: { trainingPlanId: id } }
-      })
-      queuedRemovals = removal.queued
-    }
-    if (weeksToDelete.length > 0) {
-      await tx.trainingWeek.deleteMany({
-        where: { id: { in: weeksToDelete }, block: { trainingPlanId: id } }
-      })
-    }
-    if (blocksToDelete.length > 0) {
-      await tx.trainingBlock.deleteMany({
-        where: { id: { in: blocksToDelete }, trainingPlanId: id }
-      })
-    }
+      // 5. Handle Deletions last, once moved workouts and weeks have left their old parent.
+      // Workouts go first: deleting a week only detaches the workouts still in it.
+      if (workoutsToDelete.length > 0) {
+        const removal = await deletePlannedWorkoutsAndQueueRemovals(tx, planOwnerId, {
+          id: { in: workoutsToDelete },
+          trainingWeek: { block: { trainingPlanId: id } }
+        })
+        queuedRemovals = removal.queued
+      }
+      if (weeksToDelete.length > 0) {
+        await tx.trainingWeek.deleteMany({
+          where: { id: { in: weeksToDelete }, block: { trainingPlanId: id } }
+        })
+      }
+      if (blocksToDelete.length > 0) {
+        await tx.trainingBlock.deleteMany({
+          where: { id: { in: blocksToDelete }, trainingPlanId: id }
+        })
+      }
 
-    // Last, so that the library sessions are locked only briefly
-    await countLibrarySessionUses(session.user as LibraryUser, usedTemplateIds, tx)
+      if (movedIds.length) {
+        movedPublishedIds = await markMovedPlannedWorkouts(tx, planOwnerId, {
+          id: { in: movedIds }
+        })
+      }
 
-    return { success: true, idMap }
-  })
+      // Last, so that the library sessions are locked only briefly
+      await countLibrarySessionUses(session.user as LibraryUser, usedTemplateIds, tx)
+
+      return { success: true, idMap }
+    },
+    { timeout: 30_000 }
+  )
+  if (movedPublishedIds.length) await queueMovedPlannedWorkouts(planOwnerId, movedPublishedIds)
   await processQueuedRemovals(queuedRemovals)
   return result
 })

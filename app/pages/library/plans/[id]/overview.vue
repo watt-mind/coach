@@ -22,7 +22,11 @@
             >
               {{ t('overview_visit_public') }}
             </UButton>
+            <UButton v-if="canImport" :loading="importing" @click="importPlan">{{
+              t('plans_import_to_library')
+            }}</UButton>
             <UButton
+              v-if="isOwnPlan"
               color="primary"
               size="sm"
               icon="i-ph-play-bold"
@@ -35,6 +39,7 @@
               {{ t('overview_use_plan') }}
             </UButton>
             <UButton
+              v-if="isOwnPlan"
               color="neutral"
               variant="outline"
               size="sm"
@@ -325,6 +330,7 @@
                   </dl>
 
                   <UButton
+                    v-if="isOwnPlan"
                     color="neutral"
                     variant="outline"
                     block
@@ -387,7 +393,7 @@
     </template>
   </UDashboardPanel>
 
-  <PlanUseModal v-model:open="isUseModalOpen" :plan="plan" />
+  <PlanUseModal v-if="isOwnPlan" v-model:open="isUseModalOpen" :plan="plan" />
 </template>
 
 <script setup lang="ts">
@@ -396,7 +402,11 @@
   import { useTranslate } from '@tolgee/vue'
 
   import { computed } from 'vue'
-  import { buildPublicPlanPath, getPublicSportByValue } from '#shared/public-plans'
+  import {
+    buildPublicPlanPath,
+    getPublicSportByValue,
+    isPlanFullyPublic
+  } from '#shared/public-plans'
   import {
     Chart as ChartJS,
     Title,
@@ -436,11 +446,45 @@
 
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
-  const { data, pending } = (await useAsyncData(`library-plan-architect-${route.params.id}`, () =>
-    requestFetch(`/api/library/plans/${route.params.id}/architect`)
+  const { data, pending } = (await useAsyncData(
+    () => `library-plan-architect-${route.params.id}`,
+    () => requestFetch(`/api/library/plans/${route.params.id}/architect`)
   )) as any
   const plan = computed<any | null>(() => data.value || null)
   const isUseModalOpen = ref(false)
+  const { data: session } = useAuth()
+  const isOwnPlan = computed(
+    () => !!plan.value?.userId && plan.value.userId === session.value?.user?.id
+  )
+  const canImport = computed(
+    () =>
+      !!plan.value &&
+      !isOwnPlan.value &&
+      (plan.value.visibility === 'TEAM' || isPlanFullyPublic(plan.value))
+  )
+  const importing = ref(false)
+  const toast = useToast()
+  const { serverError } = useServerMessage()
+  async function importPlan() {
+    if (!canImport.value || importing.value) return
+    importing.value = true
+    try {
+      const result = await $fetch<{ planId: string }, string & {}>(
+        `/api/library/plans/${plan.value.id}/import`,
+        { method: 'POST', body: { folderId: null } }
+      )
+      toast.add({ title: t.value('plans_toast_added'), color: 'success' })
+      await navigateTo(`/library/plans/${result.planId}/overview`)
+    } catch (error) {
+      toast.add({
+        title: t.value('plans_toast_add_failed'),
+        description: serverError(error) || t.value('plans_try_again'),
+        color: 'error'
+      })
+    } finally {
+      importing.value = false
+    }
+  }
 
   const totalBlocks = computed(() => plan.value?.blocks?.length || 0)
   const totalWeeks = computed(
