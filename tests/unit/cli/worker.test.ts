@@ -219,6 +219,31 @@ describe('Worker schedule registration', () => {
     expect(count).toBe(scheduledDefinitions.length)
     expect(upserted).toEqual(scheduledDefinitions.map((d) => `task-schedule:${d.id}`))
   })
+
+  it('leaves out and removes the schedules in CW_DISABLED_SCHEDULES', async () => {
+    vi.stubEnv('CW_DISABLED_SCHEDULES', ' weekly-summary-cron, no-such-cron,')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const definitions = ['weekly-summary-cron', 'proactive-alerts-cron'].map(
+      (id) => ({ id, schedule: { cron: '20 * * * *' } }) as LoadedTaskDefinition
+    )
+    const queue = {
+      getJobSchedulers: vi
+        .fn()
+        .mockResolvedValue(definitions.map(({ id }) => ({ key: `task-schedule:${id}` }))),
+      removeJobScheduler: vi.fn(),
+      upsertJobScheduler: vi.fn()
+    }
+
+    await expect(registerScheduledTasks(queue, definitions)).resolves.toBe(1)
+    expect(queue.removeJobScheduler.mock.calls).toEqual([['task-schedule:weekly-summary-cron']])
+    expect(queue.upsertJobScheduler.mock.calls.map(([id]) => id)).toEqual([
+      'task-schedule:proactive-alerts-cron'
+    ])
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('unknown schedule: no-such-cron'))
+
+    warn.mockRestore()
+    vi.unstubAllEnvs()
+  })
 })
 
 describe('Webhook poller atomic claim', () => {
