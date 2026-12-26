@@ -1,3 +1,4 @@
+import { journeyEventKind } from '../../../shared/journey-events'
 import { isAnalysisOutdated } from '../../../shared/analysis-status'
 import { getPreferredAthleteName } from '../athlete-identity'
 import {
@@ -275,6 +276,7 @@ export async function buildAthleteContext(
       select: {
         id: true,
         timestamp: true,
+        eventType: true,
         category: true,
         description: true,
         severity: true
@@ -623,7 +625,7 @@ export async function buildAthleteContext(
 
     // Add Journey Events (Symptoms/Notes)
     for (const event of journeyEvents) {
-      athleteContext += `- **${formatUserDate(event.timestamp, userTimezone)}** [SYMPTOM]: **${event.category}** (Severity: ${event.severity}/10)\n`
+      athleteContext += `- **${formatUserDate(event.timestamp, userTimezone)}** [SYMPTOM]: **${journeyEventKind(event)}** (Severity: ${event.severity}/10)\n`
       if (event.description) athleteContext += `  - *Note*: ${event.description}\n`
     }
 

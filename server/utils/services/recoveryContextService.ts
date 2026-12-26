@@ -1,4 +1,5 @@
 import { prisma } from '../db'
+import { journeyEventKind } from '../../../shared/journey-events'
 import {
   formatDateUTC,
   formatUserDate,
@@ -41,10 +42,22 @@ export interface RecoveryContextItem {
   metadata?: Record<string, unknown>
 }
 
-const JOURNEY_CATEGORY_META: Record<
+const JOURNEY_KIND_META: Record<
   string,
   { label: string; color: string; icon: string; shortLabel: string }
 > = {
+  ILLNESS: {
+    label: 'Illness',
+    shortLabel: 'Illness',
+    color: 'rgba(239, 68, 68, 0.16)',
+    icon: 'i-ph-thermometer-bold'
+  },
+  NOTE: {
+    label: 'Recovery Note',
+    shortLabel: 'Recovery Note',
+    color: 'rgba(148, 163, 184, 0.18)',
+    icon: 'i-ph-notebook-bold'
+  },
   GI_DISTRESS: {
     label: 'GI Distress',
     shortLabel: 'GI Distress',
@@ -175,7 +188,7 @@ export async function getRecoveryContextItemsForUser(
   const items: RecoveryContextItem[] = wellnessEvents.map(mapWellnessOverlayToRecoveryItem)
 
   for (const event of journeyEvents) {
-    const meta = JOURNEY_CATEGORY_META[event.category] || {
+    const meta = JOURNEY_KIND_META[journeyEventKind(event)] || {
       label: event.category,
       shortLabel: event.category,
       color: 'rgba(148, 163, 184, 0.18)',

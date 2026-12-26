@@ -2,6 +2,7 @@ import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { journeyService, refreshFuelingAfterSymptom } from '../services/journeyService'
 import { prisma } from '../db'
+import { journeyEventKind } from '../../../shared/journey-events'
 import {
   getUserTimezone,
   getUserLocalDate,
@@ -43,11 +44,13 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
         .describe('ISO timestamp or time string (HH:mm) of the event. Defaults to now.'),
       event_type: z
         .nativeEnum(JourneyEventType)
-        .describe('The type of event (SYMPTOM, WELLNESS_CHECK, RECOVERY_NOTE)'),
+        .describe(
+          'The type of event (SYMPTOM, WELLNESS_CHECK, RECOVERY_NOTE). With the category FATIGUE it decides the meaning: WELLNESS_CHECK is an illness (cold, fever, flu), SYMPTOM is tiredness, RECOVERY_NOTE is a general note.'
+        ),
       category: z
         .nativeEnum(JourneyEventCategory)
         .describe(
-          'The category of the feeling (GI_DISTRESS, MUSCLE_PAIN, FATIGUE, SLEEP, MOOD, etc.)'
+          'The category of the feeling (GI_DISTRESS, MUSCLE_PAIN, FATIGUE, SLEEP, MOOD, etc.). Illness is FATIGUE with the event type WELLNESS_CHECK.'
         ),
       severity: z
         .number()
@@ -73,7 +76,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
       })
 
       return {
-        message: `Successfully logged ${category.toLowerCase()} event.`,
+        message: `Successfully logged ${journeyEventKind({ category, eventType: event_type }).toLowerCase()} event.`,
         event: {
           id: result.event.id,
           timestamp: result.event.timestamp,
@@ -125,6 +128,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
         events: events.map((e) => ({
           id: e.id,
           timestamp: e.timestamp,
+          kind: journeyEventKind(e),
           event_type: e.eventType,
           category: e.category,
           severity: e.severity,
@@ -141,12 +145,18 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
     inputSchema: z.object({
       id: z.string().describe('The UUID of the event to update'),
       category: z.nativeEnum(JourneyEventCategory).optional(),
+      event_type: z
+        .nativeEnum(JourneyEventType)
+        .optional()
+        .describe(
+          'With the category FATIGUE: WELLNESS_CHECK is an illness, SYMPTOM is tiredness, RECOVERY_NOTE is a general note.'
+        ),
       severity: z.number().min(1).max(10).optional(),
       description: z.string().optional(),
       timestamp: z.string().optional().describe('ISO timestamp or time string (HH:mm)')
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
-    execute: async ({ id, category, severity, description, timestamp }) => {
+    execute: async ({ id, category, event_type, severity, description, timestamp }) => {
       const existing = await prisma.athleteJourneyEvent.findUnique({
         where: { id, userId }
       })
@@ -165,6 +175,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
         where: { id },
         data: {
           category: category ?? undefined,
+          eventType: event_type ?? undefined,
           severity: severity ?? undefined,
           description: description ?? undefined,
           timestamp: eventTime
