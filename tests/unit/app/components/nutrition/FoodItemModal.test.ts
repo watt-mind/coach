@@ -161,6 +161,23 @@ describe('FoodItemModal', () => {
     expect(sent()[3].item.id).not.toBe(sent()[0].item.id)
   })
 
+  it('leaves the time the server chose when a saved food is corrected (CW-1428)', async () => {
+    const wrapper = await mountSuspended(FoodItemModal, {
+      props: { open: false, date: '2026-07-21', mode: 'add' },
+      shallow: true
+    })
+    await wrapper.setProps({ open: true })
+    const vm = wrapper.vm as any
+    vm.state.logged_at = ''
+    fetchMock.mockRejectedValueOnce(
+      Object.assign(new Error(), { data: { data: { exists: true } } })
+    )
+    await vm.onSubmit()
+    const { action, item } = fetchMock.mock.lastCall![1].body
+    expect(action).toBe('update')
+    expect(item.logged_at).toBeUndefined()
+  })
+
   it('saves to the day it was opened for after the page has moved on (CW-1423)', async () => {
     const wrapper = await mountSuspended(FoodItemModal, {
       props: { open: false, date: '2026-07-21', nutritionId: 'yesterday', mode: 'add' },

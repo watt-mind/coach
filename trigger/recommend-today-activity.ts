@@ -761,7 +761,8 @@ ${futureWorkouts
 
     // Build Projected Metrics Context
     let metricsContext = ''
-    if (projectedMetrics.length > 0) {
+    // Without any training on record it would start from a fitness of zero, which is not known.
+    if (projectedMetrics.length > 0 && currentFitness.day !== null) {
       metricsContext = `
 PROJECTED FITNESS TRENDS (Next 14 Days based on plan):
 ${projectedMetrics

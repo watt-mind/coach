@@ -260,6 +260,37 @@ describe('recommendTodayActivityTask', () => {
     expect([ctl, atl]).toEqual([52, 52])
   })
 
+  it('projects no fitness for an athlete without training on record (CW-1428)', async () => {
+    const stress = await import('../../../server/utils/training-stress')
+    const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
+    const promptFor = async (day: Date | null) => {
+      vi.mocked(stress.calculateProjectedPMC).mockReturnValueOnce([
+        { date: new Date('2026-03-11T00:00:00.000Z'), ctl: 2, atl: 12, tsb: -10 }
+      ] as any)
+      vi.mocked(stress.getCurrentFitnessSummary).mockResolvedValueOnce({
+        ctl: 0,
+        atl: 0,
+        tsb: 0,
+        formStatus: { status: 'Neutral', description: 'Neutral' },
+        lastUpdated: null,
+        day
+      } as any)
+      await (recommendTodayActivityTask as any)
+        .run({
+          userId: 'user-1',
+          date: new Date('2026-03-10T00:00:00.000Z'),
+          recommendationId: 'rec-1'
+        })
+        .catch(() => {})
+      return generateStructuredAnalysis.mock.lastCall![0] as string
+    }
+
+    expect(await promptFor(new Date('2026-03-09T00:00:00.000Z'))).toContain('CTL=2, TSB=-10')
+    const prompt = await promptFor(null)
+    expect(prompt).toContain('CTL, ATL and TSB are unknown')
+    expect(prompt).not.toContain('CTL=2, TSB=-10')
+  })
+
   it('gives the zones of a ski profile for a planned Ski session (CW-1189)', async () => {
     const { prisma } = await import('../../../server/utils/db')
     const { sportSettingsRepository } =

@@ -5,7 +5,10 @@ import { ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { useRouter } from '#imports'
 import Page from '../../../../app/pages/chat.vue'
-import { CHAT_OUTGOING_QUEUE_STORAGE_KEY } from '../../../../app/utils/chat-outgoing-queue'
+import {
+  CHAT_OUTGOING_QUEUE_STORAGE_KEY,
+  clearChatOutgoingQueue
+} from '../../../../app/utils/chat-outgoing-queue'
 
 const { auth, route } = vi.hoisted(() => ({
   auth: { userId: 'athlete' },
@@ -175,6 +178,42 @@ describe('a message on its way when the page is reloaded (CW-1428)', () => {
     expect(vm.input).toBe('')
     expect(vm.chatMessages).toEqual([])
   })
+})
+
+it('puts a message kept by an earlier version of the app in the message field (CW-1428)', async () => {
+  sessionStorage.setItem(
+    CHAT_OUTGOING_QUEUE_STORAGE_KEY,
+    JSON.stringify({
+      a: [{ id: 'm', roomId: 'a', text: 'Hi', attachments: [], createdAt: new Date() }]
+    })
+  )
+  const { vm } = await openPage()
+  expect(sends).toHaveLength(0)
+  expect(vm.input).toBe('Hi')
+})
+
+it('stores nothing of a send that fails after signing out (CW-1428)', async () => {
+  const { vm } = await openPage()
+  vm.input = 'Private'
+  void vm.onSubmit()
+  await flushPromises()
+  clearChatOutgoingQueue()
+  sends[0]!.fail()
+  await vi.waitFor(() => expect(vm.queueDispatchInFlightByRoom.a).toBe(false))
+  expect(sessionStorage.getItem(CHAT_OUTGOING_QUEUE_STORAGE_KEY) ?? '').not.toContain('Private')
+  expect(vm.queuedMessageCount).toBe(0)
+})
+
+it('forgets the unsent messages of a deleted room (CW-1428)', async () => {
+  rooms = [room('a'), room('b')]
+  const { vm } = await openPage()
+  vm.input = 'Private'
+  void vm.onSubmit()
+  await flushPromises()
+  sends[0]!.fail()
+  await vi.waitFor(() => expect(vm.queuedMessageCount).toBe(1))
+  await vm.deleteRoom('a')
+  expect(stored().a).toEqual([])
 })
 
 it('forgets a message once it has arrived, also after the page was left', async () => {

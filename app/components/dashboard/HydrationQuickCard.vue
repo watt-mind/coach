@@ -220,6 +220,8 @@
   const optimisticWaterMl = ref<number | null>(null)
   const submitting = ref(false)
   const pendingVolume = ref<number | null>(null)
+  // Adding the same drink again after a lost answer must not count it twice
+  let unconfirmed: { id: string; date: string; volumeMl: number } | null = null
 
   function normalizeQuickAddVolumes(values: unknown) {
     const fallback = [250, 500, 750]
@@ -265,6 +267,8 @@
   watch(
     () => props.nutrition?.waterMl,
     (nextValue) => {
+      // The total shows whether the drink was saved, so the next one is a new drink
+      unconfirmed = null
       if (typeof nextValue === 'number') {
         optimisticWaterMl.value = nextValue
       } else if (!props.nutrition) {
@@ -315,15 +319,17 @@
     optimisticWaterMl.value = previousWaterMl + volumeMl
     submitting.value = true
     pendingVolume.value = volumeMl
+    const date = currentDay() === dayOfDate ? props.date : currentDay()
+    if (unconfirmed?.date !== date || unconfirmed.volumeMl !== volumeMl) {
+      unconfirmed = { id: safeRandomUUID(), date, volumeMl }
+    }
 
     try {
       const response = await ($fetch as any)('/api/nutrition/hydration-quick-add', {
         method: 'POST',
-        body: {
-          date: currentDay() === dayOfDate ? props.date : currentDay(),
-          volumeMl
-        }
+        body: unconfirmed
       })
+      unconfirmed = null
 
       if (typeof response?.totalWaterMl === 'number') {
         optimisticWaterMl.value = response.totalWaterMl

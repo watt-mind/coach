@@ -30,6 +30,7 @@
     type ChatTextDelta
   } from '~/utils/chat-realtime-merge'
   import {
+    chatOutgoingClearings,
     clearChatOutgoingQueue,
     createChatSendAttemptTracker,
     dispatchChatOutgoing,
@@ -182,6 +183,8 @@
 
   // At once, because the page can be reloaded while the message is on its way.
   watch(queuedOutgoingByRoom, storeChatOutgoingQueue, { flush: 'sync' })
+  // After signing out the page stays for a moment, and a send that fails then must store nothing.
+  watch(chatOutgoingClearings, () => (queuedOutgoingByRoom.value = {}), { flush: 'sync' })
 
   const route = useRoute()
   const router = useRouter()
@@ -1574,6 +1577,7 @@
       await $fetch<any, string & {}>(`/api/chat/rooms/${roomId}`, {
         method: 'DELETE'
       })
+      setQueuedOutgoingMessages(roomId, [])
 
       if (wasCurrentRoom) {
         if (nextRoomId) {
@@ -2140,7 +2144,6 @@
   }
 
   const clearOutgoingQueueState = () => {
-    queuedOutgoingByRoom.value = {}
     clearChatOutgoingQueue()
     Object.keys(queueReconcileTimersByRoom).forEach((roomId) => clearQueueReconcileTimer(roomId))
   }
