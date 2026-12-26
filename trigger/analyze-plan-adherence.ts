@@ -384,11 +384,17 @@ export const analyzePlanAdherenceTask = task({
         })
       : []
     if (!record) {
-      // Without a record, the earlier attempt failed before it created one.
-      if (
+      // Without a record, or with one from before the request, the earlier attempt failed before it
+      // claimed one.
+      const existing =
         isRetryAttempt(context) &&
-        (await prisma.planAdherence.findUnique({ where: { workoutId }, select: { id: true } }))
-      ) {
+        (await prisma.planAdherence.findUnique({
+          where: { workoutId },
+          select: { updatedAt: true }
+        }))
+      const isOlder =
+        existing && payload.requestedAt && existing.updatedAt < new Date(payload.requestedAt)
+      if (existing && !isOlder) {
         logger.log('Plan adherence analysis was taken over by a newer run', { workoutId })
         return SUPERSEDED_RUN_RESULT
       }

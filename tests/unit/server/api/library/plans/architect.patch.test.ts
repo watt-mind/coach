@@ -54,12 +54,18 @@ vi.mock('../../../../../../server/utils/db', () => ({
     integration: { findFirst: vi.fn(async (): Promise<any> => null) },
     workoutStructureGenerationRun: {
       findFirst: vi.fn(async (): Promise<any> => null),
+      findMany: vi.fn(async (): Promise<any> => []),
       updateMany: vi.fn()
     },
     planAdherence: { deleteMany: vi.fn() },
     user: { findUnique: vi.fn(async () => ({ timezone: 'UTC' })) },
     event: { findMany: vi.fn(async (): Promise<any> => []) },
-    syncQueue: { createMany: vi.fn(), updateMany: vi.fn() },
+    syncQueue: {
+      createMany: vi.fn(),
+      updateMany: vi.fn(),
+      count: vi.fn(async () => 0),
+      findMany: vi.fn(async (): Promise<any> => [])
+    },
     $executeRaw: vi.fn(),
     $queryRaw: vi.fn(),
     $transaction: vi.fn()
@@ -423,6 +429,7 @@ describe('PATCH /api/library/plans/:id/architect IDOR', () => {
     const result = await handler({
       params: { id: 'plan-attacker' },
       body: {
+        revision: planRevision(attackerPlan as any),
         blocks: [
           {
             ...baseBlockPayload,
@@ -533,7 +540,10 @@ describe('PATCH /api/library/plans/:id/architect moves and removals', () => {
   })
   const block = (id: string, weeks: any[]) => ({ ...baseBlockPayload, id, weeks })
   const save = async (blocks: any[]) =>
-    (await getHandler())({ params: { id: 'plan-1' }, body: { blocks } } as any)
+    (await getHandler())({
+      params: { id: 'plan-1' },
+      body: { revision: planRevision(plan as any), blocks }
+    } as any)
 
   const deletedIds = (model: any) =>
     vi.mocked(model.deleteMany).mock.calls.flatMap(([args]: any) => args.where.id.in)
@@ -716,6 +726,7 @@ describe('PATCH /api/library/plans/:id/architect clearing structure', () => {
     (await getHandler())({
       params: { id: 'plan-1' },
       body: {
+        revision: planRevision(plan as any),
         blocks: [
           {
             ...baseBlockPayload,
@@ -938,8 +949,8 @@ describe('PATCH /api/library/plans/:id/architect new weeks in an active plan (CW
     sentWeek('temp-week', weekNumber, [
       { id: 'temp-workout', startTime: '18:00', fuelingStrategy: 'HIGH_CARB' }
     ])
-  const save = async (blocks: any[]) =>
-    (await getHandler())({ params: { id: 'plan-1' }, body: { blocks } } as any)
+  const save = async (blocks: any[], revision?: string) =>
+    (await getHandler())({ params: { id: 'plan-1' }, body: { revision, blocks } } as any)
   const written = (model: any, id: string) =>
     model.update.mock.calls.map(([arg]: any) => arg).find((arg: any) => arg.where.id === id)?.data
   let plan: any
@@ -1108,6 +1119,20 @@ describe('PATCH /api/library/plans/:id/architect new weeks in an active plan (CW
       expect(await saveSeen(seen)).toMatchObject({ success: true, revision: seen })
     })
 
+    it('lets a page without a revision change the plan, but remove nothing from it (CW-1460)', async () => {
+      const blocks = unchanged()
+      blocks[0]!.weeks[0]!.workouts = []
+      const withoutWeek = unchanged()
+      withoutWeek[0]!.weeks.pop()
+
+      for (const older of [blocks, withoutWeek]) {
+        await expect(save(older)).rejects.toMatchObject({ statusCode: 409 })
+      }
+      nothingWritten()
+
+      expect(await saveSeen()).toMatchObject({ success: true })
+    })
+
     it('says so too when a workout of the editor is gone', async () => {
       const seen = planRevision(plan)
       plan.blocks[0].weeks[0].workouts = []
@@ -1219,7 +1244,7 @@ describe('PATCH /api/library/plans/:id/architect new weeks in an active plan (CW
   it('keeps the plan end when a new week takes the place of the last one (CW-1446)', async () => {
     const [block] = withCopyAt(3)
 
-    await save([block])
+    await save([block], planRevision(plan))
 
     expect(vi.mocked(prisma.trainingWeek.create).mock.calls[0]![0].data.endDate).toEqual(
       day('2027-01-24')
@@ -1356,6 +1381,153 @@ describe('PATCH /api/library/plans/:id/architect sessions it did or did not chan
       plannedWorkoutId: 'workout-1',
       run,
       keepOverrides: true
+    })
+  })
+
+  it('sends new steps of a published session, which stays connected (CW-1460)', async () => {
+    const data = await save(
+      {
+        durationSec: 5400,
+        structuredWorkout: { steps: [{ name: 'Longer', durationSeconds: 5400 }] }
+      },
+      { syncStatus: 'SYNCED' }
+    )
+
+    expect(data).toMatchObject({ structureRevision: { increment: 1 } })
+    expect(data).not.toHaveProperty('syncStatus')
+    expect(markMoved).toHaveBeenCalledWith(prisma, 'coach-1', { id: { in: ['workout-1'] } })
+    expect(queueMoved).toHaveBeenCalledWith('coach-1', ['workout-1'])
+  })
+
+  it('leaves a new length of a session that was never published local (CW-1460)', async () => {
+    const data = await save(
+      { structuredWorkout: { steps: [{ name: 'Other', durationSeconds: 3600 }] } },
+      { syncStatus: 'SYNCED', externalId: 'tmpl_1' }
+    )
+
+    expect(data).toMatchObject({ syncStatus: 'LOCAL_ONLY' })
+    expect(markMoved).not.toHaveBeenCalled()
+  })
+
+  it.each([null, structure])(
+    'keeps a session without a load as it is, and tells zero from none (CW-1460)',
+    async (structuredWorkout) => {
+      vi.mocked(buildTemplateStructureWriteData).mockReturnValue({ data: { tss: 62 } } as any)
+      const before = { syncStatus: 'SYNCED', tss: null, structuredWorkout }
+
+      expect(await save({ tss: null, structuredWorkout }, before)).toMatchObject({ tss: null })
+      expect(markMoved).not.toHaveBeenCalled()
+      if (structuredWorkout) return
+
+      vi.mocked(prisma.plannedWorkout.update).mockClear()
+      expect(await save({ tss: 0, structuredWorkout }, before)).toMatchObject({ tss: 0 })
+      expect(markMoved).toHaveBeenCalled()
+    }
+  )
+
+  it('takes a plan without a description (CW-1460)', async () => {
+    vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue({
+      id: 'plan-1',
+      userId: 'coach-1',
+      blocks: []
+    } as any)
+
+    await expect(
+      (await getHandler())({
+        params: { id: 'plan-1' },
+        body: { name: 'Base', description: null, blocks: [] }
+      } as any)
+    ).resolves.toMatchObject({ success: true })
+  })
+
+  describe('a repeated save whose first request ended after its commit (CW-1460)', () => {
+    const run = { mode: 'generate', source: 'user', createdAt: new Date(), startedAt: null }
+    const repeat = async (before: object, latestRun: object | null) => {
+      const { id: _id, ...week } = { id: '', ...baseBlockPayload.weeks[0]! }
+      const workout = { ...stored, dayIndex: 0, ...before }
+      vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue({
+        id: 'plan-1',
+        userId: 'coach-1',
+        isTemplate: false,
+        blocks: [
+          {
+            ...baseBlockPayload,
+            id: 'block-1',
+            weeks: [{ ...week, id: 'week-1', workouts: [workout] }]
+          }
+        ]
+      } as any)
+      vi.mocked(prisma.workoutStructureGenerationRun.findMany).mockResolvedValue(
+        latestRun ? [{ plannedWorkoutId: 'workout-1', ...run, ...latestRun }] : ([] as any)
+      )
+      return (await getHandler())({
+        params: { id: 'plan-1' },
+        body: {
+          revision: 'before the first request',
+          blocks: [
+            {
+              ...baseBlockPayload,
+              id: 'block-1',
+              weeks: [
+                {
+                  ...week,
+                  id: 'week-1',
+                  workouts: [{ ...sent, structuredWorkout: workout.structuredWorkout }]
+                }
+              ]
+            }
+          ]
+        }
+      } as any)
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now: new Date('2027-01-02T12:00:00Z'), toFake: ['Date'] })
+      vi.mocked(prisma.integration.findFirst).mockResolvedValue({ settings: {} } as any)
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+      vi.mocked(prisma.integration.findFirst).mockResolvedValue(null)
+      vi.mocked(prisma.workoutStructureGenerationRun.findMany).mockResolvedValue([])
+    })
+
+    it('publishes what still waits and refreshes the days ahead, without writing the plan', async () => {
+      expect(await repeat({}, null)).toMatchObject({ success: true })
+
+      expect(queueMoved).toHaveBeenCalledExactlyOnceWith('coach-1', ['workout-1'])
+      expect(refreshFueling).toHaveBeenCalledExactlyOnceWith(
+        'coach-1',
+        ['2027-01-02', '2027-01-03', '2027-01-04'].map((key) => new Date(key)),
+        'PlanArchitect'
+      )
+      expect(prisma.plannedWorkout.update).not.toHaveBeenCalled()
+    })
+
+    it('queues nothing for a session that is published or queued already', async () => {
+      await repeat({ syncStatus: 'SYNCED' }, null)
+      expect(queueMoved).not.toHaveBeenCalled()
+
+      vi.mocked(prisma.syncQueue.findMany).mockResolvedValueOnce([
+        { entityId: 'workout-1', structureRevision: 3 }
+      ] as any)
+      await repeat({ structureRevision: 3 }, null)
+      expect(queueMoved).toHaveBeenCalledExactlyOnceWith('coach-1', [])
+    })
+
+    it('starts a stopped generation again, and only once', async () => {
+      const requestSnapshot = { restartAfterEdit: { keepOverrides: true } }
+      const withoutSteps = { structuredWorkout: null }
+      await repeat(withoutSteps, { status: 'SUPERSEDED', requestSnapshot })
+      expect(restartGeneration).toHaveBeenCalledExactlyOnceWith({
+        userId: 'coach-1',
+        plannedWorkoutId: 'workout-1',
+        run: { ...run, requestSnapshot },
+        keepOverrides: true
+      })
+
+      await repeat(withoutSteps, { status: 'PENDING', requestSnapshot: {} })
+      await repeat(withoutSteps, { status: 'SUPERSEDED', requestSnapshot: {} })
+      expect(restartGeneration).toHaveBeenCalledOnce()
     })
   })
 })

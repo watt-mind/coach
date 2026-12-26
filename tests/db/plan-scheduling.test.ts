@@ -6,6 +6,7 @@ import {
   preparePlannedWorkoutForUser,
   schedulePreparedPlannedWorkouts
 } from '../../server/utils/planned-workout-service'
+import { readPlanRevision } from '../../server/utils/plans/plan-revision'
 import { trainingPlanRepository } from '../../server/utils/repositories/trainingPlanRepository'
 import { getServerSession } from '../../server/utils/session'
 import { dispatchTask } from '../../server/utils/task-dispatcher'
@@ -234,9 +235,11 @@ it('makes room for a copied week in an active plan (CW-1425)', async () => {
   expect(
     await prisma.trainingPlan.findUnique({ where: { id: 'plan-scheduling-plan' } })
   ).toMatchObject({ targetDate: inDays(27) })
+  // Requests that ran at the same time may both have queued the update, which does no harm
   expect(
     await prisma.syncQueue.findMany({
       where: { userId },
+      distinct: ['operation', 'entityId'],
       select: { operation: true, entityId: true }
     })
   ).toEqual([{ operation: 'UPDATE', entityId: 'open' }])
@@ -328,7 +331,7 @@ describe('new steps from the plan editor (CW-1446)', () => {
     durationWeeks: 1
   }
   const steps = [{ type: 'Active', durationSeconds: 1800, power: { value: 0.8, units: '%' } }]
-  const save = async () => {
+  const save = async (changes: object = {}, revision?: string) => {
     const handler = (await import('../../server/api/library/plans/[id]/architect.patch'))
       .default as any
     const workout = {
@@ -340,11 +343,15 @@ describe('new steps from the plan editor (CW-1446)', () => {
       durationSec: 1800,
       tss: 0,
       category: 'Workout',
-      structuredWorkout: { steps }
+      structuredWorkout: { steps },
+      ...changes
     }
     return handler({
       id: 'plan-scheduling-steps',
-      body: { blocks: [{ ...block, weeks: [{ ...week, id: 'pss-week', workouts: [workout] }] }] }
+      body: {
+        revision,
+        blocks: [{ ...block, weeks: [{ ...week, id: 'pss-week', workouts: [workout] }] }]
+      }
     })
   }
 
@@ -392,6 +399,115 @@ describe('new steps from the plan editor (CW-1446)', () => {
     expect(await prisma.syncQueue.findMany({ where: { userId } })).toMatchObject([
       { operation: 'CREATE', status: 'PENDING', structureRevision }
     ])
+  })
+
+  it('are published again by a repeated save, when the first one ended too early (CW-1460)', async () => {
+    const revision = await readPlanRevision(prisma, 'plan-scheduling-steps')
+    await prisma.plannedWorkout.update({
+      where: { id: 'steps' },
+      data: { externalId: '4711', syncStatus: 'SYNCED' }
+    })
+    const queued = () => prisma.syncQueue.findMany({ where: { userId } })
+
+    await save({}, revision)
+    expect(await queued()).toMatchObject([{ operation: 'UPDATE', status: 'PENDING' }])
+    await prisma.syncQueue.deleteMany({ where: { userId } })
+
+    await save({}, revision)
+    const { structureRevision, syncStatus } = await prisma.plannedWorkout.findUniqueOrThrow({
+      where: { id: 'steps' }
+    })
+    expect(syncStatus).toBe('PENDING')
+    expect(await queued()).toMatchObject([
+      { operation: 'UPDATE', status: 'PENDING', structureRevision }
+    ])
+  })
+
+  it('leave a stopped generation to a repeated save to start again (CW-1460)', async () => {
+    vi.mocked(dispatchTask).mockResolvedValue({ id: 'task-run' } as any)
+    const revision = await readPlanRevision(prisma, 'plan-scheduling-steps')
+    await prisma.workoutStructureGenerationRun.create({
+      data: {
+        plannedWorkoutId: 'steps',
+        userId,
+        mode: 'generate',
+        generationRevision: 0,
+        idempotencyKey: 'plan-scheduling-restart-run'
+      }
+    })
+    const longer = { structuredWorkout: null, durationSec: 5400 }
+    const statuses = async () =>
+      (
+        await prisma.workoutStructureGenerationRun.findMany({
+          where: { plannedWorkoutId: 'steps' },
+          orderBy: { createdAt: 'asc' }
+        })
+      ).map(({ status }) => status)
+
+    await save(longer, revision)
+    expect(await statuses()).toEqual(['SUPERSEDED', 'PENDING'])
+    await prisma.workoutStructureGenerationRun.deleteMany({
+      where: { plannedWorkoutId: 'steps', status: 'PENDING' }
+    })
+
+    await save(longer, revision)
+    expect(await statuses()).toEqual(['SUPERSEDED', 'PENDING'])
+    await save(longer, revision)
+    expect(await statuses()).toEqual(['SUPERSEDED', 'PENDING'])
+  })
+
+  describe('and the comparison with the plan (CW-1460)', () => {
+    beforeEach(async () => {
+      await prisma.workout.create({
+        data: {
+          id: 'pss-done',
+          userId,
+          externalId: 'pss-done',
+          source: 'manual',
+          title: 'Done',
+          date: today,
+          durationSec: 1800,
+          plannedWorkoutId: 'steps'
+        }
+      })
+      await prisma.planAdherence.create({
+        data: { workoutId: 'pss-done', plannedWorkoutId: 'steps', analysisStatus: 'COMPLETED' }
+      })
+    })
+    const comparisons = () => prisma.planAdherence.count({ where: { plannedWorkoutId: 'steps' } })
+
+    it('discard it in the transaction of the save', async () => {
+      const discard = vi
+        .spyOn(prisma.planAdherence, 'deleteMany')
+        .mockResolvedValueOnce({ count: 0 })
+      await save()
+      discard.mockRestore()
+
+      expect(await comparisons()).toBe(0)
+    })
+
+    it('do not block an analysis that takes it at the same time', async () => {
+      let saved: Promise<unknown> | undefined
+      await prisma.$transaction(async (tx) => {
+        await tx.planAdherence.update({
+          where: { workoutId: 'pss-done' },
+          data: { analysisStatus: 'PROCESSING' }
+        })
+        saved = save()
+        saved.catch(() => {})
+        await vi.waitFor(async () => {
+          const { structureRevision } = await prisma.plannedWorkout.findUniqueOrThrow({
+            where: { id: 'steps' }
+          })
+          expect(structureRevision).toBe(1)
+        }, 4000)
+        // As the foreign key of a new comparison does
+        await tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = 'steps' FOR KEY SHARE`
+      })
+
+      expect(await saved).toMatchObject({ success: true })
+      expect(await comparisons()).toBe(0)
+    })
   })
 
   it('wait for a generation that starts, without a deadlock', async () => {

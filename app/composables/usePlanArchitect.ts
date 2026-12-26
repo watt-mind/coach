@@ -12,11 +12,17 @@ import {
   isUnusablePlanSlug,
   missingPublicationFields
 } from '#shared/public-plans'
+import { isStrengthRoutine, strengthSessionTss } from '#shared/strength-load'
 import { missingPublicationText } from '~/utils/plan-publication'
 
 export type ViewMode = 'board' | 'table'
 export type ChartMetric = 'tss' | 'minutes'
 export type PlanItemKind = 'workout' | 'note'
+
+/** Null for no load, which counts with an estimate; 0 is a load of its own. */
+function toLoad(value: unknown) {
+  return value === null || value === undefined || value === '' ? null : Number(value) || 0
+}
 
 export function usePlanArchitect(planId: string) {
   const toast = useToast()
@@ -252,7 +258,7 @@ export function usePlanArchitect(planId: string) {
             description: workout.description || '',
             type: workout.type || 'Workout',
             durationSec: workout.durationSec || 0,
-            tss: workout.tss || 0,
+            tss: toLoad(workout.tss),
             category: workout.category || 'Workout'
           }))
         }))
@@ -339,7 +345,7 @@ export function usePlanArchitect(planId: string) {
             description: workout.description || null,
             type: workout.type || null,
             durationSec: Number(workout.durationSec) || 0,
-            tss: Number(workout.tss) || 0,
+            tss: toLoad(workout.tss),
             category: workout.category || null,
             structuredWorkout: workout.structuredWorkout || null,
             startTime: workout.startTime || null,
@@ -677,21 +683,31 @@ export function usePlanArchitect(planId: string) {
     const oldDurationSec = original.durationSec || 0
     const session = {
       durationSec: oldDurationSec,
-      tss: Number(edited.tss) || 0,
+      tss: toLoad(edited.tss),
       structuredWorkout: original.structuredWorkout ?? null
     }
     const minutes = Number(edited.durationMinutes) || 0
     // The field shows whole minutes, so seconds stay until the minutes are changed.
     if (minutes === Math.round(oldDurationSec / 60)) return session
     session.durationSec = minutes * 60
-    if (!session.durationSec || !hasOnlySteps(session.structuredWorkout)) return session
+    if (!session.durationSec) return session
+    // A load entered in the same edit counts as it is.
+    const isLoadKept = session.tss === toLoad(original.tss)
+    if (
+      isLoadKept &&
+      session.tss &&
+      isStrengthRoutine(session.structuredWorkout) &&
+      session.tss === strengthSessionTss(oldDurationSec)
+    ) {
+      session.tss = strengthSessionTss(session.durationSec)
+    }
+    if (!hasOnlySteps(session.structuredWorkout)) return session
 
     const steps = clonePlain(session.structuredWorkout)
     const fromSec = oldDurationSec || getStructuredWorkoutStepDurationSec(steps)
     session.structuredWorkout =
       scaleStructureToDuration(steps, oldDurationSec, session.durationSec) ?? steps
-    // A load entered in the same edit counts as it is.
-    if (fromSec && session.tss > 0 && session.tss === (Number(original.tss) || 0)) {
+    if (fromSec && session.tss && isLoadKept) {
       session.tss = Math.max(1, Math.round((session.tss * session.durationSec) / fromSec))
     }
     return session
@@ -761,7 +777,7 @@ export function usePlanArchitect(planId: string) {
           type: workout.type,
           category: workout.category,
           durationSec: workout.durationSec,
-          tss: workout.tss,
+          tss: workout.tss ?? undefined,
           structuredWorkout: workout.structuredWorkout || null
         }
       })

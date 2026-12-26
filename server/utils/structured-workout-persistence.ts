@@ -3,7 +3,7 @@ import {
   applyTargetFormatPolicyToStep,
   applyStepIntentGuard
 } from '../../trigger/utils/workout-targeting'
-import { strengthSessionTss } from '../../shared/strength-load'
+import { isStrengthRoutine, strengthSessionTss } from '../../shared/strength-load'
 import { plannedStepReps } from '../../shared/planned-step-traversal'
 import { expandWallRests } from '../../shared/planned-wall-rests'
 import {
@@ -617,11 +617,7 @@ export function computeStrengthExerciseMetrics(
   return { durationSec, tss, workIntensity }
 }
 
-/** Whether a structure is one of the strength editor, also when it has no exercises yet. */
-export function isStrengthRoutine(structuredWorkout: any): boolean {
-  if (structuredWorkout?.steps?.length) return false
-  return Array.isArray(structuredWorkout?.exercises) || Array.isArray(structuredWorkout?.blocks)
-}
+export { isStrengthRoutine }
 
 /** Blocks hold every set; the flat exercises next to them only have a summary. */
 export function collectStrengthExercises(structuredWorkout: any) {
