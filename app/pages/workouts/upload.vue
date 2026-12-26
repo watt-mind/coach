@@ -347,10 +347,12 @@
     if (selectedFiles.value.length === 0) return
 
     uploading.value = true
+    // Files can be added while these are on their way
+    const sent = [...selectedFiles.value]
     const results = { processed: 0, duplicates: 0, failed: 0, errors: [] as string[] }
 
     try {
-      for (const batch of uploadBatches(selectedFiles.value)) {
+      for (const batch of uploadBatches(sent)) {
         const formData = new FormData()
         batch.forEach((file) => formData.append('file', file))
         try {
@@ -391,7 +393,10 @@
       // Leave time to read which files failed.
       if (success && results.failed === 0) {
         setTimeout(() => {
-          clearFiles()
+          const added = selectedFiles.value.filter((file) => !sent.includes(file))
+          if (added.length === 0) return clearFiles()
+          selectedFiles.value = added
+          uploadResult.value = null
         }, 2000)
       }
     } finally {
