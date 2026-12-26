@@ -7,6 +7,10 @@ import { pbDetectionService } from '../../../../../server/utils/services/pbDetec
 import { deduplicationService } from '../../../../../server/utils/services/deduplicationService'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 
+const { backfilledAt, clearedAt } = vi.hoisted(() => ({
+  backfilledAt: new Date('2026-01-01'),
+  clearedAt: new Date('2026-03-01')
+}))
 // Hoisted so the globals exist when the handler modules are evaluated.
 const db = vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -62,7 +66,11 @@ vi.mock('../../../../../server/utils/db', () => {
       updateMany: async ({ where, data }: any) =>
         db.workouts.filter((w) => matches(w, where)).forEach((w) => Object.assign(w, data))
     },
-    personalBest: { updateMany: async () => ({ count: 0 }) }
+    personalBest: { updateMany: async () => ({ count: 0 }), findMany: async () => [] },
+    user: {
+      findUnique: async () => ({ personalBestsBackfilledAt: backfilledAt }),
+      update: async () => ({ updatedAt: clearedAt })
+    }
   }
   client.$transaction = async (fn: any) => fn(client)
   return { prisma: client }
@@ -102,7 +110,7 @@ describe('POST /api/workouts/[id]/unlink-duplicate', () => {
   const detect = vi.spyOn(pbDetectionService, 'detectPBs')
   beforeEach(() => {
     vi.mocked(dispatchTask).mockClear()
-    reconcile.mockReset().mockResolvedValue()
+    reconcile.mockReset().mockResolvedValue(true)
     detect.mockReset().mockResolvedValue([])
     db.workouts = [
       copy('garmin', 'garmin'),
@@ -156,7 +164,10 @@ describe('POST /api/workouts/[id]/unlink-duplicate', () => {
   })
 
   it('enqueues reconciliation of both activities in order once they are apart', async () => {
-    reconcile.mockImplementation(async () => expect(row('strava').isDuplicate).toBe(false))
+    reconcile.mockImplementation(async () => {
+      expect(row('strava').isDuplicate).toBe(false)
+      return true
+    })
     await separate('strava')
 
     expect(dispatchTask).toHaveBeenCalledExactlyOnceWith(
@@ -165,7 +176,8 @@ describe('POST /api/workouts/[id]/unlink-duplicate', () => {
         userId: 'user-1',
         mode: 'reconcile',
         reconcileWorkoutId: 'garmin',
-        detectWorkoutId: 'strava'
+        detectWorkoutId: 'strava',
+        clearedMarker: { backfilledAt, clearedAt }
       },
       { concurrencyKey: 'user-1', tags: ['user:user-1'] }
     )
@@ -182,7 +194,7 @@ describe('POST /api/workouts/[id]/unlink-duplicate', () => {
 
 describe('the plans of merged activities', () => {
   beforeEach(() => {
-    vi.spyOn(pbDetectionService, 'reconcileWorkout').mockResolvedValue()
+    vi.spyOn(pbDetectionService, 'reconcileWorkout').mockResolvedValue(true)
     vi.spyOn(pbDetectionService, 'detectPBs').mockResolvedValue([])
     db.plans = {}
     db.workouts = [

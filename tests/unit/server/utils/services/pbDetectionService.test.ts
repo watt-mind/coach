@@ -13,7 +13,16 @@ const db = vi.hoisted(() => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     workout: { findMany: vi.fn(), findUnique: vi.fn(async () => db.workout) },
-    user: { findUnique: vi.fn(async () => ({ personalBestsBackfilledAt: db.backfilledAt })) },
+    user: {
+      findUnique: vi.fn(async () => ({ personalBestsBackfilledAt: db.backfilledAt })),
+      update: vi.fn(async ({ data }: any) => {
+        db.backfilledAt = data.personalBestsBackfilledAt
+        return { updatedAt: new Date() }
+      }),
+      updateMany: vi.fn(async ({ data }: any) => {
+        db.backfilledAt = data.personalBestsBackfilledAt
+      })
+    },
     workoutStreamV2: {
       upsert: vi.fn(async ({ create }: any) => ({ ...create, workoutId: 'w1' }))
     },
@@ -316,6 +325,21 @@ describe('efforts that replaced streams no longer cover', () => {
   })
 })
 
+describe('a sudden distance after standing still', () => {
+  const at = Array.from({ length: 401 }, (_, i) => i)
+  const types = (distance: number[]) =>
+    pbDetectionService.findFastestDistanceSegments(at, distance).map((c) => c.type)
+
+  it('is no record when the distance goes back', () => {
+    expect(types(at.map((t) => (t === 200 ? 500 : 0)))).toEqual([])
+    expect(types(at.map((t) => (t >= 200 && t < 240 ? 500 : 0)))).toEqual([])
+  })
+
+  it('counts when it arrived late', () => {
+    expect(types(at.map((t) => (t >= 200 ? 500 + (t - 200) : 0)))).toEqual(['RUN_400M'])
+  })
+})
+
 describe('fastest times over a distance', () => {
   const fiveK = (time: number[], distance: number[]) =>
     pbDetectionService.findFastestDistanceSegments(time, distance).find((c) => c.type === 'RUN_5K')
@@ -553,19 +577,21 @@ describe('batched backfillUserPBs parity with sequential detectPBs', () => {
   const createInMemoryPrisma = (workouts: any[], initialRecords: any[] = []) => {
     const state = {
       records: initialRecords.map((r) => ({ ...r })),
-      backfilledAt: null as Date | null
+      backfilledAt: null as Date | null,
+      updatedAt: new Date('2026-03-01')
     }
     const client: any = {
       workout: {
         findMany: vi.fn(async () => workouts)
       },
       user: {
-        findUnique: vi.fn(async () => ({ personalBestsBackfilledAt: state.backfilledAt })),
-        update: vi.fn(async ({ data }: any) => {
-          if ('personalBestsBackfilledAt' in data) {
-            state.backfilledAt = data.personalBestsBackfilledAt
-          }
-          return { id: 'user-1', personalBestsBackfilledAt: state.backfilledAt }
+        findUnique: vi.fn(async () => ({
+          personalBestsBackfilledAt: state.backfilledAt,
+          updatedAt: state.updatedAt
+        })),
+        updateMany: vi.fn(async ({ where, data }: any) => {
+          if (where.updatedAt.getTime() !== state.updatedAt.getTime()) return
+          state.backfilledAt = data.personalBestsBackfilledAt
         })
       },
       personalBest: {
@@ -902,9 +928,8 @@ describe('records moved by a merge', () => {
     db.records = [{ type: 'ELEVATION_GAIN', workoutId: 'w1', value: 2000 }]
     vi.spyOn(workoutStreamRepository, 'findByWorkoutId').mockResolvedValueOnce(null as any)
 
-    expect(await pbDetectionService.removeUnsupported('user-1', 'w1')).toEqual(
-      removed ? ['ELEVATION_GAIN'] : []
-    )
+    const { types } = await pbDetectionService.removeUnsupported('user-1', 'w1')
+    expect(types).toEqual(removed ? ['ELEVATION_GAIN'] : [])
     expect(db.records).toHaveLength(removed ? 0 : 1)
   })
 

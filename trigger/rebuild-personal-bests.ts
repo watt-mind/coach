@@ -37,11 +37,14 @@ export const rebuildPersonalBestsTask = task({
     }
 
     if (payload.mode === 'reconcile') {
-      if (payload.reconcileWorkoutId) {
-        await pbDetectionService.reconcileWorkout(payload.userId, payload.reconcileWorkoutId)
-      }
+      const isReconciled =
+        !payload.reconcileWorkoutId ||
+        (await pbDetectionService.reconcileWorkout(payload.userId, payload.reconcileWorkoutId))
       if (payload.detectWorkoutId) {
         await pbDetectionService.detectPBs(payload.detectWorkoutId)
+      }
+      if (isReconciled && payload.clearedMarker) {
+        await pbDetectionService.restoreBackfillMarker(payload.userId, payload.clearedMarker)
       }
       logger.log('Reconciled personal bests', {
         userId: payload.userId,

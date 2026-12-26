@@ -7,7 +7,6 @@ import {
   isMisfiledRecord,
   parseSportRecordType,
   sportRecordType,
-  withSportRecordTypes,
   type RecordSport
 } from '../../../shared/personal-best-types'
 import { adaptiveSport } from '../../../shared/adaptive-sports'
@@ -41,6 +40,13 @@ export function sportCategory(workoutType?: string | null): RecordSport {
   return family === 'Run' ? 'RUN' : 'OTHER'
 }
 
+/** Records to work out again after the transaction that removed or changed them. */
+export interface RecordRebuild {
+  types: string[]
+  detectWorkoutId?: string
+  clearedMarker?: ClearedBackfillMarker
+}
+
 /** Lets `restoreBackfillMarker` recognize that nothing cleared the marker again. Dates of a job are text. */
 export interface ClearedBackfillMarker {
   backfilledAt: Date | string
@@ -67,6 +73,26 @@ function changedSport(type: string, workoutType?: string | null) {
   const sport = recordSport(type)
   return Boolean(workoutType && sport && sportCategory(workoutType) !== sport)
 }
+
+type RecordWithWorkout = {
+  type: string
+  category: string
+  workout?: { type: string | null } | null
+}
+
+/** Earlier versions kept some sports with others: all under cycling, or handcycling as cycling. */
+export function isRecordOfOtherSport(record: RecordWithWorkout) {
+  return isMisfiledRecord(record) || changedSport(record.type, record.workout?.type)
+}
+
+/** The sport of the workout counts, and the name of the record under it. Pace is for runs only. */
+function ownRecordType({ type, category, workout }: RecordWithWorkout) {
+  const sport = workout ? sportCategory(workout.type) : category
+  const parsed = parseSportRecordType(type)
+  return { sport, type: parsed && sportRecordType(parsed.baseType, sport) }
+}
+
+const isClimbRecord = (type: string) => parseSportRecordType(type)?.baseType === 'ELEVATION_GAIN'
 
 /** GPS records a run of the full distance up to this much short. */
 const DISTANCE_TOLERANCE = 0.002
@@ -114,6 +140,17 @@ const MAX_START_SPEED = 7
 /** The pace at which a late update was run, when nothing else tells (m/s). */
 const LATE_UPDATE_SPEED = 2.5
 
+/** Whether the distance soon goes back, so that a sudden gain was a wrong value and not a late one. */
+function isTakenBack(times: number[], distances: number[], at: number, gain: number): boolean {
+  const limit = Number(distances[at]) - gain / 2
+  // As long as the gain would have taken to run
+  const until = Number(times[at]) + gain / LATE_UPDATE_SPEED
+  for (let i = at + 1; i < distances.length && !(Number(times[i]) > until); i++) {
+    if (Number(distances[i] ?? NaN) < limit) return true
+  }
+  return false
+}
+
 /**
  * The samples with a time and a distance, which never goes back. Distance that arrived late is
  * spread over the time in which it stood still, and jumps of the position do not count.
@@ -138,7 +175,11 @@ function cleanTrack(times: number[], distances: number[]): [number[], number[]] 
 
     const total = meters.at(-1)!
     const gain = Math.max(0, distance - reference)
-    if (gain / (time - at.at(-1)!) > MAX_START_SPEED) {
+    if (
+      gain / (time - at.at(-1)!) > MAX_START_SPEED &&
+      meters.at(-2) === total &&
+      !isTakenBack(times, distances, i, gain)
+    ) {
       while (meters.at(-2) === total && time - at.at(-1)! < gain / LATE_UPDATE_SPEED) {
         at.pop()
         meters.pop()
@@ -250,11 +291,30 @@ function canSupport(type: string, streams: any) {
   return RUN_DISTANCE_TYPE.test(type) && !!streams.distance?.length
 }
 
+/**
+ * Whether the time series of a workout are still the ones that were measured. The row lock makes a
+ * new recording wait, whose own check then sees the record that is stored now.
+ */
+async function hasSameStreams(tx: any, workoutId: string, measuredAt: Date): Promise<boolean> {
+  let [stored] = await tx.$queryRaw`
+    SELECT "updatedAt" FROM "WorkoutStreamV2"
+    WHERE "workoutId" = ${workoutId} AND cardinality("time") > 0 FOR SHARE`
+  if (!stored) {
+    ;[stored] = await tx.$queryRaw`
+      SELECT "updatedAt" FROM "WorkoutStream" WHERE "workoutId" = ${workoutId} FOR SHARE`
+  }
+  return stored?.updatedAt.getTime() === measuredAt.getTime()
+}
+
 export const pbDetectionService = {
   /**
    * Analyze a workout's streams to detect new Personal Bests
    */
-  async detectPBs(workoutOrId: string | any, prismaOverride?: any) {
+  async detectPBs(
+    workoutOrId: string | any,
+    prismaOverride?: any,
+    isRetry = false
+  ): Promise<any[] | null> {
     const prisma = prismaOverride || globalPrisma
     let workout: any
 
@@ -289,6 +349,7 @@ export const pbDetectionService = {
 
     // 4. PROCESS CANDIDATES
     const achievements: any[] = []
+    let isRefused = false
 
     for (const candidate of candidates) {
       const isNewBest = await this.processCandidate(
@@ -296,7 +357,10 @@ export const pbDetectionService = {
         workout.id,
         workout.date,
         candidate,
-        prisma
+        prisma,
+        true,
+        () => (isRefused = true),
+        workout.streams.updatedAt
       )
       if (isNewBest) {
         achievements.push(candidate)
@@ -310,6 +374,9 @@ export const pbDetectionService = {
       workout.streams,
       workout.type
     )
+    if (isRefused && !isRetry) {
+      achievements.push(...((await this.detectPBs(workout.id, prismaOverride, true)) ?? []))
+    }
 
     return achievements
   },
@@ -369,6 +436,7 @@ export const pbDetectionService = {
       })
       const isHistoryKnown = Boolean(user?.personalBestsBackfilledAt)
 
+      let isRefused = false
       for (const candidate of candidates) {
         const record = records.find((r) => r.type === candidate.type)
         const cannotChange =
@@ -384,9 +452,12 @@ export const pbDetectionService = {
           workout.date,
           candidate,
           undefined,
-          isHistoryKnown
+          isHistoryKnown,
+          () => (isRefused = true),
+          streams.updatedAt
         )
       }
+      if (isRefused) await this.detectPBs(workoutId, undefined, true)
       await this.rebuildOutdated(
         workout.userId,
         workoutId,
@@ -475,8 +546,8 @@ export const pbDetectionService = {
 
   /**
    * Make room for the candidates in accounts whose records are older than the types per sport.
-   * A record of another sport under a cycling type moves to the type of its sport, and the best
-   * ride takes its place. Earlier efforts that lost against another sport are looked up once.
+   * A record of another sport moves to the type of its sport, and the best effort of the right
+   * sport takes its place. Earlier efforts that lost against another sport are looked up once.
    */
   async separateSports(
     userId: string,
@@ -486,18 +557,25 @@ export const pbDetectionService = {
     const prisma = prismaOverride || globalPrisma
     const types = candidates.map((candidate) => candidate.type)
     const baseTypes = types.flatMap((type) => parseSportRecordType(type)?.baseType ?? [])
-    if (baseTypes.length === 0) return
+    if (types.length === 0) return
 
-    const records: { type: string; category: string }[] = await prisma.personalBest.findMany({
+    const records: RecordWithWorkout[] = await prisma.personalBest.findMany({
       where: { userId, type: { in: [...new Set([...baseTypes, ...types])] } },
-      select: { type: true, category: true }
+      select: { type: true, category: true, workout: { select: { type: true } } }
     })
-    const misfiled = records.filter(isMisfiledRecord).map((record) => record.type)
-    if (misfiled.length > 0) await this.moveMisfiledRecords(userId, misfiled, prisma)
+    const misfiled = records.filter(isRecordOfOtherSport)
+    if (misfiled.length > 0) {
+      await this.moveMisfiledRecords(
+        userId,
+        misfiled.map((record) => record.type),
+        prisma
+      )
+    }
 
-    const stored = new Set(
-      [...records, ...withSportRecordTypes(records)].map((record) => record.type)
-    )
+    const stored = new Set([
+      ...records.map((record) => record.type),
+      ...misfiled.map((record) => ownRecordType(record).type)
+    ])
     const unseen = types.filter((type) => {
       const parsed = parseSportRecordType(type)
       return parsed && parsed.sport !== 'CYCLE' && !stored.has(type) && stored.has(parsed.baseType)
@@ -512,8 +590,8 @@ export const pbDetectionService = {
   },
 
   /**
-   * Move records of other sports from the given cycling types to the types of their sport, then
-   * work the cycling types out from all rides. Returns false when that has to be repeated.
+   * Move records of other sports from the given types to the types of their sport, then work the
+   * given types out from all workouts. Returns false when that has to be repeated.
    */
   async moveMisfiledRecords(
     userId: string,
@@ -521,7 +599,7 @@ export const pbDetectionService = {
     prismaOverride?: any
   ): Promise<boolean> {
     const prisma = prismaOverride || globalPrisma
-    const { vacated, backfilledAt } = await prisma.$transaction(async (tx: any) => {
+    const { vacated, clearedMarker } = await prisma.$transaction(async (tx: any) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`personal-bests:${userId}`}))`
       const records = await tx.personalBest.findMany({
         where: { userId, type: { in: types } },
@@ -535,10 +613,13 @@ export const pbDetectionService = {
         }
       })
       const vacated: string[] = []
-      for (const record of records.filter(isMisfiledRecord)) {
-        // Some cycling workouts were not recognized as such.
-        const category = record.workout ? sportCategory(record.workout.type) : record.category
-        const type = sportRecordType(record.type, category)
+      for (const record of records.filter(isRecordOfOtherSport)) {
+        const { sport: category, type } = ownRecordType(record)
+        if (!type) {
+          vacated.push(record.type)
+          await tx.personalBest.delete({ where: { id: record.id } })
+          continue
+        }
         if (type !== record.type) {
           vacated.push(record.type)
           const current = await tx.personalBest.findUnique({
@@ -552,24 +633,12 @@ export const pbDetectionService = {
         }
         await tx.personalBest.update({ where: { id: record.id }, data: { type, category } })
       }
-      if (vacated.length === 0) return { vacated, backfilledAt: null }
-
       // If the process stops before the types are worked out, the next profile read does it.
-      const user = await tx.user.findUnique({
-        where: { id: userId },
-        select: { personalBestsBackfilledAt: true }
-      })
-      await tx.user.update({ where: { id: userId }, data: { personalBestsBackfilledAt: null } })
-      return { vacated, backfilledAt: user?.personalBestsBackfilledAt ?? null }
+      const clearedMarker =
+        vacated.length > 0 ? await this.clearBackfillMarker(userId, tx) : undefined
+      return { vacated, clearedMarker }
     })
-    const isRebuilt = await this.rebuildPBs(userId, vacated)
-    if (isRebuilt && backfilledAt) {
-      await prisma.user.update({
-        where: { id: userId },
-        data: { personalBestsBackfilledAt: backfilledAt }
-      })
-    }
-    return isRebuilt
+    return await this.rebuildRemoved(userId, vacated, clearedMarker)
   },
 
   /**
@@ -577,22 +646,89 @@ export const pbDetectionService = {
    * same transaction as the delete (the foreign key nulls the link afterwards),
    * then pass the result to rebuildPBs.
    */
-  async removeForWorkout(userId: string, workoutId: string, prisma: any): Promise<string[]> {
+  async removeForWorkout(
+    userId: string,
+    workoutId: string,
+    prisma: any,
+    isAffected?: (type: string) => boolean
+  ): Promise<string[]> {
     // The workout before its records, as in processCandidate: the other order can deadlock with it, or
     // miss a record that it stores meanwhile.
     await prisma.$queryRaw`SELECT "id" FROM "Workout" WHERE "id" = ${workoutId} FOR UPDATE`
     const where = { userId, workoutId }
-    const records = await prisma.personalBest.findMany({
+    const stored: { type: string; category: string }[] = await prisma.personalBest.findMany({
       where,
       select: { type: true, category: true }
     })
+    const records = isAffected ? stored.filter(({ type }) => isAffected(type)) : stored
     if (records.length === 0) return []
-    await prisma.personalBest.deleteMany({ where })
+    await prisma.personalBest.deleteMany({
+      where: isAffected ? { ...where, type: { in: records.map(({ type }) => type) } } : where
+    })
     return records.flatMap((record: { type: string; category: string }) =>
       isMisfiledRecord(record)
         ? [record.type, sportRecordType(record.type, record.category)]
         : [record.type]
     )
+  },
+
+  /**
+   * Bring the records of a workout in line with an edit of its sport, date or climbing, in the
+   * transaction that saves the edit. What needs other workouts is returned for a rebuild.
+   */
+  async updateForEdit(
+    before: { type: string | null; date: Date; elevationGain: number | null },
+    workout: {
+      id: string
+      userId: string
+      type: string | null
+      date: Date
+      elevationGain: number | null
+      isDuplicate: boolean
+    },
+    tx: any
+  ): Promise<RecordRebuild | undefined> {
+    if (workout.isDuplicate) return undefined
+    const { id, userId, date } = workout
+    const sport = sportCategory(workout.type)
+    const isOtherSport = sport !== sportCategory(before.type)
+    const isOtherClimb = (workout.elevationGain ?? 0) !== (before.elevationGain ?? 0)
+    let types: string[] = []
+    let isDue = isOtherSport || isOtherClimb
+    if (isDue) {
+      types = await this.removeForWorkout(userId, id, tx, isOtherSport ? undefined : isClimbRecord)
+    }
+
+    if (date.getTime() !== before.date.getTime()) {
+      const where = { userId, workoutId: id }
+      await tx.personalBest.updateMany({ where, data: { date } })
+      // Of equal efforts the earliest holds the record, so passing another workout can change it.
+      const isLater = date > before.date
+      const passed: { type: string | null }[] = await tx.workout.findMany({
+        where: {
+          userId,
+          id: { not: id },
+          isDuplicate: false,
+          date: isLater ? { gte: before.date, lt: date } : { gt: date, lte: before.date }
+        },
+        select: { type: true },
+        distinct: ['type']
+      })
+      if (passed.some(({ type }) => sportCategory(type) === sport)) {
+        const held: { type: string }[] = await tx.personalBest.findMany({
+          where,
+          select: { type: true }
+        })
+        if (isLater) types.push(...held.map(({ type }) => type))
+        isDue ||= !isLater || held.length > 0
+      }
+    }
+    if (!isDue) return undefined
+    return {
+      types,
+      detectWorkoutId: id,
+      clearedMarker: await this.clearBackfillMarker(userId, tx)
+    }
   },
 
   /**
@@ -631,6 +767,30 @@ export const pbDetectionService = {
     })
   },
 
+  /** Work removed records out again, then put the marker back that was cleared with them. */
+  async rebuildRemoved(
+    userId: string,
+    types: string[],
+    clearedMarker?: ClearedBackfillMarker
+  ): Promise<boolean> {
+    const isRebuilt = await this.rebuildPBs(userId, types)
+    if (isRebuilt && clearedMarker) await this.restoreBackfillMarker(userId, clearedMarker)
+    return isRebuilt
+  },
+
+  /** Remove records of a workout, with the mark that a rebuild is due. */
+  async removeTypes(
+    userId: string,
+    workoutId: string,
+    types: string[],
+    prisma: any
+  ): Promise<ClearedBackfillMarker | undefined> {
+    return await prisma.$transaction(async (tx: any) => {
+      await tx.personalBest.deleteMany({ where: { userId, workoutId, type: { in: types } } })
+      return await this.clearBackfillMarker(userId, tx)
+    })
+  },
+
   /**
    * Work out again the records that name this workout with a better value than it has now,
    * because its streams were corrected or the value came from a merged copy, or an effort its
@@ -656,23 +816,22 @@ export const pbDetectionService = {
       .map((record: { type: string }) => record.type)
     if (outdated.length === 0) return
 
-    await prisma.personalBest.deleteMany({ where: { userId, workoutId, type: { in: outdated } } })
-    await this.rebuildPBs(userId, outdated)
+    const clearedMarker = await this.removeTypes(userId, workoutId, outdated, prisma)
+    await this.rebuildRemoved(userId, outdated, clearedMarker)
   },
 
   /**
    * Remove the records that a merge moved to a workout that has nothing to show for them: no
    * power or distance stream, or less climbing. The copy that held the effort no longer counts.
-   * Returns the types to work out again. Never throws: the merge already happened.
+   * Returns what to work out again. Never throws: the merge already happened.
    */
-  async removeUnsupported(userId: string, workoutId: string): Promise<string[]> {
+  async removeUnsupported(userId: string, workoutId: string): Promise<RecordRebuild> {
     try {
-      const where = { userId, workoutId }
       const records = await globalPrisma.personalBest.findMany({
-        where,
+        where: { userId, workoutId },
         select: { type: true, value: true }
       })
-      if (records.length === 0) return []
+      if (records.length === 0) return { types: [] }
 
       const streams = await workoutStreamRepository.findByWorkoutId(workoutId)
       const workout = await globalPrisma.workout.findUnique({
@@ -689,36 +848,42 @@ export const pbDetectionService = {
           return isStreamType && !canSupport(type, streams)
         })
         .map((record) => record.type)
-      if (types.length > 0) {
-        await globalPrisma.personalBest.deleteMany({ where: { ...where, type: { in: types } } })
+      if (types.length === 0) return { types }
+      return {
+        types,
+        clearedMarker: await this.removeTypes(userId, workoutId, types, globalPrisma)
       }
-      return types
     } catch (error) {
       console.error('[PBDetection] Failed to check the records of a merged workout', {
         workoutId,
         error
       })
-      return []
+      return { types: [] }
     }
   },
 
   /** Work those records out again. This reads all workouts, so requests leave it to the worker. */
   async rebuildUnsupported(userId: string, workoutId: string): Promise<void> {
-    const types = await this.removeUnsupported(userId, workoutId)
-    if (types.length > 0) await this.rebuildPBs(userId, types)
+    const { types, clearedMarker } = await this.removeUnsupported(userId, workoutId)
+    if (types.length > 0) await this.rebuildRemoved(userId, types, clearedMarker)
   },
 
-  /** Work the records of a workout out again after an edit of its sport or climbing. */
-  async reconcileWorkout(userId: string, workoutId: string): Promise<void> {
+  /**
+   * Work the records of a workout out again after a copy was separated from it. The caller cleared
+   * the backfill marker with that change. Returns whether it worked.
+   */
+  async reconcileWorkout(userId: string, workoutId: string): Promise<boolean> {
     try {
       const types = await this.removeForWorkout(userId, workoutId, globalPrisma)
-      await this.rebuildPBs(userId, types)
+      const isRebuilt = await this.rebuildPBs(userId, types)
       await this.detectPBs(workoutId)
+      return isRebuilt
     } catch (error) {
-      console.error('[PBDetection] Failed to update the records of an edited workout', {
+      console.error('[PBDetection] Failed to work the records of a workout out again', {
         workoutId,
         error
       })
+      return false
     }
   },
 
@@ -761,7 +926,7 @@ export const pbDetectionService = {
 
       const best = new Map<
         string,
-        { candidate: PersonalBestCandidate; workoutId: string; date: Date }
+        { candidate: PersonalBestCandidate; workoutId: string; date: Date; measuredAt?: Date }
       >()
       for (const [sport, fields] of needed) {
         const eligible = workouts.filter((w) => sportCategory(w.type) === sport)
@@ -785,7 +950,12 @@ export const pbDetectionService = {
               if (!types.includes(candidate.type)) continue
               const current = best.get(candidate.type)?.candidate
               if (!current || isBetter(candidate, current.value)) {
-                best.set(candidate.type, { candidate, workoutId: workout.id, date: workout.date })
+                best.set(candidate.type, {
+                  candidate,
+                  workoutId: workout.id,
+                  date: workout.date,
+                  measuredAt: workoutStreams.updatedAt
+                })
               }
             }
             // Yield periodically so long PB rebuilds across hundreds of workouts do not block
@@ -798,10 +968,17 @@ export const pbDetectionService = {
         }
       }
       const refused: string[] = []
-      for (const { candidate, workoutId, date } of best.values()) {
+      for (const { candidate, workoutId, date, measuredAt } of best.values()) {
         // Restoring an older effort is not a new achievement: no history entry.
-        await this.processCandidate(userId, workoutId, date, candidate, undefined, false, () =>
-          refused.push(candidate.type)
+        await this.processCandidate(
+          userId,
+          workoutId,
+          date,
+          candidate,
+          undefined,
+          false,
+          () => refused.push(candidate.type),
+          measuredAt
         )
       }
       if (refused.length > 0) {
@@ -824,6 +1001,39 @@ export const pbDetectionService = {
    */
   async backfillUserPBs(userId: string, prismaOverride?: any): Promise<number> {
     const prisma = prismaOverride || globalPrisma
+    let existingRecords: Array<{
+      type: string
+      category: string
+      value: number
+      workoutId: string | null
+      workout?: { type: string | null } | null
+    }> = await prisma.personalBest.findMany({
+      where: { userId },
+      select: {
+        type: true,
+        category: true,
+        value: true,
+        workoutId: true,
+        workout: { select: { type: true } }
+      }
+    })
+
+    const misfiled = existingRecords.filter(isRecordOfOtherSport).map((record) => record.type)
+    if (misfiled.length > 0) {
+      await this.moveMisfiledRecords(userId, misfiled, prisma)
+      existingRecords = await prisma.personalBest.findMany({
+        where: { userId },
+        select: { type: true, category: true, value: true, workoutId: true }
+      })
+    }
+
+    // A removal of records from here on needs another run: it changes the date of the user.
+    const started = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { updatedAt: true }
+    })
+    if (!started) return 0
+
     const workouts = await prisma.workout.findMany({
       where: {
         userId,
@@ -845,25 +1055,6 @@ export const pbDetectionService = {
     })
     if (workouts.length === 0) return 0
 
-    let existingRecords: Array<{
-      type: string
-      category: string
-      value: number
-      workoutId: string | null
-    }> = await prisma.personalBest.findMany({
-      where: { userId },
-      select: { type: true, category: true, value: true, workoutId: true }
-    })
-
-    const misfiled = existingRecords.filter(isMisfiledRecord).map((record) => record.type)
-    if (misfiled.length > 0) {
-      await this.moveMisfiledRecords(userId, misfiled, prisma)
-      existingRecords = await prisma.personalBest.findMany({
-        where: { userId },
-        select: { type: true, category: true, value: true, workoutId: true }
-      })
-    }
-
     const existingByWorkout = new Map<
       string,
       Array<{ type: string; category: string; value: number; workoutId: string | null }>
@@ -877,9 +1068,9 @@ export const pbDetectionService = {
 
     const best = new Map<
       string,
-      { candidate: PersonalBestCandidate; workoutId: string; date: Date }
+      { candidate: PersonalBestCandidate; workoutId: string; date: Date; measuredAt?: Date }
     >()
-    const outdatedByWorkout = new Map<string, string[]>()
+    const outdatedByWorkout = new Map<string, Array<{ type: string; value: number }>>()
 
     for (let i = 0; i < workouts.length; i += 100) {
       const batch = workouts.slice(i, i + 100)
@@ -901,15 +1092,20 @@ export const pbDetectionService = {
             isBetter(candidate, current.candidate.value) ||
             (candidate.value === current.candidate.value && workout.date < current.date)
           ) {
-            best.set(candidate.type, { candidate, workoutId: workout.id, date: workout.date })
+            best.set(candidate.type, {
+              candidate,
+              workoutId: workout.id,
+              date: workout.date,
+              measuredAt: workoutStreams.updatedAt
+            })
           }
         }
 
         const existingForWorkout = existingByWorkout.get(workout.id)
         if (existingForWorkout?.length) {
-          const outdated = existingForWorkout
-            .filter((record) => isOutdatedRecord(record, candidates, workoutStreams, workout.type))
-            .map((record) => record.type)
+          const outdated = existingForWorkout.filter((record) =>
+            isOutdatedRecord(record, candidates, workoutStreams, workout.type)
+          )
           if (outdated.length > 0) outdatedByWorkout.set(workout.id, outdated)
         }
 
@@ -920,15 +1116,20 @@ export const pbDetectionService = {
       }
     }
 
-    for (const [workoutId, types] of outdatedByWorkout.entries()) {
-      await prisma.personalBest.deleteMany({
-        where: { userId, workoutId, type: { in: types } }
-      })
+    for (const [workoutId, records] of outdatedByWorkout.entries()) {
+      for (const { type, value } of records) {
+        // Another value was measured on a recording that was saved meanwhile.
+        await prisma.personalBest.deleteMany({
+          where: { userId, workoutId, type: { in: [type] }, value }
+        })
+      }
     }
 
-    const restoredTypes = new Set([...outdatedByWorkout.values()].flat())
+    const restoredTypes = new Set(
+      [...outdatedByWorkout.values()].flat().map((record) => record.type)
+    )
     const refused: string[] = []
-    for (const { candidate, workoutId, date } of best.values()) {
+    for (const { candidate, workoutId, date, measuredAt } of best.values()) {
       await this.processCandidate(
         userId,
         workoutId,
@@ -936,14 +1137,15 @@ export const pbDetectionService = {
         candidate,
         prisma,
         !restoredTypes.has(candidate.type),
-        () => refused.push(candidate.type)
+        () => refused.push(candidate.type),
+        measuredAt
       )
     }
     // The second best workout may hold those now. A failure leaves the backfill due.
     if (!(await this.rebuildPBs(userId, refused))) return workouts.length
 
-    await prisma.user.update({
-      where: { id: userId },
+    await prisma.user.updateMany({
+      where: { id: userId, updatedAt: started.updatedAt },
       data: { personalBestsBackfilledAt: new Date() }
     })
 
@@ -971,7 +1173,8 @@ export const pbDetectionService = {
 
   /**
    * Check if a candidate beats the current record and save it. `onRefused` is called when the
-   * workout was deleted, hidden or edited since it was read and no longer has this effort.
+   * workout was deleted, hidden or edited since it was read and no longer has this effort, or its
+   * streams were saved again after `measuredAt`, the `updatedAt` of the measured ones.
    */
   async processCandidate(
     userId: string,
@@ -980,7 +1183,8 @@ export const pbDetectionService = {
     candidate: PersonalBestCandidate,
     prismaOverride?: any,
     recordHistory = true,
-    onRefused?: () => void
+    onRefused?: () => void,
+    measuredAt?: Date
   ): Promise<boolean> {
     const prisma = prismaOverride || globalPrisma
     const read = (db: any) =>
@@ -1008,12 +1212,13 @@ export const pbDetectionService = {
       const [workout] = await tx.$queryRaw`
         SELECT "isDuplicate", "type", "date", "elevationGain" FROM "Workout"
         WHERE "id" = ${workoutId} FOR SHARE`
-      const isClimb = parseSportRecordType(candidate.type)?.baseType === 'ELEVATION_GAIN'
+      const isClimb = isClimbRecord(candidate.type)
       if (
         !workout ||
         workout.isDuplicate ||
         changedSport(candidate.type, workout.type) ||
-        (isClimb && workout.elevationGain < candidate.value)
+        (isClimb && workout.elevationGain < candidate.value) ||
+        (!isClimb && measuredAt && !(await hasSameStreams(tx, workoutId, measuredAt)))
       ) {
         onRefused?.()
         return false

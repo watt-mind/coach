@@ -1,4 +1,4 @@
-import type { Workout } from '@prisma/client'
+import type { Prisma, Workout } from '@prisma/client'
 import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { recalculateStressAfterDate } from '../calculate-workout-stress'
@@ -13,7 +13,8 @@ import { getWorkoutFamily } from '../../../shared/cadence'
 import { usesGeneralFtp } from '../workout-ftp'
 import { getSessionRpe, getStressScore } from '../../../shared/training-load'
 import { metabolicService } from './metabolicService'
-import { pbDetectionService, sportCategory } from './pbDetectionService'
+import { queueRecordRebuild } from '../merged-records'
+import { pbDetectionService, type RecordRebuild } from './pbDetectionService'
 
 /** The recorded values an athlete can correct. A missing one stays, null clears it. */
 export type WorkoutEdit = {
@@ -41,7 +42,8 @@ async function saveEditedFields(
   workout: Workout,
   data: any,
   editedFields: string[],
-  isLoadCleared: boolean
+  isLoadCleared: boolean,
+  afterUpdate?: Parameters<typeof workoutRepository.update>[3]
 ) {
   let stored: string[] = workout.manuallyEditedFields ?? []
   for (let attempt = 1; ; attempt++) {
@@ -52,7 +54,8 @@ async function saveEditedFields(
       return await workoutRepository.update(
         workout.id,
         { ...data, manuallyEditedFields: [...new Set([...kept, ...editedFields])] },
-        { manuallyEditedFields: { equals: stored } }
+        { manuallyEditedFields: { equals: stored } },
+        afterUpdate
       )
     } catch (error: any) {
       if (error?.code !== 'P2025' || attempt === MAX_SAVE_ATTEMPTS) throw error
@@ -166,9 +169,17 @@ export async function editWorkout(
     updateData.intensity = null
   }
 
+  // Records name the sport, date and climbing of their workout.
+  let recordRebuild: RecordRebuild | undefined
+  const updateRecords = ['type', 'date', 'elevationGain'].some((f) => editedFields.includes(f))
+    ? async (updated: Workout, tx: Prisma.TransactionClient) => {
+        recordRebuild = await pbDetectionService.updateForEdit(workout, updated, tx)
+      }
+    : undefined
+
   const updatedWorkout =
     editedFields.length > 0 || isLoadCleared
-      ? await saveEditedFields(workout, updateData, editedFields, isLoadCleared)
+      ? await saveEditedFields(workout, updateData, editedFields, isLoadCleared, updateRecords)
       : await workoutRepository.update(workout.id, updateData)
 
   if (isLoadCleared && workout.source !== 'manual') {
@@ -197,14 +208,7 @@ export async function editWorkout(
       console.error('[WorkoutUpdate] Failed to check the plan of a moved workout:', err)
     }
   }
-  const isOtherSport = sportCategory(updatedWorkout.type) !== sportCategory(workout.type)
-  // A record carries the date of its workout.
-  if (
-    !workout.isDuplicate &&
-    (isOtherSport || isRedated || editedFields.includes('elevationGain'))
-  ) {
-    await pbDetectionService.reconcileWorkout(userId, workout.id)
-  }
+  if (recordRebuild) await queueRecordRebuild(userId, recordRebuild)
 
   // Renaming or retagging leaves the analysis valid; the recorded numbers do not.
   const analysisInputsChanged =

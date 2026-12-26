@@ -838,6 +838,10 @@ function createTransactionDouble(liveWorkoutIds: string[]) {
       findMany: vi.fn(async () => [] as any[]),
       deleteMany: vi.fn(async () => ({ count: 0 }))
     },
+    user: {
+      findUnique: vi.fn(async () => ({ personalBestsBackfilledAt: null })),
+      update: vi.fn(async () => ({ updatedAt: new Date() }))
+    },
     workoutExercise: {
       // Zero either way, for the same cascade reason as the stream lookup.
       count: vi.fn(async () => 0),
@@ -1272,6 +1276,10 @@ describe('deduplicationService.mergeDuplicateGroup concurrent deletion', () => {
       where: expect.objectContaining({ workoutId: 'whole-1' })
     })
     expect(rebuild.mock.calls[0]![1]).toEqual(['POWER_20M'])
+    // Due in the same transaction, in case the process stops before the rebuild
+    expect(tx.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { personalBestsBackfilledAt: null } })
+    )
     expect(check.mock.calls[0]![1]).toBe('best-1')
     check.mockRestore()
     rebuild.mockRestore()

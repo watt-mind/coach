@@ -22,7 +22,7 @@ import {
   isEditedUpload,
   isRepeatedUpload
 } from '../repeated-uploads'
-import { pbDetectionService } from './pbDetectionService'
+import { pbDetectionService, type ClearedBackfillMarker } from './pbDetectionService'
 import { thresholdDetectionService } from './thresholdDetectionService'
 
 export interface DuplicateGroup {
@@ -1847,6 +1847,7 @@ export const deduplicationService = {
     // is derived in memory above, so the transaction holds its connection only for
     // queries. The block resets the only local state it changes, so starting it again is safe.
     let pbTypes: string[] = []
+    let clearedMarker: ClearedBackfillMarker | undefined
     let recordHolderId = group.bestWorkoutId
     let hasNewStreams = false
     try {
@@ -1958,6 +1959,10 @@ export const deduplicationService = {
           for (const id of group.wholeCopyIds ?? []) {
             pbTypes.push(...(await pbDetectionService.removeForWorkout(bestWorkout.userId, id, tx)))
           }
+          clearedMarker =
+            pbTypes.length > 0
+              ? await pbDetectionService.clearBackfillMarker(bestWorkout.userId, tx)
+              : undefined
 
           // 7. Parts that were hidden behind a whole copy count again
           if (group.toShow?.length) {
@@ -2030,7 +2035,7 @@ export const deduplicationService = {
       await linkLegsToMultisportPlan({ ...bestWorkout, plannedWorkoutId: null })
     }
 
-    await pbDetectionService.rebuildPBs(bestWorkout.userId, pbTypes)
+    await pbDetectionService.rebuildRemoved(bestWorkout.userId, pbTypes, clearedMarker)
     await pbDetectionService.rebuildUnsupported(bestWorkout.userId, recordHolderId)
     await thresholdDetectionService.replaceHiddenRecommendations(bestWorkout.userId, recordHolderId)
 

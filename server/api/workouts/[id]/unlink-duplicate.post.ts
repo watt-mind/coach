@@ -3,6 +3,7 @@ import { prisma } from '../../../utils/db'
 import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { refreshCompletedDays } from '../../../utils/nutrition/refresh-stored-fueling'
 import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
+import { pbDetectionService } from '../../../utils/services/pbDetectionService'
 import { dispatchTask } from '../../../utils/task-dispatcher'
 
 defineRouteMeta({
@@ -77,7 +78,7 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    await prisma.$transaction(async (tx) => {
+    const clearedMarker = await prisma.$transaction(async (tx) => {
       // Remember the copies it was merged with, so that deduplication keeps them apart
       const copies = workout.duplicateOf
         ? await tx.workout.findMany({
@@ -100,6 +101,7 @@ export default defineEventHandler(async (event) => {
         }
       })
       await completeLinkedPlan(tx, workout.plannedWorkoutId)
+      return await pbDetectionService.clearBackfillMarker(userId, tx)
     })
 
     await refreshCompletedDays(userId, [workout.date], 'WorkoutUnlinkDuplicate')
@@ -111,15 +113,13 @@ export default defineEventHandler(async (event) => {
         userId,
         mode: 'reconcile',
         reconcileWorkoutId: workout.duplicateOf || undefined,
-        detectWorkoutId: workoutId
+        detectWorkoutId: workoutId,
+        ...(clearedMarker && { clearedMarker })
       },
       { concurrencyKey: userId, tags: [`user:${userId}`] }
-    ).catch(async (error) => {
+    ).catch((error) => {
+      // The marker stays cleared, so the next visit of the records rebuilds them all.
       console.error('[WorkoutUnlink] Failed to enqueue personal best reconciliation:', error)
-      // The next visit of the records then rebuilds them all.
-      await prisma.user
-        .update({ where: { id: userId }, data: { personalBestsBackfilledAt: null } })
-        .catch(() => {})
     })
 
     await recalculateStressAfterDate(userId, workout.date)

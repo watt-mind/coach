@@ -1,6 +1,6 @@
 import { prisma } from '../db'
 import { WITHOUT_ANALYSIS_SCORES } from '../../../shared/analysis-status'
-import type { Prisma } from '@prisma/client'
+import type { Prisma, Workout } from '@prisma/client'
 import { queueWorkoutInsightEmail } from '../workout-insight-email'
 import { publishActivityEvent } from '../activity-realtime'
 import { assertSameDayAsPlan, resetPlanWithoutActivities } from '../planned-workout-linking'
@@ -288,12 +288,18 @@ export const workoutRepository = {
     id: string,
     data: Prisma.WorkoutUpdateInput,
     /** Throws P2025, without saving anything, when the workout does not match it. */
-    condition?: Pick<Prisma.WorkoutWhereInput, 'manuallyEditedFields' | 'notes'>
+    condition?: Pick<Prisma.WorkoutWhereInput, 'manuallyEditedFields' | 'notes'>,
+    /** Runs in the same transaction as the update. */
+    afterUpdate?: (updated: Workout, tx: Prisma.TransactionClient) => Promise<void>
   ) {
-    const updated = await prisma.workout.update({
-      where: { ...condition, id },
-      data
-    })
+    const args = { where: { ...condition, id }, data }
+    const updated = afterUpdate
+      ? await prisma.$transaction(async (tx) => {
+          const saved = await tx.workout.update(args)
+          await afterUpdate(saved, tx)
+          return saved
+        })
+      : await prisma.workout.update(args)
 
     await publishActivityEvent(updated.userId, {
       scope: 'calendar',
