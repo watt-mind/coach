@@ -490,6 +490,24 @@ describe('Dashboard left open', () => {
     wrapper.unmount()
   })
 
+  it('keeps the newer races when an older answer arrives last', async () => {
+    const wrapper = await mountPage()
+    const vm = wrapper.vm as any
+    const older = Promise.withResolvers<unknown>()
+    const answers = [older.promise, Promise.resolve([])]
+    fetchMock.mockImplementation(async (url: string) =>
+      url === '/api/events' ? answers.shift() : null
+    )
+
+    const first = vm.fetchDashboardEvents()
+    await vm.fetchDashboardEvents()
+    older.resolve([{ id: 'deleted' }])
+    await first
+
+    expect(vm.dashboardEvents).toEqual([])
+    wrapper.unmount()
+  })
+
   it('reloads once after several imported files', async () => {
     const wrapper = await mountPage()
     fetchMock.mockClear()

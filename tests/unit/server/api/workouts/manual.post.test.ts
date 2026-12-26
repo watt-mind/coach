@@ -27,6 +27,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     workout: { findUnique: vi.fn() },
+    user: { findUnique: vi.fn() },
     plannedWorkout: {
       findFirst: vi.fn(),
       update: vi.fn()
@@ -178,6 +179,15 @@ describe('POST /api/workouts/manual', () => {
     const result = (await getHandler())({ context: {}, body: { ...body, date } } as any)
     if (isAccepted) await expect(result).resolves.toMatchObject({ success: true })
     else await expect(result).rejects.toMatchObject({ statusCode: 400 })
+  })
+
+  it('refuses another day of an athlete who has chosen UTC', async () => {
+    vi.mocked(getUserTimezone).mockResolvedValueOnce('UTC')
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ timezone: 'UTC' } as any)
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(planned as any)
+    const date = '2026-07-27T23:00:00.000Z'
+    const result = (await getHandler())({ context: {}, body: { ...body, date } } as any)
+    await expect(result).rejects.toMatchObject({ statusCode: 400 })
   })
 
   it('returns the saved workout when an entry is sent again', async () => {

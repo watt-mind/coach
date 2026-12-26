@@ -2,6 +2,7 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { isIllnessEvent } from '../shared/journey-events'
 import { WORKOUT_LOAD_SELECT } from '../shared/training-load'
+import { getCalendarNoteDisplayEndDate } from '../server/utils/calendar-notes'
 import { coachNotice } from '../server/utils/coach-notices'
 import {
   formatDateUTC,
@@ -87,7 +88,7 @@ async function loadInputs(userId: string, timezone: string, now: Date) {
         startDate: { lte: today },
         OR: [{ endDate: null, startDate: { gte: weekStart } }, { endDate: { gte: weekStart } }]
       },
-      select: { startDate: true }
+      select: { startDate: true, endDate: true, source: true, rawJson: true }
     }),
     prisma.athleteJourneyEvent.findMany({
       where: {
@@ -117,7 +118,10 @@ async function loadInputs(userId: string, timezone: string, now: Date) {
       .filter((w) => !w.plannedWorkoutId)
       .map((w) => ({ ...w, day: localDay(w) })),
     daysOff: new Set([
-      ...notes.map(({ startDate }) => formatDateUTC(startDate)),
+      ...notes
+        // An imported all-day note ends at the midnight after its last day.
+        .filter((note) => (getCalendarNoteDisplayEndDate(note) ?? note.startDate) >= weekStart)
+        .map(({ startDate }) => formatDateUTC(startDate)),
       ...journeyEvents
         .filter(isIllnessEvent)
         .map(({ timestamp }) => getTimestampDateKey(timestamp, timezone))

@@ -24,7 +24,7 @@ type PlannedWorkoutMatch = Pick<
   'id' | 'title' | 'type' | 'durationSec' | 'date' | 'completed' | 'completionStatus'
 >
 
-const MULTISPORT = /triathlon|duathlon|aquathlon|aquabike|multi-?sport|\bbrick\b/i
+const MULTISPORT = /triathlon|duathlon|aquathlon|aquabike|swim-?run|multi-?sport|\bbrick\b/i
 const UNSPECIFIC_TYPE = /^(other|workout|activity)?$/i
 
 export function workoutTypeMatchesPlan(workoutType: string, planType: string) {
@@ -320,6 +320,18 @@ const isRaceSport = (type?: string | null) =>
 
 type NearbyWorkout = Awaited<ReturnType<typeof findNearbyWorkouts>>[number]
 
+/** Whether the sports of the legs are those that the planned session is made of. */
+function hasSportsOf(sessionName: string, sports: Set<string | null>) {
+  const has = (...wanted: string[]) => wanted.every((sport) => sports.has(sport))
+  if (/aquabike/i.test(sessionName)) return has('Swim', 'Ride')
+  if (/aquathlon|swim-?run/i.test(sessionName)) return has('Swim', 'Run')
+  if (/duathlon/i.test(sessionName)) return has('Run', 'Ride')
+  if (/triathlon/i.test(sessionName) && !/relay/i.test(sessionName)) {
+    return has('Swim', 'Ride', 'Run')
+  }
+  return ['Swim', 'Ride', 'Run'].filter((sport) => sports.has(sport)).length >= 2
+}
+
 /** The activities of different sports done one after the other, of which this one is a part. */
 function findLegsAround(workoutId: string, nearby: NearbyWorkout[]) {
   const self = nearby.find(({ id }) => id === workoutId)
@@ -395,11 +407,7 @@ export async function linkLegsToMultisportPlan(workout: WorkoutForPlannedLink) {
     if (isLaterLeg) return linkedPlanIds.has(candidate.id)
     if (candidate.completed && candidate.completedWorkouts.length > 0) return false
     if (!isOnPlanDay(legs[0]!, candidate, timezone)) return false
-    const name = `${candidate.type} ${candidate.title}`
-    const isTriathlon = /triathlon/i.test(name) && !/duathlon|aquathlon|aquabike|relay/i.test(name)
-    return isTriathlon
-      ? (['Swim', 'Ride', 'Run'] as const).every((sport) => sports.has(sport))
-      : sports.size >= 2
+    return hasSportsOf(`${candidate.type} ${candidate.title}`, sports)
   })
   if (!plan) return null
 
@@ -629,13 +637,20 @@ export function assertSameDayAsPlan(
 export function assertLoggedOnPlanDay(
   entry: { date: Date; entered: string },
   plannedWorkout: { date: Date },
-  timezone: string
+  timezone: string | null
 ) {
-  // UTC is also what athletes without a time zone get: a time can then be on the day before or after.
-  const isZoneUnknown = timezone === 'UTC' && entry.entered.includes('T')
-  const zones = isZoneUnknown ? ['UTC', 'Pacific/Kiritimati', 'Etc/GMT+12'] : [timezone]
+  // Without a time zone, a time can be on the day before or after that of the athlete.
+  const isZoneUnknown = !timezone && entry.entered.includes('T')
+  const zones = isZoneUnknown ? ['UTC', 'Pacific/Kiritimati', 'Etc/GMT+12'] : [timezone || 'UTC']
   const zone = zones.find((candidate) => isOnPlanDay(entry, plannedWorkout, candidate))
-  assertSameDayAsPlan(entry, plannedWorkout, zone ?? timezone)
+  assertSameDayAsPlan(entry, plannedWorkout, zone ?? zones[0]!)
+}
+
+/** The athlete's time zone, or null when they have none and `timezone` is only the default. */
+export async function getKnownTimezone(userId: string, timezone: string): Promise<string | null> {
+  if (timezone !== 'UTC') return timezone
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { timezone: true } })
+  return user?.timezone || null
 }
 
 /**

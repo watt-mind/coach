@@ -62,6 +62,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       findFirst: vi.fn(),
       updateMany: vi.fn()
     },
+    user: { findUnique: vi.fn() },
     plannedWorkout: {
       findFirst: vi.fn(),
       update: vi.fn()
