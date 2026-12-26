@@ -162,6 +162,7 @@
   import { getZoneColor } from '~/utils/zone-colors'
 
   const { t } = useTranslate('activities')
+  const zoneLabel = useZoneLabel()
 
   const { distanceText } = useDistanceUnits()
 
@@ -230,7 +231,7 @@
       const plannedTime = aggregatedPlannedZones.value[index] || 0
 
       return {
-        name: zone.name,
+        name: zoneLabel(zone.name),
         actualTime,
         plannedTime,
         actualPerc: (actualTime / maxWeekDuration) * 100,

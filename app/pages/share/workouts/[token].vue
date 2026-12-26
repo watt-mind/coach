@@ -51,13 +51,14 @@
               <UTooltip
                 v-for="stat in keyStats"
                 :key="stat.key"
+                :disabled="!stat.hint"
                 :content="{ side: 'top' }"
                 :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
                 arrow
               >
                 <UiStatCard
                   flat
-                  class="cursor-help"
+                  :class="{ 'cursor-help': stat.hint }"
                   :label="stat.label"
                   :value="stat.value"
                   :unit="stat.unit"
@@ -222,6 +223,7 @@
           <template v-if="workout.streams">
             <UiFold :title="t('workout_timeline')" open="desktop">
               <WorkoutTimeline
+                :owner-units="units"
                 :workout-id="workout.id"
                 :public-token="token"
                 :activity-type="workout.type"
@@ -230,6 +232,7 @@
             </UiFold>
             <UiFold v-if="workout.streams.time?.length" :title="t('workout_intervals')">
               <IntervalsAnalysis
+                :owner-units="units"
                 :workout-id="workout.id"
                 :public-token="token"
                 class="border-0! p-0!"
@@ -244,6 +247,8 @@
             </UiFold>
             <UiFold v-if="hasSpeed" :title="t('workout_pacing')">
               <PacingAnalysis
+                :owner-units="units"
+                :activity-type="workout.type"
                 :workout-id="workout.id"
                 :public-token="token"
                 :moving-time-sec="workout.durationSec"
@@ -316,11 +321,18 @@
   import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useTranslate } from '@tolgee/vue'
   import { getGarminCredit } from '#shared/garmin'
+  import { hasPowerSummary } from '#shared/power-use'
   import { hasFtpOfItsSport } from '#shared/workout-support-matrix'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
   import { workoutDescriptionText } from '~/utils/stored-texts'
   import { getAnalysisStatusColor } from '~/utils/analysis-status'
   import { getAttributionRule } from '~/utils/attribution-rules'
+  import {
+    formatActivityPace,
+    formatDistance,
+    formatTemperature,
+    formatVelocity
+  } from '~/utils/metrics'
   import { serializeJsonLd } from '~/utils/publicRichText'
   import PlanAdherence from '~/components/workouts/PlanAdherence.vue'
 
@@ -455,7 +467,7 @@
   function shouldShowPowerCurve(w: any) {
     if (!w) return false
     // Show power curve if workout has stream data and power metrics
-    return w.streams && (w.averageWatts || w.maxWatts)
+    return w.streams && hasPowerSummary(w)
   }
 
   function hasEfficiencyMetrics(w: any) {
@@ -503,14 +515,42 @@
     ].filter((row) => row.value)
   })
 
+  /** The page shows the workout as its owner sees it, whoever opens the link. */
+  const units = computed(() => workout.value?.user?.distanceUnits || 'Kilometers')
+
+  const speedStat = computed(() => {
+    const { type, distanceMeters, durationSec } = workout.value ?? {}
+    if (!distanceMeters || !durationSec) return null
+    const isPace = /run|walk|hike|swim/i.test(type ?? '')
+    return {
+      key: 'speed',
+      label: te.value(isPace ? 'pacing_avg_pace' : 'pacing_avg_speed'),
+      value: isPace
+        ? formatActivityPace((durationSec / distanceMeters) * 1000, units.value, type)
+        : formatVelocity(distanceMeters / durationSec, units.value)
+    }
+  })
+
   const keyStats = computed(() => {
     const w = workout.value
     if (!w) return []
-    return [
+    const stats: {
+      key: string
+      label: string
+      value: string | number
+      unit?: string
+      hint?: string
+    }[] = [
+      {
+        key: 'distance',
+        label: te.value('metrics_distance'),
+        value: w.distanceMeters ? formatDistance(w.distanceMeters, units.value) : ''
+      },
+      ...(speedStat.value ? [speedStat.value] : []),
       {
         key: 'load',
         label: t.value('workout_training_load'),
-        value: getStressScore(w) && formatNumber(getStressScore(w)),
+        value: getStressScore(w) ? formatNumber(getStressScore(w)) : '',
         unit: getStressScoreUnit(w) === 'TRIMP' ? 'TRIMP' : undefined,
         hint: tt.value('training_load')
       },
@@ -535,7 +575,8 @@
         unit: 'W',
         hint: tt.value('norm_power')
       }
-    ].filter((stat) => stat.value)
+    ]
+    return stats.filter((stat) => stat.value)
   })
 
   const trainingImpact = computed(() => {
@@ -630,7 +671,7 @@
     // Training status
     if (w.ctl) metrics.push({ key: 'ctl', label: 'CTL (Fitness)', value: formatNumber(w.ctl, 1) })
     if (w.atl) metrics.push({ key: 'atl', label: 'ATL (Fatigue)', value: formatNumber(w.atl, 1) })
-    if (w.ftp && hasFtpOfItsSport(w))
+    if (w.ftp && hasPowerSummary(w) && hasFtpOfItsSport(w))
       metrics.push({ key: 'ftp', label: 'FTP at Time', value: `${w.ftp} W` })
 
     // Subjective metrics
@@ -644,7 +685,7 @@
       metrics.push({
         key: 'temp',
         label: 'Avg Temperature',
-        value: `${formatNumber(w.avgTemp, 1)}°C`
+        value: formatTemperature(w.avgTemp, w.user?.temperatureUnits || 'Celsius')
       })
     if (w.trainer !== null && w.trainer !== undefined)
       metrics.push({

@@ -1451,7 +1451,8 @@ export const GarminService = {
       ...(fitDeviceName && { deviceName: fitDeviceName }),
       ...(fitMetrics?.averageWatts && { averageWatts: fitMetrics.averageWatts }),
       ...(fitMetrics?.maxWatts && { maxWatts: fitMetrics.maxWatts }),
-      ...(fitMetrics?.normalizedPower && { normalizedPower: fitMetrics.normalizedPower })
+      ...(fitMetrics?.normalizedPower && { normalizedPower: fitMetrics.normalizedPower }),
+      ...(fitMetrics?.avgTemp != null && { avgTemp: fitMetrics.avgTemp })
     }
     if (Object.keys(workoutUpdate).length > 0) {
       const stored = await prisma.workout.findUnique({

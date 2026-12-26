@@ -471,6 +471,8 @@
   }
 
   const getSpeakableText = (message: any) => {
+    // A notice of the app is not an answer: nothing to read aloud or to remember.
+    if (message?.metadata?.systemNotice) return ''
     const parts = message?.parts?.length
       ? message.parts
       : typeof message?.content === 'string'

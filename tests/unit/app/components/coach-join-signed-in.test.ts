@@ -13,7 +13,7 @@ vi.mock('@tolgee/vue', async (importOriginal) => ({
 }))
 
 const steps = buildDefaultCoachPublicProfile().joinPage.steps
-const mount = (session: object | null, joinSteps = steps) =>
+const mount = (session: object | null, joinSteps = steps, isConnected = false) =>
   mountSuspended(CoachJoinPage, {
     props: {
       coach: { name: 'Coach Jane' },
@@ -31,6 +31,7 @@ const mount = (session: object | null, joinSteps = steps) =>
       proof: { specialties: [], credentials: [] },
       activeInviteAvailable: true,
       session,
+      isConnected,
       signupUrl: '/join',
       loginUrl: '/login'
     }
@@ -50,6 +51,19 @@ describe('coach invite page by visitor (CW-561)', () => {
 
     expect(text).toContain('[default_coach_join_step_account_title]')
     expect(text).not.toContain('[not_now]')
+  })
+
+  it('asks only visitors without an account to create one', async () => {
+    expect((await mount({ user: {} })).text()).toContain('[join_default_intro_signed_in]')
+    expect((await mount(null)).text()).toContain('[join_default_intro]')
+  })
+
+  it('leads an athlete of this coach to the coaching page', async () => {
+    const wrapper = await mount({ user: {} }, steps, true)
+
+    expect(wrapper.text()).toContain('[start_connected_title]')
+    expect(wrapper.text()).not.toContain('Join this coach')
+    expect(wrapper.find('a[href="/coaching/team"]').exists()).toBe(true)
   })
 
   it('keeps a first step the coach rewrote', async () => {

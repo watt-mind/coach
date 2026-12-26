@@ -231,6 +231,8 @@ export const WORKOUT_SUPPORT_MATRIX: Record<WorkoutSport, Record<TargetKind, Mat
 
 export function normalizeWorkoutSport(type?: string | null): WorkoutSport {
   const normalized = String(type || '').toLowerCase()
+  // Motorcycling and horseback riding are no cycling.
+  if (/motor|horse/.test(normalized)) return 'other'
   if (/ride|riding|bike|biking|cycl|\bmtb\b|\bspin/.test(normalized)) return 'ride'
   if (/run|walk|\bhik|\bjog|treadmill/.test(normalized)) return 'run'
   if (normalized.includes('swim')) return 'swim'
@@ -427,6 +429,7 @@ export function validateCanonicalForDestination(
             path: stepPath,
             target,
             level,
+            stepName: step.name || step.type || String(index + 1),
             message: `${target} targets are ${level} for ${sport} exports to ${destination}`
           })
         }

@@ -13,6 +13,13 @@ export type RecoveryContextKind = 'wellness' | 'journey_event' | 'daily_checkin'
 export type RecoveryContextSourceType = 'imported' | 'manual_event' | 'daily_checkin'
 export type RecoveryContextOverlayStyle = 'band' | 'marker'
 
+export type RecoveryContextOriginKey =
+  'imported_calendar' | 'imported_wellness' | 'manual' | 'daily_checkin'
+
+// Installed app versions compare with these texts, so they stay English. Clients translate them.
+const LOGGED_MANUALLY = 'Logged manually'
+const DAILY_CHECKIN = 'Submitted via daily check-in'
+
 export interface RecoveryContextQuestionSummary {
   id: string
   text: string
@@ -36,6 +43,10 @@ export interface RecoveryContextItem {
   icon: string
   overlayStyle: RecoveryContextOverlayStyle
   origin: string
+  /** Names `origin`, which is English, so that clients can show it in the athlete's language. */
+  originKey: RecoveryContextOriginKey
+  /** True when `description` only repeats `origin` because the athlete wrote none. */
+  hasDefaultDescription?: boolean
   category: string | null
   rawAnswerSummary?: RecoveryContextQuestionSummary[]
   userNotes?: string | null
@@ -132,7 +143,7 @@ function buildCheckinDescription(
 
   if (summary && userNotes) return `${summary} • Notes: ${userNotes}`
   if (summary) return summary
-  return userNotes || ''
+  return userNotes || DAILY_CHECKIN
 }
 
 function mapWellnessOverlayToRecoveryItem(event: WellnessEventOverlay): RecoveryContextItem {
@@ -156,6 +167,7 @@ function mapWellnessOverlayToRecoveryItem(event: WellnessEventOverlay): Recovery
       event.source === 'calendar_note'
         ? 'Imported from Intervals calendar'
         : 'Imported from Intervals wellness',
+    originKey: event.source === 'calendar_note' ? 'imported_calendar' : 'imported_wellness',
     category: event.kind
   }
 }
@@ -201,7 +213,8 @@ export async function getRecoveryContextItemsForUser(
       kind: 'journey_event',
       sourceType: 'manual_event',
       label: `${meta.shortLabel} ${event.severity}/10`,
-      description: event.description || 'Logged manually',
+      description: event.description || LOGGED_MANUALLY,
+      hasDefaultDescription: !event.description,
       severity: event.severity,
       startAt: event.timestamp,
       endAt: event.timestamp,
@@ -211,7 +224,8 @@ export async function getRecoveryContextItemsForUser(
       color: meta.color,
       icon: meta.icon,
       overlayStyle: 'marker',
-      origin: 'Logged manually',
+      origin: LOGGED_MANUALLY,
+      originKey: 'manual',
       category: event.category,
       metadata: {
         eventType: event.eventType,
@@ -225,6 +239,7 @@ export async function getRecoveryContextItemsForUser(
     const questionSummary = summarizeCheckinQuestions(checkin.questions)
     // A check-in is stored as completed once its questions exist, before anyone answers them.
     if (!questionSummary.some((question) => question.answer) && !checkin.userNotes?.trim()) continue
+    const description = buildCheckinDescription(questionSummary, checkin.userNotes)
 
     items.push({
       id: `recovery:checkin:${checkin.id}`,
@@ -232,7 +247,8 @@ export async function getRecoveryContextItemsForUser(
       kind: 'daily_checkin',
       sourceType: 'daily_checkin',
       label: 'Daily Check-in',
-      description: buildCheckinDescription(questionSummary, checkin.userNotes),
+      description,
+      hasDefaultDescription: description === DAILY_CHECKIN,
       severity: null,
       startAt: checkin.date,
       endAt: checkin.date,
@@ -242,7 +258,8 @@ export async function getRecoveryContextItemsForUser(
       color: 'rgba(20, 184, 166, 0.16)',
       icon: 'i-ph-clipboard-text-bold',
       overlayStyle: 'marker',
-      origin: 'Submitted via daily check-in',
+      origin: DAILY_CHECKIN,
+      originKey: 'daily_checkin',
       category: 'DAILY_CHECKIN',
       rawAnswerSummary: questionSummary,
       userNotes: checkin.userNotes,

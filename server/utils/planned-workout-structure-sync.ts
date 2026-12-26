@@ -18,22 +18,22 @@ type PlannedWorkoutStructureState = {
   lastRemoteStructureSeenAt?: Date | null
 }
 
+// Structures hashed before these fields existed would otherwise look changed.
+const UNHASHED_FIELDS = new Set(['prescribedBy', 'thresholdWatts', 'thresholdBpm'])
+
 function sortJson(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortJson)
   if (value && typeof value === 'object') {
-    return (
-      Object.keys(value as Record<string, unknown>)
-        // Structures hashed before the field existed would otherwise look changed.
-        .filter((key) => key !== 'prescribedBy')
-        .sort()
-        .reduce(
-          (acc, key) => {
-            acc[key] = sortJson((value as Record<string, unknown>)[key])
-            return acc
-          },
-          {} as Record<string, unknown>
-        )
-    )
+    return Object.keys(value as Record<string, unknown>)
+      .filter((key) => !UNHASHED_FIELDS.has(key))
+      .sort()
+      .reduce(
+        (acc, key) => {
+          acc[key] = sortJson((value as Record<string, unknown>)[key])
+          return acc
+        },
+        {} as Record<string, unknown>
+      )
   }
   return value
 }

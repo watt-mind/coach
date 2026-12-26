@@ -2,7 +2,7 @@ import { sampleCoverageSeconds } from '../../utils/interval-detection'
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
-import { withLapPaceUnits } from '../../utils/pacing'
+import { lapSplitsForAthlete } from '../../utils/pacing'
 import { currentZoneTimes } from '../../utils/training-metrics'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import {
@@ -128,6 +128,7 @@ export default defineEventHandler(async (event) => {
 
   const verifiedIds = workouts.map((w) => w.id)
   const distanceUnits = workouts[0]?.user?.distanceUnits
+  const types = new Map(workouts.map((w) => [w.id, w.type]))
 
   if (verifiedIds.length === 0) {
     return []
@@ -163,7 +164,12 @@ export default defineEventHandler(async (event) => {
         ? keys.filter((k) => allowedKeys.includes(k))
         : defaultKeys
 
-  const optionalFields = OPTIONAL_STREAM_FIELDS.filter((field) => requestedKeys.includes(field))
+  const optionalFields = OPTIONAL_STREAM_FIELDS.filter(
+    (field) =>
+      requestedKeys.includes(field) ||
+      // Splits per mile are cut from the distance
+      (field === 'distance' && distanceUnits === 'Miles' && requestedKeys.includes('lapSplits'))
+  )
   // Tells where the power meter was off
   if (requestedKeys.includes('powerZoneTimes')) optionalFields.push('extrasMeta')
   const streamMap =
@@ -205,7 +211,9 @@ export default defineEventHandler(async (event) => {
     const filtered: Record<string, unknown> = { id: stream.id, workoutId: stream.workoutId }
     for (const k of requestedKeys) {
       filtered[k] =
-        k === 'lapSplits' ? withLapPaceUnits(stream.lapSplits, distanceUnits) : (stream as any)[k]
+        k === 'lapSplits'
+          ? lapSplitsForAthlete(stream, distanceUnits, types.get(stream.workoutId))
+          : (stream as any)[k]
     }
     return filtered
   })

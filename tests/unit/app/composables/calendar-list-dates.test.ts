@@ -26,9 +26,9 @@ it.each(['pb', 'threshold'] as const)(
     }
     const completed = { ...marker, source: 'completed' as const }
     expect(getCalendarActivityDateKey(marker, 'America/Los_Angeles')).toBe('2026-03-08')
-    expect(formatActivityDateForList(marker)).toBe('Mar 08, 2026')
+    expect(formatActivityDateForList(marker)).toBe('Mar 8, 2026')
     expect(getActivityTimestamp(marker)).toBe(Date.parse('2026-03-08T08:00:00Z'))
-    expect(formatActivityDateForList(completed)).toContain('Mar 07, 2026')
+    expect(formatActivityDateForList(completed)).toContain('Mar 7, 2026')
     expect(getActivityTimestamp(completed)).toBe(Date.parse(completed.date))
   }
 )

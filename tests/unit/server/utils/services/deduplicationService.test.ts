@@ -540,6 +540,12 @@ describe('deduplicationService.areTypesSimilar', () => {
     expect(deduplicationService.areTypesSimilar('EBikeRide', 'Зальный велоспорт')).toBe(true)
   })
 
+  it('identifies a wheelchair session with the run or walk another service calls it', () => {
+    expect(deduplicationService.areTypesSimilar('Wheelchair', 'Run')).toBe(true)
+    expect(deduplicationService.areTypesSimilar('Walk', 'Wheelchair')).toBe(true)
+    expect(deduplicationService.areTypesSimilar('Wheelchair', 'Ride')).toBe(false)
+  })
+
   it('identifies strength and gym variations as similar', () => {
     expect(deduplicationService.areTypesSimilar('Gym', 'WeightTraining')).toBe(true)
     expect(deduplicationService.areTypesSimilar('Strength', 'FITNESS_EQUIPMENT')).toBe(true)

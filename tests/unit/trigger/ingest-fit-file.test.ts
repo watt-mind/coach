@@ -160,7 +160,7 @@ describe('after a FIT import', () => {
 
     expect(
       vi.mocked(linkWorkoutToMatchingPlannedWorkout).mock.calls.map(([workout]) => workout.type)
-    ).toEqual(['Running', 'Cycling'])
+    ).toEqual(['Run', 'Ride'])
   })
 
   it('starts workout deduplication', async () => {
@@ -627,9 +627,9 @@ describe('multisession FIT files', () => {
 
       const rows = [...db.workouts].sort((a, b) => a.date - b.date)
       expect(rows.map((w) => [w.type, w.durationSec, w.distanceMeters])).toEqual([
-        ['Swimming', 100, 100],
-        ['Cycling', 200, 2000],
-        ['Running', 100, 300]
+        ['Swim', 100, 100],
+        ['Ride', 200, 2000],
+        ['Run', 100, 300]
       ])
       const streams = rows.map((w) => db.streams.get(w.id))
       expect(streams.map((s) => s.time.length)).toEqual([10, 20, 10])
@@ -666,14 +666,14 @@ describe('multisession FIT files', () => {
       vi.mocked(parseFitFile).mockResolvedValue(fit(all, recordsOf(all, true)))
     })
     const deleteRun = () => {
-      db.workouts = db.workouts.filter((workout) => workout.type !== 'Running')
+      db.workouts = db.workouts.filter((workout) => workout.type !== 'Run')
     }
 
     it('stays without it when the import is repeated', async () => {
       await run()
       deleteRun()
       await run()
-      expect(db.workouts.map((w) => w.type).sort()).toEqual(['Cycling', 'Swimming'])
+      expect(db.workouts.map((w) => w.type).sort()).toEqual(['Ride', 'Swim'])
     })
 
     it('stays without it when Wahoo sends the file again', async () => {
@@ -681,7 +681,7 @@ describe('multisession FIT files', () => {
       await run(payload)
       deleteRun()
       await run(payload)
-      expect(db.workouts.map((w) => w.type).sort()).toEqual(['Cycling', 'Swimming'])
+      expect(db.workouts.map((w) => w.type).sort()).toEqual(['Ride', 'Swim'])
     })
 
     it('gets it back when the athlete uploads the file again, and nothing else changes', async () => {
@@ -693,7 +693,7 @@ describe('multisession FIT files', () => {
       await expect(run({ restoreDeleted: true })).resolves.not.toHaveProperty('unchanged')
       expect(db.workouts).toMatchObject([
         ...others,
-        { type: 'Running', externalId: `fit_${start}_race_fit_session_3` }
+        { type: 'Run', externalId: `fit_${start}_race_fit_session_3` }
       ])
       expect(workoutStreamRepository.upsert).toHaveBeenCalledOnce()
 
@@ -708,7 +708,7 @@ describe('multisession FIT files', () => {
 
     await run()
 
-    expect(db.workouts).toMatchObject([{ type: 'Running', externalId: `fit_${start}_race_fit` }])
+    expect(db.workouts).toMatchObject([{ type: 'Run', externalId: `fit_${start}_race_fit` }])
   })
 
   it('links the file only after every session is stored', async () => {
@@ -725,7 +725,7 @@ describe('multisession FIT files', () => {
 
     await run()
 
-    expect(db.workouts).toMatchObject([{ externalId: `fit_${start}_race_fit`, type: 'Swimming' }])
+    expect(db.workouts).toMatchObject([{ externalId: `fit_${start}_race_fit`, type: 'Swim' }])
     const streams = db.streams.get(db.workouts[0].id)
     expect(streams.time).toEqual(records.map((record) => record.elapsed_time))
     expect(streams.distance).toEqual(records.map((record) => record.distance))
@@ -736,7 +736,7 @@ describe('multisession FIT files', () => {
 
     await run()
 
-    expect(db.workouts).toMatchObject([{ externalId: `fit_${start}_race_fit`, type: 'Activity' }])
+    expect(db.workouts).toMatchObject([{ externalId: `fit_${start}_race_fit`, type: 'Other' }])
   })
 
   it('uses select: { id: true } when linking the fitFile without mutating the stored file row', async () => {

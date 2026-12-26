@@ -78,6 +78,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { missingPublicationText } from '~/utils/plan-publication'
 
   const { serverError } = useServerMessage()
 
@@ -126,7 +127,13 @@
     } catch (error: any) {
       useToast().add({
         title: t.value('library_save_failed'),
-        description: serverError(error) || t.value('library_visibility_failed'),
+        description:
+          missingPublicationText(
+            (key, params) => t.value(key, params),
+            error?.data?.data?.missing
+          ) ||
+          serverError(error) ||
+          t.value('library_visibility_failed'),
         color: 'error'
       })
     } finally {

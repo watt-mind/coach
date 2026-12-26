@@ -432,6 +432,11 @@
       label: 'Daily Coaching Brief',
       icon: 'i-ph-lightbulb-bold'
     },
+    ATHLETE_PROFILE: {
+      labelKey: 'type_athlete_profile',
+      label: 'Athlete profile',
+      icon: 'i-ph-user-circle-bold'
+    },
     CUSTOM: {
       labelKey: 'type_custom',
       label: 'Custom Report',

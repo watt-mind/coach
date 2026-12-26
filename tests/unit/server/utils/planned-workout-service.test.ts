@@ -491,6 +491,18 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
     expect((await edit({ durationSec: 1800, tss: 45 })).tss).toBe(45)
   })
 
+  it('rates a strength session by its new duration unless its load was chosen', async () => {
+    const strength = { exercises: [{ name: 'Squat', sets: 2, reps: 10 }] }
+    const session = { type: 'WeightTraining', structuredWorkout: strength, durationSec: 2700 }
+    // 2 sets come to 4 minutes, which the load used to be rated by: 3 TSS.
+    for (const tss of [30, 3]) {
+      const data = await edit({ durationSec: 3600 }, { ...session, tss })
+      expect(data).toMatchObject({ tss: 40, workIntensity: 0.63 })
+      expect(data).not.toHaveProperty('structuredWorkout')
+    }
+    expect(await edit({ durationSec: 3600 }, { ...session, tss: 55 })).not.toHaveProperty('tss')
+  })
+
   describe('while its steps are being generated', () => {
     const run = {
       mode: 'generate',

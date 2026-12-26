@@ -64,6 +64,19 @@ describe('coachingRepository.createCoachingRequestForAthlete', () => {
     ])
   })
 
+  it('keeps a pending request that the athlete did not mean to replace', async () => {
+    vi.mocked((prisma as any).coachingRequest.findFirst).mockResolvedValue({ id: 'req-existing' })
+
+    await expect(
+      coachingRepository.createCoachingRequestForAthlete({
+        coachId: 'coach-2',
+        athleteId: 'athlete-1',
+        answers: []
+      })
+    ).rejects.toThrow('You already have a pending request with this coach')
+    expect((prisma as any).coachingRequest.update).not.toHaveBeenCalled()
+  })
+
   it('preserves activeCoaches when updating an existing pending request', async () => {
     vi.mocked((prisma as any).coachingRequest.findFirst).mockResolvedValue({ id: 'req-existing' })
     vi.mocked((prisma as any).coachingRequest.update).mockImplementation(async ({ data }: any) => ({
@@ -75,6 +88,7 @@ describe('coachingRepository.createCoachingRequestForAthlete', () => {
       coachId: 'coach-2',
       athleteId: 'athlete-1',
       answers: [],
+      replacePending: true,
       athleteSnapshot: {
         name: 'Alex',
         email: 'alex@example.com',

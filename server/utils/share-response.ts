@@ -83,7 +83,7 @@ const SHARED_WORKOUT_FIELDS = [
 ] as const
 
 const SHARED_WORKOUT_RELATION_FIELDS = {
-  user: ['name', 'image'],
+  user: ['name', 'image', 'distanceUnits', 'temperatureUnits'],
   oauthApp: ['name', 'sourceName'],
   plannedWorkout: ['id', 'title', 'type', 'durationSec'],
   planAdherence: ['overallScore', 'summary', 'deviations', 'recommendations', 'analyzedAt'],

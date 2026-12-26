@@ -77,6 +77,7 @@
   "type_race_prep": "Rapport wedstrijdvoorbereiding",
   "type_daily_suggestion": "Dagelijkse coachingbriefing",
   "type_custom": "Aangepast rapport",
+  "type_athlete_profile": "Atletenprofiel",
   "action_proceed": "✅ Doorgaan volgens plan",
   "action_modify": "🔄 Training aanpassen",
   "action_reduce_intensity": "📉 Intensiteit verlagen",

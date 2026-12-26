@@ -65,6 +65,25 @@ export function renderSafeMarkdown(value?: string | null) {
   return render(value, (text) => markdown.parse(text))
 }
 
+/** Notes that an athlete typed, where a line break is one. */
+export function renderSafeNotes(value?: string | null) {
+  return render(value, (text) => markdown.parse(text, { breaks: true }))
+}
+
+/** The first line of notes in Markdown as plain text. */
+export function notesFirstLine(value?: string | null) {
+  const line = (value ?? '').trimStart().split('\n', 1)[0]!.slice(0, 500)
+  // Twice, for bold inside italics
+  const emphasis = /(^|[^\\\w*_`])(\*{1,3}|_{1,3}|`)(\S|\S.*?[^\s\\])\2(?![\w*_])/g
+  return line
+    .replace(/^(?:#{1,6}\s+|>\s?|[-*+]\s+)+/, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(emphasis, '$1$3')
+    .replace(emphasis, '$1$3')
+    .replace(/\\([\\`*_{}[\]()#+\-.!<>~|])/g, '$1')
+    .trim()
+}
+
 export function renderSafeInlineMarkdown(value?: string | null) {
   return render(value, (text) => markdown.parseInline(text))
 }

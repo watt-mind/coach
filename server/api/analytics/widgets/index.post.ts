@@ -1,10 +1,26 @@
 import { z } from 'zod/v3'
+import type { Prisma } from '@prisma/client'
 import { requireAuth } from '../../../utils/auth-guard'
 
 const createWidgetSchema = z.object({
   id: z.string().uuid().optional(),
-  name: z.string().min(1).max(100),
-  config: z.any()
+  name: z.string().trim().min(1).max(100),
+  // What /api/analytics/query needs to draw the chart; the rest is stored as it comes.
+  config: z
+    .object({
+      source: z.enum(['workouts', 'wellness', 'nutrition']),
+      metrics: z
+        .array(
+          z
+            .object({
+              field: z.string().min(1),
+              aggregation: z.enum(['sum', 'avg', 'max', 'min', 'count'])
+            })
+            .passthrough()
+        )
+        .min(1)
+    })
+    .passthrough()
 })
 
 export default defineEventHandler(async (event) => {
@@ -42,14 +58,14 @@ export default defineEventHandler(async (event) => {
       where: { id: result.data.id },
       data: {
         name: result.data.name,
-        config: result.data.config
+        config: result.data.config as Prisma.InputJsonObject
       }
     })
   } else {
     widget = await prisma.widget.create({
       data: {
         name: result.data.name,
-        config: result.data.config,
+        config: result.data.config as Prisma.InputJsonObject,
         ownerId: user.id
       }
     })

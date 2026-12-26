@@ -1,3 +1,4 @@
+import { lapSplitsForAthlete } from '../pacing'
 import { lapEndTimes } from '../../../shared/lap-times'
 
 export type LapMetricField = 'avgPower' | 'avgHr' | 'duration' | 'distance'
@@ -28,6 +29,17 @@ function readLap(split: any, field: LapMetricField): number | null {
     if (value !== null) return value
   }
   return null
+}
+
+/** The streams of a workout with its splits in the unit of the athlete who reads the chart. */
+export function withAthleteSplits(
+  workout: { type?: string | null; streams?: any },
+  distanceUnits?: string | null
+) {
+  const { streams } = workout
+  return (
+    streams && { ...streams, lapSplits: lapSplitsForAthlete(streams, distanceUnits, workout.type) }
+  )
 }
 
 /**
@@ -77,11 +89,11 @@ function averagePerLap(
 
     let sum = 0
     let count = 0
-    const isLastLap = lap === splits.length - 1
     for (; index < length; index++) {
       const second = toNumber(time[index])
       if (second === null) continue
-      if (second > lapEnd && !isLastLap) break
+      // Also after the last lap: what follows it is too short for a lap of its own
+      if (second > lapEnd) break
 
       const value = toNumber(series[index])
       if (value === null || (zeroIsGap && value === 0)) continue

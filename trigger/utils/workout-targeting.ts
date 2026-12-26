@@ -643,14 +643,16 @@ function toTargetObject(target: any): any {
           start: Number(target.range.start ?? target.range[0]) || 0,
           end: Number(target.range.end ?? target.range[1]) || 0
         },
-        ramp: target.ramp === true,
+        // A range that never said so stays recognisable as a widened single value
+        ...(target.ramp === undefined ? {} : { ramp: target.ramp === true }),
         units: target.units
       }
     }
     if (target.start !== undefined && target.end !== undefined) {
       return {
         range: { start: Number(target.start) || 0, end: Number(target.end) || 0 },
-        ramp: target.ramp === true,
+        // A range that never said so stays recognisable as a widened single value
+        ...(target.ramp === undefined ? {} : { ramp: target.ramp === true }),
         units: target.units
       }
     }
@@ -703,7 +705,7 @@ function paceValueToMps(
   }
 
   // Some model outputs carry absolute running speed while still labeling units as "Pace".
-  if (looksLikeAbsolutePaceMps(value, thresholdPace)) return value
+  if (isSpeedLabelledPace(value)) return value
 
   if (thresholdPace > 0) {
     if (value > 3) return (value / 100) * thresholdPace
@@ -713,28 +715,30 @@ function paceValueToMps(
   return null
 }
 
-function looksLikeAbsolutePaceMps(value: number, thresholdPace: number, paceZones: any[] = []) {
-  if (!Number.isFinite(value) || value <= 0) return false
-  if (value > 1.5 && value < 8) return true
+/**
+ * "Pace" is a share of the threshold pace. Only values that no share reaches, such as the 2.4 or 4
+ * of some generated and stored runs, are speeds in m/s. Smaller ones are shares: a swim at 0.9 m/s
+ * and one at 90% have the same number, so size says nothing there.
+ */
+function isSpeedLabelledPace(value: number) {
+  return value > 1.5 && value < 8
+}
 
-  if (Array.isArray(paceZones) && paceZones.length > 0) {
-    const zoneValues = paceZones.flatMap((zone: any) => [Number(zone?.min), Number(zone?.max)])
-    const finiteZoneValues = zoneValues.filter(
-      (zoneValue) => Number.isFinite(zoneValue) && zoneValue > 0
-    )
-    if (finiteZoneValues.length > 0) {
-      const zoneMin = Math.min(...finiteZoneValues)
-      const zoneMax = Math.max(...finiteZoneValues)
-      if (value >= zoneMin * 0.95 && value <= zoneMax * 1.05) return true
-    }
-  }
+/** No swimmer has a threshold this fast, and hardly a runner or walker a slower one. */
+const SLOWEST_RUN_THRESHOLD_MPS = 1.8
 
-  if (thresholdPace > 0 && value > 0.95 && value <= 1.5) {
-    const relativeFromMps = value / thresholdPace
-    if (relativeFromMps >= 0.4 && relativeFromMps <= 0.95) return true
-  }
-
-  return false
+/**
+ * A generated warmup or cooldown of a run that goes from a speed to a share, such as 1.25 to 0.78:
+ * nobody warms up beyond the threshold pace, so what is above it is a speed.
+ */
+function isSpeedInMixedRange(step: any, value: number, thresholdPace: number) {
+  return (
+    ['Warmup', 'Cooldown'].includes(step?.type) &&
+    Boolean(step.pace?.range) &&
+    thresholdPace >= SLOWEST_RUN_THRESHOLD_MPS &&
+    value > 1.1 &&
+    value <= 1.5
+  )
 }
 
 function zoneBounds(target: any, zones: any[]) {
@@ -1023,7 +1027,7 @@ function normalizePaceTarget(
       normalizedUnits === 'percentpace' ||
       normalizedUnits === 'm/s'
     const toRelative = (value: number) => {
-      if (!hasExplicitPaceUnit && looksLikeAbsolutePaceMps(value, thresholdPace, refs.paceZones)) {
+      if (!hasExplicitPaceUnit && isSpeedInMixedRange(step, value, thresholdPace)) {
         return value / thresholdPace
       }
       const metersPerSecond = paceValueToMps(value, target.units, thresholdPace)
@@ -1159,7 +1163,7 @@ export const applyRunTargetPolicyToStep = applyTargetPolicyToStep
 
 export function applyTargetFormatPolicyToStep(
   step: any,
-  targetFormatPolicy: TargetFormatPolicy,
+  formatPolicy: TargetFormatPolicy,
   refs: {
     ftp: number
     lthr: number
@@ -1168,8 +1172,19 @@ export function applyTargetFormatPolicyToStep(
     hrZones: any[]
     powerZones: any[]
     paceZones: any[]
-  }
+  },
+  /** What somebody typed stays a single value. Device exports put a range around it themselves. */
+  { keepSingleValues = false } = {}
 ) {
+  const { heartRate, power, pace } = formatPolicy
+  const targetFormatPolicy = keepSingleValues
+    ? {
+        ...formatPolicy,
+        heartRate: { ...heartRate, preferRange: false },
+        power: { ...power, preferRange: false },
+        pace: { ...pace, preferRange: false }
+      }
+    : formatPolicy
   normalizeHeartRateTarget(step, targetFormatPolicy, {
     lthr: refs.lthr,
     maxHr: refs.maxHr,
@@ -1180,7 +1195,7 @@ export function applyTargetFormatPolicyToStep(
     thresholdPace: refs.thresholdPace,
     paceZones: refs.paceZones
   })
-  flattenWarmupCooldownPaceWhenPreferRange(step, targetFormatPolicy)
+  flattenWarmupCooldownPaceWhenPreferRange(step, formatPolicy)
   normalizeCadenceTarget(step, targetFormatPolicy)
 }
 

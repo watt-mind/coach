@@ -1,10 +1,14 @@
 import { requireAuth } from '../../../utils/auth-guard'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
-import { analyzePacingStrategy, withLapPaceUnits } from '../../../utils/pacing'
+import {
+  analyzePacingStrategy,
+  lapSplitsForAthlete,
+  formatSplitPace,
+  pickProviderSplits
+} from '../../../utils/pacing'
 import { refreshRecordingZones } from '../../../utils/recording-zones'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { detectClimbs } from '../../../utils/climb-detection'
-import { formatPromptPace } from '../../../utils/ai-prompt-format'
 import {
   buildDetectedIntervalCandidate,
   buildWorkoutAnalysisFactsV2,
@@ -177,7 +181,11 @@ export default defineEventHandler(async (event) => {
           workoutStream.lapSplits,
           workoutStream.lapSplits.length ? await resolveAnalysisFactsV2() : undefined
         )
-        processedStream.lapSplits = withLapPaceUnits(workoutStream.lapSplits, user.distanceUnits)
+        processedStream.lapSplits = lapSplitsForAthlete(
+          workoutStream,
+          user.distanceUnits,
+          workout.type
+        )
       }
 
       const time = Array.isArray(workoutStream.time) ? (workoutStream.time as number[]) : []
@@ -197,7 +205,8 @@ export default defineEventHandler(async (event) => {
           'powerZoneTimes'
         ])
         for (const [key, values] of Object.entries(processedStream)) {
-          if (Array.isArray(values) && !metadata.has(key))
+          // An empty stream is a sensor the file doesn't have; it stays empty.
+          if (Array.isArray(values) && values.length > 0 && !metadata.has(key))
             processedStream[key] = indices.map((i) => values[i] ?? null)
         }
         processedStream._debugDownsampling = buildDownsamplingDebug(
@@ -238,7 +247,7 @@ export default defineEventHandler(async (event) => {
     // Fallback: Extract pacing data from rawJson splits (for backwards compatibility)
     if (workout.rawJson && typeof workout.rawJson === 'object') {
       const rawData = workout.rawJson as any
-      const splits = rawData.splits_metric || rawData.splits_standard
+      const splits = pickProviderSplits(rawData, user.distanceUnits)
 
       if (splits && Array.isArray(splits) && splits.length > 0) {
         // Transform Strava splits into component-expected format
@@ -250,7 +259,7 @@ export default defineEventHandler(async (event) => {
           const paceSeconds = split.distance > 0 ? time / (split.distance / 1000) : 0
 
           // Format pace respecting the athlete's distance unit preference
-          const paceFormatted = formatPromptPace(paceSeconds, user.distanceUnits)
+          const paceFormatted = formatSplitPace(paceSeconds, user.distanceUnits, workout.type)
 
           return {
             lap: index + 1,

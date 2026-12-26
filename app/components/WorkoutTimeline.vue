@@ -129,7 +129,12 @@
     Legend,
     Filler
   } from 'chart.js'
-  import { convertElevation, getElevationUnitLabel, usesImperialDistance } from '~/utils/metrics'
+  import {
+    convertElevation,
+    getDistanceUnitLabel,
+    getElevationUnitLabel,
+    usesImperialDistance
+  } from '~/utils/metrics'
   import { ensureChartJsAnnotationDefaults, safeChartUpdate } from '~/utils/chartjs-annotation'
 
   const { serverError } = useServerMessage()
@@ -156,6 +161,8 @@
     publicToken?: string
     /** Sport of the workout, which decides how its cadence reads. */
     activityType?: string | null
+    /** The unit of the workout's owner on a shared page. Otherwise the reader is the owner. */
+    ownerUnits?: string | null
     /** Leads with one large chart of this metric against the plan; the other streams are optional. */
     executionMetric?: ChartMetric
     plannedBlocks?: PlannedBlock[]
@@ -166,11 +173,13 @@
     recording: undefined,
     publicToken: undefined,
     activityType: undefined,
+    ownerUnits: undefined,
     executionMetric: undefined,
     plannedBlocks: () => [],
     formatValue: (value: number) => formatNumber(value)
   })
   const userStore = useUserStore()
+  const distanceUnits = computed(() => props.ownerUnits || userStore.profile?.distanceUnits)
 
   const loading = ref(true)
   const error = ref<string | null>(null)
@@ -214,7 +223,7 @@
         key: 'altitude',
         label: t.value('timeline_altitude'),
         color: chartColors.green,
-        unit: getElevationUnitLabel(userStore.profile?.distanceUnits)
+        unit: getElevationUnitLabel(distanceUnits.value)
       })
     }
     if (streamData.value.velocity && streamData.value.velocity.length > 0) {
@@ -254,7 +263,7 @@
         key: 'distance',
         label: t.value('timeline_distance'),
         color: chartColors.gray,
-        unit: userStore.distanceUnitLabel
+        unit: getDistanceUnitLabel(distanceUnits.value)
       })
     }
     if (streamData.value.moving && streamData.value.moving.length > 0) {
@@ -415,7 +424,7 @@
     if (!streamData.value) return []
     if (metricKey === 'distance') {
       const rawDistance = streamData.value.distance || []
-      const divisor = usesImperialDistance(userStore.profile?.distanceUnits) ? 1609.344 : 1000
+      const divisor = usesImperialDistance(distanceUnits.value) ? 1609.344 : 1000
       return rawDistance.map((value: unknown) =>
         typeof value === 'number' && Number.isFinite(value) ? value / divisor : value
       )
@@ -424,7 +433,7 @@
       const rawAltitude = streamData.value.altitude || []
       return rawAltitude.map((value: unknown) =>
         typeof value === 'number' && Number.isFinite(value)
-          ? convertElevation(value, userStore.profile?.distanceUnits)
+          ? convertElevation(value, distanceUnits.value)
           : value
       )
     }

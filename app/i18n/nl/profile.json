@@ -160,19 +160,6 @@
   "goals_empty_desc": "Stel je eerste doel om persoonlijke trainingsaanbevelingen te krijgen.",
   "goals_empty_title": "Geen actieve doelen",
   "goals_header": "Prestatiedoelen",
-  "goals_settings_title": "Doelen",
-  "goals_settings_toast_deleted": "Doel verwijderd",
-  "goals_settings_toast_delete_failed": "Doel verwijderen mislukt",
-  "goals_settings_toast_error": "Fout",
-  "goals_settings_add": "Doel toevoegen",
-  "goals_settings_create_title": "Nieuw doel maken",
-  "goals_settings_create_first": "Eerste doel maken",
-  "goals_settings_cancel": "Annuleren",
-  "goals_settings_delete_title": "Doel verwijderen?",
-  "goals_settings_delete_description": "Weet je zeker dat je dit doel wilt verwijderen? Dit kan niet ongedaan worden gemaakt.",
-  "goals_settings_delete": "Doel verwijderen",
-  "goals_settings_empty_title": "Geen doelen ingesteld",
-  "goals_settings_empty_description": "Maak een doel voor persoonlijk AI-coachingadvies.",
   "measurements_button_add": "Meting toevoegen",
   "measurements_button_cancel": "Annuleren",
   "measurements_button_delete": "Verwijderen",
@@ -855,5 +842,7 @@
   "trophy_half_marathon": "Halve marathon",
   "trophy_marathon": "Marathon",
   "basic_error_range": "Vul een waarde tussen {min} en {max} in.",
-  "basic_error_name": "Vul je naam in."
+  "basic_error_name": "Vul je naam in.",
+  "basic_error_dob": "Deze geboortedatum kan niet kloppen. Controleer het jaar.",
+  "sports_error_values": "Sommige waarden kunnen niet kloppen. Corrigeer de gemarkeerde velden."
 }

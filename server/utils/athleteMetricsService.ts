@@ -6,7 +6,7 @@ import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { findThresholdTarget } from './threshold-target'
 import { usesGeneralFtp } from './workout-ftp'
 import { calculatePowerZones, calculateHrZones } from './zones'
-import { movePaceZones, resolveZonesForUpdate } from './sport-zone-update'
+import { resolveZoneConfiguration, resolveZonesForUpdate } from './sport-zone-update'
 import { roundToTwoDecimals } from './number'
 import { getGoalLiveMetric } from '../../shared/goal-current-value'
 import { bodyMetricResolver } from './services/bodyMetricResolver'
@@ -96,8 +96,10 @@ export const athleteMetricsService = {
     const thresholds = { ftp: metrics.ftp, lthr: metrics.lthr, maxHr: metrics.maxHr }
     const withZones = (profile: any) => {
       const zones = resolveZonesForUpdate(profile, thresholds)
+      const zoneConfiguration = resolveZoneConfiguration(profile, {}, zones)
       return {
         ...sportUpdateData,
+        ...(zoneConfiguration ? { zoneConfiguration } : {}),
         ...(zones.powerZones ? { powerZones: zones.powerZones } : {}),
         ...(zones.hrZones ? { hrZones: zones.hrZones } : {})
       }
@@ -172,10 +174,14 @@ export const athleteMetricsService = {
     if (defaultProfile) {
       const defaultUpdateData = withZones(defaultProfile)
       // A new Default profile starts without zones
-      if (!defaultProfile.powerZones?.length && ftp) {
+      if (!defaultProfile.powerZones?.length && !defaultUpdateData.powerZones?.length && ftp) {
         defaultUpdateData.powerZones = calculatePowerZones(ftp)
       }
-      if (!defaultProfile.hrZones?.length && (maxHr || lthr)) {
+      if (
+        !defaultProfile.hrZones?.length &&
+        !defaultUpdateData.hrZones?.length &&
+        (maxHr || lthr)
+      ) {
         defaultUpdateData.hrZones = calculateHrZones(lthr || Math.round(maxHr! * 0.9), maxHr)
       }
       await prisma.sportSettings.update({
@@ -520,11 +526,8 @@ export const athleteMetricsService = {
       const data = {
         ...sportUpdateData,
         ...(zones.powerZones ? { powerZones: zones.powerZones } : {}),
-        ...(zones.hrZones ? { hrZones: zones.hrZones } : {})
-      }
-      if (metric === 'THRESHOLD_PACE') {
-        const paceZones = movePaceZones(profile, data.thresholdPace)
-        if (paceZones) data.paceZones = paceZones
+        ...(zones.hrZones ? { hrZones: zones.hrZones } : {}),
+        ...(zones.paceZones ? { paceZones: zones.paceZones } : {})
       }
 
       await client.sportSettings.update({

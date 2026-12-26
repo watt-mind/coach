@@ -41,7 +41,7 @@ describe('goal race type on the linked event', () => {
   })
 
   it('sets the race type and its sport on the only linked event', async () => {
-    await patch({ eventType: 'Half Marathon' })
+    await patch({ eventType: 'Half Marathon', raceTypeChosen: true })
 
     expect(prisma.event.findFirst).toHaveBeenCalledWith({
       where: { id: 'event-1', userId: 'user-1' }
@@ -57,7 +57,7 @@ describe('goal race type on the linked event', () => {
     const updated = { id: 'event-1', type: 'Run', source: 'intervals', priority: 'A' }
     vi.mocked(prisma.event.update).mockResolvedValue(updated as any)
 
-    await patch({ eventType: 'Half Marathon' })
+    await patch({ eventType: 'Half Marathon', raceTypeChosen: true })
 
     expect(syncEventToIntervals).toHaveBeenCalledWith('UPDATE', updated, 'user-1')
   })
@@ -69,6 +69,30 @@ describe('goal race type on the linked event', () => {
     await patch(body)
 
     expect(prisma.event.update).not.toHaveBeenCalled()
+  })
+
+  // The mobile app sends a race type with every event goal, "Road Race" unless it knows another
+  it.each([
+    [{ type: 'Triathlon' }, 'Road Race', null],
+    [{ type: 'Run', subType: 'Trail Run' }, 'Road Race', null],
+    [{ type: null, subType: 'Duathlon' }, 'Road Race', null],
+    [{ type: 'Ride' }, 'Marathon', null],
+    [{ type: null }, 'Road Race', null],
+    [{ type: 'Ride', subType: 'gran_fondo' }, 'Road Race', null],
+    [{ type: 'Ride', subType: 'Criterium' }, 'Road Race', { type: 'Ride', subType: 'Road Race' }],
+    [{ type: null }, 'Marathon', { type: 'Run', subType: 'Marathon' }],
+    [{ type: 'Race' }, 'Gravel', { type: 'Ride', subType: 'Gravel' }],
+    [{ type: 'TrailRun' }, 'Ultra', { type: 'TrailRun', subType: 'Ultra' }]
+  ])('for the event %o, an unconfirmed %s stores %o', async (existing, eventType, data) => {
+    vi.mocked(prisma.event.findFirst).mockResolvedValue({ id: 'event-1', ...existing } as any)
+
+    await patch({ eventType })
+
+    if (data) {
+      expect(prisma.event.update).toHaveBeenCalledWith({ where: { id: 'event-1' }, data })
+    } else {
+      expect(prisma.event.update).not.toHaveBeenCalled()
+    }
   })
 
   it('applies the type picked while creating a goal to the named event', async () => {

@@ -291,7 +291,10 @@ describe('EventGoalWizard', () => {
       select.vm.$emit('update:modelValue', 'Half Marathon')
       await (wrapper.vm as any).saveGoal()
 
-      expect(sentBody('PATCH')).toMatchObject({ eventType: 'Half Marathon' })
+      expect(sentBody('PATCH')).toMatchObject({
+        eventType: 'Half Marathon',
+        raceTypeChosen: true
+      })
     })
 
     it.each([
@@ -321,6 +324,7 @@ describe('EventGoalWizard', () => {
       await vm.saveGoal()
 
       expect(sentBody('POST').eventType).toBe('Half Marathon')
+      expect(sentBody('POST').raceTypeChosen).toBe(true)
       expect(sentBody('POST').eventId).toBe('event-1')
     })
   })
@@ -373,12 +377,14 @@ describe('EventGoalWizard', () => {
       await flushPromises()
       vm.toggleUserEvent(race)
       vm.selectType('BODY_COMPOSITION')
+      expect(vm.form.title).toBe('')
+      vm.form.title = 'Race weight'
       await vm.saveGoal()
 
       expect(body('POST')).not.toHaveProperty('eventIds')
       expect(body('POST')).not.toHaveProperty('eventId')
       expect(body('POST').targetDate).toBeUndefined()
-      expect(body('POST').title).toBe('')
+      expect(body('POST').title).toBe('Race weight')
     })
 
     it('takes the deadline from the new race after the first one was deselected', async () => {
@@ -465,7 +471,7 @@ describe('EventGoalWizard', () => {
         const wrapper = open(undefined, live)
         const vm = wrapper.vm as any
         vm.selectType('PERFORMANCE')
-        vm.form.metric = 'FTP (Watts)'
+        Object.assign(vm.form, { title: 'More power', metric: 'FTP (Watts)' })
         await vm.saveGoal()
 
         expect(body('POST')).toMatchObject({ startValue: 250 })
@@ -524,6 +530,81 @@ describe('EventGoalWizard', () => {
       const sent = fetchMock.mock.calls.find((call) => call[1]?.method === 'POST')![1].body
       expect(sent.aiContext).not.toContain('Phase Preference')
       expect(sent.phase).toBeUndefined()
+    })
+  })
+
+  describe('a weight goal', () => {
+    const stubs = { UButton: true, UIcon: true, UInput: true, USelect: true, UInputNumber: true }
+    const fieldStub = { props: ['error'], template: '<div><p>{{ error }}</p><slot /></div>' }
+    const open = (goal?: Record<string, unknown>) =>
+      mount(EventGoalWizard, {
+        props: { goal },
+        global: { stubs: { ...stubs, UFormField: fieldStub, UTextarea: true } }
+      })
+    const sent = () => fetchMock.mock.calls.at(-1)![1].body
+    const saved = {
+      id: 'goal-1',
+      type: 'BODY_COMPOSITION',
+      title: 'Race weight',
+      metric: 'weight_kg',
+      startValue: 80.03,
+      targetValue: 75
+    }
+
+    afterEach(() => {
+      profile.weightUnits = 'Kilograms'
+      toast.mockReset()
+    })
+
+    it('takes pounds and stores kilograms', async () => {
+      profile.weightUnits = 'Pounds'
+      const vm = open().vm as any
+      vm.selectType('BODY_COMPOSITION')
+      vm.form.title = ' Race weight '
+      Object.assign(vm, { startWeight: 180, targetWeight: 170 })
+      await vm.saveGoal()
+
+      expect(sent().title).toBe('Race weight')
+      expect(sent().startValue).toBeCloseTo(81.65, 2)
+      expect(sent().targetValue).toBeCloseTo(77.11, 2)
+    })
+
+    it('clears a saved value with its field', async () => {
+      const vm = open(saved).vm as any
+      vm.startWeight = null
+      await vm.saveGoal()
+
+      expect(sent()).toMatchObject({ startValue: null, targetValue: 75 })
+    })
+
+    it('says what is wrong instead of saving', async () => {
+      const wrapper = open()
+      const vm = wrapper.vm as any
+      vm.selectType('BODY_COMPOSITION')
+      Object.assign(vm.form, { title: '  ', targetValue: -5, targetDate: '2019-05-01' })
+      await vm.saveGoal()
+
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(wrapper.text()).toContain('Enter a title for the goal.')
+      expect(wrapper.text()).toContain('The deadline must not be in the past.')
+      expect(wrapper.text()).toContain('Enter a value between 20 kg and 350 kg.')
+    })
+
+    it('does not hold up an old goal for values that were not touched', async () => {
+      const vm = open({ ...saved, targetValue: -5, targetDate: '2019-05-01T00:00:00.000Z' })
+        .vm as any
+      await vm.saveGoal()
+
+      expect(sent()).toMatchObject({ targetValue: -5 })
+    })
+
+    it('tells when saving failed', async () => {
+      fetchMock.mockRejectedValue(new Error('down'))
+      await (open(saved).vm as any).saveGoal()
+
+      expect(toast).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Could not save the goal' })
+      )
     })
   })
 })

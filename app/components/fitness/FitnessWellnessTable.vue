@@ -60,7 +60,7 @@
                 {{
                   formatLocalizedDate(item.date, {
                     month: 'short',
-                    day: '2-digit',
+                    day: 'numeric',
                     year: 'numeric',
                     timeZone: 'UTC'
                   })

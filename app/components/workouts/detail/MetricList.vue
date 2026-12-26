@@ -46,7 +46,7 @@
       <div class="flex items-center gap-2">
         <UTooltip
           v-if="metricTooltipKeys[metric.metricKey ?? metric.label]"
-          :popper="{ placement: 'top' }"
+          :content="{ side: 'top' }"
           :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
           arrow
         >

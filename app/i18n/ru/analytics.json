@@ -112,6 +112,10 @@
   "browse_toast_pin_failed": "Не удалось закрепить виджет",
   "toast_preset_readonly": "Системные шаблоны нельзя редактировать",
   "browse_edit_source": "Изменить источник",
+  "browse_delete": "Удалить график",
+  "browse_delete_description": "График «{name}» будет удалён без возможности восстановления. Копии, закреплённые на панели, останутся.",
+  "browse_toast_deleted": "График удалён",
+  "browse_toast_delete_failed": "Не удалось удалить график",
   "pin_to_dashboard": "Закрепить на панели",
   "viewing": "Показано:",
   "source": "Источник:",
@@ -873,5 +877,6 @@
   "preset_source_summary": "Сводка тренировки",
   "preset_source_zones": "Зоны тренировки",
   "preset_source_intervals": "Интервалы тренировки",
-  "comparison_choose_workouts": "Выбрать тренировки"
+  "comparison_choose_workouts": "Выбрать тренировки",
+  "builder_toast_field_required": "Выберите поле для каждого показателя."
 }

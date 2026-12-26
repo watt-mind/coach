@@ -1,6 +1,9 @@
 import { resolveSplitPacingVerdictApplicability } from './services/workout-analysis-prompt'
 import type { WorkoutAnalysisFactsV2 } from './workout-analysis-facts'
 import { formatPromptPace } from './ai-prompt-format'
+import { isSwimActivity, swimPaceText } from '../../shared/swim-pace'
+
+const METERS_PER_MILE = 1609.344
 
 /**
  * Plain-language stand-in shown to the athlete when the split-strategy verdict
@@ -27,36 +30,122 @@ export interface PacingStrategyAnalysis {
   verdictWithheldReason: string | null
 }
 
-/**
- * Lap splits with the pace text in the athlete's distance unit.
- *
- * Splits are stored with per-km text, but also with `paceSeconds` (always seconds per
- * km). Writing the text again when splits are read keeps stored data independent of
- * the unit setting: old workouts need no backfill and a changed setting applies at once.
- */
-export function withLapPaceUnits<T>(lapSplits: T, distanceUnits?: string | null): T {
-  if (!Array.isArray(lapSplits)) return lapSplits
-  return lapSplits.map((split) =>
-    split && split.paceSeconds > 0
-      ? { ...split, pace: formatPromptPace(split.paceSeconds, distanceUnits) }
-      : split
-  ) as T
+/** The pace of a split as its sport is read. */
+export function formatSplitPace(
+  paceSeconds: number,
+  distanceUnits?: string | null,
+  activityType?: string | null
+): string {
+  const swimPace = isSwimActivity(activityType) ? swimPaceText(paceSeconds) : null
+  return swimPace ?? formatPromptPace(paceSeconds, distanceUnits)
+}
+
+/** Strava sends splits per km (`metric`) and per mile (`standard`). */
+export function pickProviderSplits(
+  raw: { splits_metric?: unknown; splits_standard?: unknown },
+  distanceUnits?: string | null
+): any {
+  return distanceUnits === 'Miles'
+    ? raw.splits_standard || raw.splits_metric
+    : raw.splits_metric || raw.splits_standard
+}
+
+interface SplitStreams {
+  lapSplits?: unknown
+  time?: unknown
+  distance?: unknown
 }
 
 /**
- * Calculate lap splits from time and distance streams. The pace text is per km; read
- * stored splits through `withLapPaceUnits` before showing them.
+ * The times of the streams without pauses, as the stored splits counted them: a split whose end on
+ * the streams (`endTime`) is further than its own `time` had a pause, which is taken out of the
+ * longest gaps between its samples. The same array when no split had one.
+ */
+function activeTimesFromSplits(time: number[], lapSplits: any[]): number[] {
+  const pausedBefore = new Array<number>(time.length).fill(0)
+  let start = time[0] ?? 0
+  for (const split of lapSplits) {
+    if (!(split?.endTime > start)) continue
+    const from = start
+    start = split.endTime
+    let paused = split.endTime - from - split.time
+    // Both are whole seconds
+    if (!(paused > 1)) continue
+    const gaps = time
+      .map((value, index) => ({ index, seconds: index ? value - time[index - 1]! : 0 }))
+      .filter(({ index, seconds }) => {
+        return seconds > 1 && time[index]! > from && Math.round(time[index]!) <= split.endTime
+      })
+      .sort((a, b) => b.seconds - a.seconds)
+    for (const { index, seconds } of gaps) {
+      const taken = Math.min(paused, seconds)
+      pausedBefore[index]! += taken
+      paused -= taken
+      if (paused <= 0) break
+    }
+  }
+  if (!pausedBefore.some(Boolean)) return time
+  let total = 0
+  return time.map((value, index) => value - (total += pausedBefore[index]!))
+}
+
+/**
+ * The distance splits of a workout as its athlete reads them: one per mile for miles, with paces
+ * per mile, and paces per 100 m for a swim.
+ *
+ * Splits are stored per km, with `paceSeconds` always in seconds per km. Working them out again
+ * when they are read keeps stored data independent of the unit setting: old workouts need no
+ * backfill and a changed setting applies at once. Without the distance stream the stored ones stay.
+ */
+export function lapSplitsForAthlete(
+  streams: SplitStreams,
+  distanceUnits?: string | null,
+  activityType?: string | null
+): any {
+  const { lapSplits, time, distance } = streams
+  if (!Array.isArray(lapSplits)) return lapSplits
+
+  const canCutMiles =
+    distanceUnits === 'Miles' &&
+    !isSwimActivity(activityType) &&
+    lapSplits.length > 0 &&
+    Array.isArray(time) &&
+    Array.isArray(distance) &&
+    time.length === distance.length
+  const miles = canCutMiles
+    ? calculateLapSplits(
+        time,
+        distance,
+        METERS_PER_MILE,
+        activeTimesFromSplits(time, lapSplits),
+        distanceUnits
+      )
+    : []
+  // Their paces are written from the exact seconds: whole ones per km can be a second off per mile.
+  if (miles.length > 0) return miles
+
+  return lapSplits.map((split) => {
+    if (!(split?.paceSeconds > 0)) return split
+    return { ...split, pace: formatSplitPace(split.paceSeconds, distanceUnits, activityType) }
+  })
+}
+
+/**
+ * Calculate lap splits from time and distance streams. The pace text is per km by default; read
+ * stored splits through `lapSplitsForAthlete` before showing them.
  * @param timeData - Array of elapsed time in seconds
  * @param distanceData - Array of cumulative distance in meters
  * @param lapDistance - Distance per lap in meters (default: 1000m = 1km)
  * @param activeTimeData - The same times without pauses, which the laps then count
+ * @param distanceUnits - Unit of the pace text (default: km)
  * @returns Array of lap split objects
  */
 export function calculateLapSplits(
   timeData: number[],
   distanceData: number[],
   lapDistance: number = 1000,
-  activeTimeData: number[] = timeData
+  activeTimeData: number[] = timeData,
+  distanceUnits?: string | null
 ) {
   const splits: Array<{
     lap: number
@@ -90,7 +179,7 @@ export function calculateLapSplits(
           distance: Math.round(lapDist),
           time: Math.round(lapTime),
           ...endOnStreams(i),
-          pace: formatPromptPace(paceSeconds),
+          pace: formatPromptPace(paceSeconds, distanceUnits),
           paceSeconds: Math.round(paceSeconds)
         })
 
@@ -120,7 +209,7 @@ export function calculateLapSplits(
           distance: Math.round(remainingDistance),
           time: Math.round(lapTime),
           ...endOnStreams(timeData.length - 1),
-          pace: formatPromptPace(paceSeconds),
+          pace: formatPromptPace(paceSeconds, distanceUnits),
           paceSeconds: Math.round(paceSeconds)
         })
       } else if (splits.length > 0 && remainingDistance > 0) {

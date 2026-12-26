@@ -112,6 +112,10 @@
   "browse_toast_pin_failed": "ウィジェットを固定できませんでした",
   "toast_preset_readonly": "システムプリセットは編集できません",
   "browse_edit_source": "ソースを編集",
+  "browse_delete": "チャートを削除",
+  "browse_delete_description": "「{name}」をチャートから削除します。元に戻すことはできません。ダッシュボードに固定したコピーは残ります。",
+  "browse_toast_deleted": "チャートを削除しました",
+  "browse_toast_delete_failed": "チャートを削除できませんでした",
   "pin_to_dashboard": "ダッシュボードに固定",
   "viewing": "表示中:",
   "source": "ソース:",
@@ -873,5 +877,6 @@
   "preset_source_summary": "ワークアウトの概要",
   "preset_source_zones": "ワークアウトのゾーン",
   "preset_source_intervals": "ワークアウトのインターバル",
-  "comparison_choose_workouts": "ワークアウトを選ぶ"
+  "comparison_choose_workouts": "ワークアウトを選ぶ",
+  "builder_toast_field_required": "すべての指標にフィールドを選択してください。"
 }

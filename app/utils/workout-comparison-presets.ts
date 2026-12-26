@@ -524,6 +524,42 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   }
 ]
 
+const DEFAULT_PRESETS = {
+  summary: {
+    power: 'threshold-progression',
+    distance: 'duration-vs-distance',
+    other: 'training-load-comparison'
+  },
+  stream: { power: 'power-overlay', heartRate: 'heart-rate-overlay', other: 'speed-overlay' },
+  interval: {
+    power: 'interval-power-comparison',
+    heartRate: 'interval-hr-comparison',
+    other: 'split-duration-comparison'
+  }
+} as const
+
+/** The chart a comparison opens with: about power only when one of the workouts has some. */
+export function defaultWorkoutComparisonPreset(
+  mode: WorkoutComparisonMode,
+  workouts: {
+    averageWatts?: number | null
+    normalizedPower?: number | null
+    averageHr?: number | null
+    distanceMeters?: number | null
+  }[]
+): WorkoutComparisonPreset {
+  const ids: Partial<Record<'power' | 'heartRate' | 'distance' | 'other', string>> =
+    DEFAULT_PRESETS[mode]
+  const hasPower =
+    workouts.length === 0 || workouts.some((w) => w.averageWatts || w.normalizedPower)
+  const id =
+    (hasPower && ids.power) ||
+    (workouts.some((w) => w.averageHr) && ids.heartRate) ||
+    (workouts.some((w) => w.distanceMeters) && ids.distance) ||
+    ids.other
+  return findWorkoutComparisonPresetById(id)!
+}
+
 export function findWorkoutComparisonPresetById(id?: string | null) {
   if (!id) return null
   return WORKOUT_COMPARISON_PRESETS.find((preset) => preset.id === id) || null

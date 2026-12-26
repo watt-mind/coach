@@ -77,6 +77,7 @@
   "type_race_prep": "レース準備レポート",
   "type_daily_suggestion": "デイリーコーチングブリーフ",
   "type_custom": "カスタムレポート",
+  "type_athlete_profile": "アスリートプロフィール",
   "action_proceed": "✅ 予定どおり実施",
   "action_modify": "🔄 ワークアウトを調整",
   "action_reduce_intensity": "📉 強度を下げる",

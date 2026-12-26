@@ -123,7 +123,10 @@ async function holdsRecords(
 ): Promise<boolean> {
   const streams = extractFitStreams(records)
   streams.watts = replaceImplausiblePower(streams.watts)
-  const channels = Object.entries(streams).filter(([, samples]) => samples.length > 0)
+  const channels = Object.entries(streams).filter(
+    // Imports from before the temperature was read lack it, and are the same recording.
+    ([channel, samples]) => samples.length > 0 && channel !== 'temp'
+  )
   if (channels.length === 0) return true
   const stored = (await workoutStreamRepository.findByWorkoutId(workoutId)) as Record<
     string,
