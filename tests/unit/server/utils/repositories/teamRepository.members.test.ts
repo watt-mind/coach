@@ -11,7 +11,10 @@ vi.mock('../../../../../server/utils/db', () => ({
     $queryRaw: vi.fn(async () => []),
     athleteGroup: { findMany: vi.fn() },
     coachingRelationship: { findMany: vi.fn(async () => [{ athleteId: 'coached' }]) },
-    athleteGroupMember: { deleteMany: vi.fn(async () => ({ count: 1 })) },
+    athleteGroupMember: {
+      delete: vi.fn().mockResolvedValueOnce({}).mockRejectedValue({ code: 'P2025' }),
+      deleteMany: vi.fn(async () => ({ count: 1 }))
+    },
     teamMember: {
       findMany: vi.fn(async () => [{ userId: 'member' }]),
       delete: vi.fn(async ({ where }: any) => {
@@ -107,5 +110,44 @@ describe('teamRepository group lists', () => {
       { id: 'group-1', teamId: 'team-1', ...rows('member', 'coached') },
       { id: 'private', teamId: null, ...rows('removed') }
     ])
+  })
+})
+
+it('only lists private groups and groups with a current staff membership', async () => {
+  vi.mocked(prisma.athleteGroup.findMany).mockResolvedValue([])
+  await teamRepository.getGroupsForCoach('coach')
+  expect(prisma.athleteGroup.findMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: {
+        coachId: 'coach',
+        OR: [
+          { teamId: null },
+          {
+            team: {
+              members: {
+                some: {
+                  userId: 'coach',
+                  status: 'ACTIVE',
+                  role: { in: ['OWNER', 'ADMIN', 'COACH'] }
+                }
+              }
+            }
+          }
+        ]
+      }
+    })
+  )
+})
+
+it('allows repeating a group removal after the first write succeeds', async () => {
+  vi.mocked(prisma.athleteGroupMember.deleteMany)
+    .mockResolvedValueOnce({ count: 1 })
+    .mockResolvedValueOnce({ count: 0 })
+  await teamRepository.removeAthleteFromGroup('group', 'athlete')
+  await expect(teamRepository.removeAthleteFromGroup('group', 'athlete')).resolves.toEqual({
+    count: 0
+  })
+  expect(prisma.athleteGroupMember.deleteMany).toHaveBeenLastCalledWith({
+    where: { groupId: 'group', athleteId: 'athlete' }
   })
 })

@@ -566,7 +566,21 @@ export const teamRepository = {
     const groups = await (prisma as any).athleteGroup.findMany({
       where: {
         coachId,
-        ...(teamId ? { teamId } : {})
+        ...(teamId ? { teamId } : {}),
+        OR: [
+          { teamId: null },
+          {
+            team: {
+              members: {
+                some: {
+                  userId: coachId,
+                  status: 'ACTIVE',
+                  role: { in: ['OWNER', 'ADMIN', 'COACH'] }
+                }
+              }
+            }
+          }
+        ]
       },
       include: {
         members: { select: { athleteId: true } },
@@ -625,8 +639,8 @@ export const teamRepository = {
   },
 
   async removeAthleteFromGroup(groupId: string, athleteId: string) {
-    return await (prisma as any).athleteGroupMember.delete({
-      where: { groupId_athleteId: { groupId, athleteId } }
+    return prisma.athleteGroupMember.deleteMany({
+      where: { groupId, athleteId }
     })
   },
 
