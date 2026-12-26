@@ -10,7 +10,7 @@ import {
   getUserLocalDate
 } from '../date'
 import { eatingDateKey } from '../nutrition/eating-day'
-import { creditedWindow, slotOfLoggedItem } from '../nutrition/logged-window'
+import { creditedWindowOfItem, slotOfLoggedItem } from '../nutrition/logged-window'
 import { mealShare, parseQuantity } from '../../../shared/meal-share'
 import {
   dailyBaseWindowKey,
@@ -1262,10 +1262,11 @@ export const nutritionPlanService = {
         )
         if (!hasNutrients && isHydrationLikeItem(item)) return false
 
-        if (relevantWindow.type === 'DAILY_BASE') {
-          return slotOfLoggedItem(windows, item) === relevantWindow
-        }
-        return creditedWindow(nearbyWindows, item.at) === relevantWindow
+        if (creditedWindowOfItem(windows, item, nearbyWindows) !== relevantWindow) return false
+        // The progress also counts food for the open slot of another meal. It does not complete it.
+        return (
+          relevantWindow.type !== 'DAILY_BASE' || slotOfLoggedItem(windows, item) === relevantWindow
+        )
       }) || null
     )
   },

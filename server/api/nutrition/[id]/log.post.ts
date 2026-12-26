@@ -222,7 +222,11 @@ export default defineEventHandler(async (event) => {
 
   parsedItems.forEach(({ mealStated, ...item }: any) => {
     // The athlete's choice of meal wins over the model's guess; a meal named in the text over both
-    if (mealChosen && mealType && !(mealStated && item.mealType)) item.mealType = mealType
+    if (mealChosen && mealType) {
+      if (!(mealStated && item.mealType)) item.mealType = mealType
+      // Keeps the food in that meal, also when it was eaten around a session
+      item.mealChosen = true
+    }
 
     let targetDateStr = dateStr
     let normalizedLoggedAt = item.logged_at
@@ -349,7 +353,12 @@ export default defineEventHandler(async (event) => {
   // Save all dates of the entry or none: a retry can't tell which part of it is missing
   const saveDays = async (tx?: Prisma.TransactionClient) => {
     const inTransaction: [Prisma.TransactionClient?] = tx ? [tx] : []
-    const saved: Array<{ targetDateStr: string; grouped: any; targetNutrition: any }> = []
+    const saved: Array<{
+      targetDateStr: string
+      grouped: any
+      stored: any[]
+      targetNutrition: any
+    }> = []
     // Process each date group. In a fixed order, or two entries can wait for each other's days.
     for (const targetDateStr of Object.keys(itemsByDate).sort()) {
       const grouped = itemsByDate[targetDateStr]!
@@ -365,20 +374,23 @@ export default defineEventHandler(async (event) => {
       )
 
       // The same entry, sent twice, was saved while this one was being read
-      if (itemsOfEntry(targetNutrition, entryId).length > 0) {
-        addedItems.push(...items)
+      const alreadySaved = itemsOfEntry(targetNutrition, entryId)
+      if (alreadySaved.length > 0) {
+        addedItems.push(...alreadySaved)
         continue
+      }
+      const stored: any[] = []
+      const toStored = (item: any) => {
+        const saving = { ...item, id: newItemId(), source: 'ai' }
+        stored.push(saving)
+        return saving
       }
 
       if (!targetNutrition) {
         const meals: any = { breakfast: [], lunch: [], dinner: [], snacks: [] }
         items.forEach((item: any) => {
           const targetMeal = item.mealType || mealType || 'snacks'
-          meals[targetMeal].push({
-            ...item,
-            id: newItemId(),
-            source: 'ai'
-          })
+          meals[targetMeal].push(toStored(item))
         })
 
         // Compute totals from the in-memory meal state up front so the new row
@@ -427,11 +439,7 @@ export default defineEventHandler(async (event) => {
               ...((targetNutrition![targetMeal as keyof typeof targetNutrition] as any[]) || [])
             ]
           }
-          updates[targetMeal].push({
-            ...item,
-            id: newItemId(),
-            source: 'ai'
-          })
+          updates[targetMeal].push(toStored(item))
         })
 
         const totals = recalculateTotalsAfterItemChange(targetNutrition, updates)
@@ -462,7 +470,7 @@ export default defineEventHandler(async (event) => {
         targetNutrition = result
       }
 
-      saved.push({ targetDateStr, grouped, targetNutrition })
+      saved.push({ targetDateStr, grouped, stored, targetNutrition })
     }
     return saved
   }
@@ -471,10 +479,8 @@ export default defineEventHandler(async (event) => {
       ? await prisma.$transaction((tx) => saveDays(tx))
       : await saveDays()
 
-  for (const { targetDateStr, grouped, targetNutrition } of savedDays) {
+  for (const { targetDateStr, grouped, stored, targetNutrition } of savedDays) {
     const targetDate = new Date(`${targetDateStr}T00:00:00Z`)
-    const items = grouped.items
-
     const addedFluidMl = Math.max(0, Math.round(grouped.hydrationMl))
     if (addedFluidMl > 0) {
       let intraWorkout: any = null
@@ -512,7 +518,7 @@ export default defineEventHandler(async (event) => {
       console.error('[NutritionLog] Failed to trigger regeneration:', err)
     }
 
-    addedItems.push(...items)
+    addedItems.push(...stored)
   }
 
   return { success: true, itemsAdded: addedItems, hydration: hydrationUpdates }

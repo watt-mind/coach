@@ -388,7 +388,8 @@ export function mergeYazioNutritionWithExisting(
         ...(preserveManualLoggedAt || existing.yazioTimeDerived === false
           ? { logged_at: existing.logged_at, yazioTimeDerived: false }
           : {}),
-        ...(existing.coveredByHydrationTotal ? { coveredByHydrationTotal: true } : {})
+        ...(existing.coveredByHydrationTotal ? { coveredByHydrationTotal: true } : {}),
+        ...(existing.mealChosen ? { mealChosen: true } : {})
       }
 
       if (preserveFluidOverride) {
@@ -453,17 +454,19 @@ export function mergeYazioNutritionWithExisting(
     }
   }
 
-  Object.assign(
-    totals,
-    keepIndependentTotals(totals, {
-      stored: existingNutrition,
-      lastSync: lastYazioImport(existingNutrition.rawJson),
-      isSynced: (item) => isLikelyYazioItem(item, incomingIdentities)
-    })
-  )
+  const independent = keepIndependentTotals(totals, {
+    stored: existingNutrition,
+    merged: mergedMeals,
+    lastSync: lastYazioImport(existingNutrition.rawJson),
+    isSynced: (item) => isLikelyYazioItem(item, incomingIdentities)
+  })
+  Object.assign(totals, independent.kept)
 
   return {
     ...mergedNutrition,
+    ...(independent.record
+      ? { rawJson: { ...incomingNutrition.rawJson, independentTotals: independent.record } }
+      : {}),
     calories: roundOptionalInt(totals.calories),
     protein: totals.protein,
     carbs: totals.carbs,

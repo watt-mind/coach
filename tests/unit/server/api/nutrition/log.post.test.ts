@@ -277,6 +277,25 @@ describe('POST /api/nutrition/:id/log', () => {
       } as any)
     ).rejects.toMatchObject({ statusCode: 409 })
   })
+  it('answers with the items as saved, and keeps a chosen meal (CW-1460)', async () => {
+    const entryId = '11111111-1111-4111-8111-111111111111'
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null as any)
+    vi.mocked(nutritionRepository.create).mockResolvedValue({ id: 'n1' } as any)
+
+    const result: any = await (
+      await getHandler()
+    )({
+      params: { id: '2026-07-21' },
+      body: { query: 'ate a banana', mealType: 'breakfast', mealChosen: true, entryId }
+    } as any)
+
+    const saved: any = vi.mocked(nutritionRepository.create).mock.calls[0]![0]
+    expect(result.itemsAdded).toEqual(saved.breakfast)
+    expect(result.itemsAdded).toMatchObject([
+      { id: `${entryId}-1`, source: 'ai', mealChosen: true }
+    ])
+  })
+
   describe.each(['create', 'update'] as const)('%s beverage logs', (mode) => {
     it.each([
       { name: 'Sports drink', calories: 160, protein: 0, carbs: 40, fat: 0 },

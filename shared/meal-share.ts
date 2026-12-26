@@ -14,8 +14,11 @@ export function parseQuantity(value: unknown, unit?: unknown): number | null {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null
   if (typeof value !== 'string' || !value.trim()) return null
 
+  // The unit decides what "1.000" means, so `Number` only reads what is left, such as "-1"
+  const amount = parseAmount(value, String(unit ?? ''))
+  if (amount !== null) return amount
   const parsed = Number(value)
-  return Number.isFinite(parsed) ? parsed : parseAmount(value, String(unit ?? ''))
+  return Number.isFinite(parsed) ? parsed : null
 }
 
 /** One decimal, but amounts below one keep two digits: 0.04 cups are not zero cups. */
