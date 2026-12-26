@@ -1,3 +1,4 @@
+import { withPlanOfLeg } from '../../../utils/plan-leg'
 import { requireAuth } from '../../../utils/auth-guard'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
 import {
@@ -139,7 +140,7 @@ export default defineEventHandler(async (event) => {
         analysisFactsV2 = buildWorkoutAnalysisFactsV2({
           workout: { ...workout, streams: workoutStream } as any,
           sportSettings,
-          plannedWorkout: (workout as any).plannedWorkout,
+          plannedWorkout: (await withPlanOfLeg(workout as any)).workout.plannedWorkout,
           userProfile: user || undefined
         })
       } catch (factsError) {

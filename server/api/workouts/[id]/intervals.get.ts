@@ -1,3 +1,4 @@
+import { withPlanOfLeg } from '../../../utils/plan-leg'
 import { defineEventHandler, createError, getRouterParam, getQuery } from 'h3'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
@@ -137,7 +138,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const [workout, sportSettings] = await Promise.all([
-    attachStreamToWorkout(workoutRecord),
+    attachStreamToWorkout((await withPlanOfLeg(workoutRecord)).workout),
     sportSettingsRepository.getForActivityType(user.id, workoutRecord.type || '')
   ])
 

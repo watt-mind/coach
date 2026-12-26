@@ -1,5 +1,6 @@
 import { refreshRecordingZones } from '../../utils/recording-zones'
 import { requireAuth } from '../../utils/auth-guard'
+import { withPlanOfLeg } from '../../utils/plan-leg'
 import { getUserTimezone, getStartOfLocalDateUTC, getEndOfLocalDateUTC } from '../../utils/date'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
@@ -176,6 +177,9 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const leg = await withPlanOfLeg(workout)
+  workout = leg.workout
+
   const [llmUsage, prevWorkout, nextWorkout, sportSettings, storedStreams] = await Promise.all([
     prisma.llmUsage.findFirst({
       where: {
@@ -248,6 +252,7 @@ export default defineEventHandler(async (event) => {
   return {
     ...workout,
     plannedMatchDisabled: Boolean(workout.autoLinkDisabledAt),
+    isPlanComparable: leg.isPlanComparable,
     analysisOutdated: isAnalysisOutdated(workout),
     personalBests: withSportRecordTypes(workout.personalBests ?? []),
     streams,

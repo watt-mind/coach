@@ -1,5 +1,6 @@
 import type { PlannedWorkout, Prisma, Workout } from '@prisma/client'
 import { createError } from 'h3'
+import { isMultisportPlan, legSport, MULTISPORT } from '../../shared/multisport'
 import { sportProfileTypes } from '../../shared/ski-types'
 import { sportFamily } from '../../shared/sport-family'
 import { prisma } from './db'
@@ -23,9 +24,6 @@ type PlannedWorkoutMatch = Pick<
   PlannedWorkout,
   'id' | 'title' | 'type' | 'durationSec' | 'date' | 'completed' | 'completionStatus'
 >
-
-const MULTISPORT = /triathlon|duathlon|aquathlon|aquabike|multi-?sport|\bbrick\b/i
-const UNSPECIFIC_TYPE = /^(other|workout|activity)?$/i
 
 export function workoutTypeMatchesPlan(workoutType: string, planType: string) {
   if (planType === workoutType) return true
@@ -309,12 +307,6 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
 /** Between the end of one leg and the start of the next: transitions, and stops that a leg leaves out. */
 const MAX_LEG_GAP_MS = 60 * 60 * 1000
 
-/** The sport of an activity that can be a leg of a multisport session. Lifting weights is none. */
-const legSport = (type?: string | null) => {
-  const family = sportFamily(type)
-  return family === 'Strength' ? null : family
-}
-
 const isRaceSport = (type?: string | null) =>
   ['Swim', 'Ride', 'Run'].includes(sportFamily(type) ?? '')
 
@@ -367,10 +359,7 @@ export async function linkLegsToMultisportPlan(workout: WorkoutForPlannedLink) {
         completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
       }
     })
-  ).filter(
-    ({ type, title }) =>
-      MULTISPORT.test(type || '') || (UNSPECIFIC_TYPE.test(type || '') && MULTISPORT.test(title))
-  )
+  ).filter(isMultisportPlan)
   if (plans.length === 0) return null
 
   const nearby = await findNearbyWorkouts(prisma, workout.userId, workout.id)

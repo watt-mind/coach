@@ -1,3 +1,4 @@
+import { withPlanOfLeg } from '../plan-leg'
 import { refuseWrite } from './write-refusal'
 import { randomUUID } from 'node:crypto'
 import { tool } from 'ai'
@@ -491,7 +492,8 @@ export const workoutTools = (
           return { ...toPlannedDetails(planned), isPlanned: true }
         }
 
-        const workout = await attachStreamToWorkout(workoutRecord)
+        const { workout: withPlan } = await withPlanOfLeg(workoutRecord, { explained: true })
+        const workout = await attachStreamToWorkout(withPlan)
 
         return {
           ...toCompletedDetails(

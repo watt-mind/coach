@@ -1,3 +1,4 @@
+import { isPlanLeg } from '#shared/multisport'
 import { sportFamily } from '#shared/sport-family'
 import { getStressScore, getStressScoreUnit, type WorkoutLoad } from '#shared/training-load'
 
@@ -17,6 +18,7 @@ interface DoneAmounts extends WorkoutLoad {
 }
 
 interface PlannedAmounts {
+  title?: string | null
   type?: string | null
   durationSec?: number | null
   tss?: number | null
@@ -37,7 +39,7 @@ export function planResult(
   planned: PlannedAmounts | null | undefined,
   done: DoneAmounts | null | undefined
 ): PlanResult | null {
-  if (!planned || !done || done.sharesPlan) return null
+  if (!planned || !done || done.sharesPlan || isPlanLeg(planned, done.type)) return null
 
   // The same time and load in another sport is not the planned session.
   const [plannedSport, doneSport] = [sportOf(planned.type), sportOf(done.type)]
