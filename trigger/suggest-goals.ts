@@ -292,6 +292,7 @@ export const suggestGoalsTask = task({
             currentValue: true,
             targetValue: true,
             targetDate: true,
+            eventDate: true,
             priority: true,
             events: goalRaces(userId)
           }

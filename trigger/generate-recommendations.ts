@@ -10,6 +10,7 @@ import { describeGoalRaces, goalRaces } from '../server/utils/event-schedule'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
 import {
   formatStoredDay,
+  formatUserDate,
   getUserLocalDate,
   getUserTimezone,
   getStartOfDaysAgoUTC
@@ -66,13 +67,16 @@ function formatLinkedPlans(
       type: string | null
       structuredWorkout: unknown
     } | null
-  }>
+  }>,
+  timezone: string
 ): string {
   return (
     workouts
       .flatMap(({ date, title, plannedWorkout: plan }) => {
         if (!plan) return []
-        const lines = [`- ${date.toISOString().split('T')[0]} "${title}" followed "${plan.title}"`]
+        const lines = [
+          `- ${formatUserDate(date, timezone, 'yyyy-MM-dd')} "${title}" followed "${plan.title}"`
+        ]
         if (plan.description) lines.push(`  Description: ${shorten(plan.description)}`)
         const structure = formatStructuredPlanForPrompt(plan.structuredWorkout, {
           workoutType: plan.type
@@ -222,6 +226,7 @@ export async function runGenerateRecommendations(
           targetValue: true,
           metric: true,
           targetDate: true,
+          eventDate: true,
           events: goalRaces(userId)
         }
       }
@@ -252,7 +257,8 @@ export async function runGenerateRecommendations(
     where: {
       userId,
       date: { gte: startDate },
-      aiAnalysis: { not: null }
+      aiAnalysis: { not: null },
+      isDuplicate: false
     },
     select: {
       id: true,
@@ -324,6 +330,7 @@ export async function runGenerateRecommendations(
         if (g.description) details += `\n  Context: ${g.description}`
         if (g.targetValue && g.metric) details += `\n  Target: ${g.targetValue} ${g.metric}`
         if (g.targetDate) details += `\n  Target Date: ${formatStoredDay(g.targetDate, timezone)}`
+        if (g.eventDate) details += `\n  Event Date: ${formatStoredDay(g.eventDate, timezone)}`
 
         details += describeGoalRaces(g, '\n  ', timezone)
         return details
@@ -346,7 +353,7 @@ export async function runGenerateRecommendations(
     ['Nutrition', user?.nutritionComplianceExplanationJson],
     ['Training consistency', user?.trainingConsistencyExplanationJson]
   ])
-  const linkedPlansContext = formatLinkedPlans(recentWorkouts)
+  const linkedPlansContext = formatLinkedPlans(recentWorkouts, timezone)
 
   // 5. Construct Prompt
   const prompt = `You are a **${aiSettings.aiPersona}** expert endurance sports coach. Synthesize the following data to generate or refine high-impact, actionable recommendations for the athlete.
@@ -372,7 +379,7 @@ RECENT TRENDS (Score Explanations):
 ${trends
   .map(
     (t) =>
-      `- [${t.type.toUpperCase()} - ${t.metric} (${t.period}d)] Score: ${t.score?.toFixed(1)}/10. Summary: ${trendSummary(t.analysisData)}`
+      `- [${t.type.toUpperCase()} - ${t.metric} (${t.period}d)] Score: ${t.score?.toFixed(1) ?? 'N/A'}/10. Summary: ${trendSummary(t.analysisData)}`
   )
   .join('\n')}
 

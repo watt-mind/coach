@@ -647,14 +647,11 @@ export async function runGenerateAthleteProfile(
         where: {
           userId,
           status: 'ACTIVE',
-          weekStartDate: {
-            lte: todayEnd
-          },
-          weekEndDate: {
-            gte: thirtyDaysAgo // Ensure overlap
-          }
+          // Week bounds are calendar dates: only the week that holds today is current.
+          weekStartDate: { lte: today },
+          weekEndDate: { gte: today }
         },
-        orderBy: { weekStartDate: 'desc' },
+        orderBy: [{ weekStartDate: 'desc' }, { updatedAt: 'desc' }],
         select: {
           totalTSS: true,
           planJson: true

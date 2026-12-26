@@ -301,6 +301,20 @@ describe('what the athlete profile is based on (CW-1413)', () => {
     expect(mocks.generate.mock.calls[0]![0]).toContain('Average Recovery: 90% (1 day with a score)')
   })
 
+  it('takes only the weekly plan that holds today', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    vi.useFakeTimers({ now: new Date('2026-12-26T12:00:00Z'), toFake: ['Date'] })
+    vi.mocked(prisma.weeklyTrainingPlan.findFirst).mockClear()
+
+    await run().finally(() => vi.useRealTimers())
+
+    const today = new Date('2026-12-26T00:00:00Z')
+    expect(vi.mocked(prisma.weeklyTrainingPlan.findFirst).mock.calls[0]![0]!.where).toMatchObject({
+      weekStartDate: { lte: today },
+      weekEndDate: { gte: today }
+    })
+  })
+
   it('covers 30 days with today included', async () => {
     vi.useFakeTimers({ now: new Date('2026-03-31T12:00:00Z'), toFake: ['Date'] })
     vi.mocked(generateTrainingContext).mockClear()
