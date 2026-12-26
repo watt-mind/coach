@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import mergeHandler from '../../../../../server/api/workouts/merge.post'
+import { refreshCompletedDays } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
 import promoteHandler from '../../../../../server/api/workouts/[id]/promote.post'
 import { pbDetectionService } from '../../../../../server/utils/services/pbDetectionService'
 
@@ -59,6 +60,10 @@ vi.mock('../../../../../server/utils/db', () => {
   return { prisma: client }
 })
 
+vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshCompletedDays: vi.fn()
+}))
+
 const copy = (id: string, duplicateOf: string | null = null) => ({
   id,
   userId: 'user-1',
@@ -100,6 +105,17 @@ describe('manual duplicate groups', () => {
     await promote('b')
     expect(db.records[0].workoutId).toBe('b')
     expect(pbDetectionService.rebuildUnsupported).toHaveBeenLastCalledWith(expect.anything(), 'b')
+  })
+
+  it('refreshes the fueling of every day in the group', async () => {
+    const dates = ['a', 'b', 'c'].map((_, i) => new Date(`2026-03-2${i + 6}T12:00:00Z`))
+    db.workouts = [copy('a'), copy('b'), copy('c', 'b')].map((w, i) => ({ ...w, date: dates[i] }))
+
+    await merge('a', 'b')
+    expect(refreshCompletedDays).toHaveBeenLastCalledWith('user-1', dates, 'WorkoutMerge')
+
+    await promote('b')
+    expect(refreshCompletedDays).toHaveBeenLastCalledWith('user-1', dates, 'WorkoutPromote')
   })
 
   const completedPlans = () => db.plans.filter((plan) => plan.completed).map(({ id }) => id)

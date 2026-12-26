@@ -340,6 +340,29 @@ describe('edits that wait for publication', () => {
     expect(row.date).toEqual(day(6))
   })
 
+  describe('of a workout without a start time', () => {
+    const published = () =>
+      save({ syncStatus: 'SYNCED', lastSyncedAt: new Date(Date.UTC(2026, 11, 1)) })
+
+    it('does not take the time that was sent for it as one of the athlete', async () => {
+      await sync(ride({ start_date_local: '2026-12-02T10:00:00' }))
+      save({ startTime: null })
+      published()
+      await sync(ride({ start_date_local: '2026-12-09T10:00:00' }))
+      expect(row).toMatchObject({ date: day(9), startTime: null })
+
+      await sync(ride({ start_date_local: '2026-12-09T17:30:00' }))
+      expect(row.startTime).toBe('17:30')
+    })
+
+    it('keeps a time cleared that Intervals.icu still has', async () => {
+      await sync(ride())
+      pending({ startTime: null })
+      await sync(ride({ start_date_local: '2026-12-02T07:00:00' }))
+      expect(row.startTime).toBeNull()
+    })
+  })
+
   it('takes the event again once the edit is published', async () => {
     await sync(ride())
     pending({ date: day(5) })

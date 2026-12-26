@@ -27,11 +27,11 @@ vi.mock('../../../../../../server/utils/db', () => ({
       deleteMany: vi.fn()
     },
     event: {
-      count: vi.fn(),
+      findMany: vi.fn(),
       deleteMany: vi.fn()
     },
     calendarNote: {
-      count: vi.fn(),
+      findMany: vi.fn(),
       deleteMany: vi.fn()
     },
     goal: { findMany: vi.fn(async () => []), update: vi.fn() },
@@ -309,6 +309,7 @@ function matchPlanned(row: PlannedRow, where: any) {
 }
 
 function matchEvent(row: EventRow, where: any) {
+  if (where.id && !where.id.in.includes(row.id)) return false
   if (where.userId !== undefined && row.userId !== where.userId) return false
   if (where.date && !inRange(row.date, where.date.gte, where.date.lte)) return false
   if (!matchTitle(row.title, where.title)) return false
@@ -317,6 +318,7 @@ function matchEvent(row: EventRow, where: any) {
 }
 
 function matchNote(row: NoteRow, where: any) {
+  if (where.id && !where.id.in.includes(row.id)) return false
   if (where.userId !== undefined && row.userId !== where.userId) return false
   if (where.startDate && !inRange(row.startDate, where.startDate.gte, where.startDate.lte))
     return false
@@ -367,19 +369,15 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
       db.planned = db.planned.filter((row) => !victims.includes(row))
       return { count: victims.length }
     }) as any)
-    vi.mocked(prisma.event.count).mockImplementation(
-      (async ({ where }: any) =>
-        db.events.filter((row) => matchEvent(row, where ?? {})).length) as any
-    )
+    vi.mocked(prisma.event.findMany).mockImplementation((async ({ where }: any) =>
+      db.events.filter((row) => matchEvent(row, where ?? {}))) as any)
     vi.mocked(prisma.event.deleteMany).mockImplementation((async ({ where }: any) => {
       const victims = db.events.filter((row) => matchEvent(row, where ?? {}))
       db.events = db.events.filter((row) => !victims.includes(row))
       return { count: victims.length }
     }) as any)
-    vi.mocked(prisma.calendarNote.count).mockImplementation(
-      (async ({ where }: any) =>
-        db.notes.filter((row) => matchNote(row, where ?? {})).length) as any
-    )
+    vi.mocked(prisma.calendarNote.findMany).mockImplementation((async ({ where }: any) =>
+      db.notes.filter((row) => matchNote(row, where ?? {}))) as any)
     vi.mocked(prisma.calendarNote.deleteMany).mockImplementation((async ({ where }: any) => {
       const victims = db.notes.filter((row) => matchNote(row, where ?? {}))
       db.notes = db.notes.filter((row) => !victims.includes(row))
@@ -498,6 +496,28 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
       ['note-int-1', 'note-out', 'note-other'].sort()
     )
   })
+
+  it.each(['all', 'coach-wattz'])(
+    'deletes only what the preview showed, not what was added since (%s)',
+    async (source) => {
+      const handler = await getHandler()
+      const preview = await handler({ body: rangeBody({ source }) } as any)
+      const date = D('2026-06-10T00:00:00Z')
+      const added = { id: 'added', userId: 'user-1', title: 'New', date, source: 'manual' }
+      db.planned.push({ ...added, externalId: 'adhoc-new' } as any)
+      db.events.push(added as any)
+      db.notes.push({ ...added, startDate: date } as any)
+
+      const deleted = await handler({
+        body: rangeBody({ source, preview: false, ids: preview.ids })
+      } as any)
+
+      expect(deleted.deleted).toEqual(preview.counts)
+      for (const rows of [db.planned, db.events, db.notes]) {
+        expect(rows.map((row) => row.id)).toContain('added')
+      }
+    }
+  )
 
   it.each(['all', 'coach-wattz'])('keeps the workouts of saved templates (%s)', async (source) => {
     const handler = await getHandler()

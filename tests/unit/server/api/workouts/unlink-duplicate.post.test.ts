@@ -68,6 +68,10 @@ vi.mock('../../../../../server/utils/db', () => {
   return { prisma: client }
 })
 
+vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshCompletedDays: vi.fn()
+}))
+
 const copy = (id: string, source: string, duplicateOf: string | null = null) => ({
   id,
   userId: 'user-1',

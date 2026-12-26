@@ -15,7 +15,15 @@ const bodySchema = z.object({
   endDate: z.string().date(), // YYYY-MM-DD
   source: z.enum(['all', 'intervals', 'coach-wattz']).optional().default('all'),
   keyword: z.string().optional(), // Optional title filter
-  preview: z.boolean().default(false)
+  preview: z.boolean().default(false),
+  // The items of the preview. Only these are deleted, not what was added since.
+  ids: z
+    .object({
+      plannedWorkouts: z.array(z.string()),
+      events: z.array(z.string()),
+      notes: z.array(z.string())
+    })
+    .optional()
 })
 
 type BulkDeleteSource = z.infer<typeof bodySchema>['source']
@@ -149,9 +157,6 @@ export default defineEventHandler(async (event) => {
   const noteWhere = buildBulkDeleteNoteWhere(userId, start, end, body.source, body.keyword)
 
   const loadPlannedIdsForSource = async (): Promise<string[]> => {
-    if (body.source === 'all') {
-      return []
-    }
     const candidates = await prisma.plannedWorkout.findMany({
       where: plannedWorkoutWhere,
       select: { id: true, externalId: true }
@@ -159,31 +164,12 @@ export default defineEventHandler(async (event) => {
     return selectPlannedWorkoutIdsForSource(candidates, body.source)
   }
 
-  // Preview Mode: Just Count (same selection rules as deletion)
+  // Preview Mode: Just Read (same selection rules as deletion)
   if (body.preview) {
-    if (body.source === 'all') {
-      const [plannedWorkouts, events, notes] = await Promise.all([
-        prisma.plannedWorkout.count({ where: plannedWorkoutWhere }),
-        prisma.event.count({ where: eventWhere }),
-        prisma.calendarNote.count({ where: noteWhere })
-      ])
-
-      return {
-        success: true,
-        preview: true,
-        counts: {
-          plannedWorkouts,
-          events,
-          notes,
-          total: plannedWorkouts + events + notes
-        }
-      }
-    }
-
     const [plannedIds, events, notes] = await Promise.all([
       loadPlannedIdsForSource(),
-      prisma.event.count({ where: eventWhere }),
-      prisma.calendarNote.count({ where: noteWhere })
+      prisma.event.findMany({ where: eventWhere, select: { id: true } }),
+      prisma.calendarNote.findMany({ where: noteWhere, select: { id: true } })
     ])
 
     return {
@@ -191,19 +177,34 @@ export default defineEventHandler(async (event) => {
       preview: true,
       counts: {
         plannedWorkouts: plannedIds.length,
-        events,
-        notes,
-        total: plannedIds.length + events + notes
+        events: events.length,
+        notes: notes.length,
+        total: plannedIds.length + events.length + notes.length
+      },
+      ids: {
+        plannedWorkouts: plannedIds,
+        events: events.map((row) => row.id),
+        notes: notes.map((row) => row.id)
       }
     }
   }
 
   // Execute Deletions in Transaction (same selection rules as preview)
   try {
+    const previewed = body.ids && new Set(body.ids.plannedWorkouts)
     const plannedDeleteWhere: Prisma.PlannedWorkoutWhereInput =
       body.source === 'all'
-        ? plannedWorkoutWhere
-        : { ...plannedWorkoutWhere, id: { in: await loadPlannedIdsForSource() } }
+        ? { ...plannedWorkoutWhere, ...(body.ids && { id: { in: body.ids.plannedWorkouts } }) }
+        : {
+            ...plannedWorkoutWhere,
+            id: {
+              in: (await loadPlannedIdsForSource()).filter((id) => !previewed || previewed.has(id))
+            }
+          }
+    if (body.ids) {
+      eventWhere.id = { in: body.ids.events }
+      noteWhere.id = { in: body.ids.notes }
+    }
 
     const removedDates = await findPlannedWorkoutDates(plannedDeleteWhere)
 

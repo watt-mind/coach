@@ -5,7 +5,7 @@ const { tx, publish } = vi.hoisted(() => ({
     $queryRaw: vi.fn(),
     workout: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn(), count: vi.fn() },
     planAdherence: { deleteMany: vi.fn() },
-    plannedWorkout: { update: vi.fn() }
+    plannedWorkout: { findFirst: vi.fn(), update: vi.fn() }
   },
   publish: vi.fn()
 }))
@@ -19,7 +19,10 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))
 }))
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { $transaction: vi.fn(async (run: (client: unknown) => unknown) => run(tx)) }
+  prisma: {
+    $transaction: vi.fn(async (run: (client: unknown) => unknown) => run(tx)),
+    user: { findUnique: vi.fn(async () => ({ timezone: 'America/Los_Angeles' })) }
+  }
 }))
 vi.mock('../../../../../server/utils/activity-realtime', () => ({ publishActivityEvent: publish }))
 vi.mock('../../../../../server/utils/nutrition/feature', () => ({
@@ -36,17 +39,32 @@ const complete = async () => {
   return handler({ context: { params: { id: 'new' } }, body: { workoutId: 'activity' } })
 }
 
+// 9 December, 20:00 in Los Angeles
+const evening = new Date('2026-12-10T04:00:00Z')
+
 describe('POST /api/planned-workouts/:id/complete', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     tx.workout.findFirst.mockResolvedValue({
       id: 'activity',
       userId: 'user-1',
+      date: evening,
       duplicateOf: null,
       plannedWorkoutId: 'old'
     })
+    tx.plannedWorkout.findFirst.mockResolvedValue({ id: 'new', date: new Date('2026-12-09') })
     tx.workout.update.mockResolvedValue({ id: 'activity' })
     tx.plannedWorkout.update.mockResolvedValue({ id: 'new' })
+  })
+
+  it('refuses an activity of another local day', async () => {
+    tx.plannedWorkout.findFirst.mockResolvedValue({ id: 'new', date: new Date('2026-12-10') })
+
+    await expect(complete()).rejects.toMatchObject({
+      statusCode: 400,
+      message: 'Workout and planned workout must be on the same day to link.'
+    })
+    expect(tx.workout.update).not.toHaveBeenCalled()
   })
 
   it.each([

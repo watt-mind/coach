@@ -220,6 +220,8 @@
   "detail_toast_deleted": "Allenamento eliminato",
   "detail_toast_deleted_desc": "L'allenamento pianificato è stato rimosso.",
   "toast_removal_pending_desc": "Rimosso da Coach Watts. A breve verrà rimosso anche da Intervals.icu.",
+  "toast_schedule_pending_desc": "Salvato in Coach Watts. La modifica verrà inviata automaticamente a Intervals.icu.",
+  "toast_schedule_conflict_desc": "Salvato in Coach Watts. Risolvi il conflitto di sincronizzazione per inviare la modifica a Intervals.icu.",
   "detail_toast_delete_failed": "Eliminazione non riuscita",
   "detail_toast_delete_failed_desc": "Impossibile eliminare l'allenamento",
   "detail_toast_published": "Pubblicato",
