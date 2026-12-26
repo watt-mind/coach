@@ -1804,13 +1804,7 @@ export const planningTools = (
 
         const titleQuery = args.title_contains?.trim().toLowerCase()
         const filtered = candidates.filter((candidate) => {
-          if (
-            titleQuery &&
-            !candidate.title.toLowerCase().includes(titleQuery) &&
-            !(candidate.description || '').toLowerCase().includes(titleQuery)
-          ) {
-            return false
-          }
+          if (titleQuery && !candidate.title.toLowerCase().includes(titleQuery)) return false
           if (
             args.current_time_of_day &&
             readClock(candidate.startTime) !== readClock(args.current_time_of_day)
@@ -2167,7 +2161,12 @@ export const planningTools = (
       }))
 
       try {
-        await planService.replanStructure(userId, plan_id, finalBlocks)
+        await planService.replanStructure(
+          userId,
+          plan_id,
+          finalBlocks,
+          plan.blocks.map(({ id, updatedAt }: any) => ({ id, updatedAt }))
+        )
         return {
           success: true,
           message: 'Plan structure modified successfully.',
@@ -2176,6 +2175,13 @@ export const planningTools = (
             .join(' -> ')
         }
       } catch (e: any) {
+        if (e.statusCode === 409) {
+          return {
+            success: false,
+            error:
+              'The blocks of this plan were changed in the meantime. Nothing was saved. Read the plan again, then make the change on its current blocks.'
+          }
+        }
         return { success: false, error: e.message }
       }
     }

@@ -89,6 +89,15 @@ describe('POST /api/workouts/manual', () => {
     expect(prisma.plannedWorkout.update).not.toHaveBeenCalled()
   })
 
+  it('refuses an activity on a future day', async () => {
+    const handler = await getHandler()
+
+    await expect(
+      handler({ context: {}, body: { ...body, plannedWorkoutId: null, date: '2999-01-02' } } as any)
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(workoutRepositoryMock.create).not.toHaveBeenCalled()
+  })
+
   it('creates the workout and completes its plan in one call', async () => {
     const handler = await getHandler()
     vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'planned-1' } as any)

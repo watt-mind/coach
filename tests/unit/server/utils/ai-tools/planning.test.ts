@@ -1411,6 +1411,27 @@ describe('planningTools', () => {
       }
     })
 
+    it('does not take a word of the description for the title', async () => {
+      vi.mocked(plannedWorkoutRepository.list).mockResolvedValueOnce([
+        {
+          id: 'pw-a',
+          date: new Date('2026-02-20T00:00:00Z'),
+          title: 'Recovery',
+          description: 'No tempo today'
+        }
+      ] as any)
+
+      const result = await tools.reschedule_planned_workout.execute!(
+        { current_date: '2026-02-20', title_contains: 'Tempo', new_date: '2026-02-21' } as any,
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject({
+        success: false,
+        error: expect.stringContaining('No matching planned workout')
+      })
+    })
+
     it('returns matches when lookup is ambiguous', async () => {
       vi.mocked(plannedWorkoutRepository.list).mockResolvedValueOnce([
         {
@@ -1557,6 +1578,30 @@ describe('planningTools', () => {
           proposed_structure: 'Base (5w) -> Peak (2w)'
         })
       )
+    })
+
+    it('hands over the blocks it read, and says so when they changed meanwhile', async () => {
+      const updatedAt = new Date('2026-02-01T10:00:00Z')
+      vi.mocked(trainingPlanRepository.getById).mockResolvedValue({
+        id: 'plan-1',
+        blocks: [{ id: 'a', name: 'Base', durationWeeks: 4, order: 1, updatedAt }]
+      } as any)
+      vi.mocked(planService.replanStructure).mockRejectedValueOnce(
+        Object.assign(new Error('Reload the page'), { statusCode: 409 })
+      )
+
+      const result = await tools.modify_training_plan_structure.execute!(
+        { plan_id: 'plan-1', operations: [{ type: 'UPDATE', block_id: 'a', name: 'New' }] },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(vi.mocked(planService.replanStructure).mock.lastCall![3]).toEqual([
+        { id: 'a', updatedAt }
+      ])
+      expect(result).toMatchObject({
+        success: false,
+        error: expect.stringContaining('Read the plan again')
+      })
     })
 
     it('returns an error when the plan is not found', async () => {

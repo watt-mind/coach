@@ -92,9 +92,21 @@ describe('formatStructuredPlanForPrompt', () => {
     )
   })
 
-  it('does not number untimed steps, which adherence facts skip', () => {
+  it('numbers steps planned by distance and names the distance', () => {
+    const plan = [
+      { type: 'Active', distance: 100, pace: { value: 1.25, units: 'm/s' } },
+      { type: 'Active', distance: 200, durationSeconds: 160 }
+    ]
+
+    expect(formatStructuredPlanForPrompt(plan, { workoutType: 'Swim' }).split('\n')).toEqual([
+      'Step 1 [Active]: 100 meters @ 1.25 m/s',
+      'Step 2 [Active]: 200 meters (~2m 40s) @ N/A'
+    ])
+  })
+
+  it('does not number open steps, which adherence facts skip', () => {
     const lines = formatStructuredPlanForPrompt([
-      { type: 'Active', distance: 1000 },
+      { type: 'Active' },
       { type: 'Active', durationSeconds: 60 }
     ]).split('\n')
 

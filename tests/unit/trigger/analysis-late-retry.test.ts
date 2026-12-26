@@ -264,7 +264,7 @@ describe.each(analyses)('late retry of an analysis: %s', (name, notFound, run, a
     expect(mocks.publish).toHaveBeenCalledTimes(published)
   })
 
-  it.skipIf(name === 'nutrition')('runs one of two queued jobs', async () => {
+  it('runs one of two queued jobs', async () => {
     mocks.generate.mockResolvedValue(analysis('First'))
 
     // The second job starts once while the first one works and once after it
@@ -273,7 +273,10 @@ describe.each(analyses)('late retry of an analysis: %s', (name, notFound, run, a
       expect(db.row.aiAnalysisStatus).toBe('PROCESSING')
       return analysis('First')
     })
-    await expect(run(at(1))).resolves.toMatchObject({ success: true, workoutId: 'row' })
+    await expect(run(at(1))).resolves.toMatchObject({
+      success: true,
+      [name === 'nutrition' ? 'nutritionId' : 'workoutId']: 'row'
+    })
     await expect(run(at(1))).resolves.toMatchObject({ reason: 'SUPERSEDED' })
 
     expect(mocks.generate).toHaveBeenCalledTimes(1)
@@ -300,7 +303,7 @@ describe.each(analyses)('late retry of an analysis: %s', (name, notFound, run, a
     expect(mocks.generate).not.toHaveBeenCalled()
   })
 
-  it.skipIf(name === 'nutrition')('continues a job whose worker died', async () => {
+  it('continues a job whose worker died', async () => {
     db.row.aiAnalysisStatus = 'PROCESSING'
     mocks.generate.mockResolvedValueOnce(analysis('Restarted'))
     const context = at(1)

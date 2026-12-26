@@ -3,7 +3,7 @@ import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { getSessionRpe } from '../../../shared/training-load'
 import { calculateWorkoutStress } from '../../utils/calculate-workout-stress'
-import { getUserTimezone, parseWorkoutInstant } from '../../utils/date'
+import { getUserLocalDate, getUserTimezone, parseWorkoutInstant } from '../../utils/date'
 import { assertNotOnFutureDay } from '../../utils/planned-workout-completion'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
@@ -123,6 +123,7 @@ export default defineEventHandler(async (event) => {
   if (Number.isNaN(date.getTime())) {
     throw createError({ statusCode: 400, message: 'Invalid date' })
   }
+  assertNotOnFutureDay({ date: getUserLocalDate(timezone, date) }, timezone)
 
   try {
     // Create a manual workout entry

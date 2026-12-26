@@ -15,6 +15,7 @@ import {
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { checkQuota } from '../server/utils/quotas/engine'
+import { holdsNutrients } from '../server/utils/nutrition/totals'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { userAllowsAutomaticAi } from '../server/utils/ai-consent'
@@ -290,16 +291,18 @@ export async function runAnalyzeNutrition(
   logger.log('Starting nutrition analysis', { nutritionId })
 
   try {
-    if (
-      isRetryAttempt(context) &&
-      !(await nutritionRepository.updateAnalysis(
-        nutritionId,
-        getStartableAnalysisStatuses(context),
-        {
-          aiAnalysisStatus: 'PROCESSING'
-        }
-      ))
-    ) {
+    // Only a later attempt of the same job may continue what is PROCESSING. Another queued job finds
+    // the entry claimed or done, and stops before it costs a call to the model. NOT_STARTED is an
+    // automatic run, or an entry whose food changed while the job was waiting.
+    const claimed = await nutritionRepository.updateAnalysis(
+      nutritionId,
+      isRetryAttempt(context) ? getStartableAnalysisStatuses(context) : ['NOT_STARTED', 'PENDING'],
+      { aiAnalysisStatus: 'PROCESSING' }
+    )
+    if (!claimed) {
+      if (!isRetryAttempt(context) && !(await nutritionRepository.getByIdInternal(nutritionId))) {
+        throw new AbortTaskRunError('Nutrition record not found')
+      }
       logger.log('Nutrition analysis was taken over by a newer run', { nutritionId })
       return SUPERSEDED_RUN_RESULT
     }
@@ -313,12 +316,9 @@ export async function runAnalyzeNutrition(
 
     if (payload.source === 'AUTOMATIC' && !(await userAllowsAutomaticAi(nutrition.userId))) {
       logger.log('Skipping nutrition analysis: AI permission withdrawn', { nutritionId })
-      // A first attempt has written nothing, and the athlete may have started one themselves.
-      if (isRetryAttempt(context)) {
-        await nutritionRepository.updateAnalysis(nutritionId, ['PROCESSING'], {
-          aiAnalysisStatus: 'NOT_STARTED'
-        })
-      }
+      await nutritionRepository.updateAnalysis(nutritionId, ['PROCESSING'], {
+        aiAnalysisStatus: 'NOT_STARTED'
+      })
       return { success: true, skipped: true, reason: 'AI_PERMISSION_WITHDRAWN' }
     }
 
@@ -384,11 +384,6 @@ export async function runAnalyzeNutrition(
         return { success: false, reason: 'QUOTA_EXCEEDED' }
       }
       throw quotaError
-    }
-
-    // Update nutrition status to PROCESSING (a later attempt has done so above)
-    if (!isRetryAttempt(context)) {
-      await nutritionRepository.updateStatus(nutritionId, 'PROCESSING')
     }
 
     logger.log('Nutrition data fetched', {
@@ -607,13 +602,12 @@ ${formatAthleteIdentity(athlete)}
   let totalItems = 0
 
   for (const meal of meals) {
-    if (
-      nutritionData[meal] &&
-      Array.isArray(nutritionData[meal]) &&
-      nutritionData[meal].length > 0
-    ) {
+    // Plain drinks are saved with the snacks. They count in the water of the day, not as a meal.
+    const mealItems = (Array.isArray(nutritionData[meal]) ? nutritionData[meal] : []).filter(
+      (item: any) => item?.entryType !== 'HYDRATION' || holdsNutrients(item)
+    )
+    if (mealItems.length > 0) {
       mealCount++
-      const mealItems = nutritionData[meal]
       totalItems += mealItems.length
 
       prompt += `\n**${meal.charAt(0).toUpperCase() + meal.slice(1)}** (${mealItems.length} items):\n`

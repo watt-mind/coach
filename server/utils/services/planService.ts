@@ -98,7 +98,7 @@ export const planService = {
     userId: string,
     planId: string,
     newBlockConfigs: any[],
-    baseBlocks?: Array<{ id: string; updatedAt: string }>
+    baseBlocks?: Array<{ id: string; updatedAt: string | Date }>
   ) {
     const timezone = await getUserTimezone(userId)
     const today = getUserLocalDate(timezone)

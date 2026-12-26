@@ -10,6 +10,10 @@ function toNumber(value: unknown): number {
   return Number.isFinite(n) ? n : 0
 }
 
+/** A sports drink or a shake is food as well as fluid. */
+export const holdsNutrients = (item: any) =>
+  ['calories', 'protein', 'carbs', 'fat'].some((key) => Number(item?.[key]) > 0)
+
 /**
  * A plain "oz" is a weight unless the item is a drink. The names are English only: athletes using
  * the other app languages log drinks in millilitres.

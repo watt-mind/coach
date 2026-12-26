@@ -70,7 +70,8 @@ function getScoringWeights(windowType?: string) {
 
 /**
  * Finds the window a recommendation is for. Several windows of the same type can exist on one day,
- * so an exact key match is tried before falling back to the type.
+ * so an exact key match is tried before falling back to the type, where the first one that has not
+ * ended counts.
  */
 function findWindow(targetContext: any, windowType?: string) {
   if (!windowType) return targetContext?.nextFuelingWindow
@@ -81,6 +82,9 @@ function findWindow(targetContext: any, windowType?: string) {
 
   return (
     progress.find((entry) => entry?.windowKey === windowType) ||
+    progress.find(
+      (entry) => entry?.type === windowType && !(new Date(entry.endTime).getTime() < Date.now())
+    ) ||
     progress.find((entry) => entry?.type === windowType) ||
     targetContext?.nextFuelingWindow
   )
@@ -111,9 +115,13 @@ function getDayRemainingCarbs(targetContext: any): number | undefined {
  * window in isolation could add up to a day well past its own target.
  */
 function resolveTargetCarbs(targetContext: any, window: any, requested?: number | null): number {
-  const target = [requested, window?.unmetCarbs, targetContext?.suggestedIntakeNow?.carbs].find(
-    (value) => typeof value === 'number' && Number.isFinite(value)
-  )
+  const target = [
+    requested,
+    // Also counts what was eaten shortly before the window
+    window?.requiredCarbs,
+    window?.unmetCarbs,
+    targetContext?.suggestedIntakeNow?.carbs
+  ].find((value) => typeof value === 'number' && Number.isFinite(value))
   return Math.min(
     Math.max(0, Math.round(target ?? 0)),
     getDayRemainingCarbs(targetContext) ?? Infinity
@@ -326,6 +334,8 @@ export const mealRecommendationService = {
 
     try {
       const targetContext = await metabolicService.getMealTargetContext(userId, date)
+      const windowKey: string | undefined = findWindow(targetContext, windowType)?.windowKey
+      const window = windowKey ?? windowType
 
       const settings = await prisma.userNutritionSettings.findUnique({
         where: { userId },
@@ -376,7 +386,7 @@ export const mealRecommendationService = {
       })
 
       if (!forceLlm) {
-        const catalogOptions = await this.selectFromCatalog(context, scope, windowType, {
+        const catalogOptions = await this.selectFromCatalog(context, scope, window, {
           carbs: targetCarbs,
           protein: targetProtein,
           kcal: targetKcal
@@ -396,23 +406,17 @@ export const mealRecommendationService = {
           return {
             recommendationId: recommendation.id,
             runId: runId || null,
+            windowKey,
             ...result
           }
         }
       }
 
-      const llmResult = await this.generateLlmRecommendation(
-        userId,
-        date,
-        context,
-        scope,
-        windowType,
-        {
-          carbs: targetCarbs,
-          protein: targetProtein,
-          kcal: targetKcal
-        }
-      )
+      const llmResult = await this.generateLlmRecommendation(userId, date, context, scope, window, {
+        carbs: targetCarbs,
+        protein: targetProtein,
+        kcal: targetKcal
+      })
 
       await prisma.nutritionRecommendation.update({
         where: { id: recommendation.id },
@@ -426,6 +430,7 @@ export const mealRecommendationService = {
       return {
         recommendationId: recommendation.id,
         runId: runId || null,
+        windowKey,
         ...llmResult
       }
     } catch (error) {

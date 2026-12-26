@@ -86,7 +86,10 @@ describe('workoutTools', () => {
       await tools.get_recent_workouts.execute!({ days: 7 }, {} as any)
 
       expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!.where).toEqual({
-        date: { gte: new Date('2026-03-02T00:00:00Z') }
+        date: {
+          gte: new Date('2026-03-02T00:00:00Z'),
+          lte: new Date('2026-03-08T23:59:59.999Z')
+        }
       })
       vi.useRealTimers()
     })
@@ -1072,10 +1075,29 @@ describe('workoutTools', () => {
       expect(result).toEqual({ error: 'Planned workout not found.' })
       expect(prisma.plannedWorkout.findFirst).toHaveBeenCalledWith({
         where: { id: 'pw-other-user', userId },
-        select: { id: true }
+        select: { id: true, date: true }
       })
       expect(workoutRepository.create).not.toHaveBeenCalled()
       expect(prisma.plannedWorkout.update).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['an activity', '2999-01-02', undefined],
+      ['a plan', '2026-04-02', 'pw-later']
+    ])('does not record %s of a future day as done', async (_name, date, planned_workout_id) => {
+      vi.mocked(workoutRepository.create).mockClear()
+      vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({
+        id: 'pw-later',
+        date: new Date('2999-01-02T00:00:00Z')
+      } as any)
+
+      const result = await tools.create_manual_workout.execute(
+        { title: 'Tomorrow', date, duration_seconds: 1800, planned_workout_id },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject({ error: expect.stringContaining('future day') })
+      expect(workoutRepository.create).not.toHaveBeenCalled()
     })
 
     it('generates unique externalIds even when called in the same millisecond', async () => {

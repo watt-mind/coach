@@ -529,6 +529,41 @@ describe('mealRecommendationService', () => {
       }
     )
 
+    it('counts food eaten shortly before a window', async () => {
+      const window = { ...ride, unmetCarbs: 240, requiredCarbs: 120 }
+      const [option]: any[] = await mealRecommendationService.selectFromCatalog(
+        contextFor(window, 500),
+        'MEAL',
+        'INTRA_WORKOUT'
+      )
+
+      expect(option.totals.carbs).toBe(120)
+    })
+
+    it('takes the next window of a type, not one that is over', async () => {
+      const preWorkout = (key: number, startsInHours: number, requiredCarbs: number) => ({
+        type: 'PRE_WORKOUT',
+        windowKey: `PRE_WORKOUT#${key}`,
+        startTime: new Date(Date.now() + startsInHours * 3_600_000).toISOString(),
+        endTime: new Date(Date.now() + (startsInHours + 1) * 3_600_000).toISOString(),
+        requiredCarbs
+      })
+      vi.mocked(metabolicService.getMealTargetContext).mockResolvedValue({
+        nextFuelingWindow: null,
+        windowProgress: [preWorkout(1, -9, 30), preWorkout(2, 1, 80)]
+      } as any)
+      const recommend = (windowType: string): Promise<any> =>
+        mealRecommendationService.getRecommendations(userId, date, { scope: 'MEAL', windowType })
+
+      const next = await recommend('PRE_WORKOUT')
+      expect(next.windowKey).toBe('PRE_WORKOUT#2')
+      expect(next.options[0].totals.carbs).toBe(80)
+
+      const named = await recommend('PRE_WORKOUT#1')
+      expect(named.windowKey).toBe('PRE_WORKOUT#1')
+      expect(named.options[0].totals.carbs).toBe(30)
+    })
+
     it('serves a four hour ride as hourly portions', async () => {
       const options: any[] = await mealRecommendationService.selectFromCatalog(
         contextFor(ride, 500),
