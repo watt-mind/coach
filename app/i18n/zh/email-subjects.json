@@ -1,0 +1,9 @@
+{
+  "SubscriptionStarted": "欢迎使用 Coach Watts {value}！",
+  "CoachInvite": "{value} 邀请你加入 Coach Watts",
+  "TeamInvite": "在 Coach Watts 上加入 {value}",
+  "WorkoutReceived": "训练已记录（{value}）",
+  "WorkoutAnalysisReady": "{value} 的分析已完成",
+  "ThresholdUpdateDetected": "检测到新阈值（{value}）",
+  "DailyRecommendation": "今日训练（{value}）"
+}

@@ -72,6 +72,28 @@ describe('dispatch consent revalidation', () => {
     )
   })
 
+  it('queues a localized subscription subject for the purchased tier', async () => {
+    vi.stubEnv('DISABLE_EMAILS', 'true')
+    user.uiLanguage = 'de-DE'
+    vi.mocked(prisma.emailDelivery.create).mockImplementation((async ({ data }: any) => ({
+      ...row,
+      ...data
+    })) as any)
+    const result = await EmailDeliveryService.runSendEmail({
+      userId: user.id,
+      templateKey: 'SubscriptionStarted',
+      eventKey: 'subscription',
+      audience: 'TRANSACTIONAL',
+      subject: 'Welcome to Coach Watts SUPPORTER!',
+      props: { tier: 'SUPPORTER' }
+    })
+    expect(result?.status).toBe('QUEUED')
+    expect(vi.mocked(prisma.emailDelivery.create).mock.calls[0]![0].data.subject).toBe(
+      'Willkommen bei Coach Watts Supporter!'
+    )
+    expect(send).not.toHaveBeenCalled()
+  })
+
   for (const status of ['QUEUED', 'FAILED']) {
     for (const gate of ['global', 'template', 'status', 'suppression']) {
       it(`suppresses ${status} after ${gate} changes following queueing`, async () => {

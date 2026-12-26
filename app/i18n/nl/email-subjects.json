@@ -1,0 +1,9 @@
+{
+  "SubscriptionStarted": "Welkom bij Coach Watts {value}!",
+  "CoachInvite": "{value} heeft je uitgenodigd voor Coach Watts",
+  "TeamInvite": "Word lid van {value} op Coach Watts",
+  "WorkoutReceived": "Training vastgelegd – {value}",
+  "WorkoutAnalysisReady": "Je analyse van {value} staat klaar",
+  "ThresholdUpdateDetected": "Nieuwe drempelwaarde gevonden – {value}",
+  "DailyRecommendation": "Training van vandaag – {value}"
+}

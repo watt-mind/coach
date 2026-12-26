@@ -1,0 +1,9 @@
+{
+  "SubscriptionStarted": "Üdvözlünk a Coach Watts {value} csomagban!",
+  "CoachInvite": "{value} meghívott a Coach Watts platformra",
+  "TeamInvite": "Csatlakozz a(z) {value} csapathoz a Coach Watts platformon",
+  "WorkoutReceived": "Edzés rögzítve – {value}",
+  "WorkoutAnalysisReady": "Elkészült az edzés elemzése – {value}",
+  "ThresholdUpdateDetected": "Új küszöbértéket észleltünk – {value}",
+  "DailyRecommendation": "Mai edzésajánlás – {value}"
+}

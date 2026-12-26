@@ -1,0 +1,9 @@
+{
+  "SubscriptionStarted": "Welcome to Coach Watts {value}!",
+  "CoachInvite": "{value} invited you to Coach Watts",
+  "TeamInvite": "Join {value} on Coach Watts",
+  "WorkoutReceived": "Workout logged — {value}",
+  "WorkoutAnalysisReady": "Your analysis is ready for {value}",
+  "ThresholdUpdateDetected": "New threshold detected — {value}",
+  "DailyRecommendation": "Today’s training — {value}"
+}

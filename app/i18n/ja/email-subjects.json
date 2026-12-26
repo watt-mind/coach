@@ -1,0 +1,9 @@
+{
+  "SubscriptionStarted": "Coach Watts {value} へようこそ！",
+  "CoachInvite": "{value} さんから Coach Watts への招待が届きました",
+  "TeamInvite": "Coach Watts で {value} に参加しましょう",
+  "WorkoutReceived": "トレーニングを記録しました（{value}）",
+  "WorkoutAnalysisReady": "{value} の分析が完了しました",
+  "ThresholdUpdateDetected": "新しい閾値を検出しました（{value}）",
+  "DailyRecommendation": "今日のトレーニング（{value}）"
+}
