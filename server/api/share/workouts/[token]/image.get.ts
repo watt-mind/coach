@@ -101,7 +101,8 @@ export default defineEventHandler(async (event) => {
       return cachedPngBuffer
     }
 
-    const renderWorkout = workout.streams
+    const needsSamples = workout.streams?.hasMapOrHeartRate
+    const renderWorkout = needsSamples
       ? await attachStreamToWorkout(workout, { series: ['latlng', 'heartrate'] })
       : workout
     const pngBuffer = await imageGenerator.generateWorkoutImage(renderWorkout as any, {
@@ -110,7 +111,7 @@ export default defineEventHandler(async (event) => {
       ratio
     })
     const cacheable =
-      !workout.streams ||
+      !needsSamples ||
       renderWorkout.streams?.latlng?.length ||
       renderWorkout.streams?.heartrate?.length
     if (cacheable) {

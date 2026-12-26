@@ -432,6 +432,20 @@ describe('workoutStreamRepository', () => {
         expect(rawSqlOf(v2 ? 0 : 1)).toContain('AS "hasVelocity"')
       }
     )
+    it.each([
+      [true, true],
+      [true, false],
+      [false, true],
+      [false, false]
+    ])('projects map or heart rate presence from V2 %s, expected %s', async (v2, present) => {
+      if (!v2) vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([])
+      vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([
+        { id: 's', workoutId: 'w', hasData: true, hasMapOrHeartRate: present }
+      ])
+      const result = await workoutStreamRepository.findByWorkoutId('w', { fields: [] })
+      expect(result).toMatchObject({ hasMapOrHeartRate: present, latlng: null, heartrate: null })
+      expect(rawSqlOf(v2 ? 0 : 1)).toContain('AS "hasMapOrHeartRate"')
+    })
     it('never selects a series column: it probes usability in SQL instead', async () => {
       vi.mocked(prisma.$queryRaw).mockResolvedValue([
         {

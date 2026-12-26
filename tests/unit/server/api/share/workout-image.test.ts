@@ -86,7 +86,7 @@ describe('GET /api/share/workouts/[token]/image', () => {
       vi.mocked(workoutRepository.getById).mockResolvedValue({ id: 'w' } as any)
       vi.mocked(getCachedWorkoutImage).mockResolvedValue(null)
       vi.mocked(attachStreamToWorkout)
-        .mockResolvedValueOnce({ id: 'w', streams: { id: 's' } } as any)
+        .mockResolvedValueOnce({ id: 'w', streams: { id: 's', hasMapOrHeartRate: true } } as any)
         .mockResolvedValueOnce({ id: 'w', streams } as any)
       vi.mocked(imageGenerator.generateWorkoutImage).mockResolvedValue(Buffer.from('fallback'))
       await handler({ params: { token: 'link' } } as any)
@@ -99,6 +99,31 @@ describe('GET /api/share/workouts/[token]/image', () => {
       )
     }
   )
+  it('caches a power-only recording without trying to load unavailable samples', async () => {
+    const handler = await getHandler()
+    prismaMock.shareToken.findUnique.mockResolvedValue({
+      resourceType: 'WORKOUT',
+      user: {},
+      resourceId: 'indoor',
+      userId: 'owner'
+    })
+    vi.mocked(workoutRepository.getById).mockResolvedValue({ id: 'indoor' } as any)
+    vi.mocked(getCachedWorkoutImage).mockResolvedValue(null)
+    vi.mocked(attachStreamToWorkout).mockResolvedValueOnce({
+      id: 'indoor',
+      streams: { id: 's', hasMapOrHeartRate: false }
+    } as any)
+    const png = Buffer.from('power')
+    vi.mocked(imageGenerator.generateWorkoutImage).mockResolvedValue(png)
+    await handler({ params: { token: 'link' } } as any)
+    expect(setCachedWorkoutImage).toHaveBeenCalledWith(expect.any(String), png)
+    expect(attachStreamToWorkout).toHaveBeenCalledOnce()
+    expect(setResponseHeaderMock).toHaveBeenCalledWith(
+      expect.anything(),
+      'Cache-Control',
+      'public, max-age=86400'
+    )
+  })
   it('returns a png buffer and sets headers for workouts with gps data', async () => {
     const handler = await getHandler()
     const pngBuffer = Buffer.from('png-binary')
@@ -123,7 +148,9 @@ describe('GET /api/share/workouts/[token]/image', () => {
       }
     } as any)
     vi.mocked(attachStreamToWorkout)
-      .mockImplementationOnce(async (workout) => ({ ...workout, streams: { id: 's' } }) as any)
+      .mockImplementationOnce(
+        async (workout) => ({ ...workout, streams: { id: 's', hasMapOrHeartRate: true } }) as any
+      )
       .mockImplementationOnce(
         async (workout) =>
           ({
