@@ -5,6 +5,7 @@ import { publishActivityEvent } from '../../../../../server/utils/activity-realt
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 import { pbDetectionService } from '../../../../../server/utils/services/pbDetectionService'
+import { prisma } from '../../../../../server/utils/db'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 
 // Hoisted so the globals exist when the handler module is evaluated.
@@ -17,6 +18,7 @@ const db = vi.hoisted(() => {
     workouts: [] as any[],
     planned: {} as any,
     failPlanUpdate: false,
+    user: {} as any,
     bests: [] as any[],
     streams: {} as Record<string, any>,
     history: [] as any[]
@@ -50,8 +52,12 @@ vi.mock('../../../../../server/utils/db', () => {
   const matches = (row: any, where: any) =>
     Object.entries(where).every(([key, value]) => row[key] === value)
   const client: any = {
-    $queryRaw: vi.fn(),
+    $queryRaw: vi.fn(async () => [{ isDuplicate: false }]),
     $executeRaw: vi.fn(),
+    user: {
+      findUnique: vi.fn(async () => ({ ...db.user })),
+      update: vi.fn(async ({ data }) => Object.assign(db.user, data, { updatedAt: new Date() }))
+    },
     fitFile: { deleteMany: vi.fn() },
     personalBest: {
       findMany: vi.fn(async ({ where }) => db.bests.filter((b) => matches(b, where))),
@@ -119,6 +125,7 @@ describe('DELETE /api/workouts/:id', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
     db.failPlanUpdate = false
+    db.user = { personalBestsBackfilledAt: null }
     db.planned = { ...completed }
     db.workouts = [workout('a', 'plan-1'), workout('copy', 'plan-1', true)]
   })
@@ -223,6 +230,23 @@ describe('DELETE /api/workouts/:id', () => {
       expect(db.history).toEqual([])
     })
 
+    it('has the next profile read rebuild the records when the job never starts', async () => {
+      const backfilledAt = new Date('2026-01-01')
+      db.user = { personalBestsBackfilledAt: backfilledAt }
+      let duringDispatch: unknown
+      vi.mocked(dispatchTask).mockImplementationOnce(async () => {
+        duringDispatch = db.user.personalBestsBackfilledAt
+        return { id: 'run-1' } as any
+      })
+
+      await remove('spike')
+
+      expect(duringDispatch).toBeNull()
+      expect(vi.mocked(dispatchTask).mock.calls[0]![1]).toMatchObject({
+        clearedMarker: { backfilledAt, clearedAt: db.user.updatedAt }
+      })
+    })
+
     it('clears the record when no remaining workout supports it', async () => {
       db.streams = { spike: ride(2000) }
 
@@ -262,6 +286,7 @@ describe('DELETE /api/workouts/:id', () => {
 
       expect(db.bests).toEqual(before)
       expect(dispatchTask).not.toHaveBeenCalled()
+      expect(prisma.user.update).not.toHaveBeenCalled()
     })
   })
 })

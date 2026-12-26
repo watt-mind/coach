@@ -478,7 +478,7 @@
   "preset_regression-line_name": "Линия тренда",
   "preset_regression-line_desc": "Добавить линию наилучшего соответствия, показывающую общую связь.",
   "preset_system-readiness-performance_name": "Готовность и результат",
-  "preset_system-readiness-performance_desc": "Сравните готовность в этот день с показанным результатом или нагрузкой.",
+  "preset_system-readiness-performance_desc": "Сравните готовность в этот день с показанным результатом.",
   "preset_system-sleep-recovery_name": "Сон и восстановление",
   "preset_system-sleep-recovery_desc": "Приносит ли дополнительный сон лучшее восстановление.",
   "preset_system-wellness-load-correlation_name": "Самочувствие и нагрузка",
@@ -726,6 +726,7 @@
   "series_power_hr_ratio_stream": "Отношение мощности к пульсу",
   "series_sleep_duration": "Длительность сна",
   "series_sleep_score": "Оценка сна",
+  "series_readiness": "Готовность",
   "series_recovery_score": "Оценка восстановления",
   "series_weight": "Вес",
   "series_fitness_ctl": "Тренированность (CTL)",
@@ -878,5 +879,6 @@
   "preset_source_zones": "Зоны тренировки",
   "preset_source_intervals": "Интервалы тренировки",
   "comparison_choose_workouts": "Выбрать тренировки",
-  "builder_toast_field_required": "Выберите поле для каждого показателя."
+  "builder_toast_field_required": "Выберите поле для каждого показателя.",
+  "browser_more_workouts": "Показаны последние {shown} из {total} тренировок. Уточните поиск или фильтры, чтобы найти более ранние."
 }

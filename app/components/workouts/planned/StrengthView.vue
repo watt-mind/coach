@@ -31,7 +31,7 @@
     <div v-if="activeTab === 'edit' && allowEdit" class="space-y-4">
       <StrengthExercisesEditor
         :structured-workout="workout.structuredWorkout"
-        :exercises="workout.structuredWorkout?.exercises || []"
+        :exercises="workout.structuredWorkout?.exercises || noExercises"
         :owner-scope="workout.ownerScope"
         :initial-duration-sec="workout.durationSec"
         :initial-tss="workout.tss"
@@ -355,6 +355,8 @@
     normalizeStrengthBlocks(props.workout.structuredWorkout || {})
   )
   const summary = computed(() => summarizeStrengthBlocks(blocks.value))
+  // A new list on each render would reset the editor and lose what was added.
+  const noExercises: any[] = []
   const isStepDetailsOpen = ref(false)
   const selectedStep = ref<StrengthBlockStep | null>(null)
 

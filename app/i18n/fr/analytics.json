@@ -478,7 +478,7 @@
   "preset_regression-line_name": "Courbe de tendance",
   "preset_regression-line_desc": "Ajouter une droite d'ajustement pour révéler la relation globale.",
   "preset_system-readiness-performance_name": "Disponibilité vs performance",
-  "preset_system-readiness-performance_desc": "Comparez la disponibilité du jour à la performance ou à la charge réalisée.",
+  "preset_system-readiness-performance_desc": "Comparez la disponibilité du jour à la performance réalisée.",
   "preset_system-sleep-recovery_name": "Sommeil vs récupération",
   "preset_system-sleep-recovery_desc": "Voyez si dormir plus améliore vraiment la récupération de cet athlète.",
   "preset_system-wellness-load-correlation_name": "Bien-être vs charge",
@@ -726,6 +726,7 @@
   "series_power_hr_ratio_stream": "Puissance/FC",
   "series_sleep_duration": "Durée du sommeil",
   "series_sleep_score": "Score de sommeil",
+  "series_readiness": "Disponibilité",
   "series_recovery_score": "Score de récupération",
   "series_weight": "Poids",
   "series_fitness_ctl": "Condition (CTL)",
@@ -878,5 +879,6 @@
   "preset_source_zones": "Zones de la séance",
   "preset_source_intervals": "Intervalles de la séance",
   "comparison_choose_workouts": "Choisir des séances",
-  "builder_toast_field_required": "Choisissez un champ pour chaque métrique."
+  "builder_toast_field_required": "Choisissez un champ pour chaque métrique.",
+  "browser_more_workouts": "Les {shown} séances les plus récentes sur {total} sont affichées. Affinez la recherche ou les filtres pour trouver les plus anciennes."
 }

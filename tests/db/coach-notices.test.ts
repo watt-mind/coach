@@ -347,6 +347,16 @@ describe('proactive alerts (CW-1383)', () => {
     })
     // Recorded as another sport, so it is not linked
     await athlete('trained', missedSessions, '2026-11-07T10:00:00Z')
+    await athlete('ill-in-chat', {
+      ...missedSessions,
+      journeyEvents: {
+        create: {
+          timestamp: new Date('2026-11-06T10:00:00Z'),
+          eventType: 'WELLNESS_CHECK',
+          category: 'FATIGUE'
+        }
+      }
+    })
     await athlete('ill', {
       ...missedSessions,
       calendarNotes: {
@@ -362,5 +372,20 @@ describe('proactive alerts (CW-1383)', () => {
 
     await run(proactiveAlertsCron, MONDAY)
     expect(await notified()).toEqual(['missed'])
+  })
+
+  it('sees the sick note of today in a zone where the day begins before the one of UTC', async () => {
+    const auckland = { ...missedSessions, timezone: 'Pacific/Auckland' }
+    const note = (date: string) => ({
+      calendarNotes: {
+        create: { startDate: day(date), title: 'Flu', category: 'SICK', externalId: 'note' }
+      }
+    })
+    await athlete('fit', auckland)
+    await athlete('ill', { ...auckland, ...note('2026-11-09') })
+    await athlete('later', { ...auckland, ...note('2026-11-10') })
+
+    await run(proactiveAlertsCron, '2026-11-08T20:25:00Z')
+    expect(await notified()).toEqual(['fit', 'later'])
   })
 })

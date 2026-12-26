@@ -1,4 +1,3 @@
-import { sportFamily } from '../../shared/sport-family'
 import { formatDateUTC } from './date'
 import { isKeySession } from './proactive-alerts'
 
@@ -13,8 +12,9 @@ type ChangedSession = {
   date: string
 }
 export type PlanChange = ChangedSession &
+  // The times are only there when the session gets another one.
   (
-    | { action: 'MOVE'; to: string }
+    | { action: 'MOVE'; to: string; startTime?: string | null; fromTime?: string | null }
     | { action: 'SKIP' }
     | {
         action: 'SHORTEN'
@@ -30,11 +30,11 @@ export interface PlanSession {
   date: Date
   title: string
   type: string | null
-  startTime?: string | null
   category: string | null
   durationSec: number | null
   tss: number | null
   workIntensity: number | null
+  startTime: string | null
   /** Last day of its training week. */
   weekEnd: Date
 }
@@ -46,30 +46,26 @@ export interface ProposalInputs {
   planSessions: PlanSession[]
   /** Local days with any open planned session but rest, also outside the plan. */
   plannedDays: Set<string>
-  /** Days of missed key sessions that no workout stands in for. */
-  missedDays: Set<string>
+  /** Missed key sessions that no workout stands in for. */
+  missedIds: Set<string>
+  /** Open sessions that a workout which is not linked to them stands in for. */
+  doneIds: Set<string>
   /** Local days (yyyy-MM-dd) with a visible workout. */
   trainedDays: Set<string>
   /** Local days with a hard workout, or with an open key session ahead, also outside the plan. */
   hardDays: Set<string>
   /** Local days on which the athlete has logged an illness or injury. */
   unwellDays: Set<string>
+  /** Last days of the illnesses and injuries that were entered with an end. */
+  unwellEnds: Set<string>
   /** On holiday at some point in the last week. */
   isAway: boolean
   /** Days with a holiday, illness or injury in the calendar, also those still to begin. */
   blockedDays: Set<string>
   /** Days of races and other events. */
   eventDays: Set<string>
-  /** Days of the week (0 = Sunday) the athlete can train; null when they never said. */
-  availableWeekdays: Set<number> | null
-  localTime?: string
-  availability?: {
-    dayOfWeek: number
-    morning?: boolean
-    afternoon?: boolean
-    evening?: boolean
-    slots?: unknown
-  }[]
+  /** The start time of the session on another day; undefined when that day has no room for it. */
+  findStart: (session: PlanSession, date: Date) => string | null | undefined
   /** TSS of the visible workouts of the last 7 and the last 28 days. */
   weekTss: number
   monthTss: number
@@ -120,30 +116,50 @@ function shorten(session: PlanSession, factor: number): PlanChange | null {
   return { ...describe(session), action: 'SHORTEN', fromSec, toSec, fromTss: tss, toTss }
 }
 
-/** The sessions a proposal may change: not rest, a race, or anything on the day of an event. */
-function changeable({ planSessions, eventDays }: ProposalInputs, from: Date, days: number) {
+/** The sessions a proposal may change: not rest, done, a race, or anything on the day of an event. */
+function changeable(
+  { planSessions, doneIds, eventDays }: ProposalInputs,
+  from: Date,
+  days: number
+) {
   const until = plus(from, days)
   return planSessions.filter(
     (session) =>
       session.date >= from &&
       session.date < until &&
+      !doneIds.has(session.id) &&
       !isRest(session) &&
       !isRace(session) &&
       !eventDays.has(day(session.date))
   )
 }
 
-function whenUnwell(inputs: ProposalInputs): PlanChange[] {
-  const { today, unwellDays, trainedDays } = inputs
-  if (!unwellDays.has(day(today)) && !unwellDays.has(day(plus(today, -1)))) return []
-  let restDays = REST_DAYS_WHEN_UNWELL
-  // An illness entered for longer, up to a week
-  while (restDays < MAX_REST_DAYS && unwellDays.has(day(plus(today, restDays)))) restDays++
+/** Whether the athlete is ill or injured, or was until yesterday. */
+export const isUnwell = ({ today, unwellDays }: ProposalInputs) =>
+  [-1, 0].some((days) => unwellDays.has(day(plus(today, days))))
 
-  const skipped = changeable(inputs, today, restDays)
-    .filter(({ date }) => !trainedDays.has(day(date)))
-    .map((session): PlanChange => ({ ...describe(session), action: 'SKIP' }))
+function whenUnwell(inputs: ProposalInputs): PlanChange[] {
+  const { today, unwellDays, unwellEnds } = inputs
+  if (!isUnwell(inputs)) return []
+  const isUnwellOn = (days: number) => unwellDays.has(day(plus(today, days)))
+  const countOn = (days: number) => {
+    while (days < MAX_REST_DAYS && isUnwellOn(days)) days++
+    return days
+  }
+  let restDays = countOn(0)
+  // Nobody knows yet how long an illness without an entered end lasts.
+  if (!unwellEnds.has(day(plus(today, restDays - 1)))) {
+    restDays = countOn(Math.max(restDays, REST_DAYS_WHEN_UNWELL))
+  }
+
+  const skipped = changeable(inputs, today, restDays).map((session): PlanChange => ({
+    ...describe(session),
+    action: 'SKIP'
+  }))
+  // It goes on after the days off, so the return is not to plan yet.
+  if (isUnwellOn(restDays)) return skipped
   const eased = changeable(inputs, plus(today, restDays), EASY_DAYS_AFTER)
+    .filter(({ date }) => !unwellDays.has(day(date)))
     .map((session) => shorten(session, EASY_FACTOR))
     .filter((change) => change !== null)
   return [...skipped, ...eased]
@@ -151,6 +167,7 @@ function whenUnwell(inputs: ProposalInputs): PlanChange[] {
 
 function afterLowWeek(inputs: ProposalInputs): PlanChange[] {
   const { today, planSessions, trainedDays, weekTss, monthTss } = inputs
+  if (isUnwell(inputs)) return []
   const missed = planSessions.filter(
     (session) =>
       session.date < today &&
@@ -170,50 +187,8 @@ function afterLowWeek(inputs: ProposalInputs): PlanChange[] {
   return next.map((session) => shorten(session, factor)).filter((change) => change !== null)
 }
 
-function minutes(time: string) {
-  const [hour, minute] = time.split(':').map(Number)
-  return hour! * 60 + minute!
-}
-
-/** Moving a session keeps its original local start time. */
-function fitsAvailability(inputs: ProposalInputs, target: Date, session: PlanSession) {
-  const earliest =
-    day(target) === day(inputs.today) && inputs.localTime ? minutes(inputs.localTime) : 0
-  const start = session.startTime ? minutes(session.startTime) : null
-  const length = (session.durationSec ?? 0) / 60
-  if (start !== null && start < earliest) return false
-  if ((start ?? earliest) + length > 1440) return false
-  const schedule = inputs.availability?.find((d) => d.dayOfWeek === target.getUTCDay())
-  if (!schedule) return true
-  if (!Array.isArray(schedule.slots) || !schedule.slots.length) {
-    return (
-      (schedule.morning && (start ?? earliest) < 720) ||
-      (schedule.afternoon && (start === null || start >= 720) && (start ?? earliest) < 1020) ||
-      (schedule.evening && (start === null || start >= 1020))
-    )
-  }
-  return schedule.slots.some((slot) => {
-    if (typeof slot?.startTime !== 'string') return false
-    const from = minutes(slot.startTime)
-    const at = start ?? Math.max(earliest, from)
-    if (!(at >= from && at + length <= from + Number(slot.duration))) return false
-    const types = slot.activityTypes
-    const family = sportFamily(session.type)
-    return (
-      !Array.isArray(types) ||
-      !types.length ||
-      types.some(
-        (type: string) =>
-          type === session.type ||
-          (family && typeof type === 'string' && sportFamily(type) === family)
-      )
-    )
-  })
-}
-
 function afterMissedSession(inputs: ProposalInputs): PlanChange[] {
-  const { today, planSessions, plannedDays, trainedDays, hardDays, eventDays, availableWeekdays } =
-    inputs
+  const { today, planSessions, plannedDays, trainedDays, hardDays, eventDays } = inputs
   // Without any workout the sync may have stopped, so nothing says that the session was missed.
   if (![0, 1, 2, 3, 4, 5, 6, 7].some((days) => trainedDays.has(day(plus(today, -days))))) return []
   const [missed] = planSessions
@@ -221,7 +196,7 @@ function afterMissedSession(inputs: ProposalInputs): PlanChange[] {
       (session) =>
         session.date < today &&
         session.date >= plus(today, -MISSED_WITHIN_DAYS) &&
-        inputs.missedDays.has(day(session.date)) &&
+        inputs.missedIds.has(session.id) &&
         isKeySession(session) &&
         !isRace(session)
     )
@@ -236,13 +211,14 @@ function afterMissedSession(inputs: ProposalInputs): PlanChange[] {
     // In its own week, so that the week gets no harder than planned
     if (target > missed.weekEnd) break
     if (isTaken(target) || inputs.blockedDays.has(day(target))) continue
-    if (!fitsAvailability(inputs, target, missed)) continue
-    if (availableWeekdays && !availableWeekdays.has(target.getUTCDay())) continue
     if ([-1, 1].some((days) => hardDays.has(day(plus(target, days))))) continue
     if ([-2, -1, 0, 1, 2].some((days) => eventDays.has(day(plus(target, days))))) continue
     // A day without training stays in the days around it
     if ([-3, -2, -1, 1, 2, 3].every((days) => isTaken(plus(target, days)))) continue
-    return [{ ...describe(missed), action: 'MOVE', to: day(target) }]
+    const startTime = inputs.findStart(missed, target)
+    if (startTime === undefined) continue
+    const times = startTime !== missed.startTime && { startTime, fromTime: missed.startTime }
+    return [{ ...describe(missed), action: 'MOVE', to: day(target), ...times }]
   }
   return []
 }

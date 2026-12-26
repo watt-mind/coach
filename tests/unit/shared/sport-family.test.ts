@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { sportFamily, sportProfileMatches } from '../../../shared/sport-family'
+import {
+  selectableSports,
+  sportFamily,
+  sportProfileMatches,
+  sportSearchFilter,
+  sportTypeFilter
+} from '../../../shared/sport-family'
 import { workoutTypeMatchesPlan } from '../../../server/utils/planned-workout-linking'
 import { getSportSettingsForActivity } from '../../../app/utils/sportSettings'
 
@@ -17,7 +23,11 @@ describe('sport family', () => {
     ['cycling', 'ride'],
     ['swimming', 'swim'],
     ['running', 'virtualrun'],
-    ['gravelride', 'ride']
+    ['gravelride', 'ride'],
+    ['gym', 'weighttraining'],
+    ['weighttraining', 'strength'],
+    ['row', 'rowing'],
+    ['virtualrow', 'rowing']
   ])('matches a %s activity with a planned %s', (workout, plan) => {
     expect(workoutTypeMatchesPlan(workout, plan)).toBe(true)
   })
@@ -25,9 +35,23 @@ describe('sport family', () => {
   it.each([
     ['cycling', 'run'],
     ['swimming', 'ride'],
-    ['training', 'ride']
+    ['training', 'ride'],
+    ['workout', 'weighttraining'],
+    ['yoga', 'gym'],
+    ['gym', 'rowing']
   ])('keeps a %s activity from a planned %s', (workout, plan) => {
     expect(workoutTypeMatchesPlan(workout, plan)).toBe(false)
+  })
+
+  it('searches a sport by all of its names, and tennis without table tennis', () => {
+    const word = (contains: string) => ({ type: { contains, mode: 'insensitive' } })
+    expect(sportSearchFilter('Rowing')).toEqual({ OR: [word('row')] })
+    expect(sportSearchFilter('WeightTraining')).toEqual({
+      OR: ['gym', 'weight', 'strength', 'resistance'].map(word)
+    })
+    expect(sportSearchFilter('Tennis')).toEqual({ ...word('tennis'), NOT: word('table') })
+    expect(sportSearchFilter('TableTennis')).toEqual(word('TableTennis'))
+    expect(sportSearchFilter('Ride')).toEqual(word('Ride'))
   })
 
   it('does not take motorcycling for cycling', () => {
@@ -64,4 +88,17 @@ describe('sport family', () => {
 it('links old weight training imports to gym sessions', () => {
   expect(workoutTypeMatchesPlan('weighttraining', 'gym')).toBe(true)
   expect(workoutTypeMatchesPlan('gym', 'weighttraining')).toBe(true)
+})
+
+describe('sport selector', () => {
+  it('offers rowing once and finds it under its former name too', () => {
+    expect(selectableSports(['Rowing', 'Run', 'Row'])).toEqual(['Rowing', 'Run'])
+    expect(selectableSports(['Row'])).toEqual(['Rowing'])
+    expect(sportTypeFilter('Rowing')).toEqual({ type: { in: ['Rowing', 'Row'] } })
+    expect(sportTypeFilter('Run')).toEqual({
+      type: { in: ['Run', 'TrailRun', 'VirtualRun'] }
+    })
+    expect(sportTypeFilter('VirtualRun')).toEqual({ type: 'VirtualRun' })
+    expect(sportTypeFilter('all')).toBeUndefined()
+  })
 })

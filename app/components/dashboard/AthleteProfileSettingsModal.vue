@@ -463,7 +463,7 @@
       return userStore.profile.recentBodyFat != null
         ? formatNumber(userStore.profile.recentBodyFat, 1) + '%'
         : '?'
-    if (key === 'recovery') return (userStore.profile.recentRecoveryScore || '?') + '%'
+    if (key === 'recovery') return (userStore.profile.recentRecoveryScore ?? '?') + '%'
     if (key === 'readiness') {
       const readiness = userStore.profile.recentReadiness
       return readiness != null

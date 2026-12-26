@@ -1,3 +1,4 @@
+import { formatSleepQuality } from '../../../shared/sleep-quality'
 import { getStressScore, getStressScoreUnit } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 import { getWorkoutIcon } from '../../utils/activity-types'
@@ -313,7 +314,7 @@ export default defineEventHandler(async (event) => {
         })
       }
       if (entry.sleepQuality) {
-        description.push(`Sleep: ${entry.sleepQuality}/10`)
+        description.push(`Sleep: ${formatSleepQuality(entry.sleepQuality)}`)
       }
       if (entry.sleepHours) {
         details.push({

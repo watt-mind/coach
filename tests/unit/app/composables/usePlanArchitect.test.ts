@@ -378,6 +378,40 @@ describe('usePlanArchitect saving new items', () => {
     expect(architect.hasUnsavedChanges.value).toBe(true)
   })
 
+  it('repeats a save without an answer as it was, and then saves the later edits (CW-1446)', async () => {
+    insertWeekWithWorkout()
+    const tempWeekId = weeks()[1].id
+    server.failArchitect = true
+    await save()
+    architect.draftPlan.value.name = 'Edited after the failure'
+
+    server.failArchitect = false
+    await save()
+
+    const [first, repeated, later] = server.architectBodies
+    expect(repeated).toEqual(first)
+    expect(first.blocks[0].weeks[1].id).toBe(tempWeekId)
+    expect(later).toMatchObject({ name: 'Edited after the failure', revision: 'revision-2' })
+    expect(later.blocks[0].weeks[1].id).toBe('db-1')
+    expect(server.created).toEqual(['db-1', 'db-2'])
+    expect(architect.hasUnsavedChanges.value).toBe(false)
+
+    architect.draftPlan.value.name = 'Third name'
+    await save()
+    expect(server.architectBodies).toHaveLength(4)
+  })
+
+  it('repeats nothing that the server refused, and sends one save at a time (CW-1446)', async () => {
+    server.plan.revision = 'other tab'
+    architect.draftPlan.value.name = 'Refused'
+    await Promise.all([save(), save()])
+    expect(server.architectBodies).toHaveLength(1)
+
+    architect.draftPlan.value.name = 'Next'
+    await save()
+    expect(server.architectBodies.map((body) => body.name)).toEqual(['Refused', 'Next'])
+  })
+
   it('keeps the edits of an older editor, and never saves them over the newer plan (CW-1441)', async () => {
     server.plan.revision = 'loaded'
     api.response.value = structuredClone(server.plan)
@@ -519,6 +553,23 @@ describe('usePlanArchitect saving new items', () => {
     })
   })
 
+  it('tells a workout without a load from one with a load of zero (CW-1460)', async () => {
+    weeks()[0].workouts.push(
+      { id: 'none', dayIndex: 0, title: 'None', type: 'Ride', durationSec: 3600, tss: null },
+      { id: 'zero', dayIndex: 1, title: 'Zero', type: 'Ride', durationSec: 3600, tss: 0 }
+    )
+    architect.openWorkoutEditor('week-1', 0, weeks()[0].workouts[0])
+    architect.editingWorkout.value.title = 'Renamed'
+    architect.applyWorkoutEditor()
+    await save()
+
+    const sent = server.architectBodies[0].blocks[0].weeks[0].workouts
+    expect(sent.map((workout: any) => [workout.title, workout.tss])).toEqual([
+      ['Renamed', null],
+      ['Zero', 0]
+    ])
+  })
+
   it('puts the copy after the weeks of an active plan that have begun (CW-1425)', () => {
     const plan = architect.draftPlan.value
     plan.isTemplate = false
@@ -570,6 +621,27 @@ describe('usePlanArchitect saving new items', () => {
 
     it('keeps a load entered in the same edit', () => {
       expect(edit({ durationMinutes: 30, tss: 45 }).tss).toBe(45)
+    })
+
+    it.each([
+      ['follows the length when it was calculated', 40, {}, 20],
+      ['stays when somebody chose it', 55, {}, 55],
+      ['is the one entered in the same edit', 40, { tss: 35 }, 35]
+    ])('the load of a strength session %s (CW-1461)', (_name, tss, changes, expected) => {
+      const structuredWorkout = { blocks: [{ steps: [{ name: 'Squat', sets: 3 }] }] }
+      const workout = architect.addWorkoutFromTemplate('week-1', 0, {
+        title: 'Gym',
+        durationSec: 3600,
+        tss,
+        structuredWorkout
+      })
+      architect.openWorkoutEditor('week-1', 0, workout)
+      Object.assign(architect.editingWorkout.value, { durationMinutes: 30, ...changes })
+      architect.applyWorkoutEditor()
+      expect(weeks()[0].workouts.find((entry: any) => entry.id === workout!.id)).toMatchObject({
+        durationSec: 1800,
+        tss: expected
+      })
     })
 
     it('changes nothing but the title for a new title, also with odd seconds', () => {

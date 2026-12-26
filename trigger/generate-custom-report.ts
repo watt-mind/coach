@@ -1,5 +1,5 @@
 import { knownIntake } from '../shared/nutrition-intake'
-import { storedSportTypes } from '../app/utils/activity-types'
+import { reportActivityTypes } from '../app/utils/activity-types'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
@@ -263,7 +263,7 @@ export const generateCustomReportTask = task({
 
       if (config.dataType === 'workouts' || config.dataType === 'both') {
         const where = config.workoutTypes?.length
-          ? { type: { in: storedSportTypes(config.workoutTypes) } }
+          ? { type: { in: config.workoutTypes.flatMap(reportActivityTypes) } }
           : undefined
         if (isCount && config.dataType === 'both') {
           // "Last N" counts nutrition days here, and the workouts are the ones of those days.

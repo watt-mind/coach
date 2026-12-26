@@ -100,7 +100,8 @@ jobs:
       - name: Prepare e2e env (per-run project + ports)
         run: |
           E2E_PROJECT="coach-e2e-${GITHUB_RUN_ID}"
-          PORT_BASE=$(( 10000 + (GITHUB_RUN_ID % 5000) * 4 ))
+          # Not below 11000: fetch and Chromium refuse port 10080.
+          PORT_BASE=$(( 11000 + (GITHUB_RUN_ID % 5000) * 4 ))
           E2E_PORT="$PORT_BASE"
           E2E_PG_PORT=$(( PORT_BASE + 1 ))
           E2E_REDIS_PORT=$(( PORT_BASE + 2 ))

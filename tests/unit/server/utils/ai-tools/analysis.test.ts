@@ -7,7 +7,9 @@ import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 import { checkQuota } from '../../../../../server/utils/quotas/engine'
 import { prisma } from '../../../../../server/utils/db'
 import {
+  addOpenLoad,
   calculatePMCForDateRange,
+  getCurrentFitnessSummary,
   getInitialPMCValues,
   calculateProjectedPMC
 } from '../../../../../server/utils/training-stress'
@@ -48,6 +50,9 @@ vi.mock('../../../../../server/utils/db', () => {
 vi.mock('../../../../../server/utils/training-stress', () => ({
   calculatePMCForDateRange: vi.fn(async () => []),
   getInitialPMCValues: vi.fn(async () => ({ ctl: 0, atl: 0 })),
+  // Nothing is recorded unless a test says so
+  getCurrentFitnessSummary: vi.fn(async () => ({ ctl: 0, atl: 0, day: null })),
+  addOpenLoad: vi.fn(),
   calculateProjectedPMC: vi.fn()
 }))
 
@@ -68,6 +73,23 @@ describe('analysisTools', () => {
   })
 
   describe('analyze_training_load', () => {
+    it('totals the whole of today, also workouts stored at noon that is still ahead', async () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-12-26T09:00:00Z'))
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
+
+      await tools.analyze_training_load.execute!(
+        { start_date: '2026-12-26' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+      vi.useRealTimers()
+
+      expect(workoutRepository.getForUser).toHaveBeenCalledWith(
+        userId,
+        expect.objectContaining({ endDate: new Date('2026-12-26T23:59:59.999Z') })
+      )
+    })
+
     it('should calculate aggregated metrics', async () => {
       const mockWorkouts = [
         { tss: 50, durationSec: 3600 },
@@ -245,6 +267,7 @@ describe('analysisTools', () => {
       beforeEach(async () => {
         const actual = await vi.importActual<any>('../../../../../server/utils/training-stress')
         vi.mocked(calculateProjectedPMC).mockImplementation(actual.calculateProjectedPMC)
+        vi.mocked(addOpenLoad).mockImplementation(actual.addOpenLoad)
         vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 50, atl: 50 })
         vi.mocked(prisma.workout.findMany).mockResolvedValue([])
         const calendar = [
@@ -262,6 +285,34 @@ describe('analysisTools', () => {
           )) as any)
         vi.mocked(prisma.user.findUnique).mockResolvedValue(null)
         vi.mocked(prisma.workout.findFirst).mockResolvedValue(null)
+      })
+
+      const recordedToday = () =>
+        vi.mocked(getCurrentFitnessSummary).mockResolvedValueOnce({
+          ctl: 60,
+          atl: 40,
+          day: new Date('2026-03-03T00:00:00Z')
+        } as any)
+
+      it("starts from today's recorded loads", async () => {
+        vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 0, atl: 0 })
+        vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+        recordedToday()
+
+        const result = await forecast({ start_date: '2026-03-04', end_date: '2026-03-04' })
+
+        expect(result.predictions).toEqual([
+          { date: '2026-03-04', ctl: 58.6, atl: 34.3, tsb: 24.3 }
+        ])
+      })
+
+      it('simulates rest for an empty schedule', async () => {
+        const range = { start_date: '2026-03-04', end_date: '2026-03-04' }
+        const calendar = await forecast(range)
+        const rest = await forecast({ ...range, planned_workouts: [] })
+
+        expect(rest.predictions[0].atl).toBeLessThan(50)
+        expect(calendar.predictions[0].atl).toBeGreaterThan(50)
       })
 
       it('counts the training between today and a later start', async () => {

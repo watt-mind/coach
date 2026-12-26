@@ -88,6 +88,65 @@ const strengthBlocksPayload = [
 ]
 
 describe('PATCH /api/workouts/planned/:id/structure', () => {
+  it('replaces the steps of an older structure with the saved exercises', async () => {
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+      id: 'workout-1',
+      userId: 'user-1',
+      type: 'WeightTraining',
+      durationSec: 600,
+      syncStatus: 'LOCAL_ONLY',
+      structuredWorkout: { steps: [{ type: 'Active', name: 'Mobility', durationSeconds: 600 }] },
+      user: { ftp: 250 }
+    } as any)
+    vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
+      workout: { id: 'workout-1', date: new Date() }
+    } as any)
+    vi.mocked(syncManualPlannedWorkoutStructureToIntervalsIfSynced).mockResolvedValue({
+      synced: false,
+      sync_status: 'LOCAL_ONLY'
+    })
+
+    await (
+      await getHandler()
+    )({ params: { id: 'workout-1' }, body: { blocks: strengthBlocksPayload } } as any)
+
+    const written = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall![0] as any
+    expect(written.structure.steps ?? []).toEqual([])
+    expect(written.structure.blocks).toHaveLength(1)
+  })
+
+  it.each([
+    ['exercises', { exercises: [{ name: 'Bench Press', sets: 3, reps: '8' }] }, ['Bench Press']],
+    ['blocks', { blocks: [] }, []]
+  ])('replaces the stored exercises with the sent %s', async (_name, body, names) => {
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+      id: 'workout-1',
+      userId: 'user-1',
+      type: 'WeightTraining',
+      durationSec: 600,
+      syncStatus: 'LOCAL_ONLY',
+      structuredWorkout: {
+        blocks: strengthBlocksPayload,
+        exercises: [{ name: 'Back Squat', sets: 2, reps: '5' }]
+      },
+      user: { ftp: 250 }
+    } as any)
+    vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
+      workout: { id: 'workout-1', date: new Date() }
+    } as any)
+    vi.mocked(syncManualPlannedWorkoutStructureToIntervalsIfSynced).mockResolvedValue({
+      synced: false,
+      sync_status: 'LOCAL_ONLY'
+    })
+
+    await (
+      await getHandler()
+    )({ params: { id: 'workout-1' }, body } as any)
+
+    const written = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall![0] as any
+    expect(written.structure.exercises.map((exercise: any) => exercise.name)).toEqual(names)
+  })
+
   it.each([
     ['12345', 1, 'pending'],
     ['12345', 0, 'local'],
@@ -197,6 +256,8 @@ describe('PATCH /api/workouts/planned/:id/structure', () => {
     it('saves the edited description and moves the messages with the steps', async () => {
       await patchText('Bring two bottles\n\n- 30m 60%')
       expect(written().extra.description).toBe('Bring two bottles')
+      // A description saved meanwhile moves no revision, so the write checks the text itself.
+      expect(written().expectedDescription).toBe('Bring water')
       expect(written().structure.messages).toEqual([{ timestamp: 1350, text: 'Push' }])
     })
 
@@ -209,6 +270,7 @@ describe('PATCH /api/workouts/planned/:id/structure', () => {
     it('leaves the description alone for clients that do not send the opened text', async () => {
       await patchText('- 30m 60%', { openedText: undefined })
       expect(written().extra).not.toHaveProperty('description')
+      expect(written()).not.toHaveProperty('expectedDescription')
     })
   })
 

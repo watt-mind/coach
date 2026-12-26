@@ -1,12 +1,16 @@
 import { isDeepStrictEqual } from 'node:util'
 import { isHydrationLikeItem } from '../nutrition/totals'
-import { mealTypeForSlotName } from '../nutrition/meal-pattern'
 import { createError } from 'h3'
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { prisma } from '../db'
-import { getTimestampDateKey, getUserTimezone, parseDateTimeInTimezone } from '../date'
+import {
+  getTimestampDateKey,
+  getUserTimezone,
+  parseDateTimeInTimezone,
+  getUserLocalDate
+} from '../date'
 import { eatingDateKey } from '../nutrition/eating-day'
-import { creditedWindow } from '../nutrition/logged-window'
+import { creditedWindowOfItem, slotOfLoggedItem } from '../nutrition/logged-window'
 import { mealShare, parseQuantity } from '../../../shared/meal-share'
 import {
   dailyBaseWindowKey,
@@ -75,52 +79,6 @@ function toDateKey(value: unknown) {
   const parsed = new Date(value as any)
   if (Number.isNaN(parsed.getTime())) return ''
   return parsed.toISOString().slice(0, 10)
-}
-
-/** How well a slot fits a logged item by its name; 0 when it is the slot of another meal. */
-function slotFit(window: any, item: any) {
-  const key = String(window.windowKey || dailyBaseWindowKey(window.slotName || window.label))
-  const slug = key.split(':')[1] || ''
-  const name = String(window.slotName || slug.replace(/-/g, ' ')).toLowerCase()
-  const itemName = String(item.name || '')
-    .trim()
-    .toLowerCase()
-  if (name && [name, slug.replace(/-/g, ' ')].some((slot) => itemName.startsWith(`[${slot}]`))) {
-    return 3
-  }
-
-  // The logged meal is one of the plural Nutrition arrays ('snacks'), slots are singular ('snack').
-  const mealType = String(item.mealType || '').toLowerCase()
-  const slotMealType = mealTypeForSlotName(name)
-  // "After dinner snack" is a snack: a dinner does not fit it because its name mentions one.
-  if (slotMealType) return slotMealType === mealType ? 2 : 0
-  if (mealType && slug.includes(mealType.replace(/s$/, ''))) return 2
-  // Athletes name slots in their own words. A name that tells no meal leaves it to the time.
-  return 1
-}
-
-/**
- * The one daily slot that a logged item belongs to. A slot of the meal the athlete chose wins over
- * the time of the item. Else it is, of those open at its time, the one whose name fits best, and of
- * equal ones the one that started last.
- */
-function slotOfLoggedItem(windows: any[], item: any) {
-  const startOf = (window: any) => new Date(window.startTime).getTime()
-  const distance = (window: any) =>
-    Math.max(startOf(window) - item.at, item.at - new Date(window.endTime).getTime(), 0)
-  const daily = windows.filter((window) => window?.type === 'DAILY_BASE')
-  const ofChosenMeal =
-    item.mealType === 'snacks' ? [] : daily.filter((window) => slotFit(window, item) >= 2)
-
-  return (ofChosenMeal.length ? ofChosenMeal : daily.filter((window) => distance(window) === 0))
-    .map((window) => ({ window, fit: slotFit(window, item) }))
-    .filter(({ fit }) => fit > 0)
-    .sort(
-      (a, b) =>
-        b.fit - a.fit ||
-        distance(a.window) - distance(b.window) ||
-        startOf(b.window) - startOf(a.window)
-    )[0]?.window
 }
 
 function normalizeIngredientName(value: unknown) {
@@ -343,13 +301,15 @@ export const nutritionPlanService = {
   },
 
   normalizeMealPayload(meal: any) {
+    const total = (value: unknown, unit: string) => parseQuantity(value, unit) ?? 0
     const normalizedTotals = {
-      carbs: toFiniteNumber(meal?.totals?.carbs ?? meal?.carbs),
-      protein: toFiniteNumber(meal?.totals?.protein ?? meal?.protein),
-      kcal: toFiniteNumber(
-        meal?.totals?.kcal ?? meal?.totals?.calories ?? meal?.kcal ?? meal?.calories
+      carbs: total(meal?.totals?.carbs ?? meal?.carbs, 'g'),
+      protein: total(meal?.totals?.protein ?? meal?.protein, 'g'),
+      kcal: total(
+        meal?.totals?.kcal ?? meal?.totals?.calories ?? meal?.kcal ?? meal?.calories,
+        'kcal'
       ),
-      fat: toFiniteNumber(meal?.totals?.fat ?? meal?.fat)
+      fat: total(meal?.totals?.fat ?? meal?.fat, 'g')
     }
 
     // These say that the draft picked the meal; one that is saved here was chosen.
@@ -875,6 +835,14 @@ export const nutritionPlanService = {
         })
       }
 
+      // The sessions changed since the window was offered. A past day is only recorded.
+      if (!window && dayWindows.length > 0 && dayStartUtc >= getUserLocalDate(timezone)) {
+        throw createError({
+          statusCode: 409,
+          message: `This day has no ${key} window any more. Nothing was saved. Ask for new meal recommendations. Its windows now: ${dayWindows.map((other) => resolveWindowKey(other)).join(', ')}.`
+        })
+      }
+
       const windowKey = window ? resolveWindowKey(window) : key
       if (resolved.some((other) => other.key === windowKey)) continue
       resolved.push({ ...assignment, key: windowKey, window })
@@ -1018,7 +986,9 @@ export const nutritionPlanService = {
     userId: string,
     startDate: Date,
     endDate: Date,
-    attempt = 1
+    attempt = 1,
+    /** Days that got meals, also in an earlier attempt, which has saved them already. */
+    createdDays = new Set<string>()
   ): Promise<any> {
     // Days are enumerated at UTC midnights: eachDayOfInterval steps host-local midnights,
     // which drifts against the UTC date keys the meals are stored under whenever the server
@@ -1195,6 +1165,13 @@ export const nutritionPlanService = {
         data: pendingCreates,
         skipDuplicates: true
       })
+      for (const meal of pendingCreates) createdDays.add(toDateKey(meal.date))
+    }
+    // Food can already be logged for a window that is still open, also on the day before it.
+    const reconcileCreatedDays = async () => {
+      for (const dateKey of createdDays) {
+        await this.reconcileAfterChange(userId, toDayStartUtc(dateKey))
+      }
     }
 
     // A sub-range regeneration must not wipe the summary of the untouched days. Each plan
@@ -1210,16 +1187,17 @@ export const nutritionPlanService = {
         madeFrom: weekPlan.updatedAt
       })
       if (!saved) {
-        if (attempt === WRITE_ATTEMPTS) throw mealChangedError()
-        return this.generateDraftPlan(userId, startDate, endDate, attempt + 1)
+        if (attempt === WRITE_ATTEMPTS) {
+          await reconcileCreatedDays()
+          throw mealChangedError()
+        }
+        return this.generateDraftPlan(userId, startDate, endDate, attempt + 1, createdDays)
       }
     }
 
-    const createdDays = new Set(pendingCreates.map((meal) => toDateKey(meal.date)))
+    await reconcileCreatedDays()
     for (const dateKey of nutritionByDate.keys()) {
       const day = toDayStartUtc(dateKey)
-      // Food of today can already be logged for a window that is still open.
-      if (createdDays.has(dateKey)) await this.reconcileAfterChange(userId, day)
       try {
         await this.syncNutritionLocksForDate(userId, day)
       } catch (error) {
@@ -1284,10 +1262,11 @@ export const nutritionPlanService = {
         )
         if (!hasNutrients && isHydrationLikeItem(item)) return false
 
-        if (relevantWindow.type === 'DAILY_BASE') {
-          return slotOfLoggedItem(windows, item) === relevantWindow
-        }
-        return creditedWindow(nearbyWindows, item.at) === relevantWindow
+        if (creditedWindowOfItem(windows, item, nearbyWindows) !== relevantWindow) return false
+        // The progress also counts food for the open slot of another meal. It does not complete it.
+        return (
+          relevantWindow.type !== 'DAILY_BASE' || slotOfLoggedItem(windows, item) === relevantWindow
+        )
       }) || null
     )
   },
@@ -1617,7 +1596,7 @@ export const nutritionPlanService = {
         // Ingredients come from AI-generated mealJson, so a quantity of 'two' is possible.
         // `Number(x || 0)` guards null but not that, and a single NaN propagates through every
         // later `+=` for the ingredient - the whole aggregated row renders as NaN.
-        const quantity = (parseQuantity(ingredient?.quantity) ?? 0) * allocationRatio
+        const quantity = (parseQuantity(ingredient?.quantity, unit) ?? 0) * allocationRatio
         const existing = grouped.get(key)
 
         if (!existing) {

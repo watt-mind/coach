@@ -5,7 +5,7 @@ import { z } from 'zod/v3'
 import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { plannedWorkoutRepository } from '../repositories/plannedWorkoutRepository'
-import { getPendingSyncStatus } from '../structured-workout-persistence'
+import { updatePlannedWorkoutForUser } from '../planned-workout-service'
 import { attachStreamToWorkout } from '../repositories/workoutStreamRepository'
 import {
   getStartOfDaysAgoUTC,
@@ -18,6 +18,7 @@ import {
 } from '../../utils/date'
 import type { AiSettings } from '../ai-user-settings'
 import { assertNotOnFutureDay, getLastBegunDay } from '../planned-workout-completion'
+import { assertLoggedOnPlanDay } from '../planned-workout-linking'
 import { currentZoneTimes } from '../training-metrics'
 import type { McpToolRuntimeContext } from '../mcp/types'
 import { hasProtectedIntervalsTags, mergeWorkoutTags } from '../workout-tags'
@@ -30,6 +31,7 @@ import { enqueueWorkoutAnalysis } from '../workout-analysis-enqueue'
 import {
   isAnalysisInProgress,
   isAnalysisOutdated,
+  noteText,
   replacesAnalyzedNote
 } from '../../../shared/analysis-status'
 import {
@@ -48,6 +50,7 @@ import {
   getActualIntervalsSourceForAnalysis
 } from '../workout-analysis-facts'
 import { isRunningCadenceFamily, resolveCadenceUnit, workoutCadence } from '../../../shared/cadence'
+import { sportSearchFilter } from '../../../shared/sport-family'
 
 // get_workout_details output is an allowlist: whole records carry provider payloads
 // (rawJson), share tokens and GPS data that must not reach the model or chat history.
@@ -287,7 +290,7 @@ export const workoutTools = (
       const where: any = { date: { lte: getEndOfLocalDateUTC(timezone, lastDay) } }
 
       if (type) {
-        where.type = { contains: type, mode: 'insensitive' }
+        where.AND = [sportSearchFilter(type)]
       }
 
       if (days) {
@@ -353,24 +356,53 @@ export const workoutTools = (
         .nonnegative()
         .optional()
         .describe('Number of matches to skip for the next page'),
-      relative_position: z.enum(['last', 'prev', 'next']).optional()
+      relative_position: z
+        .enum(['last', 'prev', 'next'])
+        .optional()
+        .describe(
+          "'prev' or 'next' finds the sessions before or after the workout_id (or the date), nearest first; 'last' the most recent ones. Other filters still apply."
+        )
     }),
-    execute: async ({ workout_id, title_search, type, date, limit = 5, offset = 0 }) => {
+    execute: async ({
+      workout_id,
+      title_search,
+      type,
+      date,
+      relative_position,
+      limit = relative_position ? 1 : 5,
+      offset = 0
+    }) => {
       const where: any = {}
 
-      if (workout_id) where.id = workout_id
+      if (workout_id && !relative_position) where.id = workout_id
       if (title_search) where.title = { contains: title_search, mode: 'insensitive' }
-      if (type) where.type = { contains: type, mode: 'insensitive' }
+      if (type) where.AND = [sportSearchFilter(type)]
       if (date) {
         const start = getStartOfLocalDateUTC(timezone, date)
         const end = getEndOfLocalDateUTC(timezone, date)
 
         if (!Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime())) {
-          where.date = {
-            gte: start,
-            lte: end
-          }
+          // With a direction, the day is where the search starts from.
+          if (relative_position === 'next') where.date = { gt: end }
+          else if (relative_position === 'prev') where.date = { lt: start }
+          else where.date = { gte: start, lte: end }
         }
+      }
+
+      const isForward = relative_position === 'next'
+      if (workout_id && (relative_position === 'prev' || isForward)) {
+        const anchor = await workoutRepository.getById(workout_id, userId, {
+          select: { id: true, date: true }
+        })
+        if (!anchor) return { error: 'Workout not found' }
+        const direction = isForward ? 'gt' : 'lt'
+        delete where.date
+        where.OR = [
+          { date: { [direction]: anchor.date } },
+          { date: anchor.date, id: { [direction]: anchor.id } }
+        ]
+      } else if (isForward && !where.date) {
+        return { error: "'next' needs a workout_id or a date to start from." }
       }
 
       const [workouts, total] = await Promise.all([
@@ -378,6 +410,8 @@ export const workoutTools = (
           limit,
           offset,
           where,
+          // The repository lists the newest first
+          ...(isForward && { orderBy: [{ date: 'asc' }, { id: 'asc' }] as any }),
           select: {
             id: true,
             date: true,
@@ -746,7 +780,12 @@ export const workoutTools = (
             const nextNotes = merge(workout.notes)
             await workoutRepository.update(
               workout_id,
-              { notes: nextNotes, notesUpdatedAt: new Date() },
+              {
+                notes: nextNotes,
+                ...(noteText(nextNotes) === noteText(workout.notes)
+                  ? {}
+                  : { notesUpdatedAt: new Date() })
+              },
               { notes: workout.notes }
             )
             if (replacesAnalyzedNote(workout, nextNotes)) {
@@ -760,16 +799,17 @@ export const workoutTools = (
               ? await plannedWorkoutRepository.getById(workout_id, userId)
               : null
             if (!plan) return refuseWrite({ error: 'Workout not found' })
-            await plannedWorkoutRepository.update(
-              workout_id,
+            // Like the workout editor: the session becomes the athlete's, and its race and
+            // published event follow.
+            await updatePlannedWorkoutForUser(
               userId,
+              workout_id,
+              { description: merge(plan.description) },
               {
-                description: merge(plan.description),
-                modifiedLocally: true,
-                syncStatus: getPendingSyncStatus(plan.syncStatus)
-              },
-              undefined,
-              { description: plan.description, syncStatus: plan.syncStatus }
+                publishLocal: false,
+                returnPendingOnSyncError: true,
+                expectedDescription: plan.description
+              }
             )
           }
           return { success: true, message: `Workout notes update prepared (${mode}).` }
@@ -987,6 +1027,8 @@ export const workoutTools = (
       }
 
       try {
+        const checkPlan = (plan: { date: Date }) =>
+          assertLoggedOnPlanDay({ date: parsedDate, entered: date }, plan, timezone)
         assertNotOnFutureDay({ date: getUserLocalDate(timezone, parsedDate) }, timezone)
         if (planned_workout_id) {
           const planned = await prisma.plannedWorkout.findFirst({
@@ -997,6 +1039,7 @@ export const workoutTools = (
             return refuseWrite({ error: 'Planned workout not found.' })
           }
           assertNotOnFutureDay(planned, timezone)
+          checkPlan(planned)
         }
 
         const data = {
@@ -1014,7 +1057,7 @@ export const workoutTools = (
           sessionRpe: getSessionRpe(rpe, duration_seconds),
           plannedWorkoutId: planned_workout_id || null
         }
-        const workout = await workoutRepository.create(data, { completePlanned: true })
+        const workout = await workoutRepository.create(data, { completePlanned: true, checkPlan })
 
         try {
           await calculateWorkoutStress(workout.id, userId)

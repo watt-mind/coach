@@ -11,9 +11,13 @@ import {
   LOAD_HISTORY_DAYS,
   loadRowsForRange
 } from '../../utils/training-stress'
+import { findFirstLoadDay } from '../../utils/analytics/pmc-series'
 
 const DEFAULT_DAYS = 90
-/** Covers the Fitness "All Time" period; larger values are clamped (CW-1010). */
+/**
+ * The Fitness "All Time" period; larger values are clamped (CW-1010). A longer history is shown
+ * from its first day.
+ */
 const MAX_DAYS = 3650
 
 function parseDays(value: unknown): number | 'YTD' {
@@ -36,7 +40,7 @@ defineRouteMeta({
         in: 'query',
         schema: { type: ['integer', 'string'], default: 90 },
         description:
-          'Positive number of days (values above 3650 are clamped to 3650), or YTD. Defaults to 90.'
+          'Positive number of days, or YTD. 3650 or more means all time: at least 3650 days, and further back to the first record. Defaults to 90.'
       }
     ],
     responses: {
@@ -121,11 +125,19 @@ export default defineEventHandler(async (event) => {
   } else {
     // Start date is relative to TODAY, regardless of extended end date (to keep window consistent)
     startDate.setUTCDate(startDate.getUTCDate() - (days - 1))
+    if (days === MAX_DAYS) {
+      const firstRecord = await findFirstLoadDay(userId, timezone)
+      if (firstRecord && firstRecord < startDate) startDate = firstRecord
+    }
   }
   startDate.setUTCHours(0, 0, 0, 0) // Start from beginning of the start day (UTC)
 
+  // The last seven days are counted even when the chart starts later, as after January 1.
+  const weekStart = addDays(getUserLocalDate(timezone), -6)
+  const firstDay = startDate < weekStart ? startDate : weekStart
+
   const preloadedRows = !exactProviderLoads
-    ? await loadRowsForRange(userId, addDays(startDate, -LOAD_HISTORY_DAYS), prisma)
+    ? await loadRowsForRange(userId, addDays(firstDay, -LOAD_HISTORY_DAYS), prisma)
     : undefined
 
   // Get current fitness summary and initial CTL/ATL in parallel using the shared rows
@@ -136,7 +148,7 @@ export default defineEventHandler(async (event) => {
       exactProviderLoads,
       ...(preloadedRows ? { rows: preloadedRows } : {})
     }),
-    getInitialPMCValues(userId, startDate, undefined, {
+    getInitialPMCValues(userId, firstDay, undefined, {
       exactProviderLoads,
       timezone,
       ...(preloadedRows ? { rows: preloadedRows } : {})
@@ -150,8 +162,8 @@ export default defineEventHandler(async (event) => {
   endDate.setUTCHours(23, 59, 59, 999)
 
   // Calculate PMC for date range
-  const metrics = await calculatePMCForDateRange(
-    startDate,
+  const allDays = await calculatePMCForDateRange(
+    firstDay,
     endDate,
     userId,
     initialValues.ctl,
@@ -159,6 +171,9 @@ export default defineEventHandler(async (event) => {
     undefined,
     { timezone, exactProviderLoads, ...(preloadedRows ? { rows: preloadedRows } : {}) }
   )
+
+  const weeklyTSS = allDays.slice(-7).reduce((sum, m) => sum + m.tss, 0)
+  const metrics = allDays.filter((m) => m.date >= startDate)
 
   // In adjusted mode the summary leaves out what is still planned for today, and so must the chart.
   const summaryDay = metrics.find((m) => m.date.getTime() === summary.day?.getTime())
@@ -187,6 +202,7 @@ export default defineEventHandler(async (event) => {
       currentATL: summary.atl,
       currentTSB: summary.tsb,
       avgTSS,
+      weeklyTSS,
       displayMode,
       formStatus: summary.formStatus.status,
       formColor: summary.formStatus.color,

@@ -63,6 +63,13 @@ describe('the meal the athlete chose', () => {
     expect(slotsOfItem({ breakfast: [item('15:30')] })).toEqual(['PRE_WORKOUT'])
   })
 
+  it('takes food of a session along when its meal was chosen, as the server does (CW-1460)', () => {
+    const chosen = { ...item('15:30'), mealChosen: true }
+    expect(slotsOfItem({ lunch: [item('15:30')] })).toEqual(['PRE_WORKOUT'])
+    expect(slotsOfItem({ lunch: [chosen] })).toEqual(['Lunch'])
+    expect(slotsOfItem({ breakfast: [chosen] })).toEqual(['PRE_WORKOUT'])
+  })
+
   it('leaves a late snack where its time is, as the server does (CW-1423)', () => {
     expect(slotsOfItem({ snacks: [item('19:30')] }, ['Snack', 'Dinner'])).toEqual(['Dinner'])
   })

@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client'
+import type { Prisma } from '@prisma/client'
 import { getServerSession } from '../../../../utils/session'
 import { prisma } from '../../../../utils/db'
 import {
@@ -7,13 +7,40 @@ import {
 } from '../../../../utils/library-access'
 import { planRevision, readPlanRevision } from '../../../../utils/plans/plan-revision'
 import {
+  assignStoredIds,
+  findRaceIds,
+  isCompletedInPlan,
+  isPlanAlreadySaved,
+  isPersistedId,
+  removesStoredItems,
+  withStableIds
+} from '../../../../utils/plans/architect-save'
+import {
+  architectWorkoutWrite,
+  changedSessionFields,
+  changesPublishedEvent
+} from '../../../../utils/plans/architect-workout'
+import { resumeArchitectFollowUp } from '../../../../utils/plans/architect-follow-up'
+import {
   planWeekday,
   templateWeekday,
   templateWorkoutDate
 } from '../../../../utils/plans/template-dates'
 import { z } from 'zod/v3'
 import { adaptStructuredWorkout } from '../../../../../shared/structured-workout-contract'
-import { buildTemplateStructureWriteData } from '../../../../utils/canonical-planned-workout-write'
+import { hasNoDuration } from '../../../../utils/planned-workout-kind'
+import { restartStructureGeneration } from '../../../../utils/planned-workout-structure-trigger'
+import {
+  findActiveStructureGenerationRun,
+  markRunForRestart,
+  supersedeActiveStructureGenerationRuns
+} from '../../../../utils/structure-generation-run'
+import { hasRenderableStructure } from '../../../../utils/structured-workout-persistence'
+import {
+  discardAdherenceIfReplanned,
+  discardReplannedAdherence,
+  isReplanned
+} from '../../../../utils/outdated-adherence'
 import { countLibrarySessionUses, type LibraryUser } from '../../../../utils/library-usage'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
 import {
@@ -30,10 +57,11 @@ import { addUtcDays, placePlanWeeks } from '../../../../utils/plans/insert-weeks
 import { RACE_CATEGORIES } from '../../../../utils/planned-sessions'
 
 const architectPatchSchema = z.object({
-  // Of the plan as the editor loaded it. Pages opened before a release leave it out.
+  // Of the plan as the editor loaded it. Pages opened before a release leave it out; they cannot
+  // remove weeks or workouts.
   revision: z.string().optional(),
   name: z.string().optional(),
-  description: z.string().optional(),
+  description: z.string().nullable().optional(),
   coachNotes: z.string().optional(),
   athleteNotes: z.string().optional(),
   difficulty: z.number().int().min(1).max(10).optional(),
@@ -87,6 +115,33 @@ const planChangedError = () =>
       'This plan was changed in the meantime. Your entries are still here, but not saved. Note down what you need, reload the page and make your change again.'
   })
 
+/** Rejects ids of other plans, and items that are listed twice, before anything is changed. */
+function assertOwnIds(plan: any, blocks: ReturnType<typeof assignStoredIds>['blocks']) {
+  const weeks: any[] = plan.blocks.flatMap((block: any) => block.weeks)
+  const ids = (rows: any[]) => new Set<string>(rows.map((row) => row.id))
+  const owned = {
+    Block: ids(plan.blocks),
+    Week: ids(weeks),
+    Workout: ids(weeks.flatMap((week) => week.workouts))
+  }
+  const seen = new Set<string>()
+  const check = (kind: keyof typeof owned, id?: string) => {
+    if (!id) return
+    if (!owned[kind].has(id)) throw createError({ statusCode: 404, message: `${kind} not found` })
+    if (seen.has(id)) {
+      throw createError({ statusCode: 400, message: 'Plan contains the same item twice' })
+    }
+    seen.add(id)
+  }
+  for (const block of blocks) {
+    check('Block', block.id)
+    for (const week of block.weeks) {
+      check('Week', week.id)
+      for (const workout of week.workouts) check('Workout', workout.id)
+    }
+  }
+}
+
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
   if (!session?.user?.id) {
@@ -103,28 +158,29 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: validation.error.message })
   }
 
-  const plan = await (prisma as any).trainingPlan.findFirst({
-    where: { id, userId: { in: ownerIds } },
-    include: {
-      goal: { include: { events: true } },
-      blocks: {
-        include: {
-          weeks: {
-            include: {
-              workouts: {
-                include: {
-                  _count: { select: { completedWorkouts: { where: { isDuplicate: false } } } }
+  const loadPlan = async (client: Prisma.TransactionClient): Promise<any> => {
+    const plan = await client.trainingPlan.findFirst({
+      where: { id, userId: { in: ownerIds } },
+      include: {
+        goal: { include: { events: true } },
+        blocks: {
+          include: {
+            weeks: {
+              include: {
+                workouts: {
+                  include: {
+                    _count: { select: { completedWorkouts: { where: { isDuplicate: false } } } }
+                  }
                 }
               }
             }
           }
         }
       }
-    }
-  })
-
-  if (!plan) throw createError({ statusCode: 404, message: 'Plan not found' })
-  const planOwnerId = plan.userId || session.user.id
+    })
+    if (!plan) throw createError({ statusCode: 404, message: 'Plan not found' })
+    return plan
+  }
 
   const {
     revision,
@@ -136,55 +192,12 @@ export default defineEventHandler(async (event) => {
     strategy,
     recoveryRhythm,
     isPublic,
-    blocks: incomingBlocks
+    blocks: sentBlocks
   } = validation.data
 
-  // Everything missing from the request is deleted, so an older editor must not save.
-  if (revision !== undefined && planRevision(plan) !== revision) throw planChangedError()
-
-  // Nested ids in the body must belong to this ownership-verified plan.
-  // Reject foreign block/week/workout ids before any mutation (IDOR guard).
-  const ownedBlockIds = new Set(plan.blocks.map((b: any) => b.id as string))
-  const ownedWeekIds = new Set(
-    plan.blocks.flatMap((b: any) => b.weeks.map((w: any) => w.id as string))
-  )
-  const ownedWorkoutIds = new Set(
-    plan.blocks.flatMap((b: any) =>
-      b.weeks.flatMap((w: any) => w.workouts.map((wo: any) => wo.id as string))
-    )
-  )
-  const structuredWorkoutIds = new Set(
-    plan.blocks.flatMap((b: any) =>
-      b.weeks.flatMap((w: any) =>
-        w.workouts.filter((wo: any) => wo.structuredWorkout).map((wo: any) => wo.id as string)
-      )
-    )
-  )
-  const isPersistedId = (value?: string) => Boolean(value && !value.startsWith('temp-'))
-  const keptIds = new Set<string>()
-  const keepId = (value?: string) => {
-    if (!isPersistedId(value)) return
-    if (keptIds.has(value!)) {
-      throw createError({ statusCode: 400, message: 'Plan contains the same item twice' })
-    }
-    keptIds.add(value!)
-  }
-
-  for (const block of incomingBlocks) {
-    if (isPersistedId(block.id) && !ownedBlockIds.has(block.id!)) {
-      throw createError({ statusCode: 404, message: 'Block not found' })
-    }
-    keepId(block.id)
+  for (const block of sentBlocks) {
     for (const week of block.weeks) {
-      if (isPersistedId(week.id) && !ownedWeekIds.has(week.id!)) {
-        throw createError({ statusCode: 404, message: 'Week not found' })
-      }
-      keepId(week.id)
       for (const workout of week.workouts) {
-        if (isPersistedId(workout.id) && !ownedWorkoutIds.has(workout.id!)) {
-          throw createError({ statusCode: 404, message: 'Workout not found' })
-        }
-        keepId(workout.id)
         if (!workout.structuredWorkout) continue
         const canonical = adaptStructuredWorkout(workout.structuredWorkout, { source: 'TEMPLATE' })
         if (!canonical || canonical.diagnostics?.length) {
@@ -198,171 +211,259 @@ export default defineEventHandler(async (event) => {
       }
     }
   }
+  const stableBlocks = withStableIds(id!, sentBlocks)
 
-  const removedFrom = (ownedIds: Set<string>) => [...ownedIds].filter((oid) => !keptIds.has(oid))
-  const blocksToDelete = removedFrom(ownedBlockIds as Set<string>)
-  const weeksToDelete = removedFrom(ownedWeekIds as Set<string>)
-  // An active plan's workouts are on the athlete's calendar: removing their week only detaches them.
-  const detachedWorkoutIds = new Set(
-    plan.isTemplate
-      ? []
-      : plan.blocks.flatMap((b: any) =>
-          b.weeks
-            .filter((w: any) => !keptIds.has(w.id))
-            .flatMap((w: any) => w.workouts.map((wo: any) => wo.id as string))
-        )
-  )
-  const workoutsToDelete = removedFrom(ownedWorkoutIds as Set<string>).filter(
-    (oid) => !detachedWorkoutIds.has(oid)
-  )
-
-  const isActivePlan = plan.isTemplate === false
-  const DAY_MS = 24 * 60 * 60 * 1000
-  const toUtcMidnight = (value: Date | string) => {
-    const parsed = new Date(value)
-    return new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()))
-  }
-  const storedDay = (value?: Date | string | null) =>
-    value && new Date(value).getTime() > 0 ? toUtcMidnight(value) : undefined
-  const existingBlocksById = new Map<string, any>(
-    (plan.blocks || []).map((b: any) => [b.id as string, b])
-  )
-  const existingWeeksById = new Map<string, any>(
-    (plan.blocks || []).flatMap((b: any) => (b.weeks || []).map((w: any) => [w.id as string, w]))
-  )
-  const activePlanBaseStart = (() => {
-    if (!isActivePlan) return new Date(0)
-    if (plan.startDate) return toUtcMidnight(plan.startDate)
-    const firstBlockStart = (plan.blocks || [])
-      .map((b: any) => b.startDate)
-      .find((d: any) => d && new Date(d).getTime() > 0)
-    return firstBlockStart ? toUtcMidnight(firstBlockStart) : toUtcMidnight(new Date())
-  })()
-
-  const previousSlots = new Map<
-    string,
-    {
-      weekId: string
-      weekdays: number[]
-      completed: boolean
-      date: Date
-      externalId: string
-      category: string | null
-    }
-  >()
-  for (const week of existingWeeksById.values()) {
-    for (const workout of week.workouts) {
-      previousSlots.set(workout.id, {
-        weekId: week.id,
-        // A page from before the release sends no revision. It shows the stored weekday, or the one of
-        // the date if it loaded the plan after the release. Neither means that the workout was moved.
-        weekdays: [
-          planWeekday(plan, workout),
-          ...(revision === undefined ? [templateWeekday(workout)] : [])
-        ],
-        completed: Boolean(
-          workout.completed ||
-          workout.completionStatus === 'COMPLETED' ||
-          workout._count?.completedWorkouts
-        ),
-        date: workout.date,
-        externalId: workout.externalId,
-        category: workout.category
-      })
-    }
-  }
-
-  const hasNewWeeks =
-    isActivePlan &&
-    incomingBlocks.some((block) => block.weeks.some((week) => !isPersistedId(week.id)))
-  const timezone = hasNewWeeks ? await getUserTimezone(planOwnerId) : 'UTC'
-  const today = getUserLocalDate(timezone)
-  const plannedBlocks = incomingBlocks.map((block) => ({
-    order: block.order,
-    durationWeeks: block.durationWeeks,
-    startDate: storedDay(existingBlocksById.get(block.id ?? '')?.startDate),
-    weeks: block.weeks.map((week) => {
-      const existing = existingWeeksById.get(week.id ?? '')
-      const start = storedDay(existing?.startDate)
-      return {
-        weekNumber: week.weekNumber,
-        isNew: !existing,
-        dates: start && { start, end: storedDay(existing.endDate) ?? addUtcDays(start, 6) },
-        hasCompletedWorkout: existing?.workouts.some(
-          (workout: any) => previousSlots.get(workout.id)?.completed
-        )
-      }
-    })
-  }))
-  const { weekSlots, blockStarts } = placePlanWeeks(activePlanBaseStart, plannedBlocks, today)
-  const slotOf = (blockIndex: number, weekIndex: number) =>
-    weekSlots.get(plannedBlocks[blockIndex]!.weeks[weekIndex]!)!
-  const shiftedWeekIds = new Set(
-    incomingBlocks.flatMap((block, blockIndex) =>
-      block.weeks.flatMap((week, weekIndex) =>
-        slotOf(blockIndex, weekIndex).shiftDays ? [week.id!] : []
-      )
-    )
-  )
-
-  const lastWeek = (weeks: Array<{ start: Date; end: Date }>) =>
-    weeks.reduce<{ start: Date; end: Date } | null>(
-      (last, week) => (!last || week.end > last.end ? week : last),
-      null
-    )
-  const previousLastWeek = lastWeek(
-    plannedBlocks.flatMap((block) => block.weeks.flatMap((week) => week.dates ?? []))
-  )
-  const newLastWeek = lastWeek([...weekSlots.values()])
-  const addedDays =
-    hasNewWeeks && previousLastWeek && newLastWeek
-      ? (newLastWeek.end.getTime() - previousLastWeek.end.getTime()) / DAY_MS
-      : 0
-  const goal = plan.goal as GoalDates | null
-  // The race of a plan stays where it is. The athlete is told when the plan now ends after it.
-  const endsOnGoalDay =
-    addedDays > 0 && goal && plan.targetDate && isGoalDay(plan.targetDate, goal, timezone)
-  const goalDay = addedDays > 0 && goal ? findLastGoalDay(goal, timezone) : null
-  const raceBeforeLastWeek =
-    goalDay && previousLastWeek!.end >= goalDay && newLastWeek!.start > goalDay
-      ? goalDay.toISOString().slice(0, 10)
-      : null
-  const hasStructures = incomingBlocks.some((block) =>
+  const currentPlan = await loadPlan(prisma)
+  const planOwnerId: string = currentPlan.userId || session.user.id
+  const hasStructures = sentBlocks.some((block) =>
     block.weeks.some((week) => week.workouts.some((workout) => workout.structuredWorkout))
   )
   const profiles = hasStructures ? await sportSettingsRepository.getByUserId(planOwnerId) : []
+
+  /**
+   * The request as it applies to this version of the plan. Everything missing from it is deleted,
+   * so an older editor must not save. The repeat of a save whose answer got lost is no older
+   * editor: `savedAnswer` is what it missed.
+   */
+  const applyTo = async (plan: any, client: Prisma.TransactionClient) => {
+    const { blocks, idMap } = assignStoredIds(plan, stableBlocks)
+    if (revision !== undefined) {
+      const storedRevision = planRevision(plan)
+      if (storedRevision !== revision) {
+        const request = { ...validation.data, blocks }
+        if (!(await isPlanAlreadySaved(client, plan, planOwnerId, request, profiles))) {
+          throw planChangedError()
+        }
+        return { blocks, idMap, savedAnswer: { success: true, idMap, revision: storedRevision } }
+      }
+    }
+    assertOwnIds(plan, blocks)
+    // Without a revision, a removal cannot be told from an item that another editor has added.
+    if (revision === undefined && removesStoredItems(plan, blocks)) throw planChangedError()
+    return { blocks, idMap }
+  }
+  // Refuses most requests without a lock
+  const { savedAnswer } = await applyTo(currentPlan, prisma)
+  if (savedAnswer) {
+    await resumeArchitectFollowUp(currentPlan, planOwnerId)
+    return savedAnswer
+  }
+
+  const mayAddWeeks =
+    currentPlan.isTemplate === false &&
+    sentBlocks.some((block) => block.weeks.some((week) => !isPersistedId(week.id)))
+  const timezone = mayAddWeeks ? await getUserTimezone(planOwnerId) : 'UTC'
+  const today = getUserLocalDate(timezone)
+
   let queuedRemovals = 0
   let movedPublishedIds: string[] = []
   let movedDates: Date[] = []
+  let savedBefore: any = null
+  const changedWorkouts: Array<{ stored: any; changed: Record<string, any> }> = []
+  const restarts: Array<
+    Pick<
+      Parameters<typeof restartStructureGeneration>[0],
+      'plannedWorkoutId' | 'run' | 'keepOverrides'
+    >
+  > = []
   const result = await prisma.$transaction(
     async (tx) => {
-      if (revision !== undefined) {
-        // Two saves at the same time take turns; the second one sees the plan of the first.
-        await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${id} FOR UPDATE`
-        if ((await readPlanRevision(tx, id!)) !== revision) throw planChangedError()
+      // Two saves at the same time take turns; the second one sees the plan of the first. Nor may a
+      // workout be completed or moved between the look at it and its update.
+      await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${id} FOR UPDATE`
+      // Runs before the workouts, the lock order of the structure generation: otherwise a deadlock.
+      await tx.$queryRaw`
+        SELECT run."id" FROM "WorkoutStructureGenerationRun" run
+        JOIN "PlannedWorkout" workout ON workout."id" = run."plannedWorkoutId"
+        JOIN "TrainingWeek" week ON week."id" = workout."trainingWeekId"
+        JOIN "TrainingBlock" block ON block."id" = week."blockId"
+        WHERE block."trainingPlanId" = ${id} AND run."status" IN ('PENDING', 'RUNNING')
+        ORDER BY run."id" FOR UPDATE OF run`
+      await tx.$queryRaw`
+        SELECT workout."id" FROM "PlannedWorkout" workout
+        JOIN "TrainingWeek" week ON week."id" = workout."trainingWeekId"
+        JOIN "TrainingBlock" block ON block."id" = week."blockId"
+        WHERE block."trainingPlanId" = ${id}
+        ORDER BY workout."id" FOR UPDATE OF workout`
+      const plan = await loadPlan(tx)
+      const { blocks: incomingBlocks, idMap, savedAnswer } = await applyTo(plan, tx)
+      if (savedAnswer) {
+        savedBefore = plan
+        return savedAnswer
       }
 
-      // Client temp ID -> database ID, so the editor can keep referring to new rows
-      const idMap: Record<string, string> = {}
+      const planBlocks: any[] = plan.blocks
+      const planWeeks: any[] = planBlocks.flatMap((block) => block.weeks)
+      const ownedBlockIds = planBlocks.map((block) => block.id as string)
+      const ownedWeekIds = planWeeks.map((week) => week.id as string)
+      const ownedWorkoutIds = planWeeks.flatMap((week) =>
+        week.workouts.map((workout: any) => workout.id as string)
+      )
+      const keptIds = new Set(
+        incomingBlocks.flatMap((block) => [
+          block.id,
+          ...block.weeks.flatMap((week) => [week.id, ...week.workouts.map((workout) => workout.id)])
+        ])
+      )
+      const removedFrom = (ownedIds: string[]) => ownedIds.filter((oid) => !keptIds.has(oid))
+      const blocksToDelete = removedFrom(ownedBlockIds)
+      const weeksToDelete = removedFrom(ownedWeekIds)
+      // An active plan's workouts are on the athlete's calendar: removing their week only detaches
+      // them.
+      const detachedWorkoutIds = new Set(
+        plan.isTemplate
+          ? []
+          : plan.blocks.flatMap((b: any) =>
+              b.weeks
+                .filter((w: any) => !keptIds.has(w.id))
+                .flatMap((w: any) => w.workouts.map((wo: any) => wo.id as string))
+            )
+      )
+      const workoutsToDelete = removedFrom(ownedWorkoutIds).filter(
+        (oid) => !detachedWorkoutIds.has(oid)
+      )
+
+      const isActivePlan = plan.isTemplate === false
+      const DAY_MS = 24 * 60 * 60 * 1000
+      const toUtcMidnight = (value: Date | string) => {
+        const parsed = new Date(value)
+        return new Date(
+          Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate())
+        )
+      }
+      const storedDay = (value?: Date | string | null) =>
+        value && new Date(value).getTime() > 0 ? toUtcMidnight(value) : undefined
+      const existingBlocksById = new Map<string, any>(
+        (plan.blocks || []).map((b: any) => [b.id as string, b])
+      )
+      const storedWorkouts = new Map<string, any>(
+        planWeeks.flatMap((week) => week.workouts.map((workout: any) => [workout.id, workout]))
+      )
+      const existingWeeksById = new Map<string, any>(
+        (plan.blocks || []).flatMap((b: any) =>
+          (b.weeks || []).map((w: any) => [w.id as string, w])
+        )
+      )
+      const activePlanBaseStart = (() => {
+        if (!isActivePlan) return new Date(0)
+        if (plan.startDate) return toUtcMidnight(plan.startDate)
+        const firstBlockStart = (plan.blocks || [])
+          .map((b: any) => b.startDate)
+          .find((d: any) => d && new Date(d).getTime() > 0)
+        return firstBlockStart ? toUtcMidnight(firstBlockStart) : toUtcMidnight(new Date())
+      })()
+
+      const previousSlots = new Map<
+        string,
+        {
+          weekId: string
+          weekdays: number[]
+          completed: boolean
+          date: Date
+          externalId: string
+          category: string | null
+        }
+      >()
+      for (const week of existingWeeksById.values()) {
+        for (const workout of week.workouts) {
+          previousSlots.set(workout.id, {
+            weekId: week.id,
+            // A page from before the release sends no revision. It shows the stored weekday, or the
+            // one of the date if it loaded the plan after the release. Neither means that the
+            // workout was moved.
+            weekdays: [
+              planWeekday(plan, workout),
+              ...(revision === undefined ? [templateWeekday(workout)] : [])
+            ],
+            completed: isCompletedInPlan(workout),
+            date: workout.date,
+            externalId: workout.externalId,
+            category: workout.category
+          })
+        }
+      }
+
+      const hasNewWeeks =
+        isActivePlan && incomingBlocks.some((block) => block.weeks.some((week) => !week.id))
+      const weekDates = (week?: any) => {
+        const start = storedDay(week?.startDate)
+        return start && { start, end: storedDay(week.endDate) ?? addUtcDays(start, 6) }
+      }
+      const plannedBlocks = incomingBlocks.map((block) => ({
+        order: block.order,
+        durationWeeks: block.durationWeeks,
+        startDate: storedDay(existingBlocksById.get(block.id ?? '')?.startDate),
+        weeks: block.weeks.map((week) => {
+          const existing = existingWeeksById.get(week.id ?? '')
+          return {
+            weekNumber: week.weekNumber,
+            isNew: !existing,
+            dates: weekDates(existing),
+            hasCompletedWorkout: existing?.workouts.some(
+              (workout: any) => previousSlots.get(workout.id)?.completed
+            )
+          }
+        })
+      }))
+      const { weekSlots, blockStarts } = placePlanWeeks(activePlanBaseStart, plannedBlocks, today)
+      const slotOf = (blockIndex: number, weekIndex: number) =>
+        weekSlots.get(plannedBlocks[blockIndex]!.weeks[weekIndex]!)!
+      const shiftedWeekIds = new Set(
+        incomingBlocks.flatMap((block, blockIndex) =>
+          block.weeks.flatMap((week, weekIndex) =>
+            slotOf(blockIndex, weekIndex).shiftDays ? [week.id!] : []
+          )
+        )
+      )
+
+      const lastWeek = (weeks: Array<{ start: Date; end: Date }>) =>
+        weeks.reduce<{ start: Date; end: Date } | null>(
+          (last, week) => (!last || week.end > last.end ? week : last),
+          null
+        )
+      // Of the stored plan, so also when the request removes that week
+      const previousLastWeek = lastWeek(planWeeks.flatMap((week) => weekDates(week) ?? []))
+      const newLastWeek = lastWeek([...weekSlots.values()])
+      const addedDays =
+        hasNewWeeks && previousLastWeek && newLastWeek
+          ? (newLastWeek.end.getTime() - previousLastWeek.end.getTime()) / DAY_MS
+          : 0
+      const goal = plan.goal as GoalDates | null
+      // The race of a plan stays where it is. The athlete is told when the plan now ends after it.
+      const endsOnGoalDay =
+        addedDays > 0 && goal && plan.targetDate && isGoalDay(plan.targetDate, goal, timezone)
+      const goalDay = addedDays > 0 && goal ? findLastGoalDay(goal, timezone) : null
+      const raceBeforeLastWeek =
+        goalDay && previousLastWeek!.end >= goalDay && newLastWeek!.start > goalDay
+          ? goalDay.toISOString().slice(0, 10)
+          : null
       const usedTemplateIds: string[] = []
       const movedIds: string[] = []
       movedDates = []
+      // Workouts whose changes Intervals.icu has to get, although they stay on their day
+      const resentIds: string[] = []
+      // The athlete may have moved a new workout out of the plan, before this repeat of its save
+      const newWorkoutIds = incomingBlocks.flatMap((block) =>
+        block.weeks.flatMap((week) =>
+          week.workouts.flatMap((workout) => (workout.id ? [] : (workout.newId ?? [])))
+        )
+      )
+      const takenIds = new Set(
+        newWorkoutIds.length
+          ? (
+              await tx.plannedWorkout.findMany({
+                where: { id: { in: newWorkoutIds } },
+                select: { id: true }
+              })
+            ).map((workout) => workout.id)
+          : []
+      )
       // Workouts of shifted weeks that keep their day, and so may belong to another week now
       const keptInPlaceIds: string[] = []
       const shiftedEventIds = [...previousSlots.values()]
         .filter((workout) => shiftedWeekIds.has(workout.weekId))
         .map((workout) => workout.externalId)
-      const raceEvents = shiftedEventIds.length
-        ? await tx.event.findMany({
-            where: {
-              userId: planOwnerId,
-              source: 'intervals',
-              externalId: { in: shiftedEventIds }
-            },
-            select: { externalId: true }
-          })
-        : []
-      const raceIds = new Set(raceEvents.map((race) => race.externalId))
+      const raceIds = await findRaceIds(tx, planOwnerId, shiftedEventIds)
 
       // 1. Update Plan Level Meta
       await tx.trainingPlan.update({
@@ -394,7 +495,7 @@ export default defineEventHandler(async (event) => {
           previousBlockStart !== undefined &&
           previousBlockStart.getTime() !== blockStartDate.getTime()
 
-        if (blockId && !blockId.startsWith('temp-')) {
+        if (blockId) {
           // Update existing block (id already verified against this plan)
           await tx.trainingBlock.update({
             where: { id: blockId },
@@ -411,6 +512,7 @@ export default defineEventHandler(async (event) => {
           // Create new block
           const newBlock = await tx.trainingBlock.create({
             data: {
+              id: bData.newId,
               plan: { connect: { id } },
               name: bData.name,
               type: bData.type,
@@ -421,7 +523,7 @@ export default defineEventHandler(async (event) => {
             }
           })
           blockId = newBlock.id
-          if (bData.id) idMap[bData.id] = newBlock.id
+          if (bData.tempId) idMap[bData.tempId] = newBlock.id
         }
 
         // 3. Iterate Weeks
@@ -433,7 +535,7 @@ export default defineEventHandler(async (event) => {
           const weekEndDate = isActivePlan ? slot.end : new Date(0)
           const shiftDays = isActivePlan ? slot.shiftDays : 0
 
-          if (weekId && !weekId.startsWith('temp-')) {
+          if (weekId) {
             // id already verified against this plan's weeks
             const clearFocus = wData.focus !== undefined && wData.focus !== existingWeek?.focus
             await tx.trainingWeek.update({
@@ -454,6 +556,7 @@ export default defineEventHandler(async (event) => {
           } else {
             const newWeek = await tx.trainingWeek.create({
               data: {
+                id: wData.newId,
                 blockId: blockId!,
                 weekNumber: wData.weekNumber,
                 volumeTargetMinutes: wData.volumeTargetMinutes,
@@ -466,39 +569,14 @@ export default defineEventHandler(async (event) => {
               }
             })
             weekId = newWeek.id
-            if (wData.id) idMap[wData.id] = newWeek.id
+            if (wData.tempId) idMap[wData.tempId] = newWeek.id
           }
 
           // 4. Iterate Workouts
           for (const woData of wData.workouts) {
-            const canonicalWrite = woData.structuredWorkout
-              ? buildTemplateStructureWriteData({
-                  structure: woData.structuredWorkout,
-                  sportSettings: sportSettingsRepository.forActivityType(
-                    profiles,
-                    woData.type || ''
-                  ),
-                  preservePlannedDuration: woData.durationSec,
-                  workoutType: woData.type
-                })
-              : null
-            // An explicit null clears the saved prescription; an omitted structure keeps it
-            const clearsStructure =
-              woData.structuredWorkout === null && structuredWorkoutIds.has(woData.id)
-            const structureFields = clearsStructure
-              ? {
-                  structuredWorkout: Prisma.JsonNull,
-                  structureHash: null,
-                  distanceMeters: null,
-                  workIntensity: null
-                }
-              : {
-                  ...canonicalWrite?.data,
-                  // A TSS the coach entered stands over the structure's estimate. The editor
-                  // sends 0 for a session that has none yet.
-                  ...(canonicalWrite && (woData.tss ?? 0) > 0 ? { tss: woData.tss } : {})
-                }
-            if (woData.id && !woData.id.startsWith('temp-')) {
+            const stored = storedWorkouts.get(woData.id ?? '')
+            const { fields, structureChanged } = architectWorkoutWrite(woData, stored, profiles)
+            if (woData.id) {
               // id already verified against this plan's workouts
               const previous = previousSlots.get(woData.id)
               const slotChanged =
@@ -526,6 +604,30 @@ export default defineEventHandler(async (event) => {
                 movedIds.push(woData.id)
                 movedDates.push(new Date(previous!.date), newDate)
               }
+              const changed = changedSessionFields(stored, fields)
+              if (Object.keys(changed).length > 0) {
+                changedWorkouts.push({ stored, changed })
+                if (stored.syncStatus === 'PENDING' || changesPublishedEvent(stored, changed)) {
+                  resentIds.push(woData.id)
+                }
+              }
+              // A generation that still runs worked from the old session.
+              const replacesGeneration =
+                structureChanged || 'type' in changed || 'durationSec' in changed
+              if (replacesGeneration) {
+                const run = await findActiveStructureGenerationRun(woData.id)
+                const after = { ...stored, ...changed }
+                if (
+                  run &&
+                  !hasRenderableStructure(after.structuredWorkout) &&
+                  !hasNoDuration(after)
+                ) {
+                  const keepOverrides = !('type' in changed)
+                  restarts.push({ plannedWorkoutId: woData.id, run, keepOverrides })
+                  await markRunForRestart(tx, woData.id, run, keepOverrides)
+                }
+                await supersedeActiveStructureGenerationRuns(woData.id, tx)
+              }
               await tx.plannedWorkout.update({
                 where: { id: woData.id },
                 data: {
@@ -533,46 +635,47 @@ export default defineEventHandler(async (event) => {
                     keepsSlot && keptIds.has(previous!.weekId) ? previous!.weekId : weekId,
                   ...(newDate ? { date: newDate } : {}),
                   ...(keepsSlot ? {} : { dayIndex: woData.dayIndex, weekIndex: woData.weekIndex }),
-                  title: woData.title,
-                  description: woData.description,
-                  type: woData.type,
-                  durationSec: woData.durationSec,
-                  tss: woData.tss,
-                  category: woData.category,
-                  ...structureFields,
+                  ...fields,
                   // An editor opened before this save must not overwrite the new structure.
-                  ...(canonicalWrite || clearsStructure
-                    ? { structureRevision: { increment: 1 } }
-                    : {}),
+                  ...(structureChanged ? { structureRevision: { increment: 1 } } : {}),
+                  ...(replacesGeneration ? { generationRevision: { increment: 1 } } : {}),
                   modifiedLocally: true // Explicitly set if updating
                 }
               })
+              if (structureChanged && stored.syncStatus === 'PENDING') {
+                // The queue drops a publication of an older revision, also the first one.
+                await tx.syncQueue.updateMany({
+                  where: {
+                    userId: planOwnerId,
+                    entityType: 'planned_workout',
+                    entityId: woData.id,
+                    operation: { in: ['CREATE', 'UPDATE'] },
+                    status: 'PENDING'
+                  },
+                  data: { structureRevision: stored.structureRevision + 1 }
+                })
+              }
             } else {
               const workoutDate = isActivePlan
                 ? templateWorkoutDate(weekStartDate, woData.dayIndex)
                 : new Date(woData.dayIndex * DAY_MS)
               const newWorkout = await tx.plannedWorkout.create({
                 data: {
+                  id: takenIds.has(woData.newId ?? '') ? undefined : woData.newId,
                   userId: planOwnerId,
                   trainingWeekId: weekId,
                   externalId: `tmpl_${id}_${Math.random().toString(36).substr(2, 9)}`,
                   date: workoutDate,
                   dayIndex: woData.dayIndex,
                   weekIndex: woData.weekIndex,
-                  title: woData.title,
-                  description: woData.description,
-                  type: woData.type,
-                  durationSec: woData.durationSec,
-                  tss: woData.tss,
-                  category: woData.category,
                   startTime: woData.startTime,
                   fuelingStrategy: woData.fuelingStrategy,
-                  ...structureFields,
+                  ...fields,
                   managedBy: 'COACH_WATTS',
                   modifiedLocally: true
                 }
               })
-              if (woData.id) idMap[woData.id] = newWorkout.id
+              if (woData.tempId) idMap[woData.tempId] = newWorkout.id
               if (woData.libraryTemplateId) usedTemplateIds.push(woData.libraryTemplateId)
             }
           }
@@ -601,14 +704,20 @@ export default defineEventHandler(async (event) => {
 
       await relinkPlanWorkouts(tx, id!, keptInPlaceIds)
 
-      if (movedIds.length) {
+      const outdatedIds = [...new Set([...movedIds, ...resentIds])]
+      if (outdatedIds.length) {
         movedPublishedIds = await markMovedPlannedWorkouts(tx, planOwnerId, {
-          id: { in: movedIds }
+          id: { in: outdatedIds }
         })
       }
 
       // Last, so that the library sessions are locked only briefly
       await countLibrarySessionUses(session.user as LibraryUser, usedTemplateIds, tx)
+
+      const replannedIds = changedWorkouts
+        .filter(({ stored, changed }) => isReplanned(stored, changed))
+        .map(({ stored }) => stored.id as string)
+      await discardReplannedAdherence(tx, replannedIds)
 
       return {
         success: true,
@@ -619,8 +728,18 @@ export default defineEventHandler(async (event) => {
     },
     { timeout: 30_000 }
   )
+  if (savedBefore) {
+    await resumeArchitectFollowUp(savedBefore, planOwnerId)
+    return result
+  }
   if (movedPublishedIds.length) await queueMovedPlannedWorkouts(planOwnerId, movedPublishedIds)
   await processQueuedRemovals(queuedRemovals)
+  for (const { stored, changed } of changedWorkouts) {
+    await discardAdherenceIfReplanned(stored, stored.id, changed)
+  }
+  for (const restart of restarts) {
+    await restartStructureGeneration({ userId: planOwnerId, ...restart })
+  }
   await refreshStoredFuelingPlans(planOwnerId, movedDates, 'PlanArchitect')
   return result
 })

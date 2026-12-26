@@ -7,7 +7,7 @@
  * - TSB (Training Stress Balance) - CTL - ATL representing "Form"
  */
 import type { Prisma } from '@prisma/client'
-import { getStressScore } from '../../shared/training-load'
+import { getStressScore, isOutOfTraining } from '../../shared/training-load'
 import { formatDateUTC, getStartOfLocalDateUTC, getUserLocalDate } from './date'
 import { MAX_FITNESS, readIntervalsFitness } from './intervals-loads'
 import { ATHLETE_EDITED_WHERE, athleteEditedFields } from './wellness-edits'
@@ -57,10 +57,10 @@ export function calculateTSB(ctl: number | null, atl: number | null): number | n
 }
 
 /**
- * Get form status based on TSB value
+ * Get form status based on TSB value, and on the loads behind it where they are known
  */
-export function getFormStatus(tsb: number): FormStatus {
-  if (tsb > 25) {
+export function getFormStatus(tsb: number, loads?: { ctl: number; atl: number }): FormStatus {
+  if (tsb > 25 || (loads && isOutOfTraining(loads.ctl, loads.atl))) {
     return {
       status: 'No Fitness',
       color: 'gray',
@@ -752,6 +752,12 @@ export async function backfillPMCMetrics(userId: string): Promise<number> {
 }
 
 /**
+ * ATL over CTL on the first day of training: 6 by our formula, 5.7 by the one of Intervals.icu. One
+ * day later it is 5.3 at most, so this much means that there was no load before the day.
+ */
+const FIRST_DAY_LOAD_RATIO = 5.5
+
+/**
  * Get the fitness summary of the athlete's current day: the last stored loads, advanced to today
  * in the same way as the chart.
  */
@@ -800,6 +806,15 @@ export async function getCurrentFitnessSummary(
     if (previous) {
       source = previous
       recalculateDay = today
+    } else if (source.loads.atl >= FIRST_DAY_LOAD_RATIO * source.loads.ctl) {
+      // Everything in the stored loads comes from today, so the days before count as zero.
+      const start = await findTrainingStart(userId, prisma, timezone, today)
+      source = {
+        loads: { ctl: 0, atl: 0 },
+        day: start?.day ?? addDays(today, -1),
+        recordedAt: source.recordedAt
+      }
+      recalculateDay = today
     }
   }
 
@@ -819,7 +834,7 @@ export async function getCurrentFitnessSummary(
     ctl,
     atl,
     tsb,
-    formStatus: getFormStatus(tsb),
+    formStatus: getFormStatus(tsb, { ctl, atl }),
     /** When the stored loads that the values start from were recorded. */
     lastUpdated: source.recordedAt,
     /** The calendar day of the values, as its UTC midnight. */

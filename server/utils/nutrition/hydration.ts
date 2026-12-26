@@ -232,7 +232,8 @@ function parseCount(raw?: string): number {
   return Math.min(12, digits)
 }
 
-function inferContainerMl(container: string): number {
+/** The usual volume of a container such as a cup; 0 for any other word. */
+export function inferContainerMl(container: string): number {
   const normalized = container.toLowerCase()
   if (normalized.includes('large')) return 500
   if (normalized.includes('medium')) return 350

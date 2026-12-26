@@ -5,6 +5,7 @@ import { prisma } from '../../utils/db'
 import { updateEventForUser } from '../../utils/event-service'
 import { assertPossibleGoal } from '../../utils/goal-errors'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
+import { refreshStoredFuelingPlans } from '../../utils/nutrition/refresh-stored-fueling'
 import { getUserTimezone, toStoredDay } from '../../utils/date'
 import { eventRepository } from '../../utils/repositories/eventRepository'
 
@@ -25,7 +26,7 @@ defineRouteMeta({
                 type: 'string',
                 format: 'uuid',
                 description:
-                  'Optional id chosen by the client. Sending the same one again updates the goal instead of creating another one.'
+                  'Optional id chosen by the client. Sending the same one again does not create another goal. It updates the goal only if nothing has changed it since it was created.'
               },
               type: {
                 type: 'string',
@@ -159,10 +160,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const findCreatedGoal = async (id: string) => {
-    const goal = await prisma.goal.findUnique({
-      where: { id },
-      select: { userId: true }
-    })
+    const goal = await prisma.goal.findUnique({ where: { id } })
     if (goal && goal.userId !== user.id) {
       const message = 'Not authorized to edit this goal'
       throw createError({ statusCode: 403, statusMessage: message, message })
@@ -173,10 +171,29 @@ export default defineEventHandler(async (event) => {
   // An event created with the goal has the goal's id, so a repeated request finds this one and
   // not a race of the athlete that is linked to the goal.
   const findCreatedEvent = (id: string) =>
-    prisma.event.findFirst({ where: { id, userId: user.id }, select: { id: true } })
+    prisma.event.findFirst({
+      where: { id, userId: user.id },
+      select: { id: true, updatedAt: true }
+    })
+
+  type StoredGoal = NonNullable<Awaited<ReturnType<typeof findCreatedGoal>>>
+  // Changed since it was created: the repeated request is older than the goal.
+  const isEdited = (goal: StoredGoal) => goal.updatedAt?.getTime() !== goal.createdAt?.getTime()
+  const answer = (goal: { id: string; title: string }) => ({
+    success: true,
+    goal: { id: goal.id, title: goal.title }
+  })
+  /** What this request does not change itself before it updates the goal. */
+  const contentOf = ({ targetDate: _t, eventDate: _e, updatedAt: _u, ...content }: StoredGoal) =>
+    JSON.stringify(content)
 
   try {
+    // Read before the goal, so that an edit of both after this look changes the version of the race
+    const createdEvent = data.id && data.eventData ? await findCreatedEvent(data.id) : null
     const createdGoal = data.id ? await findCreatedGoal(data.id) : null
+    if (createdGoal && isEdited(createdGoal)) return answer(createdGoal)
+    // The version of the goal that this request may overwrite
+    let seenAt = createdGoal?.updatedAt
 
     // Handle Event creation/linkage
     const eventsToConnect: { id: string }[] = []
@@ -215,7 +232,6 @@ export default defineEventHandler(async (event) => {
     if (data.eventData) {
       const { externalId, source, title, date, ...details } = data.eventData
       let newEventId: string
-      const createdEvent = data.id ? await findCreatedEvent(data.id) : null
 
       if (externalId && source) {
         const where = { userId_source_externalId: { userId: user.id, source, externalId } }
@@ -228,10 +244,17 @@ export default defineEventHandler(async (event) => {
               update: {},
               create: { ...fields, userId: user.id, externalId, source }
             })
+        if (!existing) await refreshStoredFuelingPlans(user.id, [eventRecord.date], 'GoalEvent')
         newEventId = eventRecord.id
       } else if (createdEvent) {
         newEventId = createdEvent.id
-        await updateEventForUser(user.id, newEventId, { ...details, title, date: new Date(date) })
+        const fields = { ...details, title, date: new Date(date) }
+        await updateEventForUser(user.id, newEventId, fields, createdEvent.updatedAt).catch(
+          (error: any) => {
+            // Edited since: the race stays as it is now.
+            if (error?.statusCode !== 409) throw error
+          }
+        )
       } else {
         try {
           const eventRecord = await prisma.event.create({
@@ -248,6 +271,7 @@ export default defineEventHandler(async (event) => {
               terrain: details.terrain
             }
           })
+          await refreshStoredFuelingPlans(user.id, [eventRecord.date], 'GoalEvent')
           newEventId = eventRecord.id
         } catch (error: any) {
           // The same request arrived twice at once.
@@ -256,6 +280,13 @@ export default defineEventHandler(async (event) => {
           if (!existing) throw error
           newEventId = existing.id
         }
+      }
+
+      // A race that changed its day has moved the deadline of the goal.
+      const moved = createdGoal && (await findCreatedGoal(createdGoal.id))
+      if (moved && isEdited(moved)) {
+        if (contentOf(moved) !== contentOf(createdGoal)) return answer(moved)
+        seenAt = moved.updatedAt
       }
 
       if (!eventsToConnect.some((e) => e.id === newEventId)) {
@@ -309,18 +340,30 @@ export default defineEventHandler(async (event) => {
       aiContext: data.aiContext || `Goal: ${data.title}. Type: ${data.type}.`,
       phase: data.phase ?? null
     }
-    const updateCreatedGoal = (id: string) =>
-      prisma.$transaction(async (tx) => {
+    /** Null when the goal was changed after `seenAt`. */
+    const updateCreatedGoal = async (id: string, createdAt?: Date, seenAt?: Date) => {
+      const update = prisma.$transaction(async (tx) => {
         await eventRepository.markGoalsChanged(uniqueExistingEventIds, user.id, tx)
         return tx.goal.update({
-          where: { id, userId: user.id },
-          data: { ...goalData, events: { set: eventsToConnect } }
+          where: { id, userId: user.id, updatedAt: seenAt },
+          data: {
+            ...goalData,
+            // Still as created: a third try can bring another change of the form
+            updatedAt: createdAt,
+            // Without events in the request, keep those linked to the goal since
+            events: eventsToConnect.length > 0 ? { set: eventsToConnect } : undefined
+          }
         })
       })
+      return update.catch((error: any) => {
+        if (error?.code === 'P2025') return null
+        throw error
+      })
+    }
 
-    let goal: { id: string; title: string }
+    let goal: { id: string; title: string } | null
     if (data.id && createdGoal) {
-      goal = await updateCreatedGoal(data.id)
+      goal = await updateCreatedGoal(data.id, createdGoal.createdAt, seenAt)
     } else {
       try {
         goal = await prisma.$transaction(async (tx) => {
@@ -337,9 +380,17 @@ export default defineEventHandler(async (event) => {
       } catch (error: any) {
         // The same request arrived twice at once.
         if (!data.id || error?.code !== 'P2002') throw error
-        await findCreatedGoal(data.id)
-        goal = await updateCreatedGoal(data.id)
+        const existing = await findCreatedGoal(data.id)
+        if (!existing) throw error
+        if (isEdited(existing)) return answer(existing)
+        goal = await updateCreatedGoal(data.id, existing.createdAt, existing.updatedAt)
       }
+    }
+    if (!goal) {
+      const edited = await findCreatedGoal(data.id!)
+      if (edited) return answer(edited)
+      const message = 'Goal not found'
+      throw createError({ statusCode: 404, statusMessage: message, message })
     }
 
     if (isEventGoal && !data.eventData) {
@@ -352,13 +403,7 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    return {
-      success: true,
-      goal: {
-        id: goal.id,
-        title: goal.title
-      }
-    }
+    return answer(goal)
   } catch (error: any) {
     if (error?.statusCode && error.statusCode < 500) throw error
     console.error('Error creating goal:', error)

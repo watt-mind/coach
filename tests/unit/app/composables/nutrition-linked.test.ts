@@ -11,10 +11,7 @@ it('leaves a plan done tomorrow off the fueling timeline', async () => {
   const plan = { type: 'Ride', date, dateKey: date, source: 'planned' }
   vi.stubGlobal('$fetch', async () => ({ date, settings: {} }))
   const day = useNutritionDay(() => date, {
-    fetchCalendar: async () => [
-      plan,
-      { ...plan, hasLinkedRecording: true, status: 'completed_plan' }
-    ]
+    fetchCalendar: async () => [plan, { ...plan, isDoneElsewhere: true, status: 'completed_plan' }]
   })
   await day.load()
   expect(day.workouts.value).toEqual([plan])

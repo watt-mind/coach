@@ -2,6 +2,7 @@ import { defineEventHandler, createError, getRouterParam, setResponseHeader } fr
 import { getServerSession } from '../../../../utils/session'
 import { prisma } from '../../../../utils/db'
 import { attachStreamToWorkout } from '../../../../utils/repositories/workoutStreamRepository'
+import { measuredPower } from '../../../../../shared/power-gaps'
 import { generateGPX, getGpxStartTime } from '../../../../utils/gpx-export'
 
 export default defineEventHandler(async (event) => {
@@ -63,7 +64,7 @@ export default defineEventHandler(async (event) => {
       time,
       streams.altitude,
       streams.heartrate,
-      streams.watts,
+      measuredPower(streams),
       streams.extrasMeta?.gpsSampleIndices
     )
 

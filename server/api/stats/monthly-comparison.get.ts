@@ -78,7 +78,7 @@ export default defineEventHandler(async (event) => {
           gte: startOfCurrentMonth,
           lte: endOfCurrentMonth
         },
-        type: sportTypeFilter(sport)?.type,
+        ...sportTypeFilter(sport),
         // Races count: once ridden they are in the completed totals too.
         ...PLANNED_LOAD_WHERE
       },

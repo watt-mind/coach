@@ -9,6 +9,7 @@ import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { buildWorkoutStreamInsights } from './workout-email-stream-insights'
 import { isWorkoutEligibleForAutomaticInsights } from './automatic-workout-insights'
 import { allowsAutomaticAi } from './ai-consent'
+import { adaptiveSport } from '../../shared/adaptive-sports'
 import { workoutCadence } from '../../shared/cadence'
 
 const WORKOUT_RECEIVED_LOOKBACK_HOURS = 24
@@ -104,7 +105,7 @@ export function evaluateWorkoutReceivedEligibility(input: {
 }
 
 function inferSportCategory(workoutType?: string | null): 'run' | 'ride' | 'other' {
-  if (!workoutType) return 'other'
+  if (!workoutType || adaptiveSport(workoutType)) return 'other'
   const normalized = workoutType.toLowerCase()
   if (normalized.includes('run') || normalized.includes('jog') || normalized.includes('trail'))
     return 'run'

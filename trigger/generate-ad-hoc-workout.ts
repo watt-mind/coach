@@ -13,6 +13,11 @@ import {
 import { prisma } from '../server/utils/db'
 import { formatPromptDistanceUnitRule } from '../server/utils/ai-prompt-format'
 import { pickStartTimeForDay } from '../server/utils/start-time-slots'
+import {
+  describeInterruptions,
+  isIllOrInjured,
+  loadInterruptions
+} from '../server/utils/plans/interruptions'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
@@ -116,6 +121,14 @@ export async function runGenerateAdHocWorkout(
   const localTime = formatUserDate(dateObj, timezone, 'HH:mm')
   const today = new Date(`${dateStr}T00:00:00Z`)
 
+  // The athlete asks for today, and only Intervals.icu can change a note that is out of date. So
+  // illness and injury make the workout easier, but refuse none.
+  const interruptions = await loadInterruptions(prisma, userId, today, today)
+  const unwellRule = isIllOrInjured(dateStr, interruptions)
+    ? `
+    - The calendar marks the athlete as sick or injured today. They ask for a workout all the same, so the note may be out of date. Unless their instructions say that they are well again, keep it short and easy whatever intensity they chose, put no load on an injured part, and tell them in the description to rest instead if they still have symptoms.`
+    : ''
+
   logger.log('Generating ad-hoc workout', {
     userId,
     date: today,
@@ -203,6 +216,9 @@ export async function runGenerateAdHocWorkout(
     const recovery = todayMetric.recoveryScore
     context += `\nRecovery: ${recovery != null ? `${recovery}%` : 'Unknown'}. Sleep: ${sleepHours != null ? `${Math.round(sleepHours * 10) / 10}h` : 'Unknown'}.`
   }
+  if (interruptions.length > 0) {
+    context += `\nCalendar notes for today:\n${describeInterruptions(interruptions)}`
+  }
   context += `\nRecent Workouts: ${recentWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, recentWorkouts), timezone, user?.distanceUnits) : 'None'}.`
 
   if (sportSettings) {
@@ -270,7 +286,7 @@ export async function runGenerateAdHocWorkout(
     COACHING RULES:
     - The workout must have one clear physiological objective (recovery, aerobic endurance, tempo, threshold, VO2, neuromuscular).
     - Match stimulus to readiness: lower risk and lower dose when recovery is poor.
-    - Avoid prescribing maximal work if current recovery markers are low.
+    - Avoid prescribing maximal work if current recovery markers are low.${unwellRule}
     - Keep the session realistic and executable in the requested time.
     - Prefer minimum effective dose over excessive load when uncertainty exists.
     - Use the athlete's defined zones/thresholds when setting intensity language.

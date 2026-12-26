@@ -20,4 +20,14 @@ describe('workout export settings', () => {
     expect(context.generationSettingsSnapshot?.thresholds).toMatchObject({ ftp: 260 })
     expect(context.sportSettings?.targetPolicy).toBeTruthy()
   })
+
+  it('ignores a cycling FTP in the snapshot of another sport', () => {
+    const ftpOf = (type: string, profile: object) =>
+      resolveWorkoutExportContext({
+        workout: { type, lastGenerationSettingsSnapshot: { thresholds: { ftp: 260 }, profile } }
+      }).ftp
+    expect(ftpOf('Run', { isDefault: true, types: [] })).toBeNull()
+    expect(ftpOf('Run', { isDefault: false, types: ['Run'] })).toBe(260)
+    expect(ftpOf('Ride', { isDefault: true, types: [] })).toBe(260)
+  })
 })

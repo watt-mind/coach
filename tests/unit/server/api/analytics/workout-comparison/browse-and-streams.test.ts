@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   findMany: vi.fn(),
+  groupBy: vi.fn(async (): Promise<unknown[]> => []),
   findUnique: vi.fn(),
   streams: vi.fn()
 }))
@@ -10,7 +11,10 @@ vi.mock('../../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn().mockResolvedValue({ id: 'me', email: 'me@example.com' })
 }))
 vi.mock('../../../../../../server/utils/db', () => ({
-  prisma: { workout: { findMany: mocks.findMany }, user: { findUnique: mocks.findUnique } }
+  prisma: {
+    workout: { findMany: mocks.findMany, groupBy: mocks.groupBy },
+    user: { findUnique: mocks.findUnique }
+  }
 }))
 vi.mock('../../../../../../server/utils/repositories/coachingRepository', () => ({
   coachingRepository: { getAthleteNamesForCoach: vi.fn().mockResolvedValue([]) }
@@ -75,6 +79,37 @@ describe('workout browser date filters', () => {
       gte: new Date('2026-07-20T07:00:00Z'),
       lte: new Date('2026-07-23T06:59:59.999Z')
     })
+  })
+
+  it('offers the sports and sources of every match, not of the listed ones alone', async () => {
+    mocks.findMany.mockResolvedValue([])
+    const group = (type: string, source: string, count: number, date: string) => ({
+      type,
+      source,
+      _count: { _all: count },
+      _max: { date: new Date(date) }
+    })
+    mocks.groupBy.mockResolvedValue([
+      group('Swim', 'garmin', 1, '2014-01-01'),
+      group('Run', 'strava', 80, '2026-01-01')
+    ])
+
+    body = {}
+    expect(await browse()).toMatchObject({
+      total: 81,
+      types: ['Run', 'Swim'],
+      sources: ['strava', 'garmin']
+    })
+
+    body = { type: 'Swim' }
+    expect(await browse()).toMatchObject({
+      total: 1,
+      types: ['Run', 'Swim'],
+      sources: ['garmin']
+    })
+    expect(mocks.groupBy.mock.lastCall).toEqual([
+      expect.objectContaining({ where: expect.not.objectContaining({ type: 'Swim' }) })
+    ])
   })
 
   it('rejects a date that does not exist', async () => {

@@ -1,9 +1,8 @@
-import { expandSportTypes, sportFamily } from '../../../shared/sport-family'
+import { selectableSports } from '../../../shared/sport-family'
 import { defineEventHandler, createError } from 'h3'
 import { prisma } from '../../utils/db'
 import { getEffectiveUserId } from '../../utils/coaching'
 import { requireAuth } from '../../utils/auth-guard'
-import { subDays } from 'date-fns'
 
 export default defineEventHandler(async (event) => {
   await requireAuth(event, ['workout:read'])
@@ -16,31 +15,17 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Only show sports from the last 90 days to keep it relevant
-  const ninetyDaysAgo = subDays(new Date(), 90)
-
-  const sports = await prisma.workout.findMany({
+  // Every sport ever recorded, so that an abandoned one can still be analyzed
+  const sports = await prisma.workout.groupBy({
+    by: ['type'],
     where: {
       userId,
       isDuplicate: false,
-      type: { not: null },
-      date: { gte: ninetyDaysAgo }
+      type: { not: null }
     },
-    distinct: ['type'],
-    select: {
-      type: true
-    },
-    orderBy: {
-      type: 'asc'
-    }
+    _max: { date: true },
+    orderBy: { _max: { date: 'desc' } }
   })
 
-  const options = new Set<string>()
-  for (const { type } of sports) {
-    if (!type) continue
-    options.add(type)
-    const family = sportFamily(type)
-    if (family && expandSportTypes([family]).includes(type)) options.add(family)
-  }
-  return [...options].sort()
+  return selectableSports(sports.map((s) => s.type!))
 })

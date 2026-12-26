@@ -6,7 +6,10 @@ import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
 import { resetPlanWithoutActivities } from '../../utils/planned-workout-linking'
 import { promoteBestDuplicate } from '../../utils/duplicate-promotion'
-import { pbDetectionService } from '../../utils/services/pbDetectionService'
+import {
+  pbDetectionService,
+  type ClearedBackfillMarker
+} from '../../utils/services/pbDetectionService'
 import { dispatchTask } from '../../utils/task-dispatcher'
 
 defineRouteMeta({
@@ -76,6 +79,7 @@ export default defineEventHandler(async (event) => {
     // it WILL be re-ingested during the next full sync or webhook event.
     let pbTypes: string[] = []
     let promotedId: string | undefined
+    let clearedMarker: ClearedBackfillMarker | undefined
     let recalculateFrom: Date | null = null
     await prisma.$transaction(async (tx) => {
       // Delete associated FitFile if it exists to allow re-upload
@@ -93,6 +97,9 @@ export default defineEventHandler(async (event) => {
         where: { id }
       })
       await resetPlanWithoutActivities(tx, plannedWorkoutId)
+      if (pbTypes.length > 0 || promotedId) {
+        clearedMarker = await pbDetectionService.clearBackfillMarker(userId, tx)
+      }
     })
 
     if (pbTypes.length > 0 || promotedId) {
@@ -102,15 +109,13 @@ export default defineEventHandler(async (event) => {
           userId,
           mode: 'rebuild',
           types: pbTypes,
-          ...(promotedId && { detectWorkoutId: promotedId })
+          ...(promotedId && { detectWorkoutId: promotedId }),
+          ...(clearedMarker && { clearedMarker })
         },
         { concurrencyKey: userId, tags: [`user:${userId}`] }
-      ).catch(async (err) => {
+      ).catch((err) => {
+        // The marker stays cleared, so the next visit of the records rebuilds them all.
         console.error('[WorkoutDelete] Failed to enqueue personal best rebuild:', err)
-        // The next visit of the records then rebuilds them all.
-        await prisma.user
-          .update({ where: { id: userId }, data: { personalBestsBackfilledAt: null } })
-          .catch(() => {})
       })
     }
 

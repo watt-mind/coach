@@ -35,6 +35,15 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: { getForUser: workouts, count: vi.fn(async () => 0) }
 }))
 
+vi.mock('../../../../../server/utils/quotas/http', () => ({ assertQuotaAllowed: vi.fn() }))
+vi.mock('../../../../../server/utils/ai-user-settings', () => ({
+  getUserAiSettings: vi.fn(async () => ({}))
+}))
+vi.mock('../../../../../server/utils/gemini', () => ({
+  generateStructuredAnalysis: vi.fn(async () => ({}))
+}))
+vi.stubGlobal('readBody', async () => ({ days: 7, summary: { total: 1 } }))
+
 describe('a seven-day period', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -53,6 +62,22 @@ describe('a seven-day period', () => {
       expect.objectContaining({
         startDate: new Date('2026-12-19T00:00:00Z'),
         endDate: new Date('2026-12-25T00:00:00Z')
+      })
+    )
+  })
+
+  it('explains nutrition trends from logged days up to today', async () => {
+    const handler = (
+      await import('../../../../../server/api/scores/nutrition-trends-explanation.post')
+    ).default as any
+    await handler({})
+
+    expect(nutrition).toHaveBeenLastCalledWith(
+      'user-1',
+      expect.objectContaining({
+        startDate: new Date('2026-12-19T00:00:00Z'),
+        endDate: new Date('2026-12-25T00:00:00Z'),
+        where: { OR: expect.arrayContaining([{ carbs: { gt: 0 } }]) }
       })
     )
   })

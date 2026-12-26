@@ -1,6 +1,8 @@
 import { knownIntake } from '../../shared/nutrition-intake'
-import { storedSportTypes } from '../../app/utils/activity-types'
+import { reportActivityTypes } from '../../app/utils/activity-types'
 import { prisma } from './db'
+import { filterGoalsForContext } from './goal-context'
+import { resolveGoalCurrentValue } from '../../shared/goal-current-value'
 import { workoutRepository } from './repositories/workoutRepository'
 import { attachStreamsToWorkouts } from './repositories/workoutStreamRepository'
 import { wellnessRepository } from './repositories/wellnessRepository'
@@ -76,7 +78,7 @@ export async function fetchReportContext(
     } else {
       context.user.wKg = 'Unknown'
     }
-    context.user.age = calculateAge(context.user.dob)
+    context.user.age = calculateAge(context.user.dob, timezone)
     context.persona = context.user.aiPersona || 'Supportive'
   }
 
@@ -116,7 +118,7 @@ export async function fetchReportContext(
           data = await workoutRepository.getForUser(userId, {
             startDate,
             endDate,
-            where: types.length ? { type: { in: storedSportTypes(types) } } : undefined,
+            where: types.length ? { type: { in: types.flatMap(reportActivityTypes) } } : undefined,
             limit: source.limit,
             orderBy: source.orderBy || { date: 'desc' },
             includeDuplicates: false
@@ -232,14 +234,24 @@ export async function fetchReportContext(
           break
         }
 
-        case 'goal':
-          data = await prisma.goal.findMany({
+        case 'goal': {
+          const goals = await prisma.goal.findMany({
             where: {
               userId,
               ...(source.filter || {})
             },
             include: { events: goalRaces(userId) }
           })
+          // An active goal whose day has passed is not a current one, and weight and FTP goals
+          // follow the profile.
+          data = (
+            source.filter?.status === 'ACTIVE'
+              ? filterGoalsForContext(goals, timezone, requestedAt)
+              : goals
+          ).map((goal) => ({
+            ...goal,
+            currentValue: resolveGoalCurrentValue(goal, context.user ?? {})
+          }))
           context[key] = data
 
           // Build goals context string
@@ -248,6 +260,7 @@ export async function fetchReportContext(
               ? `CURRENT GOALS (for context):\n${data.map((g: any) => `- [${g.priority}] ${g.title} (${g.type})${describeGoalRaces(g, ' | ', timezone)}`).join('\n')}`
               : ''
           break
+        }
       }
     }
   }

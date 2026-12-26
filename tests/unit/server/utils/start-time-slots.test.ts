@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../../server/utils/db', () => ({ prisma: {} }))
 
-const { createStartTimePicker } = await import('../../../../server/utils/start-time-slots')
+const { createStartTimePicker, findStartTime } =
+  await import('../../../../server/utils/start-time-slots')
 
 // A Tuesday
 const date = new Date('2027-01-05T00:00:00Z')
@@ -100,5 +101,39 @@ describe('start times from availability (CW-1381)', () => {
   it('goes around a workout already booked at the requested time', () => {
     const pick = picker([], '07:00', [{ date, startTime: '18:00', durationSec: 3600 }])
     expect(pick(date, 'Ride', 3600, null, 'evening')).toBe('19:00')
+  })
+})
+
+describe('the start of a session that moves to another day (CW-1455)', () => {
+  const run = { type: 'Run', durationSec: 5400, startTime: '06:00' }
+  const start = (day: object, earliest = 0, session: Partial<typeof run> | object = {}) =>
+    findStartTime([{ dayOfWeek: 2, ...day }], date, { ...run, ...session }, earliest)
+
+  it.each([
+    ['a slot of another sport', { slots: [slot('18:00', 120, ['Swim'])] }, 0, undefined],
+    ['a slot that is too short', { slots: [slot('18:00', 30)] }, 0, undefined],
+    ['a slot with too little time left', { slots: [slot('18:00', 120)] }, 19 * 60, undefined],
+    ['a slot that is still ahead', { evening: true, slots: [slot('18:00', 120)] }, 540, '18:00'],
+    ['a slot that has begun', { slots: [slot('18:00', 120)] }, 18 * 60 + 12, '18:15'],
+    ['its own time in a slot', { slots: [slot('05:30', 180)] }, 0, '06:00'],
+    ['its own time in a free morning', { morning: true }, 0, '06:00'],
+    ['a free evening', { evening: true }, 0, '18:00'],
+    ['a day without time', {}, 0, undefined]
+  ])('reads %s', (_name, day, earliest, expected) => {
+    expect(start(day, earliest)).toBe(expected)
+  })
+
+  it('has room on any day for an athlete without availability, but not in the past', () => {
+    const at = (hours: number, startTime: string | null = '06:00') =>
+      findStartTime([], date, { ...run, startTime }, hours * 60)
+    expect(at(0)).toBe('06:00')
+    expect(at(9)).toBe('14:00')
+    expect(at(20)).toBe('20:00')
+    expect(at(23)).toBeUndefined()
+    expect(at(9, null)).toBeNull()
+  })
+
+  it('has no time on a day that is missing from the availability', () => {
+    expect(findStartTime([{ dayOfWeek: 3, morning: true }], date, run)).toBeUndefined()
   })
 })

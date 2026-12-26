@@ -255,7 +255,7 @@
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span
-                      v-if="data.recoveryScore"
+                      v-if="data.recoveryScore != null"
                       :class="getRecoveryScoreClass(data.recoveryScore)"
                     >
                       {{ data.recoveryScore }}%

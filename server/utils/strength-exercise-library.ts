@@ -1,3 +1,5 @@
+import { plannedStepReps } from '../../shared/planned-step-traversal'
+
 const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'])
 
 const STRENGTH_BLOCK_TYPES = new Set([
@@ -289,9 +291,15 @@ function normalizeLegacyStructuredStepsToBlocks(legacySteps: unknown) {
     }
 
     const children = Array.isArray(step?.steps) && step.steps.length > 0 ? step.steps : [step]
-    normalizedBlock.steps = children.map((child: any, stepIndex: number) =>
-      normalizeLegacyStructuredStepToStrengthStep(child, blockIndex, stepIndex)
-    )
+    // A repeated parent repeats the sets of each child.
+    const rounds = children[0] === step ? 1 : plannedStepReps(step)
+    normalizedBlock.steps = children.map((child: any, stepIndex: number) => {
+      const exercise = normalizeLegacyStructuredStepToStrengthStep(child, blockIndex, stepIndex)
+      exercise.setRows = normalizeStrengthSetRows([], rounds * plannedStepReps(child), {
+        value: exercise.setRows[0]!.value
+      })
+      return exercise
+    })
     return normalizedBlock
   })
 }
@@ -480,12 +488,12 @@ function normalizeLegacyExerciseToStep(input: any, index: number) {
     prescriptionMode,
     loadMode: normalizeLoadMode(input?.loadMode || inferLoadMode(input?.weight)),
     defaultRest: normalizeOptionalString(input?.defaultRest || input?.rest),
-    showRestColumn: false,
     setRows: normalizeStrengthSetRows(input?.setRows, legacySets, {
       value: starterValue,
       loadValue: starterLoad
     })
   }
+  step.showRestColumn = step.setRows.some((row: any) => row.restOverride)
 
   if (!step.name) {
     throw new Error('Strength steps require an exercise name')
@@ -678,6 +686,137 @@ export function flattenStrengthBlocksToExercises(blocks: unknown) {
   return exercises
 }
 
+const SET_SUMMARY_FIELDS = new Set(['sets', 'reps', 'weight', 'duration', 'rest', 'value'])
+const EXERCISE_TEXT_FIELDS = new Set([
+  'name',
+  'notes',
+  'movementPattern',
+  'intent',
+  'videoUrl',
+  'libraryExerciseId',
+  'targetMuscleGroups',
+  'loadMode'
+])
+
+/** Set rows hold bare seconds; other text, such as a range, stays as written. */
+function inSeconds(duration: string) {
+  const [, amount, unit] = /^(\d+)\s*(s|secs?|seconds?|mins?|minutes?)$/i.exec(duration) ?? []
+  if (!amount) return duration
+  return String(Number(amount) * (/^m/i.test(unit!) ? 60 : 1))
+}
+
+/** Sets one summary field on the set rows of an exercise, which everything else is read from. */
+function patchSetRows(step: any, field: string, value: string | undefined, path: string) {
+  const current = normalizeStep(step, 0, 0)
+  const mode: string = current.prescriptionMode
+  const rows: any[] = current.setRows
+  const refuse = (reason: string): never => {
+    throw new Error(
+      `Nothing was saved: ${reason} Change the sets under "${path}.setRows" (value, loadValue, restOverride), and "${path}.prescriptionMode" for another kind of prescription.`
+    )
+  }
+  // "12,5" is one number, "40, 50" is one value per set.
+  if (value !== undefined && /,\s|;|,.*,/.test(value)) refuse('A list of values is ambiguous.')
+
+  if (field === 'sets') {
+    const count = Number(value)
+    if (!Number.isInteger(count) || count < 1 || count > MAX_STRENGTH_SETS) {
+      refuse(`"sets" has to be a whole number from 1 to ${MAX_STRENGTH_SETS}.`)
+    }
+    step.setRows = normalizeStrengthSetRows(rows, count, rows[rows.length - 1])
+  } else if (field === 'rest') {
+    step.defaultRest = value || ''
+    step.setRows = rows.map((row) => ({ ...row, restOverride: '' }))
+  } else if (field === 'weight') {
+    const named = inferLoadMode(value)
+    const unit = named.slice(-2)
+    const isOtherUnit =
+      ['kg', 'lb'].includes(unit) &&
+      current.loadMode.startsWith('weight_') &&
+      !current.loadMode.endsWith(unit)
+    if (value && (current.loadMode === 'none' || isOtherUnit)) step.loadMode = named
+    step.setRows = rows.map((row) => ({ ...row, loadValue: value || '' }))
+  } else {
+    const isFitting =
+      field === 'duration'
+        ? mode === 'duration'
+        : field === 'value'
+          ? mode.startsWith('distance_')
+          : mode !== 'duration'
+    if (!isFitting) refuse(`"${field}" does not fit an exercise prescribed in ${mode}.`)
+    const isPerSide = /\/side/i.test(value || '')
+    if (isPerSide) step.prescriptionMode = 'reps_per_side'
+    step.setRows = rows.map((row) => ({
+      ...row,
+      value:
+        field === 'duration' ? inSeconds(value || '') : (value || '').replace(/\/side/i, '').trim()
+    }))
+  }
+  Reflect.deleteProperty(step, field)
+}
+
+/**
+ * The flat `exercises` of a workout with blocks, and fields such as `weight` on a block step, only
+ * summarize the set rows. Applies a patch of one of them to the rows; false leaves it to the caller.
+ */
+export function applyStrengthSummaryPatch(
+  structure: any,
+  path: string[],
+  operation: { op: string; value?: unknown }
+): boolean {
+  const blocks: any[] = Array.isArray(structure?.blocks) ? structure.blocks : []
+  const entries = blocks.flatMap((block, blockIndex) =>
+    (block?.steps || []).map((step: any, stepIndex: number) => ({
+      step,
+      path: `blocks.${blockIndex}.steps.${stepIndex}`
+    }))
+  )
+  if (!entries.length) return false
+
+  const [root, index, field] = path
+  let target: { step: any; path: string } | undefined
+  let name: string
+  if (root === 'exercises') {
+    const exercise = structure.exercises?.[Number(index)]
+    target =
+      entries.find((entry) => exercise?.id && entry.step.id === exercise.id) ??
+      (exercise && exercise.name !== entries[Number(index)]?.step.name
+        ? undefined
+        : entries[Number(index)])
+    name = field || ''
+    const isField = SET_SUMMARY_FIELDS.has(name) || EXERCISE_TEXT_FIELDS.has(name)
+    if (!target || path.length !== 3 || !isField) {
+      throw new Error(
+        `Nothing was saved: "${path.join('.')}" is only a summary of the blocks. Add, remove or change exercises under ${
+          target ? `"${target.path}"` : '"blocks.<block>.steps.<step>"'
+        }, and their sets under its "setRows".`
+      )
+    }
+  } else {
+    if (root !== 'blocks' || path.length !== 5 || path[2] !== 'steps') return false
+    name = path[4]!
+    target = entries.find((entry) => entry.path === path.slice(0, 4).join('.'))
+    if (!target || !SET_SUMMARY_FIELDS.has(name)) return false
+  }
+
+  const isRemoval = operation.op === 'remove'
+  if (EXERCISE_TEXT_FIELDS.has(name)) {
+    if (isRemoval) Reflect.deleteProperty(target.step, name)
+    else target.step[name] = operation.value
+    return true
+  }
+
+  const value = normalizeValue(operation.value)
+  const clears = isRemoval || operation.value === ''
+  if (value === undefined && !clears) {
+    throw new Error(
+      `Nothing was saved: "${name}" needs one text or number. Change single sets under "${target.path}.setRows".`
+    )
+  }
+  patchSetRows(target.step, name, isRemoval ? undefined : value, target.path)
+  return true
+}
+
 export function normalizeStructuredStrengthWorkout(structuredWorkout: any) {
   const blocks = normalizeStructuredStrengthBlocks(
     structuredWorkout?.blocks,
@@ -713,13 +852,16 @@ const LOAD_UNITS: Record<string, string> = {
   weight_per_side_lb: 'lb/side'
 }
 
-const PLAIN_NUMBER = /^\d+(\.\d+)?(\s*-\s*\d+(\.\d+)?)?$/
+const PLAIN_NUMBER = /^\d+([.,]\d+)?(\s*-\s*\d+([.,]\d+)?)?$/
+
+/** A decimal comma would be read back as the end of the value. */
+const withDecimalPoint = (value: string) => value.replace(/,/g, '.')
 
 /** The editor saves a bare number and keeps its unit in the load mode. */
 function formatSetLoad(value: unknown, loadMode: unknown) {
   const load = String(value ?? '').trim()
   const unit = LOAD_UNITS[String(loadMode)]
-  return unit && PLAIN_NUMBER.test(load) ? `${load} ${unit}` : load
+  return unit && PLAIN_NUMBER.test(load) ? `${withDecimalPoint(load)} ${unit}` : load
 }
 
 function formatSetAmount(value: unknown, prescriptionMode: string) {
@@ -728,11 +870,16 @@ function formatSetAmount(value: unknown, prescriptionMode: string) {
   if (prescriptionMode === 'duration') {
     // Durations are saved in seconds. Text such as "1 min" already has its unit, but "1m" would
     // read as a distance.
-    if (PLAIN_NUMBER.test(amount)) return `${amount} s`
+    if (PLAIN_NUMBER.test(amount)) return `${withDecimalPoint(amount)} s`
     return amount.replace(/^(\d+)\s*m$/i, '$1 min')
   }
   if (prescriptionMode === 'reps_per_side') return `${amount}/side reps`
-  return `${amount} ${PRESCRIPTION_UNITS[prescriptionMode] || 'reps'}`
+  const unit = PRESCRIPTION_UNITS[prescriptionMode] || 'reps'
+  // In repetitions a comma separates a list.
+  if (!prescriptionMode.startsWith('distance_')) return `${amount} ${unit}`
+  // "30 m" already has its unit, and a second one would not be read back.
+  if (/\d\s*[a-z]+$/i.test(amount)) return withDecimalPoint(amount)
+  return `${PLAIN_NUMBER.test(amount) ? withDecimalPoint(amount) : amount} ${unit}`
 }
 
 function readExerciseSets(exercise: any) {
@@ -753,39 +900,77 @@ function readExerciseSets(exercise: any) {
   }))
 }
 
+const GROUP_TITLES: Record<string, string> = { superset: 'Superset', circuit: 'Circuit' }
+
+const toOneLine = (value: unknown) =>
+  String(value ?? '')
+    .replace(/\s*\n\s*/g, ' ')
+    .trim()
+
+/** Lines starting with ">" are read back neither as exercises nor as their sets. */
+function formatBlockHeader(block: any, durationSec = 0): string {
+  const group = GROUP_TITLES[block?.type]
+  const title = toOneLine(block?.title)
+  const name = group
+    ? `> ${group}${title && title !== group ? `: ${title}` : ''}`
+    : `> Block${title ? `: ${title}` : ''}`
+  const length = durationSec % 60 ? `${durationSec} s` : `${durationSec / 60} min`
+  const heading = durationSec ? `${name} | ${length}` : name
+  const notes = toOneLine(block?.notes)
+  return notes ? `${heading}\n> ${notes}` : heading
+}
+
+function formatExerciseText(exercise: any): string {
+  const lines = [`- **${exercise.name}**`]
+  const sets = readExerciseSets(exercise)
+  const first = sets[0]!
+  const isUniform = sets.every(
+    (set) => set.amount === first.amount && set.load === first.load && set.rest === first.rest
+  )
+  if (isUniform) {
+    const amount = first.amount ? ` x ${first.amount}` : ''
+    lines.push(`  - ${sets.length} sets${amount}${first.load ? ` @ ${first.load}` : ''}`)
+  } else {
+    lines.push(`  - ${sets.length} sets`)
+    sets.forEach((set, index) => {
+      // A number alone would be read back as repetitions.
+      const load = set.load && !set.amount ? `@ ${set.load}` : set.load
+      const details = [set.amount, load, set.rest && `rest ${set.rest}`].filter(Boolean).join(', ')
+      if (details) lines.push(`  - Set ${index + 1}: ${details}`)
+    })
+  }
+  const rest = (isUniform && first.rest) || exercise.defaultRest || exercise.rest
+  if (rest) lines.push(`  - Rest: ${rest}`)
+  // One line, because only that line is read back as the note.
+  if (exercise.notes) lines.push(`  - Note: ${exercise.notes.replace(/\s*\n\s*/g, ' ')}`)
+  return lines.join('\n')
+}
+
 /** The exercises of a strength workout as text for Intervals.icu, which has no fields for them. */
 export function formatStrengthWorkoutText(structuredWorkout: any): string {
   // Blocks hold every set. The flat exercises only have a summary of them.
-  const blockSteps = (structuredWorkout?.blocks || []).flatMap((block: any) => block?.steps || [])
-  const exercises: any[] = blockSteps.length ? blockSteps : structuredWorkout?.exercises || []
+  const blocks: any[] = structuredWorkout?.blocks || []
+  if (!blocks.some((block) => block?.steps?.length)) {
+    return (structuredWorkout?.exercises || []).map(formatExerciseText).join('\n\n')
+  }
 
-  return exercises
-    .map((exercise) => {
-      const lines = [`- **${exercise.name}**`]
-      const sets = readExerciseSets(exercise)
-      const first = sets[0]!
-      const isUniform = sets.every(
-        (set) => set.amount === first.amount && set.load === first.load && set.rest === first.rest
-      )
-      if (isUniform) {
-        const amount = first.amount ? ` x ${first.amount}` : ''
-        lines.push(`  - ${sets.length} sets${amount}${first.load ? ` @ ${first.load}` : ''}`)
-      } else {
-        lines.push(`  - ${sets.length} sets`)
-        sets.forEach((set, index) => {
-          // A number alone would be read back as repetitions.
-          const load = set.load && !set.amount ? `@ ${set.load}` : set.load
-          const details = [set.amount, load, set.rest && `rest ${set.rest}`]
-            .filter(Boolean)
-            .join(', ')
-          if (details) lines.push(`  - Set ${index + 1}: ${details}`)
-        })
-      }
-      const rest = (isUniform && first.rest) || exercise.defaultRest || exercise.rest
-      if (rest) lines.push(`  - Rest: ${rest}`)
-      // One line, because only that line is read back as the note.
-      if (exercise.notes) lines.push(`  - Note: ${exercise.notes.replace(/\s*\n\s*/g, ' ')}`)
-      return lines.join('\n')
-    })
-    .join('\n\n')
+  const parts: string[] = []
+  // Without a heading of its own, a block would read as part of the one before it.
+  let followsHeading = false
+  for (const block of blocks) {
+    const exercises = (block?.steps || []).map(formatExerciseText)
+    // A block without exercises, such as a timed warm-up, is only its heading.
+    const standaloneSec = exercises.length ? 0 : normalizePositiveInt(block?.durationSec) || 0
+    const hasHeading = Boolean(
+      GROUP_TITLES[block?.type] || toOneLine(block?.notes) || standaloneSec
+    )
+    if (hasHeading || (followsHeading && exercises.length)) {
+      const header = formatBlockHeader(block, standaloneSec)
+      if (exercises.length) exercises[0] = `${header}\n${exercises[0]}`
+      else exercises.push(header)
+    }
+    if (exercises.length) followsHeading = hasHeading
+    parts.push(...exercises)
+  }
+  return parts.join('\n\n')
 }

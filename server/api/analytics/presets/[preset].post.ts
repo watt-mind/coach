@@ -950,11 +950,9 @@ async function buildCorrelationChart(
                 ? (wellnessForDay?.readiness ?? wellnessForDay?.recoveryScore ?? null)
                 : (wellnessForDay?.recoveryScore ?? wellnessForDay?.readiness ?? null)
             const y =
-              mode === 'readiness-performance'
-                ? Number(workout.overallScore ?? getStressScore(workout))
-                : getStressScore(workout)
+              mode === 'readiness-performance' ? workout.overallScore : getStressScore(workout)
 
-            if (x === null || y <= 0) return null
+            if (x === null || y === null || y <= 0) return null
             return { x, y, date: workout.date }
           })
           .filter(Boolean),

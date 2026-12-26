@@ -38,8 +38,8 @@ export async function saveDraftWeekPreview(
   const { userId } = weeklyPlan
   await tx.weeklyTrainingPlan.deleteMany({ where: { userId, status: PREVIEW_STATUS } })
   const previewWorkouts = workouts.map((workout, index) => ({
-    id: `preview-${trainingWeekId}-${index + 1}`,
     ...workout,
+    id: `preview-${trainingWeekId}-${index + 1}`,
     trainingWeekId,
     completed: false,
     completionStatus: 'PENDING',

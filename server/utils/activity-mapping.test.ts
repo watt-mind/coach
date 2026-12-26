@@ -17,6 +17,12 @@ describe('normalizeGarminActivityType', () => {
     expect(normalizeGarminActivityType('LAP_SWIMMING')).toBe('Swim')
   })
 
+  it('keeps trail and virtual runs apart, as FIT files do', () => {
+    expect(normalizeGarminActivityType('RUNNING')).toBe('Run')
+    expect(normalizeGarminActivityType('TRAIL_RUNNING')).toBe('TrailRun')
+    expect(normalizeGarminActivityType('VIRTUAL_RUN')).toBe('VirtualRun')
+  })
+
   it('falls back by keyword and defaults to other', () => {
     expect(normalizeGarminActivityType('GRAVEL_BIKING')).toBe('Ride')
     expect(normalizeGarminActivityType('UNKNOWN_CUSTOM_TYPE')).toBe('Other')

@@ -96,7 +96,15 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const save = () => prisma.bodyMeasurementEntry.update({ where: { id }, data: updateData })
+  const save = async () => {
+    try {
+      return await prisma.bodyMeasurementEntry.update({ where: { id }, data: updateData })
+    } catch (error) {
+      // Removed since the read above, for example by a wipe of the wellness data
+      if ((error as { code?: string }).code !== 'P2025') throw error
+      throw createError({ statusCode: 404, statusMessage: 'Measurement not found' })
+    }
+  }
   const entry =
     existing.metricKey === 'weight' && isCorrection
       ? await athleteMetricsService.withFuelingFollowingWeight(user.id, save)

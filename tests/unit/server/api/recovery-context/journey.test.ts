@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { journeyService } from '../../../../../server/utils/services/journeyService'
 
 const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
@@ -52,6 +53,13 @@ describe('journey event changes and the stored fueling plans', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.findUnique.mockResolvedValue(severe)
+    // The new explanation of a moved event is not what these tests are about
+    vi.spyOn(journeyService, 'explainEvent').mockResolvedValue({
+      metabolicSnapshot: {},
+      suspectedTriggerId: undefined,
+      analysis: '',
+      remediation: ''
+    })
   })
 
   it('refreshes the day and the next day of a deleted severe symptom', async () => {

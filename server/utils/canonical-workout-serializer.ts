@@ -173,6 +173,7 @@ function canonicalizeForExport(options: Omit<CanonicalExportOptions, 'destinatio
     zoneProfileSnapshot: options.zoneProfileSnapshot
   })
   const exportContext = resolveWorkoutExportContext({
+    type: options.type,
     workout: options.workout,
     liveSportSettings: options.liveSportSettings,
     liveUserFtp: options.liveUserFtp,

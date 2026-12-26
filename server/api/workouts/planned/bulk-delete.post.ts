@@ -3,6 +3,10 @@ import type { Prisma } from '@prisma/client'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { keepGoalDeadlines } from '../../../utils/goal-deadlines'
+import { isIntervalsEventId } from '../../../utils/intervals'
+import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../../../utils/date'
+import { HIDDEN_RACE } from '../../../utils/hidden-race'
+import { eventLastDay } from '../../../../shared/event-dates'
 import {
   findPlannedWorkoutDates,
   refreshStoredFuelingPlans
@@ -83,7 +87,8 @@ export function buildBulkDeleteEventWhere(
   if (source === 'intervals') {
     where.source = 'intervals'
   } else if (source === 'coach-wattz') {
-    where.source = { not: 'intervals' }
+    // Races added by hand have no source, which `not` alone doesn't match in SQL.
+    where.OR = [{ source: null }, { source: { not: 'intervals' } }]
   }
   const title = buildTitleFilter(keyword)
   if (title) {
@@ -207,20 +212,49 @@ export default defineEventHandler(async (event) => {
       noteWhere.id = { in: body.ids.notes }
     }
 
-    const removedDates = await findPlannedWorkoutDates(plannedDeleteWhere)
-
-    const [deletedWorkouts, deletedEvents, deletedNotes] = await prisma.$transaction(async (tx) => {
-      const workouts = await deletePlannedWorkoutsAndQueueRemovals(tx, userId, plannedDeleteWhere)
-      const events = await keepGoalDeadlines(
-        userId,
-        eventWhere,
-        () => tx.event.deleteMany({ where: eventWhere }),
-        tx
+    const today = formatDateUTC(getUserLocalDate(await getUserTimezone(userId)))
+    // A race fuels its day also without a planned workout.
+    const removedDates = [
+      ...(await findPlannedWorkoutDates(plannedDeleteWhere)),
+      ...(await prisma.event.findMany({ where: eventWhere, select: { date: true } })).map(
+        ({ date }) => date
       )
-      await calendarNoteRepository.rememberDeletion(tx, userId, noteWhere)
-      return [workouts, events, await tx.calendarNote.deleteMany({ where: noteWhere })] as const
-    })
-    await processQueuedRemovals(deletedWorkouts.queued)
+    ]
+
+    const [deletedWorkouts, deletedEvents, deletedNotes, queuedRaces] = await prisma.$transaction(
+      async (tx) => {
+        const workouts = await deletePlannedWorkoutsAndQueueRemovals(tx, userId, plannedDeleteWhere)
+        // Or the next import would bring them back. A coming race is removed from Intervals.icu, as
+        // when it is deleted on its own. Past ones are the athlete's history there and only stay away.
+        const importedRaces = await tx.event.findMany({
+          where: { AND: [eventWhere, { source: 'intervals' }] },
+          select: { id: true, externalId: true, date: true, endDate: true }
+        })
+        const raceRemovals = importedRaces
+          .filter(({ externalId }) => isIntervalsEventId(externalId))
+          .map(({ id, externalId, ...days }) => ({
+            userId,
+            entityId: id,
+            payload: { id, externalId },
+            attempts: 0,
+            ...(eventLastDay(days) < today
+              ? { ...HIDDEN_RACE, completedAt: new Date() }
+              : { entityType: 'racing_event', operation: 'DELETE', status: 'PENDING' })
+          }))
+        if (raceRemovals.length > 0) await tx.syncQueue.createMany({ data: raceRemovals })
+        const events = await keepGoalDeadlines(
+          userId,
+          eventWhere,
+          () => tx.event.deleteMany({ where: eventWhere }),
+          tx
+        )
+        await calendarNoteRepository.rememberDeletion(tx, userId, noteWhere)
+        const notes = await tx.calendarNote.deleteMany({ where: noteWhere })
+        const queued = raceRemovals.filter(({ status }) => status === 'PENDING').length
+        return [workouts, events, notes, queued] as const
+      }
+    )
+    await processQueuedRemovals(deletedWorkouts.queued + queuedRaces)
 
     await refreshStoredFuelingPlans(userId, removedDates, 'PlannedBulkDelete')
 

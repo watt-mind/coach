@@ -21,6 +21,9 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
 }))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
+    calendarNote: { findMany: async () => [] },
+    plannedWorkout: { findMany: async () => [] },
+    planProposal: { findMany: async () => [] },
     report: { update: vi.fn(), findUnique: findReport },
     user: { findUnique: async () => ({}) },
     goal: { findMany: async () => [] }

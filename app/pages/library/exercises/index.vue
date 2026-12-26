@@ -357,7 +357,7 @@
               <div v-if="hasPreviewValues(exercise)" class="overflow-hidden">
                 <div
                   class="grid text-xs font-medium text-muted"
-                  :style="gridTemplateColumns(exercise)"
+                  :style="previewGridColumns(exercise)"
                 >
                   <div class="border-b border-default px-3 py-3">{{ t('exercises_set') }}</div>
                   <div
@@ -369,7 +369,7 @@
                   <div class="border-b border-default px-3 py-3">
                     {{ prescriptionColumnLabel(exercise.prescriptionMode) }}
                   </div>
-                  <div v-if="exercise.showRestColumn" class="border-b border-default px-3 py-3">
+                  <div v-if="hasRestOverrides(exercise)" class="border-b border-default px-3 py-3">
                     {{ t('exercises_rest') }}
                   </div>
                 </div>
@@ -378,7 +378,7 @@
                   v-for="row in previewRows(exercise).slice(0, 3)"
                   :key="row.id"
                   class="grid text-sm"
-                  :style="gridTemplateColumns(exercise)"
+                  :style="previewGridColumns(exercise)"
                 >
                   <div class="border-b border-default px-3 py-3 font-semibold text-highlighted">
                     {{ row.index }}
@@ -393,7 +393,7 @@
                     {{ row.value || '–' }}
                   </div>
                   <div
-                    v-if="exercise.showRestColumn"
+                    v-if="hasRestOverrides(exercise)"
                     class="border-b border-default px-3 py-3 text-highlighted"
                   >
                     {{ row.restOverride || exercise.defaultRest || '–' }}
@@ -648,10 +648,7 @@
         </div>
 
         <div v-if="previewItem && hasPreviewValues(previewItem)" class="overflow-hidden">
-          <div
-            class="grid text-xs font-medium text-muted"
-            :style="gridTemplateColumns(previewItem)"
-          >
+          <div class="grid text-xs font-medium text-muted" :style="previewGridColumns(previewItem)">
             <div class="border-b border-default px-3 py-3">{{ t('exercises_set') }}</div>
             <div
               v-if="previewItem.loadMode && previewItem.loadMode !== 'none'"
@@ -662,7 +659,7 @@
             <div class="border-b border-default px-3 py-3">
               {{ prescriptionColumnLabel(previewItem.prescriptionMode) }}
             </div>
-            <div v-if="previewItem.showRestColumn" class="border-b border-default px-3 py-3">
+            <div v-if="hasRestOverrides(previewItem)" class="border-b border-default px-3 py-3">
               {{ t('exercises_rest') }}
             </div>
           </div>
@@ -671,7 +668,7 @@
             v-for="row in previewRows(previewItem)"
             :key="row.id"
             class="grid text-sm"
-            :style="gridTemplateColumns(previewItem)"
+            :style="previewGridColumns(previewItem)"
           >
             <div class="border-b border-default px-3 py-3 font-semibold text-highlighted">
               {{ row.index }}
@@ -686,7 +683,7 @@
               {{ row.value || '–' }}
             </div>
             <div
-              v-if="previewItem.showRestColumn"
+              v-if="hasRestOverrides(previewItem)"
               class="border-b border-default px-3 py-3 text-highlighted"
             >
               {{ row.restOverride || previewItem.defaultRest || '–' }}
@@ -1048,7 +1045,10 @@
 </template>
 
 <script setup lang="ts">
-  import { libraryDefaultRest } from '~/utils/strengthExerciseLibrary'
+  import {
+    libraryDefaultRest,
+    mapLibraryExerciseToWorkoutStep
+  } from '~/utils/strengthExerciseLibrary'
   import { useTranslate } from '@tolgee/vue'
   import {
     getYouTubeEmbedUrl,
@@ -1393,6 +1393,17 @@
     return previewRows(exercise).some((row) => row.value || row.loadValue || row.restOverride)
   }
 
+  function hasRestOverrides(exercise: { setRows?: StrengthSetRow[] }) {
+    return Boolean(exercise.setRows?.some((row) => String(row.restOverride || '').trim()))
+  }
+
+  function previewGridColumns(exercise: StrengthLibraryExercise) {
+    return gridTemplateColumns({
+      loadMode: exercise.loadMode,
+      showRestColumn: hasRestOverrides(exercise)
+    })
+  }
+
   function previewRows(exercise: { setRows?: StrengthSetRow[] }) {
     return normalizeStrengthSetRows(exercise.setRows)
   }
@@ -1623,6 +1634,10 @@
   }
 
   function mapExerciseToForm(exercise: StrengthLibraryExercise): EditableLibraryExercise {
+    // An exercise from before set rows keeps its prescription in the summary fields only
+    const prescription = exercise.setRows?.length
+      ? exercise
+      : mapLibraryExerciseToWorkoutStep(exercise)
     return {
       title: exercise.title || '',
       aliasesText: Array.isArray(exercise.aliases) ? exercise.aliases.join(', ') : '',
@@ -1634,13 +1649,11 @@
       notes: exercise.notes || '',
       videoUrl: exercise.videoUrl || '',
       ownerScope: exercise.ownerScope === 'coach' && isCoachingMode.value ? 'coach' : 'athlete',
-      prescriptionMode: exercise.prescriptionMode || DEFAULT_PRESCRIPTION_MODE,
-      loadMode: exercise.loadMode || DEFAULT_LOAD_MODE,
+      prescriptionMode: prescription.prescriptionMode || DEFAULT_PRESCRIPTION_MODE,
+      loadMode: prescription.loadMode || DEFAULT_LOAD_MODE,
       defaultRest: libraryDefaultRest(exercise),
-      showRestColumn: Boolean(
-        exercise.setRows?.some((row) => String(row.restOverride || '').trim())
-      ),
-      setRows: normalizeStrengthSetRows(exercise.setRows)
+      showRestColumn: hasRestOverrides(prescription),
+      setRows: normalizeStrengthSetRows(prescription.setRows)
     }
   }
 

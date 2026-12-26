@@ -3,7 +3,8 @@ import {
   parseQuantity,
   portionFactor,
   portionOf,
-  scaleNutrient
+  scaleNutrient,
+  volumeOfUnit
 } from '../../../shared/food-portion'
 import { normalizeFluidFields } from './totals'
 
@@ -44,7 +45,19 @@ const REPLACED_FIELDS = [
   'quantityIsAmbiguous',
   'entryType',
   'setsHydrationTotal',
-  'addsToSyncedTotal'
+  'addsToSyncedTotal',
+  // The product of an import. Its identity stays, so that the next sync knows what was replaced.
+  'product_id',
+  'product_name',
+  'product_brand',
+  'product_nutrients',
+  'unresolved_product',
+  'nutrients',
+  'brand',
+  'serving',
+  'serving_quantity',
+  'is_ai_generated',
+  'raw'
 ]
 
 /**
@@ -77,10 +90,37 @@ function scaledToAmount(stored: Record<string, any>, edit: Record<string, any>) 
   return scaled
 }
 
-/** An amount without a unit counts in the unit of food that has only a quantity text. */
+const unitName = (unit: string) =>
+  unit
+    .trim()
+    .toLowerCase()
+    .replace(/s$/, '')
+    .replace(/^(gr|gram)$/, 'g')
+    .replace(/^millilit(er|re)$/, 'ml')
+
+/** A weight or a volume, which cannot be a number of pieces. */
+const isMeasure = (unit: string) =>
+  volumeOfUnit(unit.split(' ')[0]!) !== null ||
+  volumeOfUnit(unit) !== null ||
+  /^(m?g|gr|grams?|dkg|dag|kg|kilos?|kilograms?|lbs?|pounds?|cups?|tbsp|tsp)(?!\p{L})/iu.test(unit)
+
+/**
+ * The unit of an amount that came without one: the one the quantity text beside it names, else the
+ * one of food that has only a quantity text.
+ */
 function withStoredUnit(stored: Record<string, any>, edit: Record<string, any>) {
-  if (edit.amount === undefined || edit.unit !== undefined || edit.quantity !== undefined) {
-    return edit
+  if (edit.amount === undefined || edit.unit !== undefined) return edit
+  if (edit.quantity !== undefined) {
+    const named = parseQuantity(edit.quantity)
+    if (named?.amount !== Number(edit.amount)) return edit
+    const known = portionOf(stored)?.unit
+    // Pieces without a unit: "3 eggs" for a stored 2
+    if (known === '' && !isMeasure(named.unit)) return edit
+    // The stored spelling of the same unit, so that the values scale: "3 slices of bread"
+    const isKnown = [named.unit, named.unit.split(' ')[0]!].some(
+      (unit) => known && unitName(known) === unitName(unit)
+    )
+    return { ...edit, unit: isKnown ? known : named.unit }
   }
   if (Number(stored.amount) > 0) return edit
   const portion = portionOf(stored)
@@ -137,7 +177,15 @@ function applyFields(
     const kept = Object.fromEntries(
       Object.entries(stored).filter(([field]) => !REPLACED_FIELDS.includes(field))
     )
-    return normalizeFluidFields({ calories: 0, protein: 0, carbs: 0, fat: 0, ...kept, ...edit })
+    return normalizeFluidFields({
+      calories: 0,
+      protein: 0,
+      carbs: 0,
+      fat: 0,
+      ...kept,
+      ...edit,
+      ...(stored.source === 'fitbit' || stored.source === 'yazio' ? { importReplaced: true } : {})
+    })
   }
 
   const scaled = scaledToAmount(stored, edit)
@@ -168,8 +216,8 @@ function applyFields(
   // A unit that gives no volume (e.g. glass or cup) can't replace the stored one
   const describesFluid =
     merged.amount != null &&
-    // Asked about the unit alone, so as a drink: whether this item is one is decided on re-derive
-    normalizeFluidFields({ name: 'water', amount: 1, unit: merged.unit }).fluidMl > 0
+    // Asked about the unit alone: whether this item is a drink is decided on re-derive
+    volumeOfUnit(String(merged.unit || '')) !== null
 
   if (waterChanged) {
     const { fluidMl, waterMl, noFluid, ...rest } = merged
@@ -241,9 +289,13 @@ export function pickChangedFields(
 
   for (const field of [...EDITABLE_NUMBERS, ...EDITABLE_TEXTS]) {
     if (edit[field] === undefined) continue
-    const [now, opened, wanted] = [withPortion(stored), withPortion(original), edit].map((item) =>
+    const [now, shown, wanted] = [withPortion(stored), withPortion(original), edit].map((item) =>
       comparableValue(item, field)
     )
+    // A time that was left to the server can't have been changed by anyone else. The editor sends
+    // it as empty; an item that never had a time lacks the field.
+    const opened =
+      field === 'logged_at' && original.logged_at === '' && edit.logged_at ? now : shown
     if (wanted === opened && !given.includes(field)) continue
     if (now !== opened && now !== wanted) return null
     changes[field] = edit[field]

@@ -51,7 +51,7 @@ function buildAnalysisPrompt(workouts: any[], user: any, timezone: string, sport
       ? `${formatUserDate(workouts[workouts.length - 1].date, timezone)} - ${formatUserDate(workouts[0].date, timezone)}`
       : 'Unknown'
 
-  const userAge = calculateAge(user?.dob)
+  const userAge = calculateAge(user?.dob, timezone)
 
   let prompt = `You are a friendly, supportive cycling coach analyzing your athlete's recent training progression.
 

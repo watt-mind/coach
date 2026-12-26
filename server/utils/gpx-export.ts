@@ -25,7 +25,7 @@ export function generateGPX(
   timeStream: number[],
   altitudes?: number[],
   heartrates?: number[],
-  watts?: number[],
+  watts?: (number | null)[],
   gpsSampleIndices?: number[]
 ): string {
   if (!latlngs || latlngs.length === 0) {

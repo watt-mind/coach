@@ -18,7 +18,11 @@
   import ChatMessageList from '~/components/chat/ChatMessageList.vue'
   import ChatInput from '~/components/chat/ChatInput.vue'
   import { createLatestRequest } from '~/utils/latest-request'
-  import { areMessageListsEquivalent, buildSystemNotice } from '~/utils/chat-message-state'
+  import {
+    areMessageListsEquivalent,
+    buildSystemNotice,
+    getApprovalFailure
+  } from '~/utils/chat-message-state'
   import {
     applyChatTextDelta,
     applyChatTurnStatus,
@@ -863,7 +867,9 @@
     result?: string
   }) => {
     const approvalRoomId = currentRoomId.value
-    if (!approvalRoomId || pendingApprovalSubmissions.has(approval.approvalId)) return
+    const wasRefused = getApprovalFailure(chat.messages as any[], approval.approvalId) !== null
+    if (!approvalRoomId) return
+    if (pendingApprovalSubmissions.has(approval.approvalId) && !wasRefused) return
     pendingApprovalSubmissions.add(approval.approvalId)
 
     const approvalToolMsg = {
@@ -2514,13 +2520,6 @@
               </div>
             </div>
 
-            <div
-              v-else-if="isCurrentMemoryTabEmpty"
-              class="m-4 rounded-xl border border-dashed border-accented p-6 text-sm text-muted"
-            >
-              {{ t('memory_empty') }}
-            </div>
-
             <div v-else class="min-h-0 flex-1 overflow-y-auto p-4">
               <div
                 v-if="memoryTab === 'room' && roomHistorySummary"
@@ -2535,6 +2534,13 @@
                 <p class="text-sm leading-6 text-default">
                   {{ roomHistorySummary }}
                 </p>
+              </div>
+
+              <div
+                v-if="isCurrentMemoryTabEmpty"
+                class="rounded-xl border border-dashed border-accented p-6 text-sm text-muted"
+              >
+                {{ t('memory_empty') }}
               </div>
 
               <div class="space-y-3">

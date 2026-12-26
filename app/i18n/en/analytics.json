@@ -478,7 +478,7 @@
   "preset_regression-line_name": "Trendline",
   "preset_regression-line_desc": "Add a best-fit line to reveal the overall relationship.",
   "preset_system-readiness-performance_name": "Readiness vs performance",
-  "preset_system-readiness-performance_desc": "Compare readiness on the day with the performance or load the athlete was able to express.",
+  "preset_system-readiness-performance_desc": "Compare readiness on the day with the performance the athlete was able to express.",
   "preset_system-sleep-recovery_name": "Sleep vs recovery",
   "preset_system-sleep-recovery_desc": "Spot whether more sleep is actually translating into higher recovery for this athlete.",
   "preset_system-wellness-load-correlation_name": "Wellness vs load",
@@ -726,6 +726,7 @@
   "series_power_hr_ratio_stream": "Power hr ratio",
   "series_sleep_duration": "Sleep duration",
   "series_sleep_score": "Sleep score",
+  "series_readiness": "Readiness",
   "series_recovery_score": "Recovery score",
   "series_weight": "Weight",
   "series_fitness_ctl": "Fitness (CTL)",
@@ -878,5 +879,6 @@
   "preset_source_zones": "Workout zones",
   "preset_source_intervals": "Workout intervals",
   "comparison_choose_workouts": "Choose workouts",
-  "builder_toast_field_required": "Choose a field for every metric."
+  "builder_toast_field_required": "Choose a field for every metric.",
+  "browser_more_workouts": "Showing the newest {shown} of {total} workouts. Narrow the search or filters to find older ones."
 }

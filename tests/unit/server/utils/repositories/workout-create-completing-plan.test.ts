@@ -76,4 +76,19 @@ describe('creating a workout that completes its plan', () => {
     expect(db.saved).toEqual([])
     expect(queueWorkoutInsightEmail).not.toHaveBeenCalled()
   })
+
+  it('saves and queues nothing when the stored plan is refused', async () => {
+    const checkPlan = vi.fn(() => {
+      throw new Error('another day')
+    })
+
+    await expect(
+      workoutRepository.create(data, { completePlanned: true, checkPlan })
+    ).rejects.toThrow('another day')
+
+    expect(checkPlan).toHaveBeenCalledWith(
+      expect.objectContaining({ date: new Date('2026-03-12') })
+    )
+    expect(db.saved).toEqual([])
+  })
 })

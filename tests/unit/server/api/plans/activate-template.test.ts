@@ -39,7 +39,7 @@ const db = vi.hoisted(() => {
     },
     user: { findUnique: async () => ({ defaultWorkoutStartTime: '06:00' }) },
     trainingWeek: { findMany: async () => [] },
-    weeklyTrainingPlan: { updateMany: vi.fn() },
+    weeklyTrainingPlan: { findMany: async () => [], updateMany: vi.fn() },
     trainingAvailability: { findMany: vi.fn(async (): Promise<any[]> => []) },
     plannedWorkout: {
       updateMany: vi.fn(),

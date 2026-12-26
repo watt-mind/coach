@@ -549,6 +549,8 @@
   "sport_rest": "Pihenő",
   "sport_activerecovery": "Aktív regeneráció",
   "sport_recovery": "Regeneráció",
+  "sport_wheelchair": "Kerekesszék",
+  "sport_handcycle": "Kézikerékpár",
   "sport_note": "Jegyzet",
   "sport_other": "Egyéb",
   "enum_note": "Jegyzet",

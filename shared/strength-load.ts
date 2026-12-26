@@ -34,3 +34,9 @@ export function importedStrengthLoad(
   const estimate = strengthSessionTss(duration)
   return estimate ? { tss: estimate, tssEstimate: estimate } : {}
 }
+
+/** Whether a structure is one of the strength editor, also when it has no exercises yet. */
+export function isStrengthRoutine(structuredWorkout: any): boolean {
+  if (structuredWorkout?.steps?.length) return false
+  return Array.isArray(structuredWorkout?.exercises) || Array.isArray(structuredWorkout?.blocks)
+}

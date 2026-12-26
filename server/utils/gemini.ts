@@ -1252,7 +1252,15 @@ export function buildWorkoutSummary(
       if (w.plannedWorkout) {
         lines.push(`\n**Plan Adherence**:`)
         lines.push(`- **Planned Title**: ${w.plannedWorkout.title}`)
-        if (w.plannedWorkout.durationSec) {
+        // The legs of a triathlon share one plan, whose totals say nothing about a single leg.
+        const sharesPlan = workouts.some(
+          (other) =>
+            other !== w &&
+            other.plannedWorkout?.id &&
+            other.plannedWorkout.id === w.plannedWorkout.id
+        )
+        if (sharesPlan) lines.push('- One of several activities that completed this plan together')
+        if (!sharesPlan && w.plannedWorkout.durationSec) {
           const plannedDur = Math.round(w.plannedWorkout.durationSec / 60)
           const actualDur = Math.round(w.durationSec / 60)
           const diff = actualDur - plannedDur
@@ -1260,7 +1268,7 @@ export function buildWorkoutSummary(
             `- **Duration**: ${plannedDur}m (Actual: ${actualDur}m, ${diff > 0 ? '+' : ''}${diff}m)`
           )
         }
-        if (w.plannedWorkout.tss) {
+        if (!sharesPlan && w.plannedWorkout.tss) {
           const plannedTSS = Math.round(w.plannedWorkout.tss)
           const actualTSS = Math.round(getStressScore(w))
           const diff = actualTSS - plannedTSS

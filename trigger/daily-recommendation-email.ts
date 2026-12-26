@@ -13,8 +13,10 @@ import { isWithinPreferredEmailTime } from '../server/utils/email-schedule'
 import {
   AUDIT_SOURCE,
   AUTO_RUN_ACTION,
+  findTodaysRecommendationRun,
   recommendationInputs
 } from '../server/utils/recommendation-inputs'
+import { renewRecommendationAfterSync } from '../server/utils/recommendation-renewal'
 import { auditLogRepository } from '../server/utils/repositories/auditLogRepository'
 import { dispatchTask } from '../server/utils/task-dispatcher'
 
@@ -218,6 +220,19 @@ export function remainingDelay(deadline: number, delay: number) {
   return remaining <= 0 ? null : Math.min(delay, Math.max(0, remaining - 60_000))
 }
 
+/**
+ * Whether a race that the advice was made for is gone or changed since. Such advice is not sent; a
+ * new one is started instead, within the daily limit, and emails itself.
+ */
+async function hasOutdatedRace(athlete: DueAthlete) {
+  const { hasOldRace } = await findTodaysRecommendationRun(athlete.id, athlete.today)
+  if (!hasOldRace) return false
+  if (athlete.aiAutoAnalyzeReadiness && allowsAutomaticAi(athlete)) {
+    await renewRecommendationAfterSync(athlete.id, athlete.timezone || 'UTC', false, athlete.day)
+  }
+  return true
+}
+
 async function startRecommendation(
   { id: userId, today, day, deadline }: DueAthlete,
   now: Date,
@@ -308,7 +323,7 @@ export const dailyRecommendationEmailCron = task({
         kind: 'emailed' as const,
         run: async () => {
           const delay = remainingDelay(athlete.deadline, emailDelays[index]!)
-          if (delay === null) return false
+          if (delay === null || (await hasOutdatedRace(athlete))) return false
           await queueDailyRecommendationEmail({
             userId: athlete.id,
             name: athlete.name,

@@ -1246,8 +1246,8 @@
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { eventLastDay } from '#shared/event-dates'
-  import { sportForRaceType } from '#shared/race-types'
-  import { namedWorkoutSport } from '#shared/workout-support-matrix'
+  import { raceTypesOfGoal, sportForRaceType } from '#shared/race-types'
+  import { DEFAULT_PLAN_SPORTS, PLAN_SPORTS, planSportOf } from '#shared/plan-sports'
   import EventGoalWizard from '~/components/goals/EventGoalWizard.vue'
   import { useUserStore } from '~/stores/user'
   import { TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
@@ -1362,7 +1362,12 @@
       label: t.value('wizard_activity_swimming'),
       icon: getWorkoutIcon('Swim')
     },
-    { value: 'Gym', label: t.value('wizard_activity_strength'), icon: getWorkoutIcon('Gym') }
+    { value: 'Gym', label: t.value('wizard_activity_strength'), icon: getWorkoutIcon('Gym') },
+    ...PLAN_SPORTS.filter((type) => !DEFAULT_PLAN_SPORTS.includes(type)).map((type) => ({
+      value: type,
+      label: activityTypeLabel(type),
+      icon: getWorkoutIcon(type)
+    }))
   ])
 
   // Step 3 State (NEW)
@@ -1595,28 +1600,22 @@
       .join(' ')
   }
 
-  const PLAN_SPORTS: Record<string, string> = {
-    ride: 'Ride',
-    run: 'Run',
-    swim: 'Swim',
-    strength: 'Gym'
-  }
-
   /** The sports the goal is about. A goal that names none gets cycling. */
   function activityTypesForGoal(goal: any) {
     const sports = [
       ...(goal.events ?? []).map(
-        (event: any) =>
-          PLAN_SPORTS[namedWorkoutSport(event.type) ?? ''] ||
-          sportForRaceType(event.subType) ||
-          event.type
+        (event: any) => planSportOf(event.type) || sportForRaceType(event.subType) || event.type
       ),
-      sportForRaceType(goal.eventType),
+      ...raceTypesOfGoal(goal).map(sportForRaceType),
       /\bpace\b/i.test(goal.metric ?? '') ? 'Run' : undefined
     ]
     const types = availableActivityTypes.value
       .map(({ value }) => value)
-      .filter((type) => sports.includes(type) || (type !== 'Gym' && sports.includes('Triathlon')))
+      .filter(
+        (type) =>
+          sports.includes(type) ||
+          (['Ride', 'Run', 'Swim'].includes(type) && sports.includes('Triathlon'))
+      )
     return types.length > 0 ? types : ['Ride']
   }
 

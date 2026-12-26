@@ -28,6 +28,18 @@
       icon: getWorkoutIcon('Swim'),
       color: 'cyan'
     },
+    {
+      id: 'WHEELCHAIR',
+      title: t.value('trophy_title_wheelchair'),
+      icon: getWorkoutIcon('Wheelchair'),
+      color: 'blue'
+    },
+    {
+      id: 'HANDCYCLE',
+      title: t.value('trophy_title_handcycle'),
+      icon: getWorkoutIcon('Handcycle'),
+      color: 'green'
+    },
     { id: 'OTHER', title: t.value('trophy_title_other'), icon: 'i-ph-trophy-bold', color: 'gray' }
   ])
 

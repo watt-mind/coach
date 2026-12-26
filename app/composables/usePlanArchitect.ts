@@ -12,11 +12,17 @@ import {
   isUnusablePlanSlug,
   missingPublicationFields
 } from '#shared/public-plans'
+import { isStrengthRoutine, strengthSessionTss } from '#shared/strength-load'
 import { missingPublicationText } from '~/utils/plan-publication'
 
 export type ViewMode = 'board' | 'table'
 export type ChartMetric = 'tss' | 'minutes'
 export type PlanItemKind = 'workout' | 'note'
+
+/** Null for no load, which counts with an estimate; 0 is a load of its own. */
+function toLoad(value: unknown) {
+  return value === null || value === undefined || value === '' ? null : Number(value) || 0
+}
 
 export function usePlanArchitect(planId: string) {
   const toast = useToast()
@@ -45,6 +51,9 @@ export function usePlanArchitect(planId: string) {
 
   // Of the stored plan that the draft is based on, so not of a response that the draft ignored
   let baseRevision: string | undefined = planResponse.value?.revision
+
+  /** The last save, when it failed without saying whether the plan was saved. */
+  let unansweredSave: any | null = null
 
   const workoutTemplates = ref<any[]>([])
   const workoutTemplateStatus = ref<'idle' | 'pending' | 'success' | 'error'>('idle')
@@ -135,6 +144,7 @@ export function usePlanArchitect(planId: string) {
         draftPlan.value = normalized
         lastSavedSnapshot.value = serializePlan(normalized)
         baseRevision = value.revision
+        unansweredSave = null
       }
     },
     { immediate: true }
@@ -248,7 +258,7 @@ export function usePlanArchitect(planId: string) {
             description: workout.description || '',
             type: workout.type || 'Workout',
             durationSec: workout.durationSec || 0,
-            tss: workout.tss || 0,
+            tss: toLoad(workout.tss),
             category: workout.category || 'Workout'
           }))
         }))
@@ -335,7 +345,7 @@ export function usePlanArchitect(planId: string) {
             description: workout.description || null,
             type: workout.type || null,
             durationSec: Number(workout.durationSec) || 0,
-            tss: Number(workout.tss) || 0,
+            tss: toLoad(workout.tss),
             category: workout.category || null,
             structuredWorkout: workout.structuredWorkout || null,
             startTime: workout.startTime || null,
@@ -673,21 +683,31 @@ export function usePlanArchitect(planId: string) {
     const oldDurationSec = original.durationSec || 0
     const session = {
       durationSec: oldDurationSec,
-      tss: Number(edited.tss) || 0,
+      tss: toLoad(edited.tss),
       structuredWorkout: original.structuredWorkout ?? null
     }
     const minutes = Number(edited.durationMinutes) || 0
     // The field shows whole minutes, so seconds stay until the minutes are changed.
     if (minutes === Math.round(oldDurationSec / 60)) return session
     session.durationSec = minutes * 60
-    if (!session.durationSec || !hasOnlySteps(session.structuredWorkout)) return session
+    if (!session.durationSec) return session
+    // A load entered in the same edit counts as it is.
+    const isLoadKept = session.tss === toLoad(original.tss)
+    if (
+      isLoadKept &&
+      session.tss &&
+      isStrengthRoutine(session.structuredWorkout) &&
+      session.tss === strengthSessionTss(oldDurationSec)
+    ) {
+      session.tss = strengthSessionTss(session.durationSec)
+    }
+    if (!hasOnlySteps(session.structuredWorkout)) return session
 
     const steps = clonePlain(session.structuredWorkout)
     const fromSec = oldDurationSec || getStructuredWorkoutStepDurationSec(steps)
     session.structuredWorkout =
       scaleStructureToDuration(steps, oldDurationSec, session.durationSec) ?? steps
-    // A load entered in the same edit counts as it is.
-    if (fromSec && session.tss > 0 && session.tss === (Number(original.tss) || 0)) {
+    if (fromSec && session.tss && isLoadKept) {
       session.tss = Math.max(1, Math.round((session.tss * session.durationSec) / fromSec))
     }
     return session
@@ -757,7 +777,7 @@ export function usePlanArchitect(planId: string) {
           type: workout.type,
           category: workout.category,
           durationSec: workout.durationSec,
-          tss: workout.tss,
+          tss: workout.tss ?? undefined,
           structuredWorkout: workout.structuredWorkout || null
         }
       })
@@ -858,24 +878,53 @@ export function usePlanArchitect(planId: string) {
     else isPlanEditorOpen.value = false
   }
 
+  /**
+   * Saves the blocks and texts of the plan. `sent` gets the database IDs of its new items. A repeat
+   * of an unanswered save must be the same request: the server tells from it whether it saved it.
+   */
+  async function sendArchitect(sent: any, repeated = false) {
+    const body = repeated ? sent.architect : { ...sent.architect, revision: baseRevision }
+    let result: any
+    try {
+      result = await fetchAny(`/api/library/plans/${planId}/architect`, { method: 'PATCH', body })
+    } catch (error: any) {
+      const status = Number(error?.statusCode ?? error?.status) || 0
+      // Signing in again or waiting helps with these, so the first save is still open.
+      const isStillOpen = !status || [401, 429, 502, 503, 504].includes(status)
+      if (repeated) {
+        if (!isStillOpen) unansweredSave = null
+      } else if (!status || status >= 500) {
+        unansweredSave = clonePlain(body)
+      }
+      throw error
+    }
+    unansweredSave = null
+    baseRevision = result?.revision
+    applyPersistedIds(result?.idMap || {}, sent)
+    // The architecture is committed from here on, even if publication fails
+    const { revision: _revision, ...architect } = sent.architect
+    lastSavedSnapshot.value = JSON.stringify({
+      architect,
+      publication: JSON.parse(lastSavedSnapshot.value).publication
+    })
+    return result
+  }
+
   async function savePlan() {
-    if (!draftPlan.value) return
+    if (!draftPlan.value || saving.value) return
     saving.value = true
     try {
+      let result = unansweredSave
+        ? await sendArchitect({ architect: clonePlain(unansweredSave) }, true)
+        : null
       // Deep copy, so edits made while saving are never counted as saved
       const sent = JSON.parse(serializePlan(draftPlan.value))
-      const result = await fetchAny(`/api/library/plans/${planId}/architect`, {
-        method: 'PATCH',
-        body: { ...sent.architect, revision: baseRevision }
-      })
-      baseRevision = result?.revision
-      applyPersistedIds(result?.idMap || {}, sent)
-      // The architecture is committed from here on, even if publication fails
-      const previousPublication = JSON.parse(lastSavedSnapshot.value).publication
-      lastSavedSnapshot.value = JSON.stringify({
-        architect: sent.architect,
-        publication: previousPublication
-      })
+      const saved = JSON.parse(lastSavedSnapshot.value)
+      if (!result || JSON.stringify(sent.architect) !== JSON.stringify(saved.architect)) {
+        const { raceBeforeLastWeek } = result ?? {}
+        result = { raceBeforeLastWeek, ...(await sendArchitect(sent)) }
+      }
+      const previousPublication = saved.publication
       const problem = publicationProblem(sent.publication)
       if (problem) {
         isPlanEditorOpen.value = true

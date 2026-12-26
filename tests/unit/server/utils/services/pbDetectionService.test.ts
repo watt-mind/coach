@@ -26,9 +26,17 @@ vi.mock('../../../../../server/utils/db', () => ({
           where.type ? !where.type.in.includes(r.type) : r.workoutId !== where.workoutId
         )
       }),
-      findUnique: vi.fn(async ({ where }: any) =>
-        db.records.find((r) => r.type === where.userId_type.type)
-      ),
+      // A row as it was read, like Prisma: later writes do not change it
+      findUnique: vi.fn(async ({ where }: any) => {
+        const found = db.records.find((r) => r.type === where.userId_type.type)
+        return found && { ...found }
+      }),
+      update: vi.fn(async ({ where, data }: any) => {
+        Object.assign(
+          db.records.find((r) => r.type === where.userId_type.type),
+          data
+        )
+      }),
       upsert: vi.fn(async ({ where, create, update }: any) => {
         const record = db.records.find((r) => r.type === where.userId_type.type)
         if (record) Object.assign(record, update)
@@ -37,6 +45,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     },
     metricHistory: { create: vi.fn() },
     $executeRaw: vi.fn(),
+    $queryRaw: vi.fn(async () => [{ isDuplicate: false }]),
     $transaction: vi.fn(async (fn: any) =>
       fn((await import('../../../../../server/utils/db')).prisma)
     )
@@ -46,6 +55,23 @@ vi.mock('../../../../../server/utils/db', () => ({
 const time = Array.from({ length: 61 }, (_, i) => i)
 const save = () =>
   workoutStreamRepository.upsert('w1', { time, watts: time.map(() => 300), distance: [] })
+
+it.each([
+  ['hidden behind another copy', [{ isDuplicate: true }], []],
+  ['deleted', [], []],
+  ['still visible', [{ isDuplicate: false }], ['POWER_5S']]
+])('stores a record only for a workout that is %s by then', async (_name, rows, types) => {
+  db.records = []
+  vi.mocked(prisma.$queryRaw).mockResolvedValueOnce(rows)
+  await pbDetectionService.processCandidate('user-1', 'copy', new Date('2026-03-01'), {
+    type: 'POWER_5S',
+    category: 'CYCLE',
+    value: 500,
+    unit: 'W',
+    label: 'Peak 5s Power'
+  })
+  expect(db.records.map(({ type }) => type)).toEqual(types)
+})
 
 describe('personal bests on ingestion', () => {
   beforeEach(() => {
@@ -177,6 +203,10 @@ describe('personal bests on ingestion', () => {
   it.each([
     ['Ride', ['POWER_5S', 'ELEVATION_GAIN'], 'CYCLE'],
     ['Cycling', ['POWER_5S', 'ELEVATION_GAIN'], 'CYCLE'],
+    ['MTB', ['POWER_5S', 'ELEVATION_GAIN'], 'CYCLE'],
+    ['MountainBiking', ['POWER_5S', 'ELEVATION_GAIN'], 'CYCLE'],
+    ['HorseRide', ['OTHER_POWER_5S', 'OTHER_ELEVATION_GAIN'], 'OTHER'],
+    ['Motorcycling', ['OTHER_POWER_5S', 'OTHER_ELEVATION_GAIN'], 'OTHER'],
     ['TrailRun', ['RUN_POWER_5S', 'RUN_ELEVATION_GAIN'], 'RUN'],
     ['Rowing', ['OTHER_POWER_5S', 'OTHER_ELEVATION_GAIN'], 'OTHER']
   ])('keeps power and climbs of a %s apart from other sports', (type, types, category) => {
@@ -347,6 +377,47 @@ describe('recorded distances that do not follow the runner', () => {
     expect(best(distance, 'RUN_1K')).toBe(333)
   })
 
+  it('takes no distance from a step back after the position had recovered', () => {
+    // 390 m were run
+    const [short] = pbDetectionService.findFastestDistanceSegments(
+      [0, 1, 2, 52, 53, 103],
+      [0, 1000, 0, 200, 190, 390]
+    )
+    expect(short).toBeUndefined()
+  })
+
+  it('takes no distance from steps back after a jump that stays', () => {
+    const run = time.map((t) => t * 3 + (t >= 100 ? 500 : 0))
+    const noisy = run.map((meters, t) => (t > 200 && t % 10 === 0 ? meters - 8 : meters))
+    expect(best(run, 'RUN_1K')).toBe(333)
+    expect(best(noisy, 'RUN_1K')).toBeGreaterThanOrEqual(331)
+  })
+
+  it('reads on after a wrong value that goes back in two steps', () => {
+    const distance = time.map((t) => (t === 100 ? 90_000 : t === 101 ? 30_000 : t * 4))
+    expect(best(distance, 'RUN_5K')).toBe(1250)
+  })
+
+  it('reads on after a small jump within a larger one', () => {
+    const distance = time.map(
+      (t) => t * 4 + (t >= 100 && t < 110 ? 90_000 : 0) + (t === 105 ? 20 : 0)
+    )
+    expect(best(distance, 'RUN_5K')).toBe(1250)
+  })
+
+  it('goes back after small jumps, during which the runner ran on', () => {
+    const jumping = (off: number) => time.map((t) => t * 4 + (t % 60 === 30 ? off : 0))
+    expect(best(jumping(9), 'RUN_5K')).toBe(best(jumping(60), 'RUN_5K'))
+  })
+
+  it('takes no distance from steps back and forth after a wrong value', () => {
+    // 4 m were run
+    const distance = [0, 100, 0, ...Array.from({ length: 200 }, (_, i) => (i % 2 ? 0 : 4))]
+    const seconds = distance.map((_, i) => i)
+    expect(pbDetectionService.findFastestDistanceSegments(seconds, distance)).toEqual([])
+    expect(pbDetectionService.recordedDistance(seconds, distance)).toBeLessThan(20)
+  })
+
   it('reads on after a single wrong value', () => {
     const distance = time.map((t) => (t === 100 ? 90_000 : t * 4))
     expect(best(distance, 'RUN_5K')).toBe(1250)
@@ -383,13 +454,51 @@ describe('records that an earlier version measured over a shorter distance', () 
       )
 
     expect(await process(2001)).toBe(false)
-    expect(db.records[0]).toMatchObject({ value: 1996, workoutId: 'old' })
+    expect(db.records[0]).toMatchObject({ value: 2000, workoutId: 'old' })
+    expect(prisma.metricHistory.create).not.toHaveBeenCalled()
 
     expect(await process(1998)).toBe(true)
     expect(db.records[0]).toMatchObject({ value: 1998, workoutId: 'new' })
     expect(vi.mocked(prisma.metricHistory.create).mock.calls[0]![0].data).toMatchObject({
       oldValue: 2000
     })
+    find.mockRestore()
+  })
+
+  it('gives way to a run whose time equals the one over the shorter distance', async () => {
+    const find = vi.spyOn(workoutStreamRepository, 'findByWorkoutId').mockResolvedValue(old as any)
+    db.workout = { userId: 'user-1', type: 'Run', date: new Date() }
+    db.backfilledAt = new Date()
+
+    await pbDetectionService.detectFromSavedStreams('new', running(1996))
+
+    expect(db.records.find((r) => r.type === 'RUN_5K')).toMatchObject({
+      value: 1996,
+      workoutId: 'new'
+    })
+    find.mockRestore()
+  })
+
+  it('stays with a sparsely recorded run that was faster than it says', async () => {
+    const at = time.filter((t) => t % 8 === 0)
+    const find = vi
+      .spyOn(workoutStreamRepository, 'findByWorkoutId')
+      .mockResolvedValue({ time: at, distance: at.map((t) => t * 3.5) } as any)
+    // Really 1,429 s
+    db.records[0].value = 1432
+    const process = (seconds: number) =>
+      pbDetectionService.processCandidate(
+        'user-1',
+        'new',
+        new Date(),
+        candidateFor(running(seconds))
+      )
+
+    expect(await process(1430)).toBe(false)
+    expect(db.records[0]).toMatchObject({ value: 1429, workoutId: 'old' })
+    expect(prisma.metricHistory.create).not.toHaveBeenCalled()
+    expect(await process(1428)).toBe(true)
+    expect(db.records[0]).toMatchObject({ value: 1428, workoutId: 'new' })
     find.mockRestore()
   })
 
@@ -492,6 +601,7 @@ describe('batched backfillUserPBs parity with sequential detectPBs', () => {
       },
       metricHistory: { create: vi.fn() },
       $executeRaw: vi.fn(),
+      $queryRaw: vi.fn(async () => [{ isDuplicate: false }]),
       $transaction: vi.fn(async (fn: any) => fn(client))
     }
     return { client, state }
@@ -531,6 +641,36 @@ describe('batched backfillUserPBs parity with sequential detectPBs', () => {
       )
     } finally {
       read.mockRestore()
+    }
+  })
+
+  it.each([
+    ['became a run', { isDuplicate: false, type: 'Run' }],
+    ['was hidden', { isDuplicate: true, type: 'Ride' }]
+  ])('takes the next best ride when the best one %s meanwhile', async (_case, row) => {
+    const date = new Date('2024-05-01')
+    const workouts = ['edited', 'ride'].map((id) => ({ id, date, userId: 'user-1', type: 'Ride' }))
+    const watts = (value: number) => ({ time, watts: time.map(() => value) })
+    const { state, client } = createInMemoryPrisma(workouts)
+    client.$queryRaw = vi.fn(async (_sql: any, id: string) => [
+      id === 'edited' ? row : { isDuplicate: false, type: 'Ride' }
+    ])
+    const read = vi.spyOn(workoutStreamRepository, 'findSeriesByWorkoutIds').mockResolvedValue(
+      new Map<string, any>([
+        ['edited', watts(350)],
+        ['ride', watts(320)]
+      ])
+    )
+    const rebuild = vi.spyOn(pbDetectionService, 'rebuildPBs').mockResolvedValueOnce(false)
+    try {
+      await pbDetectionService.backfillUserPBs('user-1', client)
+      expect(state.records).toEqual([])
+      expect(rebuild).toHaveBeenCalledWith('user-1', ['POWER_5S', 'POWER_30S', 'POWER_1M'])
+      // Still due, because the rebuild failed
+      expect(state.backfilledAt).toBeNull()
+    } finally {
+      read.mockRestore()
+      rebuild.mockRestore()
     }
   })
 
@@ -613,6 +753,9 @@ describe('batched backfillUserPBs parity with sequential detectPBs', () => {
         }
         return res
       })
+    const findSpy = vi
+      .spyOn(workoutStreamRepository, 'findByWorkoutId')
+      .mockImplementation(async (id) => streamMap.get(id) as any)
 
     try {
       const sequential = createInMemoryPrisma(fixtures)
@@ -642,6 +785,7 @@ describe('batched backfillUserPBs parity with sequential detectPBs', () => {
       expect(normalize(batched.state.records).length).toBeGreaterThan(0)
     } finally {
       findSeriesSpy.mockRestore()
+      findSpy.mockRestore()
     }
   })
 })
@@ -755,6 +899,20 @@ describe('records moved by a merge', () => {
     expect(rebuild).toHaveBeenCalledWith('user-1', ['POWER_5S', 'ELEVATION_GAIN'])
     expect(db.records.map((r) => r.type)).toEqual(['POWER_1M'])
     rebuild.mockRestore()
+  })
+
+  it.each([
+    [500, true],
+    [2000, false]
+  ])('with %i m of climbing, gives up a record of 2,000 m: %s', async (elevationGain, removed) => {
+    db.workout = { type: 'Ride', elevationGain }
+    db.records = [{ type: 'ELEVATION_GAIN', workoutId: 'w1', value: 2000 }]
+    vi.spyOn(workoutStreamRepository, 'findByWorkoutId').mockResolvedValueOnce(null as any)
+
+    expect(await pbDetectionService.removeUnsupported('user-1', 'w1')).toEqual(
+      removed ? ['ELEVATION_GAIN'] : []
+    )
+    expect(db.records).toHaveLength(removed ? 0 : 1)
   })
 
   it('keeps the records that its own data can hold', async () => {

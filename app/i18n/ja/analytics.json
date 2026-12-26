@@ -478,7 +478,7 @@
   "preset_regression-line_name": "傾向線",
   "preset_regression-line_desc": "全体の関係が分かる近似線を追加します。",
   "preset_system-readiness-performance_name": "レディネスとパフォーマンス",
-  "preset_system-readiness-performance_desc": "当日のレディネスと、実際に発揮できたパフォーマンスや負荷を比べます。",
+  "preset_system-readiness-performance_desc": "当日のレディネスと、実際に発揮できたパフォーマンスを比べます。",
   "preset_system-sleep-recovery_name": "睡眠と回復",
   "preset_system-sleep-recovery_desc": "睡眠を増やすと回復が良くなるかを確認します。",
   "preset_system-wellness-load-correlation_name": "体調と負荷",
@@ -726,6 +726,7 @@
   "series_power_hr_ratio_stream": "パワー/心拍",
   "series_sleep_duration": "睡眠時間",
   "series_sleep_score": "睡眠スコア",
+  "series_readiness": "レディネス",
   "series_recovery_score": "回復スコア",
   "series_weight": "体重",
   "series_fitness_ctl": "フィットネス (CTL)",
@@ -878,5 +879,6 @@
   "preset_source_zones": "ワークアウトのゾーン",
   "preset_source_intervals": "ワークアウトのインターバル",
   "comparison_choose_workouts": "ワークアウトを選ぶ",
-  "builder_toast_field_required": "すべての指標にフィールドを選択してください。"
+  "builder_toast_field_required": "すべての指標にフィールドを選択してください。",
+  "browser_more_workouts": "全{total}件中、新しい{shown}件を表示しています。古いワークアウトは検索やフィルターで絞り込んでください。"
 }

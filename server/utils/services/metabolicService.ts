@@ -47,7 +47,8 @@ import {
 } from '../nutrition-domain/workout-selection'
 import { dietaryConstraintValues } from '../nutrition/dietary-constraints'
 import { eatingDateKey } from '../nutrition/eating-day'
-import { creditedWindow } from '../nutrition/logged-window'
+import { loadRaceSessions } from '../nutrition/race-sessions'
+import { creditedWindowOfItem } from '../nutrition/logged-window'
 import { CARB_LOADING_DAYS, carbsToLoadAhead, loadCarbs } from '../nutrition-domain/carb-loading'
 import { dailyFatTarget, dailyProteinTarget } from '../nutrition-domain/day-plan'
 import type { DayCarryOver } from '../nutrition-domain/types'
@@ -461,7 +462,7 @@ export const metabolicService = {
     const rangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(date))
     const rangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(date))
 
-    const [completed, planned] = await Promise.all([
+    const [completed, planned, races] = await Promise.all([
       workoutRepository.getForUser(userId, {
         startDate: rangeStart,
         endDate: rangeEnd,
@@ -471,10 +472,11 @@ export const metabolicService = {
         startDate: date,
         endDate: date,
         select: METABOLIC_PLANNED_SELECT
-      })
+      }),
+      loadRaceSessions(userId, date, date, timezone)
     ])
 
-    return selectRelevantWorkouts(completed, planned)
+    return selectRelevantWorkouts(completed, [...planned, ...races])
   },
 
   /**
@@ -735,7 +737,7 @@ export const metabolicService = {
     const to = addDays(lastDate, CARB_LOADING_DAYS)
 
     const readWorkouts = readFromDay(async (from) => {
-      const [completed, planned] = await Promise.all([
+      const [completed, planned, races] = await Promise.all([
         workoutRepository.getForUser(userId, {
           startDate: getStartOfLocalDateUTC(timezone, formatDateUTC(from)),
           endDate: getEndOfLocalDateUTC(timezone, formatDateUTC(to)),
@@ -746,7 +748,8 @@ export const metabolicService = {
           startDate: from,
           endDate: to,
           select: METABOLIC_PLANNED_SELECT
-        })
+        }),
+        loadRaceSessions(userId, from, to, timezone)
       ])
       const completedByDate = groupByKey((completed ?? []) as any[], (w) =>
         getTimestampDateKey(w.date, timezone)
@@ -754,7 +757,9 @@ export const metabolicService = {
       return {
         completedByDate,
         plannedByDate: withoutMissedSessions(
-          groupByKey((planned ?? []) as any[], (w) => formatDateUTC(new Date(w.date))),
+          groupByKey([...((planned ?? []) as any[]), ...races], (w) =>
+            formatDateUTC(new Date(w.date))
+          ),
           completedByDate,
           getUserLocalDate(timezone, now)
         )
@@ -1081,7 +1086,8 @@ export const metabolicService = {
         const timeVal = item.logged_at || item.date
         // Yazio stores the athlete's local time without an offset
         const at = parseDateTimeInTimezone(timeVal, timezone, date)
-        return { ...item, at, creditedWindow: at && creditedWindow(windows, at) }
+        const logged = { ...item, mealType: meal, at }
+        return { ...logged, creditedWindow: at && creditedWindowOfItem(windows, logged) }
       })
     })
 
@@ -1259,6 +1265,7 @@ export const metabolicService = {
       orderBy: { timestamp: 'desc' },
       select: {
         category: true,
+        eventType: true,
         severity: true,
         timestamp: true
       }
@@ -1301,7 +1308,7 @@ export const metabolicService = {
     const rangeStart = getStartOfLocalDateUTC(athlete.timezone, formatDateUTC(windowStart))
     const rangeEnd = getEndOfLocalDateUTC(athlete.timezone, formatDateUTC(targetDate))
 
-    const [allNutrition, allWorkouts, allPlanned, severeEvents] = await Promise.all([
+    const [allNutrition, allWorkouts, allPlanned, severeEvents, races] = await Promise.all([
       nutritionRepository.getForUser(userId, {
         startDate: windowStart,
         endDate: targetDate,
@@ -1318,7 +1325,8 @@ export const metabolicService = {
         endDate: targetDate,
         select: METABOLIC_PLANNED_SELECT
       }),
-      this.fetchSevereSymptomEventsForRange(userId, windowStart, targetDate, athlete.timezone)
+      this.fetchSevereSymptomEventsForRange(userId, windowStart, targetDate, athlete.timezone),
+      loadRaceSessions(userId, windowStart, targetDate, athlete.timezone)
     ])
 
     // Legacy unit tests may mock `nutritionRepository.getForUser` without a return value.
@@ -1342,7 +1350,7 @@ export const metabolicService = {
     }
 
     const plannedByDate = new Map<string, any[]>()
-    for (const planned of allPlanned) {
+    for (const planned of [...allPlanned, ...races]) {
       const key = formatDateUTC(new Date(planned.date))
       const bucket = plannedByDate.get(key)
       if (bucket) bucket.push(planned)
@@ -1897,7 +1905,8 @@ export const metabolicService = {
       allWorkouts,
       allPlanned,
       journeyEvents,
-      severeEvents
+      severeEvents,
+      races
     ] = await Promise.all([
       this.getMetabolicStateForDate(userId, startDate, 0, preloadedStartWindow),
       this.getCarryOverInto(userId, startDate, athlete, now, preloadedStartWindow),
@@ -1927,7 +1936,8 @@ export const metabolicService = {
         },
         orderBy: { timestamp: 'asc' }
       }),
-      this.fetchSevereSymptomEventsForRange(userId, startDate, endDate, timezone)
+      this.fetchSevereSymptomEventsForRange(userId, startDate, endDate, timezone),
+      loadRaceSessions(userId, startDate, endDate, timezone)
     ])
 
     const loadCarbsAhead = this.createCarbLoader(userId, athlete, endDate, now)
@@ -1957,7 +1967,9 @@ export const metabolicService = {
     // happened yet.
     // PlannedWorkout.date is a @db.Date column (a calendar date, not a timestamp), so it is
     // already keyed by day and does not need timezone conversion.
-    for (const [key, planned] of groupByKey(allPlanned as any[], (p) => formatDateUTC(p.date))) {
+    for (const [key, planned] of groupByKey([...(allPlanned as any[]), ...races], (p) =>
+      formatDateUTC(p.date)
+    )) {
       const recorded = workoutsByDate.get(key) || []
       unrecordedSessions(recorded, planned)
         .filter((p) => key >= todayKey || isMarkedDone(p))
@@ -2420,7 +2432,7 @@ export const metabolicService = {
     // Workout.date is an instant, so completed workouts are bounded by the user's local day.
     // Planned workouts are date-only and keep the UTC bounds.
     const dateKey = formatDateUTC(targetDateStart)
-    const [allPlanned, allCompleted] = await Promise.all([
+    const [allPlanned, allCompleted, races] = await Promise.all([
       prisma.plannedWorkout.findMany({
         where: {
           userId,
@@ -2449,12 +2461,13 @@ export const metabolicService = {
         },
         orderBy: { date: 'asc' },
         select: METABOLIC_WORKOUT_SELECT
-      })
+      }),
+      loadRaceSessions(userId, targetDateStart, lastDate, timezone)
     ])
     const now = new Date()
     const completedByDate = groupByKey(allCompleted, (w) => getTimestampDateKey(w.date, timezone))
     const plannedByDate = withoutMissedSessions(
-      groupByKey(allPlanned, (w) => formatDateUTC(w.date)),
+      groupByKey([...(allPlanned as any[]), ...races], (w) => formatDateUTC(w.date)),
       completedByDate,
       getUserLocalDate(timezone, now)
     )
@@ -2579,7 +2592,7 @@ export const metabolicService = {
     const lastDate = addDays(dayCursorEnd, CARB_LOADING_DAYS)
 
     // --- 2. Workouts + existing nutrition + severe symptom events for the FULL range, fetched ONCE ---
-    const [rawPlannedWorkouts, completedWorkouts, existingNutritionRows, severeEvents] =
+    const [rawPlannedWorkouts, completedWorkouts, existingNutritionRows, severeEvents, races] =
       await Promise.all([
         preloaded?.plannedWorkouts !== undefined
           ? Promise.resolve(preloaded.plannedWorkouts)
@@ -2624,7 +2637,8 @@ export const metabolicService = {
               endDate: rangeEnd,
               select: METABOLIC_NUTRITION_SELECT
             }),
-        this.fetchSevereSymptomEventsForRange(userId, dayCursorStart, lastDate, timezone)
+        this.fetchSevereSymptomEventsForRange(userId, dayCursorStart, lastDate, timezone),
+        loadRaceSessions(userId, dayCursorStart, lastDate, timezone)
       ])
 
     const plannedWorkouts =
@@ -2641,7 +2655,7 @@ export const metabolicService = {
       getTimestampDateKey(w.date, timezone)
     )
     const plannedByDate = withoutMissedSessions(
-      groupByKey(plannedWorkouts as any[], (w) => formatDateUTC(w.date)),
+      groupByKey([...(plannedWorkouts as any[]), ...races], (w) => formatDateUTC(w.date)),
       completedByDate,
       getUserLocalDate(timezone, now)
     )
@@ -2949,36 +2963,44 @@ export const metabolicService = {
       now
     )
 
-    const [initialDayState, carryOverInitial, allNutrition, allWorkouts, allPlanned, severeEvents] =
-      await Promise.all([
-        this.getMetabolicStateForDate(userId, startDate, 0, preloadedStartWindow),
-        this.getCarryOverInto(userId, startDate, athlete, now, preloadedStartWindow),
-        preloaded?.nutrition !== undefined
-          ? Promise.resolve(preloaded.nutrition)
-          : nutritionRepository.getForUser(userId, {
-              startDate,
-              endDate,
-              select: METABOLIC_NUTRITION_SELECT
-            }),
-        preloaded?.workouts !== undefined
-          ? Promise.resolve(preloaded.workouts)
-          : workoutRepository.getForUser(userId, {
-              startDate: rangeStart,
-              endDate: rangeEnd,
-              includeDuplicates: false,
-              select: METABOLIC_WORKOUT_SELECT
-            }),
-        preloaded?.plannedWorkouts !== undefined
-          ? Promise.resolve(
-              withoutLinkedSessions(preloaded.plannedWorkouts, preloaded.workouts ?? [])
-            )
-          : plannedWorkoutRepository.list(userId, {
-              startDate,
-              endDate,
-              select: METABOLIC_PLANNED_SELECT
-            }),
-        this.fetchSevereSymptomEventsForRange(userId, startDate, endDate, timezone)
-      ])
+    const [
+      initialDayState,
+      carryOverInitial,
+      allNutrition,
+      allWorkouts,
+      allPlanned,
+      severeEvents,
+      races
+    ] = await Promise.all([
+      this.getMetabolicStateForDate(userId, startDate, 0, preloadedStartWindow),
+      this.getCarryOverInto(userId, startDate, athlete, now, preloadedStartWindow),
+      preloaded?.nutrition !== undefined
+        ? Promise.resolve(preloaded.nutrition)
+        : nutritionRepository.getForUser(userId, {
+            startDate,
+            endDate,
+            select: METABOLIC_NUTRITION_SELECT
+          }),
+      preloaded?.workouts !== undefined
+        ? Promise.resolve(preloaded.workouts)
+        : workoutRepository.getForUser(userId, {
+            startDate: rangeStart,
+            endDate: rangeEnd,
+            includeDuplicates: false,
+            select: METABOLIC_WORKOUT_SELECT
+          }),
+      preloaded?.plannedWorkouts !== undefined
+        ? Promise.resolve(
+            withoutLinkedSessions(preloaded.plannedWorkouts, preloaded.workouts ?? [])
+          )
+        : plannedWorkoutRepository.list(userId, {
+            startDate,
+            endDate,
+            select: METABOLIC_PLANNED_SELECT
+          }),
+      this.fetchSevereSymptomEventsForRange(userId, startDate, endDate, timezone),
+      loadRaceSessions(userId, startDate, endDate, timezone)
+    ])
 
     // Map data for fast lookup
     const nutritionMap = new Map()
@@ -2996,7 +3018,9 @@ export const metabolicService = {
     // calendar day (not the UTC date) to line up with the day-by-day simulation below.
     allWorkouts.forEach((w) => addWorkout(w, getDateKey(w.date, timezone)))
     // CW-76: match `getWaveRange` — skip planned-but-uncompleted ghost sessions on past days.
-    for (const [key, planned] of groupByKey(allPlanned as any[], (p) => formatDateUTC(p.date))) {
+    for (const [key, planned] of groupByKey([...(allPlanned as any[]), ...races], (p) =>
+      formatDateUTC(p.date)
+    )) {
       const recorded = workoutsByDate.get(key) || []
       unrecordedSessions(recorded, planned)
         .filter((p) => key >= todayKey || isMarkedDone(p))

@@ -1,7 +1,7 @@
 import { sportForRaceType } from '../../shared/race-types'
 import { sportFamily } from '../../shared/sport-family'
 import { prisma } from './db'
-import { syncEventToIntervals } from './intervals-sync'
+import { updateEventForUser } from './event-service'
 
 /** What the mobile app sends for an event whose race type it doesn't know. */
 const APP_PRESELECTED_RACE_TYPE = 'Road Race'
@@ -45,17 +45,15 @@ export async function applyGoalRaceType(options: {
   const existing = await prisma.event.findFirst({ where: { id: targetId, userId } })
   if (!existing || (!isChosen && !isLikelyRaceType(existing, raceType, sport))) return
 
-  const updated = await prisma.event.update({
-    where: { id: targetId },
-    // A more exact type of the same sport, such as VirtualRide, stays
-    data: { type: sportFamily(existing.type) === sport ? existing.type : sport, subType: raceType }
-  })
+  // A more exact type of the same sport, such as VirtualRide, stays
+  const type = sportFamily(existing.type) === sport ? existing.type : sport
+  if (type === existing.type && raceType === existing.subType) return
 
   // Otherwise the next import from Intervals.icu brings the old sport back. An event without a
   // race priority is left alone: sending it would turn it into a workout there.
   const isIntervalsRace =
-    updated.source === 'intervals' && ['A', 'B', 'C'].includes(updated.priority ?? '')
-  if (existing.type !== updated.type && isIntervalsRace) {
-    await syncEventToIntervals('UPDATE', updated, userId)
-  }
+    existing.source === 'intervals' && ['A', 'B', 'C'].includes(existing.priority ?? '')
+  await updateEventForUser(userId, targetId, { type, subType: raceType }, undefined, {
+    publish: type !== existing.type && isIntervalsRace
+  })
 }

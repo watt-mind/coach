@@ -71,7 +71,7 @@ function getScoringWeights(windowType?: string) {
 /**
  * Finds the window a recommendation is for. Several windows of the same type can exist on one day,
  * so an exact key match is tried before falling back to the type, where the first one that has not
- * ended counts.
+ * ended counts. A window that is named but not there is never replaced by another one.
  */
 function findWindow(targetContext: any, windowType?: string) {
   if (!windowType) return targetContext?.nextFuelingWindow
@@ -85,8 +85,7 @@ function findWindow(targetContext: any, windowType?: string) {
     progress.find(
       (entry) => entry?.type === windowType && !(new Date(entry.endTime).getTime() < Date.now())
     ) ||
-    progress.find((entry) => entry?.type === windowType) ||
-    targetContext?.nextFuelingWindow
+    progress.find((entry) => entry?.type === windowType)
   )
 }
 
@@ -334,8 +333,28 @@ export const mealRecommendationService = {
 
     try {
       const targetContext = await metabolicService.getMealTargetContext(userId, date)
-      const windowKey: string | undefined = findWindow(targetContext, windowType)?.windowKey
+      const found = findWindow(targetContext, windowType)
+      const windowKey: string | undefined = found?.windowKey
       const window = windowKey ?? windowType
+
+      // With targets of its own the caller needs nothing from the window but its type
+      const available: any[] = targetContext?.windowProgress ?? []
+      if (windowType && !found && targetCarbs == null && available.length > 0) {
+        const unavailable = {
+          status: 'error',
+          message: `This day has no ${windowType} window. Choose one of its windows: ${available.map((entry) => entry.windowKey || entry.type).join(', ')}.`,
+          availableWindows: available.map((entry) => ({
+            windowKey: entry.windowKey,
+            type: entry.type,
+            startTime: entry.startTime
+          }))
+        }
+        await prisma.nutritionRecommendation.update({
+          where: { id: recommendation.id },
+          data: { status: 'FAILED', resultJson: unavailable as any, runId: runId || undefined }
+        })
+        return { recommendationId: recommendation.id, runId: runId || null, ...unavailable }
+      }
 
       const settings = await prisma.userNutritionSettings.findUnique({
         where: { userId },

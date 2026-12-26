@@ -51,7 +51,7 @@ vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
 }))
 
 const { findPlannedWorkoutDates, refreshStoredFuelingPlans } = vi.hoisted(() => ({
-  findPlannedWorkoutDates: vi.fn(),
+  findPlannedWorkoutDates: vi.fn(async (): Promise<Date[]> => []),
   refreshStoredFuelingPlans: vi.fn()
 }))
 vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
@@ -144,9 +144,9 @@ describe(`POST /api/plans/:id/activate start date (TZ=${process.env.TZ})`, () =>
     expect(clearPlan).toHaveBeenCalledWith(tx, 'user-1', 'replaced-earlier', start)
   })
 
-  it('refreshes the fueling of the days that the replaced plan leaves (CW-1430)', async () => {
-    const dates = [new Date('2026-01-07')]
-    findPlannedWorkoutDates.mockResolvedValue(dates)
+  it('refreshes the fueling of the days that lose and gain workouts (CW-1430, CW-1450)', async () => {
+    const dates = [new Date('2026-01-07'), new Date('2026-01-08')]
+    findPlannedWorkoutDates.mockResolvedValueOnce([dates[0]!]).mockResolvedValueOnce([dates[1]!])
 
     await activate('2026-01-01')
 

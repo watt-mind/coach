@@ -253,7 +253,8 @@
             >
               <!-- Desktop Grid View (hidden on mobile) -->
               <div
-                class="hidden lg:grid min-h-full grid-cols-[104px_repeat(7,minmax(0,1fr))] grid-rows-[max-content] gap-px bg-accented border border-default rounded-lg overflow-hidden"
+                class="hidden lg:grid grid-cols-[104px_repeat(7,minmax(0,1fr))] grid-rows-[max-content] gap-px bg-accented border border-default rounded-lg overflow-hidden"
+                :class="showEnergy ? '' : 'min-h-full'"
               >
                 <!-- Header Row -->
                 <div class="bg-muted p-2 text-xs font-medium text-muted border-b border-default">
@@ -275,7 +276,7 @@
                   <CalendarWeekSummary
                     :week-number="week[0] ? getWeekNumber(week[0].date) : 0"
                     :is-current="Boolean(week[0] && isCurrentWeek(week[0].date))"
-                    :is-past="Boolean(week[6] && isPastDate(week[6].date))"
+                    :is-past="isPastWeek(week)"
                     :summary="summary"
                     @open="openWeekZoneDetail(week)"
                   />
@@ -297,18 +298,15 @@
                     @schedule-template="onScheduleTemplate"
                   />
 
-                  <!-- Metabolic Horizon Wave -->
-                  <div
-                    v-if="calendarSettings.showMetabolicWave"
-                    class="col-span-8 bg-muted border-t border-default"
-                  >
-                    <CalendarMetabolicWave
-                      :week="week"
-                      :week-index="weekIdx"
-                      :points="metabolicWavePoints"
-                      :loading="metabolicWaveStatus === 'pending'"
-                    />
-                  </div>
+                  <!-- Energy of the week -->
+                  <CalendarMetabolicWave
+                    v-if="showEnergy"
+                    :week="week"
+                    :points="metabolicWaveResponse?.points"
+                    :wave-days="metabolicWaveResponse?.days"
+                    :status="metabolicWaveStatus"
+                    @day-click="openDay"
+                  />
 
                   <!-- Week Spacer -->
                   <div v-if="calendarSettings.showWeekSeparator" class="col-span-8 h-2 bg-muted" />
@@ -334,9 +332,15 @@
                       }}</span
                     >
                     <div class="flex items-center gap-3 text-xs text-muted">
+                      <span v-if="isWeekAhead(summary, isPastWeek(week))">{{
+                        $t({ key: 'status_planned', ns: 'a11y' })
+                      }}</span>
                       <span>{{
-                        formatDuration(
-                          summary.hasCompleted ? summary.duration : summary.targetDuration
+                        weekTotalText(
+                          summary.duration,
+                          summary.targetDuration,
+                          isWeekAhead(summary, isPastWeek(week)),
+                          formatDuration
                         )
                       }}</span>
                       <span v-if="summary.distance">{{
@@ -344,7 +348,12 @@
                       }}</span>
                       <span class="font-semibold text-highlighted"
                         >{{
-                          formatNumber(summary.hasCompleted ? summary.tss : summary.targetTss)
+                          weekTotalText(
+                            summary.tss,
+                            summary.targetTss,
+                            isWeekAhead(summary, isPastWeek(week)),
+                            formatNumber
+                          )
                         }}
                         TSS</span
                       >
@@ -867,7 +876,6 @@
     v-model="showWeekZoneModal"
     :week-data="selectedWeekData"
     :user-zones="userZones"
-    :all-sport-settings="allSportSettings"
     :streams-error="streamsError"
     :streams="selectedWeekStreams"
     :streams-loading="streamsLoading"
@@ -1063,8 +1071,8 @@
   import { useStorage } from '@vueuse/core'
   import { CalendarDate, getLocalTimeZone, type DateValue } from '@internationalized/date'
   import type { CalendarActivity } from '~/types/calendar'
-  import { getStressScore } from '~~/shared/training-load'
-  import { getLinkedPlans, getWeekSummary } from '~/composables/useWeekSummary'
+  import { getStressScore, isOutOfTraining } from '~~/shared/training-load'
+  import { getLinkedPlans, getWeekSummary, isWeekAhead } from '~/composables/useWeekSummary'
   import { latestWorkoutType } from '~/composables/useWorkoutTypeOptions'
   import LogActivityModal from '~/components/workouts/LogActivityModal.vue'
   import WorkoutMatcher from '~/components/workouts/WorkoutMatcher.vue'
@@ -1410,6 +1418,10 @@
     onTaskCompleted(task, () => safeRefresh())
   })
 
+  const showEnergy = computed(
+    () => nutritionEnabled.value && calendarSettings.value.showMetabolicWave
+  )
+
   // The server says what is planned and what is missed, so a new day needs a new answer.
   watch(localDay, () => safeRefresh())
 
@@ -1423,17 +1435,17 @@
   } = useAsyncData(
     'metabolic-wave',
     async () => {
-      if (!nutritionEnabled.value || !calendarSettings.value.showMetabolicWave) return null
+      if (!showEnergy.value) return null
       return requestFetch('/api/nutrition/metabolic-wave', {
         query: { ...calendarRange.value, compact: true }
       })
     },
-    { watch: [currentDate, nutritionEnabled, () => calendarSettings.value.showMetabolicWave] }
+    { watch: [currentDate, showEnergy] }
   )
 
   useActivityRealtime(async () => {
     await safeRefresh()
-    if (nutritionEnabled.value && calendarSettings.value.showMetabolicWave) {
+    if (showEnergy.value) {
       try {
         await refreshMetabolicWave()
       } catch (error) {
@@ -1441,8 +1453,6 @@
       }
     }
   })
-
-  const metabolicWavePoints = computed(() => metabolicWaveResponse.value?.points || [])
 
   // Reuse sport settings already loaded into userStore by the default layout
   if (!userStore.profile) {
@@ -1708,6 +1718,21 @@
     return getCalendarWeekNumber(date)
   }
 
+  function isPastWeek(week: { date: Date }[]) {
+    return Boolean(week[6] && isPastDate(week[6].date))
+  }
+
+  /** Done against the plan, or the plan alone while nothing of the week is done yet. */
+  function weekTotalText(
+    done: number,
+    target: number,
+    isAhead: boolean,
+    format: (value: number) => string
+  ) {
+    if (isAhead) return format(target)
+    return target ? `${format(done)} / ${format(target)}` : format(done)
+  }
+
   function isPastDate(date: Date) {
     return date.getTime() < localDay.value.getTime()
   }
@@ -1729,9 +1754,9 @@
     return isSameCalendarWeek(date, localDay.value)
   }
 
-  function getFormStatusText(tsb: number | null): string {
+  function getFormStatusText(tsb: number | null, isDetrained: boolean): string {
     if (tsb === null) return ''
-    if (tsb > 25) return t.value('page_form_no_fitness')
+    if (isDetrained || tsb > 25) return t.value('page_form_no_fitness')
     if (tsb > 5) return t.value('page_form_peak')
     if (tsb > -10) return t.value('page_form_maintenance')
     if (tsb > -25) return t.value('page_form_building')
@@ -1739,9 +1764,9 @@
     return t.value('page_form_overreaching')
   }
 
-  function getFormStatusTooltip(tsb: number | null): string {
+  function getFormStatusTooltip(tsb: number | null, isDetrained: boolean): string {
     if (tsb === null) return ''
-    if (tsb > 25) return t.value('page_form_no_fitness_tooltip')
+    if (isDetrained || tsb > 25) return t.value('page_form_no_fitness_tooltip')
     if (tsb > 5) return t.value('page_form_peak_tooltip')
     if (tsb > -10) return t.value('page_form_maintenance_tooltip')
     if (tsb > -25) return t.value('page_form_building_tooltip')
@@ -2700,9 +2725,12 @@
       })
     })
 
+    const isDetrained = isOutOfTraining(summary.ctl ?? 0, summary.atl ?? 0)
+
     return {
       weekNumber: week[0] ? getWeekNumber(week[0].date) : 0,
-      completedWorkouts: completedActivities.length,
+      completedWorkouts: completedActivities.length + summary.markedDone.length,
+      markedDone: summary.markedDone,
       totalDuration: summary.duration,
       totalDistance: summary.distance,
       totalTSS: summary.tss,
@@ -2711,10 +2739,10 @@
       plannedTss: summary.targetTss,
       fitness: summary.ctl,
       form: summary.tsb,
-      formStatus: getFormStatusText(summary.tsb),
-      formHint: getFormStatusTooltip(summary.tsb),
+      formStatus: getFormStatusText(summary.tsb, isDetrained),
+      formHint: getFormStatusTooltip(summary.tsb, isDetrained),
       workoutIds: completedActivities.map((a) => a.id),
-      activities: completedActivities,
+      activities: [...completedActivities, ...summary.markedDone],
       plannedActivities: [...allPlannedActivities, ...linkedPlans.values()]
     }
   }

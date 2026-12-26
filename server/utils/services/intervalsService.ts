@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { UnrecoverableError } from 'bullmq'
 import type { Integration, Prisma } from '@prisma/client'
 import { prisma } from '../db'
+import { HIDDEN_RACE } from '../hidden-race'
 import { withoutDeletedSportProfiles } from '../deleted-sport-profiles'
 import {
   fetchIntervalsAthleteProfile,
@@ -217,9 +218,14 @@ async function findUnconfirmedRemovals(userId: string): Promise<Set<string>> {
   const removals = await prisma.syncQueue.findMany({
     where: {
       userId,
-      entityType: { in: ['planned_workout', 'racing_event'] },
-      operation: 'DELETE',
-      status: { in: ['PENDING', 'PROCESSING', 'FAILED'] }
+      OR: [
+        {
+          entityType: { in: ['planned_workout', 'racing_event'] },
+          operation: 'DELETE',
+          status: { in: ['PENDING', 'PROCESSING', 'FAILED'] }
+        },
+        HIDDEN_RACE
+      ]
     },
     select: { payload: true }
   })
@@ -338,9 +344,9 @@ async function requeueOfflineRemovals(userId: string) {
 }
 
 /** The versions of the imported races, to find the ones that change while an import runs. */
-async function readRaceVersions(userId: string) {
+async function readRaceVersions(userId: string, externalId?: string) {
   const races = await prisma.event.findMany({
-    where: { userId, source: 'intervals', externalId: { not: null } },
+    where: { userId, source: 'intervals', externalId: externalId ?? { not: null } },
     select: { externalId: true, updatedAt: true }
   })
   return new Map(races.map((race) => [race.externalId!, race.updatedAt.getTime()]))
@@ -894,13 +900,22 @@ async function deleteImportedEvents(
   )
 }
 
-/** Saves an imported race, and moves the goal deadlines taken from it, or neither. */
-async function importRace(userId: string, externalId: string, data: object) {
+/**
+ * Saves an imported race, and moves the goal deadlines taken from it, or neither. A race that
+ * changed here since `versions` were read stays as it is.
+ */
+async function importRace(
+  userId: string,
+  externalId: string,
+  data: object,
+  versions: Map<string, number>
+) {
+  const seen = { updatedAt: versions.get(externalId) }
   await prisma.$transaction((tx) =>
     keepGoalDeadlines(
       userId,
       { source: 'intervals', externalId },
-      () => eventRepository.upsertExternal(userId, 'intervals', externalId, data, tx),
+      () => eventRepository.upsertExternal(userId, 'intervals', externalId, data, tx, seen),
       tx
     )
   )
@@ -1968,7 +1983,7 @@ export const IntervalsService = {
         const externalId = planned.id.toString()
         // Its workout can have an unpublished edit, and stays when the race itself was deleted here.
         if (!removedIds.has(externalId) && !isUnpublishedWorkout(existingRecord)) {
-          await importRace(userId, externalId, eventData)
+          await importRace(userId, externalId, eventData, raceVersions)
           eventsUpserted++
         }
       } else if (category === 'WORKOUT') {
@@ -2576,6 +2591,8 @@ export const IntervalsService = {
             }
             keepLocalExercises(existingRecord, normalizedPlanned, plannedSettings)
 
+            // Per item, because one webhook can carry several versions of the same race.
+            const raceVersions = await readRaceVersions(userId, normalizedPlanned.externalId)
             await importPlannedWorkout({
               userId,
               existingRecord,
@@ -2593,7 +2610,7 @@ export const IntervalsService = {
 
               const externalId = planned.id.toString()
               if (!removedIds.has(externalId) && !isUnpublishedWorkout(existingRecord)) {
-                await importRace(userId, externalId, eventData)
+                await importRace(userId, externalId, eventData, raceVersions)
               }
             } else if (category === 'WORKOUT') {
               await deleteFormerRacingEvent(userId, normalizedPlanned.externalId)

@@ -246,5 +246,6 @@
   "lthr_above_max_hr": "La fréquence cardiaque au seuil ne peut pas dépasser la fréquence cardiaque maximale.",
   "threshold_pace_impossible": "Cette allure au seuil ne peut pas être correcte pour ce sport. Vérifiez l'allure et son unité.",
   "goal_weekly_workouts_too_high": "Une semaine peut compter au maximum 50 séances.",
-  "weekly_load_range": "La charge d'entraînement hebdomadaire doit être comprise entre 0 et 10 000."
+  "weekly_load_range": "La charge d'entraînement hebdomadaire doit être comprise entre 0 et 10 000.",
+  "meal_window_gone": "Ce créneau de repas n’existe plus ce jour-là, car vos séances ont changé. Rien n’a été enregistré. Demandez de nouvelles suggestions de repas."
 }

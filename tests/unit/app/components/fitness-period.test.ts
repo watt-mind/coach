@@ -80,3 +80,92 @@ it('averages calendar days and keeps a recovery of 0%', async () => {
   vm.filterRecovery = 'poor'
   expect(vm.tableWellness.map((w: any) => w.recoveryScore)).toEqual([20, 0])
 })
+
+it('reads the days before the period for averages and readiness', async () => {
+  const { vm } = await page()
+  useUserStore().user = {
+    dashboardSettings: { fitnessCharts: { hrv: { show7dAvg: true } } }
+  } as any
+  vm.selectedPeriod = 7
+  const { startDate } = vm.getSelectedPeriodRange()
+  const at = (offset: number, hrv: number) => ({
+    date: new Date(+startDate + offset * 86400000).toISOString(),
+    hrv,
+    restingHr: 50
+  })
+  vm.allWellness = [at(0, 30), ...Array.from({ length: 29 }, (_, i) => at(-1 - i, 60))]
+  const { hrv, readinessEstimate } = vm.chartDataByKey
+  expect(readinessEstimate.labels).toHaveLength(1)
+  expect(readinessEstimate.datasets[0].data).toEqual([0])
+  expect(hrv.datasets[0].data).toEqual([30])
+  expect(hrv.datasets[1].data).toEqual([(6 * 60 + 30) / 7])
+})
+
+it('gives no readiness estimate against fewer than seven readings (CW-1455)', async () => {
+  const { vm } = await page()
+  vm.selectedPeriod = 30
+  const { endDate } = vm.getSelectedPeriodRange()
+  vm.allWellness = Array.from({ length: 7 }, (_, i) => ({
+    date: new Date(+endDate - (6 - i) * 86400000).toISOString(),
+    hrv: 60,
+    restingHr: 50
+  }))
+  expect(vm.chartDataByKey.readinessEstimate.datasets[0].data).toEqual([
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    50
+  ])
+})
+
+it('asks for the days that the averages of readiness read', async () => {
+  const queries: any[] = []
+  vi.stubGlobal('$fetch', async (url: string, options?: any) => {
+    if (url === '/api/wellness') queries.push(options.query)
+    return []
+  })
+  const vm = (await mountSuspended(Fitness, { shallow: true })).vm as any
+  vm.selectedPeriod = 7
+  await nextTick()
+  await flushPromises()
+
+  const { startDate } = vm.getSelectedPeriodRange()
+  // 29 days of estimates, each against 29 days of its own
+  const days = (+startDate - Date.parse(queries.at(-1).startDate)) / 86400000
+  expect(days).toBeGreaterThanOrEqual(58)
+})
+
+it('leaves days without a readiness estimate out of the 30-day average', async () => {
+  const { vm } = await page()
+  useUserStore().user = {
+    dashboardSettings: { fitnessCharts: { readinessEstimate: { show30dAvg: true } } }
+  } as any
+  vm.selectedPeriod = 30
+  const { endDate } = vm.getSelectedPeriodRange()
+  vm.allWellness = Array.from({ length: 8 }, (_, i) => ({
+    date: new Date(+endDate - (7 - i) * 86400000).toISOString(),
+    hrv: 60,
+    restingHr: 50
+  }))
+  const average = vm.chartDataByKey.readinessEstimate.datasets[1].data
+  expect(average).toEqual([null, null, null, null, null, null, 50, 50])
+})
+
+it('asks for the whole wellness history for all time', async () => {
+  const queries: any[] = []
+  vi.stubGlobal('$fetch', async (url: string, options?: any) => {
+    if (url === '/api/wellness') queries.push(options.query)
+    return []
+  })
+  const vm = (await mountSuspended(Fitness, { shallow: true })).vm as any
+  vm.selectedPeriod = 3650
+  await nextTick()
+  await flushPromises()
+
+  expect(queries.at(-1)).toMatchObject({ allTime: true })
+  expect(queries.at(-1)).not.toHaveProperty('startDate')
+  expect(+vm.getSelectedPeriodRange().startDate).toBe(0)
+})

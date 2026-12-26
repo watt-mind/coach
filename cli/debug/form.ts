@@ -437,7 +437,7 @@ formCommand
         console.log(chalk.gray('No projected data.'))
       } else {
         for (const day of projected.slice(0, Math.min(projected.length, projectionDays + 1))) {
-          const status = getFormStatus(day.tsb)
+          const status = getFormStatus(day.tsb, day)
           console.log(
             `${format(day.date, 'yyyy-MM-dd')} | CTL ${day.ctl.toFixed(1)} | ATL ${day.atl.toFixed(1)} | TSB ${day.tsb.toFixed(1)} | TSS ${day.tss.toFixed(1)} | ${status.status}`
           )

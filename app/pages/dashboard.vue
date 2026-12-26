@@ -514,6 +514,7 @@
       recommendationStore.fetchTodayWorkout(),
       activityStore.fetchRecentActivity(),
       fetchUpcomingWorkouts(),
+      fetchDashboardEvents(),
       fetchDashboardPmc(),
       nutritionEnabled.value ? fetchTodayNutrition() : Promise.resolve()
     ])
@@ -630,7 +631,7 @@
       dashboardEvents.value = Array.isArray(events) ? events : []
     } catch (error) {
       console.error('Failed to fetch dashboard events:', error)
-      dashboardEvents.value = []
+      dashboardEvents.value ??= []
     }
   }
 

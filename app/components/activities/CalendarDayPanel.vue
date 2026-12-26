@@ -316,7 +316,7 @@
     const result =
       activity.source === 'completed' && planned
         ? planResult(
-            { durationSec: planned.duration, tss: planned.tss },
+            { type: planned.type, durationSec: planned.duration, tss: planned.tss },
             { ...activity, durationSec: activity.duration }
           )
         : null

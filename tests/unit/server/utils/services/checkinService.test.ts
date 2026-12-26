@@ -165,7 +165,12 @@ describe('check-in stream context', () => {
     for (const model of ['goal', 'event', 'calendarNote', 'athleteJourneyEvent'] as const) {
       vi.mocked(prisma[model].findMany).mockResolvedValue([])
     }
-    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
+      where.completed === true
+        ? [{ title: 'Hill repeats' }]
+        : where.date instanceof Date
+          ? [{ title: 'Easy swim' }, { title: 'Core' }]
+          : []) as any)
     vi.mocked(dailyCheckinRepository.getHistory).mockResolvedValue([])
     vi.mocked(workoutRepository.getForUser).mockResolvedValue([
       { id: 'ride', date: new Date() }
@@ -176,11 +181,6 @@ describe('check-in stream context', () => {
     } as any)
     vi.mocked(dailyCheckinRepository.updateIfStatus).mockResolvedValue(true)
 
-    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValueOnce({
-      title: 'Hill repeats',
-      type: 'Run',
-      completed: true
-    } as any)
     const result = await runGenerateDailyCheckin({
       userId: 'user',
       checkinId: 'checkin',
@@ -190,9 +190,10 @@ describe('check-in stream context', () => {
 
     expect(result.success).toBe(true)
     expect(vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]).toContain('- Weight: 71.5')
-    expect(vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]).toContain(
-      'COMPLETED TODAY (marked done without a recording): Hill repeats'
-    )
+    const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]
+    expect(prompt).toContain('- Title: Easy swim')
+    expect(prompt).toContain('There are 2 planned workouts')
+    expect(prompt).toContain('COMPLETED TODAY (marked done without a recording): Hill repeats')
     // The current values cover the 15th, so the projection starts on the next day.
     const [from, to] = vi.mocked(calculateProjectedPMC).mock.calls[0]!
     expect([from, to]).toEqual([new Date('2026-03-16'), new Date('2026-03-22')])

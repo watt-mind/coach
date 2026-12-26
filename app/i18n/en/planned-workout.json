@@ -452,6 +452,7 @@
   "editor_no_more_title": "No more metrics",
   "editor_no_more_desc": "This exercise already has all available additional metrics.",
   "editor_notes_placeholder": "Instructions, form cues, substitutions...",
+  "editor_block_name_required": "An exercise in block {number} ({block}) has no name. Name it or remove it.",
   "editor_name_required": "Exercise name is required before saving to the library",
   "editor_pick_or_create": "Pick an existing exercise or create a new one.",
   "editor_parameters": "Parameters",

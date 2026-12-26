@@ -82,6 +82,21 @@ It has multiple lines.
       expect(result.date.toISOString()).toBe('2026-01-15T00:00:00.000Z')
     })
 
+    it.each([
+      [{ icu_training_load: 0 }, 0],
+      [{ tss: 41.26 }, 41.3],
+      [{}, null]
+    ])('keeps a planned load of 0 apart from a missing one: %o', (load, tss) => {
+      const input = {
+        id: 'event-0',
+        start_date_local: '2026-01-15T06:30:00',
+        type: 'Ride',
+        moving_time: 3600,
+        ...load
+      }
+      expect(normalizeIntervalsPlannedWorkout(input as any, USER_ID).tss).toBe(tss)
+    })
+
     it('forces start_date_local to UTC Midnight even late in the day', () => {
       const input = {
         id: 'event-124',

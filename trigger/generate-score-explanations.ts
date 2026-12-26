@@ -1,5 +1,6 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import { formatStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
+import { hasLoggedIntake, knownIntake } from '../shared/nutrition-intake'
 import './init'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
@@ -147,7 +148,7 @@ ${nutrition
     const proteinPct = totalMacros > 0 ? (((n.protein || 0) / totalMacros) * 100).toFixed(0) : 0
     const carbsPct = totalMacros > 0 ? (((n.carbs || 0) / totalMacros) * 100).toFixed(0) : 0
     const fatPct = totalMacros > 0 ? (((n.fat || 0) / totalMacros) * 100).toFixed(0) : 0
-    return `- ${formatDateUTC(n.date)}: ${n.calories || 0}kcal (P:${proteinPct}% C:${carbsPct}% F:${fatPct}%) Water: ${n.waterMl ? (n.waterMl / 1000).toFixed(1) : 0}L`
+    return `- ${formatDateUTC(n.date)}: ${knownIntake(n, 'calories') ?? 'N/A '}kcal (P:${proteinPct}% C:${carbsPct}% F:${fatPct}%) Water: ${n.waterMl ? (n.waterMl / 1000).toFixed(1) : 0}L`
   })
   .join('\n')}
 
@@ -343,6 +344,7 @@ export async function runGenerateScoreExplanations(
   const [allNutrition, allWorkouts, user, validCachedExplanations] = await Promise.all([
     nutritionRepository.getForUser(userId, {
       startDate: maxNutritionStartDate,
+      endDate: getUserLocalDate(timezone),
       orderBy: { date: 'desc' },
       select: {
         date: true,
@@ -432,7 +434,7 @@ export async function runGenerateScoreExplanations(
       type: 'nutrition',
       period,
       summary,
-      recentItems: periodNutrition.slice(0, 15),
+      recentItems: periodNutrition.filter(hasLoggedIntake).slice(0, 15),
       metrics: NUTRITION_METRICS
     })
   }

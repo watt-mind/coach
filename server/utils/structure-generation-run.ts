@@ -271,3 +271,49 @@ export async function supersedeActiveStructureGenerationRuns(
     data: { status: 'SUPERSEDED', completedAt: new Date() }
   })
 }
+
+/** In the request of a superseded run whose workout still needs its steps generated. */
+const RESTART_KEY = 'restartAfterEdit'
+
+type ActiveRun = NonNullable<Awaited<ReturnType<typeof findActiveStructureGenerationRun>>>
+
+/**
+ * Notes on a run, before an edit supersedes it, that the generation has to start again. It is saved
+ * together with the edit, so `findRunsToRestart` finds it when the request ends before the restart.
+ */
+export async function markRunForRestart(
+  tx: Prisma.TransactionClient,
+  plannedWorkoutId: string,
+  run: ActiveRun,
+  keepOverrides: boolean
+) {
+  const request = run.requestSnapshot as Prisma.JsonObject | null
+  await tx.workoutStructureGenerationRun.updateMany({
+    where: { plannedWorkoutId, status: { in: ACTIVE_STATUSES } },
+    data: { requestSnapshot: { ...request, [RESTART_KEY]: { keepOverrides } } }
+  })
+}
+
+/** The marked runs of these workouts that no newer run has followed. */
+export async function findRunsToRestart(plannedWorkoutIds: string[]) {
+  if (plannedWorkoutIds.length === 0) return []
+  const latest = await prisma.workoutStructureGenerationRun.findMany({
+    where: { plannedWorkoutId: { in: plannedWorkoutIds } },
+    orderBy: { createdAt: 'desc' },
+    distinct: ['plannedWorkoutId'],
+    select: {
+      plannedWorkoutId: true,
+      status: true,
+      mode: true,
+      source: true,
+      requestSnapshot: true,
+      startedAt: true,
+      createdAt: true
+    }
+  })
+  return latest.flatMap(({ plannedWorkoutId, status, ...run }) => {
+    const restart = (run.requestSnapshot as Record<string, any> | null)?.[RESTART_KEY]
+    if (status !== 'SUPERSEDED' || !restart) return []
+    return [{ plannedWorkoutId, run, keepOverrides: Boolean(restart.keepOverrides) }]
+  })
+}

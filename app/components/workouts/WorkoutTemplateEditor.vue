@@ -320,7 +320,20 @@
 
   function changeType(type: string) {
     const { type: previous, structuredWorkout } = localTemplate.value
-    if (structuredWorkout) {
+    const toStrength = sportOfType(type) === 'Strength'
+    if (structuredWorkout && toStrength !== (sportOfType(previous) === 'Strength')) {
+      // Exercises and intervals cannot be turned into each other.
+      const dropped = toStrength ? ['steps'] : ['blocks', 'exercises']
+      if (dropped.some((key) => structuredWorkout[key]?.length)) {
+        if (!window.confirm(t.value('template_confirm_drop_structure'))) return
+      }
+      for (const key of dropped) Reflect.deleteProperty(structuredWorkout, key)
+      // An older strength template can have steps, which stay.
+      if (!toStrength) {
+        structuredWorkout.steps =
+          convertSteps(structuredWorkout.steps, previous, type, thresholdsFor) ?? []
+      }
+    } else if (structuredWorkout) {
       structuredWorkout.steps = convertSteps(structuredWorkout.steps, previous, type, thresholdsFor)
     }
     localTemplate.value.type = type

@@ -338,6 +338,33 @@ describe('Training Stress Utils', () => {
     })
   })
 
+  describe("today's planned load in a first ever record", () => {
+    it.each([
+      ['of our formula', 1, 6, 0, 0],
+      ['of Intervals.icu', 0.9882, 5.5911, 0, 0],
+      // An athlete with a history that we do not have
+      ['of a trained athlete', 60, 70, 60, 70]
+    ])('is left out when the loads are those %s', async (_name, ctl, atl, openCtl, openAtl) => {
+      const today = new Date()
+      today.setUTCHours(0, 0, 0, 0)
+      vi.mocked(prisma.workout.findFirst).mockResolvedValue(null)
+      vi.mocked(prisma.workout.findMany).mockResolvedValue([])
+      vi.mocked(prisma.wellness.findMany).mockResolvedValue([] as any)
+      vi.mocked(prisma.wellness.findFirst).mockImplementation((async ({ where }: any) =>
+        where.date?.lt > today ? { date: today, ctl, atl } : null) as any)
+      if (openCtl)
+        vi.mocked(prisma.wellness.findMany).mockResolvedValue([
+          { date: today, ctl, atl, history: null }
+        ] as any)
+
+      const summary = await getCurrentFitnessSummary('user1', undefined, {
+        adjustForTodayUncompletedPlannedTSS: true,
+        timezone: 'UTC'
+      })
+      expect(summary).toMatchObject({ ctl: openCtl, atl: openAtl })
+    })
+  })
+
   describe('calculateProjectedPMC', () => {
     it('should calculate projected metrics', () => {
       const startDate = new Date('2023-01-01T00:00:00Z')
@@ -408,5 +435,18 @@ describe('Training Stress Utils', () => {
 
       expect(summary.ctl).toBeGreaterThan(0)
     })
+  })
+})
+
+describe('getFormStatus after weeks without training (CW-1455)', () => {
+  it('reads positive form from lost fitness as no fitness, not as race form', () => {
+    // CTL 60 and ATL 60, then 90 days without any load
+    const loads = { ctl: 6.859, atl: 0.000057 }
+    expect(getFormStatus(loads.ctl - loads.atl, loads).status).toBe('No Fitness')
+  })
+
+  it('keeps race form after a taper, and a neutral form without any history', () => {
+    expect(getFormStatus(15, { ctl: 60, atl: 45 }).status).toBe('Performance')
+    expect(getFormStatus(0, { ctl: 0, atl: 0 }).status).toBe('Maintenance')
   })
 })

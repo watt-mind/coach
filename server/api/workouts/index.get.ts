@@ -1,4 +1,4 @@
-import { sportTypeFilter } from '../../../shared/sport-family'
+import { storedSportTypes } from '../../../app/utils/activity-types'
 import { WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 import { getEffectiveUserId } from '../../utils/coaching'
@@ -162,7 +162,7 @@ export default defineEventHandler(async (event) => {
     limit,
     offset,
     includeDuplicates,
-    where: sportTypeFilter(sportType),
+    where: sportType ? { type: { in: storedSportTypes([sportType]) } } : undefined,
     // Use select to optimize payload size (COACH-WATTS-7)
     // We explicitly exclude rawJson, aiAnalysis, and other large text fields
     select: compact

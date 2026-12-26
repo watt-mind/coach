@@ -1,4 +1,4 @@
-import { expandSportTypes } from '../../../shared/sport-family'
+import { selectedSportTypes } from '../../../shared/sport-family'
 import { Prisma } from '@prisma/client'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { prisma } from '../../utils/db'
@@ -6,6 +6,7 @@ import { getServerSession } from '../../utils/session'
 import { getUserTimezone, getStartOfYearUTC, getStartOfDaysAgoUTC } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 import { buildEfficiencyTrendData } from '../../utils/efficiency-trends'
+import { isAllTime } from '../../../shared/all-time'
 
 defineRouteMeta({
   openAPI: {
@@ -16,6 +17,7 @@ defineRouteMeta({
       {
         name: 'days',
         in: 'query',
+        description: "Number of days including today, 'YTD', or 'all' (also 3650).",
         schema: { type: ['integer', 'string'], default: 90 }
       },
       {
@@ -81,7 +83,9 @@ export default defineEventHandler(async (event) => {
   const sport = query.sport === 'all' ? undefined : (query.sport as string)
   const tags = parseTagQueryParam(query.tags)
 
-  if (query.days === 'YTD') {
+  if (isAllTime(query.days)) {
+    startDate = new Date(0)
+  } else if (query.days === 'YTD') {
     const timezone = await getUserTimezone(userId)
     startDate = getStartOfYearUTC(timezone)
   } else {
@@ -101,7 +105,7 @@ export default defineEventHandler(async (event) => {
   ]
 
   if (sport) {
-    conditions.push(Prisma.sql`"type" IN (${Prisma.join(expandSportTypes([sport]))})`)
+    conditions.push(Prisma.sql`"type" = ANY(${selectedSportTypes(sport)}::text[])`)
   }
   if (tags.length > 0) {
     conditions.push(Prisma.sql`"tags" && ${tags}::text[]`)

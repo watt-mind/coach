@@ -919,6 +919,36 @@ describe('Dashboard when setup status is unavailable', () => {
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([setupUrl])
   })
 
+  it('counts down to a race that moved, and keeps the races when they cannot be read', async () => {
+    let race: { id: string; title: string; date: string } | null = {
+      id: 'race',
+      title: 'City run',
+      date: '2099-08-02'
+    }
+    vi.stubGlobal('$fetch', async (url: string) => {
+      if (url === setupUrl) return { activationComplete: true }
+      if (url !== '/api/events') return []
+      if (!race) throw new Error('offline')
+      return [race]
+    })
+    const NextUp = defineComponent({ props: ['events'], render: () => null })
+    const wrapper = await mountPage({ DashboardNextUpCard: NextUp })
+    const refresh = async () => {
+      void completedHandlers['ingest-garmin']!.at(-1)!({})
+      await new Promise((resolve) => setTimeout(resolve, 2100))
+      await flushPromises()
+    }
+
+    race = { ...race, date: '2099-10-02' }
+    await refresh()
+    expect(wrapper.getComponent(NextUp).props('events')).toEqual([race])
+
+    const moved = race
+    race = null
+    await refresh()
+    expect(wrapper.getComponent(NextUp).props('events')).toEqual([moved])
+  }, 15_000)
+
   it('still holds back the grid for an athlete who needs the full setup view', async () => {
     const fetch = vi.fn(async (url: string) => {
       if (url === setupUrl) return { showFullSetupHub: true, activationComplete: false }

@@ -29,3 +29,16 @@ describe('planResult', () => {
     expect(planResult(plan, {})).toBeNull()
   })
 })
+
+describe('planResult of another sport (CW-1455)', () => {
+  const run = { type: 'Run', durationSec: 3600, tss: 60 }
+
+  it.each([
+    ['Ride', 'other_sport'],
+    ['WeightTraining', 'other_sport'],
+    ['TrailRun', 'as_planned'],
+    ['Workout', 'as_planned']
+  ])('compares a planned run with a recorded %s', (type, result) => {
+    expect(planResult(run, { type, durationSec: 3600, tss: 60 })).toBe(result)
+  })
+})

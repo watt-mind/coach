@@ -20,6 +20,28 @@ interface LoadMetric {
 }
 
 /**
+ * The calendar day of the athlete's first workout or stored fitness. Records with more than ten
+ * empty years after them have a wrong date, such as 1970 from a device without a clock.
+ */
+export async function findFirstLoadDay(userId: string, timezone: string) {
+  const [first] = await prisma.$queryRaw<{ date: Date; isWorkout: boolean }[]>`
+    SELECT "date", "isWorkout" FROM (
+      SELECT "date", "isWorkout", "date" - LAG("date") OVER (ORDER BY "date") AS "gap" FROM (
+        SELECT "date", TRUE AS "isWorkout" FROM "Workout"
+        WHERE "userId" = ${userId} AND "isDuplicate" = FALSE AND "date" <= ${new Date()}
+        UNION ALL
+        SELECT "date"::timestamp, FALSE FROM "Wellness"
+        WHERE "userId" = ${userId} AND "ctl" IS NOT NULL AND "date" <= ${new Date()}
+      ) AS "records"
+    ) AS "gaps"
+    WHERE "gap" IS NULL OR "gap" > ${MAX_DAYS} * INTERVAL '1 day'
+    ORDER BY "date" DESC
+    LIMIT 1`
+  if (!first) return null
+  return first.isWorkout ? getUserLocalDate(timezone, first.date) : first.date
+}
+
+/**
  * An athlete's fitness, fatigue and form as the Performance chart shows them, in the row shape of
  * the aggregated analytics query. Stored wellness loads alone miss days and provider corrections.
  */
@@ -42,7 +64,14 @@ export async function queryLoadSeries(
   const range = rangeDays(options.timeRange.startDate, options.timeRange.endDate, timezone)
   const today = getUserLocalDate(timezone)
   const last = range.last < today ? range.last : today
-  const first = new Date(Math.max(range.first.getTime(), addDays(last, -MAX_DAYS).getTime()))
+  let first = range.first
+  const horizon = addDays(last, -MAX_DAYS)
+  if (first < horizon) {
+    // A range can start long before the athlete did, but no record of theirs is left out.
+    const recorded = await findFirstLoadDay(userId, timezone)
+    const earliest = recorded && recorded < horizon ? bucketOf(recorded, options.grouping) : horizon
+    if (first < earliest) first = earliest
+  }
   if (first > last) return []
 
   const initial = await getInitialPMCValues(userId, first, undefined, { exactProviderLoads })

@@ -702,3 +702,59 @@ describe('tools the instructions name (CW-1411)', () => {
     )
   })
 })
+
+describe('routing guards and ordinary words (CW-1454)', () => {
+  const failed = {
+    role: 'assistant',
+    content: 'I hit a response issue while processing that. Please retry your last message.',
+    metadata: { skillSelection: { skillIds: ['planning_write'], useTools: true } }
+  }
+  const user = (content: string) => ({ role: 'user', content })
+
+  it('ignores a draft that a later reply cancelled', () => {
+    const draft = {
+      role: 'assistant',
+      content: 'Shall I move it?',
+      metadata: { pendingApprovals: [{ toolCallId: 'c', toolName: 'reschedule_planned_workout' }] }
+    }
+
+    expect(
+      getPendingApprovalSkillSelection([
+        draft,
+        user('Leave it where it is'),
+        { role: 'assistant', content: 'Fine.' },
+        user('Yes, log 500 ml milk for breakfast')
+      ])
+    ).toBeNull()
+  })
+
+  it.each([
+    'I had oats again, log 80 g for breakfast',
+    'Megint zabkását ettem, írd be a reggelihez 80 grammot'
+  ])('does not take "%s" for a retry', (text) => {
+    expect(getRetryContinuationSkillSelection([failed, user(text)])).toBeNull()
+  })
+
+  it('does not retry a failure that a later answer followed', () => {
+    const messages = [failed, user('Hi'), { role: 'assistant', content: 'Hi!' }, user('try again')]
+
+    expect(getRetryContinuationSkillSelection(messages)).toBeNull()
+  })
+
+  it.each([
+    'again please',
+    'That did not work at all, can you please try again?',
+    'Kérlek próbáld meg újra'
+  ])('retries on "%s"', (text) => {
+    expect(getRetryContinuationSkillSelection([failed, user(text)])).not.toBeNull()
+  })
+
+  it('keeps the request of a message that asks for no reply', () => {
+    const messages = [
+      { role: 'assistant', content: 'Hi!' },
+      user('Log 80 g of oats for breakfast, no reply needed')
+    ]
+
+    expect(getFalseMissingReplySkillSelection(messages)).toBeNull()
+  })
+})

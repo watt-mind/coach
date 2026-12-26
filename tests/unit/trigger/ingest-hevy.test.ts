@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   workoutUpsert: vi.fn(),
   workoutExerciseCreate: vi.fn(),
   workoutExerciseDeleteMany: vi.fn(),
+  exerciseUpdate: vi.fn(),
   writeSyncStatus: vi.fn(async () => true)
 }))
 
@@ -39,7 +40,8 @@ vi.mock('../../../server/utils/db', () => ({
     },
     exercise: {
       findUnique: mocks.exerciseFindUnique,
-      upsert: mocks.exerciseUpsert
+      upsert: mocks.exerciseUpsert,
+      update: mocks.exerciseUpdate
     },
     workoutExercise: {
       deleteMany: mocks.workoutExerciseDeleteMany,
@@ -53,7 +55,9 @@ vi.mock('../../../server/utils/integration-sync-status', () => ({
   writeSyncStatus: mocks.writeSyncStatus
 }))
 vi.mock('../../../server/utils/outdated-adherence', () => ({
-  discardAdherenceIfRemeasured: vi.fn()
+  discardAdherenceIfRemeasured: vi.fn(),
+  discardAdherenceIfSetsChanged: vi.fn(),
+  readRecordedSets: vi.fn()
 }))
 vi.mock('../../../server/utils/hevy', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/hevy')>()),
@@ -165,5 +169,30 @@ describe('ingest-hevy', () => {
     })
     const createdSets = mocks.workoutExerciseCreate.mock.calls[0]![0].data.sets.create
     expect(createdSets.map((s: any) => s.type)).toEqual(['WARMUP', 'NORMAL', 'DROPSET', 'FAILURE'])
+  })
+
+  it('keeps a weight and repetitions of 0', async () => {
+    mocks.fetchHevyWorkouts.mockResolvedValueOnce({
+      page_count: 1,
+      workouts: [makeWorkout(1, [{ index: 0, type: 'failure', weight_kg: 0, reps: 0 }])]
+    })
+    await (ingestHevyTask as any).run({ userId: 'user-1' })
+    const [set] = mocks.workoutExerciseCreate.mock.calls[0]![0].data.sets.create
+    expect(set).toMatchObject({ weight: 0, reps: 0 })
+  })
+
+  it('looks up the template again for an exercise that was stored without it', async () => {
+    const bare = { id: 'ex-bench', type: null, primaryMuscle: null, secondaryMuscles: [] }
+    mocks.exerciseFindUnique.mockResolvedValue(bare)
+    mocks.exerciseUpdate.mockResolvedValue(bare)
+    mocks.fetchHevyWorkouts.mockResolvedValueOnce({
+      page_count: 1,
+      workouts: [makeWorkout(1)]
+    })
+    await (ingestHevyTask as any).run({ userId: 'user-1' })
+    expect(mocks.exerciseUpdate).toHaveBeenCalledWith({
+      where: { id: 'ex-bench' },
+      data: { type: 'weight_reps', primaryMuscle: 'chest', secondaryMuscles: ['triceps'] }
+    })
   })
 })

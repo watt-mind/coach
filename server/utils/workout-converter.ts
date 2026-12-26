@@ -4,7 +4,11 @@ import { FitWriter } from '@markw65/fit-file-writer'
 import { normalizeTargetPolicy } from './workout-target-policy'
 import { DEFAULT_WORKOUT_LIMITS } from '../../shared/structured-workout-contract'
 import { paceToMps } from '../../shared/pace-units'
-import { isHike, normalizeWorkoutSport } from '../../shared/workout-support-matrix'
+import {
+  isHike,
+  namedWorkoutSport,
+  normalizeWorkoutSport
+} from '../../shared/workout-support-matrix'
 import { powerZoneTargetWatts } from '../../shared/step-zone-targets'
 import { prescribedStepLength } from '../../shared/planned-step-distance'
 import { RIDE_SPEED_MPS } from './structured-workout-persistence'
@@ -39,6 +43,8 @@ interface WorkoutStep {
   cadence?: number
   primaryTarget?: 'power' | 'heartRate' | 'pace' | 'rpe' | string
   name?: string
+  stroke?: string
+  equipment?: string[]
   steps?: WorkoutStep[]
   reps?: number
 }
@@ -318,6 +324,24 @@ function fitHeartRateWindow(step: WorkoutStep, workout: WorkoutData, isRequired 
   })
 }
 
+/** `Ski` alone stands for every kind of skiing in older imports, so it stays generic. */
+const OTHER_FIT_SPORTS = [
+  [/hand.?cycl/i, 'cycling'],
+  [/row/i, 'rowing'],
+  [/water\s?ski/i, 'water_skiing'],
+  [/nordic|cross.?country|roller\s?ski|virtual\s?ski/i, 'cross_country_skiing'],
+  [/(?:alpine|backcountry|downhill)\s?ski/i, 'alpine_skiing'],
+  [/snowboard/i, 'snowboarding'],
+  [/snow\s?shoe/i, 'snowshoeing'],
+  [/ice\s?skat/i, 'ice_skating'],
+  [/(?:inline|roller)\s?skat/i, 'inline_skating'],
+  [/stand.?up.?paddl/i, 'stand_up_paddleboarding'],
+  [/kayak/i, 'kayaking'],
+  [/canoe|paddl/i, 'paddling'],
+  [/elliptical|stair/i, 'fitness_equipment'],
+  [/yoga|pilates|crossfit|hyrox|hiit/i, 'training']
+] as const
+
 function fitSport(type: string | undefined) {
   const sport = normalizeWorkoutSport(type)
   if (sport === 'run') {
@@ -325,7 +349,11 @@ function fitSport(type: string | undefined) {
     return /walk/i.test(type!) && !/run|jog/i.test(type!) ? 'walking' : 'running'
   }
   if (sport === 'swim') return 'swimming'
-  return 'cycling'
+  if (sport === 'ride') return 'cycling'
+  if (sport === 'strength') return 'training'
+  const other = OTHER_FIT_SPORTS.find(([pattern]) => pattern.test(type || ''))?.[1]
+  // A type that names no sport may well be a ride.
+  return other ?? (namedWorkoutSport(type) ? 'generic' : 'cycling')
 }
 
 function hasStepTarget(steps: WorkoutStep[], metric: 'power' | 'heartRate'): boolean {
@@ -342,7 +370,7 @@ function assertHasPowerTargets(workout: WorkoutData) {
 
 /** An amount in a step name that a reader of the text would take for a length. */
 const NAMED_AMOUNT =
-  /(?<![\w.:/])(\d+(?:\.\d+)?)\s*(km|miles?|mi|yards?|yr?ds?|mtrs?|minutes?|mins?|m|hours?|h|seconds?|secs?|s)(?![\w/])/gi
+  /(?<![\w.,:/])(\d+(?:[.,]\d+)?)\s*(km|miles?|mi|yards?|yr?ds?|mtrs?|minutes?|mins?|m|hours?|h|seconds?|secs?|s)(?![\w/])/gi
 
 /** The same limit as MAX_STRENGTH_SETS, so that a typed set number cannot grow the list. */
 const MAX_GYM_SETS = 100
@@ -360,7 +388,12 @@ const GYM_DISTANCE_UNITS: Array<[RegExp, string]> = [
 
 /** Reads "8 reps", "8/side reps", "45 s", "1 min", "1:30" or "30 m". Seconds are the time unit. */
 function parseGymAmount(text: string): GymAmount | null {
-  const amount = text.trim()
+  // Published texts can hold a distance with a second unit, such as "30 m m".
+  const amount = text
+    .trim()
+    .replace(/^(\d[\d.,\s–-]*[a-z]+)\s+(?:m|km|ft|yd|miles)$/i, (_text, distance: string) =>
+      distance.replace(/,/g, '.')
+    )
 
   const reps = amount.match(/^(.+?)\s+reps\b/i)?.[1]
   if (reps) {
@@ -905,6 +938,12 @@ export const WorkoutConverter = {
     const toDistanceToken = (meters?: number) => {
       if (!meters || meters <= 0) return ''
       if (meters % 1000 === 0) return `${meters / 1000}km`
+      if (isSwim && !Number.isInteger(meters)) {
+        if (!workout.exactTargets) return `${Math.round(meters)}mtr`
+        const yards = meters / 0.9144
+        const isYards = Math.abs(yards - Math.round(yards)) < 0.01
+        return isYards ? `${Math.round(yards)}yd` : `${Math.round(meters * 100) / 100}mtr`
+      }
       return `${meters}mtr`
     }
     const toValuePct = (value: number) => {
@@ -1506,13 +1545,26 @@ export const WorkoutConverter = {
         let name = (step.name || (step.type === 'Rest' ? 'Rest' : '')).trim()
 
         let nameHasLength = false
+        // At the start of a line, "8x 100m" would be read as a set, so the length goes there.
+        const isSetName =
+          Boolean(distanceStr || durationStr) &&
+          (isSwim || Boolean(workout.exactTargets)) &&
+          /^\d+\s*[x×](?:\s|\d)/i.test(name)
+        if (isSetName) {
+          name = name
+            .replace(/^(\d+\s*[x×])(?=\d)/i, '$1 ')
+            .replace(/(\d[hm])(?=\d+[ms]\b)/gi, '$1 ')
+        }
         if (name) {
           // The first amount on the line is read as the length of the step. An amount in the name
           // that repeats the length stands for it; any other one is written so that it is no amount.
           name = name.replace(NAMED_AMOUNT, (text, digits, rawUnit) => {
             const unit = rawUnit.toLowerCase()
             if (/^(mi(les?)?|y.*)$/.test(unit)) return `${digits}-${rawUnit}`
-            const amount = Number(digits)
+            const isThousands = unit === 'm' && /^[1-9][.,]\d{3}$/.test(digits)
+            const amount = Number(
+              digits.replace(isThousands ? /[.,]/ : ',', isThousands ? '' : '.')
+            )
             const meters =
               /^(k|mt)/.test(unit) || unit === 'm' ? amount * (unit === 'km' ? 1000 : 1) : 0
             const perUnit =
@@ -1521,7 +1573,7 @@ export const WorkoutConverter = {
               length.type === 'distance'
                 ? meters === length.value
                 : length.type === 'time' && amount * perUnit === length.value
-            if (isLength && !nameHasLength) {
+            if (isLength && !nameHasLength && !isSetName) {
               nameHasLength = true
               return distanceStr || durationStr
             }
@@ -1531,6 +1583,9 @@ export const WorkoutConverter = {
             return text
           })
         }
+
+        // The first percentage on the line is read as the target, but not with a space in it.
+        if (workout.exactTargets) name = name.replace(/(\d)%/g, '$1 %')
 
         if (isRun && name) {
           name = name
@@ -1546,12 +1601,25 @@ export const WorkoutConverter = {
         }
 
         const lengthStr = nameHasLength ? '' : distanceStr || durationStr
-        if (isSwim && distanceStr && lengthStr) line += ` ${lengthStr}`
+        const isLengthFirst = isSetName || (isSwim && Boolean(distanceStr))
+        if (isLengthFirst && lengthStr) line += ` ${lengthStr}`
         if (name) line += ` ${name}`
-        if (lengthStr && !(isSwim && distanceStr)) line += ` ${lengthStr}`
+        if (lengthStr && !isLengthFirst) line += ` ${lengthStr}`
 
         if (intensityStr) line += ` ${intensityStr}`
         if (step.cadence) line += ` ${step.cadence}rpm`
+        // The editor would lose them. Other readers get them as words of the name.
+        if (isSwim && workout.exactTargets) {
+          const plain = (word: unknown) =>
+            String(word)
+              .replace(/[[\],\s]+/g, ' ')
+              .trim()
+          const equipment = Array.isArray(step.equipment)
+            ? step.equipment.map(plain).filter(Boolean)
+            : []
+          if (step.stroke) line += ` [stroke: ${plain(step.stroke)}]`
+          if (equipment.length) line += ` [equipment: ${equipment.join(', ')}]`
+        }
         lines.push(line.trimEnd())
       })
     }
@@ -1580,7 +1648,8 @@ export const WorkoutConverter = {
 
     for (const line of lines) {
       const trimmed = line.trim()
-      if (!trimmed) continue
+      // ">" starts the heading or the note of a block, which belongs to no exercise.
+      if (!trimmed || trimmed.startsWith('>')) continue
 
       // Exercise Name: "- **Name**"
       const nameMatch = trimmed.match(/^-\s+\*\*(.+)\*\*$/)

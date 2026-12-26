@@ -190,6 +190,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { useWorkoutTypeOptions } from '~/composables/useWorkoutTypeOptions'
 
   const { t } = useTranslate('report')
   const { formatDateUTC, getUserLocalDate } = useFormat()
@@ -254,30 +255,11 @@
     { value: 'ytd', label: t.value('config_timeframe_ytd') }
   ])
 
-  const workoutTypeOptions = computed(() => [
-    { value: 'Ride', label: t.value('config_sport_ride') },
-    { value: 'Run', label: t.value('config_sport_run') },
-    { value: 'Swim', label: t.value('config_sport_swim') },
-    { value: 'WeightTraining', label: t.value('config_sport_weights') },
-    { value: 'Walk', label: t.value('config_sport_walk') },
-    { value: 'VirtualRide', label: t.value('config_sport_virtual_ride') },
-    { value: 'Hike', label: t.value('config_sport_hike') },
-    { value: 'Yoga', label: t.value('config_sport_yoga') },
-    { value: 'Other', label: t.value('config_sport_other') }
-  ])
+  const workoutTypeOptions = useWorkoutTypeOptions()
 
-  // English uses the stored sport value in the summary; other languages use the option label.
-  const workoutTypeNames = computed<Record<string, string>>(() => ({
-    Ride: t.value('config_summary_sport_ride'),
-    Run: t.value('config_sport_run'),
-    Swim: t.value('config_sport_swim'),
-    WeightTraining: t.value('config_summary_sport_weights'),
-    Walk: t.value('config_sport_walk'),
-    VirtualRide: t.value('config_summary_sport_virtual_ride'),
-    Hike: t.value('config_sport_hike'),
-    Yoga: t.value('config_sport_yoga'),
-    Other: t.value('config_sport_other')
-  }))
+  const workoutTypeNames = computed<Record<string, string>>(() =>
+    Object.fromEntries(workoutTypeOptions.value.map(({ value, label }) => [value, label]))
+  )
 
   const focusAreaOptions = computed(() => [
     {

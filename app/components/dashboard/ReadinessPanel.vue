@@ -107,8 +107,7 @@
       deviations: settings.value?.stdDevMultiplier || 1
     }))
 
-  /** Yesterday's reading says nothing about today, so it is shown but not judged. */
-  const canJudge = computed(() => isFromToday.value && status.value !== null)
+  const canJudge = computed(() => status.value !== null)
 
   const verdict = computed(() => {
     if (!isFromToday.value) return t.value('today_ready_unknown')

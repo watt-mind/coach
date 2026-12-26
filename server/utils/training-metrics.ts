@@ -1,4 +1,4 @@
-import { getStressScore } from '../../shared/training-load'
+import { getStressScore, isOutOfTraining } from '../../shared/training-load'
 import { measuredPower } from '../../shared/power-gaps'
 import { prisma } from './db'
 import { formatUserDate, formatDateUTC } from './date'
@@ -741,8 +741,9 @@ export function formatTrainingContextForPrompt(context: TrainingContext): string
   }
   if (context.loadTrend.currentTSB !== null) {
     const tsb = context.loadTrend.currentTSB
+    const { currentCTL: ctl, currentATL: atl } = context.loadTrend
     const formStatus =
-      tsb > 25
+      tsb > 25 || (ctl !== null && atl !== null && isOutOfTraining(ctl, atl))
         ? 'Detraining'
         : tsb > 5
           ? 'Peak Form'

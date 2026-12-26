@@ -2,7 +2,10 @@ import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
 import { prisma } from '../../../utils/db'
 import { assertNotFutureRecoveryEvent } from '../../../utils/recovery-event-day'
-import { refreshFuelingAfterSymptom } from '../../../utils/services/journeyService'
+import {
+  reexplainedFields,
+  refreshFuelingAfterSymptom
+} from '../../../utils/services/journeyService'
 
 const bodySchema = z.object({
   timestamp: z.string().datetime(),
@@ -45,6 +48,12 @@ export default defineEventHandler(async (event) => {
   const timestamp = new Date(body.timestamp)
   await assertNotFutureRecoveryEvent(user.id, timestamp, existing.timestamp)
 
+  const explained = await reexplainedFields(user.id, existing, {
+    timestamp,
+    category: body.category,
+    eventType: body.eventType
+  })
+
   const updated = await prisma.athleteJourneyEvent.update({
     where: { id },
     data: {
@@ -52,7 +61,8 @@ export default defineEventHandler(async (event) => {
       eventType: body.eventType,
       category: body.category,
       severity: body.severity,
-      description: body.description || null
+      description: body.description || null,
+      ...explained?.data
     }
   })
   await refreshFuelingAfterSymptom(user.id, [existing, updated])
