@@ -1,12 +1,11 @@
 import { isDeepStrictEqual } from 'node:util'
 import { isHydrationLikeItem } from '../nutrition/totals'
-import { mealTypeForSlotName } from '../nutrition/meal-pattern'
 import { createError } from 'h3'
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { prisma } from '../db'
 import { getTimestampDateKey, getUserTimezone, parseDateTimeInTimezone } from '../date'
 import { eatingDateKey } from '../nutrition/eating-day'
-import { creditedWindow } from '../nutrition/logged-window'
+import { creditedWindow, slotOfLoggedItem } from '../nutrition/logged-window'
 import { mealShare, parseQuantity } from '../../../shared/meal-share'
 import {
   dailyBaseWindowKey,
@@ -75,52 +74,6 @@ function toDateKey(value: unknown) {
   const parsed = new Date(value as any)
   if (Number.isNaN(parsed.getTime())) return ''
   return parsed.toISOString().slice(0, 10)
-}
-
-/** How well a slot fits a logged item by its name; 0 when it is the slot of another meal. */
-function slotFit(window: any, item: any) {
-  const key = String(window.windowKey || dailyBaseWindowKey(window.slotName || window.label))
-  const slug = key.split(':')[1] || ''
-  const name = String(window.slotName || slug.replace(/-/g, ' ')).toLowerCase()
-  const itemName = String(item.name || '')
-    .trim()
-    .toLowerCase()
-  if (name && [name, slug.replace(/-/g, ' ')].some((slot) => itemName.startsWith(`[${slot}]`))) {
-    return 3
-  }
-
-  // The logged meal is one of the plural Nutrition arrays ('snacks'), slots are singular ('snack').
-  const mealType = String(item.mealType || '').toLowerCase()
-  const slotMealType = mealTypeForSlotName(name)
-  // "After dinner snack" is a snack: a dinner does not fit it because its name mentions one.
-  if (slotMealType) return slotMealType === mealType ? 2 : 0
-  if (mealType && slug.includes(mealType.replace(/s$/, ''))) return 2
-  // Athletes name slots in their own words. A name that tells no meal leaves it to the time.
-  return 1
-}
-
-/**
- * The one daily slot that a logged item belongs to. A slot of the meal the athlete chose wins over
- * the time of the item. Else it is, of those open at its time, the one whose name fits best, and of
- * equal ones the one that started last.
- */
-function slotOfLoggedItem(windows: any[], item: any) {
-  const startOf = (window: any) => new Date(window.startTime).getTime()
-  const distance = (window: any) =>
-    Math.max(startOf(window) - item.at, item.at - new Date(window.endTime).getTime(), 0)
-  const daily = windows.filter((window) => window?.type === 'DAILY_BASE')
-  const ofChosenMeal =
-    item.mealType === 'snacks' ? [] : daily.filter((window) => slotFit(window, item) >= 2)
-
-  return (ofChosenMeal.length ? ofChosenMeal : daily.filter((window) => distance(window) === 0))
-    .map((window) => ({ window, fit: slotFit(window, item) }))
-    .filter(({ fit }) => fit > 0)
-    .sort(
-      (a, b) =>
-        b.fit - a.fit ||
-        distance(a.window) - distance(b.window) ||
-        startOf(b.window) - startOf(a.window)
-    )[0]?.window
 }
 
 function normalizeIngredientName(value: unknown) {
@@ -343,13 +296,15 @@ export const nutritionPlanService = {
   },
 
   normalizeMealPayload(meal: any) {
+    const total = (value: unknown, unit: string) => parseQuantity(value, unit) ?? 0
     const normalizedTotals = {
-      carbs: toFiniteNumber(meal?.totals?.carbs ?? meal?.carbs),
-      protein: toFiniteNumber(meal?.totals?.protein ?? meal?.protein),
-      kcal: toFiniteNumber(
-        meal?.totals?.kcal ?? meal?.totals?.calories ?? meal?.kcal ?? meal?.calories
+      carbs: total(meal?.totals?.carbs ?? meal?.carbs, 'g'),
+      protein: total(meal?.totals?.protein ?? meal?.protein, 'g'),
+      kcal: total(
+        meal?.totals?.kcal ?? meal?.totals?.calories ?? meal?.kcal ?? meal?.calories,
+        'kcal'
       ),
-      fat: toFiniteNumber(meal?.totals?.fat ?? meal?.fat)
+      fat: total(meal?.totals?.fat ?? meal?.fat, 'g')
     }
 
     // These say that the draft picked the meal; one that is saved here was chosen.
@@ -1617,7 +1572,7 @@ export const nutritionPlanService = {
         // Ingredients come from AI-generated mealJson, so a quantity of 'two' is possible.
         // `Number(x || 0)` guards null but not that, and a single NaN propagates through every
         // later `+=` for the ingredient - the whole aggregated row renders as NaN.
-        const quantity = (parseQuantity(ingredient?.quantity) ?? 0) * allocationRatio
+        const quantity = (parseQuantity(ingredient?.quantity, unit) ?? 0) * allocationRatio
         const existing = grouped.get(key)
 
         if (!existing) {
