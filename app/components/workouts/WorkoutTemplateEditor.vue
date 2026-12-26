@@ -202,7 +202,7 @@
   import { enteredTargetText } from '~/utils/step-pace'
   import {
     convertOldTemplateSteps,
-    convertStepsToType,
+    createStepsConverter,
     newTemplateStep,
     percentLabel,
     plansByDistance,
@@ -306,9 +306,13 @@
   const thresholdsFor = (type: string) =>
     getSportSettingsForActivity(userStore.profile?.sportSettings || [], type)
 
+  const convertSteps = createStepsConverter()
+
   function changeType(type: string) {
     const { type: previous, structuredWorkout } = localTemplate.value
-    convertStepsToType(structuredWorkout?.steps, previous, type, thresholdsFor(type))
+    if (structuredWorkout) {
+      structuredWorkout.steps = convertSteps(structuredWorkout.steps, previous, type, thresholdsFor)
+    }
     localTemplate.value.type = type
     localTemplate.value.sport = sportOfType(type)
   }
@@ -321,10 +325,17 @@
     pace: 'steps_metric_pace_threshold'
   } as const
 
+  /** A coach plans for athletes with thresholds of their own, so that every target is on offer. */
+  const targetThresholds = computed(() =>
+    activeOwnerScope.value === 'coach' || !userStore.profile
+      ? undefined
+      : thresholdsFor(localTemplate.value.type)
+  )
+
   /** The targets of the sport, and the one a step has already. */
   function metricOptions(step: any) {
     const current = stepMetric(step)
-    const metrics = new Set(templateMetrics(localTemplate.value.type))
+    const metrics = new Set(templateMetrics(localTemplate.value.type, targetThresholds.value))
     if (current) metrics.add(current)
     return [
       ...[...metrics].map((metric) => ({ label: tp.value(METRIC_LABELS[metric]), value: metric })),
@@ -333,7 +344,11 @@
   }
 
   function changeMetric(step: any, metric: string) {
-    setStepMetric(step, metric === 'power' || metric === 'hr' || metric === 'pace' ? metric : null)
+    setStepMetric(
+      step,
+      metric === 'power' || metric === 'hr' || metric === 'pace' ? metric : null,
+      thresholdsFor(localTemplate.value.type)
+    )
   }
 
   /** A single value has one input, a range one for each end. */

@@ -1,4 +1,5 @@
 import { isMaxHeartRateUnit } from '#shared/heart-rate-units'
+import { paceToMps } from '#shared/pace-units'
 import { estimateDistanceStepSeconds } from '#shared/planned-step-distance'
 import {
   destinationAllowsExport,
@@ -43,12 +44,24 @@ export function sportOfType(type?: string | null): string {
   return sports[normalizeWorkoutSport(type)] ?? 'Other'
 }
 
-/** The kinds of target that a session of this type can be planned and published with. */
-export function templateMetrics(type?: string | null): StepMetric[] {
+const THRESHOLD_OF = { power: 'ftp', hr: 'lthr', pace: 'thresholdPace' } as const
+
+/**
+ * The kinds of target that a session of this type can be planned and published with. Where the
+ * thresholds are known, it takes one, except for the power of a ride, its usual target.
+ */
+export function templateMetrics(
+  type?: string | null,
+  thresholds?: Thresholds | null
+): StepMetric[] {
   const sport = normalizeWorkoutSport(type)
   const order: StepMetric[] = sport === 'ride' ? ['power', 'hr', 'pace'] : ['pace', 'hr', 'power']
-  return order.filter((metric) =>
-    destinationAllowsExport(getSupportLevel(sport, TARGET_FIELDS[metric], 'intervals'))
+  return order.filter(
+    (metric) =>
+      destinationAllowsExport(getSupportLevel(sport, TARGET_FIELDS[metric], 'intervals')) &&
+      (thresholds === undefined ||
+        (sport === 'ride' && metric === 'power') ||
+        Number(thresholds?.[THRESHOLD_OF[metric]]) > 0)
   )
 }
 
@@ -75,26 +88,55 @@ export function newTemplateStep(name: string, type: string, thresholds?: Thresho
   return step
 }
 
-/** Fits the steps to another sport: they keep their effort, but not a target it does not have. */
+/**
+ * Fits the steps to another sport: they keep their effort, but not a target it does not have. A
+ * target in watts, beats or a speed needs the threshold of the sport it was entered for.
+ */
 export function convertStepsToType(
   steps: any[] | null | undefined,
   from: string,
   to: string,
-  thresholds?: Thresholds | null
+  thresholds?: Thresholds | null,
+  fromThresholds?: Thresholds | null
 ) {
   if (normalizeWorkoutSport(from) === normalizeWorkoutSport(to)) return
   for (const step of steps ?? []) {
     if (step.steps?.length) {
-      convertStepsToType(step.steps, from, to, thresholds)
+      convertStepsToType(step.steps, from, to, thresholds, fromThresholds)
       continue
     }
-    if (stepMetric(step)) setStepMetric(step, defaultMetric(to, thresholds))
+    if (stepMetric(step)) {
+      const isKnown = stepPercents(step) ?? absolutePercents(step, fromThresholds)
+      setStepMetric(step, isKnown ? defaultMetric(to, thresholds) : null, fromThresholds)
+    }
     if (step.distance && !plansByDistance(to)) {
       const refs = { thresholdPace: 0 }
       step.durationSeconds ||= estimateDistanceStepSeconds(step, { refs, workoutType: from })
       delete step.distance
       delete step.prescribedBy
     }
+  }
+}
+
+/** Converts steps from sport to sport, and restores them when the first sport comes back. */
+export function createStepsConverter() {
+  const copy = (steps: any[]) => JSON.parse(JSON.stringify(steps)) as any[]
+  let origin: { type: string; steps: any[] } | undefined
+  let converted = ''
+
+  return (
+    steps: any[] | null | undefined,
+    from: string,
+    to: string,
+    thresholdsFor: (type: string) => Thresholds | null | undefined
+  ): any[] | null | undefined => {
+    if (!steps) return steps
+    // Edited steps count as they are now
+    if (!origin || JSON.stringify(steps) !== converted) origin = { type: from, steps: copy(steps) }
+    const result = copy(origin.steps)
+    convertStepsToType(result, origin.type, to, thresholdsFor(to), thresholdsFor(origin.type))
+    converted = JSON.stringify(result)
+    return result
   }
 }
 
@@ -143,14 +185,44 @@ export function stepMetric(step: any): StepMetric | null {
   return getTargetForMetric(step, metric) ? metric : null
 }
 
-/** Gives a step another kind of target at the same percent, or with null none at all. */
-export function setStepMetric(step: any, metric: StepMetric | null) {
-  const percent = stepPercents(step)
+/**
+ * Gives a step another kind of target at the same percent, or with null none at all. Watts, beats
+ * and speeds become a percent with the thresholds.
+ */
+export function setStepMetric(
+  step: any,
+  metric: StepMetric | null,
+  thresholds?: Thresholds | null
+) {
+  const percent = stepPercents(step) ?? absolutePercents(step, thresholds)
+  const current = stepMetric(step)
+  const ramp = current && getTargetForMetric(step, current)?.ramp
   for (const field of Object.values(TARGET_FIELDS)) Reflect.deleteProperty(step, field)
   delete step.primaryTarget
   if (!metric) return
   const { start, end } = percent ?? { start: DEFAULT_PERCENT, end: DEFAULT_PERCENT }
-  writePercents(step, metric, start, end, PERCENT_UNITS[metric])
+  writePercents(step, metric, start, end, PERCENT_UNITS[metric], ramp)
+}
+
+/** A target in watts, beats or a speed in percent of its threshold, or null without that. */
+function absolutePercents(step: any, thresholds?: Thresholds | null) {
+  const metric = stepMetric(step)
+  const target = metric && getTargetForMetric(step, metric)
+  const threshold = Number(metric && thresholds?.[THRESHOLD_OF[metric]])
+  if (!target || target.unresolved || !(threshold > 0)) return null
+  const units = String(target.units || '').toLowerCase()
+  const { start, end } = target.range ?? { start: target.value, end: target.value }
+  const toPercent = (value: unknown) => {
+    const isAbsolute = metric === 'power' ? ['w', 'watts'].includes(units) : units === 'bpm'
+    const absolute = metric === 'pace' ? paceToMps(value, units) : isAbsolute && Number(value)
+    return absolute ? Math.round((absolute / threshold) * 100) : null
+  }
+  const percents = { start: toPercent(start), end: toPercent(end) }
+  if (!percents.start || !percents.end) return null
+  // A range of paces starts with the slower one, whatever its unit
+  return metric === 'pace' && percents.start > percents.end && target.ramp !== true
+    ? { start: percents.end, end: percents.start }
+    : { start: percents.start, end: percents.end }
 }
 
 /** The share of the threshold that a target is written in, or null for watts, bpm and speeds. */
@@ -185,7 +257,7 @@ export function stepPercents(step: any): { start: number; end: number } | null {
   if (!shares) return null
   const start = Math.round(shares.start * 100)
   const end = Math.round(shares.end * 100)
-  if (!isWidenedValue(target, start, end)) return { start, end }
+  if (!isWidenedValue(target, step.type)) return { start, end }
   const middle = Math.round((shares.start + shares.end) * 50)
   return { start: middle, end: middle }
 }
@@ -197,13 +269,19 @@ export function percentLabel(step: any): string {
   return metric === 'pace' ? '%' : '% FTP'
 }
 
-function writePercents(step: any, metric: StepMetric, start: number, end: number, units?: string) {
+function writePercents(
+  step: any,
+  metric: StepMetric,
+  start: number,
+  end: number,
+  units?: string,
+  ramp = getTargetForMetric(step, metric)?.ramp
+) {
   const share = (percent: number) => Math.min(MAX_PERCENT, Math.max(0, percent || 0)) / 100
-  const ramp = getTargetForMetric(step, metric)?.ramp
   step[TARGET_FIELDS[metric]] = {
     ...(start === end
       ? { value: share(start) }
-      : { range: { start: share(start), end: share(end) }, ...(ramp && { ramp }) }),
+      : { range: { start: share(start), end: share(end) }, ramp: Boolean(ramp) }),
     ...(units && { units })
   }
   step.primaryTarget = TARGET_FIELDS[metric]

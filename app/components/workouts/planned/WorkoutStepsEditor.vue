@@ -431,7 +431,7 @@
     const toPct = (value: unknown) => resolveIntensityPct({ ...target, value }, metric)
     if (target?.range) {
       const { start, end } = target.range
-      if (isWidenedValue(target, toPct(start), toPct(end))) {
+      if (isWidenedValue(target, step?.type)) {
         const middle = toPct((Number(start) + Number(end)) / 2)
         return { _intensityStartPct: middle, _intensityEndPct: middle, _isRamp: false }
       }

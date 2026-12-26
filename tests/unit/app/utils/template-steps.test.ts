@@ -3,6 +3,7 @@ import {
   convertOldTemplateSteps,
   setStepMinutes,
   convertStepsToType,
+  createStepsConverter,
   newTemplateStep,
   percentLabel,
   setStepDistance,
@@ -85,7 +86,7 @@ describe('the target of a template step', () => {
   })
 
   it('shows a single value that was saved as a narrow range, and saves it as one', () => {
-    const step: any = { power: { range: { start: 0.98, end: 1.02 }, ramp: false, units: '%' } }
+    const step: any = { power: { range: { start: 0.98, end: 1.02 }, units: '%' } }
     expect(stepPercents(step)).toEqual({ start: 100, end: 100 })
     setStepPercent(step, 95)
     expect(step.power).toEqual({ value: 0.95, units: '%' })
@@ -131,6 +132,53 @@ describe('the target of a template step', () => {
     expect(step).toEqual({ heartRate: { value: 0.9, units: 'LTHR' }, primaryTarget: 'heartRate' })
     setStepMetric(step, null)
     expect(step).toEqual({})
+  })
+
+  it('keeps a range that was entered', () => {
+    const step: any = { power: { range: { start: 0.88, end: 0.92 }, ramp: false, units: '%' } }
+    expect(stepPercents(step)).toEqual({ start: 88, end: 92 })
+    const edited: any = { power: { value: 0.88, units: '%' } }
+    setStepPercent(edited, 92, 'end')
+    expect(stepPercents(edited)).toEqual({ start: 88, end: 92 })
+  })
+
+  it('offers what the athlete has a threshold for, and power for a ride', () => {
+    expect(templateMetrics('Run', { lthr: 170 })).toEqual(['hr'])
+    expect(templateMetrics('Run', thresholds)).toContain('power')
+    expect(templateMetrics('Ride', null)).toEqual(['power'])
+  })
+
+  it('converts watts, beats and speeds with the threshold', () => {
+    const watts: any = { power: { range: { start: 200, end: 225 }, units: 'w' } }
+    setStepMetric(watts, 'hr', thresholds)
+    expect(watts.heartRate).toEqual({ range: { start: 0.8, end: 0.9 }, ramp: false, units: 'LTHR' })
+    const pace: any = { pace: { range: { start: 3, end: 4 }, units: 'm/s' } }
+    setStepMetric(pace, 'hr', thresholds)
+    expect(stepPercents(pace)).toEqual({ start: 75, end: 100 })
+  })
+
+  it('goes to another sport and back without losing a target', () => {
+    const steps = [
+      { durationSeconds: 600, power: { value: 200, units: 'w' } },
+      { distance: 1000, prescribedBy: 'distance', heartRate: { value: 150, units: 'bpm' } }
+    ]
+    const convert = createStepsConverter()
+    const known = (type: string) => (type === 'Swim' ? null : thresholds)
+    const swim = convert(steps, 'Ride', 'Swim', known)!
+    expect(stepMetric(swim[0])).toBeNull()
+    const run = convert(swim, 'Swim', 'Run', known)!
+    expect(run[0].pace).toEqual({ value: 0.8, units: 'Pace' })
+    expect(convert(run, 'Run', 'Ride', known)).toEqual(steps)
+
+    const edited = convert(steps, 'Ride', 'Run', known)!
+    setStepPercent(edited[0], 90)
+    expect(convert(edited, 'Run', 'Ride', known)![0].power).toEqual({ value: 0.9, units: '%' })
+  })
+
+  it('leaves no target rather than an invented one', () => {
+    const steps: any[] = [{ durationSeconds: 60, power: { value: 200, units: 'w' } }]
+    convertStepsToType(steps, 'Ride', 'Run', thresholds, null)
+    expect(stepMetric(steps[0])).toBeNull()
   })
 
   it('fits the steps to another sport', () => {
