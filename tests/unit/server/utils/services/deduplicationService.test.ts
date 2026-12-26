@@ -2908,3 +2908,54 @@ it.each([
     }
   }
 )
+
+describe('assigning date-only logs to recordings', () => {
+  const ride = (
+    id: string,
+    title: string,
+    duration: number,
+    source = 'manual',
+    time = '12:00'
+  ) => ({
+    id,
+    externalId: id,
+    title,
+    type: 'Ride',
+    durationSec: duration * 60,
+    source,
+    date: new Date('2026-01-02T' + time + ':00Z')
+  })
+  const commute = ride('a', 'Commute', 30)
+  const lunch = ride('b', 'Lunch ride', 60)
+  it.each([
+    [
+      'strava and garmin',
+      ride('c', 'Commute', 46, 'strava'),
+      ride('d', 'Lunch ride', 60, 'garmin', '13:00')
+    ],
+    [
+      'two from strava',
+      ride('c', 'Commute', 30, 'strava', '12:05'),
+      ride('d', 'Lunch ride', 60, 'strava', '13:00')
+    ]
+  ])('pairs both sessions independently of input order for %s', (_, one, two) => {
+    for (const rows of [
+      [commute, lunch, one, two],
+      [two, one, lunch, commute]
+    ]) {
+      const groups = deduplicationService.findDuplicateGroups(rows, { automatic: true })
+      expect(groups.map((g) => g.workouts.map((w) => w.id).sort()).sort()).toEqual([
+        ['a', 'c'],
+        ['b', 'd']
+      ])
+    }
+  })
+  it('prefers a matching title for close durations', () => {
+    const other = ride('b', 'Lunch ride', 31)
+    const recording = ride('c', 'Commute', 31, 'strava')
+    const groups = deduplicationService.findDuplicateGroups([recording, other, commute], {
+      automatic: true
+    })
+    expect(groups[0]!.workouts.map((w) => w.id).sort()).toEqual(['a', 'c'])
+  })
+})
