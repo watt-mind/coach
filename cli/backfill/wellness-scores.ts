@@ -1,3 +1,4 @@
+import { athleteEditedFields } from '../../server/utils/wellness-edits'
 import { Command } from 'commander'
 import chalk from 'chalk'
 import { PrismaClient, Prisma } from '@prisma/client'
@@ -134,7 +135,7 @@ backfillWellnessScoresCommand
             ) {
               // Match Intervals sync's 60 prior recorded days, even for a single --id.
               const earlier = await prisma.wellness.findMany({
-                where: { userId: entry.userId, date: { lt: entry.date }, lastSource: 'intervals' },
+                where: { userId: entry.userId, date: { lt: entry.date } },
                 orderBy: { date: 'desc' },
                 take: 60,
                 select: { rawJson: true }
@@ -174,7 +175,9 @@ backfillWellnessScoresCommand
             'recoveryScore'
           ]
 
+          const edited = athleteEditedFields(entry.history, entry)
           for (const field of fields) {
+            if (edited.has(field)) continue
             const value = normalized[field]
             if (!Number.isFinite(value)) continue
             const newVal = Math.round(value)
