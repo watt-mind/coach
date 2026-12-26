@@ -106,19 +106,146 @@ export function wordPattern(words: string[]): RegExp {
   return new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.join('|')})s?(?![\\p{L}\\p{N}])`, 'u')
 }
 
-const BEVERAGE_WORDS = wordPattern([
-  'water',
+// The common drinks in the other languages of the app. German joins its words, as in
+// "Mineralwasser"; "Schwein" keeps the wines from being matched that way.
+const COFFEE_TEA = [
   'coffee',
   'espresso',
-  'americano',
+  'tea',
   'cappuccino',
   'latte',
+  'kaffee',
+  'café',
+  'caffè',
+  'kávé',
+  'koffie',
+  'кофе',
+  'コーヒー',
+  'アイスコーヒー',
+  '咖啡',
+  'tee',
+  'eistee',
+  'té',
+  'thé',
+  'tè',
+  'thee',
+  'чай',
+  'お茶',
+  '緑茶',
+  '麦茶',
+  '紅茶',
+  '茶',
+  '绿茶',
+  '红茶'
+]
+
+const ALCOHOL = [
+  'beer',
+  'wine',
+  'vodka',
+  'whisky',
+  'whiskey',
+  'gin',
+  'rum',
+  '\\p{L}*bier',
+  'bière',
+  'cerveza',
+  'birra',
+  'sör',
+  'пиво',
+  'ビール',
+  '啤酒',
+  'wein',
+  'rotwein',
+  'weißwein',
+  'weisswein',
+  'glühwein',
+  'vin',
+  'vino',
+  'wijn',
+  'bor',
+  'вино',
+  'ワイン',
+  '红酒',
+  '葡萄酒'
+]
+
+const OTHER_LANGUAGE_DRINKS = [
+  // Water
+  '\\p{L}*wasser',
+  'agua',
+  'água',
+  'eau',
+  'víz',
+  'ásványvíz',
+  'acqua',
+  '水',
+  'お水',
+  '矿泉水',
+  '白开水',
+  'вода',
+  // Milk, juice, soft drinks
+  '\\p{L}*milch',
+  'leche',
+  'lait',
+  'tej',
+  'melk',
+  'молоко',
+  '牛乳',
+  '牛奶',
+  '豆浆',
+  '\\p{L}*saft',
+  '\\p{L}*schorle',
+  'zumo',
+  'jugo',
+  'jus',
+  'narancslé',
+  'almalé',
+  'gyümölcslé',
+  'succo',
+  'sap',
+  'сок',
+  'ジュース',
+  '果汁',
+  '橙汁',
+  'limonade',
+  'limonada',
+  'limonata',
+  'limonádé',
+  'лимонад',
+  'refresco',
+  'üdítő',
+  'frisdrank',
+  'kakao',
+  'kakaó',
+  'cacao',
+  'какао',
+  // A drink as such
+  'getränk',
+  'bebida',
+  'boisson',
+  'ital',
+  'bevanda',
+  'drank',
+  'напиток',
+  '飲料',
+  '饮料'
+]
+
+export const COFFEE_TEA_WORDS = wordPattern(COFFEE_TEA)
+export const ALCOHOL_WORDS = wordPattern(ALCOHOL)
+
+const BEVERAGE_WORDS = wordPattern([
+  ...COFFEE_TEA,
+  ...ALCOHOL,
+  ...OTHER_LANGUAGE_DRINKS,
+  'water',
+  'americano',
   'mocha',
   'macchiato',
   'frappuccino',
   'frappe',
   'cold brew',
-  'tea',
   'chai',
   'matcha',
   'rooibos',
@@ -154,21 +281,14 @@ const BEVERAGE_WORDS = wordPattern([
   'hot chocolate',
   'broth',
   'soup',
-  'beer',
   'lager',
   'ipa',
   'stout',
-  'wine',
   'prosecco',
   'champagne',
   'cider',
   'cocktail',
   'margarita',
-  'vodka',
-  'whisky',
-  'whiskey',
-  'gin',
-  'rum'
 ])
 
 // Foods whose name mentions a drink without being one
@@ -202,13 +322,20 @@ const SOLID_FOOD_WORDS = wordPattern([
   'rib',
   'brat',
   'chew',
-  'tablet'
+  'tablet',
+  // The same in the other languages, where the drink is part of a food's name
+  'al agua',
+  'en agua',
+  'au vin',
+  'arroz con leche',
+  'chocolat au lait',
+  'cioccolato al latte'
 ])
 
 /** Whether the name of an item, or a phrase, is about a drink. */
 export function namesDrink(text: string): boolean {
   // What a drink is made with does not make it solid: "tea with milk powder"
-  const name = text.toLowerCase().split(/ with /)[0]!
+  const name = text.normalize('NFC').toLowerCase().split(/ with /)[0]!
   return !SOLID_FOOD_WORDS.test(name) && BEVERAGE_WORDS.test(name)
 }
 
