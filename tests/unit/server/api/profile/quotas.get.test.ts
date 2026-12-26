@@ -92,3 +92,46 @@ it('includes feature codes for PRO users as well as FREE and SUPPORTER users', a
   expect(chatQuota?.feature).toBe('COACH_CHAT')
   expect(workoutQuota?.feature).toBe('ACTIVITY_ANALYSIS')
 })
+
+it('batches quota summary queries and returns 503 when usage queries fail', async () => {
+  db.user.findUnique.mockClear()
+  db.partnerCampaignRedemption.findFirst.mockClear()
+  db.$queryRaw.mockClear()
+  db.$queryRaw.mockResolvedValue([
+    { operation: 'chat', count: 2, firstUsedAt: new Date('2026-03-08T10:00:00.000Z') }
+  ])
+
+  const result = await quotasOf({
+    subscriptionTier: 'FREE',
+    subscriptionStatus: 'NONE',
+    subscriptionPeriodEnd: null,
+    trialEndsAt: null,
+    timezone: 'UTC'
+  })
+
+  expect(db.user.findUnique).toHaveBeenCalledTimes(1)
+  expect(db.partnerCampaignRedemption.findFirst).toHaveBeenCalledTimes(1)
+  // Grouped by distinct window (1 calendar + 4 rolling), not 25+ per-operation queries.
+  expect(db.$queryRaw.mock.calls.length).toBeLessThanOrEqual(6)
+  expect(result.quotas.find((q: any) => q.operation === 'chat')).toMatchObject({
+    used: 2,
+    remaining: 3
+  })
+
+  const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  db.$queryRaw.mockRejectedValueOnce(new Error('db timeout'))
+  try {
+    await expect(
+      quotasOf({
+        subscriptionTier: 'FREE',
+        subscriptionStatus: 'NONE',
+        subscriptionPeriodEnd: null,
+        trialEndsAt: null,
+        timezone: 'UTC'
+      })
+    ).rejects.toMatchObject({ statusCode: 503 })
+  } finally {
+    consoleSpy.mockRestore()
+    db.$queryRaw.mockResolvedValue([])
+  }
+})
