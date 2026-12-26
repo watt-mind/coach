@@ -36,13 +36,10 @@ describe('analytics series with missing values', () => {
   })
 
   it('does not invent measurements for an athlete without a bucket', async () => {
-    const query = vi
-      .spyOn(analyticsRepository, 'executeAggregatedQuery')
-      .mockImplementation(async (_requester, [athlete]) =>
-        athlete === 'a'
-          ? [{ bucket: day(1), metric_0: 55, metric_1: 55 }]
-          : [{ bucket: day(2), metric_0: 0, metric_1: 0 }]
-      )
+    const query = vi.spyOn(analyticsRepository, 'executeAggregatedQuery').mockResolvedValue([
+      { userId: 'a', bucket: day(1), metric_0: 55, metric_1: 55 },
+      { userId: 'b', bucket: day(2), metric_0: 0, metric_1: 0 }
+    ])
 
     const result = await analyticsRepository.queryAthleteComparison(
       'coach',

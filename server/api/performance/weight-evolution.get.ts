@@ -1,5 +1,6 @@
 import { defineEventHandler, getQuery } from 'h3'
 import { requireAuth } from '../../utils/auth-guard'
+import { prisma } from '../../utils/db'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 import { getUserTimezone, getUserLocalDate } from '../../utils/date'
 import { bodyMeasurementRepository } from '../../utils/repositories/bodyMeasurementRepository'

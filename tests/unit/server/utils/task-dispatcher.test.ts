@@ -12,6 +12,7 @@ import {
   listRecentTaskRuns,
   listTaskRunsForUser,
   parseTaskRunId,
+  recordUserRedisRun,
   touchUserRunIndex,
   USER_RUNS_INDEX_WARMUP_MS,
   USER_RUNS_SINCE_KEY,
@@ -651,7 +652,8 @@ describe('Redis per-user run index (Finding 1)', () => {
     })
     vi.mocked(mainTaskQueue.getJob).mockImplementation(async (id) => storedJobs.get(id) as any)
 
-    // First recorded run sets cw:user-runs-since with NX and 2 h TTL.
+    // The worker heartbeat sets cw:user-runs-since with NX and a short lifetime.
+    await touchUserRunIndex()
     await dispatchTask('ingest-strava', { userId: 'u1' }, { tags: ['user:u1'] })
     expect(fakeRedis.set).toHaveBeenCalledWith(
       USER_RUNS_SINCE_KEY,
@@ -661,20 +663,16 @@ describe('Redis per-user run index (Finding 1)', () => {
       'NX'
     )
 
-    // Subsequent runs renew the 2 h expiry without overwriting the original start time.
-    vi.advanceTimersByTime(60 * 60 * 1000)
-    await dispatchTask('ingest-whoop', { userId: 'u2' }, { tags: ['user:u2'] })
-    expect(fakeRedis.expire).toHaveBeenCalledWith(USER_RUNS_SINCE_KEY, USER_RUNS_SINCE_TTL_SEC)
-
-    // Keep renewing through 24 h warmup (simulate activity at least every 2 h).
-    for (let h = 2; h <= 24; h++) {
-      vi.advanceTimersByTime(60 * 60 * 1000)
-      if (h === 24) {
-        await dispatchTask('analyze-workout', { userId: 'u1' }, { tags: ['user:u1'] })
-      } else {
-        await fakeRedis.expire(USER_RUNS_SINCE_KEY, USER_RUNS_SINCE_TTL_SEC)
+    // Later heartbeats renew the expiry without overwriting the original start time.
+    for (let minutes = 5; minutes <= 24 * 60; minutes += 5) {
+      vi.advanceTimersByTime(5 * 60 * 1000)
+      await touchUserRunIndex()
+      if (minutes === 60) {
+        await dispatchTask('ingest-whoop', { userId: 'u2' }, { tags: ['user:u2'] })
       }
     }
+    expect(fakeRedis.expire).toHaveBeenCalledWith(USER_RUNS_SINCE_KEY, USER_RUNS_SINCE_TTL_SEC)
+    await dispatchTask('analyze-workout', { userId: 'u1' }, { tags: ['user:u1'] })
 
     vi.mocked(mainTaskQueue.getJobs).mockClear()
     const u1Runs = await listTaskRunsForUser('u1', 10)
