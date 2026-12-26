@@ -14,13 +14,23 @@ vi.mock('@tolgee/vue', async (orig) => ({
 }))
 it.each([
   ['me', 'PUBLIC', 'FREE', true, false],
+  // The own template of a coach who acts as an athlete
+  ['coach', 'PRIVATE', 'PRIVATE', true, false],
   ['other', 'TEAM', 'PRIVATE', false, true],
   ['other', 'PUBLIC', 'FREE', false, true],
   ['other', 'PUBLIC', 'RESTRICTED', false, false]
 ] as const)(
   'shows actions for %s %s %s',
   async (userId, visibility, accessState, own, canImport) => {
-    state.plan = { id: 'p', userId, visibility, accessState, blocks: [], name: 'Base' }
+    state.plan = {
+      id: 'p',
+      userId,
+      isEditable: own,
+      visibility,
+      accessState,
+      blocks: [],
+      name: 'Base'
+    }
     const w = await mountSuspended(Overview, {
       shallow: true,
       global: {

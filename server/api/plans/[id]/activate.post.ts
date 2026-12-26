@@ -5,6 +5,7 @@ import { trainingPlanRepository } from '../../../utils/repositories/trainingPlan
 import { trainingBlockRepository } from '../../../utils/repositories/trainingBlockRepository'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
 import { requireAuth } from '../../../utils/auth-guard'
+import { getActingCoachId } from '../../../utils/library-access'
 import { dispatchTask } from '../../../utils/task-dispatcher'
 import { getDefaultWorkoutStartTime } from '../../../utils/default-start-time'
 import { createStartTimePicker, hasTimeSlots } from '../../../utils/start-time-slots'
@@ -36,21 +37,29 @@ export default defineEventHandler(async (event) => {
 
   if (!planId) throw createError({ statusCode: 400, message: 'Plan ID required' })
 
-  const plan = await trainingPlanRepository.getById(planId, userId, {
-    include: {
-      blocks: {
-        orderBy: { order: 'asc' },
-        include: {
-          weeks: {
-            orderBy: { weekNumber: 'asc' },
-            include: {
-              workouts: true
+  const loadPlan = (ownerId: string) =>
+    trainingPlanRepository.getById(planId, ownerId, {
+      include: {
+        blocks: {
+          orderBy: { order: 'asc' },
+          include: {
+            weeks: {
+              orderBy: { weekNumber: 'asc' },
+              include: {
+                workouts: true
+              }
             }
           }
         }
       }
-    }
-  })
+    })
+  let plan = await loadPlan(userId)
+  if (!plan) {
+    // Acting as an athlete, a coach starts their own templates for them.
+    const coachId = getActingCoachId(event.context?.session?.user)
+    const coachPlan = coachId ? await loadPlan(coachId) : null
+    if (coachPlan?.isTemplate) plan = { ...coachPlan, goalId: null }
+  }
 
   if (!plan) {
     throw createError({ statusCode: 404, message: 'Plan not found' })
@@ -292,6 +301,7 @@ export default defineEventHandler(async (event) => {
                         type: workout.type,
                         category: workout.category,
                         ...loadFields,
+                        syncStatus: 'LOCAL_ONLY',
                         completionStatus: 'PENDING',
                         managedBy: 'COACH_WATTS'
                       }

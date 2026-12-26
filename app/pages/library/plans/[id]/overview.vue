@@ -423,6 +423,8 @@
   import { Bar, Doughnut } from 'vue-chartjs'
   import PlanUseModal from '~/components/plans/library/PlanUseModal.vue'
 
+  definePageMeta({ middleware: 'auth' })
+
   const { activityTypeLabel, enumLabel } = useEnumLabel()
 
   const { t } = useTranslate('library')
@@ -452,10 +454,7 @@
   )) as any
   const plan = computed<any | null>(() => data.value || null)
   const isUseModalOpen = ref(false)
-  const { data: session } = useAuth()
-  const isOwnPlan = computed(
-    () => !!plan.value?.userId && plan.value.userId === session.value?.user?.id
-  )
+  const isOwnPlan = computed(() => !!plan.value?.isEditable)
   const canImport = computed(
     () =>
       !!plan.value &&

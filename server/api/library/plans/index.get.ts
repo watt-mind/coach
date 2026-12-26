@@ -24,6 +24,8 @@ export default defineEventHandler(async (event) => {
   // 1. Determine base owner IDs for templates
   const ownerIds = getReadableLibraryOwnerIds(context, scope)
 
+  const editableOwnerIds = getReadableLibraryOwnerIds(context, 'all')
+
   // 2. Fetch user's teams to include team-shared plans if needed
   const userTeams = await prisma.teamMember.findMany({
     where: { userId, status: 'ACTIVE' },
@@ -103,7 +105,7 @@ export default defineEventHandler(async (event) => {
     isFavorite: template.favorites.length > 0,
     ownerUserId: template.userId,
     ownerScope: getLibraryOwnerScope(context, template.userId),
-    isEditable: template.userId === userId
+    isEditable: editableOwnerIds.includes(template.userId)
   }))
 
   if (scope === 'all' && !type && !folderId) {
