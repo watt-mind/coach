@@ -1,4 +1,5 @@
 [
+  { "id": "telegram-reply", "queue": { "name": "telegram-reply", "concurrencyLimit": 1 } },
   {
     "id": "adjust-fueling-post-workout"
   },

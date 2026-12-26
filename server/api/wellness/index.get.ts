@@ -1,3 +1,4 @@
+import { getUserLocalDate } from '../../utils/date'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { readinessOutOf } from '../../../shared/readiness'
@@ -32,7 +33,10 @@ function parseOptionalDate(value: unknown, field: 'startDate' | 'endDate'): Date
   return date
 }
 
-function resolveWellnessDateRange(query: Record<string, unknown>): {
+function resolveWellnessDateRange(
+  query: Record<string, unknown>,
+  timezone: string
+): {
   startDate: Date
   endDate: Date
 } {
@@ -47,7 +51,7 @@ function resolveWellnessDateRange(query: Record<string, unknown>): {
   }
 
   if (!startDate && !endDate) {
-    const defaultEnd = new Date()
+    const defaultEnd = getUserLocalDate(timezone)
     const defaultStart = new Date(defaultEnd)
     defaultStart.setUTCDate(defaultStart.getUTCDate() - DEFAULT_RANGE_DAYS)
     return { startDate: defaultStart, endDate: defaultEnd }
@@ -140,7 +144,7 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['health:read'])
   const query = getQuery(event) as Record<string, unknown>
-  const { startDate, endDate } = resolveWellnessDateRange(query)
+  const { startDate, endDate } = resolveWellnessDateRange(query, user.timezone || 'UTC')
 
   try {
     const userId = user.id

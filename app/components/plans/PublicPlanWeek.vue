@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { useTolgee, useTranslate } from '@tolgee/vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
+  import { publicPlanDay } from './publicPlanDay'
   import { publicPlanDuration } from './publicPlanDuration'
 
   /** One week of a public plan: seven columns on a wide screen, seven rows on a phone. */
@@ -22,9 +23,9 @@
     const inWeek = (index: unknown) => [0, 1, 2, 3, 4, 5, 6].includes(index as number)
     const list = Array.from({ length: 7 }, (_, index) => ({
       name: dayName(index),
-      workouts: workouts.filter((workout) => workout.dayIndex === index)
+      workouts: workouts.filter((workout) => publicPlanDay(workout) === index)
     }))
-    const other = workouts.filter((workout) => !inWeek(workout.dayIndex))
+    const other = workouts.filter((workout) => !inWeek(publicPlanDay(workout)))
     return other.length ? [...list, { name: t.value('public_day'), workouts: other }] : list
   })
 

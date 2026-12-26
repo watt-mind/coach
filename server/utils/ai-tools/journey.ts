@@ -1,3 +1,4 @@
+import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { journeyService, refreshFuelingAfterSymptom } from '../services/journeyService'
@@ -27,9 +28,10 @@ function parseEventTime(value: string, timezone: string, day: Date) {
   )
 }
 
-const invalidEventTime = (value: string) => ({
-  error: `"${value}" is not a time. Nothing was saved. Use an ISO timestamp or HH:mm.`
-})
+const invalidEventTime = (value: string) =>
+  refuseWrite({
+    error: `"${value}" is not a time. Nothing was saved. Use an ISO timestamp or HH:mm.`
+  })
 
 const futureEvent = { error: `${FUTURE_RECOVERY_EVENT_ERROR} Nothing was saved.` }
 
@@ -166,7 +168,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
       })
 
       if (!existing) {
-        return { error: 'Event not found or unauthorized.' }
+        return refuseWrite({ error: 'Event not found or unauthorized.' })
       }
 
       // A bare time keeps the event's local calendar day.
@@ -213,7 +215,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
       })
 
       if (!existing) {
-        return { error: 'Event not found or unauthorized.' }
+        return refuseWrite({ error: 'Event not found or unauthorized.' })
       }
 
       await prisma.athleteJourneyEvent.delete({

@@ -54,7 +54,7 @@ export default defineEventHandler(async (event) => {
     update: {
       userId: user.id,
       platform: body.platform,
-      appVersion: body.appVersion ?? null
+      ...(body.appVersion !== undefined ? { appVersion: body.appVersion } : {})
     }
   })
 
