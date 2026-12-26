@@ -1213,7 +1213,7 @@ export function buildWorkoutSummary(
           lines.push(`- **Available Data Streams**: ${availableStreams.join(', ')}`)
         }
 
-        if (w.streams.hrZoneTimes && Array.isArray(w.streams.hrZoneTimes)) {
+        if (analysisFacts.guardrails.telemetry.hrUsable && Array.isArray(w.streams.hrZoneTimes)) {
           const times = w.streams.hrZoneTimes as number[]
           const totalTime = times.reduce((a, b) => a + b, 0)
           if (totalTime > 0) {

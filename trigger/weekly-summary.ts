@@ -1,0 +1,149 @@
+import './init'
+import { logger, task } from '@trigger.dev/sdk/v3'
+import { allowsAutomaticAi } from '../server/utils/ai-consent'
+import {
+  formatDateUTC,
+  formatUserTime,
+  getStartOfDaysAgoUTC,
+  getUserLocalDate
+} from '../server/utils/date'
+import { prisma } from '../server/utils/db'
+import { resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
+import { recentlyUsedWhere } from '../server/utils/recent-use'
+import { dispatchTask } from '../server/utils/task-dispatcher'
+
+const DAY_MS = 24 * 60 * 60 * 1000
+const AUDIT_ACTION = 'AUTO_WEEKLY_SUMMARY'
+/** The system template that names a weekly report in the list of reports. */
+const WEEKLY_TEMPLATE_ID = '00000000-0000-0000-0000-000000000002'
+const SUNDAY = 0
+/** Late enough to know the week. The second hour catches up on a run that was missed. */
+const LOCAL_HOURS = ['19', '20']
+
+/** Everybody in a timezone is due at once, and other jobs need the worker's few slots too. */
+const START_INTERVAL_MS = 15_000
+const START_SPREAD_MS = 30 * 60 * 1000
+
+async function findDueAthletes(now: Date) {
+  const candidates = await prisma.user.findMany({
+    where: {
+      deactivatedAt: null,
+      aiWeeklySummaryEnabled: true,
+      workouts: {
+        some: { isDuplicate: false, date: { gte: new Date(now.getTime() - 7 * DAY_MS) } }
+      },
+      auditLogs: {
+        none: { action: AUDIT_ACTION, createdAt: { gte: new Date(now.getTime() - 3 * DAY_MS) } }
+      },
+      AND: [
+        recentlyUsedWhere(now),
+        // Narrows it down only; the plan that counts is resolved below.
+        {
+          OR: [
+            { subscriptionTier: { not: 'FREE' } },
+            { subscriptionStatus: 'CONTRIBUTOR' },
+            { trialEndsAt: { gt: now } },
+            { partnerCampaignRedemptions: { some: {} } }
+          ]
+        }
+      ]
+    },
+    select: {
+      id: true,
+      timezone: true,
+      aiConsentGranted: true,
+      workouts: {
+        where: { isDuplicate: false, date: { lte: now } },
+        select: { date: true },
+        orderBy: { date: 'desc' },
+        take: 1
+      }
+    }
+  })
+
+  return candidates.flatMap((athlete) => {
+    if (!allowsAutomaticAi(athlete)) return []
+    const timezone = athlete.timezone || 'UTC'
+    try {
+      const today = getUserLocalDate(timezone, now)
+      const isDue =
+        today.getUTCDay() === SUNDAY &&
+        LOCAL_HOURS.includes(formatUserTime(now, timezone, 'HH')) &&
+        athlete.workouts.some(({ date }) => date >= getStartOfDaysAgoUTC(timezone, 6, now))
+      return isDue ? [{ id: athlete.id, timezone, day: formatDateUTC(today) }] : []
+    } catch (error) {
+      logger.warn('Skipping weekly summary: unusable timezone', { userId: athlete.id, error })
+      return []
+    }
+  })
+}
+
+async function startSummary(
+  { id: userId, timezone, day }: Awaited<ReturnType<typeof findDueAthletes>>[number],
+  now: Date,
+  delay: number
+) {
+  // The log entry keeps the next run from starting another one, also if this one fails later.
+  const [report, entry] = await prisma.$transaction([
+    prisma.report.create({
+      data: {
+        userId,
+        type: 'WEEKLY_ANALYSIS',
+        templateId: WEEKLY_TEMPLATE_ID,
+        status: 'PENDING',
+        dateRangeStart: getStartOfDaysAgoUTC(timezone, 6, now),
+        dateRangeEnd: now
+      }
+    }),
+    prisma.auditLog.create({
+      data: { userId, action: AUDIT_ACTION, resourceType: 'Report', metadata: { day } }
+    })
+  ])
+  try {
+    await dispatchTask(
+      'generate-weekly-report',
+      { userId, reportId: report.id, automatic: true },
+      {
+        id: `weekly-summary:${report.id}`,
+        concurrencyKey: userId,
+        tags: [`user:${userId}`],
+        ...(delay ? { delay } : {})
+      }
+    )
+  } catch (error) {
+    await prisma.$transaction([
+      prisma.report.delete({ where: { id: report.id } }),
+      prisma.auditLog.delete({ where: { id: entry.id } })
+    ])
+    throw error
+  }
+}
+
+// A plain `task()`: cw:worker schedules it hourly from the `schedule.cron` entry in
+// server/utils/task-manifest.json (see trial-ending-reminder.ts, CW-188).
+export const weeklySummaryCron = task({
+  id: 'weekly-summary-cron',
+  maxDuration: 600,
+  run: async () => {
+    const now = new Date()
+    const due = await findDueAthletes(now)
+    const interval = Math.min(START_INTERVAL_MS, START_SPREAD_MS / Math.max(1, due.length))
+
+    let started = 0
+    let failed = 0
+    for (const athlete of due) {
+      try {
+        const tier = await resolveEffectiveTierForUser(athlete.id)
+        if (!tier || tier === 'FREE') continue
+        await startSummary(athlete, now, Math.round(started * interval))
+        started++
+      } catch (error) {
+        failed++
+        logger.error('Weekly summary could not be started', { userId: athlete.id, error })
+      }
+    }
+
+    logger.log('Weekly summaries', { due: due.length, started, failed })
+    return { success: failed === 0, due: due.length, started, failed }
+  }
+})

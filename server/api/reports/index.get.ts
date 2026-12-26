@@ -10,7 +10,13 @@ defineRouteMeta({
         name: 'limit',
         in: 'query',
         description: 'Maximum number of reports to return',
-        schema: { type: 'integer', default: 10 }
+        schema: { type: 'integer', default: 20, minimum: 1, maximum: 100 }
+      },
+      {
+        name: 'offset',
+        in: 'query',
+        description: 'Number of reports to skip',
+        schema: { type: 'integer', default: 0, minimum: 0 }
       },
       {
         name: 'type',
@@ -50,6 +56,7 @@ defineRouteMeta({
           }
         }
       },
+      400: { description: 'Invalid pagination' },
       401: { description: 'Unauthorized' }
     }
   }
@@ -59,7 +66,19 @@ export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['profile:read'])
 
   const query = getQuery(event)
-  const limit = query.limit ? parseInt(query.limit as string) : 10
+  const limit = Number(query.limit ?? 20)
+  const offset = Number(query.offset ?? 0)
+  if (
+    (query.limit !== undefined &&
+      (typeof query.limit !== 'string' || !/^\d+$/.test(query.limit))) ||
+    (query.offset !== undefined &&
+      (typeof query.offset !== 'string' || !/^\d+$/.test(query.offset))) ||
+    limit < 1 ||
+    limit > 100 ||
+    offset > 2147483647
+  ) {
+    throw createError({ statusCode: 400, message: 'Invalid report pagination' })
+  }
   const type = query.type as string | undefined
   const beforeDate = query.beforeDate as string | undefined
 
@@ -80,7 +99,8 @@ export default defineEventHandler(async (event) => {
 
   const reports = await prisma.report.findMany({
     where,
-    orderBy: { createdAt: 'desc' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    skip: offset,
     take: limit,
     select: {
       id: true,
@@ -92,7 +112,8 @@ export default defineEventHandler(async (event) => {
       dateRangeStart: true,
       dateRangeEnd: true,
       modelVersion: true,
-      analysisJson: true
+      // The athlete profile requests one historical report and renders its full analysis.
+      analysisJson: type === 'ATHLETE_PROFILE' && limit === 1
     }
   })
 

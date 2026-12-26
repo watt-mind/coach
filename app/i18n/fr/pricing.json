@@ -67,7 +67,7 @@
       "description": "Analyses approfondies, limites maximales",
       "feature_1": "Jusqu’à 20 suggestions par jour",
       "feature_2": "Tout ce que contient Supporter",
-      "feature_3": "Le plus de messages avec votre coach",
+      "feature_3": "Alertes quand vous risquez d’en faire trop",
       "feature_4": "Analyse détaillée des séances"
     },
     "supporter": {
@@ -76,7 +76,7 @@
       "feature_1": "Jusqu’à 5 suggestions par jour",
       "feature_2": "Synchronisation automatique",
       "feature_3": "Analyse de chaque séance",
-      "feature_4": "Plus de messages avec votre coach"
+      "feature_4": "Bilans hebdomadaires"
     }
   },
   "upgrade_modal": {

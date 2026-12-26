@@ -492,7 +492,7 @@ export async function runRecommendTodayActivity(
       sportSettingsRepository.getByUserId(userId),
 
       // Today's Training Availability
-      availabilityRepository.getForDay(userId, today.getDay()),
+      availabilityRepository.getForDay(userId, today.getUTCDay()),
 
       // Full weekly training availability (for forward-looking guidance)
       availabilityRepository.getFullSchedule(userId),

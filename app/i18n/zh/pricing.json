@@ -67,7 +67,7 @@
       "description": "更深入的分析，最高的额度",
       "feature_1": "每天最多20次建议",
       "feature_2": "包含Supporter的全部功能",
-      "feature_3": "与教练聊天的额度最高",
+      "feature_3": "训练过量时预警",
       "feature_4": "详细训练分析"
     },
     "supporter": {
@@ -76,7 +76,7 @@
       "feature_1": "每天最多5次建议",
       "feature_2": "自动同步",
       "feature_3": "分析每次训练",
-      "feature_4": "更多与教练聊天的额度"
+      "feature_4": "每周总结"
     }
   },
   "upgrade_modal": {

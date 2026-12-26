@@ -377,3 +377,12 @@ describe('Pacing Utils', () => {
     })
   })
 })
+
+it('does not grade splits without a distance or finite pace', () => {
+  expect(
+    analyzePacingStrategy([
+      { distance: 0, paceSeconds: 0 },
+      { distance: 1, paceSeconds: Infinity }
+    ]).strategy
+  ).toBe('insufficient_data')
+})

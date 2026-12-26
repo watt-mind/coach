@@ -215,6 +215,7 @@ export const PROFILE_FIELDS = [
   'aiAutoAnalyzeReadiness',
   'aiDeepAnalysisEnabled',
   'aiProactivityEnabled',
+  'aiWeeklySummaryEnabled',
   'aiRequireToolApproval',
   'aiConversationalEngagement',
   'aiMemoryEnabled',

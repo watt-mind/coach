@@ -62,11 +62,7 @@ export default defineEventHandler(async (event) => {
 
   const shareToken = await prisma.shareToken.findUnique({
     where: { token },
-    include: {
-      user: {
-        select: { deactivatedAt: true }
-      }
-    }
+    include: { user: { select: { deactivatedAt: true, distanceUnits: true } } }
   })
 
   if (!shareToken || shareToken.resourceType !== 'WORKOUT' || shareToken.user?.deactivatedAt) {
@@ -84,7 +80,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Workout not found' })
   }
 
-  const workout = await attachStreamToWorkout(workoutRecord)
+  const workout = {
+    ...(await attachStreamToWorkout(workoutRecord)),
+    distanceUnits: shareToken.user.distanceUnits
+  }
 
   try {
     const cacheKey = buildWorkoutImageCacheKey({
