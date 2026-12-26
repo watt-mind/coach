@@ -4754,4 +4754,58 @@ describe('plans with steps by distance alone', () => {
     expect(fast).toHaveLength(6)
     for (const { durationSeconds } of fast) expect(Math.abs(durationSeconds - 87)).toBeLessThan(12)
   })
+  const sweetSpot = {
+    reps: 4,
+    steps: [
+      { type: 'Active', name: 'Rep', durationSeconds: 480, power: { value: 0.85, units: '%ftp' } },
+      { type: 'Rest', name: 'Easy', durationSeconds: 240, power: { value: 0.72, units: '%ftp' } }
+    ]
+  }
+  it.each([
+    ['warm-up', { type: 'Warmup', distance: 5000 }, { type: 'Cooldown', durationSeconds: 600 }],
+    ['cool-down', { type: 'Warmup', durationSeconds: 600 }, { type: 'Cooldown', distance: 5000 }]
+  ])('keeps the intervals of a ride with a %s by distance', (_name, warmup, cooldown) => {
+    const watts = [
+      ...new Array(600).fill(125),
+      ...Array.from({ length: 4 }).flatMap(() => [
+        ...new Array(480).fill(212),
+        ...new Array(240).fill(180)
+      ]),
+      ...new Array(600).fill(120)
+    ]
+    const intervals = getActualIntervalsForAnalysis(
+      { type: 'Ride', streams: { time: watts.map((_, index) => index), watts } },
+      { type: 'Ride', structuredWorkout: { steps: [warmup, sweetSpot, cooldown] } },
+      { ftp: 250, lthr: 0, maxHr: 0, thresholdPace: 0 }
+    )
+
+    const work = intervals.filter(({ classification }) => classification === 'work')
+    expect(work).toHaveLength(4)
+    for (const { avgPower } of work) expect(Math.abs(avgPower! - 212)).toBeLessThan(5)
+  })
+
+  it('keeps the plan of a run that ends with a distance without a pace', () => {
+    const velocity = [
+      ...new Array(600).fill(3),
+      ...new Array(1200).fill(4.4),
+      ...new Array(500).fill(2.8)
+    ]
+    const pace = { value: 0.98, units: 'pace' }
+    const intervals = getActualIntervalsForAnalysis(
+      { type: 'Run', streams: { time: velocity.map((_, index) => index), velocity } },
+      {
+        type: 'Run',
+        structuredWorkout: {
+          steps: [
+            { type: 'Warmup', durationSeconds: 600 },
+            { type: 'Active', durationSeconds: 1200, pace },
+            { type: 'Cooldown', distance: 1400 }
+          ]
+        }
+      },
+      { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 4.5 }
+    )
+
+    expect(intervals.map(({ plannedStepIndex }: any) => plannedStepIndex)).toEqual([0, 1, 2])
+  })
 })

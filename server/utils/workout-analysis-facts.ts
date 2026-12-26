@@ -2202,11 +2202,14 @@ export function buildDetectedIntervalCandidate(
     refs,
     workout?.type
   )
-  // A step of unknown length would put all later ones in the wrong place
-  const canPlacePlan = !listExecutablePlannedSteps(timedSteps).some(
-    ({ step }) => step.isSpeedUnknown
-  )
-  const plannedSteps = canPlacePlan ? toDetectionPlannedSteps(timedSteps, refs) : []
+  const plannedSteps = toDetectionPlannedSteps(timedSteps, refs)
+  // By pace or heart rate, a step of unknown length before the last one would put the later steps in
+  // the wrong place. By power the efforts are found around the estimated times, and without the plan
+  // sweet spot intervals would melt together with their recoveries.
+  const isPlaceable = !listExecutablePlannedSteps(timedSteps)
+    .slice(0, -1)
+    .some(({ step }) => step.isSpeedUnknown)
+  const placeableSteps = isPlaceable ? plannedSteps : []
 
   // Pace leads for runs — the CW-434 decision — and for swims, which the intervals
   // endpoint has always segmented on velocity. Deliberately NOT the whole
@@ -2235,7 +2238,7 @@ export function buildDetectedIntervalCandidate(
         velocity,
         'pace',
         thresholdPace,
-        plannedSteps,
+        placeableSteps,
         undefined,
         cadence
       )
@@ -2275,7 +2278,7 @@ export function buildDetectedIntervalCandidate(
         hr,
         'heartrate',
         hrWorkThreshold,
-        plannedSteps,
+        placeableSteps,
         undefined,
         cadence,
         // Zone reference, kept separate from the work bar above (CW-400).
