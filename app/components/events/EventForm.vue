@@ -268,10 +268,16 @@
   )
 
   // The profile may arrive after the form was filled.
-  watch(units, () => {
-    if (!props.initialData) return
-    state.distance = distanceInputValue(props.initialData.distance, units.value)
-    state.elevation = elevationInputValue(props.initialData.elevation, units.value)
+  watch(units, (next, previous) => {
+    // Convert what the fields hold now: the athlete may already have typed.
+    state.distance = distanceInputValue(
+      distanceInputToKm(state.distance, previous, props.initialData?.distance),
+      next
+    )
+    state.elevation = elevationInputValue(
+      elevationInputToMeters(state.elevation, previous, props.initialData?.elevation),
+      next
+    )
   })
 
   const schema = computed(() =>

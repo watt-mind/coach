@@ -184,6 +184,8 @@ export async function joinPublicEventAsGoal(
         externalId: publicEvent.id
       }
     }
+    // The catalog keeps noon; an athlete's race is a calendar day at UTC midnight.
+    const eventDay = startOfUtcDay(publicEvent.date)
     const userEvent = await keepGoalDeadlines(
       userId,
       { source: PUBLIC_EVENT_SOURCE, externalId: publicEvent.id },
@@ -193,8 +195,8 @@ export async function joinPublicEventAsGoal(
           update: {
             title: publicEvent.title,
             description: publicEvent.description,
-            date: publicEvent.date,
-            endDate: await eventRepository.endAfterMove(where, publicEvent.date, tx),
+            date: eventDay,
+            endDate: await eventRepository.endAfterMove(where, eventDay, tx),
             type: publicEvent.type,
             subType: publicEvent.subType,
             distance: publicEvent.distance,
@@ -215,7 +217,7 @@ export async function joinPublicEventAsGoal(
             externalId: publicEvent.id,
             title: publicEvent.title,
             description: publicEvent.description,
-            date: publicEvent.date,
+            date: eventDay,
             type: publicEvent.type,
             subType: publicEvent.subType,
             distance: publicEvent.distance,

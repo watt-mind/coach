@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { describeEventDates, multiDayEventGuidance } from '../../../server/utils/event-schedule'
 import {
+  calendarDaysBetween,
   eventDayCount,
   eventDays,
   eventLastDay,
@@ -45,5 +46,14 @@ describe('event dates (CW-1219)', () => {
     expect(describeEventDates(race)).toBe('2026-05-01')
     expect(multiDayEventGuidance([race])).toBe('')
     expect(multiDayEventGuidance([race, tour])).toContain('back-to-back')
+  })
+})
+
+describe('calendar days between', () => {
+  it('counts calendar days whatever the time of day or a clock change', () => {
+    expect(calendarDaysBetween('2026-09-26', '2026-09-27T12:00:00Z')).toBe(1)
+    expect(calendarDaysBetween('2026-10-25', new Date('2026-10-26T00:00:00Z'))).toBe(1)
+    expect(calendarDaysBetween('2026-06-03T00:00:00Z', '2026-06-03T23:59:00Z')).toBe(0)
+    expect(calendarDaysBetween('2026-06-03', '2026-06-01')).toBe(-2)
   })
 })
