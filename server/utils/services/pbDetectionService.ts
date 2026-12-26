@@ -637,8 +637,16 @@ export const pbDetectionService = {
       })
     }
 
+    const restoredTypes = new Set([...outdatedByWorkout.values()].flat())
     for (const { candidate, workoutId, date } of best.values()) {
-      await this.processCandidate(userId, workoutId, date, candidate, prisma)
+      await this.processCandidate(
+        userId,
+        workoutId,
+        date,
+        candidate,
+        prisma,
+        !restoredTypes.has(candidate.type)
+      )
     }
 
     await prisma.user.update({
@@ -664,33 +672,43 @@ export const pbDetectionService = {
     ]
 
     const results: PersonalBestCandidate[] = []
-    const maxWorkoutDist = distances[distances.length - 1] || 0
+    const last = distances.length - 1
+    if (last < 1 || distances.length !== times.length) return results
+    const span = distances[last]! - distances[0]!
 
     for (const target of targets) {
-      if (maxWorkoutDist < target.dist) continue
-
       let minTime = Infinity
-      let startPtr = 0
-
-      for (let endPtr = 0; endPtr < distances.length; endPtr++) {
-        // Move start pointer forward until distance is exactly or just under target
-        while (distances[endPtr]! - distances[startPtr]! > target.dist) {
-          const duration = times[endPtr]! - times[startPtr]!
-          if (duration < minTime) {
-            minTime = duration
+      if (span < target.dist) {
+        // Only a recording that ends short may use the GPS tolerance.
+        if (span < target.dist * 0.998) continue
+        minTime = ((times[last]! - times[0]!) * target.dist) / span
+      } else {
+        // Between samples the time is linear, so a fastest segment starts or ends on a sample.
+        let start = 0
+        for (let end = 1; end <= last; end++) {
+          const finish = distances[end]!
+          while (start < end && finish - distances[start]! >= target.dist) {
+            const extra = finish - distances[start]! - target.dist
+            const step = finish - distances[end - 1]!
+            if (step > 0 && extra <= step) {
+              const duration =
+                times[end]! - times[start]! - (extra / step) * (times[end]! - times[end - 1]!)
+              if (duration > 0 && duration < minTime) minTime = duration
+            }
+            start++
           }
-          startPtr++
-        }
-
-        // Final check for the segment ending at endPtr
-        if (distances[endPtr]! - distances[startPtr]! >= target.dist * 0.998) {
-          // 0.2% tolerance
-          const duration = times[endPtr]! - times[startPtr]!
-          if (duration < minTime) minTime = duration
+          if (start === 0) continue
+          const extra = finish - distances[start - 1]! - target.dist
+          const step = distances[start]! - distances[start - 1]!
+          if (extra > 0 && extra < step) {
+            const duration =
+              times[end]! - times[start - 1]! - (extra / step) * (times[start]! - times[start - 1]!)
+            if (duration > 0 && duration < minTime) minTime = duration
+          }
         }
       }
 
-      if (minTime !== Infinity && minTime > 0) {
+      if (Number.isFinite(minTime) && minTime > 0) {
         results.push({
           type: target.type,
           category: 'RUN',
@@ -761,8 +779,8 @@ export const pbDetectionService = {
 
       // Log achievement to MetricHistory. Checking the same workout again is not one, nor is an
       // old workout.
-      if (!isValueImprovement) return false
-      if (!recordHistory || Date.now() - date.getTime() > NEW_WORKOUT_MS) return true
+      if (!isValueImprovement || existing?.workoutId === workoutId) return false
+      if (!recordHistory || Date.now() - date.getTime() > NEW_WORKOUT_MS) return false
       await tx.metricHistory.create({
         data: {
           userId,

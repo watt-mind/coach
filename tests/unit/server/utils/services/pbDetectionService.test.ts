@@ -301,6 +301,36 @@ describe('batched backfillUserPBs parity with sequential detectPBs', () => {
     return { client, state }
   }
 
+  it('quietly restores the winning run when a recent backfill corrects an understated time', async () => {
+    const date = new Date(Date.now() - 86400000)
+    const workouts = ['old', 'winner'].map((id) => ({ id, date, userId: 'user-1', type: 'Run' }))
+    const streams = new Map<string, any>([
+      ['old', { time: [0, 998, 1000], distance: [0, 4990, 5000] }],
+      ['winner', { time: [0, 999], distance: [0, 5000] }]
+    ])
+    const { state, client } = createInMemoryPrisma(workouts, [
+      { userId: 'user-1', type: 'RUN_5K', category: 'RUN', workoutId: 'old', date, value: 998 }
+    ])
+    const read = vi
+      .spyOn(workoutStreamRepository, 'findSeriesByWorkoutIds')
+      .mockResolvedValue(streams)
+    try {
+      await pbDetectionService.backfillUserPBs('user-1', client)
+      expect(state.records.find((r) => r.type === 'RUN_5K')).toMatchObject({
+        workoutId: 'winner',
+        value: 999
+      })
+      expect(client.metricHistory.create).not.toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ type: 'PB_RUN_5K' }) })
+      )
+      expect(client.metricHistory.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ type: 'PB_RUN_400M' }) })
+      )
+    } finally {
+      read.mockRestore()
+    }
+  })
+
   it('produces identical PersonalBest records to sequential detectPBs across rides, runs, ties, and improvements', async () => {
     const rideTime = Array.from({ length: 65 }, (_, i) => i)
     const fixtures = [
@@ -410,5 +440,82 @@ describe('batched backfillUserPBs parity with sequential detectPBs', () => {
     } finally {
       findSeriesSpy.mockRestore()
     }
+  })
+})
+
+describe('full-distance running records', () => {
+  const best = (times: number[], distances: number[]) =>
+    pbDetectionService
+      .findFastestDistanceSegments(times, distances)
+      .find((c) => c.type === 'RUN_5K')?.value
+
+  it('uses the entire 5 km even if the last 10 m are slower', () => {
+    const seconds = Array.from({ length: 1001 }, (_, i) => i)
+    expect(
+      best(
+        seconds,
+        seconds.map((t) => t * 5)
+      )
+    ).toBe(1000)
+    expect(best([0, 998, 1010], [0, 4990, 5000])).toBe(1010)
+  })
+
+  it('scales only a short recording inside the tolerance, relative to its first sample', () => {
+    expect(best([30, 1028], [50, 5040])).toBe(1000)
+    expect(best([30, 1028], [50, 5039])).toBeUndefined()
+  })
+
+  it('interpolates either boundary and keeps pauses inside the effort', () => {
+    expect(best([0, 900, 1100], [0, 4900, 5100])).toBe(1000)
+    expect(best([0, 200, 1100], [0, 200, 5100])).toBe(1000)
+    expect(best([0, 10, 510, 540, 1040, 1050], [0, 0, 2500, 2500, 5000, 5000])).toBe(1030)
+  })
+
+  it.each([998, 1002])(
+    'corrects a stored %i s run without announcing another achievement',
+    async (value) => {
+      vi.clearAllMocks()
+      const date = new Date(Date.now() - 86400000)
+      const workout = {
+        id: 'w1',
+        userId: 'user-1',
+        type: 'Run',
+        date,
+        streams: { time: [0, 998, 1000], distance: [0, 4990, 5000] }
+      }
+      db.records = pbDetectionService
+        .collectCandidates(workout)
+        .map((c) => ({ ...c, workoutId: 'w1', date, value: c.type === 'RUN_5K' ? value : c.value }))
+      if (value < 1000) vi.mocked(prisma.workout.findMany).mockResolvedValueOnce([workout] as any)
+      const read = vi
+        .spyOn(workoutStreamRepository, 'findSeriesByWorkoutIds')
+        .mockResolvedValue(new Map([['w1', workout.streams as any]]))
+      try {
+        expect(await pbDetectionService.detectPBs(workout)).toEqual([])
+        expect(db.records.find((r) => r.type === 'RUN_5K')).toMatchObject({
+          workoutId: 'w1',
+          value: 1000,
+          date
+        })
+        expect(prisma.metricHistory.create).not.toHaveBeenCalled()
+      } finally {
+        read.mockRestore()
+      }
+    }
+  )
+
+  it('does not return historical improvements as new achievements', async () => {
+    vi.clearAllMocks()
+    db.records = []
+    const workout = {
+      id: 'older',
+      userId: 'user-1',
+      type: 'Run',
+      date: new Date('2024-01-01'),
+      streams: { time: [0, 1000], distance: [0, 5000] }
+    }
+    expect(await pbDetectionService.detectPBs(workout)).toEqual([])
+    expect(db.records.find((r) => r.type === 'RUN_5K')?.value).toBe(1000)
+    expect(prisma.metricHistory.create).not.toHaveBeenCalled()
   })
 })
