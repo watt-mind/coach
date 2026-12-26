@@ -1102,8 +1102,6 @@
   const integrationStore = useIntegrationStore()
   const comparisonStore = useWorkoutComparisonStore()
   const userStore = useUserStore()
-  const route = useRoute()
-  const router = useRouter()
   const toast = useToast()
   const nutritionEnabled = computed(
     () =>
@@ -1282,18 +1280,7 @@
     return [items]
   })
 
-  function parseCalendarDate(dateParam: unknown) {
-    if (typeof dateParam !== 'string') return null
-
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateParam)
-    if (!match) return null
-
-    const [, year, month, day] = match
-    const parsed = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)))
-    return formatDateUTC(parsed, 'yyyy-MM-dd') === dateParam ? parsed : null
-  }
-
-  const currentDate = ref(parseCalendarDate(route.query.date) || localDay.value)
+  const currentDate = useCalendarDate(localDay)
   const viewMode = ref<'calendar' | 'list'>('calendar')
   const mobileDraggingActivity = ref<{ id: string; source: string; date: string | Date } | null>(
     null
@@ -1674,36 +1661,9 @@
     lastAutoScrolledMonthKey.value = monthKey
   }
 
-  watch(
-    () => route.query.date,
-    (dateParam) => {
-      const parsed = parseCalendarDate(dateParam)
-      if (!parsed) return
-
-      if (formatDateUTC(parsed, 'yyyy-MM-dd') === formatDateUTC(currentDate.value, 'yyyy-MM-dd')) {
-        return
-      }
-
-      currentDate.value = parsed
-    }
-  )
-
-  watch(
-    currentDate,
-    (date) => {
-      lastAutoScrolledMonthKey.value = null
-      const dateKey = formatDateUTC(date, 'yyyy-MM-dd')
-      if (route.query.date === dateKey) return
-
-      router.replace({
-        query: {
-          ...route.query,
-          date: dateKey
-        }
-      })
-    },
-    { immediate: true }
-  )
+  watch(currentDate, () => {
+    lastAutoScrolledMonthKey.value = null
+  })
 
   watch(
     [status, orderedCalendarWeeksWithSummary, isCurrentMonth],
