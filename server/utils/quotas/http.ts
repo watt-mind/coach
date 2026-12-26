@@ -1,5 +1,5 @@
 import { createError, setHeader, type H3Event } from 'h3'
-import { checkQuota } from './engine'
+import { checkQuota, type QuotaCheckOptions } from './engine'
 import { quotaFeatureCode } from './registry'
 import type { QuotaStatus } from '~~/app/types/quotas'
 
@@ -41,10 +41,13 @@ export async function assertQuotaAllowed(
   userId: string,
   operation: string,
   quotaMessage?: string,
-  event?: H3Event
+  event?: H3Event,
+  options?: QuotaCheckOptions
 ) {
   try {
-    const status = await checkQuota(userId, operation)
+    const status = await (options
+      ? checkQuota(userId, operation, options)
+      : checkQuota(userId, operation))
     // `limit` is Infinity when no quota is defined — nothing useful to publish.
     if (event && Number.isFinite(status.limit)) {
       setQuotaHeaders(event, status)

@@ -159,10 +159,7 @@
   // Auto-save changes
   const saveSettings = useDebounceFn(async () => {
     const currentNutritionCharts = userStore.user?.dashboardSettings?.nutritionCharts || {}
-    const currentDashboardSettings = userStore.user?.dashboardSettings || {}
-
     await userStore.updateDashboardSettings({
-      ...currentDashboardSettings,
       nutritionCharts: {
         ...currentNutritionCharts,
         detail: {

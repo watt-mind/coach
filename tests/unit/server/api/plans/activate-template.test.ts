@@ -17,9 +17,10 @@ const db = vi.hoisted(() => {
   const client = {
     trainingPlan: {
       findFirst: vi.fn(),
-      findMany: async () => {
+      findMany: async ({ where }: any) => {
         await tick()
-        return state.plans.filter((p) => p.status === 'ACTIVE').map((p) => ({ ...p }))
+        const statuses = where.status.in ?? [where.status]
+        return state.plans.filter((p) => statuses.includes(p.status)).map((p) => ({ ...p }))
       },
       create: async ({ data }: any) => {
         await tick()
@@ -38,6 +39,7 @@ const db = vi.hoisted(() => {
     },
     user: { findUnique: async () => ({ defaultWorkoutStartTime: '06:00' }) },
     trainingWeek: { findMany: async () => [] },
+    weeklyTrainingPlan: { updateMany: vi.fn() },
     trainingAvailability: { findMany: vi.fn(async (): Promise<any[]> => []) },
     plannedWorkout: {
       updateMany: vi.fn(),

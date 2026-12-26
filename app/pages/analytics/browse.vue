@@ -7,6 +7,7 @@
     type AnalyticsOverlayOption,
     type AnalyticsPresetCategory
   } from '~/utils/analytics-presets'
+  import { toLibraryWidget } from '~/utils/saved-charts'
   import WidgetSettingsModal from '~/components/analytics/WidgetSettingsModal.vue'
 
   const { t } = useTranslate('analytics')
@@ -88,16 +89,7 @@
   })
 
   const customLibraryWidgets = computed(() =>
-    ((customWidgets.value as any[]) || []).map((widget) => ({
-      ...widget.config,
-      id: widget.id,
-      name: widget.name,
-      description: widget.description || 'Custom visualization',
-      isCustom: true,
-      category: 'custom' as const,
-      audience: 'both',
-      visualType: widget.config.visualType || widget.config.type || 'line'
-    }))
+    ((customWidgets.value as any[]) || []).map(toLibraryWidget)
   )
 
   const filteredSystemWidgets = computed(() => {

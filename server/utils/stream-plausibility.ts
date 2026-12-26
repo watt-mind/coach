@@ -1,6 +1,12 @@
 /** Track sprinters peak at about 2,500 W for a moment; more is a sensor error. */
 export const MAX_PLAUSIBLE_WATTS = 3000
 
+/**
+ * What stored speeds and distances have on top of a whole number, see `sanitizeFloatStreamArray`.
+ * A recorded speed of 0 reads back as this value.
+ */
+export const WHOLE_NUMBER_OFFSET = 1e-9
+
 /** The same band as in the heart rate checks of workout-analysis-facts. */
 const MIN_PLAUSIBLE_BPM = 30
 const MAX_PLAUSIBLE_BPM = 230
@@ -35,6 +41,10 @@ function replaceAbove<T>(values: T[], max: number): T[] {
 /** Power without values that nobody can reach. Real zeros stay. */
 export const replaceImplausiblePower = <T>(watts: T[]): T[] =>
   replaceAbove(watts, MAX_PLAUSIBLE_WATTS)
+
+/** Power as every best effort is measured on: a negative reading is no work, so it counts as 0. */
+export const powerForBestEfforts = (watts: number[]): number[] =>
+  replaceImplausiblePower(watts.some((w) => w < 0) ? watts.map((w) => (w < 0 ? 0 : w)) : watts)
 
 /** Heart rate without static of the strap. A zero is a gap, as everywhere. */
 export const replaceImplausibleHeartRate = <T>(bpm: T[]): T[] =>

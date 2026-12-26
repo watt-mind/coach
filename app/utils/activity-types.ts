@@ -1,4 +1,6 @@
 import { expandSportTypes } from '../../shared/sport-family'
+import { recordedActivityTypes } from '../../shared/ski-types'
+
 export const WORKOUT_ICONS: Record<string, string> = {
   Ride: 'i-material-symbols-directions-bike-rounded',
   VirtualRide: 'i-material-symbols-directions-bike-rounded',
@@ -205,6 +207,23 @@ const activityTypeKey = (type: string) => type.toLowerCase().replace(/[^\p{L}\p{
 const KNOWN_ACTIVITY_TYPES: Record<string, string> = Object.fromEntries(
   Object.keys(WORKOUT_ICONS).map((type) => [activityTypeKey(type), type])
 )
+
+/** The types to look for among stored workouts of a sport, such as `Running` of a FIT file for `Run`. */
+export function storedActivityTypes(type: string): string[] {
+  const names = recordedActivityTypes(type)
+  const aliases = Object.keys(ACTIVITY_TYPE_ALIASES)
+    .filter((alias) => names.includes(ACTIVITY_TYPE_ALIASES[alias]!))
+    // Stored with a capital first letter
+    .map((alias) => alias.charAt(0).toUpperCase() + alias.slice(1))
+  // The FIT sport `e_biking` keeps its separator
+  if (names.includes('EBikeRide')) aliases.push('E_biking')
+  return [...new Set([...names, ...aliases])]
+}
+
+/** All that count for the given sports, a plain `Ride` or `Run` with its variants, in every stored spelling. */
+export function storedSportTypes(types: string[]): string[] {
+  return [...new Set(expandSportTypes(types).flatMap(storedActivityTypes))]
+}
 
 /** One name for each activity type, whatever spelling it was imported with. */
 export function getCanonicalActivityType(type: string): string {

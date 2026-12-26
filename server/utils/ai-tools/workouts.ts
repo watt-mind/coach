@@ -9,6 +9,7 @@ import { getPendingSyncStatus } from '../structured-workout-persistence'
 import { attachStreamToWorkout } from '../repositories/workoutStreamRepository'
 import {
   getStartOfDaysAgoUTC,
+  getUserLocalDate,
   formatUserDate,
   formatDateUTC,
   getStartOfLocalDateUTC,
@@ -16,6 +17,7 @@ import {
   parseWorkoutInstant
 } from '../../utils/date'
 import type { AiSettings } from '../ai-user-settings'
+import { assertNotOnFutureDay, getLastBegunDay } from '../planned-workout-completion'
 import { currentZoneTimes } from '../training-metrics'
 import type { McpToolRuntimeContext } from '../mcp/types'
 import { hasProtectedIntervalsTags, mergeWorkoutTags } from '../workout-tags'
@@ -236,7 +238,9 @@ async function resolveDetailIntervals(userId: string, workout: Record<string, an
     return {
       intervals: actual.map((interval, index) => ({
         index: index + 1,
-        workRep: interval.classification === 'work' ? ++workRep : null,
+        // A steady block is not a repetition
+        workRep:
+          interval.classification === 'work' && interval.type !== 'STEADY' ? ++workRep : null,
         type: interval.type,
         classification: interval.classification,
         startIndex: interval.startIndex,
@@ -279,7 +283,8 @@ export const workoutTools = (
     }),
     execute: async ({ limit: requestedLimit, type, days }) => {
       const limit = requestedLimit ?? (days ? 50 : 5)
-      const where: any = {}
+      const lastDay = formatDateUTC(getLastBegunDay(timezone))
+      const where: any = { date: { lte: getEndOfLocalDateUTC(timezone, lastDay) } }
 
       if (type) {
         where.type = { contains: type, mode: 'insensitive' }
@@ -287,7 +292,7 @@ export const workoutTools = (
 
       if (days) {
         // Today is one of the days.
-        where.date = { gte: getStartOfDaysAgoUTC(timezone, Math.max(days - 1, 0)) }
+        where.date.gte = getStartOfDaysAgoUTC(timezone, Math.max(days - 1, 0))
       }
 
       const [workouts, total] = await Promise.all([
@@ -982,14 +987,16 @@ export const workoutTools = (
       }
 
       try {
+        assertNotOnFutureDay({ date: getUserLocalDate(timezone, parsedDate) }, timezone)
         if (planned_workout_id) {
           const planned = await prisma.plannedWorkout.findFirst({
             where: { id: planned_workout_id, userId },
-            select: { id: true }
+            select: { id: true, date: true }
           })
           if (!planned) {
             return refuseWrite({ error: 'Planned workout not found.' })
           }
+          assertNotOnFutureDay(planned, timezone)
         }
 
         const data = {

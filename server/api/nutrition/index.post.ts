@@ -236,7 +236,6 @@ export default defineEventHandler(async (event) => {
   let record
   for (let attempt = 0; attempt < 3; attempt++) {
     const existing = await nutritionRepository.getByDate(userId, targetDate)
-    assertPlausibleDay(totals, existing)
 
     const storedIds = new Set<string>()
     let replay = false
@@ -297,6 +296,7 @@ export default defineEventHandler(async (event) => {
     }
     finalData.fiber = baseTotals.fiber
     finalData.sugar = baseTotals.sugar
+    assertPlausibleDay(finalData, existing)
 
     const saved = await nutritionRepository.saveWithVersionCheck(
       userId,

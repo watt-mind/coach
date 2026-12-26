@@ -1,3 +1,4 @@
+import { ANALYSIS_STATE_SELECT, isAnalysisOutdated } from '../shared/analysis-status'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import { getStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import './init'
@@ -495,6 +496,10 @@ export async function runGenerateAthleteProfile(
     return { success: true, skipped: true, reason: 'AI_PERMISSION_WITHDRAWN' }
   }
 
+  // Before the quota: a restarted job may have finished its report already, or has to give back what
+  // the attempt that died took.
+  if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
+
   // Check Quota
   try {
     await checkQuota(userId, 'athlete_profile_generation')
@@ -509,9 +514,6 @@ export async function runGenerateAthleteProfile(
     }
     throw quotaError
   }
-
-  // Update report status
-  if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
 
   try {
     const aiSettings = await getUserAiSettings(userId)
@@ -572,6 +574,7 @@ export async function runGenerateAthleteProfile(
             ...WORKOUT_LOAD_SELECT,
             calories: true,
             averageWatts: true,
+            ...ANALYSIS_STATE_SELECT,
             aiAnalysisJson: true
           }
         })
@@ -645,14 +648,11 @@ export async function runGenerateAthleteProfile(
         where: {
           userId,
           status: 'ACTIVE',
-          weekStartDate: {
-            lte: todayEnd
-          },
-          weekEndDate: {
-            gte: thirtyDaysAgo // Ensure overlap
-          }
+          // Week bounds are calendar dates: only the week that holds today is current.
+          weekStartDate: { lte: today },
+          weekEndDate: { gte: today }
         },
-        orderBy: { weekStartDate: 'desc' },
+        orderBy: [{ weekStartDate: 'desc' }, { updatedAt: 'desc' }],
         select: {
           totalTSS: true,
           planJson: true
@@ -695,7 +695,7 @@ export async function runGenerateAthleteProfile(
 
     // Build workout insights from AI analysis
     const workoutInsights = recentWorkouts
-      .filter((w) => w.aiAnalysisJson)
+      .filter((w) => w.aiAnalysisJson && !isAnalysisOutdated(w))
       .map((w) => {
         const analysis = w.aiAnalysisJson as any
         return `${formatUserDate(w.date, timezone)}: ${w.title} - ${analysis.quick_take || analysis.executive_summary || 'Analysis available'}`

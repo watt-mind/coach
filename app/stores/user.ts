@@ -3,6 +3,7 @@ import { toRaw } from 'vue'
 import type { SubscriptionTier, SubscriptionStatus } from '@prisma/client'
 import { SPORT_TYPE_GROUPS } from '~~/shared/sport-family'
 import { LBS_TO_KG } from '~/utils/metrics'
+import { mergeDashboardSettings } from '~~/shared/dashboard-settings'
 import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
 import {
   isTrialActive as isUserTrialActive,
@@ -108,7 +109,10 @@ export const useUserStore = defineStore('user', () => {
       user.value.dashboardSettings = {}
     }
 
-    user.value.dashboardSettings = { ...user.value.dashboardSettings, ...serializableSettings }
+    user.value.dashboardSettings = mergeDashboardSettings(
+      user.value.dashboardSettings,
+      serializableSettings
+    )
 
     try {
       await ($fetch as any)('/api/user/settings', {

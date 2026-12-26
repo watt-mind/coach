@@ -6,7 +6,6 @@ import { runIngestStravaStreams } from '../../../trigger/ingest-strava-streams'
 import { ingestWahooTask } from '../../../trigger/ingest-wahoo'
 import { runIngestWhoop } from '../../../trigger/ingest-whoop'
 import { ingestWithingsTask } from '../../../trigger/ingest-withings'
-import { ingestFitbitTask } from '../../../trigger/ingest-fitbit'
 import { ingestYazioTask } from '../../../trigger/ingest-yazio'
 import { ingestUltrahumanTask } from '../../../trigger/ingest-ultrahuman'
 import { ingestRouvyTask } from '../../../trigger/ingest-rouvy'
@@ -107,7 +106,6 @@ const statusTasks = [
   { name: 'oura', run: runIngestOura, fail: failInSettings(mocks.wellnessEnabled) },
   { name: 'whoop', run: runIngestWhoop, fail: failInSettings(mocks.wellnessEnabled) },
   { name: 'withings', run: run(ingestWithingsTask), fail: failInSettings(mocks.wellnessEnabled) },
-  { name: 'fitbit', run: run(ingestFitbitTask), fail: failInSettings(mocks.nutritionEnabled) },
   { name: 'yazio', run: run(ingestYazioTask), fail: failInSettings(mocks.nutritionEnabled) },
   { name: 'wahoo', run: run(ingestWahooTask), fail: failInFetch },
   { name: 'ultrahuman', run: run(ingestUltrahumanTask), fail: failInFetch },
@@ -200,8 +198,7 @@ describe.each(statusTasks)('ingest-$name sync-status writes', ({ name, run, fail
     expect(mocks.update).toHaveBeenCalledTimes(2)
   })
 
-  // ingest-fitbit still rethrows the ingestion error here.
-  it.skipIf(name === 'fitbit')('skips a failing run whose row was deleted meanwhile', async () => {
+  it('skips a failing run whose row was deleted meanwhile', async () => {
     succeed(name)
     fail()
     rejectFinalWrite(prismaError('P2025'))

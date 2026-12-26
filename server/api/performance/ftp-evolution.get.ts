@@ -126,7 +126,9 @@ export default defineEventHandler(async (event) => {
 
   if (query.months === 'YTD') {
     startDate = getStartOfYearUTC(timezone)
-  } else if (query.months === '3650' || query.months === '730' || query.months === 'ALL') {
+  } else if (query.months === '3650' || query.months === 'ALL') {
+    startDate = new Date(0)
+  } else if (query.months === '730') {
     startDate.setFullYear(startDate.getFullYear() - 10)
   } else {
     const months = parseInt(query.months as string) || 12
@@ -217,17 +219,37 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // Convert to array and sort by date
-  const ftpData = Array.from(ftpByMonth.entries())
-    .sort(([, a], [, b]) => a.date.getTime() - b.date.getTime())
-    .map(([monthKey, item]) => ({
+  const toPoint = (item: { date: Date; ftp: number; title: string }) => {
+    const monthKey = getMonthKey(item.date)
+    return {
       date: item.date,
       day: getDayKey(item.date),
       monthKey,
       month: getMonthLabel(monthKey),
       ftp: item.ftp,
       title: item.title
-    }))
+    }
+  }
+
+  // Convert to array and sort by date
+  const ftpData = Array.from(ftpByMonth.values())
+    .sort((a, b) => a.date.getTime() - b.date.getTime())
+    .map(toPoint)
+
+  // The series also holds the day of each change: a value kept per month alone would put a change
+  // at the end of its month, and W/kg of the days before it would use the old FTP. The statistics
+  // stay monthly.
+  const monthlyTimes = new Set(ftpData.map((point) => point.date.getTime()))
+  let previousFtp: number | null = null
+  const changes = periodWorkouts.flatMap((workout) => {
+    if (!workout.ftp || (!ofGeneralFtp && workout.source !== 'intervals')) return []
+    const changed = workout.ftp !== previousFtp
+    previousFtp = workout.ftp
+    const date = new Date(workout.date)
+    if (!changed || monthlyTimes.has(date.getTime())) return []
+    return [toPoint({ date, ftp: workout.ftp, title: workout.title })]
+  })
+  const series = [...ftpData, ...changes].sort((a, b) => a.date.getTime() - b.date.getTime())
 
   // Calculate statistics
   // Current FTP is always the profile FTP (source of truth for "Now")
@@ -385,7 +407,7 @@ export default defineEventHandler(async (event) => {
   }
 
   return {
-    data: ftpData,
+    data: series,
     estimatedData,
     summary: {
       currentFTP,

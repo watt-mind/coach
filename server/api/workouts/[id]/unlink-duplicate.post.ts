@@ -1,5 +1,6 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { refreshCompletedDays } from '../../../utils/nutrition/refresh-stored-fueling'
 import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
 import { dispatchTask } from '../../../utils/task-dispatcher'
@@ -122,6 +123,12 @@ export default defineEventHandler(async (event) => {
     })
 
     await recalculateStressAfterDate(userId, workout.date)
+    await publishActivityEvent(userId, {
+      scope: 'calendar',
+      entityType: 'workout',
+      entityId: workoutId,
+      reason: 'updated'
+    })
 
     return { success: true }
   } catch (error) {

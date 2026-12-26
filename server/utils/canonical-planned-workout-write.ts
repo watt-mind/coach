@@ -125,6 +125,7 @@ export function buildRemoteImportAcceptedWriteData(options: {
   seenAt?: Date
   allowDiagnostics?: boolean
   incrementRevision?: boolean
+  workoutType?: string | null
 }) {
   const { refs, fallbackOrder } = resolveSportLoadTargeting(options.sportSettings)
   const seenAt = options.seenAt || new Date()
@@ -138,6 +139,7 @@ export function buildRemoteImportAcceptedWriteData(options: {
     allowDiagnostics: options.allowDiagnostics ?? true,
     incrementRevision: options.incrementRevision ?? true,
     syncStatus: 'SYNCED',
+    workoutType: options.workoutType,
     extra: { lastRemoteStructureSeenAt: seenAt }
   })
   return {
@@ -156,6 +158,7 @@ export function buildTemplateStructureWriteData(options: {
   preservePlannedDuration?: number | null
   allowDiagnostics?: boolean
   syncStatus?: string | null
+  workoutType?: string | null
 }) {
   const { refs, fallbackOrder } = resolveSportLoadTargeting(options.sportSettings)
   const result = buildCanonicalPlannedWorkoutWriteData({
@@ -167,7 +170,8 @@ export function buildTemplateStructureWriteData(options: {
     preservePlannedDuration: options.preservePlannedDuration,
     allowDiagnostics: options.allowDiagnostics ?? true,
     incrementRevision: false,
-    syncStatus: options.syncStatus ?? 'LOCAL_ONLY'
+    syncStatus: options.syncStatus ?? 'LOCAL_ONLY',
+    workoutType: options.workoutType
   })
   // Templates store no distance other than their structure's.
   result.data.distanceMeters ??= null
@@ -719,7 +723,8 @@ function buildImportFields(options: ImportOptions): Record<string, any> {
         sportSettings,
         preservePlannedDuration: normalizedPlanned.durationSec,
         seenAt,
-        incrementRevision: false
+        incrementRevision: false,
+        workoutType: normalizedPlanned.type
       },
       normalizedPlanned
     )
@@ -775,7 +780,8 @@ function buildImportUpdateFields(existing: any, options: ImportOptions): Record<
           zoneProfileSnapshot: incoming.zoneProfileSnapshot,
           sportSettings,
           preservePlannedDuration: updateData.durationSec ?? existing.durationSec,
-          seenAt
+          seenAt,
+          workoutType: normalized.type ?? existing.type
         },
         updateData
       )

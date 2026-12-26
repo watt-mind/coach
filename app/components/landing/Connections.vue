@@ -13,7 +13,6 @@
     'Polar',
     'Wahoo',
     'Withings',
-    'Fitbit',
     'ROUVY',
     'Hevy',
     'Liftosaur',

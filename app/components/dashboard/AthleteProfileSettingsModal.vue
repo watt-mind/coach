@@ -548,10 +548,7 @@
 
   // Auto-save changes
   const saveSettings = useDebounceFn(async () => {
-    const currentDashboardSettings = userStore.user?.dashboardSettings || {}
-
     await userStore.updateDashboardSettings({
-      ...currentDashboardSettings,
       athleteProfile: settings.value
     })
   }, 500)

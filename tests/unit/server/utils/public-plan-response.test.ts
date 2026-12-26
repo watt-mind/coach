@@ -91,6 +91,28 @@ describe('buildPublicPlanDetail', () => {
     ])
   })
 
+  it('shows a moved workout of an active plan on its new weekday (CW-1441)', () => {
+    const plan: any = makePlan('FREE')
+    // Monday's run was moved to Wednesday, behind Tuesday's
+    plan.blocks[0].weeks[0].workouts = [
+      { id: 'moved', dayIndex: 0, date: new Date('2027-01-06') },
+      { id: 'tuesday', dayIndex: 1, date: new Date('2027-01-05') }
+    ]
+    const days = (isTemplate: boolean) =>
+      buildPublicPlanDetail({ ...plan, isTemplate }, 'full').blocks[0].weeks[0].workouts.map(
+        (workout: any) => [workout.id, workout.dayIndex]
+      )
+
+    expect(days(false)).toEqual([
+      ['tuesday', 1],
+      ['moved', 2]
+    ])
+    expect(days(true)).toEqual([
+      ['moved', 0],
+      ['tuesday', 1]
+    ])
+  })
+
   it.each(['PRIVATE', 'TEAM'] as const)(
     'returns only sample weeks for %s plans in preview mode',
     (visibility) => {

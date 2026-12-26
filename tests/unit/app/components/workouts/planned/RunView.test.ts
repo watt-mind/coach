@@ -97,3 +97,19 @@ it('shows the planned distance when a step has no known speed', async () => {
   expect(await total(5000)).toMatch(/^5(\.0)? /)
   expect(await total()).toBe('-')
 })
+
+it.each([
+  ['min/mi', { value: 8, units: 'min/mi' }, 480, '1.6', '100%'],
+  ['seconds per km', { value: 300, units: 'sec/km' }, 1800, '6', '90%']
+])('reads a pace in %s', async (_name, pace, durationSeconds, kilometres, share) => {
+  const wrapper = await mountSuspended(RunView, {
+    shallow: true,
+    props: {
+      workout: { type: 'Run', structuredWorkout: { steps: [{ durationSeconds, pace }] } },
+      sportSettings: { thresholdPace: _name === 'min/mi' ? 3.3528 : 3.7037 }
+    }
+  })
+  const [distance, intensityText] = wrapper.findAll('dd').map((dd) => dd.text())
+  expect(distance).toMatch(new RegExp(`^${kilometres.replace('.', '\\.')}(\\.0+|\\d)? `))
+  expect(intensityText).toBe(share)
+})

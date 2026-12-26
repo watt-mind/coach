@@ -29,7 +29,10 @@ vi.mock('../../../../server/utils/db', () => ({
       findUnique: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn()
-    }
+    },
+    plannedWorkoutPublishTarget: { updateMany: vi.fn() },
+    $executeRaw: vi.fn(),
+    $transaction: vi.fn(async (run: any) => run(prisma))
   }
 }))
 
@@ -700,7 +703,7 @@ describe('retried racing event creation (CW-801)', () => {
     vi.clearAllMocks()
     vi.mocked(prisma.integration.findFirst).mockResolvedValue({ id: 'integration-1' } as any)
     vi.mocked(prisma.event.update).mockReset()
-    vi.mocked(prisma.event.updateMany).mockReset()
+    vi.mocked(prisma.event.updateMany).mockReset().mockResolvedValue({ count: 0 })
     vi.mocked(prisma.event.findUnique).mockReset()
     vi.mocked(prisma.event.findUnique).mockResolvedValue(localEvent as any)
     vi.mocked(createIntervalsEvent).mockReset()
@@ -726,7 +729,6 @@ describe('retried racing event creation (CW-801)', () => {
     const { syncEventToIntervals } = await import('../../../../server/utils/intervals-sync')
     const stored: Record<string, any> = { ...localEvent, externalId: null, source: null }
     const store = (async ({ data }: any) => Object.assign(stored, data)) as any
-    vi.mocked(prisma.event.update).mockImplementation(store)
     vi.mocked(prisma.event.updateMany).mockImplementation(store)
     vi.mocked(prisma.event.findUnique).mockImplementation((async () => stored) as any)
     vi.mocked(createIntervalsEvent)
@@ -738,7 +740,7 @@ describe('retried racing event creation (CW-801)', () => {
     expect(await retry(queued)).toBe(true)
 
     expect(stored).toMatchObject({ externalId: '777', source: 'intervals', syncStatus: 'SYNCED' })
-    expect(vi.mocked(prisma.event.update).mock.invocationCallOrder[0]).toBeLessThan(
+    expect(vi.mocked(prisma.event.updateMany).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(prisma.syncQueue.updateMany).mock.invocationCallOrder[0]!
     )
 

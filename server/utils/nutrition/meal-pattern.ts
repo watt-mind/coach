@@ -1,4 +1,9 @@
-import { DEFAULT_MEAL_TIMES, MEAL_ALIASES, type MealType } from '../../../shared/meal-slot'
+import {
+  DEFAULT_MEAL_TIMES,
+  MEAL_ALIASES,
+  mealTypeForSlotName,
+  type MealType
+} from '../../../shared/meal-slot'
 import { formatUserDate } from '../date'
 
 export { DEFAULT_MEAL_TIMES, mealTypeForSlotName } from '../../../shared/meal-slot'
@@ -42,16 +47,20 @@ export function pickMealScheduledTime(
   )
   if (exact?.time) return exact.time
 
-  const aliasHit = pattern.find((slot) => {
-    if (typeof slot?.name !== 'string') return false
-    const n = slot.name.toLowerCase()
-    return MEAL_ALIASES[normalizedType as MealType]?.some((alias) => n.includes(alias))
-  })
+  // A name that says which meal it is, such as "Evening snack", stands for that meal only.
+  const aliasHit =
+    pattern.find((slot) => mealTypeForSlotName(slot?.name) === normalizedType) ??
+    pattern.find((slot) => {
+      if (typeof slot?.name !== 'string' || mealTypeForSlotName(slot.name)) return false
+      const n = slot.name.toLowerCase()
+      return MEAL_ALIASES[normalizedType as MealType]?.some((alias) => n.includes(alias))
+    })
   if (aliasHit?.time) return aliasHit.time
 
   const fallbackIndex: Record<string, number> = { breakfast: 0, lunch: 1, dinner: 2, snacks: 3 }
   const byIndex = pattern[fallbackIndex[normalizedType] ?? 0]
-  if (byIndex?.time) return byIndex.time
+  const byIndexType = mealTypeForSlotName(byIndex?.name)
+  if (byIndex?.time && (!byIndexType || byIndexType === normalizedType)) return byIndex.time
 
   return DEFAULT_MEAL_TIMES[mealType]
 }

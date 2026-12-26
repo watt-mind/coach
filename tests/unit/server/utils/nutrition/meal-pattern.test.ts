@@ -62,3 +62,21 @@ describe('pickSlotScheduledTime', () => {
     expect(pickSlotScheduledTime('Post-ride snack', ENGLISH)).toBeNull()
   })
 })
+
+describe('pickMealScheduledTime with a named snack slot', () => {
+  const pattern = [
+    { name: 'Breakfast', time: '07:00' },
+    { name: 'Lunch', time: '12:00' },
+    { name: 'Evening snack', time: '16:00' },
+    { name: 'Supper', time: '19:00' }
+  ]
+
+  it('does not take an evening snack for dinner', () => {
+    expect(pickMealScheduledTime('dinner', pattern)).toBe('19:00')
+    expect(pickMealScheduledTime('snacks', pattern)).toBe('16:00')
+  })
+
+  it('does not fall back to another meal by position', () => {
+    expect(pickMealScheduledTime('dinner', pattern.slice(0, 3))).toBe('18:00')
+  })
+})

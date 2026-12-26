@@ -198,6 +198,48 @@ describe('personal bests on ingestion', () => {
   })
 })
 
+describe('a power series that a new import cleared or left out', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    db.workout = { userId: 'user-1', type: 'Ride', date: new Date('2024-05-01') }
+    db.records = [{ type: 'POWER_5M', value: 300, unit: 'W', workoutId: 'w1' }]
+  })
+
+  it.each([
+    ['works the record out again once the power is gone', [], []],
+    ['keeps the record when the stored power stays', time.map(() => 300), ['POWER_5M']]
+  ])('%s', async (_case, watts, remaining) => {
+    const read = vi
+      .spyOn(workoutStreamRepository, 'findByWorkoutId')
+      .mockResolvedValue({ time, watts, heartrate: time.map(() => 140) } as any)
+    const rebuild = vi.spyOn(pbDetectionService, 'rebuildPBs').mockResolvedValue(true)
+    try {
+      await workoutStreamRepository.upsert('w1', {
+        time,
+        heartrate: time.map(() => 140),
+        watts: watts.length ? undefined : null
+      })
+
+      expect(db.records.map((r) => r.type)).toEqual(remaining)
+      expect(rebuild).toHaveBeenCalledTimes(remaining.length ? 0 : 1)
+    } finally {
+      read.mockRestore()
+      rebuild.mockRestore()
+    }
+  })
+})
+
+it('takes no record from a hidden duplicate', async () => {
+  db.records = []
+  const streams = { time, watts: time.map(() => 300) }
+  const workout = { id: 'w1', userId: 'user-1', type: 'Ride', date: new Date(), streams }
+
+  expect(await pbDetectionService.detectPBs({ ...workout, isDuplicate: true })).toBeNull()
+  expect(db.records).toEqual([])
+  await pbDetectionService.detectPBs({ ...workout, isDuplicate: false })
+  expect(db.records).toHaveLength(3)
+})
+
 describe('efforts that replaced streams no longer cover', () => {
   beforeEach(() => {
     vi.clearAllMocks()

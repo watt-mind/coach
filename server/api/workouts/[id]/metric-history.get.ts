@@ -5,7 +5,7 @@ import { getStressScore } from '../../../../shared/training-load'
 import { readWorkoutEnergy } from '../../../../shared/workout-energy'
 import { getServerSession } from '../../../utils/session'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
-import { recordedActivityTypes } from '../../../../shared/ski-types'
+import { getCanonicalActivityType, storedSportTypes } from '../../../../app/utils/activity-types'
 
 const SESSION_SUMMARY_METRIC_KEYS = new Set([
   'elapsed time',
@@ -218,9 +218,12 @@ export default defineEventHandler(async (event) => {
   }
 
   // History is implicit: older Strava recordings used the plain type.
-  const family = sportFamily(workout.type)
+  const canonical = getCanonicalActivityType(workout.type)
+  const family = sportFamily(canonical)
   const variants = family ? expandSportTypes([family]) : []
-  const types = variants.includes(workout.type) ? variants : recordedActivityTypes(workout.type)
+  const sports = variants.includes(canonical) ? variants : [canonical]
+  // Its own spelling too, in case the lists of the sport do not hold it
+  const types = [...new Set([workout.type, ...storedSportTypes(sports)])]
   const where = {
     userId: workout.userId,
     isDuplicate: false,

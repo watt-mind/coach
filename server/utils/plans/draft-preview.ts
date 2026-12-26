@@ -12,6 +12,14 @@ export const NOT_A_DRAFT_PREVIEW = {
   status: { not: PREVIEW_STATUS }
 } satisfies Prisma.WeeklyTrainingPlanWhereInput
 
+/** The status of a generated week whose training plan was replaced or ended. */
+export const ENDED_WEEK_STATUS = 'ARCHIVED'
+
+/** Leaves out draft previews and the weeks of ended plans. */
+export const LIVE_WEEKLY_PLAN = {
+  status: { notIn: [PREVIEW_STATUS, ENDED_WEEK_STATUS] }
+} satisfies Prisma.WeeklyTrainingPlanWhereInput
+
 /** Whether the plan is not on the athlete's calendar yet, so its weeks are only previewed. */
 export function isPreviewOnlyPlan(plan: { status: string; isTemplate?: boolean | null }) {
   return plan.status === 'DRAFT' || plan.isTemplate === true

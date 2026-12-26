@@ -37,10 +37,14 @@ export const BACKGROUND_AI_RETRY = {
 export interface TaskAttemptContext {
   attemptNumber?: number
   maxAttempts?: number
-  ctx?: { attempt?: { number?: number }; run?: { maxAttempts?: number } }
+  /** The worker died during an attempt and the queue started the job again, with the same number. */
+  isRestart?: boolean
+  ctx?: { attempt?: { number?: number; isRestart?: boolean }; run?: { maxAttempts?: number } }
 }
 
+/** Whether an earlier attempt of the same job may have left work behind. */
 export function isRetryAttempt(context?: TaskAttemptContext): boolean {
+  if (context?.ctx?.attempt?.isRestart ?? context?.isRestart) return true
   return (context?.ctx?.attempt?.number ?? context?.attemptNumber ?? 1) > 1
 }
 

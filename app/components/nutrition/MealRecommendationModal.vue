@@ -213,6 +213,9 @@
     slotName?: string
     /** The saved meal to replace. It keeps its window, also one that the day no longer has. */
     planMealId?: string | null
+    /** That meal as the athlete saw it. When it has changed since, it is not replaced. */
+    planMealTitle?: string
+    planMealStatus?: string
     windowAssignments?: Array<{
       windowType: string
       slotName?: string
@@ -819,7 +822,12 @@
         props.planMealId && !isMergedAssignment.value
           ? await $fetch<any, string & {}>(`/api/nutrition/plan/meals/${props.planMealId}`, {
               method: 'PATCH',
-              body: { action: 'replace', meal: selectedOption.value }
+              body: {
+                action: 'replace',
+                meal: selectedOption.value,
+                mealTitle: props.planMealTitle || undefined,
+                mealStatus: props.planMealStatus || undefined
+              }
             })
           : await $fetch<any, string & {}>('/api/nutrition/plan/meal', {
               method: 'POST',
@@ -839,6 +847,11 @@
       emit('updated')
     } catch (e: any) {
       console.error('Failed to confirm selection:', e)
+      // The meal changed elsewhere: show what is there now.
+      if ((e?.statusCode ?? e?.status) === 409) {
+        if (shownWindow.value === savedWindow) isOpen.value = false
+        emit('updated')
+      }
       toast.add({
         title: t.value('apply_failed'),
         description: errorText(e) || t.value('apply_failed_desc'),

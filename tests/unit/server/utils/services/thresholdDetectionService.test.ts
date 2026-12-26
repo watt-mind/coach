@@ -80,6 +80,23 @@ function steadyEffortStream(options: {
   return { time, values }
 }
 
+it('detects nothing in a hidden duplicate', async () => {
+  const time = Array.from({ length: 1500 }, (_, i) => i)
+  const ride = {
+    id: 'copy',
+    userId: 'user-1',
+    type: 'Ride',
+    durationSec: 3600,
+    user: { ftp: 250 },
+    streams: { time, watts: time.map(() => 300) }
+  }
+  const detect = (isDuplicate: boolean) =>
+    thresholdDetectionService.detectThresholdIncreases({ ...ride, isDuplicate }, { dryRun: true })
+
+  expect((await detect(false))?.ftp).toMatchObject({ new: 285, detected: true })
+  expect(await detect(true)).toBeNull()
+})
+
 /** A run whose best sustained 40 minutes average exactly `velocity` m/s. */
 function runWithSustained40mEffort(velocity: number) {
   const { time, values } = steadyEffortStream({

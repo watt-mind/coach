@@ -634,7 +634,11 @@
     // Cadence metrics
     const cadence = (value: number) => formatCadenceWithUnit(workoutCadence(w, value), w.type)
     if (w.averageCadence)
-      metrics.push({ key: 'avgCad', label: 'Average Cadence', value: cadence(w.averageCadence) })
+      metrics.push({
+        key: 'avgCad',
+        label: 'Average Cadence',
+        value: cadence(w.averageCadence)
+      })
     if (w.maxCadence)
       metrics.push({ key: 'maxCad', label: 'Max Cadence', value: cadence(w.maxCadence) })
 

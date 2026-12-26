@@ -3,7 +3,10 @@ import { prisma } from '../../../utils/db'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
 import { markAnalysesOutdatedByPlan } from '../../../utils/workout-analysis-result'
-import { resetPlanWithoutActivities } from '../../../utils/planned-workout-linking'
+import {
+  publishLinkEvents,
+  resetPlanWithoutActivities
+} from '../../../utils/planned-workout-linking'
 
 defineRouteMeta({
   openAPI: {
@@ -11,6 +14,22 @@ defineRouteMeta({
     summary: 'Unlink workout from planned workout',
     description:
       'Removes the link between a completed workout and a planned workout, marking the planned workout as pending.',
+    requestBody: {
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            properties: {
+              plannedWorkoutId: {
+                type: 'string',
+                description:
+                  'The planned workout to unlink from. Refused with 409 when the workout is linked to another one by now.'
+              }
+            }
+          }
+        }
+      }
+    },
     responses: {
       200: {
         description: 'Success',
@@ -26,7 +45,8 @@ defineRouteMeta({
         }
       },
       401: { description: 'Unauthorized' },
-      404: { description: 'Workout not found' }
+      404: { description: 'Workout not found' },
+      409: { description: 'The workout is linked to another planned workout by now' }
     }
   }
 })
@@ -47,6 +67,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Workout ID is required' })
   }
 
+  const expectedPlanId = (await readBody(event))?.plannedWorkoutId
+
   // Fetch the workout to get the plannedWorkoutId
   const workout = await prisma.workout.findFirst({
     where: {
@@ -65,11 +87,18 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    const unlinkedIds = await prisma.$transaction(async (tx) => {
-      // The link may have changed since the check above
+    const unlinked = await prisma.$transaction(async (tx) => {
+      // The link may have changed since the check above, and must not change until the commit
+      await tx.$queryRaw`SELECT "id" FROM "Workout" WHERE "id" = ${workoutId} FOR UPDATE`
       const current = await tx.workout.findFirst({ where: { id: workoutId, userId } })
       const plannedWorkoutId = current?.plannedWorkoutId
-      if (!plannedWorkoutId) return []
+      if (!plannedWorkoutId) return null
+      if (expectedPlanId && expectedPlanId !== plannedWorkoutId) {
+        throw createError({
+          statusCode: 409,
+          message: 'This activity is now linked to another planned workout. Nothing was unlinked.'
+        })
+      }
       const { duplicateOf } = current
 
       // Unlink the workout and keep automatic matching from linking it again
@@ -107,9 +136,10 @@ export default defineEventHandler(async (event) => {
       })
 
       await resetPlanWithoutActivities(tx, plannedWorkoutId)
-      return [workoutId, ...linkedCopies.map(({ id }) => id)]
+      return { plannedWorkoutId, ids: [workoutId, ...linkedCopies.map(({ id }) => id)] }
     })
-    await markAnalysesOutdatedByPlan(unlinkedIds)
+    if (!unlinked) return { success: true }
+    await markAnalysesOutdatedByPlan(unlinked.ids)
 
     // REACTIVE: Trigger fueling plan update for the workout date
     try {
@@ -120,8 +150,11 @@ export default defineEventHandler(async (event) => {
       console.error('[WorkoutUnlink] Failed to trigger regeneration:', err)
     }
 
+    await publishLinkEvents(userId, workoutId, unlinked.plannedWorkoutId)
+
     return { success: true }
-  } catch (error) {
+  } catch (error: any) {
+    if (error.statusCode) throw error
     console.error('Error unlinking workouts:', error)
     throw createError({
       statusCode: 500,

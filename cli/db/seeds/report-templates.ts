@@ -1,4 +1,3 @@
-import { expandSportTypes } from '../../../shared/sport-family'
 import type { PrismaClient } from '@prisma/client'
 
 // ------------------------------------------------------------------
@@ -94,7 +93,7 @@ const last3WorkoutsSchema = {
   required: ['type', 'title', 'executive_summary', 'sections']
 }
 
-const last3WorkoutsPrompt = `You are a friendly, supportive cycling coach analyzing your athlete's recent training progression.
+const last3WorkoutsPrompt = `You are a friendly, supportive endurance coach analyzing your athlete's recent training progression.
 
 USER PROFILE:
 - FTP: {{user.ftp}} watts
@@ -102,14 +101,14 @@ USER PROFILE:
 - Max HR: {{user.maxHr}} bpm
 - W/kg: {{user.wKg}}
 
-{{sport_settings_context}}
+{{sportSettings_context}}
 
-RECENT WORKOUTS (Last 3 Cycling Sessions):
+RECENT WORKOUTS (Last 3 Sessions):
 {{workouts_summary}}
 
 ANALYSIS FOCUS:
 1. **Training Progression**: Are they building fitness effectively? Getting stronger or showing fatigue?
-2. **Power Consistency**: How does power output compare across workouts? Improving or declining?
+2. **Output Consistency**: How do power or pace compare across similar workouts? Improving or declining?
 3. **Recovery Patterns**: What does RPE, feel, and HR tell us about recovery between sessions?
 4. **Intensity Distribution**: Are they balancing hard efforts with recovery appropriately?
 5. **Performance Trends**: Any positive adaptations or warning signs of overreaching?
@@ -317,14 +316,12 @@ export const seed = async (prisma: PrismaClient, options: { force?: boolean } = 
           {
             entity: 'workout',
             key: 'workouts',
-            filter: { type: expandSportTypes(['Ride', 'Cycling']) },
             limit: 3,
             orderBy: { date: 'desc' }
           },
           {
             entity: 'sport_settings',
-            key: 'sportSettings',
-            activityType: 'Ride'
+            key: 'sportSettings'
           }
         ]
       },

@@ -36,14 +36,14 @@ MCP clients must request authorization with:
 
 ## Tool phases
 
-| Flag                         | Default | Effect                                                                             |
-| ---------------------------- | ------- | ---------------------------------------------------------------------------------- |
-| `NUXT_MCP_READ_ENABLED`      | `true`  | Expose read tools                                                                  |
-| `NUXT_MCP_WRITE_ENABLED`     | `true`  | Expose write tools                                                                 |
-| `NUXT_MCP_ASYNC_ENABLED`     | `true`  | Expose async/AI tools (`generate_report`, `sync_data`, structure generation, etc.) |
-| `NUXT_MCP_EXECUTION_ENABLED` | `true`  | Kill switch for tool execution                                                     |
-| `NUXT_MCP_CLIENT_ALLOWLIST`  | empty   | Comma-separated OAuth client IDs                                                   |
-| `NUXT_MCP_DCR_ENABLED`       | `true`  | Allow MCP clients to register via OAuth DCR                                        |
+| Flag                         | Default | Effect                                                                      |
+| ---------------------------- | ------- | --------------------------------------------------------------------------- |
+| `NUXT_MCP_READ_ENABLED`      | `true`  | Expose read tools                                                           |
+| `NUXT_MCP_WRITE_ENABLED`     | `true`  | Expose write tools                                                          |
+| `NUXT_MCP_ASYNC_ENABLED`     | `true`  | Expose async/AI tools (structure generation, plan changes, athlete profile) |
+| `NUXT_MCP_EXECUTION_ENABLED` | `true`  | Kill switch for tool execution                                              |
+| `NUXT_MCP_CLIENT_ALLOWLIST`  | empty   | Comma-separated OAuth client IDs                                            |
+| `NUXT_MCP_DCR_ENABLED`       | `true`  | Allow MCP clients to register via OAuth DCR                                 |
 
 Write and async mutating tools support idempotency via the `Mcp-Idempotency-Key` request header. Reuse the key for the same operation within 24 hours. A completed write returns its original result, including any pending sync. The server allows another attempt only when the tool explicitly refused before writing. If you receive `idempotency_failed`, check the current state before starting another operation.
 
@@ -120,14 +120,14 @@ Static `auth.CLIENT_ID` in `mcp.json` is only needed when DCR is disabled.
 - Verify the tool phase flag (`NUXT_MCP_WRITE_ENABLED`, `NUXT_MCP_ASYNC_ENABLED`).
 - Confirm the token includes the required scopes.
 - Nutrition and feature-gated tools only appear when enabled for the user.
-- Chat-disabled async tools (`sync_data`, `generate_report`) require the async phase flag.
+- `analyze_activity`, `generate_report` and `sync_data` are not available over MCP.
 
 ### Async job stuck
 
 - Call `get_async_job_status` with the id returned by the async tool.
 - For structure generation use `job_type=structure_generation` and `generation_run_id`.
 - For reports use `job_type=report` and `report_id`.
-- For Trigger.dev-backed sync use `job_type=trigger_run` and `run_id`.
+- For other background runs use `job_type=trigger_run` and `run_id`.
 
 ## Security notes
 

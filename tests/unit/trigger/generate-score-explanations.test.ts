@@ -210,4 +210,21 @@ describe('generate-score-explanations (CW-850)', () => {
   it('has time for all eight AI calls', () => {
     expect((generateScoreExplanationsTask as any).maxDuration).toBeGreaterThan(8 * 240)
   })
+
+  it('averages each score over the workouts that have it', async () => {
+    const day = { date: new Date('2026-12-20'), durationSec: 3600, overallScore: 8 }
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
+      { ...day, technicalScore: 8 },
+      { ...day, technicalScore: null }
+    ] as any)
+
+    await run()
+
+    const prompt = vi
+      .mocked(generateStructuredAnalysis)
+      .mock.calls.map((call) => call[0])
+      .find((text) => text.includes('workout trends'))!
+    expect(prompt).toContain('Technical: 8.0/10')
+    expect(prompt).toContain('Effort: N/A')
+  })
 })

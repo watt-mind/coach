@@ -126,7 +126,13 @@ const iso = (date: Date) => date.toISOString().slice(0, 10)
 function seedPlan(durations: Record<string, number>) {
   let offset = 0
   Object.entries(durations).forEach(([id, durationWeeks], index) => {
-    db.blocks.push({ id, order: index + 1, durationWeeks, startDate: day(offset) })
+    db.blocks.push({
+      id,
+      order: index + 1,
+      durationWeeks,
+      startDate: day(offset),
+      updatedAt: PLAN_START
+    })
     for (let n = 1; n <= durationWeeks; n++) {
       const weekId = `${id}-w${n}`
       db.weeks.push({
@@ -328,5 +334,51 @@ describe('planService.replanStructure', () => {
     expect(markMovedPlannedWorkouts).not.toHaveBeenCalled()
     expect(workoutDates('a')).toEqual(['2026-01-06', '2026-01-13'])
     expectContiguousPlan(3)
+  })
+
+  describe('an edit of an older timeline', () => {
+    const config = (id: string) => ({
+      id,
+      name: 'Renamed',
+      type: 'BASE',
+      primaryFocus: 'AEROBIC_ENDURANCE',
+      durationWeeks: 2,
+      order: 1
+    })
+    const base = (id: string, updatedAt = PLAN_START) => ({
+      id,
+      updatedAt: updatedAt.toISOString()
+    })
+
+    it.each([
+      ['a block was added', { a: 2, b: 2 }, ['a'], [base('a')]],
+      ['a block was changed', { a: 2 }, ['a'], [base('a', day(-1))]],
+      ['a block was deleted', { a: 2 }, ['a', 'gone'], undefined]
+    ])('is refused when %s', async (_name, durations, ids, baseBlocks) => {
+      seedPlan(durations as Record<string, number>)
+
+      await expect(
+        planService.replanStructure('user-1', 'plan-1', ids.map(config), baseBlocks)
+      ).rejects.toMatchObject({ statusCode: 409 })
+
+      expect(db.blocks).toHaveLength(Object.keys(durations).length)
+      expect(removeGeneratedPlannedWorkouts).not.toHaveBeenCalled()
+    })
+
+    it.each(['ARCHIVED', 'ABANDONED'])('is refused when the plan is %s by now', async (status) => {
+      seedPlan({ a: 2, b: 2 })
+      db.plan.status = status
+
+      await expect(
+        planService.replanStructure('user-1', 'plan-1', [config('a'), config('b')])
+      ).rejects.toMatchObject({ statusCode: 409 })
+      expect(db.blocks.map((b) => b.name)).not.toContain('Renamed')
+    })
+
+    it('does not stop an edit of the current one', async () => {
+      seedPlan({ a: 2, b: 2 })
+      await planService.replanStructure('user-1', 'plan-1', [config('a')], [base('a'), base('b')])
+      expect(db.blocks.map((b) => [b.id, b.name])).toEqual([['a', 'Renamed']])
+    })
   })
 })

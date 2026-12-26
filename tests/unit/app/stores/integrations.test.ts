@@ -25,7 +25,6 @@ describe('useIntegrationStore Pinia Store', () => {
     expect(store.integrationStatus).toBeNull()
     expect(store.intervalsConnected).toBe(false)
     expect(store.whoopConnected).toBe(false)
-    expect(store.fitbitConnected).toBe(false)
     expect(store.lastSyncTime).toBeNull()
   })
 
@@ -49,7 +48,6 @@ describe('useIntegrationStore Pinia Store', () => {
 
     expect(store.intervalsConnected).toBe(true)
     expect(store.whoopConnected).toBe(true)
-    expect(store.fitbitConnected).toBe(false)
     expect(store.oauthAppCount).toBe(2)
     expect(store.lastSyncTime).toBe('2026-03-10T10:00:00Z')
   })

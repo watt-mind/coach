@@ -123,11 +123,7 @@
 
   // Auto-save changes
   const saveSettings = useDebounceFn(async () => {
-    // Merge with existing dashboard settings to avoid overwriting other widgets
-    const currentDashboardSettings = userStore.user?.dashboardSettings || {}
-
     await userStore.updateDashboardSettings({
-      ...currentDashboardSettings,
       performanceScores: settings.value
     })
   }, 500)

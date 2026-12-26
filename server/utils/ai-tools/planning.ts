@@ -22,6 +22,7 @@ import { trainingWeekRepository } from '../repositories/trainingWeekRepository'
 import { recalculateStressAfterDate } from '../calculate-workout-stress'
 import { metabolicService } from '../services/metabolicService'
 import { planService } from '../services/planService'
+import { hasPlanEnded } from '../plans/ended-plan'
 import { scaleTssTargetToVolume } from '../plans/week-targets'
 import type { AiSettings } from '../ai-user-settings'
 import type { McpToolRuntimeContext } from '../mcp/types'
@@ -1912,13 +1913,7 @@ export const planningTools = (
 
         const titleQuery = args.title_contains?.trim().toLowerCase()
         const filtered = candidates.filter((candidate) => {
-          if (
-            titleQuery &&
-            !candidate.title.toLowerCase().includes(titleQuery) &&
-            !(candidate.description || '').toLowerCase().includes(titleQuery)
-          ) {
-            return false
-          }
+          if (titleQuery && !candidate.title.toLowerCase().includes(titleQuery)) return false
           if (
             args.current_time_of_day &&
             readClock(candidate.startTime) !== readClock(args.current_time_of_day)
@@ -2218,7 +2213,13 @@ export const planningTools = (
           block_type: z.enum(['PREP', 'BASE', 'BUILD', 'PEAK', 'RACE', 'TRANSITION']).optional(),
           primary_focus: z.string().optional(),
           duration_weeks: z.number().int().min(1).max(12).optional(),
-          order: z.number().int().optional()
+          order: z
+            .number()
+            .int()
+            .optional()
+            .describe(
+              'Position of a new block (1 is the first). An existing block cannot be moved.'
+            )
         })
       )
     }),
@@ -2233,20 +2234,20 @@ export const planningTools = (
 
       // Map AI operations to the replan-structure format
       const localBlocks = JSON.parse(JSON.stringify(plan.blocks))
+      const refuse = (index: number, reason: string) => ({
+        success: false,
+        error: `Operation ${index + 1} (${operations[index]!.type}) ${reason} Nothing was changed. The blocks of this plan: ${plan.blocks.map((b: any) => `${b.name} (${b.id})`).join(', ') || 'none'}.`
+      })
 
-      for (const op of operations) {
-        if (op.type === 'DELETE' && op.block_id) {
-          const idx = localBlocks.findIndex((b: any) => b.id === op.block_id)
-          if (idx !== -1) localBlocks.splice(idx, 1)
-        } else if (op.type === 'UPDATE' && op.block_id) {
-          const block = localBlocks.find((b: any) => b.id === op.block_id)
-          if (block) {
-            if (op.name) block.name = op.name
-            if (op.block_type) block.type = op.block_type
-            if (op.primary_focus) block.primaryFocus = op.primary_focus
-            if (op.duration_weeks) block.durationWeeks = op.duration_weeks
+      if (operations.length === 0) {
+        return { success: false, error: 'No operations were given. Nothing was changed.' }
+      }
+
+      for (const [index, op] of operations.entries()) {
+        if (op.type === 'ADD') {
+          if (op.order !== undefined && op.order < 1) {
+            return refuse(index, 'has an invalid order: the first position is 1.')
           }
-        } else if (op.type === 'ADD') {
           const newBlock = {
             id: `new-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
             name: op.name || 'New Phase',
@@ -2260,7 +2261,29 @@ export const planningTools = (
           } else {
             localBlocks.push(newBlock)
           }
+          continue
         }
+
+        if (!op.block_id) return refuse(index, 'needs a block_id.')
+        const position = localBlocks.findIndex((b: any) => b.id === op.block_id)
+        if (position === -1) return refuse(index, `names an unknown block: "${op.block_id}".`)
+        if (op.type === 'DELETE') {
+          localBlocks.splice(position, 1)
+          continue
+        }
+
+        const block = localBlocks[position]
+        // The position it has already asks for no move
+        if (op.order !== undefined && op.order !== block.order && op.order !== position + 1) {
+          return refuse(index, 'moves a block, which is not possible here.')
+        }
+        if (!op.name && !op.block_type && !op.primary_focus && !op.duration_weeks) {
+          return refuse(index, 'gives nothing to change.')
+        }
+        if (op.name) block.name = op.name
+        if (op.block_type) block.type = op.block_type
+        if (op.primary_focus) block.primaryFocus = op.primary_focus
+        if (op.duration_weeks) block.durationWeeks = op.duration_weeks
       }
 
       // Re-assign orders
@@ -2270,7 +2293,12 @@ export const planningTools = (
       }))
 
       try {
-        await planService.replanStructure(userId, plan_id, finalBlocks)
+        await planService.replanStructure(
+          userId,
+          plan_id,
+          finalBlocks,
+          plan.blocks.map(({ id, updatedAt }: any) => ({ id, updatedAt }))
+        )
         return {
           success: true,
           message: 'Plan structure modified successfully.',
@@ -2279,6 +2307,14 @@ export const planningTools = (
             .join(' -> ')
         }
       } catch (e: any) {
+        // The other conflict, a plan that has ended, stays however often the plan is read
+        if (e.statusCode === 409 && !hasPlanEnded(plan.status)) {
+          return {
+            success: false,
+            error:
+              'The blocks of this plan were changed in the meantime. Nothing was saved. Read the plan again, then make the change on its current blocks.'
+          }
+        }
         return { success: false, error: e.message }
       }
     }

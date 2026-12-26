@@ -90,6 +90,14 @@ describe('POST /api/nutrition meal bucketing', () => {
     expect(nutritionRepository.saveWithVersionCheck).not.toHaveBeenCalled()
   })
 
+  it('refuses items that add up to more than a day can have', async () => {
+    const huge = (hhmm: string) => ({ ...item('Feast', hhmm), calories: 18000 })
+    await expect(
+      bucketsFor([], [huge('08:00'), huge('12:00'), huge('18:00')])
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(nutritionRepository.saveWithVersionCheck).not.toHaveBeenCalled()
+  })
+
   it.each([null, 'legacy-id', 123])('ignores a legacy item ID %j', async (id) => {
     await bucketsFor([], [{ ...item('snack', '16:00'), meal: 'SNACK', id }])
     const saved = vi.mocked(nutritionRepository.saveWithVersionCheck).mock.calls[0]![3] as any

@@ -779,11 +779,16 @@
   function buildMetricKey() {
     if (selectedMetric.value !== 'custom') return selectedMetric.value
 
-    const slug = customName.value
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '')
+    const normalize = (name: string) => name.trim().normalize('NFC').toLowerCase()
+    const name = normalize(customName.value)
+
+    // A name keeps its key: older ones were made from the ASCII letters only
+    const known = Object.values(latestMetricEntries.value).find(
+      (entry) => entry.metricKey.startsWith('custom') && normalize(entry.displayName || '') === name
+    )
+    if (name && known) return known.metricKey
+
+    const slug = name.replace(/[^\p{L}\p{M}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '')
 
     return slug ? `custom:${slug}` : 'custom'
   }

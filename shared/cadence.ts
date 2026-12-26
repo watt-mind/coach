@@ -55,6 +55,12 @@ export function toCanonicalCadence(
   return isRunningFamily && cadence < CANONICAL_RUN_CADENCE_THRESHOLD ? cadence * 2 : cadence
 }
 
+/**
+ * Garmin's summaries count both feet, so a walk-heavy run stays as it is. A workout that was made
+ * from its file alone counts one foot, which hardly reaches this.
+ */
+const GARMIN_RUN_CADENCE_THRESHOLD = 100
+
 type CadenceSummary = {
   source?: string | null
   type?: string | null
@@ -62,22 +68,18 @@ type CadenceSummary = {
   maxCadence?: number | null
 }
 
-/** Garmin activity summaries are in steps/min. Other sources can report one foot. */
+/** Whether the summary values of an activity count one foot (2) or already both (1). */
 export function workoutCadenceScale(workout: CadenceSummary, value?: number | null): 1 | 2 {
-  if (workout.source === 'garmin' || !isRunningCadenceFamily(workout.type)) return 1
-  // Some older summaries combine a steps/min average and a per-foot maximum.
-  if (
-    value &&
-    value === workout.maxCadence &&
-    value < CANONICAL_RUN_CADENCE_THRESHOLD &&
-    (workout.averageCadence ?? 0) >= CANONICAL_RUN_CADENCE_THRESHOLD
-  )
-    return 2
+  if (!isRunningCadenceFamily(workout.type)) return 1
+  // A maximum below the average: the average counts both feet, the maximum comes from the file.
+  if (value && value === workout.maxCadence && value < (workout.averageCadence ?? 0)) return 2
+  const threshold =
+    workout.source === 'garmin' ? GARMIN_RUN_CADENCE_THRESHOLD : CANONICAL_RUN_CADENCE_THRESHOLD
   const average = workout.averageCadence || 0
   const peak = workout.maxCadence || 0
   // A stride spike can cross 120. A peak in the running range indicates a walk/run in steps.
-  if (average > 0) return average < CANONICAL_RUN_CADENCE_THRESHOLD && peak < 140 ? 2 : 1
-  return peak > 0 && peak < CANONICAL_RUN_CADENCE_THRESHOLD ? 2 : 1
+  if (average > 0) return average < threshold && peak < 140 ? 2 : 1
+  return peak > 0 && peak < threshold ? 2 : 1
 }
 
 export function workoutCadence(workout: CadenceSummary, value: number | null | undefined) {

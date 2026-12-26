@@ -29,13 +29,16 @@ import { autoUploadPlannedWorkoutToIntervalsIfEnabled } from '../server/utils/in
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { refreshStoredFuelingPlans } from '../server/utils/nutrition/refresh-stored-fueling'
 import { isQuotaExceededError } from '../server/utils/quotas/engine'
+import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
+import { findShownFtp, usesGeneralFtp } from '../server/utils/workout-ftp'
+import { formatSportZones } from '../server/utils/sport-zones-prompt'
 
 const adHocWorkoutSchema = {
   type: 'object',
   properties: {
     title: { type: 'string' },
     description: { type: 'string' },
-    type: { type: 'string', enum: ['Ride', 'Run'] }, // Simplified for now
+    type: { type: 'string' },
     durationMinutes: { type: 'integer' },
     targetTss: { type: 'integer' },
     intensity: {
@@ -64,10 +67,13 @@ const adHocWorkoutSchema = {
   ]
 }
 
+/** The sports that the dashboard offers. */
+const AD_HOC_TYPES = ['Ride', 'Run', 'Swim', 'WeightTraining']
+
 interface AdHocWorkoutSuggestion {
   title: string
   description: string
-  type: 'Ride' | 'Run'
+  type: string
   durationMinutes: number
   targetTss: number
   intensity: 'Recovery' | 'Endurance' | 'Tempo' | 'Threshold' | 'VO2Max' | 'Anaerobic'
@@ -120,6 +126,13 @@ export async function runGenerateAdHocWorkout(
     localTime
   })
 
+  const requestedType = preferences?.type
+    ? normalizeGeneratedWorkoutType(preferences.type)
+    : undefined
+  const allowedTypes = requestedType ? [requestedType] : AD_HOC_TYPES
+  // Without a request the athlete's settings for cycling are shown, and named as such.
+  const settingsType = requestedType || 'Ride'
+
   // Fetch Data
   const [todayMetric, recentWorkouts, user, athleteProfile, rawActiveGoals, sportSettings] =
     await Promise.all([
@@ -166,36 +179,42 @@ export async function runGenerateAdHocWorkout(
           events: goalRaces(userId)
         }
       }),
-      // Fetch settings for requested type or default to Ride
-      sportSettingsRepository.getForActivityType(userId, preferences?.type || 'Ride')
+      sportSettingsRepository.getForActivityType(userId, settingsType)
     ])
   const activeGoals = filterGoalsForContext(sortGoalsByPriority(rawActiveGoals), timezone, today)
 
   // Build Context
-  const ftp = sportSettings?.ftp || user?.ftp
-  const ftpContext = ftp
-    ? `FTP ${ftp}W`
-    : 'FTP unknown (describe intensity as percent of threshold or RPE, never in watts)'
+  const ftp = await findShownFtp(
+    userId,
+    { date: today, type: settingsType },
+    sportSettings?.ftp || user?.ftp
+  )
+  let ftpContext = 'FTP unknown (describe intensity as percent of threshold or RPE, never in watts)'
+  if (ftp) {
+    ftpContext = `FTP ${ftp}W`
+  } else if (!usesGeneralFtp(settingsType)) {
+    ftpContext = `no threshold power for ${settingsType} (describe intensity by heart rate, pace or RPE, never in watts)`
+  }
   let context = `Athlete: ${ftpContext}. Persona: ${user?.aiPersona || 'Supportive'}.\n${formatAthleteIdentity(user)}`
   if (todayMetric) {
-    context += `\nRecovery: ${todayMetric.recoveryScore || 'Unknown'}%. Sleep: ${todayMetric.sleepHours || 0}h.`
+    const sleepHours =
+      todayMetric.sleepHours ??
+      (todayMetric.sleepSecs != null ? todayMetric.sleepSecs / 3600 : null)
+    const recovery = todayMetric.recoveryScore
+    context += `\nRecovery: ${recovery != null ? `${recovery}%` : 'Unknown'}. Sleep: ${sleepHours != null ? `${Math.round(sleepHours * 10) / 10}h` : 'Unknown'}.`
   }
   context += `\nRecent Workouts: ${recentWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, recentWorkouts), timezone, user?.distanceUnits) : 'None'}.`
 
   if (sportSettings) {
-    context += `\n\nDEFINED ZONES (Use these for intensity):`
-    if (sportSettings.hrZones && Array.isArray(sportSettings.hrZones)) {
-      context += '\nHeart Rate:\n'
-      sportSettings.hrZones.forEach((z: any) => {
-        context += `- ${z.name}: ${z.min}-${z.max} bpm\n`
-      })
-    }
-    if (ftp && sportSettings.powerZones && Array.isArray(sportSettings.powerZones)) {
-      context += '\nPower:\n'
-      sportSettings.powerZones.forEach((z: any) => {
-        context += `- ${z.name}: ${z.min}-${z.max} W\n`
-      })
-    }
+    const scope = requestedType
+      ? `for ${requestedType}`
+      : 'and FTP for cycling, never to be used for another sport'
+    context += `\n\nDEFINED ZONES ${scope} (Use these for intensity):\n`
+    context += formatSportZones(sportSettings, {
+      type: settingsType,
+      ftp,
+      distanceUnits: user?.distanceUnits
+    })
   }
 
   if (athleteProfile?.analysisJson) {
@@ -223,7 +242,7 @@ export async function runGenerateAdHocWorkout(
   let goalPrompt = 'Based on recovery and recent history, create the optimal workout.'
   if (preferences) {
     goalPrompt = `The user has requested a specific workout:
-      - Type: ${preferences.type || 'Any'}
+      - Type: ${requestedType || 'Any'}
       - Duration: ${preferences.durationMinutes || 'Auto'} minutes
       - Intensity: ${preferences.intensity || 'Auto'}
       - Instructions: "${preferences.notes || 'None'}"
@@ -259,20 +278,33 @@ export async function runGenerateAdHocWorkout(
     - ${formatPromptDistanceUnitRule(user?.distanceUnits)}
     
     OUTPUT:
-    JSON with title, description, type (Ride/Run), durationMinutes, targetTss, intensity, objective, executionCues, and reasoning.`
+    JSON with title, description, type (${allowedTypes.join('/')}), durationMinutes, targetTss, intensity, objective, executionCues, and reasoning.`
 
-  const suggestion = await generateStructuredAnalysis<AdHocWorkoutSuggestion>(
-    prompt,
-    adHocWorkoutSchema,
-    'flash',
-    {
+  const schema = {
+    ...adHocWorkoutSchema,
+    properties: {
+      ...adHocWorkoutSchema.properties,
+      type: { type: 'string', enum: allowedTypes }
+    }
+  }
+  const generate = () =>
+    generateStructuredAnalysis<AdHocWorkoutSuggestion>(prompt, schema, 'flash', {
       userId,
       operation: 'generate_ad_hoc_workout',
       entityType: 'PlannedWorkout',
       timeoutMs: WORKOUT_STRUCTURE_AI_TIMEOUT_MS,
       maxRetries: WORKOUT_STRUCTURE_AI_MAX_RETRIES
-    }
-  )
+    })
+  const isAllowed = (answer: AdHocWorkoutSuggestion) =>
+    allowedTypes.includes(normalizeGeneratedWorkoutType(answer.type))
+
+  // A workout for another sport is written for that sport, so it cannot just be renamed.
+  let suggestion = await generate()
+  if (!isAllowed(suggestion)) suggestion = await generate()
+  if (!isAllowed(suggestion)) {
+    throw new Error(`The AI did not return a ${allowedTypes.join(' or ')} workout`)
+  }
+  const type = normalizeGeneratedWorkoutType(suggestion.type)
 
   // Create Planned Workout
   const workoutData = {
@@ -282,7 +314,7 @@ export async function runGenerateAdHocWorkout(
     startTime: await pickStartTimeForDay({
       userId,
       date: today,
-      type: suggestion.type,
+      type,
       durationSec: suggestion.durationMinutes * 60,
       defaultStartTime: user?.defaultWorkoutStartTime
     }),
@@ -292,7 +324,7 @@ export async function runGenerateAdHocWorkout(
         ? `Execution Cues: ${suggestion.executionCues.join(' | ')}\n`
         : ''
     }\nReasoning: ${suggestion.reasoningText}`,
-    type: suggestion.type,
+    type,
     durationSec: suggestion.durationMinutes * 60,
     tss: suggestion.targetTss,
     syncStatus: 'LOCAL_ONLY', // Mark as local initially

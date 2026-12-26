@@ -83,13 +83,14 @@ function createRunContext(
   runId?: string,
   signal?: AbortSignal,
   attemptNumber = 1,
-  maxAttempts = 1
+  maxAttempts = 1,
+  isRestart = false
 ) {
   return {
     ctx: {
       task: { id: taskId },
       run: { id: runId || `redis:${taskId}`, maxAttempts },
-      attempt: { number: attemptNumber },
+      attempt: { number: attemptNumber, isRestart },
       queue: {},
       environment: {},
       organization: {},
@@ -140,7 +141,6 @@ async function loadTriggerModules() {
     import('../../trigger/hello-world'),
     import('../../trigger/ingest-all'),
     import('../../trigger/ingest-fit-file'),
-    import('../../trigger/ingest-fitbit'),
     import('../../trigger/ingest-garmin'),
     import('../../trigger/ingest-hevy'),
     import('../../trigger/ingest-intervals-streams'),
@@ -197,7 +197,8 @@ async function loadTriggerModules() {
           context?.runId,
           context?.signal,
           context?.attemptNumber,
-          context?.maxAttempts
+          context?.maxAttempts,
+          context?.isRestart
         ) as any
       )
     })

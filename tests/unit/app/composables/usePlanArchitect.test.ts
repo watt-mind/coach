@@ -226,6 +226,10 @@ function fakeServer() {
       server.duringSave?.()
       server.duringSave = null
       if (server.failArchitect) throw new Error('architect down')
+      if (body.revision !== server.plan.revision) {
+        throw Object.assign(new Error('changed'), { statusCode: 409 })
+      }
+      server.plan.revision = `revision-${server.architectBodies.length}`
       const idMap: Record<string, string> = {}
       server.plan.name = body.name
       server.plan.blocks = body.blocks.map((block: any) => ({
@@ -240,7 +244,7 @@ function fakeServer() {
           }))
         }))
       }))
-      return { success: true, idMap }
+      return { success: true, idMap, revision: server.plan.revision }
     }
 
     server.publicationBodies.push(body)
@@ -372,6 +376,25 @@ describe('usePlanArchitect saving new items', () => {
     expect(weeks()[1].id).toMatch(/^temp-week-/)
     expect(server.publicationBodies).toEqual([])
     expect(architect.hasUnsavedChanges.value).toBe(true)
+  })
+
+  it('keeps the edits of an older editor, and never saves them over the newer plan (CW-1441)', async () => {
+    server.plan.revision = 'loaded'
+    api.response.value = structuredClone(server.plan)
+    await nextTick()
+    architect.draftPlan.value.name = 'My name'
+    server.plan.revision = 'other tab'
+
+    await save()
+    // Also not after a response with the newer plan, which the draft does not take over
+    api.response.value = structuredClone(server.plan)
+    await nextTick()
+    await save()
+
+    expect(server.architectBodies.map((body) => body.revision)).toEqual(['loaded', 'loaded'])
+    expect(architect.draftPlan.value.name).toBe('My name')
+    expect(architect.hasUnsavedChanges.value).toBe(true)
+    expect(server.plan.name).not.toBe('My name')
   })
 
   it('keeps the draft when the refresh fails', async () => {

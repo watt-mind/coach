@@ -10,7 +10,6 @@ export const PROVIDER_INGEST_TASKS: Record<string, string> = {
   rouvy: 'ingest-rouvy',
   hevy: 'ingest-hevy',
   liftosaur: 'ingest-liftosaur',
-  fitbit: 'ingest-fitbit',
   oura: 'ingest-oura',
   polar: 'ingest-polar',
   garmin: 'ingest-garmin',

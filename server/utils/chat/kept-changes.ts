@@ -47,8 +47,6 @@ export async function findKeptChanges(
     if (
       !isMutatingChatTool(toolName) ||
       toolName.startsWith('sync_') ||
-      // A chart is part of the answer that was discarded, so it has to be drawn again.
-      toolName === 'create_chart' ||
       details.cachedResult ||
       getToolResultError(result)
     ) {

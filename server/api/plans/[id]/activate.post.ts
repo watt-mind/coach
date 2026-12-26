@@ -16,6 +16,7 @@ import { buildTemplateStructureWriteData } from '../../../utils/canonical-planne
 import { checkQuota } from '../../../utils/quotas/engine'
 import { blockJobOptions } from '../../../utils/plans/activation-allowance'
 import { parsePlanStartDate } from '../../../utils/plans/start-date'
+import { ENDED_PLAN_STATUSES } from '../../../utils/plans/ended-plan'
 import { findFirstOpenBlockIndex } from '../../../utils/plans/open-block'
 import { calculateWeekTargets } from '../../../utils/plans/week-targets'
 import { isRestWeek } from '../../../../shared/rest-week'
@@ -28,6 +29,10 @@ import {
   clearFuturePlanWorkouts,
   processQueuedRemovals
 } from '../../../utils/planned-workout-service'
+import {
+  findPlannedWorkoutDates,
+  refreshStoredFuelingPlans
+} from '../../../utils/nutrition/refresh-stored-fueling'
 
 export default defineEventHandler(async (event) => {
   const authUser = await requireAuth(event, ['plan:write'])
@@ -132,8 +137,13 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  const today = getUserLocalDate(timezone)
+  // The new plan can start in the past. What the old ones held before today stays.
+  const clearFrom = startDate > today ? startDate : today
   // Archive the other active plans. Overlapping activations take turns, so the last one archives
   // the plans of the others, and a plan that was archived meanwhile archives nothing.
+  // Returns every ended plan with days from the new start on: a plan replaced earlier kept its
+  // sessions up to the start of its replacement.
   const lockUserPlans = (tx: Prisma.TransactionClient) =>
     tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
   const archiveOtherPlans = async (activePlanId: string, tx: Prisma.TransactionClient) => {
@@ -141,18 +151,43 @@ export default defineEventHandler(async (event) => {
     if (!activePlans.some((p) => p.id === activePlanId)) return []
 
     await trainingPlanRepository.archiveAllExcept(userId, activePlanId, tx)
-    return activePlans.filter((p) => !p.isTemplate && p.id !== activePlanId).map((p) => p.id)
+    const endedPlans = await tx.trainingPlan.findMany({
+      where: {
+        userId,
+        isTemplate: false,
+        status: { in: [...ENDED_PLAN_STATUSES] },
+        blocks: {
+          some: {
+            weeks: {
+              some: {
+                OR: [
+                  { endDate: { gte: clearFrom } },
+                  { workouts: { some: { date: { gte: clearFrom } } } }
+                ]
+              }
+            }
+          }
+        }
+      },
+      select: { id: true }
+    })
+    return endedPlans.map((p) => p.id)
   }
-  const today = getUserLocalDate(timezone)
   const cleanupArchivedPlans = async (planIds: string[], tx: Prisma.TransactionClient) => {
-    // The new plan can start in the past. What the old one held before today stays.
-    const from = startDate > today ? startDate : today
     let queued = 0
     for (const id of planIds) {
-      queued += (await clearFuturePlanWorkouts(tx, userId, id, from)).queuedRemovals
+      queued += (await clearFuturePlanWorkouts(tx, userId, id, clearFrom)).queuedRemovals
     }
     return queued
   }
+  // Days that lose a session and get no new one keep their old fueling targets otherwise.
+  const findClearedDates = () =>
+    findPlannedWorkoutDates({
+      userId,
+      trainingWeek: { block: { plan: { userId, isTemplate: false, id: { not: planId } } } },
+      managedBy: { not: 'USER' },
+      date: { gte: clearFrom }
+    })
 
   // 2. Handle Template vs Draft
   if (plan.isTemplate) {
@@ -182,7 +217,8 @@ export default defineEventHandler(async (event) => {
         structure: workout.structuredWorkout,
         sportSettings: settingsByType.get(workout.type || 'Ride') || {},
         preservePlannedDuration: workout.durationSec,
-        syncStatus: 'LOCAL_ONLY'
+        syncStatus: 'LOCAL_ONLY',
+        workoutType: workout.type
       })
       return {
         ...data,
@@ -322,6 +358,7 @@ export default defineEventHandler(async (event) => {
       }
     }
 
+    const clearedDates = await findClearedDates()
     // The clone and the archiving succeed or fail together.
     const { newPlan, queuedRemovals } = await prisma.$transaction(
       async (tx) => {
@@ -336,6 +373,7 @@ export default defineEventHandler(async (event) => {
     )
 
     await processQueuedRemovals(queuedRemovals)
+    await refreshStoredFuelingPlans(userId, clearedDates, 'PlanActivate')
 
     return { success: true, planId: newPlan.id }
   }
@@ -422,6 +460,7 @@ export default defineEventHandler(async (event) => {
 
   // The new plan is under way, so a failure here must not report the activation as failed.
   try {
+    const clearedDates = await findClearedDates()
     const archivedIds = await prisma.$transaction(
       async (tx) => {
         await lockUserPlans(tx)
@@ -435,6 +474,7 @@ export default defineEventHandler(async (event) => {
         timeout: 60_000
       })
     )
+    await refreshStoredFuelingPlans(userId, clearedDates, 'PlanActivate')
   } catch (error) {
     console.error(`Failed to archive the previous plans of plan ${planId}:`, error)
   }

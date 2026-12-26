@@ -38,3 +38,32 @@ describe('memory extraction length limits (CW-657)', () => {
     expect(result.candidates[0]!.content.length).toBeLessThanOrEqual(800)
   })
 })
+
+describe('the decision of the extraction (CW-1437)', () => {
+  const candidates = [
+    { content: 'I prefer morning rides', scope: 'GLOBAL', category: 'PREFERENCE', confidence: 0.9 }
+  ]
+  const extract = async (object: any) => {
+    generateObject.mockImplementation(async ({ schema }) => ({
+      object: schema.parse(object),
+      usage: {}
+    }))
+    return extractMemoryCandidatesFromConversation({
+      userId: 'user-1',
+      messages: [{ role: 'user', content: 'I prefer morning rides' }]
+    })
+  }
+
+  it('returns no candidates when it declined', async () => {
+    expect(await extract({ shouldExtract: false, candidates })).toEqual({
+      shouldExtract: false,
+      candidates: []
+    })
+  })
+
+  it('keeps the candidates when the model left the decision out', async () => {
+    const result = await extract({ candidates })
+    expect(result.shouldExtract).toBe(true)
+    expect(result.candidates).toHaveLength(1)
+  })
+})

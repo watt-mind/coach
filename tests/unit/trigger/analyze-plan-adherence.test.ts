@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../server/utils/db'
+import { findWorkoutFtp } from '../../../server/utils/workout-ftp'
+import { sportSettingsRepository } from '../../../server/utils/repositories/sportSettingsRepository'
 import { checkQuota } from '../../../server/utils/quotas/engine'
 import { attachStreamToWorkout } from '../../../server/utils/repositories/workoutStreamRepository'
 import { adherenceSchema, analyzePlanAdherenceTask } from '../../../trigger/analyze-plan-adherence'
@@ -39,6 +41,7 @@ vi.mock('../../../server/utils/repositories/workoutStreamRepository', () => ({
 vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
   sportSettingsRepository: { getForActivityType: vi.fn() }
 }))
+vi.mock('../../../server/utils/workout-ftp', () => ({ findWorkoutFtp: vi.fn(async () => null) }))
 vi.mock('../../../server/utils/quotas/engine', () => ({ checkQuota: vi.fn() }))
 vi.mock('../../../server/utils/workout-insight-email', () => ({
   queueWorkoutInsightEmail: vi.fn()
@@ -92,6 +95,65 @@ describe('plan adherence allowance (CW-1242)', () => {
 
     expect(checkQuota).not.toHaveBeenCalled()
     expect(generate.mock.calls[0]![3]).toMatchObject({ counted: false })
+  })
+})
+
+describe('plan adherence results', () => {
+  const run = () =>
+    (analyzePlanAdherenceTask as any).run({ workoutId: 'w1', plannedWorkoutId: 'p1' })
+
+  it('clears what the new answer leaves out', async () => {
+    vi.clearAllMocks()
+    generate.mockResolvedValue({ overallScore: 100, summary: 'On target', deviations: [] })
+
+    await run()
+
+    expect(vi.mocked(prisma.planAdherence.updateMany).mock.lastCall![0].data).toMatchObject({
+      overallScore: 100,
+      intensityScore: null,
+      durationScore: null,
+      executionScore: null,
+      cadenceScore: null,
+      recommendations: []
+    })
+  })
+
+  it.each([{ overallScore: 145 }, { overallScore: 90, cadenceScore: -5 }])(
+    'refuses the impossible scores %j',
+    async (scores) => {
+      vi.clearAllMocks()
+      generate.mockResolvedValue({ summary: 'ok', deviations: [], ...scores })
+
+      await expect(run()).rejects.toThrow('outside 0-100')
+      expect(vi.mocked(prisma.planAdherence.updateMany).mock.lastCall![0].data).toEqual({
+        analysisStatus: 'FAILED'
+      })
+    }
+  )
+
+  it('measures the whole comparison against the threshold of the workout', async () => {
+    vi.clearAllMocks()
+    generate.mockResolvedValue({ summary: 'ok' })
+    vi.mocked(findWorkoutFtp).mockResolvedValueOnce(200)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValueOnce({
+      ftp: 250,
+      powerZones: [{ name: 'Z1', min: 0, max: 150 }]
+    } as any)
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+      title: 'Tempo',
+      type: 'Ride',
+      structuredWorkout: { steps: [{ durationSeconds: 600, power: { value: 0.8 } }] }
+    } as any)
+
+    await run()
+
+    const prompt = generate.mock.lastCall![0]
+    expect(prompt).toContain('80% FTP (~160W)')
+    expect(prompt).toContain('- FTP: 200W')
+    expect(prompt).toContain('- **FTP**: 200 W')
+    expect(prompt).toContain('Z1: 0-120 W')
+    expect(prompt).not.toContain('250')
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({ title: 'Easy' } as any)
   })
 })
 

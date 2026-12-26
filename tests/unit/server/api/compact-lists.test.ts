@@ -60,6 +60,27 @@ it('retains canonical targets without transmitting the plan or selecting meals',
   expect(mocks.usage).toHaveBeenCalledOnce()
 })
 
+it('answers the targets of a day locked by hand in both lists', async () => {
+  const handler = (await import('../../../../server/api/nutrition/index.get')).default
+  const row: Record<string, unknown> = {
+    id: 'one',
+    date: new Date(),
+    isManualLock: true,
+    carbsGoal: 200,
+    fuelingPlan: { dailyTotals: { carbs: 420, fluid: 2000 } }
+  }
+  mocks.nutrition.mockImplementation(async (_userId: string, { select }: any) => [
+    Object.fromEntries(Object.entries(row).filter(([field]) => select[field]))
+  ])
+  const slim = await handler({ query: { compact: 'true' } } as any)
+  expect(slim.nutrition[0].carbsGoal).toBe(200)
+  const full = await handler({ query: {} } as any)
+  expect(full.nutrition[0]).toMatchObject({
+    carbsGoal: 200,
+    fuelingPlan: { dailyTotals: { carbs: 200, fluid: 2000 } }
+  })
+})
+
 it('projects display, filter, load and action fields including Garmin device attribution', async () => {
   const handler = (await import('../../../../server/api/workouts/index.get')).default
   mocks.workouts.mockResolvedValueOnce([])

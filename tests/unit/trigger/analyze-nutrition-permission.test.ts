@@ -29,6 +29,7 @@ describe('automatic nutrition analysis after the AI permission was withdrawn', (
 
   it.each([
     ['keeps an analysis that the athlete started meanwhile', 'COMPLETED', 1, 'COMPLETED'],
+    ['releases the row that it claimed', 'NOT_STARTED', 1, 'NOT_STARTED'],
     ['releases the row of its own earlier attempt', 'PROCESSING', 2, 'NOT_STARTED']
   ])('%s', async (_name, before, attemptNumber, after) => {
     rows.status = before

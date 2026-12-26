@@ -8,6 +8,7 @@ export type StrengthHistorySet = {
   rpe?: number | null
   performedAt?: Date | string | null
   setOrder?: number | null
+  type?: string | null
 }
 
 export type StrengthIntensityReference = {
@@ -32,9 +33,10 @@ function normalizeExerciseName(value: unknown) {
     .trim()
 }
 
-export function weightToKg(weight: unknown, unit: unknown): number | null {
+/** Keeps the sign: the weight of an assisted exercise is negative. */
+export function convertWeightToKg(weight: unknown, unit: unknown): number | null {
   const value = Number(weight)
-  if (!Number.isFinite(value) || value <= 0) return null
+  if (!Number.isFinite(value)) return null
 
   const normalizedUnit = String(unit || '')
     .trim()
@@ -42,6 +44,12 @@ export function weightToKg(weight: unknown, unit: unknown): number | null {
   if (['kg', 'kgs', 'kilogram', 'kilograms'].includes(normalizedUnit)) return value
   if (['lb', 'lbs', 'pound', 'pounds'].includes(normalizedUnit)) return value * KG_PER_LB
   return null
+}
+
+/** A load that counts for strength estimates, in kg. */
+export function weightToKg(weight: unknown, unit: unknown): number | null {
+  const value = convertWeightToKg(weight, unit)
+  return value !== null && value > 0 ? value : null
 }
 
 /**
@@ -102,6 +110,8 @@ export function buildStrengthIntensityReferences(
   >()
 
   history.forEach((set, index) => {
+    // A warm-up says nothing about how hard the working sets were
+    if (String(set.type || '').toUpperCase() === 'WARMUP') return
     const key = normalizeExerciseName(set.exerciseName)
     const weightKg = weightToKg(set.weight, set.weightUnit)
     const reps = Number(set.reps)
@@ -174,6 +184,7 @@ export async function loadStrengthIntensityReferences(
       weightUnit: true,
       rpe: true,
       order: true,
+      type: true,
       workoutExercise: {
         select: {
           exercise: { select: { title: true } },
@@ -193,7 +204,8 @@ export async function loadStrengthIntensityReferences(
       weightUnit: set.weightUnit,
       rpe: set.rpe,
       performedAt: set.workoutExercise?.workout?.date,
-      setOrder: set.order
+      setOrder: set.order,
+      type: set.type
     }))
   )
 }

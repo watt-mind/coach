@@ -43,7 +43,8 @@ vi.mock('../../../server/utils/gemini', () => ({
   buildWorkoutSummary
 }))
 
-vi.mock('../../../server/utils/date', () => ({
+vi.mock('../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/date')>()),
   getUserTimezone: vi.fn().mockResolvedValue('UTC'),
   getUserLocalDate: vi.fn((_tz: string, date?: Date) =>
     date ? new Date('2026-08-08T00:00:00Z') : new Date('2026-08-15T00:00:00.000Z')
@@ -734,4 +735,47 @@ it('keeps completed, rewritten and newly pinned advice during a sweep', async ()
     { status: 'DISMISSED' }
   )
   expect(rows.map((r) => r.status)).toEqual(['COMPLETED', 'ACTIVE', 'ACTIVE', 'DISMISSED'])
+})
+
+describe('what the recommendations are based on', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.resetModules()
+    generateStructuredAnalysis.mockReset().mockResolvedValue({
+      new_recommendations: [],
+      updated_recommendations: [],
+      completed_recommendation_ids: [],
+      dismissed_recommendation_ids: []
+    })
+    getActive.mockReset().mockResolvedValue([])
+    trendFindMany.mockResolvedValue([])
+    buildWorkoutSummary.mockReturnValue('None')
+  })
+
+  it('drops duplicates and past races, and dates workouts by the athlete', async () => {
+    const { getUserTimezone } = await import('../../../server/utils/date')
+    vi.mocked(getUserTimezone).mockResolvedValueOnce('America/Los_Angeles')
+    const past = new Date(Date.now() - 3 * 86_400_000)
+    userFindUnique.mockResolvedValue({
+      name: 'Athlete',
+      goals: [{ title: 'Spring race', type: 'EVENT', targetDate: null, eventDate: past }]
+    })
+    workoutFindMany.mockResolvedValue([
+      {
+        id: 'w1',
+        title: 'Evening ride',
+        date: new Date('2026-12-21T02:00:00Z'),
+        plannedWorkout: { title: 'Tempo', description: null, type: 'Ride' }
+      }
+    ])
+    const { runGenerateRecommendations } = await import('../../../trigger/generate-recommendations')
+
+    await runGenerateRecommendations({ userId: USER_ID })
+
+    const prompt = generateStructuredAnalysis.mock.calls[0]![0] as string
+    expect(prompt).toContain('- 2026-12-20 "Evening ride" followed "Tempo"')
+    expect(prompt).not.toContain('Spring race')
+    expect(userFindUnique.mock.calls[0]![0].select.goals.select).toMatchObject({ eventDate: true })
+    expect(workoutFindMany.mock.calls[0]![0].where).toMatchObject({ isDuplicate: false })
+  })
 })

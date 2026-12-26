@@ -1,4 +1,5 @@
 import { getStressScore, getStressScoreUnit } from '../../shared/training-load'
+import { isAnalysisOutdated } from '../../shared/analysis-status'
 import { readWorkoutEnergy } from '../../shared/workout-energy'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -1272,7 +1273,7 @@ export function buildWorkoutSummary(
       }
 
       // AI Analysis Summary (if available)
-      if (w.aiAnalysisJson) {
+      if (w.aiAnalysisJson && !isAnalysisOutdated(w)) {
         const analysis = w.aiAnalysisJson as any
         lines.push(`\n**AI Analysis Insights**:`)
 

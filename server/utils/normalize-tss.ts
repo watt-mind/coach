@@ -369,7 +369,8 @@ async function deriveTSS(
   ])
   const maxHr: number | null = profile?.maxHr || user?.maxHr || null
   const lthr: number | undefined = profile?.lthr || user?.lthr || undefined
-  const restingHr: number | null = user?.restingHr || profile?.restingHr || null
+  const ownRestingHr = profile?.isDefault ? null : profile?.restingHr
+  const restingHr: number | null = ownRestingHr || user?.restingHr || profile?.restingHr || null
   const hrData = parseStreamData(workout.streams?.heartrate)
   const hrss =
     hrData?.length && maxHr && restingHr

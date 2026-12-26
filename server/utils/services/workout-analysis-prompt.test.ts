@@ -147,6 +147,12 @@ describe('buildWorkoutAnalysisData', () => {
     expect(buildWorkoutAnalysisData({ type: 'Run', calories: 500 }).calories).toBe(500)
   })
 
+  it('does not double the steps of a walk-heavy Garmin run', () => {
+    const run = { type: 'Run', averageCadence: 110 }
+    expect(buildWorkoutAnalysisData({ ...run, source: 'garmin' }).avg_cadence).toBe(110)
+    expect(buildWorkoutAnalysisData({ ...run, source: 'strava' }).avg_cadence).toBe(220)
+  })
+
   it('doubles per-foot cadence for running workouts', () => {
     const data = buildWorkoutAnalysisData({
       type: 'TrailRun',
@@ -2103,7 +2109,7 @@ it('withholds split strategy for existing rows with no measured distance', () =>
 
 it.each([
   ['garmin', 106, 178],
-  ['garmin', 92, 110],
+  ['garmin', 102, 116],
   ['intervals', 106, 178]
 ])(
   'keeps both-feet %s run cadence %s below its maximum %s',

@@ -1,7 +1,11 @@
-import { expandSportTypes } from '../../shared/sport-family'
-import { getUserLocalDate } from './date'
+import { storedSportTypes } from '../../app/utils/activity-types'
+import { getEndOfDayUTC, getStartOfDaysAgoUTC, getUserLocalDate } from './date'
 import { nutritionRepository } from './repositories/nutritionRepository'
+import { wellnessRepository } from './repositories/wellnessRepository'
 import { workoutRepository } from './repositories/workoutRepository'
+
+/** Report sources that are records of the athlete, unlike goals and settings. */
+export const RECORD_ENTITIES = ['workout', 'wellness', 'nutrition']
 
 /** The calendar days of a report, for records stored per day. */
 export function reportDayRange(
@@ -36,11 +40,12 @@ export async function hasReportData(
   // "Last N" reaches back as far as it has to.
   const isCount = report.timeframeType === 'count' && Boolean(report.count)
 
-  if (dataType === 'workouts' || dataType === 'both') {
+  // The last N nutrition days with their workouts: without such a day there are none.
+  if (dataType === 'workouts' || (dataType === 'both' && !isCount)) {
     const workouts = await workoutRepository.getForUser(userId, {
       startDate: isCount ? undefined : dateRangeStart,
       endDate: dateRangeEnd,
-      where: workoutTypes?.length ? { type: { in: expandSportTypes(workoutTypes) } } : undefined,
+      where: workoutTypes?.length ? { type: { in: storedSportTypes(workoutTypes) } } : undefined,
       select: { id: true },
       limit: 1
     })
@@ -65,4 +70,58 @@ export async function hasReportData(
   }
 
   return false
+}
+
+/** Whether any source of a report template holds a record. True when it reads no records at all. */
+export async function hasTemplateData(
+  userId: string,
+  timezone: string,
+  inputConfig: any,
+  requestedAt: Date = new Date()
+): Promise<boolean> {
+  const sources = (Array.isArray(inputConfig?.sources) ? inputConfig.sources : []).filter(
+    (source: any) => RECORD_ENTITIES.includes(source.entity)
+  )
+  if (sources.length === 0) return true
+
+  const today = getUserLocalDate(timezone, requestedAt)
+  for (const source of sources) {
+    const startDate =
+      source.range?.type === 'days'
+        ? getStartOfDaysAgoUTC(timezone, source.range.value - 1, requestedAt)
+        : undefined
+    const days = {
+      startDate: startDate && getUserLocalDate(timezone, startDate),
+      endDate: today,
+      select: { id: true },
+      limit: 1
+    }
+    const types = [source.filter?.type ?? []].flat()
+    const records =
+      source.entity === 'workout'
+        ? await workoutRepository.getForUser(userId, {
+            startDate,
+            endDate: getEndOfDayUTC(timezone, requestedAt),
+            where: types.length ? { type: { in: storedSportTypes(types) } } : undefined,
+            select: { id: true },
+            limit: 1
+          })
+        : source.entity === 'wellness'
+          ? await wellnessRepository.getForUser(userId, days)
+          : await nutritionRepository.getForUser(userId, {
+              ...days,
+              where: { calories: { gt: 0 } }
+            })
+    if (records.length > 0) return true
+  }
+  return false
+}
+
+/** Whether the sources of a report are records of the athlete and none was found. */
+export function isReportContextEmpty(inputConfig: any, context: any): boolean {
+  const sources = Array.isArray(inputConfig?.sources) ? inputConfig.sources : []
+  const records = sources.filter((source: any) => RECORD_ENTITIES.includes(source.entity))
+  return (
+    records.length > 0 && records.every((source: any) => !context[source.key || 'data']?.length)
+  )
 }

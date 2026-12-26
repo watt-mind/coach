@@ -18,6 +18,7 @@ import {
 import { serializeCanonicalForIntervals } from '../server/utils/canonical-workout-serializer'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
+import { findShownFtp } from '../server/utils/workout-ftp'
 import { resolveSportLoadTargeting } from '../server/utils/sport-load-targeting'
 import { getUserTimezone, getUserLocalDate } from '../server/utils/date'
 import { checkQuota, resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
@@ -957,7 +958,8 @@ export async function runGenerateStructuredWorkout(
 
     // Resolve Metrics
     // 0 means unknown: never invent an FTP.
-    const ftp: number = sportSettings?.ftp || workout.user.ftp || 0
+    const ftp: number =
+      (await findShownFtp(workout.userId, workout, sportSettings?.ftp || workout.user.ftp)) || 0
     const targetFormatPolicy = ftp
       ? configuredFormatPolicy
       : {

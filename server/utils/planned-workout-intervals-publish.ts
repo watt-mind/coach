@@ -7,10 +7,7 @@ import {
   isIntervalsEventId,
   normalizeIntervalsSportType
 } from './intervals'
-import {
-  removeReplacedPlannedWorkoutsFromIntervals,
-  intervalsPublishTarget
-} from './intervals-sync'
+import { linkCreatedEvent, removeReplacedPlannedWorkoutsFromIntervals } from './intervals-sync'
 import { PublishLockBusyError, withPlannedWorkoutPublishLock } from './planned-workout-publish-lock'
 import { plannedWorkoutPublishRepository } from './repositories/plannedWorkoutPublishRepository'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
@@ -126,10 +123,7 @@ async function markIntervalsPublishSuccess(
 
   // A new event and the record that Coach Watts created it are saved in one write.
   if (created) {
-    await prisma.plannedWorkout.update({
-      where: { id: workoutId, userId },
-      data: { externalId, publishTargets: intervalsPublishTarget(workoutId, externalId) }
-    })
+    await linkCreatedEvent({ id: workoutId, userId }, externalId)
   }
 
   let isLatest = true

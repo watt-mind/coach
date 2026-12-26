@@ -1,3 +1,4 @@
+import { createError } from 'h3'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../server/utils/db'
 import {
@@ -12,6 +13,7 @@ vi.mock('../../server/utils/session', () => ({ getServerSession: vi.fn() }))
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('getRouterParam', (event: any) => event.id)
 vi.stubGlobal('readBody', async (event: any) => event.body)
+vi.stubGlobal('createError', createError)
 
 const userId = 'plan-scheduling-user'
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -182,9 +184,11 @@ it('makes room for a copied week in an active plan (CW-1425)', async () => {
 
   const handler = (await import('../../server/api/library/plans/[id]/architect.patch'))
     .default as any
-  const { idMap } = await handler({
+  const load = (await import('../../server/api/library/plans/[id]/architect.get')).default as any
+  const request = {
     id: 'plan-scheduling-plan',
     body: {
+      revision: (await load({ id: 'plan-scheduling-plan' })).revision,
       blocks: [
         {
           id: 'plan-scheduling-block',
@@ -201,7 +205,11 @@ it('makes room for a copied week in an active plan (CW-1425)', async () => {
         }
       ]
     }
-  })
+  }
+  const { idMap, revision } = await handler(request)
+  // Another tab with the plan from before this save (CW-1441)
+  await expect(handler(request)).rejects.toMatchObject({ statusCode: 409 })
+  expect((await load({ id: 'plan-scheduling-plan' })).revision).toBe(revision)
 
   expect((await calendar()).sort()).toEqual([
     ['done', 14],

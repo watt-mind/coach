@@ -341,10 +341,10 @@ class UserMemoryService {
       }
     }
 
-    // Wording the athlete saved themselves is not replaced by an automatic extraction.
-    if (restated && candidate.source === 'AUTO' && restated.source !== 'AUTO') {
+    // What the athlete saved themselves is only confirmed by an automatic extraction, not replaced.
+    if (candidate.source === 'AUTO' && existing.source !== 'AUTO') {
       const memory = await db.userMemory.update({
-        where: { id: restated.id },
+        where: { id: existing.id },
         data: { lastConfirmedAt: now }
       })
       return { memory, created: false, updated: true }
@@ -355,7 +355,11 @@ class UserMemoryService {
       data: {
         ...(restated ? { normalizedKey: candidate.normalizedKey, lastConfirmedAt: now } : {}),
         content: candidate.content,
-        category: candidate.category,
+        // An extraction must not make a lasting memory expire
+        category:
+          candidate.source === 'AUTO' && candidate.category === 'TEMPORARY'
+            ? existing.category
+            : candidate.category,
         confidence: Math.max(existing.confidence, candidate.confidence),
         source: candidate.source,
         status: 'ACTIVE',

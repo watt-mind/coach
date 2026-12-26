@@ -45,6 +45,8 @@ export interface CalendarActivity {
   averageWatts?: number | null // Average power in Watts
   hasLinkedRecording?: boolean
   plannedWorkoutId?: string | null
+  /** Another activity completes the same planned workout. */
+  sharesPlan?: boolean
   trimp?: number
   trainingLoad?: number
   hrLoad?: number | null
@@ -73,6 +75,7 @@ export interface CalendarActivity {
     distance?: number
     tss?: number
     type?: string
+    structuredWorkout?: any
   } | null
   structuredWorkout?: any | null
 

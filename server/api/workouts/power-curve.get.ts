@@ -112,10 +112,14 @@ export default defineEventHandler(async (event) => {
   const query = getQuery(event)
   const now = new Date()
 
-  const startDate =
-    query.days === 'YTD'
-      ? getStartOfYearUTC(await getUserTimezone(userId))
-      : getStartOfDaysAgoUTC(await getUserTimezone(userId), (Number(query.days) || 90) - 1)
+  let startDate: Date
+  if (query.days === '3650' || query.days === 'ALL') {
+    startDate = new Date(0)
+  } else if (query.days === 'YTD') {
+    startDate = getStartOfYearUTC(await getUserTimezone(userId))
+  } else {
+    startDate = getStartOfDaysAgoUTC(await getUserTimezone(userId), (Number(query.days) || 90) - 1)
+  }
   const sport = query.sport === 'all' ? undefined : (query.sport as string)
   const tags = parseTagQueryParam(query.tags)
 

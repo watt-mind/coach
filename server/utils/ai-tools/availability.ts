@@ -1,6 +1,7 @@
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { availabilityRepository } from '../repositories/availabilityRepository'
+import { isUsableSlot } from '../../../shared/availability-slots'
 import type { AiSettings } from '../ai-user-settings'
 
 export const availabilityTools = (userId: string, aiSettings: AiSettings) => ({
@@ -83,6 +84,13 @@ export const availabilityTools = (userId: string, aiSettings: AiSettings) => ({
     execute: async (args) => {
       const { day_of_week, notes, slots } = args
 
+      if (!slots?.every(isUsableSlot)) {
+        return {
+          error: 'Failed to update availability',
+          message: 'Each slot needs a startTime in HH:mm format and a duration above 0 minutes.'
+        }
+      }
+
       try {
         const updateData: any = {
           slots,
@@ -105,6 +113,7 @@ export const availabilityTools = (userId: string, aiSettings: AiSettings) => ({
           })
           updateData.gymAccess = slots.some((s) => s.gymAccess)
           updateData.bikeAccess = slots.some((s) => s.bikeAccess)
+          updateData.indoorOnly = slots.length > 0 && slots.every((s) => s.indoorOnly)
         }
 
         const availability = await availabilityRepository.updateDay(userId, day_of_week, updateData)

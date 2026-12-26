@@ -115,6 +115,9 @@ export function buildToolIdempotencyKey(lineageId: string, toolName: string, arg
 }
 
 export function isMutatingChatTool(toolName: string) {
+  // A chart is part of the answer. Nothing is saved, so it can be drawn again.
+  if (toolName === 'create_chart') return false
+
   return (
     toolName === 'log_nutrition_meal' ||
     toolName === 'log_hydration_intake' ||
@@ -124,6 +127,7 @@ export function isMutatingChatTool(toolName: string) {
     toolName === 'set_planned_workout_structure' ||
     toolName === 'modify_training_plan_structure' ||
     toolName === 'save_to_workout_library' ||
+    toolName === 'generate_athlete_profile' ||
     toolName.startsWith('accept_') ||
     toolName.startsWith('create_') ||
     toolName.startsWith('record_') ||

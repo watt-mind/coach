@@ -9,6 +9,7 @@ const { prisma, repo, dispatchTask, checkQuota, clearPlan, startRemovals } = vi.
   prisma: {
     plannedWorkout: { findMany: vi.fn(), updateMany: vi.fn() },
     llmUsage: { findFirst: vi.fn() },
+    trainingPlan: { findMany: vi.fn(async () => [{ id: 'old-plan' }]) },
     $queryRaw: vi.fn(),
     $transaction: vi.fn()
   },
@@ -51,6 +52,15 @@ vi.mock('../../../../../server/utils/quotas/engine', () => ({ checkQuota }))
 vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
   ...(await importOriginal<any>()),
   getUserTimezone: vi.fn(async () => 'UTC')
+}))
+
+const { findPlannedWorkoutDates, refreshStoredFuelingPlans } = vi.hoisted(() => ({
+  findPlannedWorkoutDates: vi.fn(),
+  refreshStoredFuelingPlans: vi.fn()
+}))
+vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  findPlannedWorkoutDates,
+  refreshStoredFuelingPlans
 }))
 
 const activate = (await import('../../../../../server/api/plans/[id]/activate.post')).default as any
@@ -112,6 +122,18 @@ describe('plan activation generation quota', () => {
   it('leaves stored instructions alone when none are sent (CW-1413)', async () => {
     await activate({ body: {} })
     expect(repo.activateDraft).toHaveBeenCalledWith('plan-1', 'user-1', {})
+  })
+
+  it('refreshes the fueling of the days that the replaced plan leaves (CW-1430)', async () => {
+    const dates = [new Date('2026-01-07')]
+    findPlannedWorkoutDates.mockResolvedValue(dates)
+
+    await activate({ body: {} })
+
+    expect(refreshStoredFuelingPlans).toHaveBeenCalledWith('user-1', dates, 'PlanActivate')
+    const [cleared] = clearPlan.mock.invocationCallOrder
+    expect(findPlannedWorkoutDates.mock.invocationCallOrder[0]).toBeLessThan(cleared!)
+    expect(refreshStoredFuelingPlans.mock.invocationCallOrder[0]).toBeGreaterThan(cleared!)
   })
 
   it('names the job of every block, in their order', async () => {

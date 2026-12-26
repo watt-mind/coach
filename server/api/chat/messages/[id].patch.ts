@@ -5,6 +5,7 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { checkQuota } from '../../../utils/quotas/engine'
 import { findKeptChanges, keepChanges } from '../../../utils/chat/kept-changes'
+import { findKeptMessages } from '../../../utils/chat/edit-scope'
 import { dropStaleSummary } from '../../../utils/chat/stale-summary'
 import { ACTIVE_CHAT_TURN_STATUSES } from '../../../utils/chat/turns'
 import { chatTurnService } from '../../../utils/services/chatTurnService'
@@ -119,13 +120,37 @@ export default defineEventHandler(async (event) => {
       nextMetadata.originalContent = message.content
     }
 
-    // By id too: a retry saves its question and its turn together, so both can have the same time.
-    const discardedTurns = {
-      roomId: message.roomId,
-      OR: [{ createdAt: { gt: message.createdAt } }, { userMessageId: message.id }]
-    }
-
     const removedFiles = await prisma.$transaction(async (tx) => {
+      const later = { roomId: message.roomId, createdAt: { gt: message.createdAt } }
+      const laterMessages = await tx.chatMessage.findMany({
+        where: later,
+        orderBy: { createdAt: 'asc' },
+        select: {
+          id: true,
+          senderId: true,
+          files: true,
+          metadata: true,
+          createdAt: true,
+          turn: { select: { userMessageId: true } }
+        }
+      })
+      const { keptIds, isKept } = findKeptMessages(message.id, laterMessages)
+      const removed = laterMessages.filter(({ id }) => !keptIds.has(id))
+
+      const laterTurns = await tx.chatTurn.findMany({
+        where: later,
+        select: { id: true, userMessageId: true }
+      })
+      const keptTurnIds = laterTurns
+        .filter(({ userMessageId }) => isKept(userMessageId))
+        .map(({ id }) => id)
+      // By id too: a retry saves its question and its turn together, so both can have the same time.
+      const discardedTurns = {
+        roomId: message.roomId,
+        OR: [{ createdAt: { gt: message.createdAt } }, { userMessageId: message.id }],
+        ...(keptTurnIds.length > 0 ? { id: { notIn: keptTurnIds } } : {})
+      }
+
       const activeDownstreamTurn = await tx.chatTurn.findFirst({
         where: {
           ...discardedTurns,
@@ -155,30 +180,28 @@ export default defineEventHandler(async (event) => {
       })
       const staleSummaryMetadata = await dropStaleSummary(tx, room?.metadata, message)
 
-      const downstream = {
-        roomId: message.roomId,
-        createdAt: {
-          gt: message.createdAt
-        }
-      }
-      const removed = await tx.chatMessage.findMany({
-        where: downstream,
-        orderBy: { createdAt: 'asc' },
-        select: { files: true, metadata: true, createdAt: true }
-      })
+      // Approvals that stay are later than the edited message, so its new history leaves them out.
+      const keptApprovalTurnIds = laterTurns
+        .filter(({ userMessageId }) => keptIds.has(userMessageId))
+        .map(({ id }) => id)
+
       // What the discarded answers saved stays saved, so the new answer has to know about it. The
       // same goes for earlier attempts of a retried message: the new turn starts another lineage.
       nextMetadata = keepChanges(
         nextMetadata,
         await findKeptChanges(tx, {
-          OR: [discardedTurns, ...(message.turn ? [{ lineageId: message.turn.lineageId }] : [])]
+          OR: [
+            discardedTurns,
+            ...(message.turn ? [{ lineageId: message.turn.lineageId }] : []),
+            ...(keptApprovalTurnIds.length > 0 ? [{ id: { in: keptApprovalTurnIds } }] : [])
+          ]
         }),
         removed
       )
 
       await tx.chatTurn.deleteMany({ where: discardedTurns })
 
-      await tx.chatMessage.deleteMany({ where: downstream })
+      await tx.chatMessage.deleteMany({ where: { id: { in: removed.map(({ id }) => id) } } })
 
       await tx.chatMessage.update({
         where: { id: message.id },

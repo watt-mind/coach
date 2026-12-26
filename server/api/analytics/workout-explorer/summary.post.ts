@@ -309,8 +309,10 @@ export default defineEventHandler(async (event) => {
         averageByTime(values.slice(midpoint), seconds.slice(midpoint))
       const firstPower = firstHalf(slicedWatts)
       const secondPower = secondHalf(slicedWatts)
-      const firstHr = firstHalf(slicedHr)
-      const secondHr = secondHalf(slicedHr)
+      // 0 means the sensor sent no reading
+      const hrReadings = slicedHr.map((bpm) => (bpm > 0 ? bpm : NaN))
+      const firstHr = firstHalf(hrReadings)
+      const secondHr = secondHalf(hrReadings)
       const splitDecoupling = calculateAerobicDecoupling(slicedTime, slicedWatts, slicedHr)
 
       return {
@@ -385,7 +387,20 @@ export default defineEventHandler(async (event) => {
       }
     }
 
+    // Coasting shows in the cadence, or without a cadence sensor in the power. Without power,
+    // speed is needed to tell it from standing still.
+    const hasPower = slicedWatts.some((value) => value > 0)
+    const canTellCoasting =
+      hasPower || (slicedCadence.some((value) => value > 0) && slicedVelocity.length > 0)
+
     if (advancedMode === 'coasting_breakdown') {
+      if (!canTellCoasting) {
+        return {
+          labels: [],
+          datasets: [],
+          unsupportedReason: 'Coasting needs power data, or cadence and speed data.'
+        }
+      }
       const coasting = calculateCoastingStats(
         slicedTime,
         slicedWatts,
@@ -439,7 +454,7 @@ export default defineEventHandler(async (event) => {
         ((workout.normalizedPower || 0) / Math.max(1, workout.averageWatts || 1) - 1) * 120
     )
     const recoveryScore = clampScore((hrRecovery?.drops || 0) * 2.5)
-    const pedalingScore = clampScore(100 - coasting.percentTime * 2.4)
+    const pedalingScore = canTellCoasting ? clampScore(100 - coasting.percentTime * 2.4) : null
 
     return {
       labels: ['Control', 'Durability', 'Efficiency', 'Punch', 'Recovery', 'Pedaling'],
@@ -494,6 +509,7 @@ export default defineEventHandler(async (event) => {
           averageHr: true,
           maxHr: true,
           averageCadence: true,
+          source: true,
           averageSpeed: true,
           intensity: true,
           efficiencyFactor: true,

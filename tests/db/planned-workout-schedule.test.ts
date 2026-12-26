@@ -1,6 +1,9 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../server/utils/db'
-import { updatePlannedWorkoutForUser } from '../../server/utils/planned-workout-service'
+import {
+  movePlannedWorkoutForUser,
+  updatePlannedWorkoutForUser
+} from '../../server/utils/planned-workout-service'
 import { getServerSession } from '../../server/utils/session'
 
 vi.mock('../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn(async () => {}) }))
@@ -128,6 +131,44 @@ describe('a change from a view of the old schedule (CW-1410)', () => {
 
     await updatePlannedWorkoutForUser(userId, id, { date: '2027-03-06' })
     expect((await read()).date).toEqual(day('2027-03-06'))
+  })
+})
+
+describe('a completed workout (CW-1430)', () => {
+  const date = '2027-03-08'
+  const refused = {
+    statusCode: 409,
+    message: 'A completed workout cannot be moved to another day.'
+  }
+
+  it.each([
+    ['with an activity', false],
+    ['marked as done', true]
+  ])('%s stays on its day', async (_name, completed) => {
+    if (completed) await prisma.plannedWorkout.update({ where: { id }, data: { completed } })
+    else {
+      await prisma.workout.create({
+        data: {
+          userId,
+          externalId: 'done',
+          source: 'manual',
+          date: day('2027-03-01'),
+          title: 'Ride',
+          durationSec: 3600,
+          plannedWorkoutId: id
+        }
+      })
+    }
+    const structuredWorkout = { steps: [{ type: 'Active', durationSeconds: 1800, power: 0.7 }] }
+
+    await expect(
+      updatePlannedWorkoutForUser(userId, id, { date, structuredWorkout })
+    ).rejects.toMatchObject(refused)
+    await expect(movePlannedWorkoutForUser(userId, id, date)).rejects.toMatchObject(refused)
+    expect(await read()).toMatchObject({ date: day('2027-03-01'), structureRevision: 0 })
+
+    await updatePlannedWorkoutForUser(userId, id, { date: '2027-03-01', startTime: '10:00' })
+    expect((await read()).startTime).toBe('10:00')
   })
 })
 

@@ -324,4 +324,37 @@ describe('FTP stream storage compatibility', () => {
 
     expect(result.estimatedData[0].estimatedFtp).toBe(220)
   })
+
+  it('keeps the day of each FTP change, with statistics still by month (CW-1431)', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-26T12:00:00Z') })
+    const ride = (id: string, day: string, ftp: number) => ({
+      id,
+      date: new Date(`${day}T10:00:00Z`),
+      ftp,
+      durationSec: 600
+    })
+
+    const result = await estimate([
+      ride('a', '2026-11-01', 200),
+      ride('b', '2026-12-01', 280),
+      ride('c', '2026-12-20', 280)
+    ]).finally(() => vi.useRealTimers())
+
+    expect(result.data.map((point: any) => [point.day, point.ftp])).toEqual([
+      ['2026-11-01', 200],
+      ['2026-12-01', 280],
+      ['2026-12-20', 280]
+    ])
+    expect(result.summary.dataPoints).toBe(2)
+  })
+
+  it('has no start limit for all time (CW-1431)', async () => {
+    queryState.query = { months: '3650' }
+
+    await estimate([])
+
+    expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!.startDate).toEqual(
+      new Date(0)
+    )
+  })
 })

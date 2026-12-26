@@ -18,8 +18,27 @@ import { withFuelingRefresh } from '../server/utils/nutrition/refresh-stored-fue
 
 export { DEDUPLICATE_WORKOUT_SELECT }
 
-type Payload = { userId: string; dryRun?: boolean; targetBestWorkoutIds?: string[] }
+/** A group as the athlete saw it: the workout to keep and all members, that one included. */
+type ReviewedGroup = { bestWorkoutId: string; workoutIds: string[] }
+type Payload = {
+  userId: string
+  dryRun?: boolean
+  targetBestWorkoutIds?: string[]
+  reviewedGroups?: ReviewedGroup[]
+}
 type RunContext = { ctx: { attempt: { number: number }; run: { maxAttempts?: number } } }
+
+function isReviewed(
+  group: { bestWorkoutId: string; workouts: { id: string }[] },
+  { bestWorkoutId, workoutIds }: ReviewedGroup
+) {
+  const reviewedIds = new Set(workoutIds)
+  return (
+    group.bestWorkoutId === bestWorkoutId &&
+    group.workouts.length === reviewedIds.size &&
+    group.workouts.every((w) => reviewedIds.has(w.id))
+  )
+}
 
 export const deduplicateWorkoutsTask = task({
   id: 'deduplicate-workouts',
@@ -27,7 +46,7 @@ export const deduplicateWorkoutsTask = task({
   queue: userDeduplicationQueue,
   // Until the copies are hidden, a day counts each of them
   run: withFuelingRefresh('DeduplicateWorkouts', async (payload: Payload, context: RunContext) => {
-    const { userId, dryRun = false, targetBestWorkoutIds } = payload
+    const { userId, dryRun = false, targetBestWorkoutIds, reviewedGroups } = payload
 
     // The task can be started with an email in place of the id
     logger.log('Starting workout deduplication', {
@@ -144,7 +163,26 @@ export const deduplicateWorkoutsTask = task({
       let groupsSkipped = 0
       const processedPrimaryWorkoutIds = new Set<string>()
 
+      if (reviewedGroups) {
+        // Another run may have merged a group already. The others changed since the review.
+        const workoutsById = new Map(workouts.map((w) => [w.id, w]))
+        groupsSkipped = reviewedGroups.filter(
+          (reviewed) =>
+            !duplicateGroups.some((group) => isReviewed(group, reviewed)) &&
+            !reviewed.workoutIds.every((id) =>
+              id === reviewed.bestWorkoutId
+                ? workoutsById.has(id)
+                : workoutsById.get(id)?.duplicateOf === reviewed.bestWorkoutId
+            )
+        ).length
+      }
+
       for (const group of duplicateGroups) {
+        if (reviewedGroups && !reviewedGroups.some((reviewed) => isReviewed(group, reviewed))) {
+          logger.log(`Skipping group with bestWorkoutId ${group.bestWorkoutId} (not reviewed)`)
+          continue
+        }
+
         // If specific targets are requested, skip groups that don't match
         if (targetBestWorkoutIds && !targetBestWorkoutIds.includes(group.bestWorkoutId)) {
           logger.log(`Skipping group with bestWorkoutId ${group.bestWorkoutId} (not in selection)`)

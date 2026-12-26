@@ -154,8 +154,8 @@
     saving.value = true
     try {
       if (availabilityForm.value) {
-        const saved = await saveAvailability(availabilityForm.value.getAvailability())
-        if (!saved) return
+        const days = availabilityForm.value.getChangedDays()
+        if (!days || !(await saveAvailability(days))) return
       }
 
       const values = {
@@ -214,7 +214,7 @@
     savingAvailability.value = true
     try {
       await $fetch<any, string & {}>('/api/availability', {
-        method: 'POST',
+        method: 'PATCH',
         body: { availability: days }
       })
       toast.add({ title: t.value('settings_availability_saved'), color: 'success' })

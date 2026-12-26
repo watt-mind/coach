@@ -34,11 +34,14 @@ async function mount() {
   const day = (dayOfWeek: number) =>
     vm.$.setupState.availability.find((d: any) => d.dayOfWeek === dayOfWeek)
   const save = () => {
-    vm.$.setupState.save()
-    const [saved] = wrapper.emitted('save')!.at(-1) as any[]
+    const saved = vm.$.setupState.getAvailability()
     return (dayOfWeek: number) => saved.find((d: any) => d.dayOfWeek === dayOfWeek)
   }
-  return { setup: vm.$.setupState, day, save }
+  const emitted = () => {
+    vm.$.setupState.save()
+    return wrapper.emitted('save')?.at(-1)?.[0]
+  }
+  return { setup: vm.$.setupState, day, save, emitted }
 }
 
 describe('AvailabilitySettings save', () => {
@@ -75,6 +78,22 @@ describe('AvailabilitySettings save', () => {
       })
     }
   })
+
+  it('saves only the days that were edited', async () => {
+    const { day, emitted } = await mount()
+    expect(emitted()).toEqual([])
+    day(2).slots[0].startTime = '08:00'
+    expect(emitted()).toEqual([expect.objectContaining({ dayOfWeek: 2, morning: true })])
+  })
+
+  it.each([{ duration: 0 }, { duration: '' }, { startTime: '' }])(
+    'does not save a session with %j',
+    async (change) => {
+      const { day, emitted } = await mount()
+      Object.assign(day(2).slots[0], change)
+      expect(emitted()).toBeUndefined()
+    }
+  )
 
   it('copies the flags of a day without slots to the weekdays', async () => {
     const { setup, day, save } = await mount()

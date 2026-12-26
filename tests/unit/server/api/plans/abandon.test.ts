@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   dispatchTask: vi.fn(),
   queued: vi.fn(),
   detach: vi.fn(),
+  endWeeks: vi.fn(),
   deleteWorkouts: vi.fn()
 }))
 
@@ -41,6 +42,7 @@ vi.mock('../../../../../server/utils/db', () => {
               }
             ]
     },
+    weeklyTrainingPlan: { updateMany: h.endWeeks },
     syncQueue: { createMany: h.queued }
   }
   return { prisma: { $transaction: async (run: any) => run(tx) } }
@@ -78,6 +80,20 @@ describe('POST /api/plans/:id/abandon', () => {
       expect.objectContaining({ operation: 'DELETE', payload: { externalId: '101' } })
     ])
     expect(h.dispatchTask).toHaveBeenCalledExactlyOnceWith('process-sync-queue', {})
+  })
+
+  it('ends the weeks generated for the plan from today on, and no others', async () => {
+    await abandon({})
+
+    expect(h.endWeeks).toHaveBeenCalledExactlyOnceWith({
+      where: {
+        userId: 'user-1',
+        status: 'ACTIVE',
+        weekEndDate: { gte: new Date('2026-01-05T00:00:00Z') },
+        planJson: { path: ['trainingPlanId'], equals: 'plan-1' }
+      },
+      data: { status: 'ARCHIVED' }
+    })
   })
 
   it.each(['ACTIVE', 'ARCHIVED'])('leaves an %s plan alone for draftOnly', async (status) => {

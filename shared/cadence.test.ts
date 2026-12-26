@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toCanonicalCadenceStream, workoutCadence } from './cadence'
+import { formatCadenceWithUnit, toCanonicalCadenceStream, workoutCadence } from './cadence'
 
 describe('toCanonicalCadenceStream', () => {
   it('doubles a one-leg run stream, standing samples included', () => {
@@ -43,3 +43,32 @@ it.each([
     expect(workoutCadence(workout, maxCadence)).toBe(maximum)
   }
 )
+describe('cadence of swims and Garmin runs (CW-1435)', () => {
+  it('labels a swim in strokes per minute', () => {
+    expect(formatCadenceWithUnit(32, 'Swim')).toBe('32 spm')
+  })
+
+  it('does not double the steps of a walk-heavy Garmin run', () => {
+    const run = (source: string, averageCadence: number, maxCadence?: number) => ({
+      type: 'Run',
+      source,
+      averageCadence,
+      maxCadence
+    })
+    expect(workoutCadence(run('garmin', 110), 110)).toBe(110)
+    expect(workoutCadence(run('garmin', 95, 170), 95)).toBe(95)
+    expect(workoutCadence(run('strava', 110), 110)).toBe(220)
+  })
+
+  it('doubles a run that was made from its Garmin file alone, which counts one foot', () => {
+    const run = { type: 'Run', source: 'garmin', averageCadence: 83, maxCadence: 96 }
+    expect(workoutCadence(run, 83)).toBe(166)
+    expect(workoutCadence(run, 96)).toBe(192)
+  })
+
+  it('doubles a maximum from the file next to a summary that counts both feet', () => {
+    const run = { type: 'Run', source: 'garmin', averageCadence: 112, maxCadence: 98 }
+    expect(workoutCadence(run, 112)).toBe(112)
+    expect(workoutCadence(run, 98)).toBe(196)
+  })
+})
