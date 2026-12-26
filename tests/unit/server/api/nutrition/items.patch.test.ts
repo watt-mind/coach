@@ -46,6 +46,15 @@ vi.mock('../../../../../server/utils/services/nutritionPlanService', () => ({
   nutritionPlanService: { reconcileLoggedMealsForDate: vi.fn() }
 }))
 
+vi.mock('../../../../../server/utils/nutrition/settings', () => ({
+  getUserNutritionSettings: vi.fn().mockResolvedValue({})
+}))
+
+vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../server/utils/date')>()),
+  getUserTimezone: vi.fn().mockResolvedValue('UTC')
+}))
+
 const getHandler = async () => {
   const mod = await import('../../../../../server/api/nutrition/[id]/items.patch')
   return mod.default
@@ -697,5 +706,18 @@ describe('PATCH /api/nutrition/:id/items', () => {
         fiber: 2
       })
     })
+  })
+
+  it('gives food added to a past day the time of its meal', async () => {
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(baseNutrition() as any)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(baseNutrition() as any)
+    const handler = await getHandler()
+
+    const result: any = await (handler as any)({
+      params: { id: '2026-07-21' },
+      body: { action: 'add', mealType: 'lunch', item: { name: 'Rice', logged_at: '' } }
+    })
+
+    expect(result.items[0].logged_at).toBe('2026-07-21T12:00:00.000Z')
   })
 })

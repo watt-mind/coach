@@ -1,13 +1,5 @@
 <template>
-  <UModal
-    v-model:open="isOpen"
-    :title="t('ai_logger_title')"
-    :ui="{
-      content: 'z-[9999]',
-      overlay: 'z-[9998]'
-    }"
-    :description="t('ai_logger_desc')"
-  >
+  <UModal v-model:open="isOpen" :title="t('ai_logger_title')" :description="t('ai_logger_desc')">
     <template #body>
       <div class="space-y-4">
         <UTextarea

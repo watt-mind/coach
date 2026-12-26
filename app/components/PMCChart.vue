@@ -293,8 +293,12 @@
     showExplanation.value = true
   }
 
+  // Only the answer for the latest selection may be shown
+  let latestRequest = 0
+
   // Fetch PMC data
   async function fetchPMCData() {
+    const request = ++latestRequest
     loading.value = true
     error.value = null
 
@@ -308,13 +312,15 @@
           query: { days: String(days) }
         })
       ])
+      if (request !== latestRequest) return
       pmcData.value = data
       rawWellnessEvents.value = eventData || []
     } catch (e: any) {
       console.error('Error fetching PMC data:', e)
+      if (request !== latestRequest) return
       error.value = errorText(e) || t.value('pmc_load_error')
     } finally {
-      loading.value = false
+      if (request === latestRequest) loading.value = false
     }
   }
 

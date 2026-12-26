@@ -905,6 +905,35 @@ describe('nutritionPlanService', () => {
       })
     })
 
+    it('gives a lunch logged in the evening to the lunch slot, not the slot of that hour', () => {
+      const slot = (slotName: string, from: string, to: string) => ({
+        type: 'DAILY_BASE',
+        windowKey: `DAILY_BASE:${slotName.toLowerCase()}`,
+        slotName,
+        startTime: `2026-03-02T${from}:00Z`,
+        endTime: `2026-03-02T${to}:00Z`
+      })
+      const windows = [slot('Lunch', '12:00', '13:00'), slot('Vacsi', '19:00', '21:00')]
+      const item = {
+        id: 'i1',
+        name: 'Rice',
+        mealType: 'lunch',
+        calories: 500,
+        at: new Date('2026-03-02T20:00:00Z')
+      }
+
+      const taken = windows.filter((window) =>
+        nutritionPlanService.matchLoggedItemToPlanMeal(
+          { windowType: window.windowKey },
+          windows,
+          [item],
+          new Set()
+        )
+      )
+
+      expect(taken.map((window) => window.slotName)).toEqual(['Lunch'])
+    })
+
     it('gives a meal logged when the next slot starts to that slot only', () => {
       const slot = (slotName: string, from: string, to: string) => ({
         type: 'DAILY_BASE',
@@ -1593,7 +1622,7 @@ describe('reconcileLoggedMealsForDate stale automatic completion (CW-832)', () =
     'clears a %s automatic match and refreshes locks',
     async (action) => {
       if (action === 'moved')
-        nutrition.breakfast = [{ id: 'food-1', logged_at: '2026-02-15T12:00:00Z' }]
+        nutrition.lunch = [{ id: 'food-1', logged_at: '2026-02-15T12:00:00Z' }]
       await reconcile()
       expect(meals[0]).toMatchObject({
         status: 'PLANNED',

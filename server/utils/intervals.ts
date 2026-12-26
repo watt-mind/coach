@@ -4,6 +4,7 @@ import { formatUserDate } from './date'
 import { roundToTwoDecimals, roundOptionalInt } from './number'
 import { mergeWorkoutTags } from './workout-tags'
 
+import { DEFAULT_WORKOUT_START_TIME } from './nutrition-domain/workout'
 import { WorkoutConverter } from './workout-converter'
 import { WorkoutParser } from './workout-parser'
 import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
@@ -495,11 +496,20 @@ export async function deleteIntervalsEvent(
   }
 }
 
+/** Without a start time, the event gets the one that fueling assumes. */
+function plannedWorkoutEvent(data: any) {
+  return {
+    ...data,
+    startTime: data.startTime || DEFAULT_WORKOUT_START_TIME,
+    category: 'WORKOUT'
+  }
+}
+
 export async function createIntervalsPlannedWorkout(
   integration: Integration,
   data: any
 ): Promise<IntervalsPlannedWorkout> {
-  return upsertIntervalsEvent(integration, { ...data, category: 'WORKOUT' }, 'POST')
+  return upsertIntervalsEvent(integration, plannedWorkoutEvent(data), 'POST')
 }
 
 export async function updateIntervalsPlannedWorkout(
@@ -507,7 +517,7 @@ export async function updateIntervalsPlannedWorkout(
   eventId: string,
   data: any
 ): Promise<IntervalsPlannedWorkout> {
-  return upsertIntervalsEvent(integration, { ...data, id: eventId, category: 'WORKOUT' }, 'PUT')
+  return upsertIntervalsEvent(integration, { ...plannedWorkoutEvent(data), id: eventId }, 'PUT')
 }
 
 export async function deleteIntervalsPlannedWorkout(

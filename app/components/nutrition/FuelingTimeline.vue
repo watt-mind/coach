@@ -35,7 +35,7 @@
         :fuel-state="getWorkoutFuelState(window.workout)"
         :settings="chartSettings"
         :dietary-constraints="dietaryConstraints ?? null"
-        @add="$emit('add', $event)"
+        @add="$emit('add', { ...$event, startTime: slotStart(window) })"
         @add-ai="$emit('addAi', $event)"
         @edit="$emit('edit', $event)"
       />
@@ -63,6 +63,11 @@
   }>()
 
   defineEmits(['add', 'addAi', 'edit'])
+
+  /** When a slot begins. The time between slots of a day without a plan has no time of its own. */
+  function slotStart(window: FuelingTimelineWindow & { slotName?: string }) {
+    return window.type !== 'DAILY_BASE' || window.slotName ? window.startTime : undefined
+  }
 
   const chartSettings = computed(() => ({
     sortLatestFirst: false,

@@ -6,6 +6,7 @@
   "failed_to_load_explanation": "No se pudo cargar la explicación. Inténtalo de nuevo.",
   "ftp_evolution_title": "Evolución del FTP",
   "ftp_no_data": "No hay datos de progresión",
+  "ftp_not_set": "No hay FTP definido. El gráfico muestra estimaciones de tus salidas.",
   "ftp_current": "Actual",
   "ftp_dataset_configured": "FTP configurado (W)",
   "ftp_dataset_estimated": "FTP estimado (W)",

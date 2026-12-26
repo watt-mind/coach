@@ -47,7 +47,13 @@
 
     <!-- What to eat next, beside what the day has so far. -->
     <div v-else class="grid gap-5 sm:grid-cols-2 sm:gap-8">
-      <NutritionNextFueling :feed="feed" :loading="loadingFeed && !feed" compact @log="logFood">
+      <NutritionNextFueling
+        :feed="feed"
+        :loading="loadingFeed && !feed"
+        compact
+        @log="logFood"
+        @stale="handleStaleFeed"
+      >
         <template #actions>
           <UButton
             to="/nutrition"
@@ -147,6 +153,7 @@
 
   const emit = defineEmits<{
     refresh: []
+    staleFeed: []
   }>()
 
   const { t } = useTranslate('dashboard')
@@ -188,6 +195,11 @@
     } finally {
       localLoadingFeed.value = false
     }
+  }
+
+  function handleStaleFeed() {
+    if (hasProvidedFeed.value) emit('staleFeed')
+    else void loadFeed()
   }
 
   onMounted(() => {

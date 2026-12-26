@@ -1,4 +1,10 @@
-import { MIN_BASELINE_READINGS, recoveryStatus, usualRange } from '~/utils/recovery-baseline'
+import {
+  inBaselineWindow,
+  MIN_BASELINE_READINGS,
+  recoveryStatus,
+  usualRange
+} from '~/utils/recovery-baseline'
+import { withSleepHours } from '~/utils/wellness'
 
 interface RecoveryReadingOptions {
   /** Every loaded record, at least as far back as the baseline window. */
@@ -12,7 +18,8 @@ export function useRecoveryReading(options: () => RecoveryReadingOptions) {
   const { getUserLocalDate } = useFormat()
 
   const records = computed(() =>
-    [...options().wellness]
+    options()
+      .wellness.map(withSleepHours)
       .filter((w) => w.hrv || w.restingHr || w.sleepHours)
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
   )
@@ -29,9 +36,8 @@ export function useRecoveryReading(options: () => RecoveryReadingOptions) {
 
   function lastReadings(key: 'hrv' | 'restingHr'): number[] {
     if (!latest.value) return []
-    return records.value
+    return inBaselineWindow(records.value, getUserLocalDate(), options().baselineDays)
       .filter((w) => w[key] && w.date <= latest.value.date)
-      .slice(-options().baselineDays)
       .map((w) => w[key])
   }
 

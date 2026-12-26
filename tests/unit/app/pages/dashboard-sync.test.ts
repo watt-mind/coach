@@ -8,6 +8,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import DashboardPage from '../../../../app/pages/dashboard.vue'
 import { useIntegrationStore } from '../../../../app/stores/integrations'
 import { useUserStore } from '../../../../app/stores/user'
+import { useRecommendationStore } from '../../../../app/stores/recommendations'
 
 // `t` from @tolgee/vue is used both as a plain function in templates
 // (`t('key')`) and as `t.value('key')` inside computed()/plain functions in
@@ -21,6 +22,11 @@ function makeTranslateStub() {
 vi.mock('@tolgee/vue', () => ({
   useTranslate: () => ({ t: makeTranslateStub() }),
   useTolgee: () => ({ value: { getLanguage: () => 'en' } })
+}))
+
+// Loaded only when it opens, which can be after the test
+vi.mock('../../../../app/components/WellnessModal.vue', () => ({
+  default: { render: () => null }
 }))
 
 // Captures the callbacks that both `app/stores/integrations.ts` and
@@ -69,10 +75,11 @@ mockNuxtImport('useUserRunsState', () => () => ({
 }))
 
 mockNuxtImport('useAnalytics', () => () => ({ trackWidgetClick: vi.fn() }))
+const athlete = vi.hoisted(() => ({ date: '2026-07-31' }))
 mockNuxtImport('useFormat', () => () => ({
   formatDate: vi.fn(() => ''),
-  formatDateUTC: vi.fn(() => ''),
-  getUserLocalDate: () => new Date('2026-07-31T00:00:00.000Z')
+  formatDateUTC: (date: Date) => date.toISOString().slice(0, 10),
+  getUserLocalDate: () => new Date(`${athlete.date}T00:00:00.000Z`)
 }))
 mockNuxtImport('useReleaseNotes', () => () => ({
   openReleaseModal: vi.fn()
@@ -350,5 +357,111 @@ describe('Dashboard sync completion forces profile refresh (CW-852)', () => {
     await mountPage()
 
     expect(fetchMock.mock.calls.some((call) => call[0] === '/api/profile/dashboard')).toBe(true)
+  })
+})
+
+describe('Dashboard left open', () => {
+  const fetchMock = vi.fn()
+  const urls = () => fetchMock.mock.calls.map(([url]) => url)
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    delete completedHandlers['ingest-fit-file']
+    athlete.date = '2026-07-31'
+    fetchMock.mockReset()
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/user/onboarding-status') return { activationComplete: true }
+      if (url === '/api/integrations/status') return { integrations: [] }
+      return null
+    })
+    ;(fetchMock as any).raw = vi.fn().mockResolvedValue({ _data: null })
+    vi.stubGlobal('$fetch', fetchMock)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('loads the new day when the tab comes back after midnight', async () => {
+    const wrapper = await mountPage()
+    const store = useRecommendationStore()
+    store.todayRecommendation = { id: 'yesterday' }
+    fetchMock.mockClear()
+
+    athlete.date = '2026-08-01'
+    const visibility = vi.spyOn(document, 'visibilityState', 'get')
+    for (const state of ['hidden', 'visible'] as const) {
+      visibility.mockReturnValue(state)
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+      await flushPromises()
+    }
+    visibility.mockRestore()
+
+    expect(urls()).toEqual(
+      expect.arrayContaining(['/api/recommendations/today', '/api/workouts/planned/today'])
+    )
+    expect(store.todayRecommendation).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('tries again when the new day could not be loaded', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const wrapper = await mountPage()
+    let online = false
+    fetchMock.mockImplementation(async (url: string) => {
+      if (!online) throw new Error('offline')
+      if (url === '/api/workouts/planned/today') return [{ id: 'ride', date: '2026-08-01' }]
+      return null
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    athlete.date = '2026-08-01'
+    vi.advanceTimersByTime(60_000)
+    await flushPromises()
+    expect(useRecommendationStore().todayWorkouts).toEqual([])
+
+    online = true
+    vi.advanceTimersByTime(60_000)
+    await flushPromises()
+    expect(useRecommendationStore().todayWorkouts).toHaveLength(1)
+
+    fetchMock.mockClear()
+    vi.advanceTimersByTime(60_000)
+    await flushPromises()
+    expect(urls()).toEqual([])
+    vi.mocked(console.error).mockRestore()
+    wrapper.unmount()
+  })
+
+  it('reloads after the wellness dialog closes', async () => {
+    const wrapper = await mountPage()
+    const vm = wrapper.vm as any
+    vm.showWellnessModal = true
+    await flushPromises()
+    fetchMock.mockClear()
+    vi.useFakeTimers()
+
+    vm.showWellnessModal = false
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(2500)
+
+    expect(urls()).toContain('/api/profile/dashboard')
+    wrapper.unmount()
+  })
+
+  it('reloads once after several imported files', async () => {
+    const wrapper = await mountPage()
+    fetchMock.mockClear()
+    vi.useFakeTimers()
+
+    // Not awaited: each resolves only after the wait
+    void fireCompleted('ingest-fit-file', {})
+    void fireCompleted('ingest-fit-file', {})
+    expect(urls()).toEqual([])
+    await vi.advanceTimersByTimeAsync(2500)
+
+    expect(urls().filter((url) => url === '/api/workouts/planned/today')).toHaveLength(1)
+    wrapper.unmount()
   })
 })

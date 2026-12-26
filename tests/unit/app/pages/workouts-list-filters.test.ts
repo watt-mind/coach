@@ -1,0 +1,72 @@
+// @vitest-environment nuxt
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import Page from '../../../../app/pages/workouts/index.vue'
+
+vi.mock('@tolgee/vue', async (importOriginal) => {
+  const translate = (key: string) => key
+  return {
+    ...(await importOriginal<typeof import('@tolgee/vue')>()),
+    useTranslate: () => ({ t: Object.assign(translate, { value: translate }) }),
+    useTolgee: () => ({ value: { getLanguage: () => 'en' } })
+  }
+})
+mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
+
+const workout = (id: string, type: string, date: string) => ({ id, type, date, title: id })
+
+describe('activity list filters', () => {
+  const fetchMock = vi.fn()
+
+  beforeEach(() => {
+    fetchMock
+      .mockReset()
+      .mockImplementation(async (url: string) =>
+        url === '/api/workouts'
+          ? [
+              workout('road', 'Ride', '2026-07-20T10:00:00Z'),
+              workout('indoor', 'VirtualRide', '2026-07-19T10:00:00Z'),
+              workout('gym', 'WeightTraining', '2005-01-01T10:00:00Z')
+            ]
+          : []
+      )
+    vi.stubGlobal('$fetch', fetchMock)
+  })
+
+  const mount = async () => {
+    const wrapper = await mountSuspended(Page, { shallow: true })
+    await flushPromises()
+    return wrapper.vm as any
+  }
+  const ids = (rows: any[]) => rows.map((row) => row.id)
+
+  it('takes a sport with its variants, and everything else as Other', async () => {
+    const vm = await mount()
+
+    vm.filterType = 'Ride'
+    expect(ids(vm.filteredWorkouts)).toEqual(['road', 'indoor'])
+    vm.filterType = 'Other'
+    expect(ids(vm.filteredWorkouts)).toEqual(['gym'])
+  })
+
+  it('reaches the first activity with All time', async () => {
+    const vm = await mount()
+
+    vm.selectedPeriod = 3650
+
+    expect(vm.workoutsInCurrentPeriod).toHaveLength(3)
+    expect(vm.workoutsInPreviousPeriod).toHaveLength(0)
+  })
+
+  it('drops the rows of the old tags when the new ones cannot be loaded', async () => {
+    const vm = await mount()
+    expect(vm.allWorkouts).toHaveLength(3)
+
+    fetchMock.mockRejectedValue(new Error('offline'))
+    vm.selectedWorkoutTags = ['race']
+    await flushPromises()
+
+    expect(vm.allWorkouts).toEqual([])
+  })
+})

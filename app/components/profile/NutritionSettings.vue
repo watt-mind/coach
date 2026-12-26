@@ -1413,7 +1413,46 @@
     { deep: true, immediate: true }
   )
 
+  // What the form calls the settings, to name the one the server refused
+  const fieldLabels: Record<string, string> = {
+    bmr: 'nutrition_form_bmr',
+    activityLevel: 'nutrition_form_activity_level',
+    baseCaloriesMode: 'nutrition_form_calories_mode',
+    nonExerciseBaseCalories: 'nutrition_form_manual_calories',
+    metabolicFloor: 'nutrition_form_metabolic_floor',
+    goalProfile: 'nutrition_form_goal_profile',
+    fuelState1Trigger: 'nutrition_form_trigger_if_lt',
+    fuelState1Min: 'nutrition_form_min_carbs_gkg',
+    fuelState1Max: 'nutrition_form_max_carbs_gkg',
+    fuelState2Trigger: 'nutrition_form_trigger_if_lt',
+    fuelState2Min: 'nutrition_form_min_carbs_gkg',
+    fuelState2Max: 'nutrition_form_max_carbs_gkg',
+    fuelState3Min: 'nutrition_form_min_carbs_gkg',
+    fuelState3Max: 'nutrition_form_max_carbs_gkg',
+    currentCarbMax: 'nutrition_form_carb_limit',
+    ultimateCarbGoal: 'nutrition_form_carb_goal',
+    carbScalingFactor: 'nutrition_form_carb_slope',
+    baseProteinPerKg: 'nutrition_form_protein',
+    baseFatPerKg: 'nutrition_form_fat',
+    preWorkoutWindow: 'nutrition_form_pre_window',
+    postWorkoutWindow: 'nutrition_form_post_window',
+    sweatRate: 'nutrition_form_sweat_rate',
+    quickAddVolumes: 'nutrition_form_quick_add_volumes',
+    sodiumTarget: 'nutrition_form_sodium'
+  }
+
   async function saveSettings() {
+    // Sizes out of range would be replaced by the usual ones without a word
+    const volumes = localSettings.value.quickAddVolumes
+    if (volumes.some((volume: number) => !(Number(volume) >= 50 && Number(volume) <= 2000))) {
+      toast.add({
+        title: t.value('nutrition_toast_save_failed_title'),
+        description: t.value('nutrition_toast_quick_add_range'),
+        color: 'error'
+      })
+      return
+    }
+
     const previousNutritionTrackingEnabled = localSettings.value.nutritionTrackingEnabled
     loading.value = true
     try {
@@ -1446,9 +1485,11 @@
       emit('saved')
     } catch (err: any) {
       localSettings.value.nutritionTrackingEnabled = previousNutritionTrackingEnabled
+      const label = fieldLabels[err?.data?.data?.[0]?.path?.[0]]
+      const reason = errorText(err) || tCommon.value('please_try_again')
       toast.add({
         title: t.value('nutrition_toast_save_failed_title'),
-        description: errorText(err) || tCommon.value('please_try_again'),
+        description: label ? `${t.value(label)}: ${reason}` : reason,
         color: 'error'
       })
     } finally {

@@ -21,7 +21,7 @@
     </template>
 
     <!-- Loading state -->
-    <div v-if="activityStore.loading" class="text-center py-8">
+    <div v-if="activityStore.loading && !activityStore.recentActivity" class="text-center py-8">
       <UIcon name="i-ph-circle-notch-bold" class="w-6 h-6 animate-spin inline text-primary" />
       <p class="text-sm text-muted mt-2">{{ t('recent_activity_loading') }}</p>
     </div>

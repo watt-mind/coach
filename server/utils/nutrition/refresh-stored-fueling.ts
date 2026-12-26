@@ -130,7 +130,8 @@ export async function refreshFuelingAfterImport<T>(
   }
 }
 
-async function refreshCompletedDays(userId: string, instants: Date[], action: string) {
+/** `refreshStoredFuelingPlans` for the local days of completed workouts. Never throws. */
+export async function refreshCompletedDays(userId: string, instants: Date[], action: string) {
   try {
     const timezone = await getUserTimezone(userId)
     const days = instants.map((instant) => getUserLocalDate(timezone, instant))

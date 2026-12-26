@@ -246,6 +246,32 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
     })
   })
 
+  it('loads the fueling again after a schedule change (CW-1410)', async () => {
+    const wrapper = await mountPage()
+    const page = proxyRefs((wrapper as any).setupState) as any
+    const old = { windows: [{ id: 'old' }] }
+    page.workoutFuelingPlan = old
+    page.dayNutrition = { fuelingPlan: old }
+    const answers: Array<(value: unknown) => void> = []
+    fetchMock.mockImplementation((url: string, options?: any) => {
+      if (options?.method === 'PATCH') {
+        return Promise.resolve({ workout: { date: '2026-08-01', startTime: '09:00' } })
+      }
+      if (url.endsWith('/fueling')) return new Promise((resolve) => answers.push(resolve))
+      return Promise.resolve(null)
+    })
+
+    await page.submitTime()
+    expect(page.fuelingPlan).toBeNull()
+    await page.submitTime()
+
+    answers[1]!({ fuelingPlan: { windows: [{ id: 'new' }] } })
+    await flushPromises()
+    answers[0]!({ fuelingPlan: old })
+    await flushPromises()
+    expect(page.fuelingPlan.windows).toEqual([{ id: 'new' }])
+  })
+
   describe('saving a structure', () => {
     const structured = (structureRevision: number, name = 'Loaded') =>
       buildWorkoutResponse({

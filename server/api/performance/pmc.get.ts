@@ -144,19 +144,7 @@ export default defineEventHandler(async (event) => {
   ])
 
   // Default end date is today (User Local Time @ UTC Midnight)
-  let endDate = getUserLocalDate(timezone)
-
-  // If we have data from "tomorrow" (timezone diff), extend the chart to include it
-  // But cap it at 48 hours to prevent showing far future dates
-  if (summary.day && summary.day > endDate) {
-    const lastUpdate = new Date(summary.day)
-    const maxDate = getUserLocalDate(timezone)
-    maxDate.setUTCDate(maxDate.getUTCDate() + 2) // Max 2 days ahead
-
-    if (lastUpdate < maxDate) {
-      endDate = lastUpdate
-    }
-  }
+  const endDate = getUserLocalDate(timezone)
 
   // Ensure we include the full end date by setting to end of day in UTC (since dates are UTC aligned)
   endDate.setUTCHours(23, 59, 59, 999)

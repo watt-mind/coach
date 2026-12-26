@@ -38,6 +38,7 @@ import {
 import { signChatMessages } from '../chat-files'
 import { denyCancelledApproval } from './approval-continuation'
 import { normalizeCoreMessagesForGemini } from './core-message-normalizer'
+import { askBeforeAddingAgain } from './kept-changes'
 import { extractMemoryCandidatesFromConversation } from './memory-extraction'
 import { findToolNameRepair } from './tool-call-repair'
 import { getToolResultError } from './tool-execution'
@@ -397,10 +398,12 @@ export function buildApprovedContinuationConfirmation(toolName: string, result: 
     return `I couldn't complete ${toolName.replaceAll('_', ' ')}: ${error}`
   }
 
-  const baseMessage =
+  const message =
     typeof result?.message === 'string' && result.message.trim().length > 0
       ? result.message.trim()
       : `Completed ${toolName.replaceAll('_', ' ')}.`
+  const warning = typeof result?.warning === 'string' ? result.warning.trim() : ''
+  const baseMessage = warning ? `${message}\n\n${warning}` : message
 
   const totals = result?.totals
   if (!totals || typeof totals !== 'object') {
@@ -1255,7 +1258,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       const skillSelection = expandSkillSelectionForRequest(routedSkillSelection, content || '')
       ensureTurnNotAborted()
       const { tools, selectedToolNames, systemInstruction } = await buildTurnExecutionSkillConfig({
-        allTools,
+        allTools: askBeforeAddingAgain(allTools, lastMessage?.metadata?.keptAdditions),
         baseSystemInstruction: finalSystemInstruction,
         skillSelection,
         aiRequireToolApproval: !!aiSettings?.aiRequireToolApproval,
@@ -2303,7 +2306,8 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
 
               if (aiSettings.aiMemoryEnabled && skillSelection.extractMemories && content?.trim()) {
                 const existingMemories = await userMemoryService.listMemories({
-                  userId: turn.userId
+                  userId: turn.userId,
+                  visibleInRoom: turn.roomId
                 })
                 const extraction = await extractMemoryCandidatesFromConversation({
                   userId: turn.userId,

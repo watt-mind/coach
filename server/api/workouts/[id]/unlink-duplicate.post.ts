@@ -1,5 +1,6 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { refreshCompletedDays } from '../../../utils/nutrition/refresh-stored-fueling'
 import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
 import { dispatchTask } from '../../../utils/task-dispatcher'
 
@@ -99,6 +100,8 @@ export default defineEventHandler(async (event) => {
       })
       await completeLinkedPlan(tx, workout.plannedWorkoutId)
     })
+
+    await refreshCompletedDays(userId, [workout.date], 'WorkoutUnlinkDuplicate')
 
     // The merge gave this workout's records to the primary.
     await dispatchTask(

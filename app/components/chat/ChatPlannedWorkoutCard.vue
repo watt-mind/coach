@@ -3,6 +3,7 @@
 
   import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
   import { useTranslate } from '@tolgee/vue'
+  import { isFailedToolResult } from '~/utils/chat-message-state'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
   import { getStepRepeats } from '~/utils/workout-analytics'
@@ -73,6 +74,8 @@
     const response = props.response || {}
     return response.run_id || response.taskId || null
   })
+
+  const isFailed = computed(() => isFailedToolResult(props.response))
 
   const structureEnqueueFailed = computed(() => {
     return (
@@ -259,7 +262,7 @@
   })
 
   const operationStatusText = computed(() => {
-    if (props.response?.success === false) {
+    if (isFailed.value) {
       return props.response?.error || t.value('planned_op_failed')
     }
 
@@ -283,7 +286,7 @@
   )
 
   const isOperationComplete = computed(() => {
-    if (props.response?.success === false) return false
+    if (isFailed.value) return false
     if (structureEnqueueFailed.value) return true
     if (runError.value || pollError.value) return false
     if (runStatus.value && ACTIVE_RUN_STATUSES.has(runStatus.value)) return false
@@ -294,7 +297,7 @@
   })
 
   const showStatusLine = computed(() => {
-    if (props.response?.success === false) return true
+    if (isFailed.value) return true
     if (structureEnqueueFailed.value) return true
     if (runError.value || pollError.value) return true
     if (runStatus.value && ACTIVE_RUN_STATUSES.has(runStatus.value)) return true
@@ -684,11 +687,7 @@
         <div
           v-if="showStatusLine && (operationStatusText || isPolling)"
           class="text-xs mt-1"
-          :class="
-            props.response?.success === false || structureEnqueueFailed
-              ? 'text-error'
-              : 'text-success'
-          "
+          :class="isFailed || structureEnqueueFailed ? 'text-error' : 'text-success'"
         >
           <span v-if="isJobRunning" class="inline-flex items-center gap-1.5">
             <UIcon name="i-ph-circle-notch-bold" class="w-3 h-3 animate-spin" />

@@ -79,21 +79,27 @@ function slotFit(window: any, item: any) {
 }
 
 /**
- * The one daily slot that a logged item belongs to: of those open at its time the one whose name
- * fits best, and of equal ones the one that started last.
+ * The one daily slot that a logged item belongs to. A slot of the meal the athlete chose wins over
+ * the time of the item. Else it is, of those open at its time, the one whose name fits best, and of
+ * equal ones the one that started last.
  */
 function slotOfLoggedItem(windows: any[], item: any) {
   const startOf = (window: any) => new Date(window.startTime).getTime()
-  return windows
-    .filter(
-      (window) =>
-        window?.type === 'DAILY_BASE' &&
-        item.at >= new Date(window.startTime) &&
-        item.at <= new Date(window.endTime)
-    )
+  const distance = (window: any) =>
+    Math.max(startOf(window) - item.at, item.at - new Date(window.endTime).getTime(), 0)
+  const daily = windows.filter((window) => window?.type === 'DAILY_BASE')
+  const ofChosenMeal =
+    item.mealType === 'snacks' ? [] : daily.filter((window) => slotFit(window, item) >= 2)
+
+  return (ofChosenMeal.length ? ofChosenMeal : daily.filter((window) => distance(window) === 0))
     .map((window) => ({ window, fit: slotFit(window, item) }))
     .filter(({ fit }) => fit > 0)
-    .sort((a, b) => b.fit - a.fit || startOf(b.window) - startOf(a.window))[0]?.window
+    .sort(
+      (a, b) =>
+        b.fit - a.fit ||
+        distance(a.window) - distance(b.window) ||
+        startOf(b.window) - startOf(a.window)
+    )[0]?.window
 }
 
 function normalizeIngredientName(value: unknown) {
@@ -1000,16 +1006,16 @@ export const nutritionPlanService = {
       loggedItems.find((item: any) => {
         if (!item?.id || usedIds.has(item.id)) return false
         if (!(item.at instanceof Date) || Number.isNaN(item.at.getTime())) return false
-        if (item.at < start || item.at > end) return false
         // Plain water is not a meal. A drink with nutrients in it can be one.
         const hasNutrients = ['calories', 'carbs', 'protein', 'fat'].some(
           (key) => Number(item[key]) > 0
         )
         if (!hasNutrients && isHydrationLikeItem(item)) return false
 
-        return (
-          relevantWindow.type !== 'DAILY_BASE' || slotOfLoggedItem(windows, item) === relevantWindow
-        )
+        if (relevantWindow.type === 'DAILY_BASE') {
+          return slotOfLoggedItem(windows, item) === relevantWindow
+        }
+        return item.at >= start && item.at <= end
       }) || null
     )
   },

@@ -77,6 +77,44 @@ describe('PlanDashboard generation results', () => {
   })
 })
 
+it('moves a workout past another one of its day (CW-1410)', async () => {
+  const fetchMock = vi.fn().mockResolvedValue([])
+  vi.stubGlobal('$fetch', fetchMock)
+  toastAdd.mockClear()
+  const day = (date: number) => `2026-03-${date}T00:00:00.000Z`
+  const workouts = [
+    { id: 'morning', date: day(16) },
+    { id: 'evening', date: day(16) },
+    { id: 'tuesday', date: day(17) }
+  ]
+  const week = { id: 'week-1', weekNumber: 1, startDate: day(16), endDate: day(22), workouts }
+  const wrapper = await mountSuspended(PlanDashboard, {
+    shallow: true,
+    props: {
+      plan: { id: 'plan-1', blocks: [{ id: 'block-1', type: 'BASE', weeks: [week] }] } as any
+    }
+  })
+  const vm = wrapper.vm as any
+  vm.selectedBlockId = 'block-1'
+  vm.selectedWeekId = 'week-1'
+
+  expect(vm.findStepTarget(1, -1)).toBeUndefined()
+  await vm.moveWorkout('morning', vm.visibleWorkouts[1])
+  expect(toastAdd).not.toHaveBeenCalled()
+
+  await vm.moveByStep(0, 1)
+  const moves = fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/move'))
+  expect(moves).toEqual([
+    [
+      '/api/workouts/planned/morning/move',
+      {
+        method: 'POST',
+        body: { targetDate: day(17), targetWorkoutId: 'tuesday', sourceDate: day(16) }
+      }
+    ]
+  ])
+})
+
 it('saves a changed weekly volume but ignores an emptied field (CW-1196)', async () => {
   const fetchMock = vi.fn().mockResolvedValue([])
   vi.stubGlobal('$fetch', fetchMock)

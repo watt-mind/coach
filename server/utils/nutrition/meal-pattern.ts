@@ -1,9 +1,7 @@
-export const DEFAULT_MEAL_TIMES: Record<'breakfast' | 'lunch' | 'dinner' | 'snacks', string> = {
-  breakfast: '07:00',
-  lunch: '12:00',
-  dinner: '18:00',
-  snacks: '15:00'
-}
+import { DEFAULT_MEAL_TIMES, MEAL_ALIASES, type MealType } from '../../../shared/meal-slot'
+import { formatUserDate } from '../date'
+
+export { DEFAULT_MEAL_TIMES, mealTypeForSlotName } from '../../../shared/meal-slot'
 
 /**
  * The time an athlete has scheduled for a slot they named themselves.
@@ -30,26 +28,6 @@ export function pickSlotScheduledTime(slotName: string, mealPattern: unknown): s
   return hit?.time || null
 }
 
-const MEAL_ALIASES: Record<string, string[]> = {
-  breakfast: ['breakfast', 'morning'],
-  lunch: ['lunch', 'noon', 'midday'],
-  dinner: ['dinner', 'supper', 'evening'],
-  snacks: ['snack', 'snacks']
-}
-
-/** The meal a pattern slot stands for, or null for a name that does not say. */
-export function mealTypeForSlotName(name: unknown) {
-  const words = String(name || '')
-    .toLowerCase()
-    .split(/[^a-z]+/)
-  // Snacks first: "Evening snack" is a snack.
-  return (
-    (['snacks', 'breakfast', 'lunch', 'dinner'] as const).find((type) =>
-      MEAL_ALIASES[type]!.some((alias) => words.includes(alias))
-    ) ?? null
-  )
-}
-
 export function pickMealScheduledTime(
   mealType: 'breakfast' | 'lunch' | 'dinner' | 'snacks',
   mealPattern: unknown
@@ -67,7 +45,7 @@ export function pickMealScheduledTime(
   const aliasHit = pattern.find((slot) => {
     if (typeof slot?.name !== 'string') return false
     const n = slot.name.toLowerCase()
-    return MEAL_ALIASES[normalizedType]?.some((alias) => n.includes(alias))
+    return MEAL_ALIASES[normalizedType as MealType]?.some((alias) => n.includes(alias))
   })
   if (aliasHit?.time) return aliasHit.time
 
@@ -76,4 +54,33 @@ export function pickMealScheduledTime(
   if (byIndex?.time) return byIndex.time
 
   return DEFAULT_MEAL_TIMES[mealType]
+}
+
+/** How far from its scheduled time a meal logged now still counts as eaten now. */
+const EATEN_NOW_WINDOW_MINUTES = 120
+
+const minutesOfDay = (time: string) => {
+  const [hours = 0, minutes = 0] = time.split(':').map(Number)
+  return hours * 60 + minutes
+}
+
+/**
+ * The time of an entry that states none. A snack, or a meal logged around its usual time today, was
+ * eaten about now. Anything else, such as breakfast logged in the evening, keeps the schedule.
+ */
+export function pickUnstatedMealTime(params: {
+  mealType: MealType
+  mealPattern: unknown
+  dateStr: string
+  timezone: string
+}) {
+  const scheduled = pickMealScheduledTime(params.mealType, params.mealPattern)
+  const now = new Date()
+  if (formatUserDate(now, params.timezone) !== params.dateStr) return scheduled
+
+  const localTime = formatUserDate(now, params.timezone, 'HH:mm')
+  const distance = Math.abs(minutesOfDay(localTime) - minutesOfDay(scheduled))
+  return params.mealType === 'snacks' || distance <= EATEN_NOW_WINDOW_MINUTES
+    ? localTime
+    : scheduled
 }

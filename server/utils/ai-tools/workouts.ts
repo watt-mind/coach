@@ -749,7 +749,13 @@ export const workoutTools = (
       training_load: z.number().nullable().optional().describe('Training load value'),
       tss: z.number().nullable().optional().describe('Training Stress Score'),
       rpe: z.number().int().min(1).max(10).optional().describe('Rate of perceived exertion (1-10)'),
-      feel: z.number().int().min(1).max(10).optional().describe('How the workout felt (1-10)')
+      feel: z
+        .number()
+        .int()
+        .min(1)
+        .max(5)
+        .optional()
+        .describe('How the athlete felt: 1 = very weak, 5 = very strong')
     }),
     needsApproval: async () => true,
     execute: async ({
@@ -776,7 +782,8 @@ export const workoutTools = (
       try {
         const extra: Record<string, any> = {}
         if (rpe !== undefined) extra.rpe = rpe
-        if (feel !== undefined) extra.feel = feel
+        // Approvals prepared while this tool asked for 1 to 10 can still hold a higher number.
+        if (feel !== undefined) extra.feel = feel > 5 ? Math.round(feel / 2) : feel
 
         const parsedDate = date === undefined ? undefined : parseWorkoutInstant(date, timezone)
         if (parsedDate && Number.isNaN(parsedDate.getTime())) {

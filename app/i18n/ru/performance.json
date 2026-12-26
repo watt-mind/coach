@@ -6,6 +6,7 @@
   "failed_to_load_explanation": "Не удалось загрузить пояснение. Попробуйте ещё раз.",
   "ftp_evolution_title": "Динамика FTP",
   "ftp_no_data": "Нет данных о прогрессе",
+  "ftp_not_set": "FTP не задан. На графике показаны оценки по вашим поездкам.",
   "ftp_current": "Текущий",
   "ftp_dataset_configured": "Заданный FTP (Вт)",
   "ftp_dataset_estimated": "Расчётный FTP (Вт)",

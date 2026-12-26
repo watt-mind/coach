@@ -237,7 +237,7 @@ It has multiple lines.
       const [, requestInit] = fetchMock.mock.calls[0]!
       const body = JSON.parse(String(requestInit?.body || '{}'))
 
-      expect(body.start_date_local).toBe('2026-03-16T06:00:00')
+      expect(body.start_date_local).toBe('2026-03-16T10:00:00')
       expect(body.duration).toBe(4200)
       expect(body.tss).toBe(52)
       expect(body.category).toBe('WORKOUT')

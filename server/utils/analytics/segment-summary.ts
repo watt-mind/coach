@@ -20,6 +20,8 @@ export interface SegmentSummaryResult {
   averageHr: number | null
   maxHr: number | null
   averageCadence: number | null
+  /** m/s, like the stored average speed of a workout */
+  averageSpeed: number | null
   durationSec: number
   distanceMeters: number
   elevationGain: number
@@ -134,6 +136,7 @@ export function calculateSegmentMetricsFromStreams(
     averageHr: average(segmentHr),
     maxHr: max(segmentHr),
     averageCadence: average(segmentCadence),
+    averageSpeed: durationSec > 0 && distanceMeters > 0 ? distanceMeters / durationSec : null,
     durationSec,
     distanceMeters,
     elevationGain: Math.round(elevationGain),
@@ -206,6 +209,7 @@ export async function calculateSegmentSummary(
       averageHr: null,
       maxHr: null,
       averageCadence: null,
+      averageSpeed: null,
       durationSec: 0,
       distanceMeters: 0,
       elevationGain: 0,

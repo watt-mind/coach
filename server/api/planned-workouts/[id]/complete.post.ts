@@ -3,12 +3,14 @@ import { z } from 'zod'
 import { requireAuth } from '../../../utils/auth-guard'
 import { publishActivityEvent } from '../../../utils/activity-realtime'
 import {
+  assertSameDayAsPlan,
   linkWorkoutToPlannedWorkout,
   publishLinkEvents
 } from '../../../utils/planned-workout-linking'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
+import { getUserTimezone } from '../../../utils/date'
 import { runSerializable } from '../../../utils/serializable-transaction'
 
 defineRouteMeta({
@@ -96,14 +98,19 @@ export default defineEventHandler(async (event) => {
     let updatedPlannedWorkout
 
     if (body.workoutId) {
+      const timezone = await getUserTimezone(userId)
       const linked = await runSerializable(async (tx) => {
-        const workout = await tx.workout.findFirst({ where: { id: body.workoutId, userId } })
-        if (!workout) {
+        const [workout, currentPlan] = await Promise.all([
+          tx.workout.findFirst({ where: { id: body.workoutId, userId } }),
+          tx.plannedWorkout.findFirst({ where: { id: plannedWorkoutId, userId } })
+        ])
+        if (!workout || !currentPlan) {
           throw createError({
             statusCode: 404,
-            message: 'Workout not found'
+            message: workout ? 'Planned workout not found' : 'Workout not found'
           })
         }
+        assertSameDayAsPlan(workout, currentPlan, timezone)
         return {
           previousPlannedWorkoutId: workout.plannedWorkoutId,
           ...(await linkWorkoutToPlannedWorkout(tx, workout, plannedWorkoutId))

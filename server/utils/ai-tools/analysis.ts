@@ -36,20 +36,15 @@ const estimateTssFromWorkoutType = (durationMinutes: number, type?: string | nul
   return roundToOne((durationMinutes / 60) * hourlyTss)
 }
 
-const resolveWorkoutTss = (workout: {
+/** Only for planned workouts: a completed one without a load counts as 0, as in the app. */
+const resolvePlannedTss = (workout: {
   tss?: number | null
-  trainingLoad?: number | null
-  hrLoad?: number | null
-  trimp?: number | null
   durationSec?: number | null
   type?: string | null
 }) => {
   if (typeof workout.tss === 'number' && Number.isFinite(workout.tss)) {
     return workout.tss
   }
-
-  const load = getStressScore(workout)
-  if (load > 0) return load
 
   if (typeof workout.durationSec === 'number' && workout.durationSec > 0) {
     return estimateTssFromWorkoutType(workout.durationSec / 60, workout.type)
@@ -197,7 +192,7 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
         })
       ).map((workout) => ({
         date: getUserLocalDate(timezone, workout.date),
-        tss: resolveWorkoutTss(workout)
+        tss: getStressScore(workout)
       }))
 
       const givenWorkloads = (planned_workouts || [])
@@ -243,7 +238,7 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
               })
             ).map((workout) => ({
               date: workout.date,
-              tss: resolveWorkoutTss(workout)
+              tss: resolvePlannedTss(workout)
             }))
           : []
 

@@ -453,6 +453,16 @@ describe('buildApprovedContinuationConfirmation', () => {
     expect(result).toContain('2150ml water')
   })
 
+  it('keeps the warning of a saved change', () => {
+    expect(
+      buildApprovedContinuationConfirmation('update_sport_settings', {
+        success: true,
+        message: 'Sport profile updated.',
+        warning: 'The power zones did NOT follow the new threshold.'
+      })
+    ).toBe('Sport profile updated.\n\nThe power zones did NOT follow the new threshold.')
+  })
+
   it('never confirms a failed result', () => {
     expect(
       buildApprovedContinuationConfirmation('update_workout_notes', { error: 'Workout not found' })

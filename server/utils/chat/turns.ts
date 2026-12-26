@@ -124,6 +124,7 @@ export function isMutatingChatTool(toolName: string) {
     toolName === 'set_planned_workout_structure' ||
     toolName === 'modify_training_plan_structure' ||
     toolName === 'save_to_workout_library' ||
+    toolName.startsWith('accept_') ||
     toolName.startsWith('create_') ||
     toolName.startsWith('record_') ||
     toolName.startsWith('update_') ||

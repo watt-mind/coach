@@ -93,6 +93,7 @@
                         :loading="loadingActiveFeed && !activeFeed"
                         @log="logFood"
                         @ideas="openAiHelper"
+                        @stale="refreshActiveFeed"
                       />
                       <template #fallback>
                         <USkeleton class="h-40 w-full" />
@@ -374,7 +375,6 @@
   import { chartAlpha } from '~/utils/chart-colors'
   import { format, parseISO, addDays, startOfWeek, subDays } from 'date-fns'
   import { useTranslate } from '@tolgee/vue'
-  import { useDocumentVisibility } from '@vueuse/core'
   import RecoveryContextSlideover from '~/components/recovery/RecoveryContextSlideover.vue'
   import { getCalendarActivities } from '~/utils/calendar'
   import {
@@ -516,9 +516,7 @@
     refresh()
   }
 
-  watch(useDocumentVisibility(), (visibility) => {
-    if (visibility === 'visible') syncToday()
-  })
+  useLocalDay(syncToday)
 
   function logFood(window: any) {
     syncToday()
@@ -681,6 +679,15 @@
       loadErrors.value.push(t.value(errorKey))
     } finally {
       if (isLoading) isLoading.value = false
+    }
+  }
+
+  /** The window on screen ran out. What is shown stays when the new one can't be loaded. */
+  async function refreshActiveFeed() {
+    try {
+      activeFeed.value = await $fetch<any, string & {}>('/api/nutrition/active-feed')
+    } catch (error) {
+      console.error('Failed to refresh the next fueling window:', error)
     }
   }
 
