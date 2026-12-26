@@ -3,6 +3,7 @@ import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/hea
 import { prescribedStepLength } from '../../shared/planned-step-distance'
 import { powerZoneTargetWatts, zoneTargetBounds } from '../../shared/step-zone-targets'
 import { ensureValidGarminToken } from './garmin'
+import { sportFamily } from '../../shared/sport-family'
 
 export type GarminTargetThresholds = {
   ftp?: number
@@ -792,7 +793,7 @@ export function mapSportToGarmin(type: string): string {
   if (lower.includes('swim')) return 'LAP_SWIMMING'
   if (lower.includes('yoga')) return 'YOGA'
   if (lower.includes('pilates')) return 'PILATES'
-  if (lower.includes('strength') || lower.includes('weight')) return 'STRENGTH_TRAINING'
+  if (sportFamily(normalized) === 'Strength') return 'STRENGTH_TRAINING'
   if (lower.includes('run')) return 'RUNNING'
   // `VirtualSki` is no virtual ride
   if (lower.includes('ski')) return 'GENERIC'

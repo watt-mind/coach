@@ -1,0 +1,32 @@
+// @vitest-environment nuxt
+
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { describe, expect, it, vi } from 'vitest'
+import ExercisesPage from '../../../../app/pages/library/exercises/index.vue'
+
+vi.mock('@tolgee/vue', async () => {
+  const { ref } = await import('vue')
+  return {
+    useTranslate: () => {
+      const t = ref((key: string) => key) as any
+      return { t }
+    },
+    useTolgee: () => ({ value: { getLanguage: () => 'en' } })
+  }
+})
+
+describe('strength exercise library', () => {
+  it('edits an exercise from before set rows with its prescription', async () => {
+    const page = await mountSuspended(ExercisesPage, {
+      shallow: true,
+      global: { mocks: { $t: (key: string) => key } }
+    })
+    const legacy = { id: 'a', title: 'Row', sets: 3, reps: '8', weight: '40 kg', setRows: null }
+
+    const form = (page.vm as any).mapExerciseToForm(legacy)
+
+    expect(form).toMatchObject({ prescriptionMode: 'reps', loadMode: 'weight_kg' })
+    expect(form.setRows).toHaveLength(3)
+    expect(form.setRows[0]).toMatchObject({ value: '8', loadValue: '40 kg' })
+  })
+})

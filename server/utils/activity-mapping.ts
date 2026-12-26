@@ -287,6 +287,7 @@ export function normalizeGarminActivityType(activityType: string | null | undefi
     STRENGTH_TRAINING: 'WeightTraining',
     ELLIPTICAL: 'Elliptical',
     YOGA: 'Yoga',
+    PILATES: 'Pilates',
     TENNIS: 'Tennis',
     SOCCER: 'Soccer',
     AMERICAN_FOOTBALL: 'Football'

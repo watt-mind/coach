@@ -452,6 +452,7 @@
   "editor_no_more_title": "追加できる指標はありません",
   "editor_no_more_desc": "このエクササイズには追加可能な指標がすべて設定されています。",
   "editor_notes_placeholder": "手順、フォームのコツ、代替エクササイズ...",
+  "editor_block_name_required": "ブロック{number}（{block}）に名前のないエクササイズがあります。名前を入力するか削除してください。",
   "editor_name_required": "ライブラリに保存するにはエクササイズ名が必要です",
   "editor_pick_or_create": "既存のエクササイズを選ぶか、新しく作成してください。",
   "editor_parameters": "パラメータ",

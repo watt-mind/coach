@@ -1733,7 +1733,28 @@
     return cleaned
   }
 
-  function cleanBlock(block: StrengthBlock) {
+  /** Anything somebody entered for an exercise, apart from its name. */
+  function hasStepContent(step: StrengthBlockStep) {
+    const rows = step.setRows || []
+    return [
+      step.libraryExerciseId,
+      step.notes,
+      step.videoUrl,
+      step.movementPattern,
+      step.intent,
+      step.defaultRest,
+      ...rows.flatMap((row) => [row.value, row.loadValue, row.restOverride])
+    ].some((value) => String(value || '').trim())
+  }
+
+  function cleanBlock(block: StrengthBlock, blockIndex: number) {
+    // A nameless exercise is dropped, which must not lose what was entered for it
+    if (block.steps.some((step) => !String(step.name || '').trim() && hasStepContent(step))) {
+      const title = String(block.title || '').trim() || defaultBlockTitle(block.type)
+      throw new Error(
+        t.value('editor_block_name_required', { number: blockIndex + 1, block: title })
+      )
+    }
     const cleanedSteps = block.steps.map(cleanStep).filter(Boolean) as any[]
     return {
       id: block.id,
