@@ -60,7 +60,11 @@ defineRouteMeta({
                   systolic: { type: 'integer', nullable: true },
                   stress: { type: 'integer', nullable: true },
                   mood: { type: 'integer', nullable: true },
-                  vo2max: { type: 'number', nullable: true }
+                  vo2max: { type: 'number', nullable: true },
+                  fatigue: { type: 'integer', nullable: true },
+                  bodyFat: { type: 'number', nullable: true },
+                  respiration: { type: 'number', nullable: true },
+                  skinTemp: { type: 'number', nullable: true }
                 }
               }
             }
@@ -118,7 +122,11 @@ export default defineEventHandler(async (event) => {
         systolic: true,
         stress: true,
         mood: true,
-        vo2max: true
+        vo2max: true,
+        fatigue: true,
+        bodyFat: true,
+        respiration: true,
+        skinTemp: true
       }
     }),
     prisma.dailyMetric.findMany({
@@ -199,7 +207,11 @@ export default defineEventHandler(async (event) => {
       systolic: w.systolic,
       stress: w.stress,
       mood: w.mood,
-      vo2max: w.vo2max
+      vo2max: w.vo2max,
+      fatigue: w.fatigue,
+      bodyFat: w.bodyFat,
+      respiration: w.respiration,
+      skinTemp: w.skinTemp
     })
   }
 

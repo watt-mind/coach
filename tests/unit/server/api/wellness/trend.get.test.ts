@@ -281,4 +281,25 @@ describe('GET /api/wellness/trend', () => {
 
     expect(result[0]).toMatchObject({ date: '2026-03-11', vo2max: 52.5 })
   })
+
+  it('returns the readings that the Today card draws trends from', async () => {
+    const readings = { fatigue: 8, bodyFat: 15.5, respiration: 14, skinTemp: 33.2 }
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+      { id: 'w1', date: new Date('2026-12-20T00:00:00Z'), ...readings }
+    ] as any)
+    vi.mocked(prisma.dailyMetric.findMany).mockResolvedValue([])
+
+    const handler = (await import('../../../../../server/api/wellness/trend.get')).default
+    const result = await (handler as any)({
+      query: { startDate: '2026-12-20', endDate: '2026-12-20' }
+    })
+
+    expect(result[0]).toMatchObject(readings)
+    expect(vi.mocked(wellnessRepository.getForUser).mock.lastCall![1]!.select).toMatchObject({
+      fatigue: true,
+      bodyFat: true,
+      respiration: true,
+      skinTemp: true
+    })
+  })
 })

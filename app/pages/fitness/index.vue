@@ -420,16 +420,11 @@
     (useFetch as any)('/api/performance/ftp-evolution', {
       query: computed(() => ({
         includeEstimates: false,
-        months:
-          selectedPeriod.value === 'YTD'
-            ? 'YTD'
-            : selectedPeriod.value === ALL_TIME
-              ? 'ALL'
-              : Math.ceil(
-                  (typeof selectedPeriod.value === 'string'
-                    ? parseInt(selectedPeriod.value)
-                    : selectedPeriod.value) / 30
-                )
+        ...(selectedPeriod.value === 'YTD'
+          ? { months: 'YTD' }
+          : selectedPeriod.value === ALL_TIME
+            ? { months: 'ALL' }
+            : { days: selectedPeriod.value })
       }))
     }),
     (useFetch as any)('/api/goals'),

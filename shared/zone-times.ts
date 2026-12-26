@@ -15,18 +15,12 @@ export function isValidHeartRate(value: unknown): value is number {
  * Get zone index for a value given zone definitions
  */
 export function getZoneIndex(value: number, zones: Zone[]): number {
-  for (let i = 0; i < zones.length; i++) {
-    if (value >= zones[i]!.min && value <= zones[i]!.max) {
-      return i
-    }
-  }
-
-  // If value is above all zones, put it in the highest zone
-  if (zones.length > 0 && value > zones[zones.length - 1]!.max) {
-    return zones.length - 1
-  }
-
-  return -1
+  const first = zones[0]
+  if (!first || value < first.min) return -1
+  // By the upper bound alone, as `identifyZone` does: 110.5 W lies between 110 and 111.
+  const index = zones.findIndex((zone) => value <= zone.max)
+  // Above all zones counts in the highest one
+  return index === -1 ? zones.length - 1 : index
 }
 
 /**

@@ -207,6 +207,7 @@
   "bests_summary_swimming": "Schwimmen",
   "chart_load_failed": "Die Leistungskurve konnte nicht geladen werden",
   "chart_empty": "Noch keine Daten",
+  "chart_last_near_best": "Letzte Leistung nahe der Bestmarke: {time}",
   "chart_power": "Leistung",
   "chart_heart_rate": "Herzfrequenz",
   "ftp_message_aging": "Die FTP-Schätzung wird älter; plane bald eine Schwellenbelastung zur Überprüfung.",
