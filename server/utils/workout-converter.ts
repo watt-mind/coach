@@ -1555,7 +1555,10 @@ export const WorkoutConverter = {
           name = name.replace(NAMED_AMOUNT, (text, digits, rawUnit) => {
             const unit = rawUnit.toLowerCase()
             if (/^(mi(les?)?|y.*)$/.test(unit)) return `${digits}-${rawUnit}`
-            const amount = Number(digits.replace(',', '.'))
+            const isThousands = unit === 'm' && /^[1-9][.,]\d{3}$/.test(digits)
+            const amount = Number(
+              digits.replace(isThousands ? /[.,]/ : ',', isThousands ? '' : '.')
+            )
             const meters =
               /^(k|mt)/.test(unit) || unit === 'm' ? amount * (unit === 'km' ? 1000 : 1) : 0
             const perUnit =
@@ -1574,6 +1577,9 @@ export const WorkoutConverter = {
             return text
           })
         }
+
+        // The first percentage on the line is read as the target, but not with a space in it.
+        if (workout.exactTargets) name = name.replace(/(\d)%/g, '$1 %')
 
         if (isRun && name) {
           name = name

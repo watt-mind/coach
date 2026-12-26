@@ -1,5 +1,5 @@
 import { knownIntake } from '../../shared/nutrition-intake'
-import { storedActivityTypes } from '../../app/utils/activity-types'
+import { reportActivityTypes } from '../../app/utils/activity-types'
 import { prisma } from './db'
 import { workoutRepository } from './repositories/workoutRepository'
 import { attachStreamsToWorkouts } from './repositories/workoutStreamRepository'
@@ -116,7 +116,7 @@ export async function fetchReportContext(
           data = await workoutRepository.getForUser(userId, {
             startDate,
             endDate,
-            where: types.length ? { type: { in: types.flatMap(storedActivityTypes) } } : undefined,
+            where: types.length ? { type: { in: types.flatMap(reportActivityTypes) } } : undefined,
             limit: source.limit,
             orderBy: source.orderBy || { date: 'desc' },
             includeDuplicates: false

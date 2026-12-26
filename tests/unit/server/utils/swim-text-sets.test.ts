@@ -87,6 +87,7 @@ describe('a set written on one line', () => {
   it.each([
     ['- 8x100m on 2:00', { distance: 100, sendoffSeconds: 120 }],
     ['- 8 × 100m 1:40/100m, leaving 2:00', { distance: 100, sendoffSeconds: 120 }],
+    ['- 8x 100m send-off 2:00', { distance: 100, sendoffSeconds: 120 }],
     ['- 8x 100m Fast 2:00 send-off', { distance: 100, sendoffSeconds: 120, name: 'Fast' }],
     ['- 8x Fast 100m every 90s RPE 7', { distance: 100, sendoffSeconds: 90, rpe: 7 }]
   ])('reads %j', (text, step) => {
@@ -100,11 +101,19 @@ describe('a set written on one line', () => {
     ['Swim', '- 8x 100m 1:40/100m rest 20s', 20],
     ['Swim', '- 8x 100m (20s rest)', 20],
     ['Run', '- 8x 400m 4:00/km, rest 90s', 90],
-    ['Ride', '- 8x 3m 110% with 2m recovery', 120]
+    ['Ride', '- 8x 3m 110% with 2m recovery', 120],
+    // The length right before the word is not the rest
+    ['Swim', '- 8x 50m rest 15s', 15],
+    ['Run', '- 8x 400m rest 1:30', 90],
+    ['Ride', '- 8x 20m recovery 5m 90%', 300]
   ])('puts a rest into the set, %s %j', (type, text, seconds) => {
     const [group] = parse(text, type)
     expect(group.reps).toBe(8)
     expect(group.steps).toHaveLength(2)
+    const length = text.match(/8x (\d+)m/)![1]
+    expect(group.steps[0]).toMatchObject(
+      type === 'Ride' ? { durationSeconds: Number(length) * 60 } : { distance: Number(length) }
+    )
     expect(group.steps[1]).toEqual({ type: 'Rest', name: 'Rest', durationSeconds: seconds })
     expect(unread(text, type)).toEqual([])
   })
@@ -121,9 +130,25 @@ describe('a set written on one line', () => {
     ['Swim', '- 3x 4x 100m on 2:00'],
     ['Swim', '- 4x 100m 1:40/100m 200m'],
     ['Ride', '- 5x 3m 110% 2m 50%'],
-    ['Run', '- 4x 400m 90s jog']
+    ['Run', '- 4x 400m 90s jog'],
+    ['Ride', '- 20x 30s/30s 120%']
   ])('is refused when it says more than can be kept, %s %j', (type, text) => {
     expect(unread(text, type)).toEqual([1])
+  })
+
+  it('has metres on a run when so many minutes are too long for the whole set', () => {
+    expect(parse('- 4x 100m strides', 'Run')[0].steps[0]).toMatchObject({ distance: 100 })
+    expect(parse('- 2x 50m Z2', 'Run')[0].steps[0]).toMatchObject({ durationSeconds: 3000 })
+  })
+
+  it('does not double a rest that the name repeats', () => {
+    const rest = { type: 'Rest', name: 'Rest', durationSeconds: 20 }
+    const steps = [{ type: 'Active', name: 'Free rest 0:20', distance: 100 }, rest]
+    expect(parse(editorText('Swim', { steps }))).toEqual([
+      expect.objectContaining({ distance: 100 }),
+      rest
+    ])
+    expect(parse('- 100m rest 20s\n- Rest 30s')).toHaveLength(3)
   })
 
   it('reads a send-off or a rest on a line inside a repeat', () => {
@@ -167,6 +192,7 @@ describe('decimal signs', () => {
     ['Run', '- 1,500m 5:00/km', { distance: 1500 }],
     ['Run', '- 1.500m 5:00/km', { distance: 1500 }],
     ['Run', '- 2km 3,5-3,8 m/s', { pace: { range: { start: 3.5, end: 3.8 }, units: 'm/s' } }],
+    ['Run', '- 21,0975km 5:00/km', { distance: 21098 }],
     ['Swim', '- 1,5km', { distance: 1500 }],
     ['Swim', '- 1,500m', { distance: 1500 }],
     ['Swim', '- 12,5m Sprint', { distance: 12.5 }],
@@ -195,6 +221,21 @@ describe('decimal signs', () => {
       distance: 1500,
       strippedText: 'Swim'
     })
+  })
+
+  it.each([
+    ['- 10m 90% Climb 6.5%', { name: 'Climb 6.5%', power: { value: 0.9, units: '%' } }],
+    ['- 10m 3,5 W/kg', { name: '3,5 W/kg' }]
+  ])('leaves a decimal in a name alone, %s', (text, step) => {
+    expect(parse(text, 'Ride')).toEqual([expect.objectContaining(step)])
+  })
+
+  it('keeps the target next to a percentage or a thousand in the name', () => {
+    const power = { value: 0.9, units: '%' }
+    const steps = [{ type: 'Active', name: 'Climb at 6.5% grade', durationSeconds: 600, power }]
+    expect(parse(editorText('Ride', { steps }), 'Ride')[0]).toMatchObject({ power })
+    const race = [{ type: 'Active', name: '1,500m race', distance: 1500 }]
+    expect(editorText('Run', { steps: race })).toBe('- 1500mtr race')
   })
 
   it('does not read a decimal comma in a name as the length', () => {

@@ -1,4 +1,4 @@
-import { storedActivityTypes } from '../../app/utils/activity-types'
+import { reportActivityTypes } from '../../app/utils/activity-types'
 import { getEndOfDayUTC, getStartOfDaysAgoUTC, getUserLocalDate } from './date'
 import { nutritionRepository } from './repositories/nutritionRepository'
 import { wellnessRepository } from './repositories/wellnessRepository'
@@ -46,7 +46,7 @@ export async function hasReportData(
       startDate: isCount ? undefined : dateRangeStart,
       endDate: dateRangeEnd,
       where: workoutTypes?.length
-        ? { type: { in: workoutTypes.flatMap(storedActivityTypes) } }
+        ? { type: { in: workoutTypes.flatMap(reportActivityTypes) } }
         : undefined,
       select: { id: true },
       limit: 1
@@ -104,7 +104,7 @@ export async function hasTemplateData(
         ? await workoutRepository.getForUser(userId, {
             startDate,
             endDate: getEndOfDayUTC(timezone, requestedAt),
-            where: types.length ? { type: { in: types.flatMap(storedActivityTypes) } } : undefined,
+            where: types.length ? { type: { in: types.flatMap(reportActivityTypes) } } : undefined,
             select: { id: true },
             limit: 1
           })
