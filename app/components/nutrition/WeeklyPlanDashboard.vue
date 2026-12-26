@@ -597,6 +597,7 @@
   const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
 
   const { windowName } = useFuelingWindowName()
+  const { formatDate } = useFormat()
   const toast = useToast()
   const userStore = useUserStore()
   const integrationStore = useIntegrationStore()
@@ -652,7 +653,7 @@
   }>()
 
   const emit = defineEmits<{
-    (e: 'generate-draft' | 'open-grocery' | 'prev-week' | 'next-week'): void
+    (e: 'generate-draft' | 'open-grocery' | 'prev-week' | 'next-week' | 'plan-changed'): void
     (e: 'suggest-window', window: any): void
   }>()
 
@@ -720,7 +721,7 @@
     if (!window.startTime) return ''
     const parsed = new Date(window.startTime)
     if (Number.isNaN(parsed.getTime())) return ''
-    return format(parsed, 'HH:mm')
+    return formatDate(parsed, 'HH:mm')
   }
 
   function toWindowStatus(meal: any): WindowStatus {
@@ -729,6 +730,14 @@
     if (status === 'SKIPPED') return 'skipped'
     if (status === 'DONE' || isLoggedMeal(meal)) return 'done'
     return 'planned'
+  }
+
+  function hasAssignedMeal(window: FuelWindow) {
+    return window.status === 'planned' || window.status === 'done'
+  }
+
+  function mealCarbs(window: FuelWindow) {
+    return Number(window.meal?.totals?.carbs || 0)
   }
 
   function isWorkoutWindow(type: string) {
@@ -930,9 +939,11 @@
           ? daySummary.targets.carbs
           : windows.reduce((sum, window) => sum + Number(window.targetCarbs || 0), 0)
 
-      const plannedCarbs = windows
-        .filter((window) => window.status === 'planned' || window.status === 'done')
-        .reduce((sum, window) => sum + Number(window.targetCarbs || 0), 0)
+      // A meal saved without a slot name can show in several windows; it is eaten once.
+      const plannedMeals = new Map(
+        windows.filter(hasAssignedMeal).map((window) => [window.planMealId, mealCarbs(window)])
+      )
+      const plannedCarbs = [...plannedMeals.values()].reduce((sum, carbs) => sum + carbs, 0)
 
       const hasWorkoutWindows = windows.some(
         (window) => isWorkoutWindow(window.type) && Number(window.targetCarbs || 0) > 0
@@ -1164,7 +1175,11 @@
   }
 
   function emitSuggestWindow(date: string, window: FuelWindow) {
+    const day = planDays.value.find((candidate) => candidate.date === date)
     emit('suggest-window', {
+      dayTargetCarbs: day?.totalCarbs || 0,
+      dayPlannedCarbs: day?.plannedCarbs || 0,
+      currentAssignedCarbs: hasAssignedMeal(window) ? mealCarbs(window) : 0,
       date,
       dateKey: date,
       targetCarbs: window.targetCarbs,
@@ -1188,6 +1203,7 @@
         method: 'PATCH',
         body: { action }
       })
+      emit('plan-changed')
       await fetchPlan()
       drawerOpen.value = false
     } catch (error: any) {

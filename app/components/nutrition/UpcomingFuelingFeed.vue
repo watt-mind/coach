@@ -310,6 +310,14 @@
 
   const props = defineProps<{
     windows: any[]
+    /** Figures of the whole day, also of its windows that are over. */
+    dayTotals?: Array<{
+      dateKey: string
+      totalCarbs: number
+      totalProtein: number
+      plannedCarbs: number
+      plannedProtein: number
+    }>
   }>()
 
   const emit = defineEmits(['export-grocery', 'suggest'])
@@ -352,7 +360,10 @@
       }
     }
 
-    return Array.from(groups.values())
+    return Array.from(groups.values(), (group) => ({
+      ...group,
+      ...props.dayTotals?.find((day) => day.dateKey === group.dateKey)
+    }))
   })
 
   function formatGrams(value: number) {

@@ -38,4 +38,21 @@ describe('MacroExplainModal', () => {
     const known = await mountModal()
     expect(known.find('[data-testid="assumed-weight"]').exists()).toBe(false)
   })
+
+  it('shows the base of the fuel state and every factor on top of it', async () => {
+    const wrapper = await mountModal()
+    // 75 kg x 3.25 g/kg x 1.4
+    await wrapper.setProps({
+      label: 'Carbs',
+      target: 341,
+      settings: { carbScalingFactor: 1.4 }
+    })
+
+    expect(wrapper.text()).toContain('3.25 g/kg')
+    expect(wrapper.text()).toContain('× 1.4')
+    expect(wrapper.text()).not.toContain('item_carb_other')
+
+    await wrapper.setProps({ target: 400 })
+    expect(wrapper.text()).toContain('item_carb_other')
+  })
 })

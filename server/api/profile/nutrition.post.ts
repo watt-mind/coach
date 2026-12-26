@@ -221,6 +221,7 @@ export default defineEventHandler(async (event) => {
   })
 
   // REACTIVE: Automatically trigger fueling plan regeneration for today
+  let recalculationFailed = false
   try {
     const shouldRunNutrition =
       nutritionTrackingEnabled !== undefined
@@ -244,9 +245,11 @@ export default defineEventHandler(async (event) => {
     }
   } catch (err) {
     console.error('[NutritionSettings] Failed to trigger plan regeneration:', err)
+    recalculationFailed = true
   }
 
   return {
-    settings
+    settings,
+    ...(recalculationFailed && { recalculationFailed })
   }
 })
