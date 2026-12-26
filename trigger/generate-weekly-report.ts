@@ -21,6 +21,7 @@ import {
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { filterGoalsForContext } from '../server/utils/goal-context'
+import { resolveGoalCurrentValue } from '../shared/goal-current-value'
 import { describeGoalRaces, goalRaces } from '../server/utils/event-schedule'
 import {
   formatPromptWeight,
@@ -211,8 +212,15 @@ export const generateWeeklyReportTask = task({
         persona: aiSettings.aiPersona
       })
 
+      const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(userId, {
+        weight: user?.weight,
+        weightSourceMode: user?.weightSourceMode,
+        weightUnits: user?.weightUnits
+      })
+
       // Build goals context
       let goalsContext = ''
+      const liveValues = { weight: effectiveWeight.value, ftp: user?.ftp }
       if (activeGoals.length > 0) {
         goalsContext = `
 
@@ -226,7 +234,8 @@ ${activeGoals
     if (g.description) goalInfo += ` - ${g.description}`
     if (g.metric && g.targetValue) {
       goalInfo += ` | Target: ${g.metric} = ${g.targetValue}`
-      if (g.currentValue) goalInfo += ` (Current: ${g.currentValue})`
+      const currentValue = resolveGoalCurrentValue(g, liveValues)
+      if (currentValue) goalInfo += ` (Current: ${currentValue})`
     }
     if (daysToTarget !== null) goalInfo += ` | ${daysToTarget} days to target`
     if (daysToEvent !== null) goalInfo += ` | Event in ${daysToEvent} days`
@@ -237,12 +246,6 @@ ${activeGoals
   .join('\n')}
 `
       }
-
-      const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(userId, {
-        weight: user?.weight,
-        weightSourceMode: user?.weightSourceMode,
-        weightUnits: user?.weightUnits
-      })
 
       // Build prompt for structured analysis
       const prompt = `You are a **${aiSettings.aiPersona}** expert endurance coach analyzing the previous week of training data (last 7 days).

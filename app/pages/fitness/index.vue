@@ -446,12 +446,8 @@
     return current - start
   })
 
-  const currentWeekTss = computed(() => {
-    if (!pmcData.value?.data?.length) return 0
-    // Sum TSS from last 7 days
-    const data = pmcData.value.data
-    return data.slice(-7).reduce((sum: number, d: any) => sum + (d.tss || 0), 0)
-  })
+  // The last seven days, also when the chosen period is shorter
+  const currentWeekTss = computed(() => pmcData.value?.summary?.weeklyTSS ?? 0)
 
   const avgWeeklyTss = computed(() => {
     if (!pmcData.value?.data?.length) return 0

@@ -1,6 +1,6 @@
 import { parseIntervalsActivityDate } from './intervals-dates'
 import type { Integration } from '@prisma/client'
-import { formatUserDate } from './date'
+import { calculateAge, formatUserDate } from './date'
 import { roundToTwoDecimals, roundOptionalInt } from './number'
 import { mergeWorkoutTags } from './workout-tags'
 
@@ -958,19 +958,6 @@ export async function fetchIntervalsAthleteProfile(integration: Integration) {
     }
   }
 
-  // Calculate age from date of birth
-  const calculateAge = (dob: string): number | null => {
-    if (!dob) return null
-    const birthDate = new Date(dob)
-    const today = new Date()
-    let age = today.getFullYear() - birthDate.getFullYear()
-    const monthDiff = today.getMonth() - birthDate.getMonth()
-    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
-      age--
-    }
-    return age
-  }
-
   // Calculate recent HRV average
   const recentHrvValues = wellnessData.map((d) => d.hrv).filter((v) => v != null)
   const avgRecentHRV =
@@ -989,7 +976,7 @@ export async function fetchIntervalsAthleteProfile(integration: Integration) {
           ? 'Female'
           : 'Other',
     dateOfBirth: athlete.icu_date_of_birth || null,
-    age: athlete.icu_date_of_birth ? calculateAge(athlete.icu_date_of_birth) : null,
+    age: calculateAge(athlete.icu_date_of_birth, athlete.timezone),
     location: {
       city: athlete.city || null,
       state: athlete.state || null,

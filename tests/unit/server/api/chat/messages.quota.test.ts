@@ -169,6 +169,24 @@ describe('POST /api/chat/messages for an approval that is already saved (CW-1437
     }
   )
 
+  it('takes a changed answer that is sent again under the same message ID', async () => {
+    findExistingApproval.mockResolvedValueOnce({
+      id: 'tool-1',
+      turnId: null,
+      metadata: {
+        toolResponse: [{ type: 'tool-approval-response', toolCallId: 'call-1', approved: true }]
+      }
+    })
+
+    await send(answer(false))
+
+    expect(updateMany.mock.calls[0]![0]).toMatchObject({
+      where: { id: 'tool-1', turnId: null },
+      data: { metadata: { toolResponse: [{ approvalId: 'call-1', approved: false }] } }
+    })
+    expect(createTurnOnce).toHaveBeenCalled()
+  })
+
   it.each([
     ['has a turn', { type: 'tool-approval-response', approved: true }, 'turn-1'],
     ['has a result', { type: 'tool-result', result: { success: true } }, null]

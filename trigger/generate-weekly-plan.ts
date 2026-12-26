@@ -571,7 +571,7 @@ export async function runGenerateWeeklyPlan(payload: {
   const goalRaceTypes = activeGoals.flatMap(raceTypesOfGoal)
 
   // Calculate Age
-  const userAge = calculateAge(user?.dob)
+  const userAge = calculateAge(user?.dob, timezone)
 
   // Split into Anchors and Context
   // A workout that the athlete completed or skipped is never replaced, so its day gets nothing new.

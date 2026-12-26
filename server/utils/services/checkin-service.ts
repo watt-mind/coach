@@ -486,7 +486,7 @@ ${formatAthleteIdentity(aiSettings)}
 - User Timezone: ${userTimezone}
 `
 
-    if (user?.dob) prompt += `- Age: ${calculateAge(user.dob)}\n`
+    if (user?.dob) prompt += `- Age: ${calculateAge(user.dob, userTimezone)}\n`
     if (user?.sex) prompt += `- Sex: ${user.sex}\n`
     const weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value
     if (weight) prompt += `- Weight: ${formatPromptWeight(weight, user?.weightUnits)}\n`

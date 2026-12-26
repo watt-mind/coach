@@ -179,12 +179,13 @@ export default defineEventHandler(async (event) => {
       approvalIdForContinuation
     )
 
-    if (existingApprovalResponse && existingApprovalResponse.id !== incomingMessageId) {
+    if (existingApprovalResponse) {
       const existingTurn = await findTurnForApprovalResponseMessage(existingApprovalResponse)
-      if (
-        existingTurn ||
+      const isAnswered =
+        Boolean(existingTurn) ||
         !isUnansweredApprovalResponse(existingApprovalResponse, approvalIdForContinuation)
-      ) {
+      // The same message sent again carries on below with the turn it already has.
+      if (isAnswered && existingApprovalResponse.id !== incomingMessageId) {
         const stream = createUIMessageStream({
           execute: ({ writer }) => {
             if (existingTurn) {
@@ -203,20 +204,23 @@ export default defineEventHandler(async (event) => {
         return createUIMessageStreamResponse({ stream })
       }
 
-      // Nothing was done with the saved answer yet, so this newer one takes its place.
-      const metadata = {
-        ...((existingApprovalResponse.metadata as Record<string, any> | null) || {}),
-        toolResponse: [await buildApprovalResponse(approvalIdForContinuation)]
-      }
-      await prisma.chatMessage.updateMany({
-        where: { id: existingApprovalResponse.id, turnId: null },
-        data: { metadata }
-      })
-      persistedMessage = {
-        id: existingApprovalResponse.id,
-        roomId,
-        senderId: 'system_tool',
-        metadata
+      // Nothing was done with the saved answer yet, so this newer one takes its place, also
+      // when it comes with the same message ID.
+      if (!isAnswered) {
+        const metadata = {
+          ...((existingApprovalResponse.metadata as Record<string, any> | null) || {}),
+          toolResponse: [await buildApprovalResponse(approvalIdForContinuation)]
+        }
+        await prisma.chatMessage.updateMany({
+          where: { id: existingApprovalResponse.id, turnId: null },
+          data: { metadata }
+        })
+        persistedMessage = {
+          id: existingApprovalResponse.id,
+          roomId,
+          senderId: 'system_tool',
+          metadata
+        }
       }
     }
   }

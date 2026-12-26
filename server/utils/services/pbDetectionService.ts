@@ -886,6 +886,11 @@ export const pbDetectionService = {
     return workouts.length
   },
 
+  /** The meters that a recording really covered, without jumps of the position. */
+  recordedDistance(times: number[], distances: number[]): number {
+    return cleanTrack(times, distances)[1].at(-1) ?? 0
+  },
+
   /**
    * Find fastest time for standard distances (m)
    */

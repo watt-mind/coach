@@ -873,8 +873,8 @@ export async function runAdjustStructuredWorkout(
       intensity: workout.workIntensity
     })
 
-    const userAge = calculateAge(workout.user.dob)
     const timezone = await getUserTimezone(workout.userId)
+    const userAge = calculateAge(workout.user.dob, timezone)
     logStage('resolved-timezone', { timezone, userAge: userAge || null })
 
     const contextProfile = resolveStructureContextProfile({

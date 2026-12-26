@@ -295,3 +295,40 @@ describe('workout explorer summaries without some readings (CW-1431)', () => {
     expect(split.datasets[1].data).toEqual([150, 150])
   })
 })
+
+describe('workout explorer coasting segments', () => {
+  const time = Array.from({ length: 180 }, (_, i) => i)
+  const moving = time.map(() => 10)
+  // Pedaling for a minute, then a minute of descent, then pedaling again
+  const descent = (value: number) => time.map((s) => (s >= 60 && s < 120 ? 0 : value))
+  const coasting = () =>
+    run('athlete', {
+      summaryType: 'advanced',
+      advancedMode: 'coasting_breakdown',
+      range: { start: 60, end: 119 }
+    })
+
+  beforeEach(() => {
+    state.type = 'Ride'
+  })
+
+  it.each([
+    ['power and cadence', { watts: descent(200), cadence: descent(90) }],
+    ['power only', { watts: descent(200) }],
+    ['cadence only', { cadence: descent(90) }]
+  ])('counts a segment of zeros as coasting with %s', async (_sensors, streams) => {
+    state.streams = { time, velocity: moving, ...streams }
+
+    expect((await coasting()).datasets[0].data).toEqual([0, 100])
+  })
+
+  it('takes empty samples for missing readings, not for coasting', async () => {
+    state.streams = {
+      time,
+      velocity: moving,
+      watts: time.map((s) => (s >= 60 && s < 120 ? null : 200))
+    }
+
+    expect((await coasting()).datasets).toEqual([])
+  })
+})

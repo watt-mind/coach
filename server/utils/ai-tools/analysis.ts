@@ -78,7 +78,11 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
         return { error: 'start_date must be on or before end_date' }
       }
       const start = getStartOfLocalDateUTC(timezone, start_date)
-      const end = end_date ? getEndOfLocalDateUTC(timezone, end_date) : new Date()
+      // Whole days: a workout without a time is stored at noon, which may not have come yet.
+      const end = getEndOfLocalDateUTC(
+        timezone,
+        end_date || formatDateUTC(getUserLocalDate(timezone))
+      )
 
       const workouts = await workoutRepository.getForUser(userId, {
         startDate: start,
