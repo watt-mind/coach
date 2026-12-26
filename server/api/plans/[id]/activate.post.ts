@@ -14,7 +14,12 @@ import { getUserTimezone, getUserLocalDate, getStartOfDayUTC } from '../../../ut
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { buildTemplateStructureWriteData } from '../../../utils/canonical-planned-workout-write'
 import { checkQuota } from '../../../utils/quotas/engine'
-import { blockJobOptions } from '../../../utils/plans/activation-allowance'
+import {
+  blockJobOptions,
+  findActiveBlockJob,
+  getBlockAllowance,
+  type BlockAllowance
+} from '../../../utils/plans/activation-allowance'
 import { addUtcDays } from '../../../utils/plans/insert-weeks'
 import { parsePlanStartDate } from '../../../utils/plans/start-date'
 import { ENDED_PLAN_STATUSES } from '../../../utils/plans/ended-plan'
@@ -80,20 +85,30 @@ export default defineEventHandler(async (event) => {
       message
     })
   }
-  if (plan.status !== 'DRAFT' && !plan.isTemplate) return answerForNonDraft(plan.status)
+  // An activation can stop after the plan became active. Repeating it does what is still missing.
+  const isResumed = plan.status === 'ACTIVE' && !plan.isTemplate
+  if (plan.status !== 'DRAFT' && !plan.isTemplate && !isResumed) {
+    return answerForNonDraft(plan.status)
+  }
 
   if (plan.isTemplate) assertTemplateHasWorkouts(plan as unknown as TemplateContent)
 
   const body = await readBody(event).catch(() => ({}))
   const timezone = await getUserTimezone(userId)
 
+  // The jobs generate a draft from its stored dates, so without another start it keeps its own.
+  const storedStart = plan.isTemplate ? null : (plan.startDate ?? plan.blocks[0]?.startDate)
+  const storedStartDay = storedStart && parsePlanStartDate(storedStart.toISOString(), timezone)
+
   let startDate: Date
-  if (body?.startDate !== undefined && body.startDate !== null) {
+  if (isResumed && storedStartDay) {
+    startDate = storedStartDay
+  } else if (body?.startDate !== undefined && body.startDate !== null) {
     const parsed = parsePlanStartDate(body.startDate, timezone)
     if (!parsed) throw createError({ statusCode: 400, message: 'Invalid start date.' })
     startDate = parsed
   } else {
-    startDate = getUserLocalDate(timezone)
+    startDate = storedStartDay ?? getUserLocalDate(timezone)
   }
 
   // The wizard asks for them after the draft was made.
@@ -128,8 +143,31 @@ export default defineEventHandler(async (event) => {
       })
     )
 
+  // The blocks that a resumed activation still owes their workouts. Weeks with generated workouts and
+  // no explanation were copied from a template, whose activation generates nothing.
+  const owedBlocks = new Map<string, BlockAllowance>()
+  if (isResumed) {
+    const blocks = plan.blocks.map((block) => ({
+      ...block,
+      weeks: 'weeks' in block ? block.weeks : [],
+      plan: { status: 'ACTIVE' }
+    }))
+    const isCopy = blocks.some(({ weeks }) =>
+      weeks.some(
+        (week) => !week.explanation && week.workouts.some(({ managedBy }) => managedBy !== 'USER')
+      )
+    )
+    for (const block of isCopy ? [] : blocks) {
+      const allowance = await getBlockAllowance(block, userId)
+      if (allowance !== 'own') owedBlocks.set(block.id, allowance)
+    }
+  }
+  const needsAllowance = isResumed
+    ? [...owedBlocks.values()].includes('shared')
+    : plan.blocks.length > 0 && !isPrepaid
+
   // Activating a draft generates its blocks, so refuse before anything changes.
-  if (!plan.isTemplate && plan.blocks.length > 0 && !isPrepaid) {
+  if (!plan.isTemplate && needsAllowance) {
     try {
       await checkQuota(userId, 'weekly_plan_generation')
     } catch (error: any) {
@@ -386,20 +424,20 @@ export default defineEventHandler(async (event) => {
   // 3. Activate existing DRAFT Plan
   // The jobs generate each block from its own start date, so the blocks move with the plan.
   let shiftDays = 0
-  const storedStart = plan.startDate ?? plan.blocks[0]?.startDate
-  if (body?.startDate && storedStart) {
-    const draftStart = parsePlanStartDate(storedStart.toISOString(), timezone)!
-    shiftDays = Math.round((startDate.getTime() - draftStart.getTime()) / 86400000)
-  }
-  const activated = await trainingPlanRepository.activateDraft(planId, userId, {
-    ...(body?.startDate ? { startDate } : {}),
-    ...(shiftDays ? { shiftDays } : {}),
-    // The generation jobs read them from the plan.
-    ...(customInstructions === undefined ? {} : { customInstructions })
-  })
-  if (!activated) {
-    const current = await trainingPlanRepository.getById(planId, userId)
-    return answerForNonDraft(current?.status)
+  if (!isResumed) {
+    if (body?.startDate && storedStartDay) {
+      shiftDays = Math.round((startDate.getTime() - storedStartDay.getTime()) / 86400000)
+    }
+    const activated = await trainingPlanRepository.activateDraft(planId, userId, {
+      ...(body?.startDate ? { startDate } : {}),
+      ...(shiftDays ? { shiftDays } : {}),
+      // The generation jobs read them from the plan.
+      ...(customInstructions === undefined ? {} : { customInstructions })
+    })
+    if (!activated) {
+      const current = await trainingPlanRepository.getById(planId, userId)
+      return answerForNonDraft(current?.status)
+    }
   }
 
   // 4. Trigger generation only after final activation/confirmation.
@@ -411,6 +449,20 @@ export default defineEventHandler(async (event) => {
     })),
     today
   )
+  const quotaOptions = (index: number) => {
+    const block = plan.blocks[index]!
+    if (!isResumed) {
+      return {
+        // One activation takes one unit of the allowance, however many blocks it has. Workers of
+        // the previous release take it with the first block.
+        countsTowardQuota: index === 0 && !isPrepaid,
+        ...(isPrepaid ? {} : { sharesUnitSince: requestedAt })
+      }
+    }
+    return owedBlocks.get(block.id) === 'covered'
+      ? { countsTowardQuota: false }
+      : { sharesUnitSince: block.createdAt.toISOString() }
+  }
   const dispatchBlock = (index: number) =>
     dispatchTask(
       'generate-training-block',
@@ -421,40 +473,55 @@ export default defineEventHandler(async (event) => {
         anchorWorkoutIds,
         // Only generate detailed intervals for the first week that still has days to train.
         triggerStructureForWeekNumber: index === firstOpenBlock ? 1 : undefined,
-        // One activation takes one unit of the allowance, however many blocks it has. Workers of
-        // the previous release take it with the first block.
-        countsTowardQuota: index === 0 && !isPrepaid,
-        ...(isPrepaid ? {} : { sharesUnitSince: requestedAt }),
+        ...quotaOptions(index),
         requestedAt
       },
-      blockJobOptions(userId, plan.blocks[index]!.id)
+      {
+        ...blockJobOptions(userId, plan.blocks[index]!.id),
+        // A repeated request can arrive while the first one still queues the blocks.
+        idempotencyKey: `activate-block:${plan.blocks[index]!.id}`,
+        idempotencyKeyTTL: '10s'
+      }
     )
 
   // One job per block, in their order. A block that could not be queued has none.
   const blockJobs: Array<{ blockId: string; jobId: string }> = []
   const queueBlock = async (index: number) => {
-    const { id: jobId } = await dispatchBlock(index)
-    blockJobs.push({ blockId: plan.blocks[index]!.id, jobId })
+    const blockId = plan.blocks[index]!.id
+    const running = isResumed ? await findActiveBlockJob(userId, blockId) : null
+    const { id: jobId } = running ?? (await dispatchBlock(index))
+    blockJobs.push({ blockId, jobId })
   }
   const failedBlockIds: string[] = []
+  const [firstIndex, ...laterIndexes] = plan.blocks.flatMap((block, index) =>
+    !isResumed || owedBlocks.has(block.id) ? [index] : []
+  )
   let anchorLinks: Array<{ id: string; trainingWeekId: string | null }> = []
+  const anchorWhere: Prisma.PlannedWorkoutWhereInput = {
+    id: { in: anchorWorkoutIds },
+    userId,
+    ...(isResumed && { trainingWeek: { block: { trainingPlanId: { not: planId } } } })
+  }
   try {
-    // Unlink anchored workouts
+    // Unlink anchored workouts. A resumed activation can have linked some to their new weeks.
     if (anchorWorkoutIds.length > 0) {
       anchorLinks = await prisma.plannedWorkout.findMany({
-        where: { id: { in: anchorWorkoutIds }, userId },
+        where: anchorWhere,
         select: { id: true, trainingWeekId: true }
       })
       await prisma.plannedWorkout.updateMany({
-        where: { id: { in: anchorWorkoutIds }, userId },
+        where: anchorWhere,
         data: { trainingWeekId: null }
       })
     }
 
-    if (plan.blocks.length > 0) await queueBlock(0)
+    if (firstIndex !== undefined) await queueBlock(firstIndex)
   } catch (error) {
-    // Nothing is queued: leave the draft as it was, and the current plan in place.
-    await trainingPlanRepository.revertToDraft(planId, userId, plan.startDate, shiftDays)
+    // Nothing is queued: leave the draft as it was, and the current plan in place. A resumed plan can
+    // have generated blocks, so it stays active and the request can be sent again.
+    if (!isResumed) {
+      await trainingPlanRepository.revertToDraft(planId, userId, plan.startDate, shiftDays)
+    }
     for (const link of anchorLinks) {
       await prisma.plannedWorkout.updateMany({
         where: { id: link.id, userId },
@@ -464,7 +531,7 @@ export default defineEventHandler(async (event) => {
     throw error
   }
 
-  for (let i = 1; i < plan.blocks.length; i++) {
+  for (const i of laterIndexes) {
     try {
       await queueBlock(i)
     } catch (error) {
