@@ -1,3 +1,4 @@
+import { willRetryTask, type TaskAttemptContext } from './task-retry'
 import { recoverInterruptedTelegramReplies } from './telegram-recovery'
 import { prisma } from './db'
 import { chatService } from './services/chatService'
@@ -39,7 +40,10 @@ function buildQuotaReply(data: {
 }
 
 // Jobs for a busy chat can be delayed in a different order. Take the smallest waiting update ID.
-export async function answerNextTelegramMessage(chatId: string) {
+export async function answerNextTelegramMessage(
+  chatId: string,
+  context: TaskAttemptContext = { maxAttempts: 3 }
+) {
   await recoverInterruptedTelegramReplies(chatId)
   const next = await prisma.webhookLog.findFirst({
     where: {
@@ -48,7 +52,7 @@ export async function answerNextTelegramMessage(chatId: string) {
       payload: { path: ['chatId'], equals: chatId }
     },
     orderBy: { message: 'asc' },
-    select: { id: true, payload: true }
+    select: { id: true, payload: true, message: true }
   })
   if (!next) return
   const claim = await prisma.webhookLog.updateMany({
@@ -56,7 +60,7 @@ export async function answerNextTelegramMessage(chatId: string) {
     data: { status: 'PROCESSING', message: null, processedAt: new Date() }
   })
   if (!claim.count) return
-  const { text } = next.payload as { text: string }
+  const { text, attempts = 0 } = next.payload as { text: string; attempts?: number }
   // While PROCESSING, processedAt is the last proof that the worker is still answering.
   const heartbeat = setInterval(async () => {
     try {
@@ -69,28 +73,63 @@ export async function answerNextTelegramMessage(chatId: string) {
     }
   }, 30000)
   try {
-    return await runTelegramUpdate(next.id, { message: { chat: { id: chatId }, text } }, true)
+    return await runTelegramUpdate(
+      next.id,
+      { message: { chat: { id: chatId }, text } },
+      { order: next.message, attempts: attempts + 1, context }
+    )
   } finally {
     clearInterval(heartbeat)
   }
 }
 
-export async function runTelegramUpdate(logId: string, body: any, queued: boolean) {
+export async function runTelegramUpdate(
+  logId: string,
+  body: any,
+  queued: false | { order: string | null; attempts: number; context: TaskAttemptContext }
+) {
   const message = body.message
+  let canRetry = true
   let result: { status: string; error?: string }
   try {
-    result = await answerMessage(message)
+    result = await answerMessage(message, () => {
+      canRetry = false
+    })
   } catch (error) {
     if (queued) {
-      await prisma.webhookLog.update({
-        where: { id: logId },
+      // Jobs for one chat can trade places, so count attempts on the update too.
+      const where = { id: logId, status: 'PROCESSING' }
+      if (canRetry && queued.attempts < 3 && willRetryTask(error, queued.context)) {
+        await prisma.webhookLog.updateMany({
+          where,
+          data: {
+            status: 'TELEGRAM_QUEUED',
+            message: queued.order,
+            processedAt: null,
+            payload: { chatId: message.chat.id, text: message.text, attempts: queued.attempts }
+          }
+        })
+        throw error
+      }
+      const { count } = await prisma.webhookLog.updateMany({
+        where,
         data: {
           status: 'FAILED',
           error: error instanceof Error ? error.message : 'Telegram processing failed',
           processedAt: new Date()
         }
       })
-      throw error
+      if (count && canRetry) {
+        try {
+          await sendTelegramMessage(
+            message.chat.id,
+            "I couldn't process your message. Please try again."
+          )
+        } catch {
+          console.error('[Telegram] Could not deliver failure notice')
+        }
+      }
+      return { status: 'failed' }
     }
     // Nothing was answered: the next delivery may try again.
     await prisma.webhookLog.deleteMany({ where: { id: logId } }).catch(() => null)
@@ -117,9 +156,17 @@ export async function runTelegramUpdate(logId: string, body: any, queued: boolea
   return { status: result.status }
 }
 
-async function answerMessage(message: any): Promise<{ status: string; error?: string }> {
+async function answerMessage(
+  message: any,
+  committed: () => void
+): Promise<{ status: string; error?: string }> {
   const chatId = message.chat.id.toString()
   const text = message.text
+  const reply = (...args: Parameters<typeof sendTelegramMessage>) => {
+    // A delivery timeout can happen after Telegram has accepted the message.
+    committed()
+    return sendTelegramMessage(...args)
+  }
 
   // 1. Handle Commands
   if (text.startsWith('/start')) {
@@ -176,14 +223,14 @@ async function answerMessage(message: any): Promise<{ status: string; error?: st
           prisma.shareToken.delete({ where: { token } })
         ])
 
-        await sendTelegramMessage(
+        await reply(
           chatId,
           "🚴 **Connected!** I'm Coach Watts.\n\nI'm ready to analyze your data and help you crush your goals. Ask me anything about your training, nutrition, or recovery.",
           'Markdown'
         )
         return { status: 'linked' }
       } else {
-        await sendTelegramMessage(
+        await reply(
           chatId,
           '⚠️ This link has expired or is invalid. Please generate a new one from your Dashboard.'
         )
@@ -197,9 +244,9 @@ async function answerMessage(message: any): Promise<{ status: string; error?: st
       })
 
       if (existing) {
-        await sendTelegramMessage(chatId, "Welcome back! I'm ready. ⚡")
+        await reply(chatId, "Welcome back! I'm ready. ⚡")
       } else {
-        await sendTelegramMessage(
+        await reply(
           chatId,
           'Welcome to Coach Watts! 🚴\n\nPlease link your account via the Dashboard to start chatting.'
         )
@@ -218,12 +265,12 @@ async function answerMessage(message: any): Promise<{ status: string; error?: st
   })
 
   if (!integration) {
-    await sendTelegramMessage(chatId, 'Please link your account via the Dashboard first.')
+    await reply(chatId, 'Please link your account via the Dashboard first.')
     return { status: 'unauthorized' }
   }
 
   if (integration.user?.deactivatedAt) {
-    await sendTelegramMessage(chatId, 'This account has been deactivated.')
+    await reply(chatId, 'This account has been deactivated.')
     return { status: 'deactivated' }
   }
 
@@ -289,12 +336,12 @@ async function answerMessage(message: any): Promise<{ status: string; error?: st
       '',
       'Just send me a message to start chatting! I can help with training plans, nutrition, and analyzing your workouts.'
     ].join('\n')
-    await sendTelegramMessage(chatId, helpText, 'Markdown')
+    await reply(chatId, helpText, 'Markdown')
     return { status: 'help' }
   }
 
   if (text === '/roominfo') {
-    await sendTelegramMessage(chatId, `Current Room ID: \`${roomId}\``, 'Markdown')
+    await reply(chatId, `Current Room ID: \`${roomId}\``, 'Markdown')
     return { status: 'roominfo' }
   }
 
@@ -303,7 +350,7 @@ async function answerMessage(message: any): Promise<{ status: string; error?: st
     await checkQuota(userId, 'chat')
   } catch (error: any) {
     if (error?.statusCode !== 429) throw error
-    await sendTelegramMessage(chatId, buildQuotaReply(error.data ?? {}))
+    await reply(chatId, buildQuotaReply(error.data ?? {}))
     return { status: 'quota_exceeded' }
   }
 
@@ -315,6 +362,7 @@ async function answerMessage(message: any): Promise<{ status: string; error?: st
     content: text,
     role: 'user'
   })
+  committed()
 
   // Prepare AI
   try {

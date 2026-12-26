@@ -4,5 +4,5 @@ import { answerNextTelegramMessage } from '../server/utils/telegram-coach'
 export const telegramReplyTask = task({
   id: 'telegram-reply',
   queue: { name: 'telegram-reply', concurrencyLimit: 1 },
-  run: async ({ chatId }: { chatId: string }) => answerNextTelegramMessage(chatId)
+  run: async ({ chatId }: { chatId: string }, context) => answerNextTelegramMessage(chatId, context)
 })
