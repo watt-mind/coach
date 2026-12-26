@@ -911,7 +911,7 @@
 
   const { units, distanceValue, distanceUnit, distanceText, elevationValue, elevationUnit } =
     useDistanceUnits()
-  const { formatTime } = useFormat()
+  const { formatTime, timezone } = useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
   const { trackWorkoutViewDetail, trackWorkoutSectionView } = useAnalytics()
   const isPageActive = ref(true)
@@ -2246,13 +2246,18 @@
   function formatDatePrimary(date: string | Date) {
     if (!date) return ''
     const d = new Date(date)
-    return formatLocalizedDate(d, { month: 'long', day: 'numeric', year: 'numeric' })
+    return formatLocalizedDate(d, {
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: timezone.value
+    })
   }
 
   function formatDateWeekday(date: string | Date) {
     if (!date) return ''
     const d = new Date(date)
-    return formatLocalizedDate(d, { weekday: 'long' })
+    return formatLocalizedDate(d, { weekday: 'long', timeZone: timezone.value })
   }
 
   function navigateDate(direction: number) {

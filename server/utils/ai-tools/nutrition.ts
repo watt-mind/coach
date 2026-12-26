@@ -23,6 +23,11 @@ import { metabolicService } from '../services/metabolicService'
 import { getIntraWorkoutFluidStatus } from '../nutrition/intra-fluid'
 import { mealRecommendationService } from '../services/mealRecommendationService'
 import { nutritionPlanService } from '../services/nutritionPlanService'
+import {
+  classifyGlycogenPercentage,
+  resolveWorkoutDurationMin
+} from '../nutrition-domain/metabolic-simulation'
+import { hasNoDuration } from '../planned-workout-kind'
 import type { AiSettings } from '../ai-user-settings'
 import {
   normalizeFluidFields,
@@ -37,6 +42,7 @@ import {
   nutritionDatabaseService,
   calculatePortionNutrients
 } from '../services/nutritionDatabaseService'
+import { bodyMetricResolver } from '../services/bodyMetricResolver'
 
 const parseToolDateInput = (field: string, value: string, input: Record<string, unknown>) => {
   const parsed = parseCalendarDate(value)
@@ -990,7 +996,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
         })
       ])
-      const weight = user?.weight || 75
+      const weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value || 75
 
       const endDate = new Date(today)
       endDate.setUTCDate(today.getUTCDate() + days - 1)
@@ -1101,18 +1107,18 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         energyTimeline.length > 0 ? Math.min(...energyTimeline.map((p) => p.level)) : 0
       const minPoint = energyTimeline.find((p) => p.level === minLevel)
 
-      // Identify periods below 30% (Zone 3 / Red)
-      const criticalPeriods = energyTimeline.filter((p) => p.level < 30)
+      const criticalPeriods = energyTimeline.filter(
+        (p) => classifyGlycogenPercentage(p.level).state === 3
+      )
       const criticalTimeRange =
         criticalPeriods.length > 0
           ? `${criticalPeriods[0]!.time} - ${criticalPeriods[criticalPeriods.length - 1]!.time}`
           : 'None'
 
-      const workoutsOnDay = new Set(
-        energyTimeline
-          .filter((p) => p.eventType === 'workout' && p.event)
-          .map((p) => p.event as string)
-      ).size
+      // By session, not by title: two activities can share a name
+      const workoutsOnDay = timelineResult.dayWorkouts.filter(
+        (w: any) => !hasNoDuration(w) && resolveWorkoutDurationMin(w) > 0
+      ).length
 
       return {
         date: queryDateStr,

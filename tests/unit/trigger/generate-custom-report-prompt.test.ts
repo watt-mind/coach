@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+// No body measurements: the profile weight is the current one
+vi.mock('../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
+
 const mocks = vi.hoisted(() => ({
   workouts: vi.fn(),
   nutrition: vi.fn(),

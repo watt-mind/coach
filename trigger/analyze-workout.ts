@@ -35,6 +35,7 @@ import {
   getStartableAnalysisStatuses,
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
+import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 
 // The payload/prompt builders live in the shared module so this task and the
 // Redis-worker service (server/utils/services/workoutAnalysisService.ts) cannot
@@ -146,6 +147,8 @@ export const analyzeWorkoutTask = task({
           }
         })
       ])
+      if (user)
+        user.weight = (await bodyMetricResolver.resolveEffectiveWeight(workout.userId)).value
 
       // A copy that deduplication has hidden gets no analysis of its own
       if (source === 'AUTOMATIC' && workout.isDuplicate) {

@@ -3,6 +3,11 @@ import { buildAthleteContext } from '../../../../../server/utils/services/chatCo
 import { prisma } from '../../../../../server/utils/db'
 import { generateTrainingContext } from '../../../../../server/utils/training-metrics'
 
+// No body measurements: the profile weight is the current one
+vi.mock('../../../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
+
 // Mock dependencies
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {

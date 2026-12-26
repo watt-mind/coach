@@ -35,6 +35,7 @@ import {
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
 import { getReadinessScale } from '../server/utils/readiness-scale'
+import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 
 /**
  * Analysis schema for structured JSON output.
@@ -206,6 +207,8 @@ export const generateCustomReportTask = task({
           distanceUnits: true
         }
       })
+
+      if (user) user.weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value
 
       // Determine date range from the report
       const report = await prisma.report.findUnique({

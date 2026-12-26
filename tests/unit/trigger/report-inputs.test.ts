@@ -2,6 +2,11 @@ import { it, expect, vi } from 'vitest'
 import { generateWeeklyReportTask } from '../../../trigger/generate-weekly-report'
 import { analyzeLast3WorkoutsTask } from '../../../trigger/analyze-last-3-workouts'
 
+// No body measurements: the profile weight is the current one
+vi.mock('../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
+
 const { workouts, wellness, generate } = vi.hoisted(() => ({
   workouts: vi.fn(),
   wellness: vi.fn(async () => []),

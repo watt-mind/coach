@@ -3,6 +3,12 @@ import { profileTools } from '../../../../../server/utils/ai-tools/profile'
 import { calculatePaceZones } from '../../../../../server/utils/zones'
 import { buildPaceZonesFromThreshold } from '../../../../../shared/sport-zones'
 import { userRepository } from '../../../../../server/utils/repositories/userRepository'
+import { bodyMeasurementRepository } from '../../../../../server/utils/repositories/bodyMeasurementRepository'
+
+// No body measurements: the profile weight is the current one
+vi.mock('../../../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
 
 // Mock the repository
 vi.mock('../../../../../server/utils/repositories/userRepository', () => ({
@@ -76,6 +82,22 @@ describe('profileTools', () => {
   })
 
   describe('get_user_profile', () => {
+    it('gives the newer measured weight, as the dashboard does', async () => {
+      vi.spyOn(bodyMeasurementRepository, 'getLatestForMetric').mockResolvedValueOnce({
+        value: 75,
+        recordedAt: new Date('2026-12-20'),
+        source: 'oauth:withings'
+      } as any)
+      findUser.mockResolvedValue({ id: userId, weight: 80, weightSourceMode: 'AUTO' })
+
+      const result: any = await tools.get_user_profile.execute!(
+        {},
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result.weight).toBe(75)
+    })
+
     it('should return user profile data when user exists', async () => {
       const mockUser = {
         id: userId,

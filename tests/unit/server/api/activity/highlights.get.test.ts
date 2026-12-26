@@ -94,4 +94,28 @@ describe('GET /api/activity/highlights', () => {
     expect(result.load.chronicLoad).toBeCloseTo(310 / 42, 5)
     expect(result.load.hasEnoughHistory).toBe(true)
   })
+
+  it('compares 7 calendar days with 42, today included', async () => {
+    const on = (date: string, tss: number) => ({
+      date: new Date(date),
+      durationSec: 3600,
+      distanceMeters: 0,
+      tss
+    })
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([
+      on('2026-12-24T10:00:00.000Z', 100),
+      // Seven days back, later in the day than now: the eighth calendar day
+      on('2026-12-18T18:00:00.000Z', 100),
+      // 42 days back: the 43rd calendar day
+      on('2026-11-13T18:00:00.000Z', 500)
+    ] as any)
+    vi.mocked(workoutRepository.count).mockResolvedValue(2)
+
+    const handler = (await import('../../../../../server/api/activity/highlights.get'))
+      .default as any
+    const result = await handler({})
+
+    expect(result.load.acuteLoad).toBeCloseTo(100 / 7, 5)
+    expect(result.load.chronicLoad).toBeCloseTo(200 / 42, 5)
+  })
 })

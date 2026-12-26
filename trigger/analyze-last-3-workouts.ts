@@ -25,6 +25,7 @@ import {
   startReportAttempt,
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
+import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 
 /**
  * Analysis schema for structured JSON output.
@@ -234,6 +235,8 @@ export const analyzeLast3WorkoutsTask = task({
           distanceUnits: true
         }
       })
+
+      if (user) user.weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value
 
       // Fetch Sport Specific Settings (Cycling)
       const sportSettings = await sportSettingsRepository.getForActivityType(userId, 'Ride')

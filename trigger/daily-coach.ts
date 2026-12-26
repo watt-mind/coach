@@ -32,6 +32,7 @@ import { getCurrentFitnessSummary } from '../server/utils/training-stress'
 import { evaluateFitbitRecoveryAlert } from '../server/utils/wellness'
 import { allowsAutomaticAi } from '../server/utils/ai-consent'
 import { formatPromptHeight, formatPromptWeight } from '../server/utils/ai-prompt-format'
+import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 
 const suggestionSchema = {
   type: 'object',
@@ -178,6 +179,7 @@ export const dailyCoachTask = task({
         where: { userId_channel: { userId, channel: 'EMAIL' } }
       })
     ])
+    if (user) user.weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value
     const activeGoals = filterGoalsForContext(
       sortGoalsByPriority(rawActiveGoals),
       timezone,

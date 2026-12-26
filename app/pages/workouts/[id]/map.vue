@@ -613,6 +613,7 @@
   const { t } = useTranslate('workout')
   const { enumLabel } = useEnumLabel()
   const { formatLocalizedDate } = useLocalizedDate()
+  const { timezone } = useFormat()
 
   const route = useRoute()
   const userStore = useUserStore()
@@ -1449,7 +1450,8 @@
       weekday: 'long',
       month: 'long',
       day: 'numeric',
-      year: 'numeric'
+      year: 'numeric',
+      timeZone: timezone.value
     })
   }
 

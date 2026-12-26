@@ -902,6 +902,7 @@ export const metabolicService = {
     return {
       points,
       dayNutrition,
+      dayWorkouts,
       journeyEvents,
       liveStatus: {
         ...summary,
